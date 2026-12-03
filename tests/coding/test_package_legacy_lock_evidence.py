@@ -19,9 +19,7 @@ from loushang.coding.package.legacy_lock_evidence import (
 from loushang.coding.package.legacy_operation_evidence import (
     CodingLegacyOperationEvidenceError,
 )
-from loushang.coding.package.legacy_reacquisition import (
-    reacquire_coding_legacy_installed_local_source,
-)
+from loushang.coding.package.legacy_review import _LOCAL_REVIEWS
 from loushang.coding.package.pre_b_snapshot import (
     prepare_and_cutover_coding_package_store_from_legacy,
     prepare_coding_package_cutover_roots,
@@ -122,7 +120,7 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
             CodingLegacyOperationEvidenceError,
             match="management journal shape is unsupported",
         ):
-            reacquire_coding_legacy_installed_local_source(
+            _LOCAL_REVIEWS.reacquire(
                 lifecycle, owner, plugin_id=selected.plugin_id
             )
         candidate = reacquire_coding_legacy_local_plugin_wheel(

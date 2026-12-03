@@ -30,7 +30,6 @@ NAMES = frozenset(
         "legacy_local_wheel",
         "legacy_lock_evidence",
         "legacy_operation_evidence",
-        "legacy_reacquisition",
         "legacy_removed_acceptance",
         "legacy_removed_adoption",
         "legacy_removed_review",

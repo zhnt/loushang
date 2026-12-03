@@ -1,4 +1,4 @@
-"""Join old lock heads to old desired intent without granting adoption."""
+"""Bind the Coding Package policy to the authenticated legacy inventory reader."""
 
 from __future__ import annotations
 
@@ -6,24 +6,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_binding_evidence import (
-    LegacyLocalBindingEvidence,
-)
 from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryEvidence,
-    LegacyInventoryFacts,
     LegacyInventoryReader,
-    classify_legacy_installations,
-    prove_removed_legacy_bindings,
 )
 
 from .legacy_desired_evidence import (
     CodingLegacyDesiredError,
-    CodingLegacyDesiredEvidenceV1,
 )
 from .legacy_instance_evidence import CodingLegacyInstanceEvidenceError
 from .legacy_lock_evidence import (
-    CodingLegacyLocalBindingEvidenceV1,
     CodingLegacyLockError,
 )
 from .legacy_operation_evidence import (
@@ -44,58 +36,9 @@ class CodingLegacyInventoryError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLegacyLocalInstallationV1:
-    binding: CodingLegacyLocalBindingEvidenceV1
-    desired_state: CodingLegacyInstalledState
-    plugin_version: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyRemovedLocalInstallationV1:
-    """One old local head with an exact final install/update/remove epoch."""
-
-    binding: CodingLegacyLocalBindingEvidenceV1
-    install_operation_id: str
-    remove_operation_id: str
-    head_operation_id: str
-    head_transition_kind: Literal["install", "update"]
-
-
-@dataclass(frozen=True, slots=True)
 class CodingLegacyBuiltinIntentV1:
     plugin_id: str
     desired_state: CodingLegacyInstalledState
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyInstallationInventoryV1:
-    """Classification only; a later owner must authorize every transition."""
-
-    active_local: tuple[CodingLegacyLocalInstallationV1, ...]
-    builtin_intent: tuple[CodingLegacyBuiltinIntentV1, ...]
-    removed_plugin_ids: tuple[str, ...]
-    unselected_source_identities: tuple[str, ...]
-    desired_journal_digest: str | None
-    lockfile_digest: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyInstallationInventoryEvidenceV1:
-    """One first-B fence and snapshot binding for a read-only inventory."""
-
-    first_fence_id: str
-    snapshot_receipt_id: str
-    inventory: CodingLegacyInstallationInventoryV1
-
-
-def read_coding_legacy_installation_inventory(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: CodingFencedEpochRuntime,
-) -> CodingLegacyInstallationInventoryEvidenceV1:
-    """Join authenticated old lock and desired state under the current B fence."""
-    return _project_inventory_evidence(
-        _read_legacy_inventory(lifecycle, epoch_runtime)
-    )
 
 
 def _read_legacy_inventory(
@@ -120,123 +63,3 @@ def _legacy_inventory_reader(
         instance_error=CodingLegacyInstanceEvidenceError,
         label="Coding",
     )
-
-
-def _project_inventory_evidence(
-    evidence: LegacyInventoryEvidence,
-) -> CodingLegacyInstallationInventoryEvidenceV1:
-    return CodingLegacyInstallationInventoryEvidenceV1(
-        first_fence_id=evidence.first_fence_id,
-        snapshot_receipt_id=evidence.snapshot_receipt_id,
-        inventory=_project_inventory_facts(
-            evidence.inventory, desired_journal_digest=evidence.desired_journal_digest
-        ),
-    )
-
-
-def classify_coding_legacy_installations(
-    bindings: tuple[CodingLegacyLocalBindingEvidenceV1, ...],
-    desired: CodingLegacyDesiredEvidenceV1 | None,
-    *,
-    scope_id: str,
-) -> CodingLegacyInstallationInventoryV1:
-    """List only exact installed local heads; preserve negative user intent."""
-
-    return _project_inventory_facts(
-        _classify_inventory_facts(bindings, desired, scope_id=scope_id),
-        desired_journal_digest=None if desired is None else desired.journal_digest,
-    )
-
-
-def _classify_inventory_facts(
-    bindings: tuple[CodingLegacyLocalBindingEvidenceV1, ...],
-    desired: CodingLegacyDesiredEvidenceV1 | None,
-    *,
-    scope_id: str,
-) -> LegacyInventoryFacts[CodingLegacyLocalBindingEvidenceV1]:
-    if type(bindings) is not tuple or any(
-        not isinstance(item, CodingLegacyLocalBindingEvidenceV1) for item in bindings
-    ):
-        raise TypeError("Coding legacy local bindings are required")
-    if desired is not None and not isinstance(desired, CodingLegacyDesiredEvidenceV1):
-        raise TypeError("Coding legacy desired evidence is invalid")
-    return classify_legacy_installations(
-        bindings,
-        None if desired is None else desired.snapshot,
-        product_id="coding",
-        scope_id=scope_id,
-        builtin_ids=_BUILTINS,
-        error_type=CodingLegacyInventoryError,
-        label="Coding legacy",
-    )
-
-
-def _project_inventory_facts(
-    facts: (
-        LegacyInventoryFacts[CodingLegacyLocalBindingEvidenceV1]
-        | LegacyInventoryFacts[LegacyLocalBindingEvidence]
-    ),
-    *,
-    desired_journal_digest: str | None,
-) -> CodingLegacyInstallationInventoryV1:
-    return CodingLegacyInstallationInventoryV1(
-        active_local=tuple(
-            CodingLegacyLocalInstallationV1(
-                binding
-                if isinstance(binding, CodingLegacyLocalBindingEvidenceV1)
-                else CodingLegacyLocalBindingEvidenceV1(*binding),
-                state,
-                version,
-            )
-            for binding, state, version in facts.active_local
-        ),
-        builtin_intent=facts.builtin_intent_records(CodingLegacyBuiltinIntentV1),
-        removed_plugin_ids=facts.removed_plugin_ids,
-        unselected_source_identities=facts.unselected_source_identities,
-        desired_journal_digest=desired_journal_digest,
-        lockfile_digest=facts.lockfile_digest,
-    )
-
-
-def classify_coding_legacy_removed_local_installations(
-    bindings: tuple[CodingLegacyLocalBindingEvidenceV1, ...],
-    desired: CodingLegacyDesiredEvidenceV1,
-    *,
-    scope_id: str,
-) -> tuple[CodingLegacyRemovedLocalInstallationV1, ...]:
-    """Prove each absent old local head was installed from this lock, then removed.
-
-    A final absent row alone cannot prove that a lock head ever belonged to
-    the Installation. The decoded journal has already verified the whole
-    history; this check binds the lock head to the last install or update in
-    the final installation epoch and its eventual removal.
-    """
-
-    if not isinstance(desired, CodingLegacyDesiredEvidenceV1):
-        raise TypeError("Coding legacy Desired evidence is required")
-    inventory = _classify_inventory_facts(bindings, desired, scope_id=scope_id)
-    return tuple(
-        CodingLegacyRemovedLocalInstallationV1(*item)
-        for item in prove_removed_legacy_bindings(
-            bindings,
-            desired.transitions,
-            inventory=inventory,
-            builtin_ids=_BUILTINS,
-            maximum_bindings=_MAX_REMOVAL_BINDINGS,
-            error_type=CodingLegacyInventoryError,
-            label="Coding old local removal",
-        )
-    )
-
-
-__all__ = [
-    "CodingLegacyBuiltinIntentV1",
-    "CodingLegacyInstallationInventoryV1",
-    "CodingLegacyInstallationInventoryEvidenceV1",
-    "CodingLegacyInventoryError",
-    "CodingLegacyLocalInstallationV1",
-    "CodingLegacyRemovedLocalInstallationV1",
-    "classify_coding_legacy_installations",
-    "classify_coding_legacy_removed_local_installations",
-    "read_coding_legacy_installation_inventory",
-]

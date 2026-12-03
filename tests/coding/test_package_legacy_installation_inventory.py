@@ -29,11 +29,10 @@ from loushang.coding.package.legacy_desired_evidence import (
     parse_coding_legacy_desired_evidence,
 )
 from loushang.coding.package.legacy_installation_inventory import (
-    CodingLegacyBuiltinIntentV1,
+    _BUILTINS,
+    _MAX_REMOVAL_BINDINGS,
     CodingLegacyInventoryError,
-    classify_coding_legacy_installations,
-    classify_coding_legacy_removed_local_installations,
-    read_coding_legacy_installation_inventory,
+    _read_legacy_inventory,
 )
 from loushang.coding.package.legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceError,
@@ -60,10 +59,8 @@ from loushang.coding.package.legacy_local_wheel import (
 from loushang.coding.package.legacy_lock_evidence import (
     parse_coding_legacy_local_binding_heads,
 )
-from loushang.coding.package.legacy_reacquisition import (
-    reacquire_coding_legacy_installed_local_source,
-)
 from loushang.coding.package.legacy_review import (
+    _LOCAL_REVIEWS,
     CodingLegacyLocalAdoptionReviewV1,
     review_coding_legacy_installed_local_source,
 )
@@ -93,6 +90,10 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._legacy_inventory import (
+    classify_legacy_installations,
+    prove_removed_legacy_bindings,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -737,6 +738,30 @@ def _desired(
     )
 
 
+def _inventory_facts(bindings, desired, *, scope_id):
+    return classify_legacy_installations(
+        bindings,
+        None if desired is None else desired.snapshot,
+        product_id="coding",
+        scope_id=scope_id,
+        builtin_ids=_BUILTINS,
+        error_type=CodingLegacyInventoryError,
+        label="Coding legacy",
+    )
+
+
+def _removed_inventory_facts(bindings, desired, *, scope_id):
+    return prove_removed_legacy_bindings(
+        bindings,
+        desired.transitions,
+        inventory=_inventory_facts(bindings, desired, scope_id=scope_id),
+        builtin_ids=_BUILTINS,
+        maximum_bindings=_MAX_REMOVAL_BINDINGS,
+        error_type=CodingLegacyInventoryError,
+        label="Coding old local removal",
+    )
+
+
 @pytest.mark.parametrize("state", ["installed_disabled", "installed_enabled"])
 def test_inventory_requires_exact_old_installed_head(
     tmp_path: Path, state: str
@@ -750,12 +775,11 @@ def test_inventory_requires_exact_old_installed_head(
         package_source_identity=binding.source_identity,
     )
     desired = _desired(tmp_path, package, final_state=state)
-    inventory = classify_coding_legacy_installations(
+    inventory = _inventory_facts(
         (binding,), desired, scope_id=_SCOPE
     )
     assert len(inventory.active_local) == 1
-    assert inventory.active_local[0].desired_state == state
-    assert inventory.active_local[0].binding == binding
+    assert inventory.active_local[0] == (binding, state, "1")
     assert inventory.removed_plugin_ids == ()
     assert inventory.unselected_source_identities == ()
 
@@ -765,7 +789,7 @@ def test_inventory_requires_exact_old_installed_head(
         final_state="installed_disabled",
     )
     with pytest.raises(CodingLegacyInventoryError, match="differs"):
-        classify_coding_legacy_installations((binding,), changed, scope_id=_SCOPE)
+        _inventory_facts((binding,), changed, scope_id=_SCOPE)
 
 
 def test_inventory_keeps_removed_and_unselected_sources_out_of_adoption(
@@ -779,11 +803,11 @@ def test_inventory_keeps_removed_and_unselected_sources_out_of_adoption(
         dependency_lock_digest=binding.dependency_lock.digest,
         package_source_identity=binding.source_identity,
     )
-    missing = classify_coding_legacy_installations((binding,), None, scope_id=_SCOPE)
+    missing = _inventory_facts((binding,), None, scope_id=_SCOPE)
     assert missing.active_local == ()
     assert missing.unselected_source_identities == (binding.source_identity,)
 
-    removed = classify_coding_legacy_installations(
+    removed = _inventory_facts(
         (binding,), _desired(tmp_path, package, final_state="absent"), scope_id=_SCOPE
     )
     assert removed.active_local == ()
@@ -803,7 +827,7 @@ def test_removed_local_history_must_match_lock_install_then_remove(
         package_source_identity=binding.source_identity,
     )
     desired = _desired(tmp_path / "removed", package, final_state="absent")
-    [removed] = classify_coding_legacy_removed_local_installations(
+    [removed] = _removed_inventory_facts(
         (binding,), desired, scope_id=_SCOPE
     )
     assert removed.binding == binding
@@ -811,7 +835,7 @@ def test_removed_local_history_must_match_lock_install_then_remove(
     assert removed.remove_operation_id == "old-final-state"
 
     with pytest.raises(CodingLegacyInventoryError, match="incomplete"):
-        classify_coding_legacy_removed_local_installations(
+        _removed_inventory_facts(
             (binding,),
             replace(desired, transitions=desired.transitions[-1:]),
             scope_id=_SCOPE,
@@ -822,7 +846,7 @@ def test_removed_local_history_must_match_lock_install_then_remove(
         final_state="absent",
     )
     with pytest.raises(CodingLegacyInventoryError, match="does not match"):
-        classify_coding_legacy_removed_local_installations(
+        _removed_inventory_facts(
             (binding,), changed, scope_id=_SCOPE
         )
 
@@ -849,7 +873,7 @@ def test_old_desired_capture_preserves_removed_local_history(tmp_path: Path) -> 
         (old_dir / "old-desired.jsonl").read_bytes(), lifecycle=lifecycle
     )
     assert captured == expected
-    [removed] = classify_coding_legacy_removed_local_installations(
+    [removed] = _removed_inventory_facts(
         (binding,), captured, scope_id=lifecycle.scope_id
     )
     assert removed.binding == binding
@@ -863,15 +887,13 @@ def test_inventory_tracks_builtin_intent_without_local_binding(tmp_path: Path) -
         dependency_lock_digest="2" * 64,
         package_source_identity="embedded:coding.base",
     )
-    inventory = classify_coding_legacy_installations(
+    inventory = _inventory_facts(
         (),
         _desired(tmp_path, package, final_state="installed_disabled"),
         scope_id=_SCOPE,
     )
     assert inventory.active_local == ()
-    assert [
-        (item.plugin_id, item.desired_state) for item in inventory.builtin_intent
-    ] == [("coding.base", "installed_disabled")]
+    assert inventory.builtin_intent == (("coding.base", "installed_disabled"),)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product cutover")
@@ -1226,7 +1248,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
         read_only=True,
     )
     try:
-        evidence = read_coding_legacy_installation_inventory(lifecycle, owner)
+        evidence = _read_legacy_inventory(lifecycle, owner)
         fence = owner.cutover_result.fence
         assert fence is not None
         assert evidence.first_fence_id == fence.fence_id
@@ -1250,17 +1272,18 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 store_id=epoch.store_id,
                 legacy_root_identity="f" * 64,
             )
-        assert evidence.inventory.active_local[0].binding == binding
-        assert evidence.inventory.active_local[0].desired_state == "installed_enabled"
-        assert evidence.inventory.desired_journal_digest == desired.journal_digest
-        reacquired = reacquire_coding_legacy_installed_local_source(
+        [(head, state, _version)] = evidence.inventory.active_local
+        assert type(binding)(*head) == binding
+        assert state == "installed_enabled"
+        assert evidence.desired_journal_digest == desired.journal_digest
+        reopened, position, wheel = _LOCAL_REVIEWS.reacquire(
             lifecycle, owner, plugin_id=binding.plugin_id
         )
         assert not (epoch.control_root / "product-sources").exists()
-        assert reacquired.inventory_evidence == evidence
-        assert reacquired.installation == evidence.inventory.active_local[0]
-        assert reacquired.wheel.original_source_identity == binding.source_identity
-        assert reacquired.wheel.source_content_digest == binding.content_digest
+        assert reopened == evidence
+        assert reopened.inventory.active_local[position] == evidence.inventory.active_local[0]
+        assert wheel.original_source_identity == binding.source_identity
+        assert wheel.source_content_digest == binding.content_digest
         review = review_coding_legacy_installed_local_source(
             lifecycle,
             owner,
@@ -1275,7 +1298,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
         assert review.legacy_entry_count == legacy_state.entry_count
         assert review.legacy_byte_count == legacy_state.byte_count
         assert review.desired_state == "installed_enabled"
-        assert review.wheel_artifact_digest == reacquired.wheel.artifact_digest
+        assert review.wheel_artifact_digest == wheel.artifact_digest
         assert CodingLegacyLocalAdoptionReviewV1.from_dict(review.to_dict()) == review
         with pytest.raises(ValueError, match="identity changed"):
             CodingLegacyLocalAdoptionReviewV1.from_dict(
@@ -2055,11 +2078,11 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 policy_revision="coding-product-package-policy:1",
             )
         with pytest.raises(FileNotFoundError):
-            reacquire_coding_legacy_installed_local_source(
+            _LOCAL_REVIEWS.reacquire(
                 lifecycle, owner, plugin_id=binding.plugin_id
             )
         with pytest.raises(CodingLegacyInventoryError, match="not an installed local"):
-            reacquire_coding_legacy_installed_local_source(
+            _LOCAL_REVIEWS.reacquire(
                 lifecycle, owner, plugin_id="unselected-plugin"
             )
     finally:
@@ -2251,12 +2274,12 @@ def test_inventory_accepts_missing_lock_only_for_empty_old_state(
     try:
         if old_desired:
             with pytest.raises(CodingLegacyDesiredError, match="invalid"):
-                read_coding_legacy_installation_inventory(lifecycle, owner)
+                _read_legacy_inventory(lifecycle, owner)
             return
-        evidence = read_coding_legacy_installation_inventory(lifecycle, owner)
+        evidence = _read_legacy_inventory(lifecycle, owner)
         assert evidence.inventory.active_local == ()
         assert evidence.inventory.lockfile_digest is None
-        assert evidence.inventory.desired_journal_digest is None
+        assert evidence.desired_journal_digest is None
     finally:
         owner.close()
 
@@ -2305,14 +2328,10 @@ def test_inventory_reads_builtin_only_desired_without_old_lock(tmp_path: Path) -
         read_only=True,
     )
     try:
-        inventory = read_coding_legacy_installation_inventory(
-            lifecycle, owner
-        ).inventory
-        assert inventory.active_local == ()
-        assert inventory.builtin_intent == (
-            CodingLegacyBuiltinIntentV1("coding.arch.default", "installed_disabled"),
-        )
-        assert inventory.desired_journal_digest == desired.journal_digest
-        assert inventory.lockfile_digest is None
+        evidence = _read_legacy_inventory(lifecycle, owner)
+        assert evidence.inventory.active_local == ()
+        assert evidence.inventory.builtin_intent == (("coding.arch.default", "installed_disabled"),)
+        assert evidence.desired_journal_digest == desired.journal_digest
+        assert evidence.inventory.lockfile_digest is None
     finally:
         owner.close()

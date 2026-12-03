@@ -28,7 +28,6 @@ from .legacy_installation_inventory import (
     _BUILTINS,
     _MAX_REMOVAL_BINDINGS,
     CodingLegacyBuiltinIntentV1,
-    CodingLegacyRemovedLocalInstallationV1,
     _legacy_inventory_reader,
 )
 from .legacy_operation_evidence import (
@@ -50,12 +49,6 @@ class CodingLegacyRemovedReviewError(ValueError):
 @compatibility_record
 class CodingLegacyRemovedReviewEntryV1(LegacyRemovalEntryRecord):
     _error_type = CodingLegacyRemovedReviewError
-
-    @classmethod
-    def from_evidence(
-        cls, item: CodingLegacyRemovedLocalInstallationV1, *, review_version: int = 1
-    ) -> CodingLegacyRemovedReviewEntryV1:
-        return cls._from_removal_evidence(item, review_version=review_version)
 
 
 @compatibility_record

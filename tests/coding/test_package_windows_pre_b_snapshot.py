@@ -88,7 +88,7 @@ from loushang.coding.package.legacy_builtin_review import (
     review_coding_first_b_builtin_only,
 )
 from loushang.coding.package.legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory,
+    _read_legacy_inventory,
 )
 from loushang.coding.package.legacy_snapshot_member import (
     CodingFirstBLegacyStateObserver,
@@ -7373,7 +7373,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
             legacy_root_identity=fence.request.legacy_root_identity,
         )
         assert observation.state_digest == evidence.snapshot_tree_digest
-        inventory = read_coding_legacy_installation_inventory(lifecycle, product)
+        inventory = _read_legacy_inventory(lifecycle, product)
         assert inventory.first_fence_id == fence.fence_id
         assert inventory.inventory.active_local == ()
         assert inventory.inventory.builtin_intent == ()
@@ -7481,12 +7481,11 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     try:
         fence = product.cutover_result.fence
         assert fence is not None
-        inventory = read_coding_legacy_installation_inventory(lifecycle, product)
+        inventory = _read_legacy_inventory(lifecycle, product)
         assert inventory.first_fence_id == fence.fence_id
-        assert [
-            (item.plugin_id, item.desired_state)
-            for item in inventory.inventory.builtin_intent
-        ] == [("coding.arch.default", "installed_disabled")]
+        assert inventory.inventory.builtin_intent == (
+            ("coding.arch.default", "installed_disabled"),
+        )
         review = review_coding_first_b_builtin_only(
             lifecycle, product, settings_manager=settings
         )
