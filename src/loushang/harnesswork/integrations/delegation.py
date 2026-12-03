@@ -8,15 +8,21 @@ Products supply value policies and the existing child factory.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from types import SimpleNamespace
+from typing import ClassVar
 
 from loushang.harness.multiagent import (
     AgentPath,
     AgentRef,
+    AgentTypeRegistry,
+    AgentTypeSpec,
+    ControlLimits,
     ForkTier,
     HostCaller,
+    MultiAgentControl,
     MultiAgentError,
 )
 from loushang.harness.session.delegated_history import (
@@ -25,7 +31,11 @@ from loushang.harness.session.delegated_history import (
     require_strict_delegated_history,
 )
 from loushang.harness.session.model_selection import model_identity_data
-from loushang.harness.session.multiagent import build_agent_context_plan
+from loushang.harness.session.multiagent import (
+    SessionMultiAgentRuntime,
+    SessionSubagentFactory,
+    build_agent_context_plan,
+)
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
@@ -351,17 +361,88 @@ def _ref(value):
     return ref
 
 
+@dataclass(frozen=True)
+class DelegatedSessionChoice:
+    mode: str
+    target: AgentRef | None = None
+    tier: ForkTier = field(default_factory=ForkTier.none)
+    allow_empty: bool = False
+    reason: str = "host_policy"
+
+    def __post_init__(self):
+        if not isinstance(self.mode, str) or self.mode not in {
+            "reuse",
+            "fresh",
+            "inherit",
+        }:
+            raise GoalError("unsupported Goal Session choice")
+        if not isinstance(self.tier, ForkTier) or type(self.allow_empty) is not bool:
+            raise GoalError("invalid Goal history selection")
+        if (
+            not isinstance(self.reason, str)
+            or not self.reason
+            or len(self.reason) > 2048
+        ):
+            raise GoalError("invalid Goal context selection reason")
+        if self.mode == "reuse":
+            if not isinstance(self.target, AgentRef):
+                raise GoalError("reuse requires an exact AgentRef")
+        elif self.target is not None:
+            raise GoalError("new Session must not name an existing child")
+        if (self.mode == "inherit") != (self.tier.mode != "none"):
+            raise GoalError("only inherit selects nonempty history tiers")
+        if self.mode != "inherit" and self.allow_empty:
+            raise GoalError("empty-history fallback applies only to inherit")
+
+
+@dataclass(frozen=True)
+class DelegatedSessionView:
+    ref: AgentRef
+    session_id: str
+    status: str
+    round_id: int
+    origin_operation_id: str | None
+
+
+def ref_data(ref):
+    return {"path": str(ref.path), "incarnation": ref.incarnation}
+
+
+class DelegatedChildRuntime:
+    """Retain the child runtime, Session and its last admitted Work."""
+
+    def __init__(self, sdk, policy, family, ref):
+        self.sdk, self.policy, self.family, self.ref = sdk, policy, family, ref
+        self.session = None
+        self.origin = self.last_operation = None
+        self.last_round = 0
+
+    async def create_session(self, *, cwd):
+        self.session = await self.sdk.create_session(cwd=cwd)
+        self.family._validate_child_session(self.session)
+        if self.family.model_data(self.session) != self.family.model:
+            raise GoalError("child model differs from admitted parent model")
+        return self.session
+
+    async def dispose_session_runtime(self):
+        await self.sdk.dispose_session_runtime()
+        self.policy.step = None
+
+
 class SessionGoalDelegation:
     """Associate the original family with one admitted delegated Work at a time.
 
-    The Product binds the actual control/runtime and child factory after this
-    state initialization. Private policy attributes declare choice/view/Work
+    The Product supplies the child factory and child Session policy.
+    Private policy attributes declare choice/view/Work
     types, history format, ref codec, tool/phase/worker vocabulary, operation
     and report role. _context_prompt reads the Product prompt; _work_type
     retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
     and the original owners it calls.
     """
+
+    _worker_type: ClassVar[str]
+    _tools: ClassVar[tuple[str, ...]]
 
     def __init__(
         self, *, session, work, allowance, blobs, reader, source_identity, selection
@@ -378,6 +459,47 @@ class SessionGoalDelegation:
         self.fenced = False
         self.cleanup_pending = set()
         self.model = self.model_data(session)
+
+    def _bind_child_family(
+        self, *, limits: ControlLimits,
+        create_factory: Callable[[Callable[..., DelegatedChildRuntime]], SessionSubagentFactory],
+    ) -> None:
+        self.control = MultiAgentControl(
+            limits=limits,
+            agent_types=AgentTypeRegistry(
+                (
+                    AgentTypeSpec(
+                        self._worker_type, allowed_tools=self._tools, can_spawn=False,
+                        maximum_children=limits.max_open_agents,
+                    ),
+                )
+            ),
+        )
+        self.runtime = SessionMultiAgentRuntime(
+            control=self.control, child_factory=create_factory(self._build),
+            root_input=None, notice_wake_policy="discard",
+        )
+
+    def _build(self, **kwargs):
+        if self.active is None or self.active.cancelled:
+            raise GoalError("child creation no longer admitted")
+        policy = self._new_child_tool_policy()
+        policy.step = self._phase
+        sdk = self._create_child_sdk(policy, **kwargs)
+        ref = kwargs["delegated_execution_profile"].actor_ref
+        child = DelegatedChildRuntime(sdk, policy, self, ref)
+        self.children[ref] = child
+        return child
+
+    def _new_child_tool_policy(self):
+        raise NotImplementedError
+
+    def _create_child_sdk(self, policy, /, **kwargs):
+        raise NotImplementedError
+
+    def _validate_child_session(self, session) -> None:
+        raise NotImplementedError
+
 
     @staticmethod
     def model_data(session):

@@ -585,21 +585,7 @@ class RepositoryReport:
 
 
 class _RepositoryGoal(_RepositoryGoalLifetime, CodingGoal):
-    def execution_contexts(self):
-        self._open_for_commands()
-        return self._delegation.views() if self._delegation is not None else ()
-
-    def set_execution_context(self, choice):
-        self._open_for_commands()
-        if self._goal_command_active or self._delegation is None:
-            raise GoalError("delegated context selection unavailable")
-        self._delegation.select(choice)
-
-    async def release_execution_context(self, ref):
-        with self._hold_goal_command(busy_error="delegated context release unavailable"):
-            if self._delegation is None:
-                raise GoalError("delegated context release unavailable")
-            await self._delegation.release(ref)
+    """Coding-bound Repository Goal entry point."""
 
 
 async def open_repository_goal(

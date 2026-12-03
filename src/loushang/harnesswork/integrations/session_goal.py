@@ -1350,6 +1350,22 @@ class _SessionGoalLifetime:
 class _RepositoryGoalLifetime(_SessionGoalLifetime):
     """Use the original Session command scope for Repository verification and review."""
 
+    def execution_contexts(self):
+        self._open_for_commands()
+        return self._delegation.views() if self._delegation is not None else ()
+
+    def set_execution_context(self, choice):
+        self._open_for_commands()
+        if self._goal_command_active or self._delegation is None:
+            raise GoalError("delegated context selection unavailable")
+        self._delegation.select(choice)
+
+    async def release_execution_context(self, ref):
+        with self._hold_goal_command(busy_error="delegated context release unavailable"):
+            if self._delegation is None:
+                raise GoalError("delegated context release unavailable")
+            await self._delegation.release(ref)
+
     def review_basis(self, goal_id):
         identity, verification = self._review_evidence(goal_id)
         return identity, verification["passed"]
