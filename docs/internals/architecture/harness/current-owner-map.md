@@ -3712,3 +3712,32 @@ failure. In 35 controlled comparisons the return values, errors, clock
 ordering and definition issuance inputs matched. The candidate also passed
 the two import-boundary checks, scoped Ruff and mypy. Native platform and
 full P1–P4 acceptance remain open.
+
+### Native Worker probe attempt at 1b1bd7f18
+
+The installed `loushang apphost canary run` enters
+[Harness Worker attempt lifecycle](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+after Coding admits its ephemeral AppHost candidate. Harness issues the
+attempt's receipt, enters the existing bounded process probe, owns readiness
+and failure state, and settles probe cleanup on close. The shared Hosting
+probe still holds the process lease and host. AppHost still settles the
+ephemeral Session and its composition. Coding supplies its admission
+policy, protocol identity and typed status and error projections.
+
+Against `9320c60b2`, Coding removed 120 lines from its attempt owner and
+imports and inserted 18 lines of Product binding, for a net reduction of
+102. Harness added 118 lines and production grew by 16. The original
+receipt and process probe implementations are reused. The component script
+counted 6,881 Hosted lines and 56,119 directory lines, with 110 Coding
+dependency edges. Including the 1,006 lines attributed outside the directory
+gives 57,125, down 2,342 from fixed main and 42,125 above the target.
+
+The same 17 canary and control cases passed on fixed main and the candidate,
+including the installed command on the native Linux process-group backend,
+rollback linearization, cancellation and process close, and preservation of
+user Session roots. Each checkout used its own editable installation and
+interpreter for the minimal-environment child. Sixteen additional controlled
+comparisons matched exact receipt and attempt fingerprints, readiness,
+protocol and Hosting errors, cancellation propagation and close retries.
+The candidate also passed two import-boundary checks, scoped Ruff and mypy.
+Native Windows execution and full P1–P4 acceptance remain open.
