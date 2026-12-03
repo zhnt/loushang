@@ -15,14 +15,24 @@ import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypedDict, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
+    SessionBindingKeyV1,
     SessionCandidateLeaseV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
@@ -279,6 +289,13 @@ DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
 ResumeSourceT = TypeVar("ResumeSourceT")
 
 
+class _BackgroundResumeBinding(Protocol):
+    async def start_background_planning(self) -> None: ...
+
+
+_BackgroundResumeBindingT = TypeVar("_BackgroundResumeBindingT", bound=_BackgroundResumeBinding)
+
+
 class _CanonicalHistoryCandidateBinding(
     _CanonicalTranscriptSourceMethods,
     Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT],
@@ -349,6 +366,15 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     _require_accepting: Callable[[], None]
     _closed: bool
     _candidate_error: ClassVar[type[RuntimeError]]
+
+    async def construct_hosted_resume(
+        self, build: Callable[[Self], _BackgroundResumeBindingT],
+    ) -> _BackgroundResumeBindingT:
+        """Hold the transferred display and Writer source until planning starts."""
+        async with close_unpublished_candidate(lambda: self.close()):
+            binding = build(self)
+            await binding.start_background_planning()
+            return binding
 
     def _source_revision(self, path: Path) -> str:
         raise NotImplementedError
@@ -593,6 +619,83 @@ class _CanonicalRecordBinding(Protocol):
 
 
 RecordBindingT = TypeVar("RecordBindingT", bound=_CanonicalRecordBinding)
+
+
+def require_hosted_construction_candidate(
+    candidate: object,
+    binding_key: SessionBindingKeyV1,
+    *,
+    binding_types: tuple[type[RecordBindingT], ...],
+    error: type[RuntimeError],
+) -> RecordBindingT:
+    """Check the borrowed canonical binding before workspace or Writer access."""
+    if type(candidate) not in binding_types:
+        raise error()
+    binding = cast(RecordBindingT, candidate)
+    if binding_key != _session_binding_key(binding.record.identity):
+        raise error()
+    return binding
+
+
+class _HostedConstructionWorkspace(Protocol):
+    @property
+    def cwd(self) -> Path: ...
+    @property
+    def project_cwd(self) -> Path | None: ...
+    @property
+    def roots(self) -> tuple[Path, ...]: ...
+    @property
+    def private_roots(self) -> tuple[Path, ...]: ...
+    @property
+    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
+
+
+_HostedWorkspaceT = TypeVar("_HostedWorkspaceT", bound=_HostedConstructionWorkspace)
+_HostedScopeT = TypeVar("_HostedScopeT", bound=CanonicalTranscriptScope)
+
+
+@dataclass(frozen=True, slots=True)
+class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
+    attached: _HostedWorkspaceT | None
+    cwd: Path
+    settings_cwd: Path | None
+    resource_tools: bool
+    user_choice_enabled: bool
+    policy: PolicyEvaluator | None
+
+
+async def prepare_hosted_workspace_opening(
+    scope: _HostedScopeT,
+    workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
+    *,
+    active_tools: list[str] | None,
+    allowed_tools: list[str] | None,
+    user_choice_enabled: bool,
+    tool_policy: PolicyEvaluator | None,
+) -> _HostedWorkspaceOpening[_HostedWorkspaceT]:
+    """Resolve the original workspace and its tool ceiling for either Session route."""
+    from .resource_tools import (
+        SESSION_FILES,
+        AttachedWorkspacePolicy,
+        hosted_tool_selected,
+        workspace_tools_available,
+    )
+
+    attached = (
+        await settled_io(workspace_environment, scope)
+        if workspace_environment is not None else None
+    )
+    cwd = attached.cwd if attached is not None else scope.cwd
+    workspace_tools = workspace_tools_available(attached)
+    resource_tools = attached is not None and hosted_tool_selected(
+        SESSION_FILES, active_tools, allowed_tools,
+    )
+    policy = AttachedWorkspacePolicy(tool_policy) if attached is not None else tool_policy
+    settings_cwd = attached.project_cwd if attached is not None else cwd
+    return _HostedWorkspaceOpening(
+        attached, cwd, settings_cwd, resource_tools,
+        user_choice_enabled and workspace_tools, policy,
+    )
 
 
 class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
