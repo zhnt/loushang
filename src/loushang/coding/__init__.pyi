@@ -67,6 +67,8 @@ from loushang.harness.config.agent import (
         ToolSettings,
     )
 
+_CODING_PRODUCT_ID: str
+
 __all__ = [
     "AgentSessionServices",
     "AgentSessionRuntime",
