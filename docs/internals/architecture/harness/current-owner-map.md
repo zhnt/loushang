@@ -6768,3 +6768,32 @@ and out-degree 10. The Coding directory has 47,401 lines and 109 internal
 edges. With 1,006 externally attributed lines, Coding totals 48,407 lines,
 down 11,060 from fixed main and 33,407 above the target. Full P1–P4,
 native platform evidence and final attribution are open.
+
+### Hosted Goal admission and retained owner
+
+In `94db49a05`, the
+[AppHost Session adapter](../../../../src/loushang/apphost/integrations/session_control.py)
+owns the one-shot Goal binding, invocation admission, progress and full
+observation, and retryable close. It installs the invocation into the same
+execution guard and releases Work references after Session close. The
+[foreground launch validator](../../../../src/loushang/apphost/integrations/_foreground_launch.py)
+also checks the original Goal workspace and rejects overlapping application,
+Session and Goal record roots before opening owners. Coding constructs the
+calculator or repository Goal, supplies budgets and the product-specific
+invocation, and retains repository policy and redaction.
+
+The same 52 Linux cases passed at base `2062a4b68` and candidate
+`94db49a05`. They exercise the calculator and repository product entries,
+interrupt and deadline handling, review revocation, stale-scope reads,
+recording failure, same-owner close retries and root overlap refusals. The
+G11 ownership assertion also passed. Direct comparison matched ten
+callable signatures, the configuration layout and five foreground root
+admission cases. Scoped Ruff and mypy passed.
+
+Coding removed 61 production Python lines and added 18 for its bindings.
+AppHost gained 112 lines net, for 69 additional production Python lines
+overall. Hosted has 5,538 lines, in-degree 1 and out-degree 10. The Coding
+directory has 47,358 lines and 109 internal edges. With 1,006 externally
+attributed lines, Coding totals 48,364 lines, down 11,103 from fixed main
+and 33,364 above the target. Full P1–P4, native platform evidence and final
+attribution review remain open.
