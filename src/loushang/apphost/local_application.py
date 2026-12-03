@@ -18,6 +18,8 @@ from loushang.appserver.local_record import (
     LocalRecordScopeV1,
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
+from loushang.appservice.continuity import ApplicationContinuityRecordV1
+from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
 from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
@@ -26,6 +28,7 @@ from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 from .local import _LocalStartup, _require_budget, _wait
+from .managed._files import ManagedStorageError
 from .managed.paths import _overlaps
 
 if TYPE_CHECKING:
@@ -59,11 +62,35 @@ class _ForegroundMuxAdmission:
         return None
 
 
+def _foreground_service_id(application_root: Path) -> str:
+    return sha256(str(application_root).encode()).hexdigest()
+
+
+async def import_foreground_continuity(
+    root: Path, import_record: Callable[[ApplicationContinuityRecordV1], ApplicationContinuityRecordV1], *,
+    application_id: str, service_id: str, attempt_id: str,
+) -> None:
+    """Import original foreground receipts under their application continuity lease."""
+    lease = await JsonFileApplicationContinuityStoreV1(root).acquire(
+        application_id=application_id, owner_epoch=attempt_id,
+    )
+    try:
+        record = await lease.load()
+        if record is None or record.managed_service_id == service_id:
+            return
+        if record.managed_service_id != _foreground_service_id(root):
+            raise ManagedStorageError("conflict")
+        migrated = await asyncio.to_thread(import_record, record)
+        await lease.commit(expected_revision=record.record_revision, record=migrated)
+    finally:
+        await lease.close()
+
+
 class ForegroundNamedMuxProvisioner:
     """Fenced process-local admission for named Mux continuity and replay."""
 
     def __init__(self, application_root: Path, *, application_id: str) -> None:
-        self.service = sha256(str(application_root).encode()).hexdigest()
+        self.service = _foreground_service_id(application_root)
         self.instance = token_hex(16)
         self.fenced = False
         self.issued: dict[str, ManagedMuxCreateV1] = {}

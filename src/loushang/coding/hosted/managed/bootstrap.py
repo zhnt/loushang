@@ -6,10 +6,7 @@ returned application attempt retains admission before its explicit open.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
 
@@ -18,7 +15,9 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._foreground_launch import (
     validate_managed_application_launch,
 )
-from loushang.apphost.managed._files import ManagedStorageError
+from loushang.apphost.local_application import (
+    import_foreground_continuity as import_foreground_continuity,
+)
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
     _require_managed_product_invocation,
@@ -27,8 +26,6 @@ from loushang.apphost.managed.paths import (
     _resolve_managed_invocation_paths,
     require_separate_managed_session_storage,
 )
-from loushang.appservice.continuity import ApplicationContinuityRecordV1
-from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import CODING_MANAGED_APPLICATION_PROFILE_ID
 from loushang.coding.hosted.bootstrap import (
@@ -57,26 +54,6 @@ class CodingManagedApplicationLaunchV1:
             self.application_id, self.host_root, self.application_root, self.session_root,
             self.store_state_root,
         )
-
-
-async def import_foreground_continuity(
-    root: Path, import_record: Callable[[ApplicationContinuityRecordV1], ApplicationContinuityRecordV1], *,
-    application_id: str, service_id: str, attempt_id: str,
-) -> None:
-    """Transfer receipts under the same lease used by the Coding application."""
-    lease = await JsonFileApplicationContinuityStoreV1(root).acquire(
-        application_id=application_id, owner_epoch=attempt_id,
-    )
-    try:
-        record = await lease.load()
-        if record is None or record.managed_service_id == service_id:
-            return
-        if record.managed_service_id != sha256(str(root).encode()).hexdigest():
-            raise ManagedStorageError("conflict")
-        migrated = await asyncio.to_thread(import_record, record)
-        await lease.commit(expected_revision=record.record_revision, record=migrated)
-    finally:
-        await lease.close()
 
 
 def create_coding_managed_attempt(
