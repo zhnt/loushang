@@ -9,6 +9,11 @@ from pathlib import Path, PurePath
 from types import MappingProxyType
 from typing import Literal
 
+from loushang.harness.diagnostics.language_server import LanguageServerDiagnostic
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
+
 LspQuery = Literal["definition", "references", "hover", "implementation"]
 
 
@@ -173,22 +178,11 @@ class CodeHover:
     range: CodeRange | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class CodeDiagnostic:
+@compatibility_record
+class CodeDiagnostic(LanguageServerDiagnostic[CodeRange]):
     """One normalized code diagnostic, distinct from Harness operations."""
 
-    server_id: str
-    uri: str
-    path: str | None
-    version: int | None
-    severity: str
-    message: str
     range: CodeRange
-    code: str | None = None
-    source: str | None = None
-    tags: tuple[str, ...] = ()
-    received_at: float = 0.0
-    stale: bool = False
 
 
 @dataclass(frozen=True, slots=True)

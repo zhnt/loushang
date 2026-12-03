@@ -10,47 +10,17 @@ from loushang.coding.lsp.model import (
     LspInvalidInputError,
     LspProtocolError,
 )
+from loushang.harness.workspace.process import lsp_positions
 
 
 def to_lsp_position(content: str, position: CodePosition) -> dict[str, int]:
-    lines = content.split("\n")
-    if position.line > len(lines):
-        raise LspInvalidInputError("line is outside the current document")
-    line = lines[position.line - 1]
-    if line.endswith("\r"):
-        line = line[:-1]
-    offset = position.character - 1
-    if offset > len(line):
-        raise LspInvalidInputError("character is outside the current line")
-    utf16_character = len(line[:offset].encode("utf-16-le")) // 2
-    return {"line": position.line - 1, "character": utf16_character}
+    return lsp_positions.to_lsp_position(content, position, error_type=LspInvalidInputError)
 
 
 def parse_lsp_range(
     raw_range: Mapping[str, object],
 ) -> tuple[tuple[int, int], tuple[int, int]]:
-    def position(name: str) -> tuple[int, int]:
-        raw = raw_range.get(name)
-        if not isinstance(raw, Mapping):
-            raise LspProtocolError(f"LSP range {name!r} must be an object")
-        line = raw.get("line")
-        character = raw.get("character")
-        if (
-            not isinstance(line, int)
-            or isinstance(line, bool)
-            or line < 0
-            or not isinstance(character, int)
-            or isinstance(character, bool)
-            or character < 0
-        ):
-            raise LspProtocolError("LSP positions must be non-negative integers")
-        return line, character
-
-    start = position("start")
-    end = position("end")
-    if end < start:
-        raise LspProtocolError("LSP range end precedes its start")
-    return start, end
+    return lsp_positions.parse_lsp_range(raw_range, error_type=LspProtocolError)
 
 
 def to_public_range(
@@ -64,26 +34,8 @@ def to_public_range(
 
 
 def to_public_position(content: str, value: tuple[int, int]) -> CodePosition:
-    line_number, utf16_character = value
-    lines = content.split("\n")
-    if line_number >= len(lines):
-        raise LspProtocolError("LSP result line is outside the target document")
-    line = lines[line_number]
-    if line.endswith("\r"):
-        line = line[:-1]
-    consumed = 0
-    code_points = 0
-    for character in line:
-        if consumed == utf16_character:
-            break
-        width = len(character.encode("utf-16-le")) // 2
-        if consumed + width > utf16_character:
-            raise LspProtocolError("LSP position splits a UTF-16 surrogate pair")
-        consumed += width
-        code_points += 1
-    if consumed != utf16_character:
-        raise LspProtocolError("LSP result character is outside the target line")
-    return CodePosition(line=line_number + 1, character=code_points + 1)
+    line, character = lsp_positions.from_lsp_position(content, value, error_type=LspProtocolError)
+    return CodePosition(line=line, character=character)
 
 
 def fallback_public_range(
