@@ -18,7 +18,6 @@ from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
 from loushang.harnesswork.goal import (
-    GoalAssessment,
     GoalBasis,
     GoalError,
     GoalFacts,
@@ -486,83 +485,15 @@ class RepositoryDomain:
         )
 
     def assess_now(self, basis, facts):
-        try:
-            snapshot, *_ = self._current_inputs(basis)
-            if facts.busy or facts.unresolved:
-                return GoalAssessment(basis, "more_evidence", "work_busy_or_unresolved")
-            evidence, _, _, _, invalid, stalled = self._observations(basis, facts)
-            failures = [
-                row
-                for row in evidence
-                if row["phase"] == "planning_call_failure"
-                and row["revision"] == basis.goal.revision
-                and row["epoch"] == basis.goal.epoch
-            ]
-            reason = (
-                "planning_model_call_failed:" + failures[-1]["error_code"]
-                if failures
-                else basis.goal.reason
-            )
-            if failures or (
-                basis.goal.status == "paused"
-                and reason.startswith("planning_model_call_failed:")
-            ):
-                return GoalAssessment(
-                    basis, "needs_user", reason, proof={"validity": "current"}
-                )
-            result = REPOSITORY_REVIEW.current_verification(basis, evidence, snapshot)
-            reviews = [
-                row
-                for row in evidence
-                if row["phase"] == "review"
-                and row["revision"] == basis.goal.revision
-                and row["epoch"] == basis.goal.epoch
-                and row["result"]["identity"]["inventory"] == snapshot
-            ]
-            if any(row["result"]["decision"] == "rejected" for row in reviews):
-                return GoalAssessment(basis, "more_evidence", "review_rejected")
-            if result is not None and result["passed"]:
-                identity = self._review_identity(basis, result)
-                approved = [
-                    row
-                    for row in reviews
-                    if row["result"]["identity"] == identity
-                    and row["result"]["decision"] == "approved"
-                ]
-                if not approved:
-                    return GoalAssessment(
-                        basis, "more_evidence", "review_required", proof=identity
-                    )
-                if len(approved) != 1:
-                    raise GoalError("ambiguous review")
-                return GoalAssessment(
-                    basis,
-                    "satisfied",
-                    "repository_contract_and_review_satisfied",
-                    coverage=tuple(r.id for r in self.task.requirements),
-                    operations=(result["identity"]["operation_id"], approved[0]["id"]),
-                    proof={
-                        **identity,
-                        "review_operation_id": approved[0]["id"],
-                        "review_id": approved[0]["result"]["review_id"],
-                    },
-                )
-            if basis.goal.status == "completed":
-                return GoalAssessment(
-                    basis, "more_evidence", "repository_verification_required"
-                )
-            if invalid >= 3 or stalled >= 2:
-                return GoalAssessment(basis, "needs_user", "repository_planning_limit")
-            return GoalAssessment(
-                basis, "more_evidence", "repository_verification_required"
-            )
-        except (ValueError, OSError, KeyError, StopIteration) as error:
-            return GoalAssessment(
-                basis,
-                "needs_user",
-                f"repository_evidence_unknown:{error}",
-                proof={"validity": "unknown"},
-            )
+        return REPOSITORY_REVIEW.assess_repository(
+            basis, facts,
+            read_inputs=partial(self._current_inputs, basis),
+            read_observations=lambda: self._observations(basis, facts),
+            read_review_identity=partial(self._review_identity, basis),
+            read_coverage=lambda: tuple(r.id for r in self.task.requirements),
+            invalid_limit=3,
+            stalled_limit=2,
+        )
 
     def confirm_current(self, assessment):
         try:
@@ -684,63 +615,14 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
             yield batch, run, delegated
 
     def _observed_work(self, basis, batch, run, evidence, knowledge, context):
-        phase = batch.source.get("phase")
-        item = self._implementation_observation(batch, run)
-        if phase in {"check", "verification"}:
-            result = self._verification(batch, run)
-            item["result"] = result
-            key = canonical(
-                {
-                    "inventory": result["inventory"],
-                    "check": result["check"],
-                    "failures": [r["failed"] for r in result["results"]],
-                }
-            )
-            progress = key not in knowledge
-        elif phase in {"inspect", "repair"}:
-            if context and run.status != "completed":
-                item["result"] = {
-                    "status": "partial",
-                    "reason": "delegated_work_not_completed",
-                }
-                return item, False
-            result = self._report(batch, run, "repository_report")
-            if result["before"] != plain(batch.source["inventory"]):
-                raise GoalError("repository execution input mismatch")
-            item["result"] = result
-            key = canonical({"inventory": result["after"], "phase": phase})
-            progress = (
-                result["before"] != result["after"]
-                if phase == "repair"
-                else key not in knowledge
-            )
-        elif phase == "review":
-            if run.status != "completed":
-                raise GoalError("review Work did not complete")
-            result, record = self._report_with_record(batch, run, "repository_review")
-            value = result["review"]
-            REPOSITORY_REVIEW.require_work_report(
+        return self._project_repository_work(
+            batch, run, knowledge, context,
+            read_verification=self._verification,
+            require_review=lambda value: REPOSITORY_REVIEW.require_work_report(
                 basis, batch, value, evidence,
                 policy_id=self.task.policy_id, task_digest=self.task.digest,
-            )
-            item["result"] = value
-            item["report_ref"] = {
-                "run_id": record.run_id,
-                "sequence": record.sequence,
-                "event_id": record.event_id,
-                "blob": record.blob.manifest_entry(),
-            }
-            key = canonical(
-                {
-                    "review_findings": value["findings"],
-                    "inventory": value["identity"]["inventory"],
-                }
-            )
-            progress = value["decision"] == "rejected" and key not in knowledge
-        else:
-            raise GoalError("unknown repository Work phase")
-        knowledge[key] = True
-        return item, progress
+            ),
+        )
 
     def _planning_remaining(self, basis, batches):
         remaining = super()._planning_remaining(basis, batches)

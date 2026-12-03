@@ -11,7 +11,7 @@ from dataclasses import replace
 from loushang.harnesswork.run_projection import project_work_runs
 
 from .contracts import GoalFacts, PolicyStop
-from .records import GoalError, plain
+from .records import GoalError, canonical, plain
 
 
 class BatchPlanningPolicy:
@@ -97,6 +97,65 @@ class BatchPlanningPolicy:
             "epoch": batch.epoch,
             "action": plain(batch.source.get("action")),
         }
+
+    def _project_repository_work(
+        self, batch, run, knowledge, context, *, read_verification, require_review,
+    ):
+        """Read the original Work reports and project repository phase progress."""
+        phase = batch.source.get("phase")
+        item = self._implementation_observation(batch, run)
+        if phase in {"check", "verification"}:
+            result = read_verification(batch, run)
+            item["result"] = result
+            key = canonical(
+                {
+                    "inventory": result["inventory"],
+                    "check": result["check"],
+                    "failures": [r["failed"] for r in result["results"]],
+                }
+            )
+            progress = key not in knowledge
+        elif phase in {"inspect", "repair"}:
+            if context and run.status != "completed":
+                item["result"] = {
+                    "status": "partial",
+                    "reason": "delegated_work_not_completed",
+                }
+                return item, False
+            result = self._report(batch, run, "repository_report")
+            if result["before"] != plain(batch.source["inventory"]):
+                raise GoalError("repository execution input mismatch")
+            item["result"] = result
+            key = canonical({"inventory": result["after"], "phase": phase})
+            progress = (
+                result["before"] != result["after"]
+                if phase == "repair"
+                else key not in knowledge
+            )
+        elif phase == "review":
+            if run.status != "completed":
+                raise GoalError("review Work did not complete")
+            result, record = self._report_with_record(batch, run, "repository_review")
+            value = result["review"]
+            require_review(value)
+            item["result"] = value
+            item["report_ref"] = {
+                "run_id": record.run_id,
+                "sequence": record.sequence,
+                "event_id": record.event_id,
+                "blob": record.blob.manifest_entry(),
+            }
+            key = canonical(
+                {
+                    "review_findings": value["findings"],
+                    "inventory": value["identity"]["inventory"],
+                }
+            )
+            progress = value["decision"] == "rejected" and key not in knowledge
+        else:
+            raise GoalError("unknown repository Work phase")
+        knowledge[key] = True
+        return item, progress
 
     def trace(self, basis, facts):
         """One read-only projection for live and detached original records."""

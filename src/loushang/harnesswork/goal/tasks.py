@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
-from .contracts import GoalAssessment, GoalBasis, PolicyStop
+from .contracts import GoalAssessment, GoalBasis, GoalFacts, PolicyStop
 from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
@@ -314,6 +314,92 @@ class TrustedReviewRecord:
             ):
                 raise GoalError("same candidate already reviewed; conflicting review")
 
+    def assess_repository(
+        self, basis: GoalBasis, facts: GoalFacts, *,
+        read_inputs: Callable[[], tuple[object, ...]],
+        read_observations: Callable[[], tuple[list[dict[str, Any]], object, object, int, int, int]],
+        read_review_identity: Callable[[Mapping[str, Any]], Mapping[str, object]],
+        read_coverage: Callable[[], tuple[str, ...]],
+        invalid_limit: int, stalled_limit: int,
+    ) -> GoalAssessment:
+        """Assess only current verification and its exact review evidence."""
+        try:
+            snapshot, *_ = read_inputs()
+            if facts.busy or facts.unresolved:
+                return GoalAssessment(basis, "more_evidence", "work_busy_or_unresolved")
+            evidence, _, _, _, invalid, stalled = read_observations()
+            failures = [
+                row
+                for row in evidence
+                if row["phase"] == "planning_call_failure"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+            ]
+            reason = (
+                "planning_model_call_failed:" + failures[-1]["error_code"]
+                if failures
+                else basis.goal.reason
+            )
+            if failures or (
+                basis.goal.status == "paused"
+                and reason.startswith("planning_model_call_failed:")
+            ):
+                return GoalAssessment(
+                    basis, "needs_user", reason, proof={"validity": "current"}
+                )
+            result = self.current_verification(basis, evidence, snapshot)
+            reviews = [
+                row
+                for row in evidence
+                if row["phase"] == "review"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+                and row["result"]["identity"]["inventory"] == snapshot
+            ]
+            if any(row["result"]["decision"] == "rejected" for row in reviews):
+                return GoalAssessment(basis, "more_evidence", "review_rejected")
+            if result is not None and result["passed"]:
+                identity = read_review_identity(result)
+                approved = [
+                    row
+                    for row in reviews
+                    if row["result"]["identity"] == identity
+                    and row["result"]["decision"] == "approved"
+                ]
+                if not approved:
+                    return GoalAssessment(
+                        basis, "more_evidence", "review_required", proof=identity
+                    )
+                if len(approved) != 1:
+                    raise GoalError("ambiguous review")
+                return GoalAssessment(
+                    basis,
+                    "satisfied",
+                    "repository_contract_and_review_satisfied",
+                    coverage=read_coverage(),
+                    operations=(result["identity"]["operation_id"], approved[0]["id"]),
+                    proof={
+                        **identity,
+                        "review_operation_id": approved[0]["id"],
+                        "review_id": approved[0]["result"]["review_id"],
+                    },
+                )
+            if basis.goal.status == "completed":
+                return GoalAssessment(
+                    basis, "more_evidence", "repository_verification_required"
+                )
+            if invalid >= invalid_limit or stalled >= stalled_limit:
+                return GoalAssessment(basis, "needs_user", "repository_planning_limit")
+            return GoalAssessment(
+                basis, "more_evidence", "repository_verification_required"
+            )
+        except (ValueError, OSError, KeyError, StopIteration) as error:
+            return GoalAssessment(
+                basis,
+                "needs_user",
+                f"repository_evidence_unknown:{error}",
+                proof={"validity": "unknown"},
+            )
 
 def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):
     """Freeze the host-selected verification request before any Work is prepared."""
