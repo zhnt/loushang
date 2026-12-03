@@ -4717,3 +4717,39 @@ counted 53,578 Coding directory lines with 109 directed internal edges.
 Including 1,006 externally attributed lines gives 54,584 Coding lines,
 4,883 below fixed main and 39,584 above the 15,000-line goal. Native
 platform and full P1–P4 acceptance remain open.
+
+### Hosted workspace opening and detached planning handoff
+
+In `ab6690c56`, the Coding Hosted factory asks the existing
+[AppHost canonical catalog owner](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+to verify the binding's admitted type and identity. A display-only candidate
+still returns before workspace IO. Both executable routes use the same
+settled workspace lookup, admitted tool ceiling, and settings directory.
+After a detached candidate transfers its display and original Writer source,
+that source starts the existing background planner inside its unpublished
+cleanup scope. A failure closes the transferred source. The writable
+candidate continues to keep its Writer until live Session delivery. Coding
+supplies the workspace resolver and builds the product Session bindings.
+
+In `5094213f2`, the unused Python client-settings request dispatcher exited.
+The [desktop client](../../../../gui/src-tauri/src/client_settings.rs) owns
+connection request routing. The
+[AppHost preferences module](../../../../src/loushang/apphost/client_preferences.py)
+continues to own the Python read and write operations, with the existing
+Coding import aliases and configuration schema.
+
+Fixed main passed 12 focused Hosted cases. The final candidate selection
+passed 22 cases, including the same entry points and the focused retry of a
+tool-choice case that timed out in the earlier selection. Four AppHost
+preferences cases passed on both revisions. The existing optional-adapter
+consumer inventory failed on the extra edges from `hosted/resume.py` and
+`hosted/_goal_work.py`. The same two extra edges and no missing edges were
+reproduced against the archived `ca1b0a617` source with the original
+assertion. Scoped Ruff, mypy and documentation checks passed.
+
+Compared with `ca1b0a617`, Coding removed 105 physical lines and added 37.
+AppHost added 103 lines net, with zero Harness changes. System production
+code grew by 35 lines. The component script reports 6,346 Hosted lines and
+53,510 lines under Coding, with 109 internal edges. The 1,006 attributed
+external lines give 54,516, down 4,951 from fixed main and 39,516 above
+the goal. Native platform and full P1–P4 acceptance remain open.
