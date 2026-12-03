@@ -28,6 +28,7 @@ from typing import (
 
 from loushang.hosting.contracts import ChildSessionHostingPort
 from loushang.hosting.process_probe import (
+    ProcessHostFactory,
     ProcessProbe,
     ProcessProbeOutputError,
     ProcessProbeResultError,
@@ -189,6 +190,116 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
     async def close(self) -> None:
         if not await self._probe.close():
             raise self._failed("cleanup_incomplete") from None
+
+
+_ProbeAttemptT = TypeVar("_ProbeAttemptT", bound=_NativeWorkerProbeAttempt[Any])
+_ProbeReportT = TypeVar("_ProbeReportT")
+
+
+class _ProbeReceiptBinding(Protocol):
+    @property
+    def receipt_fingerprint(self) -> str: ...
+
+
+class _NativeWorkerProbeRun(Generic[_ProbeAttemptT, _ProbeReportT]):
+    """Retain the admitted native attempt and report its settled evidence."""
+
+    __slots__ = ("_attempt", "_cwd", "_probe", "_selection_generation", "_timeout_seconds")
+
+    _attempt_type: type[_ProbeAttemptT]
+    _report: Callable[..., _ProbeReportT]
+
+    def __init__(
+        self,
+        *,
+        selection_generation: int,
+        cwd: Path,
+        timeout_seconds: float,
+        process_host_factory: ProcessHostFactory,
+        max_output_bytes: int,
+        max_transitions: int,
+    ) -> None:
+        self._probe = ProcessProbe(
+            process_host_factory, max_output_bytes=max_output_bytes, max_transitions=max_transitions,
+        )
+        self._selection_generation = selection_generation
+        self._cwd = cwd
+        self._timeout_seconds = timeout_seconds
+        self._attempt: _ProbeAttemptT | None = None
+
+    def _error(self, reason: str) -> RuntimeError:
+        attempt_type = self._attempt_type
+        return attempt_type._error(attempt_type._code_prefix + reason)
+
+    def bind_attempt(
+        self,
+        *,
+        admit_candidate: Callable[[], bool],
+        policy: Callable[[], ProductWorkerActivationPolicyV1],
+    ) -> _ProbeAttemptT:
+        if self._attempt is not None or not admit_candidate():
+            raise self._error("attempt_invalid")
+        attempt = self._attempt_type(
+            policy=policy,
+            selection_generation=self._selection_generation,
+            cwd=self._cwd,
+            timeout_seconds=self._timeout_seconds,
+            probe=self._probe,
+        )
+        self._attempt = attempt
+        return attempt
+
+    def cleanup_failure(self) -> RuntimeError:
+        return self._error("cleanup_incomplete")
+
+    def complete(self, binding: _ProbeReceiptBinding) -> _ProbeReportT:
+        if self._attempt is None:
+            raise self._error("attempt_missing")
+        backend = self._probe.require_observed_backend("published", "exited", "closed")
+        return self._outcome(
+            "ready", self._attempt_type._code_prefix + "ready",
+            receipt_fingerprint=binding.receipt_fingerprint, backend=backend,
+        )
+
+    def failed(self, error: BaseException, cleanup_complete: bool) -> _ProbeReportT:
+        attempt = self._attempt
+        prefix = self._attempt_type._code_prefix
+        if not cleanup_complete:
+            code = prefix + "cleanup_incomplete"
+        elif attempt is not None and attempt.failure_code is not None:
+            code = attempt.failure_code
+        elif isinstance(error, self._attempt_type._error_type):
+            code = getattr(error, "code")
+        elif isinstance(error, ProcessProbeResultError):
+            code = prefix + error.reason
+        else:
+            code = prefix + "runtime_unavailable"
+        return self._outcome(
+            "failed",
+            code,
+            receipt_fingerprint=None if attempt is None else attempt._receipt.fingerprint,
+            backend=self._probe.backend_id(),
+        )
+
+    def _outcome(
+        self,
+        state: Literal["ready", "failed"],
+        code: str,
+        *,
+        receipt_fingerprint: str | None,
+        backend: str | None,
+    ) -> _ProbeReportT:
+        attempt = self._attempt
+        return self._report(
+            operation="run",
+            state=state,
+            code=code,
+            selection_generation=self._selection_generation,
+            receipt_fingerprint=receipt_fingerprint,
+            attempt_fingerprint=None if attempt is None else attempt.attempt_fingerprint,
+            hosting_backend_id=backend,
+            hosting_transitions=tuple(self._probe.transitions),
+        )
 
 
 def _project_worker_attempt_status(

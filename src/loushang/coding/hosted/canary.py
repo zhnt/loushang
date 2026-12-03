@@ -52,13 +52,10 @@ from loushang.coding.hosted.product import (
 from loushang.harness.worker import ProductWorkerActivationPolicyV1
 from loushang.harness.worker._product_attempt_lifecycle import (
     _NativeWorkerProbeAttempt,
+    _NativeWorkerProbeRun,
 )
 from loushang.hosting import create_process_host
-from loushang.hosting.process_probe import (
-    ProcessHostFactory,
-    ProcessProbe,
-    ProcessProbeResultError,
-)
+from loushang.hosting.process_probe import ProcessHostFactory
 
 CODING_APPHOST_CANARY_REPORT_VERSION = 1
 CODING_APPHOST_CANARY_TIMEOUT_SECONDS = 10.0
@@ -218,28 +215,10 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
         return replace(status, code=code, readiness="ready")
 
 
-class _AttemptFactory:
-    __slots__ = (
-        "_cwd",
-        "_probe",
-        "_selection_generation",
-        "_timeout_seconds",
-        "attempt",
-    )
-
-    def __init__(
-        self,
-        *,
-        selection_generation: int,
-        cwd: Path,
-        timeout_seconds: float,
-        probe: ProcessProbe,
-    ) -> None:
-        self._selection_generation = selection_generation
-        self._cwd = cwd
-        self._timeout_seconds = timeout_seconds
-        self._probe = probe
-        self.attempt: _NativeCanaryAttempt | None = None
+class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostCanaryReportV1]):
+    __slots__ = ()
+    _attempt_type = _NativeCanaryAttempt
+    _report = staticmethod(CodingAppHostCanaryReportV1)
 
     def create_attempt(
         self,
@@ -247,21 +226,12 @@ class _AttemptFactory:
         binding_key: SessionBindingKeyV1,
         opaque_session_binding: object,
     ) -> CodingAppHostWorkerAttemptV1:
-        if self.attempt is not None or not isinstance(
-            opaque_session_binding, _StaticOpenedCandidate
-        ):
-            raise CodingAppHostCanaryError(code="coding_apphost_canary_attempt_invalid")
-        attempt = _NativeCanaryAttempt(
+        return self.bind_attempt(
+            admit_candidate=lambda: isinstance(opaque_session_binding, _StaticOpenedCandidate),
             policy=lambda: _worker_policy(
                 binding_key=binding_key, selection_generation=self._selection_generation,
             ),
-            selection_generation=self._selection_generation,
-            cwd=self._cwd,
-            timeout_seconds=self._timeout_seconds,
-            probe=self._probe,
         )
-        self.attempt = attempt
-        return attempt
 
 
 class _ProfileFactory:
@@ -293,43 +263,16 @@ async def run_coding_apphost_canary(
     if type(request) is not CodingAppHostCanaryRequestV1:
         raise TypeError("Coding AppHost canary request is invalid")
     journal = CodingAppHostCanaryControlJournal(cast(Path, request.control_path))
-    try:
-        if request.operation == "status":
-            return _control_report(
-                "status",
-                await journal.snapshot_async(timeout_seconds=request.timeout_seconds),
-            )
-        if request.operation == "enable":
-            return _control_report(
-                "enable",
-                await journal.enable_async(
-                    operation_id=token_hex(16),
-                    timeout_seconds=request.timeout_seconds,
-                ),
-            )
-        if request.operation == "rollback":
-            return _control_report(
-                "rollback",
-                await journal.rollback_async(
-                    operation_id=token_hex(16),
-                    timeout_seconds=request.timeout_seconds,
-                ),
-            )
-        async with journal.admitted_run_async(
-            timeout_seconds=request.timeout_seconds
-        ) as control:
-            return await _run_native_canary(
-                request,
-                control=control,
-                journal=journal,
-                process_host_factory=process_host_factory,
-            )
-    except CodingAppHostCanaryControlError as error:
-        return _control_failure_report(
-            request.operation,
-            code=error.code,
-            selection_generation=error.selection_generation,
-        )
+    return await journal.execute_selection_command(
+        request.operation,
+        timeout_seconds=request.timeout_seconds,
+        new_operation_id=lambda: token_hex(16),
+        report_selection=_control_report,
+        report_failure=_control_failure_report,
+        run_admitted=lambda control: _run_native_canary(
+            request, control=control, journal=journal, process_host_factory=process_host_factory,
+        ),
+    )
 
 
 async def _run_native_canary(
@@ -339,16 +282,13 @@ async def _run_native_canary(
     journal: CodingAppHostCanaryControlJournal,
     process_host_factory: ProcessHostFactory,
 ) -> CodingAppHostCanaryReportV1:
-    probe = ProcessProbe(
-        process_host_factory,
-        max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
-        max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
-    )
     attempts = _AttemptFactory(
         selection_generation=control.selection_generation,
         cwd=request.cwd,
         timeout_seconds=request.timeout_seconds,
-        probe=probe,
+        process_host_factory=process_host_factory,
+        max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
+        max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
     )
 
     def read_binding(profile_binding: object) -> CodingAppHostProductBindingV1:
@@ -357,59 +297,13 @@ async def _run_native_canary(
             raise CodingAppHostCanaryError(code="coding_apphost_canary_binding_invalid")
         return binding
 
-    def complete(binding: CodingAppHostProductBindingV1) -> CodingAppHostCanaryReportV1:
-        attempt = attempts.attempt
-        if attempt is None:
-            raise CodingAppHostCanaryError(code="coding_apphost_canary_attempt_missing")
-        backend = probe.require_observed_backend("published", "exited", "closed")
-        return CodingAppHostCanaryReportV1(
-            operation="run",
-            state="ready",
-            code="coding_apphost_canary_ready",
-            selection_generation=control.selection_generation,
-            receipt_fingerprint=binding.receipt_fingerprint,
-            attempt_fingerprint=attempt.attempt_fingerprint,
-            hosting_backend_id=backend,
-            hosting_transitions=tuple(probe.transitions),
-        )
-
-    def failed(error: BaseException, cleanup_complete: bool) -> CodingAppHostCanaryReportV1:
-        attempt = attempts.attempt
-        code = (
-            "coding_apphost_canary_cleanup_incomplete"
-            if not cleanup_complete
-            else attempt.failure_code
-            if attempt is not None and attempt.failure_code is not None
-            else error.code
-            if isinstance(error, CodingAppHostCanaryError)
-            else f"coding_apphost_canary_{error.reason}"
-            if isinstance(error, ProcessProbeResultError)
-            else "coding_apphost_canary_runtime_unavailable"
-        )
-        return CodingAppHostCanaryReportV1(
-            operation="run",
-            state="failed",
-            code=code,
-            selection_generation=control.selection_generation,
-            receipt_fingerprint=(
-                None if attempt is None else attempt.status.receipt_fingerprint
-            ),
-            attempt_fingerprint=(
-                None if attempt is None else attempt.attempt_fingerprint
-            ),
-            hosting_backend_id=probe.backend_id(),
-            hosting_transitions=tuple(probe.transitions),
-        )
-
     return await _run_ephemeral_resume(
         lambda: _create_canary_composition(journal=journal, attempts=attempts),
         profile_id=_PROFILE_ID,
         read_binding=read_binding,
-        complete=complete,
-        failed=failed,
-        cleanup_failure=lambda: CodingAppHostCanaryError(
-            code="coding_apphost_canary_cleanup_incomplete"
-        ),
+        complete=attempts.complete,
+        failed=attempts.failed,
+        cleanup_failure=attempts.cleanup_failure,
     )
 
 
@@ -525,7 +419,6 @@ def _control_report(
 
 def _control_failure_report(
     operation: CodingAppHostCanaryOperation,
-    *,
     code: str,
     selection_generation: int,
 ) -> CodingAppHostCanaryReportV1:
