@@ -35,26 +35,18 @@ from loushang.apphost.contracts import (
     SessionIdentityProjectionV1,
     _session_binding_key,
 )
-from loushang.apphost.runtime import AppHostRuntimeV1, _BoundProfileView
-from loushang.appserver.protocol import SessionIdentityV1, SessionOpenSpecV1
+from loushang.apphost.runtime import _BoundProfileView
 from loushang.foundation._owned_tasks import _try_settle_owned_closes
-from loushang.harness.events import RuntimeEvent
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import (
     _get_close_task,
     _UnpublishedProductOwners,
 )
-from loushang.harness.session import SessionControlPort
 
-from ._canonical_transcript_catalog import (
-    session_identity_matches_open,
-)
 from .session_control import (
-    EventT,
-    SnapshotT,
     _EventProjection,
-    _foreground_selection_identity,
     _HostedBinding,
+    _LeasedForegroundBindingMethods,
     _SnapshotProjection,
     _validate_foreground_binding,
 )
@@ -257,112 +249,6 @@ class _StaticSessionCatalog:
         ):
             raise self._error("candidate_rejected")
         return _StaticOpenedCandidate(envelope)
-
-
-class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
-    """Own the profile lease and the exact Session that it was issued for."""
-
-    __slots__ = (
-        "_binding", "_close_lock", "_close_task", "_identity", "_lease",
-        "_lease_closed", "_runtime", "_runtime_closed", "_execution_projection",
-    )
-
-    _binding: _HostedBinding[SnapshotT, EventT]
-    _close_lock: asyncio.Lock
-    _close_task: asyncio.Task[None] | None
-    _identity: SessionIdentityV1 | None
-    _lease: AppHostSessionLeaseV1
-    _lease_closed: bool
-    _runtime: AppHostRuntimeV1
-    _runtime_closed: bool
-    _execution_projection: tuple[object, ...] | None
-
-    def __init__(
-        self,
-        *,
-        runtime: AppHostRuntimeV1,
-        lease: AppHostSessionLeaseV1,
-        binding: _HostedBinding[SnapshotT, EventT],
-        identity: SessionIdentityV1 | None = None,
-    ) -> None:
-        self._runtime = runtime
-        self._lease = lease
-        self._binding = binding
-        self._identity = identity
-        self._lease_closed = False
-        self._runtime_closed = False
-        self._close_lock = asyncio.Lock()
-        self._close_task = None
-        self._execution_projection = None
-
-    @property
-    def identity(self) -> SessionIdentityV1:
-        return self._binding.identity if self._identity is None else self._identity
-
-    @property
-    def control(self) -> SessionControlPort | None:
-        return self._binding.control
-
-    def project_snapshot(self) -> SnapshotT:
-        return self._binding.project_snapshot()
-
-    def project_explicit_title(self) -> str | None:
-        getter = getattr(self._binding, "project_explicit_title", None)
-        return getter() if callable(getter) else None
-
-    def project_title(self) -> str:
-        getter = getattr(self._binding, "project_title", None)
-        return getter() if callable(getter) else self._binding.project_snapshot().title
-
-    def project_event(self, event: RuntimeEvent[object]) -> EventT | None:
-        return self._binding.project_event(event)
-
-    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        return await self._binding.respond_interaction(interaction_id, outcome)
-
-    def _seal_execution_projection(
-        self,
-        request: SessionOpenSpecV1,
-        *,
-        original: SessionIdentityV1,
-        runtime: AppHostRuntimeV1,
-        profile_id: str,
-        admits: Callable[[SessionOpenSpecV1], bool],
-    ) -> None:
-        """Bind the admitted scope to this exact runtime, lease, and control."""
-        if (
-            self._runtime is not runtime
-            or self._lease.profile_id != profile_id
-            or self._lease.profile_binding is not self._binding
-            or self._lease.binding_key != _session_binding_key(original)
-            or not admits(request)
-            or self.identity != _foreground_selection_identity(original, request)
-            or not session_identity_matches_open(request, self.identity)
-            or self._execution_projection is not None
-            or self._close_task is not None
-        ):
-            raise ValueError("invalid managed execution projection")
-        self._execution_projection = (
-            self._binding, self._lease, self._runtime, original, self.identity,
-            self.control, self._lease.profile_id, self,
-        )
-
-    async def close(self) -> None:
-        async with self._close_lock:
-            if self._runtime_closed:
-                return
-            task = self._close_task = _get_close_task(
-                self._close_task, self._close_once
-            )
-        await await_owned_task(task)
-
-    async def _close_once(self) -> None:
-        if not self._lease_closed:
-            await self._lease.close()
-            self._lease_closed = True
-        if not self._runtime_closed:
-            await self._runtime.close_session(self._lease.binding_key)
-            self._runtime_closed = True
 
 
 def _owns_execution_projection(
