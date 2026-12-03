@@ -45,7 +45,9 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
     ProductSelectedResourceInput,
+    project_base_resource_inputs,
     read_captured_resource_body,
+    validate_base_resource_selection,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     capture_selected_resource_bodies as capture_selected_resource_bodies,
@@ -102,7 +104,8 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
     resource_bodies: tuple[CodingBaseProductResourceBody, ...] = field(repr=False)
 
     def __post_init__(self) -> None:
-        self.validate_store_selection(
+        validate_base_resource_selection(
+            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             changed_authority="Product Coding base changed owner authority facts",
         )
@@ -120,7 +123,7 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
         """Pair captured bytes with their exact Product owner admissions."""
-        return StoreBaseSessionCompilation.product_resource_inputs(self)
+        return project_base_resource_inputs(self, self.resource_bodies)
 
     def build_owners(
         self,

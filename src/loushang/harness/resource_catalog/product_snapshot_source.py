@@ -50,6 +50,9 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductBaseSelectionEvidence,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
@@ -252,6 +255,29 @@ class SelectedResourceCompilation(Generic[_CapturedBodyT]):
         return project_selected_resource_inputs(
             self.product_composition.resource_admissions, self.selected_manifests, self.resource_bodies
         )
+
+
+def validate_base_resource_selection(
+    selection: ProductBaseSelectionEvidence, authorities: Iterable[OwnerContributionAuthority],
+    bodies: tuple[_CapturedProductResourceBody, ...], *, base_plugin_id: str, changed_authority: str,
+) -> None:
+    """Check the Store selections against the base Session's original admission."""
+    validate_product_resource_compilation(
+        selection.plan, selection.product_composition, authorities,
+        base_plugin_id=base_plugin_id, selected_base=selection.selected_manifest,
+        selected_capabilities=selection.selected_capability_manifests,
+        selected_resources=selection.selected_external_data_manifests,
+        bodies=bodies, changed_authority=changed_authority,
+    )
+
+
+def project_base_resource_inputs(
+    selection: ProductBaseSelectionEvidence, bodies: tuple[_CapturedProductResourceBody, ...],
+) -> tuple[ProductSelectedResourceInput, ...]:
+    return project_selected_resource_inputs(
+        selection.product_composition.resource_admissions,
+        (selection.selected_manifest, *selection.selected_external_data_manifests), bodies,
+    )
 
 
 def read_captured_resource_body(

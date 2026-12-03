@@ -159,7 +159,6 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
-        ProductSelectedResourceInput,
     )
     from loushang.harness.resources.plugins.distribution_evidence import (
         InstalledPythonDistributionEvidenceResolver,
@@ -2905,31 +2904,6 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     @abstractmethod
     def __post_init__(self) -> None:
         """Apply the Product's admission policy to the completed Store selection."""
-
-    def validate_store_selection(self, *, base_plugin_id: str, changed_authority: str) -> None:
-        from loushang.harness.resource_catalog.product_snapshot_source import (
-            validate_product_resource_compilation,
-        )
-
-        validate_product_resource_compilation(
-            self.plan, self.product_composition, (binding.authority for binding in self.owner_bindings),
-            base_plugin_id=base_plugin_id, selected_base=self.selected_manifest,
-            selected_capabilities=self.selected_capability_manifests,
-            selected_resources=self.selected_external_data_manifests, bodies=self.resource_bodies,
-            changed_authority=changed_authority,
-        )
-
-    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
-        from loushang.harness.resource_catalog.product_snapshot_source import (
-            project_selected_resource_inputs,
-        )
-
-        return project_selected_resource_inputs(
-            self.product_composition.resource_admissions,
-            (self.selected_manifest, *self.selected_external_data_manifests), self.resource_bodies,
-        )
-
-
 
 
 class _CaptureResourceBodies(Protocol[_BodyCo]):
