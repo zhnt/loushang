@@ -6425,3 +6425,37 @@ Coding directory has 47,967 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,973 lines, down 10,494
 from fixed main and 33,973 above target. Full P1–P4 acceptance and final
 attribution review remain open.
+
+### Startup capability routing and configuration roots
+
+In `a85639699`, [Harness Session startup](../../../../src/loushang/harness/session/bootstrap_construction.py)
+decides whether the managed Plugin startup needs a temporary root. The
+Catalog custody prepares only requested configurations and chooses the
+existing temporary, legacy or Product private-data root before calling
+the Product factory. It also handles the declared management-disabled
+outcome for eager preparation. When a dormant Capability is first used,
+the same owner selects fenced or managed preparation, passes the managed
+cleanup directly to the existing failure custodian, and attaches the
+temporary-root cleanup to the acquired fenced preparation. Coding
+supplies Plugin IDs, stable directory names, configuration factories,
+the management-disabled code, and exact first-party approval policy.
+The Coding root choice, eager suppression and deferred dispatch bodies
+have exited.
+
+The same six Linux cases passed at branch base `50f1f6e30` and the
+candidate. They cover legacy disable, managed base startup, dormant LSP
+activation and reopen, cleanup retry, and late Session construction
+rollback. The Catalog route that compiles LSP and configured resources
+without a base Plugin also passed. Seven existing RCP5 architecture
+assertions passed. The other two failed identically on both revisions:
+the exact-v4 source inventory and the expected v4 consumer in refresh
+still refer to the earlier skill Catalog implementation. Scoped Ruff
+and mypy passed.
+
+Coding removed 115 lines and added 80, including the Product bindings.
+Harness gained 49 net lines, for 14 additional production Python lines
+overall. Composition has 5,446 lines, in-degree 13 and out-degree 14.
+The Coding directory contains 47,932 lines and 109 internal edges. With
+1,006 externally attributed lines, Coding totals 48,938 lines, down
+10,529 from fixed main and 33,938 above target. Full P1–P4 acceptance
+and the final attribution review remain open.
