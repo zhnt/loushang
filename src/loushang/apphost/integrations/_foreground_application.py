@@ -1,0 +1,215 @@
+"""Shared AppHost preparation for foreground and continuity applications."""
+
+from __future__ import annotations
+
+import inspect
+from collections.abc import Awaitable, Callable
+from functools import partial
+from typing import TypeVar
+
+from loushang.appservice import HostedSessionResolverV1
+from loushang.appservice.discovery_ports import (
+    HostedSessionDiscoveryBindingV1,
+    HostedSessionDiscoveryScopeV1,
+    require_admitted_scopes,
+    require_discovery_context,
+)
+from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.appservice.ports import HostedWorkspacePort
+from loushang.foundation._owned_tasks import _join_failure_first
+
+from .._ownership import (
+    _construct_product_apphost,
+    _require_async_method,
+    _require_product_admission_ports,
+    _require_session_catalog_methods,
+)
+from ..application import (
+    HostedApplicationActivationV1,
+    HostedApplicationProductOwnerV1,
+    HostedApplicationRequestV1,
+    HostedApplicationRuntimeV1,
+    create_hosted_application_runtime,
+)
+from ..contracts import (
+    _OPAQUE_TOKEN,
+    _STABLE_ID,
+    AdmissionGenerationSourceV1,
+    AppHostCatalogInputV1,
+    AppHostShutdownBudgetV1,
+    ProductCandidateValidatorV1,
+    ProductFactoryV1,
+    ProductRegistrationV1,
+    ProfileFactoryV1,
+    ProfileRegistrationV1,
+    SessionIdentityCatalogPortV1,
+)
+from ..runtime import AppHostRuntimeV1
+
+
+class _ForegroundApplicationInput:
+    """AppHost input shared by Product-specific foreground requests."""
+
+    __slots__ = ()
+
+    activation: HostedApplicationActivationV1
+    generation_id: str
+    product_version: str
+    compatibility_id: str
+    profile_id: str
+    profile_version: str
+    product_admission_source: AdmissionGenerationSourceV1
+    profile_admission_source: AdmissionGenerationSourceV1
+    candidate_validator: ProductCandidateValidatorV1
+    sessions: SessionIdentityCatalogPortV1
+    session_factory: object
+    session_owner: HostedApplicationProductOwnerV1 | None
+    shutdown_budget: AppHostShutdownBudgetV1
+    phase_timeout_seconds: float
+    service_close_timeout_seconds: float
+    operation_id_factory: Callable[[], str]
+    service_id_factory: Callable[[], str] | None
+    admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None
+    discovery: HostedSessionDiscoveryBindingV1 | None
+    execution: HostedExecutionServiceBindingV1 | None
+    managed_mux: ManagedMuxServiceBindingV1 | None
+    workspaces: HostedWorkspacePort | None
+
+    def _require_foreground_application_input(
+        self,
+        *,
+        product_id: str,
+        product_label: str,
+    ) -> None:
+        label = f"{product_label} hosted application"
+        if self.session_owner is not None:
+            _require_async_method(self.session_owner, "close", label=label)
+            fence = inspect.getattr_static(type(self.session_owner), "fence", None)
+            if not callable(fence) or inspect.iscoroutinefunction(fence):
+                raise TypeError(f"invalid {product_label} Session owner fence")
+        require_discovery_context(self.discovery, product_id, self.generation_id)
+        if (
+            self.execution is not None
+            and type(self.execution) is not HostedExecutionServiceBindingV1
+        ):
+            raise TypeError(f"invalid {product_label} execution activation")
+        require_admitted_scopes(self.admitted_scopes, product_id)
+        if self.discovery is not None and self.discovery.scopes != self.admitted_scopes:
+            raise ValueError("discovery and resolver scopes must agree")
+        if type(self.activation) is not HostedApplicationActivationV1:
+            raise TypeError(f"{label} requires explicit activation")
+        for name, value in (
+            ("generation_id", self.generation_id),
+            ("product_version", self.product_version),
+            ("compatibility_id", self.compatibility_id),
+            ("profile_version", self.profile_version),
+        ):
+            if not isinstance(value, str) or _OPAQUE_TOKEN.fullmatch(value) is None:
+                raise ValueError(f"{label} {name} is invalid")
+        if _STABLE_ID.fullmatch(self.profile_id) is None:
+            raise ValueError(f"{label} profile_id is invalid")
+        _require_product_admission_ports(
+            (self.product_admission_source, self.profile_admission_source),
+            self.candidate_validator,
+            label=label,
+        )
+        _require_session_catalog_methods(self.sessions, label=label)
+        _require_async_method(self.session_factory, "create_session", label=label)
+        if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
+            raise TypeError(f"{label} shutdown budget is invalid")
+        if not callable(self.operation_id_factory) or (
+            self.service_id_factory is not None
+            and not callable(self.service_id_factory)
+        ):
+            raise TypeError(f"{label} ID factory is invalid")
+
+    def _foreground_application_catalog(
+        self,
+        *,
+        product_id: str,
+        product_factory: ProductFactoryV1,
+        make_profile: Callable[[str], ProfileFactoryV1],
+    ) -> AppHostCatalogInputV1:
+        product = ProductRegistrationV1.for_generation(
+            generation_id=self.generation_id,
+            product_id=product_id,
+            product_version=self.product_version,
+            compatibility_id=self.compatibility_id,
+            supported_profile_ids=(self.profile_id,),
+            factory=product_factory,
+            candidate_validator=self.candidate_validator,
+            admission_source=self.product_admission_source,
+        )
+        profile = ProfileRegistrationV1.for_generation(
+            generation_id=self.generation_id,
+            profile_id=self.profile_id,
+            profile_version=self.profile_version,
+            factory=make_profile(self.profile_id),
+            admission_source=self.profile_admission_source,
+        )
+        return AppHostCatalogInputV1(
+            generation_id=self.generation_id,
+            products=(product,),
+            profiles=(profile,),
+        )
+
+    def _foreground_application_request(
+        self,
+        *,
+        product_id: str,
+        runtime: AppHostRuntimeV1,
+        resolver: HostedSessionResolverV1,
+        product_owner: HostedApplicationProductOwnerV1,
+    ) -> HostedApplicationRequestV1:
+        return HostedApplicationRequestV1(
+            activation=self.activation,
+            product_id=product_id,
+            generation_id=self.generation_id,
+            apphost=runtime,
+            resolver=resolver,
+            product_owner=product_owner,
+            shutdown_budget=self.shutdown_budget,
+            phase_timeout_seconds=self.phase_timeout_seconds,
+            service_close_timeout_seconds=self.service_close_timeout_seconds,
+            service_id_factory=self.service_id_factory,
+            discovery=self.discovery,
+            execution=self.execution,
+            managed_mux=self.managed_mux,
+            workspaces=self.workspaces,
+        )
+
+
+_FactoryT = TypeVar("_FactoryT", bound=HostedApplicationProductOwnerV1)
+
+
+async def _open_foreground_application(
+    request: _ForegroundApplicationInput,
+    *,
+    product_label: str,
+    load_sessions: Callable[[], Awaitable[None]],
+    make_product_factory: Callable[[], _FactoryT],
+    catalog_input: Callable[[_FactoryT], AppHostCatalogInputV1],
+    application_request: Callable[
+        [_FactoryT, AppHostRuntimeV1], HostedApplicationRequestV1
+    ],
+    cleanup_failure: str,
+) -> HostedApplicationRuntimeV1:
+    if request.managed_mux is not None:
+        raise ValueError(f"managed Mux requires {product_label} application continuity")
+    await load_sessions()
+    product_factory = make_product_factory()
+
+    def bind(runtime: AppHostRuntimeV1) -> HostedApplicationRuntimeV1:
+        return create_hosted_application_runtime(
+            application_request(product_factory, runtime)
+        )
+
+    return await _construct_product_apphost(
+        partial(catalog_input, product_factory),
+        request.sessions,
+        product_factory,
+        bind,
+        cleanup_failure=RuntimeError(cleanup_failure),
+        join_owned=_join_failure_first,
+    )

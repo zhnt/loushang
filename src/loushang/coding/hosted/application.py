@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
@@ -16,9 +15,7 @@ from loushang.apphost import (
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
     ProductProfileBindingV1,
-    ProductRegistrationV1,
     ProfileLeaseV1,
-    ProfileRegistrationV1,
     SessionBindingKeyV1,
     SessionIdentityCatalogPortV1,
 )
@@ -28,19 +25,16 @@ from loushang.apphost import (
 from loushang.apphost import (
     ScopedProductRuntimeV1 as ScopedProductRuntimeV1,
 )
-from loushang.apphost._ownership import (
-    _construct_product_apphost,
-    _require_async_method,
-    _require_product_admission_ports,
-    _require_session_catalog_methods,
-)
 from loushang.apphost.application import (
     HostedApplicationActivationV1,
     HostedApplicationRequestV1,
     HostedApplicationRuntimeV1,
-    create_hosted_application_runtime,
 )
-from loushang.apphost.contracts import _OPAQUE_TOKEN, _STABLE_ID
+from loushang.apphost.contracts import _STABLE_ID
+from loushang.apphost.integrations._foreground_application import (
+    _ForegroundApplicationInput,
+    _open_foreground_application,
+)
 from loushang.apphost.integrations.session_control import (
     _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
@@ -55,7 +49,6 @@ from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     HostedSessionDiscoveryScopeV1,
     require_admitted_scopes,
-    require_discovery_context,
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
@@ -69,7 +62,6 @@ from loushang.coding.hosted.service_adapter import (
     CodingHostedSessionV1,
     CodingHostedSnapshotProjectionV1,
 )
-from loushang.harness.runtime import await_owned_task
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -104,7 +96,7 @@ class CodingHostedSessionOwnerV1(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingForegroundHostedApplicationRequestV1:
+class CodingForegroundHostedApplicationRequestV1(_ForegroundApplicationInput):
     """Complete explicit input for one Coding foreground hosted application."""
 
     activation: HostedApplicationActivationV1
@@ -160,42 +152,9 @@ class CodingForegroundHostedApplicationRequestV1:
         if self.managed_mux is not None and (type(self.managed_mux) is not ManagedMuxServiceBindingV1
                                             or not self.managed_selection):
             raise ValueError("managed Mux requires managed Coding selection")
-        if self.session_owner is not None:
-            _require_async_method(self.session_owner, "close", label="Coding hosted application")
-            fence = inspect.getattr_static(type(self.session_owner), "fence", None)
-            if not callable(fence) or inspect.iscoroutinefunction(fence):
-                raise TypeError("invalid Coding Session owner fence")
-        require_discovery_context(self.discovery, CODING_PRODUCT_ID, self.generation_id)
-        if self.execution is not None and type(self.execution) is not HostedExecutionServiceBindingV1:
-            raise TypeError("invalid Coding execution activation")
-        require_admitted_scopes(self.admitted_scopes, CODING_PRODUCT_ID)
-        if self.discovery is not None and self.discovery.scopes != self.admitted_scopes:
-            raise ValueError("discovery and resolver scopes must agree")
-        if type(self.activation) is not HostedApplicationActivationV1:
-            raise TypeError("Coding hosted application requires explicit activation")
-        for name, value in (
-            ("generation_id", self.generation_id),
-            ("product_version", self.product_version),
-            ("compatibility_id", self.compatibility_id),
-            ("profile_version", self.profile_version),
-        ):
-            if not isinstance(value, str) or _OPAQUE_TOKEN.fullmatch(value) is None:
-                raise ValueError(f"Coding hosted application {name} is invalid")
-        if _STABLE_ID.fullmatch(self.profile_id) is None:
-            raise ValueError("Coding hosted application profile_id is invalid")
-        _require_product_admission_ports(
-            (self.product_admission_source, self.profile_admission_source),
-            self.candidate_validator, label="Coding hosted application",
+        self._require_foreground_application_input(
+            product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
-        _require_session_catalog_methods(self.sessions, label="Coding hosted application")
-        _require_async_method(self.session_factory, "create_session", label="Coding hosted application")
-        if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
-            raise TypeError("Coding hosted application shutdown budget is invalid")
-        if not callable(self.operation_id_factory) or (
-            self.service_id_factory is not None
-            and not callable(self.service_id_factory)
-        ):
-            raise TypeError("Coding hosted application ID factory is invalid")
 
 
 class CodingForegroundProductFactoryV1(_ForegroundProductFactory[CodingHostedSessionBindingV1]):
@@ -334,30 +293,18 @@ async def create_coding_foreground_hosted_application(
 
     if type(request) is not CodingForegroundHostedApplicationRequestV1:
         raise TypeError("Coding foreground hosted application request is invalid")
-    if request.managed_mux is not None:
-        raise ValueError("managed Mux requires Coding application continuity")
-    await _load_coding_hosted_sessions(request)
-    product_factory = CodingForegroundProductFactoryV1(
-        request.session_factory, session_owner=request.session_owner
-    )
-
-    def bind(runtime: AppHostRuntimeV1) -> HostedApplicationRuntimeV1:
-        return create_hosted_application_runtime(
-            _coding_hosted_request_for_runtime(
-                request,
-                product_factory=product_factory,
-                runtime=runtime,
-                foreground_work=True,
-            )
-        )
-
-    return await _construct_product_apphost(
-        partial(_coding_hosted_catalog_input, request, product_factory),
-        request.sessions,
-        product_factory,
-        bind,
-        cleanup_failure=RuntimeError("coding_foreground_cleanup_incomplete"),
-        join_owned=await_owned_task,
+    return await _open_foreground_application(
+        request,
+        product_label="Coding",
+        load_sessions=partial(_load_coding_hosted_sessions, request),
+        make_product_factory=lambda: CodingForegroundProductFactoryV1(
+            request.session_factory, session_owner=request.session_owner,
+        ),
+        catalog_input=partial(_coding_hosted_catalog_input, request),
+        application_request=lambda factory, runtime: _coding_hosted_request_for_runtime(
+            request, product_factory=factory, runtime=runtime, foreground_work=True,
+        ),
+        cleanup_failure="coding_foreground_cleanup_incomplete",
     )
 
 
@@ -417,25 +364,10 @@ def _coding_hosted_catalog_input(
     request: CodingForegroundHostedApplicationRequestV1,
     product_factory: CodingForegroundProductFactoryV1,
 ) -> AppHostCatalogInputV1:
-    product = ProductRegistrationV1.for_generation(
-        generation_id=request.generation_id,
+    return request._foreground_application_catalog(
         product_id=CODING_PRODUCT_ID,
-        product_version=request.product_version,
-        compatibility_id=request.compatibility_id,
-        supported_profile_ids=(request.profile_id,),
-        factory=product_factory,
-        candidate_validator=request.candidate_validator,
-        admission_source=request.product_admission_source,
-    )
-    profile = ProfileRegistrationV1.for_generation(
-        generation_id=request.generation_id,
-        profile_id=request.profile_id,
-        profile_version=request.profile_version,
-        factory=CodingHostedProfileFactoryV1(request.profile_id),
-        admission_source=request.profile_admission_source,
-    )
-    return AppHostCatalogInputV1(
-        generation_id=request.generation_id, products=(product,), profiles=(profile,)
+        product_factory=product_factory,
+        make_profile=CodingHostedProfileFactoryV1,
     )
 
 
@@ -458,21 +390,9 @@ def _coding_hosted_request_for_runtime(
         goal=request.goal if foreground_work else None,
         managed_selection=request.managed_selection,
     )
-    return HostedApplicationRequestV1(
-        activation=request.activation,
-        product_id=CODING_PRODUCT_ID,
-        generation_id=request.generation_id,
-        apphost=runtime,
-        resolver=resolver,
-        product_owner=product_factory,
-        shutdown_budget=request.shutdown_budget,
-        phase_timeout_seconds=request.phase_timeout_seconds,
-        service_close_timeout_seconds=request.service_close_timeout_seconds,
-        service_id_factory=request.service_id_factory,
-        discovery=request.discovery,
-        execution=request.execution,
-        managed_mux=request.managed_mux,
-        workspaces=request.workspaces,
+    return request._foreground_application_request(
+        product_id=CODING_PRODUCT_ID, runtime=runtime,
+        resolver=resolver, product_owner=product_factory,
     )
 
 
