@@ -68,7 +68,11 @@ from loushang.appserver.execution.model import (
     ExecutionInputV1,
     GoalRecoveryHistoryReasonV1,
     GoalRecoveryUnavailableReasonV1,
+    InteractiveGoalCommandV1,
     InteractiveGoalRecoveryV1,
+    InteractiveGoalReviewSubmissionV1,
+    InteractiveGoalReviewV1,
+    InteractiveGoalViewV1,
     ResourceRefV1,
 )
 from loushang.appserver.execution.resources import (
@@ -626,6 +630,135 @@ async def observe_hosted_goal_details(
         return GoalObservationV1(
             "unavailable", "goal_observation_unavailable", advances=advances, model_calls=model_calls,
         )
+
+
+class _LiveHostedGoal(Protocol):
+    async def interactive_goal_view(self) -> InteractiveGoalViewV1: ...
+
+    async def create_interactive_goal(
+        self, target: str, *, check_current: Callable[[], None],
+    ) -> object: ...
+
+    def control_interactive_goal(
+        self, command: InteractiveGoalCommandV1 | InteractiveGoalReviewSubmissionV1,
+        *, check_current: Callable[[], None],
+    ) -> InteractiveGoalViewV1: ...
+
+    async def interactive_goal_review(
+        self, goal_id: str, *, check_current: Callable[[], None],
+    ) -> InteractiveGoalReviewV1: ...
+
+
+class _DetachedHostedGoal(Protocol):
+    @property
+    def supports_interactive_goal_recovery(self) -> bool: ...
+
+    async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1: ...
+
+
+class _HostedInteractiveGoalExecution:
+    """Route an optional Goal on the same admitted execution attachment."""
+
+    if TYPE_CHECKING:
+        _closing: bool
+        _model_lock: asyncio.Lock
+        _guard: ExecutionGuardV1
+
+        def _require_open(self) -> None: ...
+        def _allows_interactive_goal(self) -> bool: ...
+        def _live_goal_binding(self) -> _LiveHostedGoal | None: ...
+        def _detached_goal_binding(self) -> _DetachedHostedGoal | None: ...
+        def _goal_construction_error(self) -> type[RuntimeError]: ...
+
+    @property
+    def supports_interactive_goal(self) -> bool:
+        return self._allows_interactive_goal() and self._live_goal_binding() is not None
+
+    @property
+    def supports_interactive_goal_recovery(self) -> bool:
+        binding = self._detached_goal_binding()
+        return (
+            self._allows_interactive_goal()
+            and binding is not None and binding.supports_interactive_goal_recovery
+        )
+
+    async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
+        self._require_open()
+        binding = self._detached_goal_binding()
+        if not self.supports_interactive_goal_recovery or binding is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return await binding.interactive_goal_recovery()
+
+    def _interactive_goal_binding(self) -> _LiveHostedGoal:
+        self._require_open()
+        binding = self._live_goal_binding()
+        if not self.supports_interactive_goal or binding is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return binding
+
+    async def interactive_goal_status(self) -> InteractiveGoalViewV1:
+        return await self._interactive_goal_binding().interactive_goal_view()
+
+    async def create_interactive_goal(
+        self, target: str, *, check_current: Callable[[], None],
+    ) -> InteractiveGoalViewV1:
+        construction_error = self._goal_construction_error()
+
+        from loushang.harness.session.execution_admission import (
+            SessionExecutionUnavailable,
+        )
+        from loushang.harnesswork.goal import GoalError
+
+        binding = self._interactive_goal_binding()
+        view = await binding.interactive_goal_view()
+        check_current()
+        if view.availability != "ready":
+            return view
+        try:
+            await binding.create_interactive_goal(target, check_current=check_current)
+        except (GoalError, construction_error, SessionExecutionUnavailable):
+            check_current()
+            view = await binding.interactive_goal_view()
+            if view.availability == "ready":
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from None
+            return view
+        return await binding.interactive_goal_view()
+
+    def control_interactive_goal(
+        self, command: InteractiveGoalCommandV1 | InteractiveGoalReviewSubmissionV1, *, check_current: Callable[[], None],
+    ) -> InteractiveGoalViewV1:
+        from loushang.harness.session.execution_admission import (
+            SessionExecutionUnavailable,
+        )
+        from loushang.harnesswork.goal import GoalError
+
+        try:
+            return self._interactive_goal_binding().control_interactive_goal(
+                command, check_current=check_current,
+            )
+        except (GoalError, SessionExecutionUnavailable):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from None
+
+    async def interactive_goal_review(
+        self, goal_id: str, *, check_current: Callable[[], None],
+    ) -> InteractiveGoalReviewV1:
+        from loushang.harness.session.execution_admission import (
+            SessionExecutionUnavailable,
+        )
+        from loushang.harnesswork.goal import GoalError
+
+        try:
+            return await self._interactive_goal_binding().interactive_goal_review(
+                goal_id, check_current=check_current,
+            )
+        except (GoalError, SessionExecutionUnavailable):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from None
+
+    def _idle_for_interactive_goal(self) -> bool:
+        if not self._allows_interactive_goal() or self._closing or self._model_lock.locked():
+            return False
+        state = self._guard.state
+        return state is None or state.status.terminal
 
 
 class _ExecutionSessionServiceAdapter(

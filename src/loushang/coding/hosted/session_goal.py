@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -19,8 +20,6 @@ from loushang.appserver.execution.goal_model import (
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.hosted.goal_commands import HostedGoalCommands
 from loushang.coding.hosted.goal_review import summarize_review
-from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.session.execution_admission import SessionExecutionUnavailable
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.tasks import GoalTask
 
@@ -102,31 +101,17 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
             read_task_history,
         )
 
-        attached = self._attached_interactive_goal_view()
-        if attached is not None:
-            return attached
-        if not self._matches_goal_session() or not self._session.session_manager.is_persisted():
-            return InteractiveGoalViewV1("not_ready")
-        try:
-            history = await settled_io(read_task_history, self._session, missing_ok=True)
-        except (GoalError, OSError):
-            # A creator may have acquired the original journal while this read was in flight.
-            attached = self._attached_interactive_goal_view()
-            if attached is not None:
-                return attached
-            raise
-        attached = self._attached_interactive_goal_view()
-        if attached is not None:
-            return attached
-        if history is not None and history.goals:
-            return InteractiveGoalViewV1("historical")
-        try:
+        def require_ready() -> None:
             self._require_interactive_goal_admission()
             self._session.runtime.execution_admission.require_current()
             InteractiveGoal.require_session_tools(self._session, self._workspace)
-        except (GoalError, SessionExecutionUnavailable):
-            return InteractiveGoalViewV1("not_ready")
-        return InteractiveGoalViewV1("ready")
+
+        return await self._observe_interactive_goal(
+            history_available=lambda: self._matches_goal_session()
+            and self._session.session_manager.is_persisted(),
+            read_history=partial(read_task_history, self._session, missing_ok=True),
+            require_ready=require_ready,
+        )
 
     @property
     def execution_available(self) -> bool:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 from uuid import uuid4
@@ -216,6 +216,11 @@ class _InteractiveGoalStatus:
     execution_unresolved: bool
 
 
+class _HostedGoalHistory(Protocol):
+    @property
+    def goals(self) -> Sequence[object]: ...
+
+
 class _HostedGoalAttachment(Generic[AttachedOwnerT]):
     """Own a Goal attachment from construction through same-owner close retry."""
 
@@ -303,6 +308,42 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             view.revision, view.epoch, view.execution_unresolved, self._goal_commands.latest,
             review_available=self._review_available(owner, goal_id),
         )
+
+    async def _observe_interactive_goal(
+        self, *,
+        history_available: Callable[[], bool],
+        read_history: Callable[[], _HostedGoalHistory | None],
+        require_ready: Callable[[], None],
+    ) -> InteractiveGoalViewV1:
+        from loushang.harness.journal._owned_io import settled_io
+        from loushang.harness.session.execution_admission import (
+            SessionExecutionUnavailable,
+        )
+        from loushang.harnesswork.goal import GoalError
+
+        attached = self._attached_interactive_goal_view()
+        if attached is not None:
+            return attached
+        if not history_available():
+            return InteractiveGoalViewV1("not_ready")
+        try:
+            history = await settled_io(read_history)
+        except (GoalError, OSError):
+            # A creator may have acquired the original journal while this read was in flight.
+            attached = self._attached_interactive_goal_view()
+            if attached is not None:
+                return attached
+            raise
+        attached = self._attached_interactive_goal_view()
+        if attached is not None:
+            return attached
+        if history is not None and history.goals:
+            return InteractiveGoalViewV1("historical")
+        try:
+            require_ready()
+        except (GoalError, SessionExecutionUnavailable):
+            return InteractiveGoalViewV1("not_ready")
+        return InteractiveGoalViewV1("ready")
 
     def _require_goal_idle(self) -> None:
         raise NotImplementedError
