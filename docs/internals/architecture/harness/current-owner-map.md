@@ -3679,3 +3679,36 @@ tests exercise an actual Package root deletion and replay plus dependency
 debt review, refusal, repair, and replay. The candidate also passed the two
 import-boundary checks, scoped Ruff and mypy. Native Windows execution and
 full P1–P4 acceptance remain open.
+
+### Installed Continuity definition and activation approval at f75eca9a1
+
+The public configured Continuity startup reaches
+[Harness Session Plugin Lifecycle](../../../../src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py)
+after reopening exact Package revisions. Harness uses the same Product
+policy for the definition and activation steps. It verifies the proposed
+subject against the selected scope, source evidence and authority ceiling
+before reading the approval clock. The definition issuer uses the existing
+execution decision journal. Activation still reuses an available current
+decision or issues through the original activation journal and host. Coding
+supplies the revisions, scope, trust classification, ceiling, authority and
+error factory.
+
+The original Coding definition issuer, two subject validators and approval
+clock reader exited. Against `3779aba10`, Coding removed 120 lines and
+inserted 28, for a net reduction of 92. The 28 include the Product policy
+and its adapter. Harness added a net 106 lines and production grew by 14.
+The journal issuance and activation decision reuse come from existing
+Harness owners.
+
+The component script counted 6,068 Composition lines and 56,221 directory
+lines, with 110 Coding dependency edges. The 1,006 attributed lines outside
+the directory give 57,227 lines, down 2,240 from fixed main and 42,227 above
+the target.
+
+The same 30 configured startup cases passed on fixed main and the
+candidate on Linux, including an installed Plugin, restart, old revision
+replay, rejection before Plugin evaluation, and explicit retry after
+failure. In 35 controlled comparisons the return values, errors, clock
+ordering and definition issuance inputs matched. The candidate also passed
+the two import-boundary checks, scoped Ruff and mypy. Native platform and
+full P1–P4 acceptance remain open.
