@@ -35,6 +35,9 @@ from loushang.harness.worker.history._start_gate import (
 from loushang.harness.worker.history._start_gate import (
     _StartGateRecordMethods,
 )
+from loushang.harness.worker.history._start_gate_store import (
+    StartGateHistory as StartGateHistory,
+)
 
 from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
