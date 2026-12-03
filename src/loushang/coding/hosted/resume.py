@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
-from secrets import token_hex
 from typing import cast
 
 from loushang.agent.types import StreamFn
@@ -19,7 +17,6 @@ from loushang.apphost.integrations._session_projection import (
 )
 from loushang.apphost.integrations.resource_tools import (
     HostReferencePolicy,
-    bind_hosted_session_tools,
 )
 from loushang.apphost.integrations.session_control import (
     _DeferredSessionControl,
@@ -68,20 +65,12 @@ from loushang.coding.runtime.resume_planning import (
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
-from loushang.harness.approval import (
-    DenyApprovalResolver,
-    InteractiveApprovalResolver,
-)
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
-from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
-from loushang.harness.transcript._resume_continuation import (
-    observe_detached_resume_input,
-)
 from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
@@ -118,38 +107,25 @@ class CodingDeferredHostedSessionV1(
         self._source = source
         self.identity = source.record.identity
         self._services = services
-        self._model = model
         self._stream_fn = stream_fn
         self._hosted_workspace = hosted_workspace
         self._workspace = hosted_workspace.cwd if hosted_workspace is not None else source.record.scope.cwd
-        self._install_resume_resources(
+        self._start_detached_presentation(
             self.identity, source.record.scope.session_dir,
-            hosted_workspace, self._resource_history_records,
-        )
-        self._tools, self._no_tools, self._allowed_tool_names = bind_hosted_session_tools(
-            self.create_resource_access() if resource_tools else self._resource_access,
-            tools,
             workspace=hosted_workspace,
-            resource_tools=resource_tools,
+            read_history=self._resource_history_records,
+            tools=tools, resource_tools=resource_tools,
         )
         self._workspace_policy = workspace_policy
         self._user_choice_enabled = user_choice_enabled
         self._output_capture_factory = output_capture_factory
         self._product_owner_selection = product_owner_selection
-        self._approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
-        self._approval.open_session()
-        self._approval.set_request_presenter(
-            self._present_approval, dismisser=self._dismiss_approval
-        )
         self._control = _DeferredSessionControl[CodingRealHostedSessionV1, SessionManager](
-            session_id=self.identity.session_id,
+            source=source,
             settings_manager=services.settings_manager,
             model_catalog=services.model_registry,
-            current_model=lambda: self.current_model,
-            detached_context=lambda: source.history_binding.context,
-            require_source=source.require_current_source,
+            initial_model=model, active_model=lambda active: active.current_model,
             open_writer=self._open_detached_writer,
-            refresh_history=source.refresh_after_model_change,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
         )
@@ -161,7 +137,6 @@ class CodingDeferredHostedSessionV1(
             configuration=lambda policy: self._planning_configuration(policy),
             require_plan=require_first_input_plan,
         )
-        self._latest_input_query: CodingResumeInputLookupQueryV1 | None = None
 
     @property
     def control(self) -> SessionControlPort:
@@ -180,25 +155,13 @@ class CodingDeferredHostedSessionV1(
         return self._active is None and self.execution_available
 
     async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
-        source = self._source
         return await self._control.observe_goal_recovery(
-            self.identity, source.record,
-            read_history=lambda: source.history,
-            require_source=source.require_current_source,
-            source_error=CodingHostedCatalogError,
             read_journals=read_interactive_goal_recovery,
         )
 
     @property
     def current_model(self) -> Model | None:
-        if self._active is not None:
-            return self._active.current_model
-        self._source.require_current_source()
-        return resolve_recorded_session_model(
-            self._source.history_binding.context.model,
-            self._model,
-            build_model=lambda selection: self._services.model_registry.build_model(selection),
-        )
+        return self._control.current_model()
 
     async def set_model(self, selection: ModelSelection) -> None:
         await self._control.set_model(selection)
@@ -209,24 +172,13 @@ class CodingDeferredHostedSessionV1(
     async def _open_detached_writer(
         self, require_current: Callable[[], None],
     ) -> SessionManager:
-        plan = await self._current_plan()
-        require_current()
-        return await self._source.manager_type._load_resume_writer(
-            self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-            _factory=self._source.writer_factory,
+        return await self._control.prepare_detached_writer(
+            require_current, read_plan=self._current_plan,
+            open_writer=lambda plan: self._source.manager_type._load_resume_writer(
+                self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+                _factory=self._source.writer_factory,
+            ),
         )
-
-    def _plan_subject_digest(self) -> str:
-        return hashlib.sha256(
-            (
-                "coding.hosted.resume-plan/v1\\0"
-                + self.identity.continuity_id
-                + "\\0"
-                + self.identity.session_id
-                + "\\0"
-                + self._source.history.source_fingerprint
-            ).encode()
-        ).hexdigest()
 
     def _resume_policy(self) -> NativeResumePolicy:
         policy = workspace_tool_runtime_settings(self._services.settings_manager).policy_engine
@@ -239,7 +191,7 @@ class CodingDeferredHostedSessionV1(
             current_composition=resolve_coding_composition_set("coding-standard"),
             workspace_root=self._workspace,
             resource_loader=self._services.resource_loader,
-            subject_digest=self._plan_subject_digest,
+            subject_digest=partial(self._control.plan_subject_digest, "coding.hosted.resume-plan/v1"),
             policy_digest=lambda: policy.configuration_fingerprint(),
         )
 
@@ -289,13 +241,10 @@ class CodingDeferredHostedSessionV1(
         active = self._active
         if active is not None:
             return await active.lookup_resume_input(query)
-        observation = observe_detached_resume_input(
-            lambda: self._source.history.selected_records,
+        observation = self._control.observe_resume_input(
             query,
-            current_session_id=self.identity.session_id,
             digest=coding_resume_input_record_digest,
             project=project_coding_activation_attempt_path_v2,
-            retained=self._latest_input_query,
         )
         return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
@@ -327,10 +276,6 @@ class CodingDeferredHostedSessionV1(
         ) -> CodingResumePreparedContinuation:
             plan = admitted.plan
 
-            def identify() -> tuple[str, str, str]:
-                request_id, record_id = admitted.input_ids()
-                return f"resume-attempt:{token_hex(16)}", request_id, record_id
-
             attempt, settle, record_id = prepare_first_input_attempt(
                 plan,
                 prepare_epoch=lambda: self._product_owner_selection.prepare_resume_epoch(
@@ -345,7 +290,7 @@ class CodingDeferredHostedSessionV1(
                     session_dir=self._source.record.scope.session_dir,
                     settings_manager=self._services.settings_manager,
                 ),
-                identify=identify,
+                identify=admitted.identify_attempt,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
             )
@@ -379,7 +324,7 @@ class CodingDeferredHostedSessionV1(
                     admitted.policy, self._workspace_policy,
                 ),
                 _hosted_workspace=self._hosted_workspace,
-                observe_input_identity=self._observe_input_identity,
+                observe_input_identity=self._control.retain_resume_input,
                 product_owner_selection=self._product_owner_selection,
                 resume_writer_factory=self._source.writer_factory,
             )
@@ -391,7 +336,7 @@ class CodingDeferredHostedSessionV1(
             )
 
         continuation = await self._control.activate_resume_input(
-            self.identity, text,
+            text,
             scope=scope, subject_control=subject_control, subject_digest=subject_digest,
             submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
             prepare=prepare, close_history=lambda: self._source.close(), bind=bind,
@@ -400,15 +345,11 @@ class CodingDeferredHostedSessionV1(
             continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
 
-    def _observe_input_identity(self, query: CodingResumeInputLookupQueryV1) -> None:
-        self._latest_input_query = query
-
     async def close(self) -> None:
         await self._control.close_session(self._close_detached, self._planning.close)
 
     async def _close_detached(self) -> None:
-        self._approval.end_session()
-        await self._source.close()
+        await self._close_detached_presentation(self._source.close)
 
 
 @dataclass(frozen=True, slots=True)

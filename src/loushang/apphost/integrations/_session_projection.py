@@ -22,6 +22,7 @@ from loushang.apphost.integrations.resource_access import (
     HostedResourceAccess,
     record_resource_ids,
 )
+from loushang.apphost.integrations.resource_tools import bind_hosted_session_tools
 from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
 from loushang.appserver.goal import GoalBatchObservationV1
 from loushang.appserver.method_work import (
@@ -38,7 +39,11 @@ from loushang.appserver.protocol import (
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
-from loushang.harness.approval import ApprovalOutcome, InteractiveApprovalResolver
+from loushang.harness.approval import (
+    ApprovalOutcome,
+    DenyApprovalResolver,
+    InteractiveApprovalResolver,
+)
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -58,7 +63,13 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._resource_host_reference import (
         WorkspaceReferencePaths,
     )
+    from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.bootstrap_construction import (
+        _AttachedWorkspaceExecutionRoots,
+    )
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.runtime import WorkRuntime
@@ -774,6 +785,33 @@ class _HostedDeferredPresentation(
     _event_type: _EventFactory[_LiveEventT]
     _approval: InteractiveApprovalResolver
     _resource_access: HostedResourceAccess
+    _tools: list[ToolDefinition] | None
+    _no_tools: NoToolsMode | None
+    _allowed_tool_names: list[str] | ToolSelection
+
+    def _start_detached_presentation(
+        self, identity: SessionIdentityV1, session_dir: Path, *,
+        workspace: _AttachedWorkspaceExecutionRoots | None,
+        read_history: Callable[[], Iterable[AgentTranscriptRecord]],
+        tools: list[ToolDefinition] | None,
+        resource_tools: bool,
+    ) -> None:
+        self._install_resume_resources(identity, session_dir, workspace, read_history)
+        self._tools, self._no_tools, self._allowed_tool_names = bind_hosted_session_tools(
+            self.create_resource_access() if resource_tools else self._resource_access,
+            tools, workspace=workspace, resource_tools=resource_tools,
+        )
+        self._approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
+        self._approval.open_session()
+        self._approval.set_request_presenter(
+            self._present_approval, dismisser=self._dismiss_approval,
+        )
+
+    async def _close_detached_presentation(
+        self, close_history: Callable[[], Awaitable[None]],
+    ) -> None:
+        self._approval.end_session()
+        await close_history()
 
     def _install_resume_resources(
         self, identity: SessionIdentityV1, session_dir: Path,

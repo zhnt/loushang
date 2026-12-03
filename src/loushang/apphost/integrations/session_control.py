@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
+from secrets import token_hex
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -149,11 +150,16 @@ from loushang.harness.session import (
     SessionPromptRequest,
 )
 from loushang.harness.session._cleanup import SessionConstructionCleanup
+from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.session.model_selection import (
     apply_session_model_selection,
     get_session_model_selection,
     iter_available_model_details,
     model_choice_data_from_details,
+)
+from loushang.harness.transcript._resume_continuation import (
+    _ResumeWriterHistory,
+    observe_detached_resume_input,
 )
 from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
@@ -174,11 +180,17 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript._resume_continuation import (
+        _ResumeInputObservation,
+        _ResumeInputQuery,
+        _ResumeIntentRead,
         _ResumePlanRead,
-        _ResumeWriterHistory,
+        _ResumeProjector,
     )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
-    from loushang.harness.transcript.types import AgentTranscriptContext
+    from loushang.harness.transcript.types import (
+        AgentTranscriptContext,
+        AgentTranscriptRecord,
+    )
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
@@ -2354,6 +2366,33 @@ _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_ResumePlanRead")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
+_HostedWriterInputT = TypeVar(
+    "_HostedWriterInputT", bound="ProductTranscriptSession", contravariant=True,
+)
+
+
+class _HostedDetachedHistory(_ResumeWriterHistory, Protocol):
+    @property
+    def source_fingerprint(self) -> str: ...
+
+
+class _HostedDetachedDisplay(Protocol):
+    @property
+    def context(self) -> AgentTranscriptContext: ...
+
+
+class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
+    @property
+    def record(self) -> CanonicalTranscriptRecord: ...
+
+    @property
+    def history(self) -> _HostedDetachedHistory: ...
+
+    @property
+    def history_binding(self) -> _HostedDetachedDisplay: ...
+
+    def require_current_source(self) -> None: ...
+    async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -2366,6 +2405,10 @@ class _HostedResumePreparationInput(Generic[_HostedResumePlanT, _HostedResumePol
     require_current_admission: Callable[[], None]
     input_ids: Callable[[], tuple[str, str]]
 
+    def identify_attempt(self) -> tuple[str, str, str]:
+        request_id, record_id = self.input_ids()
+        return f"resume-attempt:{token_hex(16)}", request_id, record_id
+
 
 class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     """Keep one control identity across deferred subscription and activation."""
@@ -2373,25 +2416,22 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     def __init__(
         self,
         *,
-        session_id: str,
+        source: _HostedDetachedSource[_HostedWriterT],
         settings_manager: SettingsManager,
         model_catalog: ModelCatalog,
-        current_model: Callable[[], Model | None],
-        detached_context: Callable[[], AgentTranscriptContext],
-        require_source: Callable[[], None],
+        initial_model: Model | ModelSelection | None,
+        active_model: Callable[[_HostedBindingT], Model | None],
         open_writer: Callable[[Callable[[], None]], Awaitable[_HostedWriterT]],
-        refresh_history: Callable[[_HostedWriterT], Awaitable[None]],
         closed_message: str,
-        invalid_activation: Callable[[], Exception],
+        invalid_activation: type[RuntimeError],
     ) -> None:
-        self._session_id = session_id
+        self._source = source
+        self._identity = source.record.identity
         self._settings_manager = settings_manager
         self._model_catalog = model_catalog
-        self._current_model = current_model
-        self._detached_context = detached_context
-        self._require_source = require_source
+        self._initial_model = initial_model
+        self._active_model = active_model
         self._open_writer = open_writer
-        self._refresh_history = refresh_history
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
         self._unsubscribe: Callable[[], None] | None = None
@@ -2403,6 +2443,46 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self.transition_lock = asyncio.Lock()
         self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedBindingT | None = None
+        self._retained_resume_input: _ResumeInputQuery | None = None
+
+    def current_model(self) -> Model | None:
+        binding = self.resume_binding
+        if binding is not None:
+            return self._active_model(binding)
+        self._source.require_current_source()
+        return resolve_recorded_session_model(
+            self._source.history_binding.context.model, self._initial_model,
+            build_model=lambda selection: self._model_catalog.build_model(selection),
+        )
+
+    def plan_subject_digest(self, namespace: str) -> str:
+        return sha256("\0".join((
+            namespace, self._identity.continuity_id, self.session_id,
+            self._source.history.source_fingerprint,
+        )).encode()).hexdigest()
+
+    def retain_resume_input(self, query: _ResumeInputQuery) -> None:
+        self._retained_resume_input = query
+
+    def observe_resume_input(
+        self, query: _ResumeInputQuery, *,
+        digest: Callable[[AgentTranscriptRecord], str],
+        project: _ResumeProjector[_ResumeIntentRead],
+    ) -> _ResumeInputObservation:
+        return observe_detached_resume_input(
+            lambda: self._source.history.selected_records, query,
+            current_session_id=self.session_id, digest=digest,
+            project=project, retained=self._retained_resume_input,
+        )
+
+    async def prepare_detached_writer(
+        self, require_current: Callable[[], None], *,
+        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
+        open_writer: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
+    ) -> _HostedWriterT:
+        plan = await read_plan()
+        require_current()
+        return await open_writer(plan)
 
     @property
     def closing(self) -> bool:
@@ -2420,18 +2500,15 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
 
     async def observe_goal_recovery(
         self,
-        identity: SessionIdentityV1,
-        record: CanonicalTranscriptRecord,
         *,
-        read_history: Callable[[], _ResumeWriterHistory],
-        require_source: Callable[[], None],
-        source_error: type[Exception],
         read_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
     ) -> InteractiveGoalRecoveryV1:
         """Observe an unchanged detached history without reserving a transition."""
+        source = self._source
+        identity, record = self._identity, source.record
         try:
-            history = read_history()
-            require_source()
+            history = source.history
+            source.require_current_source()
             if (
                 not self._detached_read_available()
                 or identity != record.identity
@@ -2442,11 +2519,11 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
             ):
                 return unavailable_goal_recovery("source_changed")
             result = await settled_io(read_journals, record.scope.session_dir, identity.session_id)
-            if not self._detached_read_available() or read_history() is not history:
+            if not self._detached_read_available() or source.history is not history:
                 return unavailable_goal_recovery("source_changed")
-            require_source()
+            source.require_current_source()
             return result
-        except (source_error, OSError, ValueError):
+        except (self._invalid_activation, OSError, ValueError):
             return unavailable_goal_recovery("source_changed")
 
     def require_resume_not_closing(self) -> None:
@@ -2463,7 +2540,6 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
 
     async def activate_resume_input(
         self,
-        identity: SessionIdentityV1,
         text: str,
         *,
         scope: ScopedAppServicePortV1,
@@ -2481,13 +2557,13 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     ) -> _HostedCommittedResumeT:
         """Fence preparation and delivery of the original first-input Session."""
         async with self.hold_resume_activation():
-            self._require_source()
+            self._source.require_current_source()
             policy = read_policy()
-            model = self._current_model()
+            model = self.current_model()
             if model is None:
                 raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
             plan = await read_plan()
-            self._require_source()
+            self._source.require_current_source()
             assert plan.ancestry_digest is not None
             workspace = Path(plan.workspace_root)
             require_subject = partial(
@@ -2502,7 +2578,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
 
             continuation = await prepare(_HostedResumePreparationInput(
                 plan, policy, model, workspace, require_subject, require_current_admission,
-                partial(_HostedResumeInputExecutionWork.durable_input_ids, identity, submission_id),
+                partial(_HostedResumeInputExecutionWork.durable_input_ids, self._identity, submission_id),
             ))
             await self.complete_resume_handoff(
                 continuation.session,
@@ -2526,7 +2602,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                     scope.require_current_resume_subject(
                         control, digest, expected_session_id=self.session_id,
                     )
-                    self._require_source()
+                    self._source.require_current_source()
 
                 require_current()
                 from loushang.harness.transcript._resume_continuation import (
@@ -2535,12 +2611,12 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
 
                 await update_detached_resume_selection(
                     value,
-                    context=self._detached_context(),
-                    current_model=self._current_model,
+                    context=self._source.history_binding.context,
+                    current_model=self.current_model,
                     build_model=self._model_catalog.build_model,
                     open_writer=partial(self._open_writer, require_current),
                     require_current=require_current,
-                    refresh_history=self._refresh_history,
+                    refresh_history=self._source.refresh_after_model_change,
                 )
             elif isinstance(value, str):
                 setter = getattr(binding.control, "set_thinking_level", None)
@@ -2610,14 +2686,14 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
 
     @property
     def session_id(self) -> str:
-        return self._session_id
+        return self._identity.session_id
 
     @property
     def settings_manager(self) -> SettingsManager:
         return self._settings_manager
 
     async def get_model_selection(self) -> ModelSelection | None:
-        return normalize_model_selection(self._current_model())
+        return normalize_model_selection(self.current_model())
 
     async def get_available_model_details(self) -> list[object]:
         if self._delegate is not None:
@@ -2689,12 +2765,12 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     @property
     def thinking_level(self) -> object:
         if self._delegate is None:
-            return self._detached_context().thinking_level
+            return self._source.history_binding.context.thinking_level
         return getattr(self._delegate, "thinking_level", None)
 
     def get_available_thinking_levels(self) -> tuple[str, ...]:
         if self._delegate is None:
-            model = self._current_model()
+            model = self.current_model()
             return available_thinking_levels(model) if model is not None else ()
         getter = getattr(self._delegate, "get_available_thinking_levels", None)
         return tuple(getter()) if callable(getter) else ()
