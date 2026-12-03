@@ -5059,3 +5059,35 @@ counted 3,630 CLI lines, 53,035 Coding directory lines and 109 directed
 internal edges. Including 1,006 externally attributed lines gives 54,041,
 down 5,426 from fixed main and 39,041 above the goal. Full P1–P4 and native
 platform acceptance remain open.
+
+### Package private-data SDK admission and read custody
+
+In `7deac827f`, the existing Linux backup SDK and Windows backup candidate
+SDK use the same
+[Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+to check workspace identity before testing the Product fence. Package
+Product also validates the Windows candidate's workspace and layout binding
+with the original checks in order.
+
+The Linux SDK hands its retention scope to the existing POSIX access owner.
+That owner admits the route, selects the single Installation, and releases
+the retention scope. On Windows, the existing read owner now opens the
+read-only Product directly, admits the backup kind under that scope, and
+holds it until the preview or verification finishes. Coding supplies the
+product layout, Arch installation key and kind, and error text.
+
+The same 26 selected cases passed before and after the change. Three real
+Linux CLI and SDK round trips covered backup and status, reopening in
+another process, restore, expiry and repeated commands. The Linux refusal
+cases covered a replaced workspace, an absent fence, missing read locks
+and partial state visible to readers. The portable Windows cases checked
+read-product routing and the order of admission, cancellation and cleanup.
+Public signatures and constructor fields matched in 36 comparisons. Scoped
+Ruff and mypy passed. Native Windows and full P1–P4 acceptance remain open.
+
+Coding removed 38 lines and added 32. Harness removed four and added 51.
+Production Python grew by 41 lines, with a six-line Coding reduction and
+no new compatibility entry points. Package has 14,830 lines. Coding contains
+53,029 directory lines plus 1,006 externally attributed lines, giving
+54,035, down 5,432 from fixed main. The gap to the target is 39,035 lines.
+The component scan found 109 directed internal edges.
