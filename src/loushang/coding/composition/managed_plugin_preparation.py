@@ -18,9 +18,6 @@ from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition,
 )
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
-from loushang.coding.composition.product_capability_plugins import (
-    prepare_coding_product_capability_plugin_composition,
-)
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycle,
     CodingPluginLifecycleStateLayout,
@@ -30,9 +27,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
-)
 from loushang.harness.session._cleanup import ExplicitTemporaryDirectory
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_MANAGER_PLUGIN_OWNER_LOCK as _SESSION_MANAGER_PLUGIN_OWNER_LOCK,
@@ -100,6 +94,31 @@ class ManagedPluginPreparation:
             private_state_cleanup=private_state_cleanup,
         )
 
+    def prepare_deferred(
+        self,
+        configurations: Mapping[str, CodingCapabilityPluginConfig],
+        state_root: Path,
+        state_cleanup: _Cleanup | None,
+        *,
+        session_manager: SessionManager,
+        session_id: str,
+        legacy_disabled_plugin_ids: frozenset[str],
+        clock: Callable[[], int],
+    ) -> CodingCapabilityPluginCompositionPreparation:
+        return self.prepare_capabilities(
+            create_coding_capability_plugin_composition_request(
+                clock=clock, plugin_ids=frozenset(configurations),
+            ),
+            configurations,
+            session_manager=session_manager,
+            session_id=session_id,
+            state_root=state_root,
+            clock=clock,
+            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            management_cleanup=self.deferred_cleanup,
+            state_cleanup=state_cleanup,
+        )
+
 
 def session_plugin_lifecycle_layout(session_manager: SessionManager) -> CodingPluginLifecycleStateLayout:
     return resolve_coding_plugin_lifecycle_state_layout(
@@ -115,7 +134,7 @@ def prepare_managed_plugins(
     session_id: str,
     package_materializer: CodingPackageMaterializer | None,
     resolved_package_materializer: CodingPackageMaterializer | None,
-    ephemeral_prefix: str | None,
+    ephemeral_prefix: str,
     prepare_primary: _PreparePrimary | None,
     needs_eager: bool,
     needs_deferred: bool,
@@ -145,6 +164,8 @@ def prepare_managed_plugins(
             package_materializer=package_materializer,
             resolved_package_materializer=resolved_package_materializer,
             ephemeral_prefix=ephemeral_prefix,
+            session_persistent=session_manager.persist,
+            has_configured_settings=lambda: services.settings_manager.global_base_dir is not None,
             prepare_primary=prepare_primary,
             needs_eager=needs_eager,
             needs_deferred=needs_deferred,
@@ -154,44 +175,6 @@ def prepare_managed_plugins(
             record_failure=record_failure,
             directory_factory=ExplicitTemporaryDirectory,
         )
-    )
-
-
-def prepare_deferred_capability(
-    configuration: CodingCapabilityPluginConfig,
-    state_root: Path,
-    state_cleanup: _Cleanup | None,
-    *,
-    session_manager: SessionManager,
-    session_id: str,
-    plugin_id: str,
-    managed: ManagedPluginPreparation | None,
-    runtime: PackageProductRuntimeBindingV1 | None,
-    legacy_disabled_plugin_ids: frozenset[str],
-    clock: Callable[[], int],
-) -> CodingCapabilityPluginCompositionPreparation:
-    configurations = {plugin_id: configuration}
-    if runtime is not None:
-        return prepare_coding_product_capability_plugin_composition(
-            runtime,
-            session_id=session_id,
-            configurations=configurations,
-            state_root=state_root,
-            clock=clock,
-        )
-    assert managed is not None
-    return managed.prepare_capabilities(
-        create_coding_capability_plugin_composition_request(
-            clock=clock, plugin_ids=frozenset({plugin_id})
-        ),
-        configurations,
-        session_manager=session_manager,
-        session_id=session_id,
-        state_root=state_root,
-        clock=clock,
-        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        management_cleanup=managed.deferred_cleanup,
-        state_cleanup=state_cleanup,
     )
 
 

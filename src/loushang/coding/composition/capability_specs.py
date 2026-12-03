@@ -23,7 +23,7 @@ from loushang.coding.lsp._provider_api import (
 )
 from loushang.harness.capabilities.contracts import CapabilityDefinition
 
-CodingCapabilityPluginConfig = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
+CodingCapabilityPluginConfig: TypeAlias = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
 CodingCapabilityToolOwner: TypeAlias = CodingLspToolOwner | CodingArchToolOwner
 
 

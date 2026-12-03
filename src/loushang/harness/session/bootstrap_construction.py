@@ -1442,7 +1442,9 @@ def prepare_managed_plugin_startup(
     materializer_type: type[_MaterializerT],
     package_materializer: _MaterializerT | None,
     resolved_package_materializer: _MaterializerT | None,
-    ephemeral_prefix: str | None,
+    ephemeral_prefix: str,
+    session_persistent: bool,
+    has_configured_settings: Callable[[], bool],
     prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT] | None,
     needs_eager: bool,
     needs_deferred: bool,
@@ -1453,6 +1455,7 @@ def prepare_managed_plugin_startup(
     directory_factory: Callable[..., ExplicitTemporaryDirectory],
 ) -> tuple[_LifecycleT, _MaterializerT, _PrimaryT | None, _Cleanup | None, _Cleanup | None]:
     """Hand off the original startup lease and temporary root, or recover both."""
+    use_ephemeral = not session_persistent and not has_configured_settings()
     record_diagnostics = partial(
         record_package_lockfile_diagnostics,
         diagnostics_service=diagnostics_service,
@@ -1464,7 +1467,7 @@ def prepare_managed_plugin_startup(
         if resolved_package_materializer is not None else []
     )
     record_diagnostics(recorded_diagnostics)
-    ephemeral = directory_factory(prefix=ephemeral_prefix) if ephemeral_prefix is not None else None
+    ephemeral = directory_factory(prefix=ephemeral_prefix) if use_ephemeral else None
     lifecycle = None
     materializer = None
     primary_cleanup = eager_cleanup = deferred_cleanup = None
@@ -1824,6 +1827,32 @@ class SessionStartupCustody(
             directory_factory=roots.directory_factory,
         )
 
+    def configure_startup_capabilities(
+        self,
+        plugin_ids: Collection[str],
+        state_root: Path,
+        *,
+        common: Mapping[str, Callable[[], _ConfigurationT]],
+        get_cwd: Callable[[], str],
+        configure_private: Callable[[str, Path], _ConfigurationT],
+        legacy_private_path: Path,
+        product_private_root: Callable[[PackageProductRuntimeBindingV1], Path],
+        product_runtime: PackageProductRuntimeBindingV1 | None = None,
+    ) -> dict[str, _ConfigurationT]:
+        """Bind requested capability configurations to the roots retained by startup."""
+        configurations = {key: build() for key, build in common.items() if key in plugin_ids}
+        private_id = self.capability_roots.private_plugin_id
+        if private_id in plugin_ids:
+            cwd = get_cwd()
+            if self.private_root is not None:
+                private_root = Path(self.private_root.name)
+            elif product_runtime is None:
+                private_root = state_root / legacy_private_path
+            else:
+                private_root = product_private_root(product_runtime)
+            configurations[private_id] = configure_private(cwd, private_root)
+        return configurations
+
     def prepare_managed_startup_capabilities(
         self,
         plan_seed: ProductPluginPlanSeed | None,
@@ -1837,6 +1866,7 @@ class SessionStartupCustody(
              _Cleanup | None, _Cleanup | None],
             _CatalogPreparationT | None,
         ],
+        management_disabled: Callable[[Exception], bool],
     ) -> _CatalogPreparationT | None:
         """Prepare the managed selection with the roots retained by startup custody."""
         self.begin_once(f"{self.product_label} Capability Plugins were already prepared")
@@ -1845,9 +1875,14 @@ class SessionStartupCustody(
         revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
         request = make_request(plugin_ids, default_revision if revision is None else revision)
         configuration = configure(plugin_ids, state_root)
-        return prepare(
-            request, configuration, state_root, plan_seed, self.state_cleanup, self.private_cleanup,
-        )
+        try:
+            return prepare(
+                request, configuration, state_root, plan_seed, self.state_cleanup, self.private_cleanup,
+            )
+        except Exception as error:
+            if not management_disabled(error):
+                raise
+            return None
 
     def prepare_fenced_catalog(
         self,
@@ -1873,6 +1908,8 @@ class SessionStartupCustody(
         private_cleanup_label: str,
     ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
+        if self.base is not None:
+            raise RuntimeError(f"{self.product_label} Product base Catalog was already prepared")
         self.require_catalog_unprepared(
             f"{self.product_label} Product base cannot mix Catalog routes"
         )
@@ -2332,7 +2369,13 @@ class SessionStartupCustody(
         state_prefix: Callable[[], str | None],
         persistent_root: Callable[[], Path],
         configure: Callable[[], _ConfigurationT],
-        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _CatalogPreparationT],
+        prepare_fenced: Callable[
+            [PackageProductRuntimeBindingV1, Mapping[str, _ConfigurationT], Path],
+            _CatalogPreparationT,
+        ],
+        prepare_managed: Callable[
+            [Mapping[str, _ConfigurationT], Path, _Cleanup | None], _CatalogPreparationT,
+        ] | None,
         max_files: int,
         max_total_bytes: int,
         management_cleanup: _Cleanup | None,
@@ -2359,10 +2402,16 @@ class SessionStartupCustody(
                     if runtime is not None
                     else None
                 )
-                custody.preparation = prepare(configuration, state_root, custody.state_cleanup)
-                # Managed preparation already received cleanup for its failure custodian.
-                if runtime is not None and custody.state_root is not None:
-                    custody.preparation.state_cleanup = custody.state_cleanup
+                configurations = {generation._plugin_id: configuration}
+                if runtime is not None:
+                    custody.preparation = prepare_fenced(runtime, configurations, state_root)
+                    if custody.state_root is not None:
+                        custody.preparation.state_cleanup = custody.state_cleanup
+                else:
+                    assert prepare_managed is not None
+                    custody.preparation = prepare_managed(
+                        configurations, state_root, custody.state_cleanup,
+                    )
                 return custody.preparation.bind_workspace(
                     workspace_binding=workspace_binding,
                     host_boot_id=host_boot_id,
