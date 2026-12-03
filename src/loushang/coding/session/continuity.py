@@ -33,20 +33,15 @@ from loushang.harness.continuity import (
     ContinuityProviderDescriptor,
     ContinuityProviderSourceDescriptor,
     ContinuityTarget,
-    ExperienceComposition,
     ExperienceDescriptor,
-    build_continuity_hub,
 )
 from loushang.harness.continuity import (
     ContinuityHub as ContinuityHub,
 )
 from loushang.harness.continuity._binding_lifetime import (
+    ContinuityBindingProfile,
     _ContinuityBindingReservationLifetime,
     _ContinuityCompositionLifetime,
-    bind_base_continuity,
-    bind_continuity_plugin_generation,
-    retain_base_continuity,
-    shutdown_bound_continuity,
 )
 from loushang.harness.continuity._payload_staging import (
     _ContinuityPayloadStaging,
@@ -54,7 +49,6 @@ from loushang.harness.continuity._payload_staging import (
 from loushang.harness.continuity._payload_staging import (
     _PrivateContinuityPayload as _PrivateContinuityPayload,
 )
-from loushang.harness.continuity.composition import _bind_base_continuity_profile
 from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginGeneration as ContinuityPluginGeneration,
 )
@@ -77,8 +71,6 @@ from loushang.harness.continuity.plugin_runtime import (
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import (
     RuntimeCapabilityImplementation,
-    RuntimeProfileBinder,
-    RuntimeProfileBinding,
     RuntimeProfileLayer,
     RuntimeProfileLayerGrant,
 )
@@ -87,7 +79,6 @@ from loushang.harness.session._continuity_index import (
     _IndexedSessionRuntime,
     _PreparedIndexedSession,
     _StagedSessionContinuityActivation,
-    canonical_session_directory,
 )
 from loushang.harness.transcript import (
     SessionSummary,
@@ -293,6 +284,28 @@ class _CodingContinuityBindingReservation(_ContinuityBindingReservationLifetime)
     _base_cleanup_code = "coding_continuity_base_cleanup_retryable"
 
 
+_CONTINUITY_BINDING = ContinuityBindingProfile(
+    product_id=CODING_EXPERIENCE_ID,
+    implementation=CODING_CONTINUITY_IMPLEMENTATION,
+    implementation_version=CODING_CONTINUITY_IMPLEMENTATION_VERSION,
+    create_provider=lambda context, cwd, all_sessions: CodingContinuityProvider(
+        _require_runtime(context), cwd=cwd, all_sessions=all_sessions,
+    ),
+    describe_experience=lambda: ExperienceDescriptor(
+        experience_id=CODING_EXPERIENCE_ID,
+        label="Coding",
+        domain_ids=("coding",),
+        default_domain_id="coding",
+    ),
+    binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
+    composition_type=CodingContinuityComposition,
+    reservation_type=_CodingContinuityBindingReservation,
+    label="Coding continuity",
+    cleanup_error_code="coding_continuity_binding_cleanup_retryable",
+    direct_extension_error="Coding continuity does not admit direct extension layers",
+)
+
+
 def bind_coding_continuity(
     runtime: CodingContinuityRuntimePort,
     *,
@@ -304,36 +317,9 @@ def bind_coding_continuity(
 ) -> CodingContinuityComposition:
     """Bind Product/OEM continuity packs once for one Coding runtime."""
 
-    layer_values = tuple(layers)
-    grant_values = tuple(grants)
-    implementation_values = tuple(implementations)
-    if any(layer.source == "extension" for layer in layer_values):
-        raise ValueError("Coding continuity does not admit direct extension layers")
-
-    def build() -> CodingContinuityComposition:
-        binder, binding, composition = _compose_coding_continuity_base(
-            runtime,
-            cwd=cwd,
-            all_sessions=all_sessions,
-            layers=layer_values,
-            grants=grant_values,
-            implementations=implementation_values,
-        )
-        return CodingContinuityComposition(
-            binding=binding,
-            binder=binder,
-            hub=build_continuity_hub(composition),
-            binding_cwd=canonical_session_directory(cwd),
-            all_sessions=all_sessions,
-        )
-
-    return bind_base_continuity(
-        runtime,
-        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        composition_type=CodingContinuityComposition,
-        has_overrides=bool(layer_values or grant_values or implementation_values),
-        build=build,
-        label="Coding continuity",
+    return _CONTINUITY_BINDING.bind_base(
+        runtime, cwd=cwd, all_sessions=all_sessions,
+        layers=layers, grants=grants, implementations=implementations,
     )
 
 
@@ -357,83 +343,22 @@ async def bind_coding_plugin_continuity(
 ) -> CodingContinuityComposition:
     """Bind Coding's canonical Provider with one approved Plugin generation."""
 
-    existing = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    if existing is not None:
-        raise RuntimeError(
-            "Coding continuity is already sealed for this Product runtime"
-        )
-    layer_values = tuple(layers)
-    if any(layer.source == "extension" for layer in layer_values):
-        raise ValueError("Coding continuity does not admit direct extension layers")
-    return await bind_continuity_plugin_generation(
+    return await _CONTINUITY_BINDING.bind_plugins(
         runtime,
-        reservation_type=_CodingContinuityBindingReservation,
-        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        product_id=CODING_EXPERIENCE_ID,
         runtime_id=runtime_id,
         resolved_plugins=resolved_plugins,
         component_host=component_host,
         activation_decision_ids=activation_decision_ids,
         instance_family_authority=instance_family_authority,
         deletion_authority=deletion_authority,
-        compose_base=lambda: _compose_coding_continuity_base(
-            runtime,
-            cwd=cwd,
-            all_sessions=all_sessions,
-            layers=layer_values,
-            grants=tuple(grants),
-            implementations=tuple(implementations),
-        ),
         create_activation_bridge=partial(
             CodingContinuityActivationBridge,
             runtime,
             temporary_root=temporary_root,
             fallback_cwd=fallback_cwd,
         ),
-        make_composition=lambda binder, binding, publication: (
-            CodingContinuityComposition(
-                binding=binding,
-                binder=binder,
-                hub=publication.hub,
-                plugin_publication=publication,
-                owned_cleanup=owned_cleanup,
-                binding_cwd=canonical_session_directory(cwd),
-                all_sessions=all_sessions,
-            )
-        ),
-        label="Coding continuity",
-        cleanup_error_code="coding_continuity_binding_cleanup_retryable",
-    )
-
-
-def _compose_coding_continuity_base(
-    runtime: CodingContinuityRuntimePort,
-    *,
-    cwd: str | Path | None,
-    all_sessions: bool,
-    layers: tuple[RuntimeProfileLayer, ...],
-    grants: tuple[RuntimeProfileLayerGrant, ...],
-    implementations: tuple[RuntimeCapabilityImplementation, ...],
-) -> tuple[RuntimeProfileBinder, RuntimeProfileBinding, ExperienceComposition]:
-    return _bind_base_continuity_profile(
-        product_id=CODING_EXPERIENCE_ID,
-        context=runtime,
-        implementation=CODING_CONTINUITY_IMPLEMENTATION,
-        implementation_version=CODING_CONTINUITY_IMPLEMENTATION_VERSION,
-        create_provider=lambda context: CodingContinuityProvider(
-            _require_runtime(context),
-            cwd=cwd,
-            all_sessions=all_sessions,
-        ),
-        describe_experience=lambda: ExperienceDescriptor(
-            experience_id=CODING_EXPERIENCE_ID,
-            label="Coding",
-            domain_ids=("coding",),
-            default_domain_id="coding",
-        ),
-        layers=layers,
-        grants=grants,
-        implementations=implementations,
+        owned_cleanup=owned_cleanup, cwd=cwd, all_sessions=all_sessions,
+        layers=layers, grants=grants, implementations=implementations,
     )
 
 
@@ -447,31 +372,15 @@ _supports_continuity_directory_handles = (
 )
 
 
-def _retain_coding_continuity(
-    runtime: CodingContinuityRuntimePort,
-    result: CodingContinuityComposition,
-) -> None:
-    retain_base_continuity(runtime, result, binding_attribute=_RUNTIME_BINDING_ATTRIBUTE)
-
-
 async def shutdown_coding_continuity(runtime: object) -> None:
-    await shutdown_bound_continuity(
-        runtime,
-        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        composition_type=CodingContinuityComposition,
-        reservation_type=_CodingContinuityBindingReservation,
-        cleanup_error_message="Coding continuity binding cleanup remains retryable.",
-        cleanup_error_code="coding_continuity_binding_cleanup_retryable",
-    )
+    await _CONTINUITY_BINDING.shutdown(runtime)
 
 
 def get_coding_continuity_composition(
     runtime: object,
 ) -> CodingContinuityComposition | None:
     """Return the process-sealed composition without recomposing another scope."""
-
-    composition = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    return composition if isinstance(composition, CodingContinuityComposition) else None
+    return _CONTINUITY_BINDING.get(runtime)
 
 
 def supports_coding_continuity_secure_staging() -> bool:

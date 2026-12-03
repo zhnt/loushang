@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TypeAlias
 
 from loushang.harness.capabilities.component_contracts import (
@@ -134,6 +135,10 @@ class ExperienceComposition:
 
 class ContinuityCompositionError(ValueError):
     """Raised when bound provider packs conflict with the Experience contract."""
+
+
+def canonical_session_directory(cwd: str | Path | None) -> str | None:
+    return str(Path(cwd).expanduser().resolve(strict=False)) if cwd is not None else None
 
 
 def _bind_base_continuity_profile(

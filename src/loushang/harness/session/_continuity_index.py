@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.continuity.activation import CallbackPreparedActivationLease
+from loushang.harness.continuity.composition import canonical_session_directory
 from loushang.harness.continuity.import_provider import ContinuityActivationPayload
 from loushang.harness.continuity.types import (
     ContinuityArtifactReference,
@@ -598,12 +599,6 @@ def _same_session_reference(
     return same_agent_transcript_session_path(
         Path(current).expanduser(),
         Path(target_text).expanduser(),
-    )
-
-
-def canonical_session_directory(cwd: str | Path | None) -> str | None:
-    return (
-        str(Path(cwd).expanduser().resolve(strict=False)) if cwd is not None else None
     )
 
 

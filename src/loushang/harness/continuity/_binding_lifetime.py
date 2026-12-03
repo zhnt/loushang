@@ -8,25 +8,32 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Literal, NoReturn, Self, TypeVar
+from typing import ClassVar, Generic, Literal, NoReturn, Self, TypeVar
 
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.runtime import (
+    RuntimeCapabilityImplementation,
     RuntimeProfileBinder,
     RuntimeProfileBinding,
+    RuntimeProfileLayer,
+    RuntimeProfileLayerGrant,
     await_owned_task,
 )
 
-from .composition import ExperienceComposition
-from .hub import ContinuityHub
+from .composition import (
+    ExperienceComposition,
+    _bind_base_continuity_profile,
+    canonical_session_directory,
+)
+from .hub import ContinuityHub, build_continuity_hub
 from .import_provider import ContinuityActivationBridge
 from .mutation import ContinuityDeletionRecoveryAuthority
 from .plugin_runtime import (
@@ -41,6 +48,8 @@ from .plugin_runtime import (
     publish_continuity_plugin_generation,
     publish_continuity_plugin_generation_with_mutations,
 )
+from .provider import ContinuityProvider
+from .types import ExperienceDescriptor
 
 _STABLE_BOOTSTRAP_CODE = re.compile(r"^[a-z][a-z0-9_]{0,95}$")
 _ConfiguredCompositionT = TypeVar(
@@ -297,7 +306,7 @@ class _ContinuityCompositionLifetime:
             not has_sources
             and self.plugin_publication is None
             and self.configured_request_fingerprint is None
-            and self.binding_cwd == str(Path(cwd).expanduser().resolve(strict=False))
+            and self.binding_cwd == canonical_session_directory(cwd)
             and self.all_sessions == all_sessions
         ):
             self.configured_request_fingerprint = request_fingerprint
@@ -376,121 +385,197 @@ class _ContinuityBindingReservationLifetime:
 _CompositionT = TypeVar("_CompositionT", bound=_ContinuityCompositionLifetime)
 
 
-def bind_base_continuity(
-    runtime: object,
-    *,
-    binding_attribute: str,
-    composition_type: type[_CompositionT],
-    has_overrides: bool,
-    build: Callable[[], _CompositionT],
-    label: str,
-) -> _CompositionT:
-    """Reuse a sealed base or retain the freshly built composition on its runtime."""
-    existing = getattr(runtime, binding_attribute, None)
-    if isinstance(existing, composition_type):
-        if has_overrides:
-            raise RuntimeError(f"{label} is already sealed for this Product runtime")
-        return existing
-    if existing is not None:
-        raise RuntimeError(f"{label} binding or cleanup is already pending")
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ContinuityBindingProfile(Generic[_CompositionT]):
+    """Bind one Product's base or installed Continuity to its runtime slot."""
 
-    composition = build()
-    retain_base_continuity(runtime, composition, binding_attribute=binding_attribute)
-    return composition
+    product_id: str
+    implementation: str
+    implementation_version: int
+    describe_experience: Callable[[], ExperienceDescriptor]
+    create_provider: Callable[[object | None, str | Path | None, bool], ContinuityProvider]
+    binding_attribute: str
+    composition_type: type[_CompositionT]
+    reservation_type: type[_ContinuityBindingReservationLifetime]
+    label: str
+    cleanup_error_code: str
+    direct_extension_error: str | None = None
 
+    def _require_layers(self, layers: tuple[RuntimeProfileLayer, ...]) -> None:
+        if self.direct_extension_error is not None and any(layer.source == "extension" for layer in layers):
+            raise ValueError(self.direct_extension_error)
 
-def retain_base_continuity(
-    runtime: object, composition: _ContinuityCompositionLifetime, *, binding_attribute: str,
-) -> None:
-    try:
-        setattr(runtime, binding_attribute, composition)
-    except (AttributeError, TypeError):
-        pass
-    else:
-        composition.runtime_owned = True
-
-
-async def bind_continuity_plugin_generation(
-    runtime: object,
-    *,
-    reservation_type: type[_ContinuityBindingReservationLifetime],
-    binding_attribute: str,
-    product_id: str,
-    runtime_id: str,
-    resolved_plugins: ResolvedContinuityPluginSelection,
-    component_host: CapabilityOwnerComponentHost,
-    activation_decision_ids: Mapping[str, str],
-    instance_family_authority: ContinuityPluginInstanceFamilyAuthority,
-    deletion_authority: ContinuityDeletionRecoveryAuthority | None,
-    compose_base: Callable[
-        [], tuple[RuntimeProfileBinder, RuntimeProfileBinding, ExperienceComposition]
-    ],
-    create_activation_bridge: Callable[[], ContinuityActivationBridge],
-    make_composition: Callable[
-        [RuntimeProfileBinder, RuntimeProfileBinding, ContinuityPluginPublication],
-        _CompositionT,
-    ],
-    label: str,
-    cleanup_error_code: str,
-) -> _CompositionT:
-    """Hold the original reservation from construction through publication."""
-    generation_authority = ContinuityPluginGenerationAuthority(product_id=product_id, runtime_id=runtime_id)
-    reservation = reservation_type(generation_authority=generation_authority)
-    try:
-        setattr(runtime, binding_attribute, reservation)
-    except (AttributeError, TypeError) as exc:
-        raise RuntimeError(
-            "Plugin continuity runtime must retain its sealed binding"
-        ) from exc
-    try:
-        binder, binding, base = compose_base()
-        reservation.binder = binder
-        reservation.binding = binding
-        generation = await construct_continuity_plugin_generation(
-            resolved_plugins,
-            component_host=component_host,
-            activation_decision_ids=activation_decision_ids,
-            instance_family_authority=instance_family_authority,
-            generation_authority=generation_authority,
+    def _compose_base(
+        self, runtime: object, *,
+        cwd: str | Path | None,
+        all_sessions: bool,
+        layers: tuple[RuntimeProfileLayer, ...],
+        grants: tuple[RuntimeProfileLayerGrant, ...],
+        implementations: tuple[RuntimeCapabilityImplementation, ...],
+    ) -> tuple[RuntimeProfileBinder, RuntimeProfileBinding, ExperienceComposition]:
+        return _bind_base_continuity_profile(
+            product_id=self.product_id, context=runtime,
+            implementation=self.implementation, implementation_version=self.implementation_version,
+            create_provider=lambda context: self.create_provider(context, cwd, all_sessions),
+            describe_experience=self.describe_experience,
+            layers=layers, grants=grants, implementations=implementations,
         )
-        reservation.generation = generation
-        activation_bridge = create_activation_bridge()
-        if deletion_authority is None:
-            publication = publish_continuity_plugin_generation(
-                base,
-                generation,
-                activation_bridge=activation_bridge,
-            )
+
+    def get(self, runtime: object) -> _CompositionT | None:
+        composition = getattr(runtime, self.binding_attribute, None)
+        return composition if isinstance(composition, self.composition_type) else None
+
+    def bind_base(
+        self, runtime: object, *,
+        cwd: str | Path | None,
+        all_sessions: bool,
+        layers: Iterable[RuntimeProfileLayer],
+        grants: Iterable[RuntimeProfileLayerGrant],
+        implementations: Iterable[RuntimeCapabilityImplementation],
+    ) -> _CompositionT:
+        layer_values, grant_values, implementation_values = (
+            tuple(layers), tuple(grants), tuple(implementations),
+        )
+        self._require_layers(layer_values)
+        existing = getattr(runtime, self.binding_attribute, None)
+        if isinstance(existing, self.composition_type):
+            if layer_values or grant_values or implementation_values:
+                raise RuntimeError(f"{self.label} is already sealed for this Product runtime")
+            return existing
+        if existing is not None:
+            raise RuntimeError(f"{self.label} binding or cleanup is already pending")
+
+        binder, binding, base = self._compose_base(
+            runtime, cwd=cwd, all_sessions=all_sessions, layers=layer_values,
+            grants=grant_values, implementations=implementation_values,
+        )
+        composition = self.composition_type(
+            binding=binding, binder=binder, hub=build_continuity_hub(base),
+            binding_cwd=canonical_session_directory(cwd), all_sessions=all_sessions,
+        )
+        try:
+            setattr(runtime, self.binding_attribute, composition)
+        except (AttributeError, TypeError):
+            pass
         else:
-            publication = await publish_continuity_plugin_generation_with_mutations(
-                base,
-                generation,
-                activation_bridge=activation_bridge,
-                deletion_authority=deletion_authority,
-            )
-    except BaseException as error:
-        if (
-            isinstance(error, ContinuityPluginLifecycleError)
-            and error.pending_cleanup is not None
-        ):
-            reservation.construction_cleanup = error.pending_cleanup
-        codes = await retry_bound_continuity_reservation(
-            runtime,
-            reservation,
-            binding_attribute=binding_attribute,
-        )
-        if codes:
-            raise _cleanup_error(
-                f"{label} binding cleanup remains retryable.", cleanup_error_code, codes
-            ) from error
-        raise
+            composition.runtime_owned = True
+        return composition
 
-    composition = make_composition(binder, binding, publication)
-    if getattr(runtime, binding_attribute, None) is not reservation:
-        raise RuntimeError(f"{label} binding reservation was replaced")
-    setattr(runtime, binding_attribute, composition)
-    composition.runtime_owned = True
-    return composition
+    async def bind_plugins(
+        self, runtime: object, *,
+        runtime_id: str,
+        resolved_plugins: ResolvedContinuityPluginSelection,
+        component_host: CapabilityOwnerComponentHost,
+        activation_decision_ids: Mapping[str, str],
+        instance_family_authority: ContinuityPluginInstanceFamilyAuthority,
+        deletion_authority: ContinuityDeletionRecoveryAuthority | None,
+        create_activation_bridge: Callable[[], ContinuityActivationBridge],
+        owned_cleanup: Callable[[], None] | None,
+        cwd: str | Path | None,
+        all_sessions: bool,
+        layers: Iterable[RuntimeProfileLayer],
+        grants: Iterable[RuntimeProfileLayerGrant],
+        implementations: Iterable[RuntimeCapabilityImplementation],
+    ) -> _CompositionT:
+        if getattr(runtime, self.binding_attribute, None) is not None:
+            raise RuntimeError(f"{self.label} is already sealed for this Product runtime")
+        layer_values = tuple(layers)
+        self._require_layers(layer_values)
+        generation_authority = ContinuityPluginGenerationAuthority(product_id=self.product_id, runtime_id=runtime_id)
+        reservation = self.reservation_type(generation_authority=generation_authority)
+        try:
+            setattr(runtime, self.binding_attribute, reservation)
+        except (AttributeError, TypeError) as exc:
+            raise RuntimeError(
+                "Plugin continuity runtime must retain its sealed binding"
+            ) from exc
+        try:
+            binder, binding, base = self._compose_base(
+                runtime, cwd=cwd, all_sessions=all_sessions, layers=layer_values,
+                grants=tuple(grants), implementations=tuple(implementations),
+            )
+            reservation.binder = binder
+            reservation.binding = binding
+            generation = await construct_continuity_plugin_generation(
+                resolved_plugins,
+                component_host=component_host,
+                activation_decision_ids=activation_decision_ids,
+                instance_family_authority=instance_family_authority,
+                generation_authority=generation_authority,
+            )
+            reservation.generation = generation
+            activation_bridge = create_activation_bridge()
+            if deletion_authority is None:
+                publication = publish_continuity_plugin_generation(
+                    base,
+                    generation,
+                    activation_bridge=activation_bridge,
+                )
+            else:
+                publication = await publish_continuity_plugin_generation_with_mutations(
+                    base,
+                    generation,
+                    activation_bridge=activation_bridge,
+                    deletion_authority=deletion_authority,
+                )
+        except BaseException as error:
+            if (
+                isinstance(error, ContinuityPluginLifecycleError)
+                and error.pending_cleanup is not None
+            ):
+                reservation.construction_cleanup = error.pending_cleanup
+            codes = await retry_bound_continuity_reservation(
+                runtime,
+                reservation,
+                binding_attribute=self.binding_attribute,
+            )
+            if codes:
+                raise _cleanup_error(
+                    f"{self.label} binding cleanup remains retryable.", self.cleanup_error_code, codes
+                ) from error
+            raise
+
+        composition = self.composition_type(
+            binding=binding, binder=binder, hub=publication.hub,
+            plugin_publication=publication, owned_cleanup=owned_cleanup,
+            binding_cwd=canonical_session_directory(cwd), all_sessions=all_sessions,
+        )
+        if getattr(runtime, self.binding_attribute, None) is not reservation:
+            raise RuntimeError(f"{self.label} binding reservation was replaced")
+        setattr(runtime, self.binding_attribute, composition)
+        composition.runtime_owned = True
+        return composition
+
+    async def shutdown(self, runtime: object) -> None:
+        composition = getattr(runtime, self.binding_attribute, None)
+        if isinstance(composition, self.reservation_type):
+            codes = await retry_bound_continuity_reservation(
+                runtime,
+                composition,
+                binding_attribute=self.binding_attribute,
+            )
+            if codes:
+                raise _cleanup_error(
+                    f"{self.label} binding cleanup remains retryable.", self.cleanup_error_code, codes
+                )
+            return
+        if not isinstance(composition, self.composition_type):
+            return
+        shutdown_task = asyncio.create_task(composition.shutdown())
+        try:
+            await await_owned_task(shutdown_task)
+        except asyncio.CancelledError:
+            if shutdown_task.done() and not shutdown_task.cancelled():
+                try:
+                    shutdown_task.result()
+                except BaseException:
+                    pass
+                else:
+                    delete_runtime_binding_if(
+                        runtime, composition, binding_attribute=self.binding_attribute
+                    )
+            raise
+        delete_runtime_binding_if(runtime, composition, binding_attribute=self.binding_attribute)
 
 
 def _cleanup_error(
@@ -530,44 +615,6 @@ async def retry_bound_continuity_reservation(
             runtime, reservation, binding_attribute=binding_attribute
         )
     return codes
-
-
-async def shutdown_bound_continuity(
-    runtime: object,
-    *,
-    binding_attribute: str,
-    composition_type: type[_ContinuityCompositionLifetime],
-    reservation_type: type[_ContinuityBindingReservationLifetime],
-    cleanup_error_message: str,
-    cleanup_error_code: str,
-) -> None:
-    composition = getattr(runtime, binding_attribute, None)
-    if isinstance(composition, reservation_type):
-        codes = await retry_bound_continuity_reservation(
-            runtime,
-            composition,
-            binding_attribute=binding_attribute,
-        )
-        if codes:
-            raise _cleanup_error(cleanup_error_message, cleanup_error_code, codes)
-        return
-    if not isinstance(composition, composition_type):
-        return
-    shutdown_task = asyncio.create_task(composition.shutdown())
-    try:
-        await await_owned_task(shutdown_task)
-    except asyncio.CancelledError:
-        if shutdown_task.done() and not shutdown_task.cancelled():
-            try:
-                shutdown_task.result()
-            except BaseException:
-                pass
-            else:
-                delete_runtime_binding_if(
-                    runtime, composition, binding_attribute=binding_attribute
-                )
-        raise
-    delete_runtime_binding_if(runtime, composition, binding_attribute=binding_attribute)
 
 
 def delete_runtime_binding_if(
