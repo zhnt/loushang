@@ -5936,3 +5936,33 @@ No new compatibility entry was added. Hosted has 5,933 lines. Coding has
 49,108 directory lines with 109 internal component edges. Adding the 1,006
 externally attributed lines gives 50,114, down 9,353 from fixed main and
 35,114 above target. Full P1–P4 acceptance remains open.
+
+### Agent CLI entry, screen startup, and RPC workspace scope
+
+In `ec5b6c2d0`, `794b01d42`, and `b46c83921`,
+[Harness CLI entry](../../../../src/loushang/harness/cli/application.py)
+owns the ordered entry checks, Wheel preflight, standalone Plugin
+management, root command dispatch, and application host acquisition.
+The shared session host binds the screen-first route to the same prepared
+application, host, and runners. For the default Product RPC entry,
+[Harness RPC](../../../../src/loushang/harness/host/rpc/routing.py)
+binds the existing Plugin and Package command routes to the shared scope,
+which clears the prior workspace pin before admitting the selected Session.
+Coding still owns its grammar, legacy refusal text, workspace admission rule, command
+inventory, runner choices, and concrete SDK clients.
+
+The same 84 entry and screen cases passed on Linux at `fc9f04210` and on
+the final candidate. The three RPC cases passed before and after the RPC
+change, covering Session workspace replacement, Desired State commands,
+and JSONL prompt delivery. Two additional candidate cases passed for real
+Wheel installation and refusal of an invalid Theme Wheel. Scoped Ruff
+passed. The scoped mypy comparison
+reported the same 41 existing diagnostics before and after the changes.
+
+Coding removed 202 lines and added 150. Harness gained a net 166 lines,
+for 52 fewer Coding lines and 114 additional production Python lines
+overall. No new compatibility entry was added. CLI has 3,583 lines,
+Plugin Manager has 1,885, and Coding has 49,056 directory lines with
+109 internal component edges. Adding the 1,006 externally attributed
+lines gives 50,062, down 9,405 from fixed main and 35,062 above target.
+Full P1–P4 acceptance remains open.
