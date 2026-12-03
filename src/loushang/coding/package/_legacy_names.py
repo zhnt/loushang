@@ -24,8 +24,6 @@ NAMES = frozenset(
         "legacy_instance_evidence",
         "legacy_local_acceptance",
         "legacy_local_adoption",
-        "legacy_local_adoption_read",
-        "legacy_local_binding_owner",
         "legacy_local_installation",
         "legacy_local_wheel",
         "legacy_lock_evidence",

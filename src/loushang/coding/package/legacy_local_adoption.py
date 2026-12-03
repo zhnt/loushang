@@ -39,32 +39,6 @@ class CodingLegacyLocalSkillAdoptionV1:
 CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
 
 
-def adopt_coding_legacy_local_skill_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyLocalSkillAdoptionV1:
-    """Accept exact old evidence, install one Skill, then seed checked-in base.
-
-    Each transition is independently replayable. An already accepted review
-    can finish after its original Source disappears if its Wheel was bound.
-    """
-
-    return adopt_coding_legacy_local_data_review(
-        lifecycle,
-        workspace=workspace,
-        plugin_id=plugin_id,
-        accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        resource_kind="skill",
-    )
-
-
 def adopt_coding_legacy_local_data_review(
     lifecycle: CodingPluginLifecycleStateLayout,
     *,
@@ -122,5 +96,4 @@ __all__ = [
     "CodingLegacyLocalDataAdoptionV1",
     "CodingLegacyLocalSkillAdoptionV1",
     "adopt_coding_legacy_local_data_review",
-    "adopt_coding_legacy_local_skill_review",
 ]

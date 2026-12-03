@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal, Self
+from typing import Self
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
     _LegacyLocalInstallationResult,
@@ -67,7 +65,6 @@ _LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
     removal_label="Coding removed builtin Product",
     handoff_error="Coding legacy adoption handoff changed",
 )
-_legacy_local_adoption_binding = _LOCAL_ADOPTIONS.bind
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,71 +100,8 @@ class CodingLegacyLocalEnablementReceiptV1:
         )
 
 
-def install_coding_accepted_legacy_local_plugin(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyLocalInstallReceiptV1:
-    """Run one accepted data-only Wheel through the real B Package Product."""
-
-    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
-    result = binding.replay_installation(
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        enable=False,
-    )
-    return CodingLegacyLocalInstallReceiptV1._from_replay(result, plugin_id)
-
-
-def enable_coding_accepted_legacy_local_skill(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyLocalEnablementReceiptV1:
-    """Carry an accepted old enabled Skill into B only after its install handoff."""
-
-    return enable_coding_accepted_legacy_local_data_plugin(
-        lifecycle,
-        workspace=workspace,
-        plugin_id=plugin_id,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        resource_kind="skill",
-    )
-
-
-def enable_coding_accepted_legacy_local_data_plugin(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    resource_kind: Literal["skill", "prompt", "theme"],
-) -> CodingLegacyLocalEnablementReceiptV1:
-    """Enable one accepted, installed data Resource of the selected type."""
-
-    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
-    result = binding.replay_installation(
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        enable=True,
-        resource_kind=resource_kind,
-    )
-    return CodingLegacyLocalEnablementReceiptV1._from_replay(result, plugin_id)
-
-
 __all__ = [
     "CodingLegacyLocalInstallationError",
     "CodingLegacyLocalInstallReceiptV1",
     "CodingLegacyLocalEnablementReceiptV1",
-    "install_coding_accepted_legacy_local_plugin",
-    "enable_coding_accepted_legacy_local_skill",
-    "enable_coding_accepted_legacy_local_data_plugin",
 ]

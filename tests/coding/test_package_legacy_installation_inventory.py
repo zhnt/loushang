@@ -36,21 +36,17 @@ from loushang.coding.package.legacy_installation_inventory import (
 from loushang.coding.package.legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceError,
     CodingLegacyLocalAcceptanceV1,
+    _acceptance,
     accept_coding_legacy_installed_local_review,
     read_coding_legacy_installed_local_acceptance,
     reopen_coding_legacy_installed_local_acceptance,
 )
 from loushang.coding.package.legacy_local_adoption import (
-    adopt_coding_legacy_local_skill_review,
-)
-from loushang.coding.package.legacy_local_binding_owner import (
-    bind_coding_accepted_legacy_local_source,
+    adopt_coding_legacy_local_data_review,
 )
 from loushang.coding.package.legacy_local_installation import (
+    _LOCAL_ADOPTIONS,
     CodingLegacyLocalInstallationError,
-    enable_coding_accepted_legacy_local_data_plugin,
-    enable_coding_accepted_legacy_local_skill,
-    install_coding_accepted_legacy_local_plugin,
 )
 from loushang.coding.package.legacy_review import (
     _LOCAL_REVIEWS,
@@ -127,6 +123,12 @@ from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 _SCOPE = "workspace:" + "a" * 64
+
+
+def _replay_legacy_installation(lifecycle, *, workspace, plugin_id, enable=False, **options):
+    return _LOCAL_ADOPTIONS.bind(lifecycle, workspace, plugin_id).replay_installation(
+        enable=enable, **options,
+    )
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX legacy Source reacquisition")
@@ -294,11 +296,12 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
                 policy_revision="coding-product-package-policy:1",
                 accepted_review_id=review.review_id,
             )
-        bound = bind_coding_accepted_legacy_local_source(
+        bound = _acceptance.publish_accepted_source(
             lifecycle,
             owner,
             plugin_id=binding.plugin_id,
             policy_revision="coding-product-package-policy:1",
+            catalog=CodingLegacyLocalBindingCatalog,
         )
         assert bound.record_version == 2
         assert bound.resource_kind == "prompt"
@@ -306,13 +309,14 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     finally:
         owner.close()
     with pytest.raises(ValueError, match="matching Resource receipt"):
-        adopt_coding_legacy_local_skill_review(
+        adopt_coding_legacy_local_data_review(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
             accepted_review_id=receipt.review.review_id,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            resource_kind="skill",
         )
     shutil.rmtree(tmp_path / "source")
     reopened = PackageProductPosixFencedRuntimeOwner.open(
@@ -362,7 +366,7 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     assert json.loads(capsys.readouterr().out)["acceptanceId"] == receipt.acceptance_id
     assert cutover_main(("--workspace", str(workspace))) == 0, capsys.readouterr().err
     assert json.loads(capsys.readouterr().out)["disposition"] == "fenced"
-    installed = install_coding_accepted_legacy_local_plugin(
+    installed = _replay_legacy_installation(
         lifecycle,
         workspace=workspace,
         plugin_id=binding.plugin_id,
@@ -374,24 +378,27 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     with pytest.raises(
         CodingLegacyLocalInstallationError, match="accepted enabled selection"
     ):
-        enable_coding_accepted_legacy_local_skill(
+        _replay_legacy_installation(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            enable=True,
+            resource_kind="skill",
         )
-    enabled = enable_coding_accepted_legacy_local_data_plugin(
+    enabled = _replay_legacy_installation(
         lifecycle,
         workspace=workspace,
         plugin_id=binding.plugin_id,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         resource_kind="prompt",
+        enable=True,
     )
     assert enabled.package_revision == installed.package_revision
     assert (
-        install_coding_accepted_legacy_local_plugin(
+        _replay_legacy_installation(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
@@ -401,13 +408,14 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
         == installed
     )
     assert (
-        enable_coding_accepted_legacy_local_data_plugin(
+        _replay_legacy_installation(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
             resource_kind="prompt",
+            enable=True,
         )
         == enabled
     )
@@ -581,13 +589,14 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
             CodingLegacyLocalInstallationError,
             match="disablement was independently changed",
         ):
-            enable_coding_accepted_legacy_local_data_plugin(
+            _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
                 resource_kind="prompt",
+                enable=True,
             )
         next_manager = asyncio.run(
             SessionManager.new(
@@ -1012,13 +1021,14 @@ def test_old_builtin_intent_is_reviewed_and_selected_after_local_adoption(
             )
     finally:
         read_owner.close()
-    adopted = adopt_coding_legacy_local_skill_review(
+    adopted = adopt_coding_legacy_local_data_review(
         lifecycle,
         workspace=workspace,
         plugin_id=binding.plugin_id,
         accepted_review_id=review.review_id,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        resource_kind="skill",
     )
     assert adopted.acceptance.review.builtin_intent == review.builtin_intent
     product_owner = open_coding_fenced_product_application_owner(
@@ -1483,11 +1493,12 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             )
             try:
                 with pytest.raises(ValueError, match="revision changed"):
-                    bind_coding_accepted_legacy_local_source(
+                    _acceptance.publish_accepted_source(
                         lifecycle,
                         write_owner,
                         plugin_id=binding.plugin_id,
                         policy_revision="coding-product-package-policy:1",
+                        catalog=CodingLegacyLocalBindingCatalog,
                     )
                 assert not (epoch.control_root / "product-sources").exists()
             finally:
@@ -1499,11 +1510,12 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 runtime_protocol_epoch=2,
             )
             try:
-                product_binding = bind_coding_accepted_legacy_local_source(
+                product_binding = _acceptance.publish_accepted_source(
                     lifecycle,
                     write_owner,
                     plugin_id=binding.plugin_id,
                     policy_revision="coding-product-package-policy:1",
+                    catalog=CodingLegacyLocalBindingCatalog,
                 )
                 assert not _SOURCE_CATALOGS.matches_selected_product(
                     stale_product_owner, scope_id=lifecycle.scope_id
@@ -1513,11 +1525,12 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             assert product_binding.approval_id == receipt.acceptance_id
             assert product_binding.artifact_digest == review.wheel_artifact_digest
             assert (
-                bind_coding_accepted_legacy_local_source(
+                _acceptance.publish_accepted_source(
                     lifecycle,
                     write_owner,
                     plugin_id=binding.plugin_id,
                     policy_revision="coding-product-package-policy:1",
+                    catalog=CodingLegacyLocalBindingCatalog,
                 )
                 == product_binding
             )
@@ -1542,14 +1555,16 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             with pytest.raises(
                 CodingLegacyLocalInstallationError, match="handoff is not settled"
             ):
-                enable_coding_accepted_legacy_local_skill(
+                _replay_legacy_installation(
                     lifecycle,
                     workspace=workspace,
                     plugin_id=binding.plugin_id,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    enable=True,
+                    resource_kind="skill",
                 )
-            install_receipt = install_coding_accepted_legacy_local_plugin(
+            install_receipt = _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
@@ -1560,7 +1575,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             assert install_receipt.package_revision.plugin_id == binding.plugin_id
             assert review.desired_state == "installed_enabled"
             assert (
-                install_coding_accepted_legacy_local_plugin(
+                _replay_legacy_installation(
                     lifecycle,
                     workspace=workspace,
                     plugin_id=binding.plugin_id,
@@ -1688,7 +1703,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             manifest_path.write_bytes(original_manifest)
         shutil.rmtree(tmp_path / "source")
         assert (
-            install_coding_accepted_legacy_local_plugin(
+            _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
@@ -1697,22 +1712,26 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             )
             == install_receipt
         )
-        enabled_receipt = enable_coding_accepted_legacy_local_skill(
+        enabled_receipt = _replay_legacy_installation(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            enable=True,
+            resource_kind="skill",
         )
-        assert enabled_receipt.install_command_id == install_receipt.desired_command_id
+        assert enabled_receipt.install_command_id == install_receipt.install_command_id
         assert enabled_receipt.package_revision == install_receipt.package_revision
         assert (
-            enable_coding_accepted_legacy_local_skill(
+            _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                enable=True,
+                resource_kind="skill",
             )
             == enabled_receipt
         )
@@ -2014,12 +2033,14 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 CodingLegacyLocalInstallationError,
                 match="disablement was independently changed",
             ):
-                enable_coding_accepted_legacy_local_skill(
+                _replay_legacy_installation(
                     lifecycle,
                     workspace=workspace,
                     plugin_id=binding.plugin_id,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    enable=True,
+                    resource_kind="skill",
                 )
             assert product.desired_state.snapshot().installation(
                 key
@@ -2176,11 +2197,12 @@ def test_accepted_legacy_local_migration_respects_skill_and_enablement_gates(
                 policy_revision="coding-product-package-policy:1",
                 accepted_review_id=review.review_id,
             )
-            bind_coding_accepted_legacy_local_source(
+            _acceptance.publish_accepted_source(
                 lifecycle,
                 write_owner,
                 plugin_id=binding.plugin_id,
                 policy_revision="coding-product-package-policy:1",
+                catalog=CodingLegacyLocalBindingCatalog,
             )
         else:
             with pytest.raises(CodingLegacyLocalAcceptanceError, match="Resource type"):
@@ -2194,30 +2216,32 @@ def test_accepted_legacy_local_migration_respects_skill_and_enablement_gates(
     finally:
         write_owner.close()
     if case == "old_disabled_skill":
-        installed = install_coding_accepted_legacy_local_plugin(
+        installed = _replay_legacy_installation(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
         )
-        assert installed.plugin_id == binding.plugin_id
+        assert installed.package_revision.plugin_id == binding.plugin_id
         with pytest.raises(
             CodingLegacyLocalInstallationError,
             match="no accepted enabled selection",
         ):
-            enable_coding_accepted_legacy_local_skill(
+            _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                enable=True,
+                resource_kind="skill",
             )
     else:
         with pytest.raises(
             CodingLegacyLocalInstallationError, match="no accepted review"
         ):
-            install_coding_accepted_legacy_local_plugin(
+            _replay_legacy_installation(
                 lifecycle,
                 workspace=workspace,
                 plugin_id=binding.plugin_id,
