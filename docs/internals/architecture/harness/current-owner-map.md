@@ -6738,3 +6738,33 @@ workspace witness and both evidence owners together. Plugin Manager has
 lines and 109 internal edges. With 1,006 externally attributed lines, Coding
 totals 48,526 lines, down 10,941 from fixed main and 33,526 above the target.
 Full P1–P4 acceptance and final attribution remain open.
+
+### Fixed Hosted Method selection and Work ownership
+
+In `80625a0ba` and `e295008af`, the
+[AppHost fixed Method selection](../../../../src/loushang/apphost/integrations/_fixed_method.py)
+deep-freezes the declared descriptor, computes its stable digest, and
+validates the projected fixed plan before admission. The
+[AppHost Session adapter](../../../../src/loushang/apphost/integrations/session_control.py)
+owns the Method Work runtime, the retained invocation, its observation and
+disposal. It opens Work on the original Session through the existing
+HarnessWork adapter and execution guard. Coding keeps the nominal Method
+and Hosted Session types, its domain plan compiler, the selected Method step
+and prompt adapters, and the Product Work profile.
+
+The same 20 Linux cases passed at base `05e9f1e52` and the candidate.
+They cover two-step execution on the original Session, the fixed-plan
+admission and recording limits, cancellation and cleanup retry, retained
+owner observation, and release after successful close. The G11 ownership
+assertion passed. Six public callable signatures, the selection dataclass
+layout, and seven descriptor and plan cases matched the baseline, including
+the digest and the prepared turns. Scoped Ruff and mypy passed.
+
+Coding removed 147 production Python lines and added 28. AppHost gained
+203 lines net, for 84 additional production Python lines overall. The
+Product bindings retain the public entry and reuse the shared invariants
+with the same existing Work runtime. Hosted has 5,581 lines, in-degree 1
+and out-degree 10. The Coding directory has 47,401 lines and 109 internal
+edges. With 1,006 externally attributed lines, Coding totals 48,407 lines,
+down 11,060 from fixed main and 33,407 above the target. Full P1–P4,
+native platform evidence and final attribution are open.

@@ -105,4 +105,3 @@ class _HostedFixedMethodSelection:
                 raise ValueError("unsupported Method contract")
             seen.add(turn.step_id)
         return turns
-
