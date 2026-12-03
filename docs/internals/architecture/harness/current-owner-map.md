@@ -5966,3 +5966,41 @@ Plugin Manager has 1,885, and Coding has 49,056 directory lines with
 109 internal component edges. Adding the 1,006 externally attributed
 lines gives 50,062, down 9,405 from fixed main and 35,062 above target.
 Full P1–P4 acceptance remains open.
+
+### POSIX Installation backup, restore and expiry
+
+In `d433a9e96` and `270d098f4`, the existing
+[Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+owns the POSIX Installation archive operations for both the original
+[Coding CLI](../../../../src/loushang/coding/cli/plugin_private_data.py)
+and [SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py).
+The same Installation binding and offline Product fence now enclose backup
+retention, snapshot and verification, restore preview and publication,
+restore confirmation and reopening, and archive expiry and recovery.
+Package Product reuses the existing tree IO, restore and expiry effects,
+and journal transitions. Coding binds its Arch-only writer policy,
+Installation and archive identities, preparation policy, and current
+record and journal codecs. The three former Coding execution bodies and
+the obsolete private fence alias exited. CLI and SDK signatures and the
+persisted record formats retain their existing definitions.
+
+The same 38 fault-injection cases matched the frozen traces at branch base
+`db9afab05` and on the migration branch. They compare offline entry and
+release, interrupted restore and expiry, reopening, replay, error
+precedence, journal transitions, remaining files and descriptor release.
+The probe changes redirect their injected ports to the current owners.
+The two real-archive lifecycle cases and 16 record, journal and confirmation
+binding cases also passed on both independent checkouts on Linux.
+Scoped Ruff and mypy passed. The repository-wide import-boundary and
+Harness cycle checks failed on both branch base and candidate, reporting
+six boundary offenders and two cycles on each.
+
+Coding removed 192 lines and added 80. The existing Harness components
+gained 123 net lines, so production Python grew by 11 lines overall. The
+80 Coding additions include the typed bindings in the existing owner
+classes. No new compatibility entry or second journal was added.
+Package has 14,695 lines and remains at in-degree 12 and out-degree 7.
+Coding contains 48,944 directory lines and 109 internal component edges.
+With 1,006 externally attributed lines, Coding totals 49,950, down 9,517
+from fixed main and 34,950 above target. Native platform evidence and full
+P1–P4 acceptance remain open.
