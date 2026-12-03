@@ -5833,3 +5833,36 @@ lines. Coding has 49,446 directory lines and 109 internal component edges.
 With 1,006 externally attributed lines, Coding has 50,452 lines, down
 9,015 from fixed main and 35,452 above target. Full P1–P4 acceptance remains
 open.
+
+### Repository Goal action, report, and trusted review Work
+
+In `007dbdb35` and `35e8ae2da`, the local Repository Goal and explicit
+Hosted Repository Goal advance through
+[HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+for model-selected actions and trusted review. The existing closeout policy
+prepares inspect, repair, verification, and review Work. It retains the
+original local or delegated executor and cancellation authority, publishes
+reports through the existing Work evidence codec, and reads original
+verification, delegation, and review facts during replay. It uses the
+existing Session admission, Work verifier, inventory and review checks, and
+delegation coordinator. Coding supplies the accepted Method, prompts, budget
+and review policy, Work and evidence profiles, and the delegated Session
+policy. The old action staging, review binding, and report executor bodies
+exited Coding.
+
+The same six cases passed on Linux at batch base `ae5f374b7` and on the
+candidate. They cover Hosted inspect, repair, verification, and review,
+the local failed check, review replay and cold read, delegated child reuse,
+and cancellation during verification and review. Four additional candidate
+cases passed for an unknown review publication acknowledgement, verification
+capacity and source checking, and shared planning bindings. Nine controlled
+action comparisons matched the Work operation, spec, source and executor
+binding, including refusal and a changed protected Method. Six inspected
+signatures matched. Scoped Ruff and mypy passed.
+
+Coding removed 252 lines and added 36. HarnessWork gained a net 215 lines,
+for 216 fewer Coding lines and one fewer production Python line overall.
+No new compatibility entry was added. Adapters has 3,502 lines. Coding has
+49,230 directory lines and 109 internal component edges. With the 1,006
+externally attributed lines, Coding has 50,236 lines, down 9,231 from fixed
+main and 35,236 above target. Full P1–P4 acceptance remains open.
