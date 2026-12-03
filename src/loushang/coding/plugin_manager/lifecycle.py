@@ -9,7 +9,6 @@ import sys as sys
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
-from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from typing import Literal, TypeVar, cast
@@ -63,7 +62,6 @@ from loushang.harness.plugin_management.assembly import (
     _LegacyPluginManagementLifecycle,
     _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
-    assemble_legacy_plugin_management,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -138,31 +136,24 @@ _PROCESS_SESSION_OWNER_LEASES_LOCK = _owner_lease._PROCESS_SESSION_OWNER_LEASES_
 _PROCESS_SESSION_OWNER_LEASES = _owner_lease._PROCESS_SESSION_OWNER_LEASES
 
 
+def _resolve_startup_epoch(
+    layout: CodingPluginLifecycleStateLayout,
+) -> _legacy_runtime._LegacyEpoch:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
+    return resolve_coding_package_epoch_layout(layout)
+
+
 def _hold_process_startup_lease(
     layout: CodingPluginLifecycleStateLayout, *, startup_id: str
 ) -> bool:
-    def resolve_epoch() -> _legacy_runtime._LegacyEpoch:
-        from loushang.coding.package.epoch_layout import (
-            resolve_coding_package_epoch_layout,
-        )
-
-        return resolve_coding_package_epoch_layout(layout)
-
-    return _legacy_runtime._hold_process_startup_lease(
-        layout,
-        startup_id=startup_id,
-        lease_path=_startup_lease_path(layout, startup_id=startup_id),
-        resolve_epoch=resolve_epoch,
-        policy=_STARTUP_POLICY,
-    )
+    return _MANAGEMENT_STARTUP.hold(layout, startup_id=startup_id)
 
 
 def _release_process_startup_lease(
     layout: CodingPluginLifecycleStateLayout, *, startup_id: str
 ) -> None:
-    _legacy_runtime._release_process_startup_lease(
-        _startup_lease_path(layout, startup_id=startup_id)
-    )
+    _MANAGEMENT_STARTUP.release(layout, startup_id=startup_id)
 
 
 def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None:
@@ -241,6 +232,13 @@ def _startup_lease_path(
     return _MEMBERSHIP_POLICY.startup_path(layout, startup_id)
 
 
+_MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
+    policy=_STARTUP_POLICY,
+    lease_path=lambda layout, startup_id: _startup_lease_path(layout, startup_id=startup_id),
+    resolve_epoch=_resolve_startup_epoch,
+)
+
+
 def _session_owner_lease_path(
     layout: CodingPluginLifecycleStateLayout,
     *,
@@ -316,23 +314,14 @@ class CodingPluginLifecycle(
         owner_contributions: tuple[tuple[str, tuple[str, ...]], ...],
         session_owner_id: str | None = None,
     ) -> CodingPluginSessionLease:
-        with self._acquire_session_family(
+        return self._open_session_membership(
             key,
             session_id=session_id,
             lease_attempt_id=lease_attempt_id,
             owner_contributions=owner_contributions,
             session_owner_id=session_owner_id,
-        ) as (family, owners, owner_lease):
-            [member] = family.members
-            return CodingPluginSessionLease(
-                lifecycle=self,
-                installation_key=key,
-                family=family,
-                package_revision=member.package_revision,
-                instance_revision_ref=member.instance_revision_ref,
-                owner_contributions=owners,
-                _session_owner_lease=owner_lease,
-            )
+            build_lease=CodingPluginSessionLease,
+        )
 
 
 @dataclass(slots=True)
@@ -466,15 +455,9 @@ def _assemble_legacy_plugin_management(
             **bindings,
         )
 
-    return assemble_legacy_plugin_management(
+    return _MANAGEMENT_STARTUP.open(
         layout,
         startup_id=startup_id,
-        startup=partial(
-            _legacy_runtime.legacy_plugin_management_startup, layout,
-            policy=_STARTUP_POLICY,
-            hold_startup=partial(_hold_process_startup_lease, layout, startup_id=startup_id),
-            release_startup=partial(_release_process_startup_lease, layout, startup_id=startup_id),
-        ),
         runtime_version=lambda: version("loushang"),
         read_only=mode == "queries",
         source=source,

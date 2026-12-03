@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar
 
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.package_product import _legacy_runtime
@@ -20,6 +20,7 @@ from loushang.harness.plugin_management import (
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeLedger,
     PluginPackageLifecycleLedger,
+    PluginPackageRevisionRefV1,
     PluginRetirementIntentLedger,
     PluginRetirementSetLedger,
 )
@@ -42,6 +43,9 @@ from loushang.harness.session._plugin_retirement import (
 
 from ._owner_evidence import EventT, FamilyT, _OwnerGenerationEvidenceLedger
 from ._owner_lease import _acquire_session_owner_lease, _SessionOwnerLease
+
+if TYPE_CHECKING:
+    from loushang.harness.resources.plugins import PluginInstanceRevisionRef
 
 Owners = tuple[tuple[str, tuple[str, ...]], ...]
 
@@ -235,6 +239,26 @@ def _family_release_record(
 
 class _StartupLeaseState(Protocol):
     _owns_process_startup_lease: bool
+
+
+_LeaseLifecycleContra = TypeVar("_LeaseLifecycleContra", contravariant=True)
+_OwnerLeaseContra = TypeVar("_OwnerLeaseContra", contravariant=True)
+_SessionLeaseCo = TypeVar("_SessionLeaseCo", covariant=True)
+_SessionLeaseT = TypeVar("_SessionLeaseT")
+
+
+class _SessionLeaseFactory(Protocol[_LeaseLifecycleContra, _OwnerLeaseContra, _SessionLeaseCo]):
+    def __call__(
+        self,
+        *,
+        lifecycle: _LeaseLifecycleContra,
+        installation_key: PluginInstallationKeyV1,
+        family: PluginInstanceLeaseFamilyV1,
+        package_revision: PluginPackageRevisionRefV1,
+        instance_revision_ref: PluginInstanceRevisionRef,
+        owner_contributions: Owners,
+        _session_owner_lease: _OwnerLeaseContra,
+    ) -> _SessionLeaseCo: ...
 
 
 class _PluginSessionLifecycle(Generic[RootsT, EventT, FamilyT, LeaseT]):
@@ -452,6 +476,29 @@ class _PluginSessionLifecycle(Generic[RootsT, EventT, FamilyT, LeaseT]):
             .snapshot()
             .intents
         )
+
+    def _open_session_membership(
+        self,
+        key: PluginInstallationKeyV1,
+        *,
+        session_id: str,
+        lease_attempt_id: str,
+        owner_contributions: Owners,
+        session_owner_id: str | None,
+        build_lease: _SessionLeaseFactory[Self, LeaseT, _SessionLeaseT],
+    ) -> _SessionLeaseT:
+        """Construct the returned lease within the original membership rollback scope."""
+        with self._acquire_session_family(
+            key, session_id=session_id, lease_attempt_id=lease_attempt_id,
+            owner_contributions=owner_contributions, session_owner_id=session_owner_id,
+        ) as (family, owners, owner_lease):
+            [member] = family.members
+            return build_lease(
+                lifecycle=self, installation_key=key, family=family,
+                package_revision=member.package_revision,
+                instance_revision_ref=member.instance_revision_ref,
+                owner_contributions=owners, _session_owner_lease=owner_lease,
+            )
 
     @contextmanager
     def _acquire_session_family(
