@@ -3963,3 +3963,57 @@ matched result and rollback order for owned and borrowed startup
 registrations, read and command routing, cancellation and Session lease
 construction. Scoped Ruff, mypy and two import-boundary checks passed.
 Full P1–P4 remain open.
+
+### Offline private-data deletion and backup expiry at 37f684c51
+
+The existing Coding CLI and SDK still open the product-specific clients.
+For Windows deletion, the client reaches the Coding deletion owner, which
+supplies the Installation root resolver, confirmation owner and journal to
+[the original Harness Windows deletion transaction](../../../../src/loushang/harness/plugin_management/_private_data_deletion_windows.py).
+That transaction now checks the submitted command, resolves the root and
+admits the confirmation authority before opening the journal for execution
+or replay. Receipt lookup uses the original journal and its recorded
+evidence. For Windows backup expiry, the Coding
+client supplies the original journal to
+[the Harness expiry transaction](../../../../src/loushang/harness/plugin_management/_private_data_expiry_windows.py).
+Harness validates execution acceptance before opening it, and holds the
+borrowed Restore transaction through confirmation or expiry and receipt
+return. Coding supplies the record types and persisted identities.
+
+The POSIX management command and the read-only SDK both preview deletion
+through [the existing Installation roots owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+It resolves the target before acquiring the supplied offline fence and opens
+the journal inside that fence. For expiry confirmation the
+[existing POSIX expiry journal](../../../../src/loushang/harness/plugin_management/_private_data_expiry.py)
+validates the current preview before opening the journal to record a separate
+acceptance. The published record identities, archive effects and native
+journal engines use their previous owners.
+
+| Change from `f1b1ddeb3` | Physical lines |
+| --- | ---: |
+| Coding lines removed | 47 |
+| Coding binding lines added | 41 |
+| Coding net | −6 |
+| Harness net | +87 |
+| Production net | +81 |
+
+The POSIX deletion-preview scope now has one implementation shared by two
+entry points. The batch reuses the original Windows mutation and POSIX read
+scopes. The component script counted 16,069 Package lines, 55,830 Coding
+directory lines and 110 Coding dependency edges. With the 1,006 externally
+attributed lines, Coding has 56,836 lines, down 2,631 from fixed main
+`5d88cb405` and 41,836 above the target.
+The local architecture method was `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+Seventy-seven controlled observations across seven public operations
+matched fixed main, including results, exception precedence, cancellation,
+and lease acquisition and release order. Their inspected public call
+signatures and nominal method references also matched.
+
+Eighteen focused cases passed on fixed main and on the candidate, including
+portable Windows commands and recovery and three POSIX CLI and SDK
+refusals preserving persisted state. The candidate passed 40 in total
+with SDK-scope and frozen record and journal probes plus the Harness
+acyclicity check. The additional POSIX full CLI runs were stopped after
+both checkouts waited in the selector. The complete POSIX success
+lifecycle, native Windows evidence and full P1–P4 remain open.
