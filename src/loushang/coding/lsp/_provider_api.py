@@ -9,16 +9,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import MappingProxyType
-from typing import Never, Protocol, TypeGuard, cast
+from typing import cast
 
 from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.lsp.binding import _CodingLspQueries
-from loushang.coding.lsp.definition_codec import (
-    decode_lsp_server_definition,
-    encode_lsp_server_definition,
-)
 from loushang.coding.lsp.diagnostics import DiagnosticInboxSnapshot
 from loushang.coding.lsp.model import CodeDiagnostic, LspServerDefinition
 from loushang.coding.lsp.ports import InspectSymbolRuntime as CodingLspToolRuntimePort
@@ -34,13 +29,15 @@ from loushang.harness.capabilities.contracts import (
     CapabilityRequirement,
 )
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.language_server_provider import (
+    LanguageServerProviderConfigCodec,
+    LanguageServerProviderOwner,
+    bind_language_server_provider_bundle,
+    dispose_language_server_provider_bundle,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleValue,
     CapabilityProviderContext,
-    bind_owned_bundle_facets,
-    require_owned_bundle_runtime,
-    require_provider_configuration,
-    require_provider_dependency_facets,
     require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -51,18 +48,12 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.workspace.operations import OperationResult, resolve_operation
-from loushang.harness.workspace.process import AuthorizedProcessLauncher
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
 CODING_LSP_SEMANTIC_FACET = "semantic"
 CODING_LSP_TOOL_RUNTIME_FACET = "tool-runtime"
 CODING_LSP_DIAGNOSTICS_FACET = "diagnostics"
 
-_MAX_SERVER_DEFINITIONS = 64
-_CONFIG_FIELDS = frozenset(
-    {"baselineEnvironment", "configVersion", "servers", "workspaceRoot"}
-)
 CODING_LSP_WORKSPACE_REQUIREMENT = CapabilityRequirement(
     capability="harness.workspace",
     facets=(WORKSPACE_READ_FACET, WORKSPACE_PROCESS_LAUNCH_FACET),
@@ -144,6 +135,15 @@ class CodingLspPluginConfigError(ValueError):
     code = "invalid_coding_lsp_plugin_configuration"
 
 
+_CONFIG_CODEC = LanguageServerProviderConfigCodec(
+    label="Coding LSP Plugin",
+    version=CODING_LSP_PLUGIN_CONFIG_VERSION,
+    definition_type=LspServerDefinition,
+    error=CodingLspPluginConfigError,
+    max_servers=64,
+)
+
+
 @dataclass(frozen=True, slots=True)
 class CodingLspPluginConfigV1:
     """Canonical Product-owned inputs retained by one Plugin reservation."""
@@ -154,39 +154,12 @@ class CodingLspPluginConfigV1:
     config_version: int = CODING_LSP_PLUGIN_CONFIG_VERSION
 
     def __post_init__(self) -> None:
-        if self.config_version != CODING_LSP_PLUGIN_CONFIG_VERSION:
-            _reject("Coding LSP Plugin configuration version is unsupported")
-        if not isinstance(self.workspace_root, Path):
-            _reject("Coding LSP Plugin workspace root must be a path")
-        if not self.workspace_root.is_absolute():
-            _reject("Coding LSP Plugin workspace root must be absolute")
-        definitions = tuple(self.definitions)
-        if any(not isinstance(item, LspServerDefinition) for item in definitions):
-            _reject("Coding LSP Plugin servers contain an invalid definition")
-        if len(definitions) > _MAX_SERVER_DEFINITIONS:
-            _reject("Coding LSP Plugin servers exceed the 64-entry limit")
-        ids = tuple(item.id for item in definitions)
-        if len(ids) != len(set(ids)):
-            _reject("Coding LSP Plugin servers contain a duplicate id")
-        environment = self.baseline_environment
-        if not isinstance(environment, Mapping) or any(
-            not isinstance(name, str) or not isinstance(value, str)
-            for name, value in environment.items()
-        ):
-            _reject(
-                "Coding LSP Plugin baseline environment must map strings to strings"
-            )
-        object.__setattr__(self, "workspace_root", self.workspace_root.resolve())
-        object.__setattr__(
-            self,
-            "definitions",
-            tuple(sorted(definitions, key=lambda item: item.id)),
+        root, definitions, environment = _CONFIG_CODEC.normalize(
+            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
         )
-        object.__setattr__(
-            self,
-            "baseline_environment",
-            MappingProxyType(dict(sorted(environment.items()))),
-        )
+        object.__setattr__(self, "workspace_root", root)
+        object.__setattr__(self, "definitions", definitions)
+        object.__setattr__(self, "baseline_environment", environment)
 
     @classmethod
     def from_runtime_inputs(
@@ -205,78 +178,17 @@ class CodingLspPluginConfigV1:
 
     @classmethod
     def from_mapping(cls, value: object) -> CodingLspPluginConfigV1:
-        document = require_provider_configuration(
-            value,
-            fields=_CONFIG_FIELDS,
-            name="Coding LSP Plugin configuration",
-            error=CodingLspPluginConfigError,
-        )
-        version = document["configVersion"]
-        if (
-            not isinstance(version, int)
-            or isinstance(version, bool)
-            or version != CODING_LSP_PLUGIN_CONFIG_VERSION
-        ):
-            _reject("Coding LSP Plugin configuration version is unsupported")
-        workspace_root = document["workspaceRoot"]
-        if not isinstance(workspace_root, str) or not workspace_root:
-            _reject("Coding LSP Plugin workspace root must be a non-empty string")
-        servers = document["servers"]
-        if not _is_sequence(servers):
-            _reject("Coding LSP Plugin servers must be an array")
-        environment = _string_mapping(
-            document["baselineEnvironment"],
-            name="Coding LSP Plugin baseline environment",
-        )
-        try:
-            definitions = tuple(
-                decode_lsp_server_definition(
-                    item,
-                    require_exact_fields=True,
-                )
-                for item in servers
-            )
-            return cls(
-                workspace_root=Path(workspace_root),
-                definitions=definitions,
-                baseline_environment=environment,
-                config_version=version,
-            )
-        except CodingLspPluginConfigError:
-            raise
-        except (OverflowError, TypeError, ValueError) as exc:
-            raise CodingLspPluginConfigError(
-                f"Coding LSP Plugin configuration is invalid: {exc}"
-            ) from exc
+        return _CONFIG_CODEC.decode(value, construct=cls)
 
     def to_dict(self) -> dict[str, object]:
-        return {
-            "baselineEnvironment": dict(self.baseline_environment),
-            "configVersion": self.config_version,
-            "servers": [
-                encode_lsp_server_definition(item) for item in self.definitions
-            ],
-            "workspaceRoot": str(self.workspace_root),
-        }
-
-
-class _WorkspaceReadFacet(Protocol):
-    def exists(self, path: Path) -> OperationResult[bool]: ...
-
-    def read_bytes(self, path: Path) -> OperationResult[bytes]: ...
-
-
-@dataclass(slots=True)
-class _CodingLspProviderRuntimeOwner:
-    runtime: CodingLspRuntime = field(repr=False)
-
-    async def dispose(self) -> None:
-        await self.runtime.close()
+        return _CONFIG_CODEC.encode(
+            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class _CodingLspSessionView:
-    _owner: _CodingLspProviderRuntimeOwner = field(repr=False)
+    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
 
     def status(self) -> LspSessionStatus:
         return self._owner.runtime.status()
@@ -295,7 +207,7 @@ class _CodingLspSessionView:
 
 @dataclass(frozen=True, slots=True)
 class _CodingLspToolRuntimeView(_CodingLspQueries):
-    _owner: _CodingLspProviderRuntimeOwner = field(repr=False)
+    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
 
     def _query_target(self) -> CodingLspRuntime:
         return self._owner.runtime
@@ -303,7 +215,7 @@ class _CodingLspToolRuntimeView(_CodingLspQueries):
 
 @dataclass(frozen=True, slots=True)
 class _CodingLspDiagnosticsView:
-    _owner: _CodingLspProviderRuntimeOwner = field(repr=False)
+    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
 
     def current(self) -> tuple[CodeDiagnostic, ...]:
         return self._owner.runtime.current_diagnostics()
@@ -338,72 +250,21 @@ def create_coding_lsp_provider(
 ) -> CapabilityBundleValue:
     """Construct one lazy complete Bundle from declared dependency facets."""
 
-    if not isinstance(context, CapabilityProviderContext):
-        raise TypeError("Coding LSP Provider requires a Provider context")
-    if context.product_id != CODING_PRODUCT_ID:
-        raise ValueError("Coding LSP Provider is restricted to the Coding Product")
-    config = CodingLspPluginConfigV1.from_mapping(context.binding_inputs)
-    read_value, launcher = require_provider_dependency_facets(
-        context, CODING_LSP_WORKSPACE_REQUIREMENT,
-        (
-            (WORKSPACE_READ_FACET, "workspace read", ("exists", "read_bytes")),
-            (WORKSPACE_PROCESS_LAUNCH_FACET, "workspace process", ("start",)),
-        ),
-        label="Coding LSP Provider",
+    return bind_language_server_provider_bundle(
+        context,
+        product_id=CODING_PRODUCT_ID,
+        product_label="Coding",
+        workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
+        read_config=CodingLspPluginConfigV1.from_mapping,
+        make_runtime=_bind_coding_lsp_runtime_from_launcher,
+        views=_BUNDLE_VIEWS,
     )
-    read = cast(_WorkspaceReadFacet, read_value)
-
-    async def read_text(path: Path) -> str:
-        value = await resolve_operation(read.read_bytes(path))
-        if not isinstance(value, bytes):
-            raise TypeError("workspace read facet must return bytes")
-        return value.decode("utf-8")
-
-    async def path_exists(path: Path) -> bool:
-        value = await resolve_operation(read.exists(path))
-        if not isinstance(value, bool):
-            raise TypeError("workspace read facet must return bool for exists")
-        return value
-
-    owner = _CodingLspProviderRuntimeOwner(
-        _bind_coding_lsp_runtime_from_launcher(
-            workspace_root=config.workspace_root,
-            definitions=config.definitions,
-            process_launcher=cast(AuthorizedProcessLauncher, launcher),
-            read_text=read_text,
-            baseline_environment=config.baseline_environment,
-            path_exists=path_exists,
-        )
-    )
-    return bind_owned_bundle_facets(owner, _BUNDLE_VIEWS)
 
 
 async def dispose_coding_lsp_provider(value: CapabilityBundleValue) -> None:
     """Dispose only the runtime returned by this complete-Bundle factory."""
 
-    owner = require_owned_bundle_runtime(
-        value, _BUNDLE_VIEWS, label="Coding LSP Provider"
-    )
-    await owner.dispose()
-
-
-def _string_mapping(value: object, *, name: str) -> dict[str, str]:
-    if not isinstance(value, Mapping) or any(
-        not isinstance(key, str) or not isinstance(item, str)
-        for key, item in value.items()
-    ):
-        _reject(f"{name} must map strings to strings")
-    return dict(cast(Mapping[str, str], value))
-
-
-def _is_sequence(
-    value: object,
-) -> TypeGuard[list[object] | tuple[object, ...]]:
-    return isinstance(value, list | tuple)
-
-
-def _reject(message: str) -> Never:
-    raise CodingLspPluginConfigError(message)
+    await dispose_language_server_provider_bundle(value, _BUNDLE_VIEWS, product_label="Coding")
 
 
 __all__ = [
