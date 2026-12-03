@@ -5,7 +5,7 @@ import json
 import os
 import shutil
 from collections.abc import AsyncIterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import cast
@@ -25,13 +25,12 @@ from loushang.coding.package.legacy_binding_catalog import (
 )
 from loushang.coding.package.legacy_desired_evidence import (
     CodingLegacyDesiredError,
-    CodingLegacyDesiredEvidenceV1,
-    parse_coding_legacy_desired_evidence,
 )
 from loushang.coding.package.legacy_installation_inventory import (
     _BUILTINS,
     _MAX_REMOVAL_BINDINGS,
     CodingLegacyInventoryError,
+    _legacy_inventory_reader,
     _read_legacy_inventory,
 )
 from loushang.coding.package.legacy_local_acceptance import (
@@ -55,9 +54,6 @@ from loushang.coding.package.legacy_local_installation import (
 )
 from loushang.coding.package.legacy_local_wheel import (
     reacquire_coding_legacy_local_plugin_wheel,
-)
-from loushang.coding.package.legacy_lock_evidence import (
-    parse_coding_legacy_local_binding_heads,
 )
 from loushang.coding.package.legacy_review import (
     _LOCAL_REVIEWS,
@@ -97,7 +93,13 @@ from loushang.harness.package_product._legacy_inventory import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.journal_codecs import (
+    PluginDesiredStateJournalTransition,
+)
+from loushang.harness.plugin_management.ledger import (
+    PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
+)
 from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.records import (
     PluginDesiredStateMutationV1,
@@ -122,6 +124,7 @@ from loushang.harness.transcript.model_input_types import ModelInputSnapshot
 from loushang.harness.transcript.model_input_v2_types import ModelInputSnapshotV2
 from loushang.plugin import build_coding_data_skill_wheel, package, resource
 from tests.coding.test_package_legacy_disabled_review import _seed_builtin_package
+from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 _SCOPE = "workspace:" + "a" * 64
 
@@ -683,10 +686,17 @@ def _real_binding(
         materializer.bind_plugin_packages(published)
     finally:
         published[0].revision_handle.close()
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (old_package / "package-lock.json").read_bytes()
     )
     return binding
+
+
+@dataclass(frozen=True)
+class _DesiredFixture:
+    snapshot: PluginDesiredStateSnapshotV1
+    journal_digest: str
+    transitions: tuple[PluginDesiredStateJournalTransition, ...]
 
 
 def _desired(
@@ -695,7 +705,7 @@ def _desired(
     *,
     final_state: str,
     scope_id: str = _SCOPE,
-) -> CodingLegacyDesiredEvidenceV1:
+) -> _DesiredFixture:
     path = tmp_path / "old-desired.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     key = PluginInstallationKeyV1(
@@ -731,7 +741,7 @@ def _desired(
             )
         )
     snapshot, transitions = ledger.capture_read_only()
-    return CodingLegacyDesiredEvidenceV1(
+    return _DesiredFixture(
         snapshot=snapshot,
         journal_digest=sha256(path.read_bytes()).hexdigest(),
         transitions=transitions,
@@ -869,9 +879,10 @@ def test_old_desired_capture_preserves_removed_local_history(tmp_path: Path) -> 
     expected = _desired(
         old_dir, package, final_state="absent", scope_id=lifecycle.scope_id
     )
-    captured = parse_coding_legacy_desired_evidence(
-        (old_dir / "old-desired.jsonl").read_bytes(), lifecycle=lifecycle
+    decoded = _legacy_inventory_reader(lifecycle).decode_desired(
+        (old_dir / "old-desired.jsonl").read_bytes()
     )
+    captured = _DesiredFixture(*decoded)
     assert captured == expected
     [removed] = _removed_inventory_facts(
         (binding,), captured, scope_id=lifecycle.scope_id
@@ -1273,7 +1284,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                 legacy_root_identity="f" * 64,
             )
         [(head, state, _version)] = evidence.inventory.active_local
-        assert type(binding)(*head) == binding
+        assert head == binding
         assert state == "installed_enabled"
         assert evidence.desired_journal_digest == desired.journal_digest
         reopened, position, wheel = _LOCAL_REVIEWS.reacquire(

@@ -29,9 +29,6 @@ from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingEr
 from loushang.coding.package.legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
 )
-from loushang.coding.package.legacy_lock_evidence import (
-    parse_coding_legacy_local_binding_heads,
-)
 from loushang.coding.package.legacy_removed_adoption import (
     adopt_coding_first_b_removed_local,
 )
@@ -110,6 +107,7 @@ from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.plugin import package, resource
 from loushang.tui import LoushangWelcomePanel, RenderConstraints
 from tests.coding.test_package_legacy_disabled_review import _seed_builtin_package
+from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 
 def _old_installed_local_source(
@@ -182,7 +180,7 @@ def _old_installed_local_source(
         published[0].revision_handle.close()
     lock_bytes = (old_package / "package-lock.json").read_bytes()
     (lifecycle.package_root / "package-lock.json").write_bytes(lock_bytes)
-    [binding] = parse_coding_legacy_local_binding_heads(lock_bytes)
+    [binding] = _decode_old_binding_heads(lock_bytes)
     revision = PluginPackageRevisionRefV1(
         plugin_id=binding.plugin_id,
         plugin_version="1",
@@ -341,7 +339,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     final_install_id = "old-install"
     final_remove_id = "old-remove"
     if reinstalled:
-        [binding] = parse_coding_legacy_local_binding_heads(
+        [binding] = _decode_old_binding_heads(
             (lifecycle.package_root / "package-lock.json").read_bytes()
         )
         final_install_id = "old-reinstall"
@@ -472,7 +470,7 @@ def test_removed_updated_local_review_binds_final_update_head(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     key = PluginInstallationKeyV1(
@@ -654,7 +652,7 @@ def test_removed_updated_local_accepts_real_old_management_journal_shape(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -821,7 +819,7 @@ def test_removed_enabled_update_requires_each_old_retirement_settled(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -981,7 +979,7 @@ def test_active_current_instance_refuses_legacy_skill_first_fence(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1123,7 +1121,7 @@ def test_removed_enabled_without_update_requires_old_retirement_settled(
                     if path.is_file()
                 )
             )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1375,7 +1373,7 @@ def test_active_local_data_accepts_real_old_management_journal_shape(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, resource_kind=resource_kind, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1592,7 +1590,7 @@ def test_active_local_enabled_update_requires_settled_old_retirement(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     lifecycle.desired_state.unlink()
@@ -1886,7 +1884,7 @@ def test_mixed_active_and_removed_old_service_updates_replay_into_product(
     active_id, removed_id = local[0][1], local[1][1]
     bindings = {
         item.plugin_id: item
-        for item in parse_coding_legacy_local_binding_heads(
+        for item in _decode_old_binding_heads(
             (lifecycle.package_root / "package-lock.json").read_bytes()
         )
     }
@@ -2447,7 +2445,7 @@ def test_removed_old_local_refuses_unproven_history_before_first_fence(
     _source, plugin_id = _old_installed_local_source(
         tmp_path, lifecycle, old_enabled=False
     )
-    [binding] = parse_coding_legacy_local_binding_heads(
+    [binding] = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     key = PluginInstallationKeyV1(
@@ -2950,7 +2948,7 @@ def test_mixed_old_local_unproven_removal_refuses_before_first_fence(
     local = _old_installed_local_skills(tmp_path, lifecycle, count=2)
     active_id = local[0][1]
     removed_id = local[1][1]
-    bindings = parse_coding_legacy_local_binding_heads(
+    bindings = _decode_old_binding_heads(
         (lifecycle.package_root / "package-lock.json").read_bytes()
     )
     active_binding = next(item for item in bindings if item.plugin_id == active_id)
@@ -3084,7 +3082,7 @@ def _old_installed_local_skills(
             item.revision_handle.close()
     lock_bytes = (old_package / "package-lock.json").read_bytes()
     (lifecycle.package_root / "package-lock.json").write_bytes(lock_bytes)
-    bindings = parse_coding_legacy_local_binding_heads(lock_bytes)
+    bindings = _decode_old_binding_heads(lock_bytes)
     old_desired = tmp_path / "old-desired.jsonl"
     ledger = PluginDesiredStateLedger(old_desired)
     for binding in bindings:

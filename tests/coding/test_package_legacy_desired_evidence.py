@@ -8,9 +8,11 @@ import pytest
 
 from loushang.coding.package.legacy_desired_evidence import (
     CodingLegacyDesiredError,
-    parse_coding_legacy_desired_evidence,
-    read_coding_legacy_desired_evidence,
 )
+from loushang.coding.package.legacy_installation_inventory import (
+    _legacy_inventory_reader,
+)
+from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
 from loushang.coding.package.pre_b_snapshot import (
     prepare_and_cutover_coding_package_store_from_legacy,
     prepare_coding_package_cutover_roots,
@@ -19,6 +21,9 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._legacy_management_evidence import (
+    read_legacy_desired_journal,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.records import (
     PluginDesiredStateMutationV1,
@@ -28,6 +33,11 @@ from loushang.harness.plugin_management.records import (
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
+
+
+def _read_old_desired(lifecycle, owner):
+    raw = read_legacy_desired_journal(_snapshot_reader(lifecycle, owner).read_member)
+    return None if raw is None else _legacy_inventory_reader(lifecycle).decode_desired(raw)
 
 
 def _old_desired_journal(tmp_path: Path, *, enabled: bool):
@@ -114,15 +124,16 @@ def test_first_b_snapshot_preserves_old_desired_enablement(
         epochs_root_name=epoch.epochs_root_name,
     )
     try:
-        evidence = read_coding_legacy_desired_evidence(lifecycle, owner)
+        evidence = _read_old_desired(lifecycle, owner)
     finally:
         owner.close()
     assert evidence is not None
-    assert evidence.snapshot == expected
-    assert evidence.snapshot.installation(key).selection.desired_state == (
+    snapshot, _, _ = evidence
+    assert snapshot == expected
+    assert snapshot.installation(key).selection.desired_state == (
         "installed_enabled" if enabled else "installed_disabled"
     )
-    assert evidence == parse_coding_legacy_desired_evidence(raw, lifecycle=lifecycle)
+    assert evidence == _legacy_inventory_reader(lifecycle).decode_desired(raw)
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux rooted cutover")
@@ -152,7 +163,7 @@ def test_first_b_snapshot_reports_missing_old_desired_journal(tmp_path: Path) ->
         epochs_root_name=epoch.epochs_root_name,
     )
     try:
-        assert read_coding_legacy_desired_evidence(lifecycle, owner) is None
+        assert _read_old_desired(lifecycle, owner) is None
     finally:
         owner.close()
 
@@ -177,4 +188,4 @@ def test_old_desired_projection_refuses_ambiguous_journal(
             tmp_path / "other-session-state", cwd=other
         )
     with pytest.raises(CodingLegacyDesiredError):
-        parse_coding_legacy_desired_evidence(raw, lifecycle=lifecycle)
+        _legacy_inventory_reader(lifecycle).decode_desired(raw)
