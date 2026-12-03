@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
-from typing import cast
+from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -73,6 +73,9 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+
+if TYPE_CHECKING:
+    from loushang.coding.resume.first_input import CodingFirstResumeInput
 
 
 class CodingDeferredHostedSessionV1(
@@ -260,14 +263,12 @@ class CodingDeferredHostedSessionV1(
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _ActivatedHostedResumeV1:
 
-        from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
         from loushang.coding.resume.continuation import (
             CodingResumePreparedContinuation,
             prepare_coding_resume_continuation,
         )
         from loushang.coding.resume.first_input import (
-            prepare_first_input_attempt,
-            require_first_input_attempt,
+            prepare_first_input,
             select_first_input_plugins,
         )
 
@@ -276,7 +277,34 @@ class CodingDeferredHostedSessionV1(
         ) -> CodingResumePreparedContinuation:
             plan = admitted.plan
 
-            attempt, settle, record_id = prepare_first_input_attempt(
+            async def continue_input(**prepared: Unpack[CodingFirstResumeInput]) -> CodingResumePreparedContinuation:
+                return await prepare_coding_resume_continuation(
+                    manager_type=self._source.manager_type,
+                    session_file=self._source.record.path,
+                    plan=plan,
+                    current_owner_inputs=plan.owner_inputs,
+                    text=text,
+                    images=images,
+                    input_metadata=input_metadata,
+                    services=self._services,
+                    model=admitted.model,
+                    stream_fn=self._stream_fn,
+                    tools=self._tools,
+                    output_capture_factory=self._output_capture_factory,
+                    approval_resolver=self._approval,
+                    no_tools=self._no_tools,
+                    allowed_tool_names=self._allowed_tool_names,
+                    tool_policy_evaluator=HostReferencePolicy.bind_workspace(
+                        admitted.policy, self._workspace_policy,
+                    ),
+                    _hosted_workspace=self._hosted_workspace,
+                    observe_input_identity=self._control.retain_resume_input,
+                    product_owner_selection=self._product_owner_selection,
+                    resume_writer_factory=self._source.writer_factory,
+                    **prepared,
+                )
+
+            return await prepare_first_input(
                 plan,
                 prepare_epoch=lambda: self._product_owner_selection.prepare_resume_epoch(
                     self._hosted_workspace.anchor if self._hosted_workspace is not None else admitted.workspace,
@@ -293,40 +321,10 @@ class CodingDeferredHostedSessionV1(
                 identify=admitted.identify_attempt,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
-            )
-
-            def admit(observed: CodingActivationAttemptV1) -> None:
-                require_first_input_attempt(observed)
-                admitted.require_current_admission()
-
-            return await prepare_coding_resume_continuation(
-                manager_type=self._source.manager_type,
-                session_file=self._source.record.path,
-                plan=plan,
-                current_owner_inputs=plan.owner_inputs,
-                attempt=attempt,
-                input_record_id=record_id,
-                text=text,
-                images=images,
-                input_metadata=input_metadata,
-                created_at=datetime.now(UTC),
-                require_current_admission=admit,
-                require_current_epoch_settlement=settle,
-                services=self._services,
-                model=admitted.model,
-                stream_fn=self._stream_fn,
-                tools=self._tools,
-                output_capture_factory=self._output_capture_factory,
-                approval_resolver=self._approval,
-                no_tools=self._no_tools,
-                allowed_tool_names=self._allowed_tool_names,
-                tool_policy_evaluator=HostReferencePolicy.bind_workspace(
-                    admitted.policy, self._workspace_policy,
-                ),
-                _hosted_workspace=self._hosted_workspace,
-                observe_input_identity=self._control.retain_resume_input,
-                product_owner_selection=self._product_owner_selection,
-                resume_writer_factory=self._source.writer_factory,
+                require_current=lambda _: admitted.require_current_admission(),
+                created_at=lambda: datetime.now(UTC),
+                identify_record=lambda reference: reference,
+                continue_input=continue_input,
             )
 
         def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:

@@ -21,14 +21,17 @@ from loushang.coding.resume.plugin_effects import (
 from loushang.harness.resume_effects import (
     native_resume_effect_owner_ids as native_resume_effect_owner_ids,
 )
-from loushang.harness.session._resume_continuation import prepare_resume_input_attempt
+from loushang.harness.session._resume_continuation import prepare_first_resume_input
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
     from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
     from loushang.coding.resume.activation_plan import SessionActivationPlanV1
     from loushang.coding.resume.history import CodingResumeHistoryPreview
+    from loushang.harness.session._resume_continuation import FirstResumeInput
     from loushang.harness.session.bootstrap_utils import NoToolsMode
+
+    CodingFirstResumeInput = FirstResumeInput[CodingActivationAttemptV1, CodingActivationAttemptV2]
 
 
 def require_first_input_plan(plan: SessionActivationPlanV1) -> None:
@@ -64,8 +67,8 @@ def _settle_plugins(
     )
 
 
-prepare_first_input_attempt = partial(
-    prepare_resume_input_attempt,
+prepare_first_input = partial(
+    prepare_first_resume_input,
     make_attempt=CodingActivationAttemptV2,
     require_attempt=require_first_input_attempt,
     with_plugins=_settle_plugins,

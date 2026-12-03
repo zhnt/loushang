@@ -7,17 +7,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Unpack
 from uuid import uuid4
 
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-)
 from loushang.coding.resume.first_input import (
-    prepare_first_input_attempt,
-    require_first_input_attempt,
+    prepare_first_input,
     require_first_input_plan,
     select_first_input_plugins,
 )
@@ -33,10 +30,8 @@ from loushang.coding.runtime.agent_session_runtime import (
 )
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.permissions import PermissionProfileSnapshot
 from loushang.harness.session.approval_interaction import (
-    _apply_permission_action,
-    _ApprovalInteractionPresentation,
+    _RootResumeApprovalPresentation,
 )
 from loushang.harnesstui.conversation.agent_binding import (
     agent_image_parts_from_prompt_attachments,
@@ -50,6 +45,9 @@ from .plugin_effects import (
     resume_capability_plugins_required as _resume_capability_plugins_required,  # noqa: F401
 )
 
+if TYPE_CHECKING:
+    from .first_input import CodingFirstResumeInput
+
 
 @dataclass(slots=True)
 class EmbeddedResumeStartup:
@@ -61,26 +59,12 @@ class EmbeddedResumeStartup:
 
 
 @dataclass(slots=True)
-class EmbeddedResumeApprovalInteraction(_ApprovalInteractionPresentation):
+class EmbeddedResumeApprovalInteraction(_RootResumeApprovalPresentation):
     """Screen interaction over the retained Root resolver before Session birth."""
 
     resolver: InteractiveApprovalResolver
     settings_manager: SettingsManager
     _presenter_generation: int = 0
-
-    def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
-        return self.settings_manager.get_permission_profile_snapshot()
-
-    async def apply_permission_action(self, action: str) -> bool:
-        return await _apply_permission_action(
-            action,
-            resolver=self.resolver,
-            set_permission_profile=self.settings_manager.set_permission_profile,
-            require_profile_id=False,
-        )
-
-    def _close_current_presenter(self, reason: str) -> None:
-        self.resolver.set_request_presenter(None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +104,41 @@ class EmbeddedResumeInputCoordinator:
         workspace = Path(plan.workspace_root)
         subject_digest = self.runtime.embedded_resume_subject_digest()
         approval_owner = self.runtime.embedded_resume_approval_owner()
-        attempt, settle, _ = prepare_first_input_attempt(
+
+        def capture_time() -> datetime:
+            created_at = self.now()
+            if not isinstance(created_at, datetime) or created_at.tzinfo is None:
+                raise TypeError("Embedded Resume clock must be timezone-aware")
+            return created_at
+
+        async def continue_input(**prepared: Unpack[CodingFirstResumeInput]) -> CodingRuntimePreparedResume:
+            return await self.runtime.prepare_resume_continuation(
+                session_file=session_file,
+                plan=plan,
+                current_owner_inputs=plan.owner_inputs,
+                text=action.text,
+                images=(
+                    list(
+                        agent_image_parts_from_prompt_attachments(
+                            action.attachments
+                        )
+                        or ()
+                    )
+                    or None
+                ),
+                services=self.services,
+                model=self.model,
+                thinking_level=self.thinking_level,
+                no_tools=self.no_tools,
+                approval_resolver=approval_owner,
+                tool_policy_evaluator=self.policy_evaluator,
+                observe_input_identity=observe_input_identity,
+                worker_candidates=self.worker_candidate_plugin_id is not None,
+                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
+                **prepared,
+            )
+
+        return await prepare_first_input(
             plan,
             prepare_epoch=lambda: self.runtime.prepare_embedded_resume_epoch(
                 workspace, settings_manager=self.services.settings_manager,
@@ -134,45 +152,12 @@ class EmbeddedResumeInputCoordinator:
             identify=lambda: (f"resume-attempt:{self.id_factory()}", f"resume-input:{self.id_factory()}", None),
             subject_digest=subject_digest,
             clock=self.clock_ms,
-        )
-
-        def admit(observed: CodingActivationAttemptV1) -> None:
-            self.runtime.require_current_embedded_resume_subject(
-                require_first_input_attempt(observed),
-                approval_owner=approval_owner,
-            )
-
-        created_at = self.now()
-        if not isinstance(created_at, datetime) or created_at.tzinfo is None:
-            raise TypeError("Embedded Resume clock must be timezone-aware")
-        return await self.runtime.prepare_resume_continuation(
-            session_file=session_file,
-            plan=plan,
-            current_owner_inputs=plan.owner_inputs,
-            attempt=attempt,
-            input_record_id=f"resume-record:{self.id_factory()}",
-            text=action.text,
-            images=(
-                list(
-                    agent_image_parts_from_prompt_attachments(
-                        action.attachments
-                    )
-                    or ()
-                )
-                or None
+            require_current=lambda attempt: self.runtime.require_current_embedded_resume_subject(
+                attempt, approval_owner=approval_owner,
             ),
-            created_at=created_at,
-            require_current_admission=admit,
-            require_current_epoch_settlement=settle,
-            services=self.services,
-            model=self.model,
-            thinking_level=self.thinking_level,
-            no_tools=self.no_tools,
-            approval_resolver=approval_owner,
-            tool_policy_evaluator=self.policy_evaluator,
-            observe_input_identity=observe_input_identity,
-            worker_candidates=self.worker_candidate_plugin_id is not None,
-            worker_candidate_plugin_id=self.worker_candidate_plugin_id,
+            created_at=capture_time,
+            identify_record=lambda _: f"resume-record:{self.id_factory()}",
+            continue_input=continue_input,
         )
 
 

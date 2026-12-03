@@ -27,6 +27,7 @@ from typing import (
     Self,
     TypedDict,
     TypeVar,
+    Unpack,
     cast,
 )
 
@@ -676,9 +677,28 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
 
 _InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
 _InputReferenceT = TypeVar("_InputReferenceT")
+_FirstResumeResultT = TypeVar("_FirstResumeResultT", covariant=True)
+_FirstResumeIntentT = TypeVar("_FirstResumeIntentT", bound=_ResumeIntentRead, covariant=True)
+_FirstResumeAttemptT = TypeVar("_FirstResumeAttemptT", bound=_ResumeIntentRead, contravariant=True)
 
 
-def prepare_resume_input_attempt(
+class FirstResumeInput(TypedDict, Generic[IntentT, _InputAttemptT]):
+    """Exact input and the current owner checks for its continuation."""
+
+    attempt: _InputAttemptT
+    input_record_id: str
+    created_at: datetime
+    require_current_admission: Callable[[IntentT], None]
+    require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None]
+
+
+class _FirstResumeContinuation(Protocol[_FirstResumeIntentT, _FirstResumeAttemptT, _FirstResumeResultT]):
+    def __call__(
+        self, **input: Unpack[FirstResumeInput[_FirstResumeIntentT, _FirstResumeAttemptT]],
+    ) -> Awaitable[_FirstResumeResultT]: ...
+
+
+async def prepare_first_resume_input(
     plan: _RecordedActivationPlan, *,
     prepare_epoch: Callable[[], str],
     select_plugins: Callable[[], tuple[Path, tuple[_InputOwnerT, ...]]],
@@ -691,8 +711,12 @@ def prepare_resume_input_attempt(
     with_plugins: Callable[
         [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
     ],
-) -> tuple[_InputAttemptT, Callable[[IntentT, Mapping[str, object]], None], _InputReferenceT]:
-    """Acquire the current epoch and effect obligations before identifying an input."""
+    require_current: Callable[[_InputAttemptT], None],
+    created_at: Callable[[], datetime],
+    identify_record: Callable[[_InputReferenceT], str],
+    continue_input: _FirstResumeContinuation[IntentT, _InputAttemptT, _FirstResumeResultT],
+) -> _FirstResumeResultT:
+    """Prepare the first input and continue under the same effect and admission checks."""
     epoch_fingerprint = prepare_epoch()
     state_root, plugin_owners = select_plugins()
     worker_owner = select_worker() if select_worker is not None else None
@@ -713,7 +737,14 @@ def prepare_resume_input_attempt(
         else:
             without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
 
-    return attempt, settle, reference
+    def admit(observed: IntentT) -> None:
+        require_current(require_attempt(observed))
+
+    timestamp = created_at()
+    return await continue_input(
+        attempt=attempt, input_record_id=identify_record(reference), created_at=timestamp,
+        require_current_admission=admit, require_current_epoch_settlement=settle,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1647,9 +1678,14 @@ async def prepare_resume_continuation(
     created_at: datetime,
     require_current_admission: Callable[[IntentT], None],
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
-    open_writer: Callable[[], Awaitable[_WriterT]],
-    build_session: Callable[[_WriterT], Awaitable[_SessionT]],
-    plugin_parents: _PluginResumeParentMethods | None,
+    writer_admission: ResumeWriterAdmission[_PluginParentsT],
+    manager_type: type[_WriterT],
+    plan: _ResumePlanRead,
+    require_selection: Callable[[], object],
+    worker_candidates: bool,
+    worker_plugin_id: str | None,
+    open_writer: Callable[[frozenset[str]], Awaitable[_WriterT]],
+    build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
     prepare_plugin_state_root: Callable[[_WriterT], Path],
     composition_comparison: _ResumeCompositionFacts,
     input_query: Callable[[str, str], _QueryT],
@@ -1660,6 +1696,11 @@ async def prepare_resume_continuation(
 ) -> _ContinuationT:
     """Commit initial input on the original Writer and publish its prepared Session."""
 
+    admitted = writer_admission.prepare(
+        manager_type, plan, attempt, require_selection=require_selection,
+        worker_candidates=worker_candidates, worker_plugin_id=worker_plugin_id,
+    )
+    plugin_parents = admitted.plugin_parents
     if not is_resume_identifier(input_record_id):
         raise ValueError(f"{product_label} input record identity is invalid")
     if input_record_id == attempt.attempt_id:
@@ -1688,7 +1729,7 @@ async def prepare_resume_continuation(
     phase = "writer_preparation"
     current()
     try:
-        writer = manager = await open_writer()
+        writer = manager = await open_writer(admitted.required_capabilities)
         with writer._lifecycle_session.sync_operation_scope():
             current()
             writer._require_fresh_resume_input(attempt, input_record_id)
@@ -1711,7 +1752,7 @@ async def prepare_resume_continuation(
             current()
 
         phase = "runtime_preparation"
-        prepared = session = await build_session(writer)
+        prepared = session = await build_session(writer, admitted)
         receipt = await prepared._prepare_resume_runtime_graph(
             attempt_id=attempt.attempt_id,
             require_current_admission=require_current_admission,

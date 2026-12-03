@@ -108,6 +108,7 @@ from loushang.harness.resume_effects import (
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.session._resume_continuation import (
     ResumeWriterAdmission,
+    _AdmittedResumeWriterInputs,
     prepare_resume_continuation,
 )
 from loushang.harness.session._resume_continuation import (
@@ -209,20 +210,12 @@ async def prepare_coding_resume_continuation(
     Commit uncertainty requires original logical-input lookup, not another input.
     """
 
-    admitted = _WRITER_ADMISSION.prepare(
-        manager_type, plan, attempt, worker_candidates=worker_candidates,
-        worker_plugin_id=worker_candidate_plugin_id,
-        require_selection=lambda: CodingFencedProductApplicationSelection.require_resume_selection(
-            product_owner_selection, worker_candidates, worker_candidate_plugin_id,
-        ),
-    )
-
-    async def open_writer() -> SessionManager:
+    async def open_writer(required_capabilities: frozenset[str]) -> SessionManager:
         return await manager_type._load_resume_writer(
             session_file,
             plan=plan,
             current_owner_inputs=current_owner_inputs,
-            required_writer_capabilities=admitted.required_capabilities,
+            required_writer_capabilities=required_capabilities,
             _factory=resume_writer_factory,
             **({"_hosted_workspace": _hosted_workspace} if _hosted_workspace is not None else {}),
         )
@@ -232,7 +225,9 @@ async def prepare_coding_resume_continuation(
             _coding_capability_plugin_state_root(manager, session_id=attempt.session_id)
         )
 
-    async def build_session(manager: SessionManager) -> AgentSession:
+    async def build_session(
+        manager: SessionManager, admitted: _AdmittedResumeWriterInputs[CodingResumePluginParents],
+    ) -> AgentSession:
         return await _create_resume_agent_session(
             session_manager=manager,
             attempt_id=attempt.attempt_id,
@@ -268,9 +263,16 @@ async def prepare_coding_resume_continuation(
         created_at=created_at,
         require_current_admission=require_current_admission,
         require_current_epoch_settlement=require_current_epoch_settlement,
+        writer_admission=_WRITER_ADMISSION,
+        manager_type=manager_type,
+        plan=plan,
+        require_selection=lambda: CodingFencedProductApplicationSelection.require_resume_selection(
+            product_owner_selection, worker_candidates, worker_candidate_plugin_id,
+        ),
+        worker_candidates=worker_candidates,
+        worker_plugin_id=worker_candidate_plugin_id,
         open_writer=open_writer,
         build_session=build_session,
-        plugin_parents=admitted.plugin_parents,
         prepare_plugin_state_root=prepare_plugin_state_root,
         composition_comparison=plan.composition_comparison,
         input_query=CodingResumeInputLookupQueryV1,
