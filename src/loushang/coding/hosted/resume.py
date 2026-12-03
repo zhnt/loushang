@@ -77,9 +77,9 @@ from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
 from loushang.harness.events import RuntimeEvent
-from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
+from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -157,7 +157,14 @@ class CodingDeferredHostedSessionV1(
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
         )
-        self._planning: ResumePlanningSlot | None = None
+        self._planning = DetachedResumePlanning(
+            slot_factory=ResumePlanningSlot,
+            require_source=source.require_current_source,
+            read_history=lambda: source.history,
+            read_policy=lambda: self._resume_policy(),
+            configuration=lambda policy: self._planning_configuration(policy),
+            require_plan=require_first_input_plan,
+        )
         self._latest_input_query: CodingResumeInputLookupQueryV1 | None = None
 
     @property
@@ -241,28 +248,17 @@ class CodingDeferredHostedSessionV1(
         )
 
     async def _current_plan(self) -> SessionActivationPlanV1:
-        self._source.require_current_source()
-        policy = self._resume_policy()
-        history = self._source.history
-        plan = await self._planning_configuration(policy).foreground(history)
-        planning = self._planning
-        if planning is not None:
-            plan = planning.promote(self._source.history, plan)
-            await planning.close()
-            self._planning = None
-        require_first_input_plan(plan)
-        return plan
+        return await self._planning.current()
 
     async def start_background_planning(self) -> None:
-        self._source.require_current_source()
-        project_cwd = self._workspace if self._hosted_workspace is None else self._hosted_workspace.project_cwd
-        if project_cwd is not None:
-            await settled_io(load_workspace_models, self._services, project_cwd)
-        self._source.require_current_source()
-        policy = self._resume_policy()
-        self._planning = self._planning or ResumePlanningSlot()
-        history = self._source.history
-        await self._planning_configuration(policy).plan(self._planning.start, history)
+        await self._planning.start(
+            project_cwd=lambda: (
+                self._workspace
+                if self._hosted_workspace is None
+                else self._hosted_workspace.project_cwd
+            ),
+            load_workspace_models=partial(load_workspace_models, self._services),
+        )
 
     def _resource_history_records(self) -> tuple[AgentTranscriptRecord, ...]:
         self._source.require_current_source()
@@ -425,15 +421,11 @@ class CodingDeferredHostedSessionV1(
         self._latest_input_query = query
 
     async def close(self) -> None:
-        await self._control.close_session(self._close_detached, self._finish_close)
+        await self._control.close_session(self._close_detached, self._planning.close)
 
     async def _close_detached(self) -> None:
         self._approval.end_session()
         await self._source.close()
-
-    async def _finish_close(self) -> None:
-        if self._planning is not None:
-            await self._planning.close()
 
 
 @dataclass(frozen=True, slots=True)

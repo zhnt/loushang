@@ -7,7 +7,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
@@ -100,6 +100,7 @@ _PlanningCompositionT = TypeVar("_PlanningCompositionT")
 _PlanningInputT = TypeVar("_PlanningInputT")
 _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
+_PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
@@ -341,6 +342,61 @@ class _SessionPlanningSlot(
 class _PlanWithOwnerInputs(Protocol[_PlanningInputCo]):
     @property
     def owner_inputs(self) -> Sequence[_PlanningInputCo]: ...
+
+
+@dataclass(slots=True)
+class DetachedResumePlanning(
+    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT, _PlanningPolicyT],
+):
+    """Own the disposable planning reference for a detached Session."""
+
+    slot_factory: Callable[
+        [], _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+    ]
+    require_source: Callable[[], None]
+    read_history: Callable[[], _PlanningHistoryT]
+    read_policy: Callable[[], _PlanningPolicyT]
+    configuration: Callable[
+        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, PlanningT]
+    ]
+    require_plan: Callable[[PlanningT], None]
+    _slot: _SessionPlanningSlot[
+        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+    ] | None = field(default=None, init=False, repr=False)
+
+    async def start(
+        self,
+        *,
+        project_cwd: Callable[[], Path | None],
+        load_workspace_models: Callable[[Path], None],
+    ) -> None:
+        self.require_source()
+        workspace = project_cwd()
+        if workspace is not None:
+            await settled_io(load_workspace_models, workspace)
+        self.require_source()
+        policy = self.read_policy()
+        if self._slot is None:
+            self._slot = self.slot_factory()
+        history = self.read_history()
+        await self.configuration(policy).plan(self._slot.start, history)
+
+    async def current(self) -> PlanningT:
+        self.require_source()
+        policy = self.read_policy()
+        history = self.read_history()
+        plan = await self.configuration(policy).foreground(history)
+        slot = self._slot
+        if slot is not None:
+            plan = slot.promote(self.read_history(), plan)
+            await slot.close()
+            self._slot = None
+        self.require_plan(plan)
+        return plan
+
+    async def close(self) -> None:
+        if self._slot is not None:
+            await self._slot.close()
 
 
 class _ConfiguredSessionResumePlanning(
