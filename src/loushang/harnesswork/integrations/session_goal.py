@@ -9,7 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+)
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -28,6 +35,7 @@ from loushang.harness.session.execution_scope import (
     ExecutionScopePorts,
     SessionExecutionScope,
 )
+from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
 from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import (
@@ -40,7 +48,12 @@ from loushang.harnesswork.goal.contracts import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.controller import GoalController
-from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.goal.records import (
+    canonical,
+    freeze,
+    goal_work_report_fields,
+    plain,
+)
 from loushang.harnesswork.goal.tasks import (
     host_verification_request,
     is_host_verification_replay,
@@ -180,6 +193,48 @@ async def publish_workspace_change_report(
     if work.targets:
         report["files"] = read_targets(report["after"])
     publish(report)
+
+
+class _ReviewWorkspaceInputs(Protocol):
+    @property
+    def allowed(self) -> tuple[str, ...]: ...
+
+    @property
+    def initial(self) -> Mapping[str, str]: ...
+
+    @property
+    def config(self) -> Mapping[str, object]: ...
+
+    def read_files(
+        self, names: Iterable[str], snapshot: Mapping[str, str],
+    ) -> dict[str, str]: ...
+
+
+def capture_workspace_review_material(
+    identity: Mapping[str, object], verification: Mapping[str, object], *,
+    read_task: Callable[[], _ReviewWorkspaceInputs], maximum_bytes: int,
+) -> tuple[dict[str, object], object]:
+    """Freeze the reviewed files and the verification that authorized their capture."""
+    if not verification["passed"]:
+        raise ValueError("current full verification required")
+    task = read_task()
+    candidate = task.read_files(task.allowed, cast(Mapping[str, str], identity["inventory"]))
+    initial = dict(task.initial)
+    for name, value in initial.items():
+        baseline = cast(Mapping[str, str], task.config["workspace_start"])
+        if workspace_digest(value.encode()) != baseline[name]:
+            raise ValueError("initial material changed")
+    material = {
+        "identity": identity,
+        "requirements": task.config["requirements"],
+        "initial": initial,
+        "candidate": candidate,
+        "verification": verification,
+    }
+    encoded = canonical(material).encode()
+    if len(encoded) > maximum_bytes:
+        raise ValueError("review material exceeds limit")
+    return json.loads(canonical(identity)), freeze(json.loads(encoded))
 
 
 class SnapshotReviewWork:

@@ -7,11 +7,16 @@ import json
 import re
 import tomllib
 from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass
+from functools import partial
 from os import stat_result
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
+from loushang.harness.workspace.paths import (
+    WorkspaceOperationGuard,
+    resolve_checked_workspace_member,
+)
 
 WORKSPACE_CHANGE_LIMIT = 60
 WORKSPACE_PATCH_MAX_BYTES = 4500
@@ -74,6 +79,65 @@ def read_frozen_workspace_text(
     if observe() != {name: snapshot[name] for name in allowed}:
         raise error_type("candidate changed during material read")
     return result
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenWorkspaceTask:
+    """Own the accepted manifest and checked reads for an admitted task."""
+
+    manifest: Path
+    accepted_bytes: bytes
+    root: Path
+    allowed: tuple[str, ...]
+    readable: tuple[str, ...]
+    required_protected: frozenset[str]
+    admit_file: Callable[[stat_result], bool]
+    error_type: type[Exception]
+
+    @property
+    def config(self) -> dict[str, Any]:
+        """Expose a fresh view without lending the accepted manifest."""
+        return cast(dict[str, Any], json.loads(self.accepted_bytes))
+
+    def _member(self, root: Path, name: str, *, directory: bool = False) -> Path:
+        return resolve_checked_workspace_member(
+            root, name, directory=directory, admit_file=self.admit_file,
+            error_type=self.error_type,
+        )
+
+    def verify(self) -> None:
+        if self.manifest.read_bytes() != self.accepted_bytes:
+            raise self.error_type("task manifest changed")
+        config = self.config
+        protected = config["protected"]
+        if not self.required_protected <= set(protected):
+            raise self.error_type("missing mandatory protected inputs")
+        verify_protected_inputs(
+            protected, partial(self._member, self.manifest.parent), error_type=self.error_type,
+        )
+        physical: set[tuple[int, int]] = set()
+        for name in self.readable:
+            info = self._member(self.root, name).stat()
+            identity = (info.st_dev, info.st_ino)
+            if identity in physical:
+                raise self.error_type("duplicate physical file")
+            physical.add(identity)
+        for group in config["check_selectors"].values():
+            if not isinstance(group, list) or not group:
+                raise self.error_type("invalid check selectors")
+            for name in group:
+                self._member(self.root, name, directory=True)
+
+    def read_files(
+        self, names: Iterable[str], snapshot: Mapping[str, str], *,
+        observe: Callable[[], Mapping[str, str]],
+    ) -> dict[str, str]:
+        return read_frozen_workspace_text(
+            names, snapshot, allowed=self.allowed, readable=self.readable,
+            baseline=lambda: self.config["workspace_start"],
+            member=partial(self._member, self.root),
+            verify=self.verify, observe=observe, error_type=self.error_type,
+        )
 
 
 def workspace_change_name_fits(name: str) -> bool:

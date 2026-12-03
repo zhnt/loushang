@@ -5,15 +5,10 @@ from __future__ import annotations
 import json
 import math
 import stat as stat
-from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
-from loushang.harness.workspace.inspection import (
-    read_frozen_workspace_text,
-    verify_protected_inputs,
-)
-from loushang.harness.workspace.paths import resolve_checked_workspace_member
+from loushang.harness.workspace.inspection import FrozenWorkspaceTask
 from loushang.harnesswork.goal import GoalError, Requirement
 
 from ._goal_repository_task import (
@@ -25,12 +20,6 @@ from ._goal_repository_task import (
 from ._goal_repository_task import (
     digest as digest,
 )
-
-
-def member(root, name, *, directory=False):
-    return resolve_checked_workspace_member(
-        root, name, directory=directory, admit_file=is_task_file, error_type=GoalError,
-    )
 
 
 class HostedRepositoryTask(RepositoryTask):
@@ -51,7 +40,6 @@ class HostedRepositoryTask(RepositoryTask):
             config.get("closeout_budget"),
             invalid="hosted task requires closeout budget",
         )
-        self._config_bytes = raw
         if any(not Path(config[k]).is_absolute() for k in ("workspace", "temporary_root", "python")):
             raise GoalError("explicit absolute task roots and interpreter required")
         self.root = Path(config["workspace"]).resolve()
@@ -106,6 +94,11 @@ class HostedRepositoryTask(RepositoryTask):
         ):
             raise GoalError("inspect outside read scope")
         self.requirements = tuple(Requirement(r["id"], r["text"]) for r in rows)
+        self._inputs = FrozenWorkspaceTask(
+            self.path, raw, self.root, self.allowed, self.readable,
+            required_protected=frozenset({"method.json", "driver.py", "test_contract.py"}),
+            admit_file=is_task_file, error_type=GoalError,
+        )
         self.verify()
         self.snapshot()
         self.initial = MappingProxyType(
@@ -114,36 +107,13 @@ class HostedRepositoryTask(RepositoryTask):
 
     @property
     def config(self):
-        # External mutation of a returned dict cannot change the frozen contract.
-        return json.loads(self._config_bytes)
+        return self._inputs.config
 
     def verify(self):
-        if self.path.read_bytes() != self._config_bytes:
-            raise GoalError("task manifest changed")
-        config = self.config
-        protected = config["protected"]
-        if not {"method.json", "driver.py", "test_contract.py"} <= set(protected):
-            raise GoalError("missing mandatory protected inputs")
-        verify_protected_inputs(protected, partial(member, self.path.parent), error_type=GoalError)
-        physical = set()
-        for name in self.readable:
-            info = member(self.root, name).stat()
-            identity = (info.st_dev, info.st_ino)
-            if identity in physical:
-                raise GoalError("duplicate physical file")
-            physical.add(identity)
-        for group in config["check_selectors"].values():
-            if not isinstance(group, list) or not group:
-                raise GoalError("invalid check selectors")
-            for name in group:
-                member(self.root, name, directory=True)
+        self._inputs.verify()
 
     def read_files(self, names, snapshot):
-        return read_frozen_workspace_text(
-            names, snapshot, allowed=self.allowed, readable=self.readable,
-            baseline=lambda: self.config["workspace_start"], member=partial(member, self.root),
-            verify=self.verify, observe=self.snapshot, error_type=GoalError,
-        )
+        return self._inputs.read_files(names, snapshot, observe=self.snapshot)
 
     def material(self):
         return {
