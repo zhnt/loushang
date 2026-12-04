@@ -7,9 +7,20 @@ import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, Literal, Protocol, TextIO, TypeVar, cast
+from pathlib import Path
+from typing import (
+    TYPE_CHECKING,
+    Generic,
+    Literal,
+    Protocol,
+    Self,
+    TextIO,
+    TypeVar,
+    cast,
+)
 
 from loushang.foundation.observability import log_context
+from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.approval import ApprovalOutcome
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.host.types import HostActionResult
@@ -124,11 +135,12 @@ from loushang.harnesstui.surface.workflow import (
     normalize_standard_conversation_surface_command,
     strip_available_models_heading,
 )
-from loushang.tui import ApprovalChoice
+from loushang.tui import ApprovalChoice, CompletionProvider
 from loushang.tui.prompt import run_non_interactive_prompt_loop
 from loushang.tui.transcript import DisplayRecord
 
 if TYPE_CHECKING:
+    from loushang.harness.continuity.hub import ContinuityHub
     from loushang.harness.session import AgentProductSession
 
 Cleanup = Callable[[], None]
@@ -236,6 +248,11 @@ class AgentScreenControls(Generic[SurfaceT]):
     sdk_preparation: _ScreenSdkPreparation
 
 
+class _ScreenContinuityComposition(Protocol):
+    @property
+    def hub(self) -> ContinuityHub: ...
+
+
 class AgentScreenSessionBinding:
     """Keep startup and live screen observations on one Agent runtime binding."""
 
@@ -249,6 +266,44 @@ class AgentScreenSessionBinding:
 
     def current_approval(self) -> SessionApprovalInteractionPort | None:
         return getattr(self.current_session(), "approval_interaction", None)
+
+    @classmethod
+    async def prepare_startup(
+        cls,
+        *,
+        runtime: object,
+        session: object,
+        load_startup: Callable[[], Awaitable[ConversationStartupView]],
+        get_continuity: Callable[[object], _ScreenContinuityComposition | None],
+        bind_continuity: Callable[..., Awaitable[_ScreenContinuityComposition]],
+    ) -> tuple[Self, ConversationStartupView, Callable[[], StableContinuityReference]]:
+        """Bind the initial screen to the configured Continuity owner."""
+        current = current_agent_runtime_session(runtime, session)
+        startup = await load_startup()
+        composition = get_continuity(runtime)
+        if composition is None:
+            composition = await bind_continuity(
+                runtime,
+                settings_manager=getattr(current, "settings_manager", None),
+                session_dir=getattr(runtime, "session_dir", resolve_platform_paths().data / "sessions"),
+                cwd=startup.cwd,
+                diagnostics_service=getattr(current, "diagnostics_service", None),
+            )
+        return cls(runtime=runtime, session=session), startup, composition.hub.reference
+
+    @staticmethod
+    async def load_completion(
+        session: object,
+        *,
+        base_path: Path | None,
+        load: Callable[..., Awaitable[object]],
+        report: Callable[[Exception], None],
+    ) -> object:
+        try:
+            return await load(session, base_path=base_path)
+        except Exception as error:
+            report(error)
+            return CompletionProvider(())
 
     async def prepare_app(
         self,
@@ -1091,6 +1146,26 @@ class AgentPlainConversationApplicationBinding:
     interaction_context: InteractionContext
     build_app: PlainAppFactory
     trace: TraceFn
+
+    @classmethod
+    async def prepare_startup(
+        cls,
+        *,
+        session: object,
+        renderer: AgentPlainConversationRenderer,
+        load_startup: Callable[[], Awaitable[ConversationStartupView]],
+        build_app: Callable[[ConversationStartupView, object, StableEmit], PlainConversationApp],
+        trace: TraceFn,
+    ) -> Self:
+        startup = await load_startup()
+        return cls(
+            session=session, renderer=renderer, startup=startup,
+            interaction_context=log_context(
+                session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
+            ),
+            build_app=lambda renderer, emit: build_app(startup, renderer, emit),
+            trace=trace,
+        )
 
     async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
         return await run_prepared_plain_conversation(
