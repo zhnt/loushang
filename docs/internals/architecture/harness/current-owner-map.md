@@ -10027,3 +10027,31 @@ has 4,919 physical lines, in-degree one and out-degree ten. Coding has
 43,122 directory lines and 110 internal edges. With 1,006 lines attributed
 externally, Coding totals 44,128, down 15,339 from fixed main and 29,128
 above target. Full P1–P4 and native Windows acceptance remain open.
+
+### Worker opt-in and native closure record codecs
+
+[Package Product Worker Candidate](../../../../src/loushang/harness/package_product/product_worker_candidate.py)
+now owns opt-in document admission and encoding, native closure encoding and
+both constructor validation paths. It reuses the existing record schema and
+validation logic. The [Worker Product receipt authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+now derives the receipt scope and discovery fingerprint used by selected
+Worker policy, recovery and Hosted canary. Coding retains the two public
+record types, native profile map, Product label, digest namespaces and public
+function signatures.
+
+The same 16 managed non-live Linux cases passed at `85f8e0d13` and
+`3cb90681f`. They cover opt-in replay and revocation, failed manifest
+publication and retry, and controlled Windows retention and receipt reads.
+The candidate also passed the 16 real Wheel Product transaction variants.
+A direct comparison matched 39 observations, including both native platform
+labels, wire bytes and key order, protocol 4 and 5 pickle bytes, public
+signatures, rejection messages, and scope and discovery digests. Scoped Ruff
+and mypy passed.
+
+Coding removed 47 lines and added 21. Harness added 59 net, for a system
+production Python increase of 33 lines. No compatibility entry was added.
+Package has 13,743 physical lines, in-degree 12 and out-degree seven.
+Coding has 43,096 directory lines and 110 internal edges. Including 1,006
+attributed external lines, Coding totals 44,102, down 15,365 from fixed main
+and 29,102 above the target. Full P1–P4 and native Windows acceptance remain
+open.
