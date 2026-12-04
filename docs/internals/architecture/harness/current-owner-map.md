@@ -10836,3 +10836,34 @@ of four each. Coding has 42,061 directory lines and 43,067 attributed lines
 with the existing external attribution. This is 16,400 below fixed main and
 28,067 above target. Full P1–P4, native Windows and final ownership review
 remain open.
+
+### Fenced Product resource preview compilation
+
+Harness Resource Catalog binds the admitted Preview Session identity to
+both Base and external data compilation. It takes the installation key
+from the exact selected Base manifest, reads host facts only when Base is
+enabled, and obtains the Catalog receipt from the original workspace loader.
+Coding supplies the concrete compilers, loader, trust policy and diagnostics.
+The existing before and after Desired State reads and epoch checks still
+bound the complete observation.
+[Resource Catalog preview](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py)
+
+The existing Package Product preview owner provides the epoch, policy,
+manifest reader, GC gate and candidate flag as its shared record fields.
+Coding retains its nominal preview class and constructor contract, including
+the original field order, slots, annotations and defaults.
+[Package Product preview owner](../../../../src/loushang/harness/package_product/_application_runtime.py)
+
+Both `d08ef5c91` and `638a20707` passed the same 11 non-live Linux cases.
+The cases cover frozen observation order and wire values, disabled Base,
+external resource conflicts and recovery, an absent fence, and workspace
+replacement after epoch open. The paired constructor probe and scoped
+Ruff and mypy also passed.
+
+Coding removed 28 lines and added eight. Harness removed 25 and added 57.
+Production source grew by 12 lines. No new compatibility adapter was added.
+Coding Package has 13,602 physical lines, in-degree 12 and out-degree seven.
+Coding has 42,041 directory lines and 43,047 attributed lines with the
+existing external attribution. This is 16,420 below fixed main and 28,047
+above target. Full P1–P4, native Windows and final ownership review remain
+open.
