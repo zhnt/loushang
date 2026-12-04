@@ -759,17 +759,14 @@ def _create_agent_session(
         session_manager=session_manager, services=services, session_id=session_id,
         use_fenced_package=package_product_runtime_factory is not None,
         has_supplied_catalog=initial_resource_catalog_product_composition_assembly is not None,
-        needs_capabilities=capability_plugins_enabled_for_session,
+        capability_startup=capability_startup,
         package_materializer=package_materializer,
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix="loushang-coding-plugin-",
         prepare_primary=prepare_primary if use_managed_base else None,
-        needs_eager=bool(capability_startup.eager),
-        needs_deferred=bool(capability_startup.deferred),
         clock=coding_plugin_clock,
         legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
     )
-    coding_base_plugin_assembly = managed.primary if managed is not None else None
 
     initial_catalog = InitialCatalogHandoff(
         services=services,
@@ -781,7 +778,8 @@ def _create_agent_session(
         startup_tools=construction_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         source_policy=resource_catalog_source_policy,
-        base_assembly=coding_base_plugin_assembly,
+        managed=managed,
+        capability_startup=capability_startup,
         supplied=initial_resource_catalog_product_composition_assembly,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
@@ -801,7 +799,7 @@ def _create_agent_session(
         ),
     )
 
-    requested_capabilities = capability_startup.eager_requests
+    coding_base_plugin_assembly = initial_catalog.base_assembly
 
     capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
         "coding.lsp.default": partial(lsp_configuration, resolved_lsp_definitions),
@@ -824,15 +822,11 @@ def _create_agent_session(
     prepare_initial_resource_catalog_projection = initial_catalog.bind_legacy_startup_catalog(
         admission_error=CodingResourceCatalogAdmissionError,
         record_failure=initial_catalog.record_admission_failure,
-        has_capability_plugins=capability_plugins_enabled_for_session,
-        has_eager_capabilities=bool(capability_startup.eager),
-        capability_requests=requested_capabilities,
         default_revision=_PRODUCT_POLICY_REVISION,
         make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
             clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
         ),
         configure=build_capability_configurations,
-        prepare=managed.prepare_eager if managed is not None else None,
         management_disabled=lambda error: (
             isinstance(error, CodingCapabilityPluginCompositionError)
             and error.code == "coding_capability_plugins_management_disabled"
@@ -868,7 +862,6 @@ def _create_agent_session(
             loader,
             cwd=resolved_cwd,
             composition_set=resolved_composition_set,
-            requested_capabilities=requested_capabilities,
             max_files=_CATALOG_MANIFEST_MAX_FILES,
             max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
             compile_base=compile_base,
@@ -1010,7 +1003,6 @@ def _create_agent_session(
             construct=construct_child_session,
             finish=partial(
                 initial_catalog.install_deferred_workspace_plugin,
-                enabled="coding.lsp.default" in capability_startup.deferred,
                 generation=CodingDeferredLspGeneration,
                 host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
                 configure=lambda: lsp_configuration(lsp_discovery.current()),
@@ -1022,7 +1014,6 @@ def _create_agent_session(
                         state_root=root, clock=coding_plugin_clock,
                     )
                 ),
-                managed=managed,
                 retain_cleanup=lambda session, cleanup: setattr(
                     session, "_deferred_lsp_management_cleanup", cleanup,
                 ),
@@ -1113,7 +1104,6 @@ def _create_agent_session(
         selected_plugin_packages=selected_plugin_packages,
         record_failure=initial_catalog.record_admission_failure,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
-        managed=managed,
         private_label="Coding Arch private-state cleanup",
         deferred_label="Deferred Coding LSP management-state cleanup",
     )

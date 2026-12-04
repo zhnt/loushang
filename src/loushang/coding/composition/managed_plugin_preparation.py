@@ -35,6 +35,7 @@ from loushang.harness.session.bootstrap_construction import (
     session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
+from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
 
 _MANAGED_PACKAGE_AUTHORITY_MISMATCH = (
     "Durable Coding base package storage must use the canonical workspace authority",
@@ -71,14 +72,12 @@ def prepare_managed_plugins(
     services: BootstrapServices,
     use_fenced_package: bool,
     has_supplied_catalog: bool,
-    needs_capabilities: bool,
+    capability_startup: WorkspaceCapabilityStartup,
     session_id: str,
     package_materializer: CodingPackageMaterializer | None,
     resolved_package_materializer: CodingPackageMaterializer | None,
     ephemeral_prefix: str,
     prepare_primary: _PreparePrimary | None,
-    needs_eager: bool,
-    needs_deferred: bool,
     clock: Callable[[], int],
     legacy_disabled_plugin_ids: frozenset[str],
 ) -> ManagedPluginPreparation | None:
@@ -110,7 +109,7 @@ def prepare_managed_plugins(
     return prepare_managed_plugin_startup(
         session_manager=session_manager, services=services,
         use_fenced_package=use_fenced_package, has_supplied_catalog=has_supplied_catalog,
-        needs_capabilities=needs_capabilities,
+        capability_startup=capability_startup,
         resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
         resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
         build_lifecycle=build_coding_plugin_lifecycle,
@@ -119,8 +118,6 @@ def prepare_managed_plugins(
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix=ephemeral_prefix,
         prepare_primary=prepare_primary,
-        needs_eager=needs_eager,
-        needs_deferred=needs_deferred,
         session_id=session_id,
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
         read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,

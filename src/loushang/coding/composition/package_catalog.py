@@ -20,8 +20,10 @@ from loushang.coding.composition.base_product import (
 )
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionPreparation,
+    CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents,
 )
+from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
     compile_coding_selected_data_resources,
@@ -60,9 +62,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.composition.capability_specs import (
-        CodingCapabilityPluginConfig,
-    )
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.session.bootstrap_services import BootstrapServices
 
@@ -77,6 +76,8 @@ class InitialCatalogHandoff(
         CodingBuiltinProductCompositionPreparation,
         CodingBasePluginAssembly,
         CodingBasePluginSessionPreparation,
+        CodingCapabilityPluginCompositionRequest,
+        CodingCapabilityPluginConfig,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
@@ -119,7 +120,6 @@ class InitialCatalogHandoff(
         *,
         cwd: Path,
         composition_set: CodingCompositionSetPlan,
-        requested_capabilities: tuple[tuple[str, bool], ...],
         max_files: int,
         max_total_bytes: int,
         compile_base: Callable[
@@ -133,7 +133,6 @@ class InitialCatalogHandoff(
         return self.prepare_fenced_catalog(
             runtime, loader, cwd=cwd,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
-            capability_requests=requested_capabilities,
             require_capabilities=resume_parents is not None,
             max_files=max_files,
             max_total_bytes=max_total_bytes,
