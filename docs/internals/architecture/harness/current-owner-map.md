@@ -6797,3 +6797,37 @@ directory has 47,358 lines and 109 internal edges. With 1,006 externally
 attributed lines, Coding totals 48,364 lines, down 11,103 from fixed main
 and 33,364 above the target. Full P1–P4, native platform evidence and final
 attribution review remain open.
+
+### Coding CLI prompt, Channel and scenario command bindings
+
+In `844d9f70b` and `bab1ae760`, the
+[HarnessWork Session port](../../../../src/loushang/harnesswork/integrations/session.py)
+binds each plain prompt message to direct Session submission or the selected
+Work backend. It uses the existing first-turn projection for attachments and
+Method metadata. Coding still selects whether to record, supplies the renderer
+and model preparation, and uses the existing Work plan entry for fixed plans.
+
+The [Channel adapter](../../../../src/loushang/channel/adapters/harnesswork.py)
+resolves the active Session, selects the supplied Work runtime or creates one
+through the Coding profile factory, and binds the standard runtime event view.
+The existing Channel port still owns subscriptions, cancellation and close.
+The [Harness scenario CLI](../../../../src/loushang/harness/scenario/cli.py)
+binds the active Session's Exec service and projects command results and
+timeouts. Coding supplies its existing shell arguments and model preparation.
+Both routes retain their prior fallbacks when the caller supplies no backend.
+
+The same 26 Linux cases passed at base `23da7d61b` and candidate `844d9f70b`.
+They cover first and subsequent prompts, recorded Work turns, the fixed plan
+route, Channel rejection, cancellation and subscription cleanup, and scenario
+command binding, timeouts and cancellation. The nine scenario and boundary
+cases passed again after the type correction. Seven callable declarations
+match the baseline. Scoped Ruff and mypy passed.
+
+Coding removed 71 lines and added 16 lines of bindings. Harness scenario added
+40 lines net, HarnessWork added 19, and Channel added 49. Production Python
+increased by 53 lines overall. The batch replaces the previous execution
+closures and backend selection without separately deleting a duplicate
+execution engine. Coding has 47,303 directory lines and 109 internal edges.
+With 1,006 attributed lines outside the directory, the total is 48,309, down
+11,158 from fixed main and 33,309 above the target. Full P1–P4, native platform
+evidence and final attribution review remain open.
