@@ -8727,3 +8727,35 @@ compatibility lines. Adapters has 2,970 lines, in-degree four and out-degree
 three. Coding has 44,463 directory lines and 109 internal edges. The
 45,469 attributed lines are 13,998 below fixed main and 30,469 above the
 target. Native Windows and full P1–P4 acceptance remain open.
+
+### Goal Session binding and detached observation
+
+At `4eed4e191`, the existing
+[HarnessWork Session Goal owner](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+selects or reuses the original Work backend for owned and attached Goals.
+It sets the prompt execution scope, retains the matching verification policy,
+and handles live command admission and trace observation. Coding selects
+its tool policy, prompt, verifier and durable Goal record bindings. The
+Coding adapter and HarnessWork also share the same default UTC callable so
+an existing Work backend accepts an otherwise identical configuration.
+
+[Fixed verification](../../../../src/loushang/harnesswork/integrations/fixed_verification_goal.py)
+assesses retained evidence without a live Session. The
+[planning integration](../../../../src/loushang/harnesswork/integrations/planning.py)
+reopens the original planning records and preserves the distinct unavailable
+trace result. Coding supplies the supported Profile and the projected view.
+
+The same Linux selection passed 15 and skipped one before and after the
+cutover. The retained local selector skipped the host-runtime completion
+case. Twelve additional cases passed against frozen public Goal contracts and
+retained data, including two Repository Goal lifecycle and cold-read cases.
+Scoped Ruff passed. Mypy reported the same existing serializer parameter
+mismatch in the baseline and candidate Agent Work adapter. The other changed
+files passed their scoped type check.
+
+Coding removed 73 lines and added 22. HarnessWork removed 21 and added 104.
+The system gained 32 production Python lines, with zero compatibility
+adaptation lines. Adapters has 2,919 lines, in-degree four and out-degree
+three. Coding has 44,412 directory lines and 109 internal edges. Its 45,418
+attributed lines are 14,049 below fixed main and 30,418 above the target.
+Full P1–P4 and native Windows acceptance remain open.
