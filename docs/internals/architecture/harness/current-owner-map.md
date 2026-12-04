@@ -9494,3 +9494,40 @@ callbacks and forwarding bodies. Composition has 1,797 such lines over
 This comparison only locates implementation. Package declarations,
 compatibility records and storage bindings still need ownership review
 before their removal can count toward the target.
+
+### Catalog-backed Session construction
+
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+now binds the Agent construction callback, prepares the common Session
+arguments, and reads the already selected Package evidence before the
+nominal Session constructor. The same Catalog adapter retains the existing
+workspace, capability and Worker staging, deferred installation and
+rollback path. The [Coding startup binding](../../../../src/loushang/coding/composition/bootstrap.py)
+supplies its Session class, Profile, workspace implementation and Plugin
+policy, and passes the evidence received from Harness to the existing
+constructor. SDK, runtime, Hosted and Resume entry points continue through
+that startup pipeline.
+
+On the frozen baseline and candidate, the three focused handoff cases at
+`a32ff3472` matched the order of workspace argument preparation, Package
+evidence lookup and Session construction. The successful construction
+disposed its original Session. Injected evidence and constructor failures
+left the startup lease registry at its original size. The 19 module-level
+bootstrap signatures matched. Scoped Ruff and mypy passed.
+
+The same focused Linux selection passed 24 cases on both revisions.
+Four installed-capability cases failed on both at distribution provenance
+validation before Session construction because the editable package origin
+could not be verified in these checkouts. The passing selection includes
+legacy preparation and cleanup, Catalog publication and rollback, tool
+profiles, Hosted construction cleanup retry, and the core import boundary.
+The installed Always On and on-demand LSP routes still need positive evidence.
+
+Across `22e575b06` and `ef7f3ab00`, Coding removed 159 production
+lines and added 90, for a net reduction of 69. Harness removed one and
+added 118, so system production Python grew by 48 lines. The batch added
+no compatibility entry points. Composition has 4,983 physical lines,
+in-degree thirteen and out-degree fourteen, with 1,632 lines in
+`bootstrap.py`. Coding has 43,852 directory lines and 109 internal
+edges. Its 44,858 attributed lines are 14,609 below fixed main and 29,858
+above target. Full P1–P4 and native Windows acceptance remain open.
