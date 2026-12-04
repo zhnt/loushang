@@ -11,7 +11,7 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
@@ -150,7 +150,10 @@ _CandidateKeyT = TypeVar("_CandidateKeyT", bound=_WorkerProductKey)
 _ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
-class _NativeWorkerProbeAttempt(Generic[_StatusT]):
+_ProbeStatusT = TypeVar("_ProbeStatusT", bound=_WorkerReadinessStatus)
+
+
+class _NativeWorkerProbeAttempt(Generic[_ProbeStatusT]):
     """Own one disposable receipt, native probe and their settlement."""
 
     __slots__ = (
@@ -163,7 +166,7 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
         "_timeout_seconds",
     )
 
-    _status_type: type[_StatusT]
+    _status_type: type[_ProbeStatusT]
     _error_type: type[RuntimeError]
     _error: Callable[[str], RuntimeError]
     _code_prefix: str
@@ -184,7 +187,7 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
         self._receipt = ProductWorkerActivationReceiptV1(
             policy=policy(), issue_sequence=1, issue_nonce=token_hex(16),
         )
-        make_status: Callable[..., _StatusT] = self._status_type
+        make_status: Callable[..., _ProbeStatusT] = self._status_type
         self._status = make_status(
             code=f"{self._code_prefix}selected",
             readiness="selected",
@@ -201,7 +204,7 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
         self._failure_code: str | None = None
 
     @property
-    def status(self) -> _StatusT:
+    def status(self) -> _ProbeStatusT:
         return self._status
 
     @property
@@ -222,10 +225,7 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
         self._failure_code = self._code_prefix + reason
         return self._error(self._failure_code)
 
-    def _ready_status(self, status: _StatusT, code: str) -> _StatusT:
-        raise NotImplementedError
-
-    async def start(self, *, correlation_id: str) -> _StatusT:
+    async def start(self, *, correlation_id: str) -> _ProbeStatusT:
         if not correlation_id or self._probe.closed:
             raise self._failed("attempt_invalid")
         request = python_module_probe_request(self._module, (self._nonce,), cwd=self._cwd)
@@ -251,7 +251,7 @@ class _NativeWorkerProbeAttempt(Generic[_StatusT]):
             raise
         except BaseException as error:
             raise self._failed("hosting_unavailable") from error
-        self._status = self._ready_status(self._status, f"{self._code_prefix}ready")
+        self._status = replace(self._status, code=f"{self._code_prefix}ready", readiness="ready")
         return self._status
 
     async def close(self) -> None:

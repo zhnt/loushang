@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
@@ -126,12 +126,6 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
     _module = "loushang.coding.hosted._canary_child"
     _line_prefix = _PROTOCOL_PREFIX
     _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
-
-    def _ready_status(
-        self, status: CodingProductWorkerCanaryStatusV1, code: str,
-    ) -> CodingProductWorkerCanaryStatusV1:
-        return replace(status, code=code, readiness="ready")
-
 
 class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostCanaryReportV1]):
     __slots__ = ()
