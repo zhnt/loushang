@@ -10489,3 +10489,35 @@ zero lines. LSP has 1,956 physical lines. Coding has 42,426 directory lines
 and 43,432 including the existing external attribution, 16,035 below
 fixed main and 28,432 above the target. Full P1–P4, native Windows and
 final attribution remain open.
+
+### Configured Continuity admission and indexed history preview
+
+[Harness Continuity startup](../../../../src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py)
+checks the original source selection before resolving any workspace.
+It refuses legacy input on the fenced route and retains legacy process
+registration through compatibility reconciliation and installation recovery
+on the legacy route. It selects the generation and binds its staging root
+and fallback workspace at publication. Coding supplies the route, error,
+registration, authority and Product generation constructors.
+
+[Harness indexed Continuity](../../../../src/loushang/harness/session/_continuity_index.py)
+now chooses the original runtime reader or the settled direct transcript
+reader, requests the bounded recent page when needed, and checks that the
+preview still belongs to the selected transcript. Coding keeps its record
+decoders and preview budget. The Coding read and fallback callback and the
+startup checks that joined these common owners exited.
+
+The same 31 configured startup and fence cases passed on the frozen source
+`0a203d67e` and on the startup migration. They cover rejection before writes,
+startup registration release, compatibility retry, installed Plugin
+publication and restart. The same 13 indexed preview and history-source
+cases also passed on the baseline and final code, including stale
+authority refusal, bounded fallback, and cancellation with an original
+reader still active. Eleven existing Coding entry signatures matched.
+Scoped Ruff and mypy passed.
+
+Coding removed 61 lines and added 26. Harness added 36 net and production
+source increased by one line. Compatibility adaptation cost zero lines.
+Coding has 42,391 directory lines and 43,397 including the existing external
+attribution. This is 16,070 below fixed main and 28,397 above the target.
+Full P1–P4, native Windows and final attribution remain open.
