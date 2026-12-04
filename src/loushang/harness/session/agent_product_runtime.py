@@ -92,6 +92,18 @@ class _SessionHistoryPreview(Protocol):
 
 
 HistoryPreviewT = TypeVar("HistoryPreviewT", bound=_SessionHistoryPreview)
+_HistoryPreviewCo = TypeVar("_HistoryPreviewCo", bound=_SessionHistoryPreview, covariant=True)
+
+
+class _ResumeSnapshotReader(Protocol[_HistoryPreviewCo]):
+    def __call__(
+        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
+        expected_source_fingerprint: str,
+    ) -> _HistoryPreviewCo: ...
+
+
+class _ResumeRecentPageReader(Protocol[_HistoryPreviewCo]):
+    def __call__(self, path: Path, *, segment_bytes: int) -> _HistoryPreviewCo: ...
 
 
 PlanningT = TypeVar("PlanningT")
@@ -1305,9 +1317,13 @@ class AgentProductSessionRuntime(
         session_id: str | Path,
         reader: Callable[[ResolvedDiscoveredSessionFile], HistoryPreviewT],
         *,
-        max_reads: int,
-        error_prefix: str,
+        byte_budget: int,
+        maximum_budget: int,
+        invalid_budget: str,
     ) -> HistoryPreviewT:
+        if type(byte_budget) is not int or not 1 <= byte_budget <= maximum_budget:
+            raise ValueError(invalid_budget)
+        error_prefix = f"{self._resume_shutdown_error_prefix}_history"
         if self._resume_history_closed:
             raise RuntimeError(f"{error_prefix}_closed")
         loop = asyncio.get_running_loop()
@@ -1315,7 +1331,7 @@ class AgentProductSessionRuntime(
             self._resume_history_loop = loop
         elif self._resume_history_loop is not loop:
             raise RuntimeError(f"{error_prefix}_loop_changed")
-        if len(self._resume_history_reads) >= max_reads:
+        if len(self._resume_history_reads) >= 2:
             raise RuntimeError(f"{error_prefix}_capacity_exceeded")
         source = self.resolve_discovered_session_source(session_id)
 
@@ -1351,6 +1367,39 @@ class AgentProductSessionRuntime(
         ):
             raise ValueError(f"{error_prefix}_stale")
         return history
+
+    async def _preview_resume_snapshot(
+        self,
+        session_id: str | Path,
+        reader: _ResumeSnapshotReader[HistoryPreviewT],
+        *,
+        max_bytes: int,
+        maximum_budget: int,
+        selected_leaf_id: str | None,
+    ) -> HistoryPreviewT:
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(
+                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+                expected_source_fingerprint=source.authority_fingerprint,
+            ),
+            byte_budget=max_bytes, maximum_budget=maximum_budget,
+            invalid_budget=f"invalid {self._resume_view_label} history byte budget",
+        )
+
+    async def _preview_resume_recent_page(
+        self,
+        session_id: str | Path,
+        reader: _ResumeRecentPageReader[HistoryPreviewT],
+        *,
+        segment_bytes: int,
+    ) -> HistoryPreviewT:
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(source.path, segment_bytes=segment_bytes),
+            byte_budget=segment_bytes, maximum_budget=1024 * 1024,
+            invalid_budget=f"invalid {self._resume_view_label} history segment budget",
+        )
 
     async def _drain_session_history_reads(self) -> None:
         cancellation: asyncio.CancelledError | None = None

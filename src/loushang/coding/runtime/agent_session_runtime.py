@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar, cast
+from typing import TYPE_CHECKING, cast
 
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -45,17 +45,12 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
 from loushang.harness.session.multiagent import compose_multiagent_before_release
-from loushang.harness.session.transcript_lifecycle import ResolvedDiscoveredSessionFile
 from loushang.harness.transcript.session_catalog import (
     read_transcript_history_or_recent,
 )
 from loushang.harness.transcript.session_factory import AgentTranscriptSessionFactory
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
-
-_ResumePreview = TypeVar(
-    "_ResumePreview", CodingResumeHistoryPreview, CodingResumeRecentPage
-)
 
 if TYPE_CHECKING:
     from loushang.agent import ThinkingLevel
@@ -302,19 +297,10 @@ class AgentSessionRuntime(
         is a data entry, not a lifecycle replacement or execution admission.
         """
 
-        if (
-            type(max_bytes) is not int
-            or not 1 <= max_bytes <= MAX_CODING_RESUME_HISTORY_BYTES
-        ):
-            raise ValueError("invalid Coding Resume history byte budget")
-
-        def read(source: ResolvedDiscoveredSessionFile) -> CodingResumeHistoryPreview:
-            return read_coding_resume_snapshot(
-                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-                expected_source_fingerprint=source.authority_fingerprint,
-            )
-
-        return await self._preview_resume_data(session_id, read)
+        return await self._preview_resume_snapshot(
+            session_id, read_coding_resume_snapshot, max_bytes=max_bytes,
+            maximum_budget=MAX_CODING_RESUME_HISTORY_BYTES, selected_leaf_id=selected_leaf_id,
+        )
 
     async def preview_resume_startup(
         self, session_id: str | Path,
@@ -340,24 +326,8 @@ class AgentSessionRuntime(
         input. It shares the original read capacity and native close settlement.
         """
 
-        if type(segment_bytes) is not int or not 1 <= segment_bytes <= 1024 * 1024:
-            raise ValueError("invalid Coding Resume history segment budget")
-
-        def read(source: ResolvedDiscoveredSessionFile) -> CodingResumeRecentPage:
-            return read_coding_resume_recent_page(source.path, segment_bytes=segment_bytes)
-
-        return await self._preview_resume_data(session_id, read)
-
-    async def _preview_resume_data(
-        self,
-        session_id: str | Path,
-        reader: Callable[[ResolvedDiscoveredSessionFile], _ResumePreview],
-    ) -> _ResumePreview:
-        return await self._preview_session_history_data(
-            session_id,
-            reader,
-            max_reads=2,
-            error_prefix="coding_resume_history",
+        return await self._preview_resume_recent_page(
+            session_id, read_coding_resume_recent_page, segment_bytes=segment_bytes,
         )
 
     async def dispose_session_runtime(
