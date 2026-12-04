@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+import inspect
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import ClassVar, NotRequired, TypedDict, cast
 
+from loushang.harness.tools.authoring import (
+    FilesystemActionAdapter,
+    ToolContext,
+    authorized_tool,
+)
+from loushang.harness.tools.core import ToolDefinition, tool
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 
 from ..runtime import raise_if_tool_aborted
@@ -101,6 +109,97 @@ class _LocalImportGraphInspection:
             limit=limit,
             boundary_rules=boundary_rules,
         )
+
+
+def build_import_graph_inspection_tool(
+    query_runtime: Callable[..., dict[str, object] | Awaitable[dict[str, object]]],
+    *,
+    name: str,
+    label: str,
+    description: str,
+    prompt_snippet: str,
+    prompt_guidelines: tuple[str, ...],
+    workspace_label: str,
+) -> ToolDefinition:
+    """Authorize a bounded import graph query through the Workspace tool Gateway."""
+
+    @tool(
+        name=name,
+        label=label,
+        description=description,
+        prompt_snippet=prompt_snippet,
+        prompt_guidelines=prompt_guidelines,
+        schema_overrides={
+            "properties": {
+                "root": {
+                    "type": "string",
+                    "description": (
+                        "Workspace-relative source root, or an absolute path contained "
+                        f"by the current {workspace_label}."
+                    ),
+                },
+                "language": {
+                    "type": "string",
+                    "description": "Language provider id, or auto to detect one.",
+                },
+                "granularity": {"type": "string", "enum": list(IMPORT_GRAPH_GRANULARITIES)},
+                "imports": {"type": "string", "enum": list(IMPORT_GRAPH_SELECTIONS)},
+                "query": {
+                    "type": "string",
+                    "enum": list(IMPORT_GRAPH_QUERIES),
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_INSPECT_IMPORT_GRAPH_LIMIT,
+                },
+            }
+        },
+    )
+    async def inspect_import_graph(
+        ctx: ToolContext,
+        root: str,
+        package_prefix: str | None = None,
+        language: str = "auto",
+        granularity: str = "module",
+        imports: str = "eager",
+        query: str = "summary",
+        source: str | None = None,
+        target: str | None = None,
+        limit: int = 100,
+        excludes: list[str] | None = None,
+        boundary_rules: list[BoundaryRuleInput] | None = None,
+        refresh_cache: bool = False,
+    ) -> dict[str, object]:
+        if ctx.cwd is None:
+            raise RuntimeError(f"{name} requires a {workspace_label}")
+        result = query_runtime(
+            workspace=ctx.cwd,
+            root=root,
+            package_prefix=package_prefix,
+            language=language,
+            granularity=granularity,
+            imports=imports,
+            query=query,
+            source=source,
+            target=target,
+            limit=limit,
+            excludes=excludes,
+            boundary_rules=boundary_rules,
+            refresh_cache=refresh_cache,
+            signal=ctx.signal,
+        )
+        return await result if inspect.isawaitable(result) else result
+
+    definition = authorized_tool(
+        inspect_import_graph,
+        action=FilesystemActionAdapter(
+            operation="read",
+            path_argument="root",
+            default_path=".",
+        ),
+    )
+    return replace(definition, execution_mode="sequential")
 
 
 @dataclass(slots=True)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from loushang.coding.lsp.documents import LspDocumentManager
 from loushang.coding.lsp.model import (
@@ -25,8 +25,11 @@ from loushang.coding.lsp.positions import (
 )
 from loushang.coding.lsp.selector import LspSelector
 from loushang.coding.lsp.supervisor import LspRuntimeHandle, LspServerSupervisor
-from loushang.harness.tools.authoring import ToolContext, direct_tool
-from loushang.harness.tools.core import ToolDefinition, tool
+from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.workspace.language_server import (
+    build_document_outline_tool,
+    build_inspect_symbol_tool,
+)
 from loushang.harness.workspace.process.language_server_queries import (
     LanguageServerQueries,
 )
@@ -104,7 +107,8 @@ def create_inspect_symbol_tool_definition(
 ) -> ToolDefinition:
     """Create the bounded semantic-query tool over an injected binding."""
 
-    @tool(
+    return build_inspect_symbol_tool(
+        lambda **inputs: runtime.inspect_symbol(**inputs),
         name=INSPECT_SYMBOL_TOOL_NAME,
         label="Inspect Symbol",
         description=(
@@ -119,50 +123,8 @@ def create_inspect_symbol_tool_definition(
             "Use inspect_symbol when language-semantic symbol information is more "
             "reliable than textual search. The limit bounds location results.",
         ),
-        schema_overrides={
-            "properties": {
-                "line": {"type": "integer", "minimum": 1},
-                "character": {"type": "integer", "minimum": 1},
-                "query": {
-                    "type": "string",
-                    "enum": [
-                        "definition",
-                        "references",
-                        "hover",
-                        "implementation",
-                    ],
-                },
-                "include_declaration": {"type": "boolean"},
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_INSPECT_SYMBOL_RESULTS,
-                },
-            }
-        },
+        max_results=MAX_INSPECT_SYMBOL_RESULTS,
     )
-    async def inspect_symbol(
-        ctx: ToolContext,
-        path: str,
-        line: int,
-        character: int,
-        query: str = "definition",
-        include_declaration: bool = True,
-        limit: int = 50,
-    ) -> dict[str, object]:
-        result = await runtime.inspect_symbol(
-            path=path,
-            line=line,
-            character=character,
-            query=query,
-            include_declaration=include_declaration,
-            limit=limit,
-            correlation_id=ctx.tool_call_id,
-            signal=ctx.signal,
-        )
-        return asdict(result)
-
-    return direct_tool(inspect_symbol)
 
 
 def create_document_outline_tool_definition(
@@ -170,7 +132,8 @@ def create_document_outline_tool_definition(
 ) -> ToolDefinition:
     """Create the bounded, hierarchy-preserving document outline tool."""
 
-    @tool(
+    return build_document_outline_tool(
+        lambda **inputs: runtime.document_outline(**inputs),
         name=DOCUMENT_OUTLINE_TOOL_NAME,
         label="Document Outline",
         description=(
@@ -185,37 +148,9 @@ def create_document_outline_tool_definition(
             "Use document_outline to understand a file's classes, functions, and "
             "nested members without reading the entire file.",
         ),
-        schema_overrides={
-            "properties": {
-                "depth": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_DOCUMENT_OUTLINE_DEPTH,
-                },
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": MAX_DOCUMENT_OUTLINE_RESULTS,
-                },
-            }
-        },
+        max_depth=MAX_DOCUMENT_OUTLINE_DEPTH,
+        max_results=MAX_DOCUMENT_OUTLINE_RESULTS,
     )
-    async def document_outline(
-        ctx: ToolContext,
-        path: str,
-        depth: int = 4,
-        limit: int = 200,
-    ) -> dict[str, object]:
-        result = await runtime.document_outline(
-            path=path,
-            depth=depth,
-            limit=limit,
-            correlation_id=ctx.tool_call_id,
-            signal=ctx.signal,
-        )
-        return asdict(result)
-
-    return direct_tool(document_outline)
 
 
 __all__ = [
