@@ -285,8 +285,8 @@ class InteractiveTaskWork:
     _task_domain: str
     _decode_task_proposal: ClassVar[Callable[..., Any]]
     _task_proposal_rejection: ClassVar[type[GoalError]]
-    _prepare_task_method: ClassVar[
-        Callable[[str, Path, str | None], Sequence[PreparedSessionWorkTurn]]
+    _prepare_task_method: Callable[
+        [str, Path, str | None], Sequence[PreparedSessionWorkTurn]
     ]
     action_evidence = {
         name: sorted(values) for name, values in INTERACTIVE_TASK_ACTION_EVIDENCE.items()
@@ -903,8 +903,8 @@ class RepositoryCloseoutPolicy:
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
-    _prepare_recorded_repository_method: ClassVar[
-        Callable[[Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]]
+    _prepare_recorded_repository_method: Callable[
+        [Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]
     ]
     pending_review: Mapping[str, object] | None
     pending_verification: dict[str, object] | None
