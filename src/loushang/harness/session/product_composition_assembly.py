@@ -3414,7 +3414,7 @@ class CapabilityWorkspacePlanPolicy(
         materializer: PackageMaterializer,
         materializer_type: type[object],
         lifecycle: _ManagedPluginLifecycle[_PluginSessionLease] | None,
-        lifecycle_type: type[object],
+        lifecycle_type: type[_ManagedPluginLifecycle[_PluginSessionLease]],
         session_owner_id: str | None,
         base: _PreparedBasePluginComposition[Any] | None,
         base_type: type[_PreparedBasePluginComposition[Any]],
