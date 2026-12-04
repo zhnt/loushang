@@ -2652,6 +2652,7 @@ class SessionStartupCustody(
         *,
         defaults: DefaultToolProfileSnapshot,
         model_override: Callable[[], Model | None],
+        base_tools: _WorkspaceToolBase | None,
         registry: WorkspaceToolRegistry | None,
         allowed: list[str] | ToolSelection | None,
         requested_active: list[str] | None,
@@ -2663,8 +2664,7 @@ class SessionStartupCustody(
     ) -> _CatalogSessionArguments:
         """Prepare the Session through the same Catalog that owns its refresh."""
         services = self.services
-        base = self.base if self.base is not None else self.base_assembly
-        active = initial_workspace_tool_names(initial_active, base, registry, defaults)
+        active = initial_workspace_tool_names(initial_active, base_tools, registry, defaults)
         return _CatalogSessionArguments(
             initial_model_override=model_override(),
             settings_manager=services.settings_manager,
@@ -2772,6 +2772,8 @@ class SessionStartupCustody(
     ]:
         """Combine the configured Agent and the staged Catalog on their original owners."""
         manager = self.session_manager
+        legacy_tools = self.base_assembly
+
         def create(
             capability_runtime, side_question_binding, agent, bundle, extension_runner,
             registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
@@ -2789,6 +2791,7 @@ class SessionStartupCustody(
                 arguments = self.session_arguments(
                     defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
+                    base_tools=product_base if product_base is not None else legacy_tools,
                     registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
