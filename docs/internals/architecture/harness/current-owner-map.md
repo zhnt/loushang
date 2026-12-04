@@ -9031,3 +9031,39 @@ additional compatibility lines. Package has 13,868 lines, in-degree
 12 and out-degree seven. Coding has 44,229 directory lines and
 109 internal edges. Its 45,235 attributed lines are 14,232 below fixed
 main and 30,235 above the target.
+
+### Session startup Tool registry and multi-agent prompt
+
+At `b94aeacde`, the existing
+[Harness Session constructor](../../../../src/loushang/harness/session/bootstrap_construction.py#L293)
+prepares the Tool registry, collaboration prompt and subagent Tool
+registration decision from the same startup inputs. It reuses the existing
+registry staging operation. The Session keeps the caller registry when
+staging needs no isolation, copies it when capability or subagent Tools
+can be registered, and keeps the original Tool ordering. The selected
+agent types reach the existing child factory installation. Coding supplies
+the product role catalogue, prompt text, platform data and workspace lease
+factory. The old prompt and Tool registry decision branches exited from
+Coding's Session assembly.
+
+The controlled comparison matched 144 combinations of allowed Tools,
+no-tools mode, capability and multi-agent settings, supplied registry and
+ambient Tools. It compared registry identity and contents, handoff Tool
+list, prompt, registration and Product callback order. The original
+40 non-live startup and multi-agent tests passed on both revisions,
+including owner handoff failure and retention, deferred base Tools and
+real child Session execution. The candidate also passed 33 cold-start
+route cases and the existing runtime import-boundary assertion. Scoped
+Ruff and mypy passed. The real Arch child Session test passed separately
+on both Linux revisions. Each used an offline editable installation
+pointing to its own checkout so that the installed Plugin origin check
+used the tested source.
+
+Coding removed 29 lines and added 17. Harness removed one line and added
+46. System production Python increased 33 lines, including the typed
+handoff of the registry, prompt and Tool registration decision. No new
+compatibility lines were added. Composition has 5,052 physical lines,
+in-degree 13 and out-degree 14. Coding has 44,217 directory lines and
+109 internal edges. Its 45,223 attributed lines are 14,244 below fixed
+main and 30,223 above the target. Full P1–P4 and native Windows
+acceptance remain open.
