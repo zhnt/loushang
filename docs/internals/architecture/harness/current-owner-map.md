@@ -8266,3 +8266,31 @@ by 31. No compatibility entry was added. Coding Package has 14,092 lines
 with in-degree 12 and out-degree 7. Coding totals 45,885 attributed lines,
 including 44,879 directory lines and 109 directed internal edges. The
 remaining gap is 30,885 lines.
+
+### POSIX Worker history cutover and snapshot entries
+
+At `99c204193` and `63edd511c`, the original POSIX history commands for
+seal, stage, reopen, rollback, commit and retirement use the existing
+[Harness Package cutover owner](../../../../src/loushang/harness/package_product/_linux_worker_history.py).
+The command binding fixes the Product's existing error types and calls
+the original guarded operations. The original cutover class retains
+its serialized layout so that its previously bound callables can still
+load. Five-stream snapshot calls use the existing POSIX snapshots
+owner directly. Coding retains the original entry names, Product record
+types and policy bindings.
+
+The fixed baseline and final revision matched 19 controlled observations
+covering checkpoint, V2 snapshot and publication traces. Nineteen
+callable contracts matched for parameter names, kinds and defaults,
+including the existing exception classes and prior bound pickle
+references. Both revisions reported 41 passes and the same two
+pre-existing fixture differences, limited to the recorded definition
+path of the preparation-intent type in `stage-retry` and `stage-paused`.
+Scoped Ruff and mypy passed.
+
+Coding removed 175 lines and added 56 for its retained policy and
+entry bindings. Harness gained 71 net and the four production roots
+decreased by 48. No compatibility entry was added. Coding Package has
+13,973 lines with in-degree 12 and out-degree 7. Total Coding attribution
+is 45,766 lines, including 44,760 directory lines and 109 internal edges.
+The gap is 30,766 lines.
