@@ -8998,3 +8998,36 @@ compatibility lines. Adapters has 2,861 lines, in-degree four and out-degree
 three. Coding has 44,240 directory lines and 109 internal edges. Its 45,246
 attributed lines are 14,221 below fixed main and 30,246 above the target.
 Full P1–P4 and native Windows acceptance remain open.
+
+### Worker start gate admission and activation state access
+
+At `6c71f2bbd`, the
+[Harness Package start gate](../../../../src/loushang/harness/package_product/_worker_product_authority.py#L2164)
+checks the original receipt owner type before touching the launch request,
+journal or pipe. The existing
+[Harness Package gate journal](../../../../src/loushang/harness/package_product/_posix_worker_journals.py#L28)
+checks the current Product policy for a Worker candidate before append.
+Normal C5 preparation and offline recovery both use the POSIX activation
+store in the existing
+[Worker history access module](../../../../src/loushang/harness/package_product/_worker_history_access.py),
+where the Windows counterpart already lives. POSIX still takes the
+original write-capable GC guard and checks the root before and after
+successful journal operations. Coding provides the admitted Product
+type, original record codecs and error messages.
+
+The same 92 Linux checks passed before and after, with one native Windows
+case skipped on the Linux host. The selection includes real filesystem
+V2 gate append after retired-file deletion, the production Package GC
+refusal for compacted C5 state without a gate, and the frozen registered
+recovery trace and records. A separate controlled comparison matched
+five public signatures and the exact receipt and candidate refusals,
+C5 read and compare-and-swap, and guard release after read failure.
+The existing import boundary, scoped Ruff and scoped mypy passed.
+Native Worker launch and P1–P4 acceptance are still open.
+
+Coding removed 16 lines and added five. Harness removed 37 lines and
+added 47. System production Python decreased one line, with zero
+additional compatibility lines. Package has 13,868 lines, in-degree
+12 and out-degree seven. Coding has 44,229 directory lines and
+109 internal edges. Its 45,235 attributed lines are 14,232 below fixed
+main and 30,235 above the target.
