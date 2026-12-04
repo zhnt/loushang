@@ -21,6 +21,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
+from loushang.harness.worker.history._windows_product_journals import WindowsActivationStateJournal
 from loushang.harness.worker.product_activation import _ActivationStateStore
 
 from .product_local_wheel_runtime import (
@@ -204,7 +205,7 @@ class WindowsProductActivationStateStore(_ProductActivationStoreCommands):
     """Bind C5 to the pinned Product journal that already holds native custody."""
 
     _product_id: str
-    _journal_type: Callable[[WindowsLocalWheelProductSessionOwner], _ActivationStateStore]
+    _journal_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsActivationStateJournal]
     _invalid_product: str
     _candidate_required: str
 
@@ -215,6 +216,15 @@ class WindowsProductActivationStateStore(_ProductActivationStoreCommands):
             product, product_id=self._product_id, candidate_required=self._candidate_required
         )
         self._journal = self._journal_type(product)
+
+    @classmethod
+    def require_recovered(
+        cls, product: WindowsLocalWheelProductSessionOwner, *, failure: Callable[[], RuntimeError],
+    ) -> None:
+        """Check pending launch eligibility through the original pinned C5 journal."""
+        WindowsActivationStateJournal.require_recovered(
+            lambda: cls._journal_type(product), failure=failure,
+        )
 
 
 @dataclass(frozen=True, slots=True)

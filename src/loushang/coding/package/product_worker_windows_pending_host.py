@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
+from functools import partial
 
 from loushang.coding.package.worker_preparation_inputs import (
     bind_pending_provider,
     bind_pending_session_inputs,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.session._worker_provider import (
     PendingWorkerSessionPolicy,
@@ -20,16 +17,11 @@ from loushang.harness.worker._ordinary_prepare import (
     _prepare_windows_native_worker,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._windows_product_journals import (
-    WindowsActivationStateJournal,
-)
 
+from .product_worker_activation_state import CodingWindowsWorkerActivationStateStore
 from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
 from .product_worker_resume import (
     CodingWorkerResumeSettlementBinding,
-)
-from .product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
 )
 from .product_worker_windows_payload import CodingWindowsProductWorkerPendingLaunchV1
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
@@ -49,17 +41,10 @@ _PENDING_POLICY = PendingWorkerSessionPolicy(
 )
 
 
-def _require_windows_host_c5_recovered(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> None:
-    """Keep interrupted initialization and unfinished attempts out of a new Host."""
-
-    WindowsActivationStateJournal.require_recovered(
-        lambda: CodingWindowsWorkerActivationStateJournal(product),
-        failure=lambda: CodingWindowsWorkerPendingHostError(
-            "coding_worker_pending_c5_owner_requires_recovery"
-        ),
-    )
+_recovery_required = partial(_PENDING_POLICY.failure, "c5_owner_requires_recovery")
+_require_windows_host_c5_recovered = partial(
+    CodingWindowsWorkerActivationStateStore.require_recovered, failure=_recovery_required,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,8 +59,9 @@ class CodingWindowsProductWorkerPendingHost(
     prepare = bind_pending_provider(
         policy=_PENDING_POLICY,
         native_prepare=_prepare_windows_native_worker,
-        require_recovered=lambda owner: _require_windows_host_c5_recovered(
-            cast(WindowsLocalWheelProductSessionOwner, owner.product_owner)
+        require_recovered=partial(
+            CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered,
+            failure=_recovery_required,
         ),
     )
     prepare.__module__ = __name__

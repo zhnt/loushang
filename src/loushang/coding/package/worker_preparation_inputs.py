@@ -5,8 +5,8 @@ from __future__ import annotations
 from functools import partial
 
 from loushang.coding.package.product_worker_activation_state import (
+    CodingWindowsWorkerActivationStateStore,
     open_coding_product_worker_activation_state_store,
-    open_coding_windows_product_worker_activation_state_store,
 )
 from loushang.coding.package.product_worker_capability import (
     _bind_query_authority,
@@ -70,7 +70,7 @@ _POSIX_PREPARATION = _PosixWorkerPreparationBindings(
     start_gate=CodingProductWorkerStartGate,
 )
 _WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
-    open_state=open_coding_windows_product_worker_activation_state_store,
+    open_state=CodingWindowsWorkerActivationStateStore,
     open_supervisor=open_coding_windows_product_worker_supervisor_journal,
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_PROGRAM,

@@ -134,6 +134,7 @@ from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
 from ._worker_history_access import (
     WORKER_OPT_IN_JOURNAL_NAME,
     PosixProductWorkerHistoryAccess,
+    WindowsProductActivationStateStore,
     WindowsProductWorkerHistoryAccess,
     bind_posix_product_worker_opt_in_journal,
     bind_windows_product_worker_journal,
@@ -167,6 +168,7 @@ class _PosixWorkerPreparationBindings(_WorkerPreparationBindings):
 
 @dataclass(frozen=True, slots=True)
 class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
+    open_state: type[WindowsProductActivationStateStore]
     commit_intent: Callable[..., object]
     open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
 
@@ -1525,6 +1527,11 @@ class _WindowsWorkerProductReceiptAuthority(
 
     def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
         raise NotImplementedError
+
+    def _require_worker_activation_recovered(self, *, failure: Callable[[], RuntimeError]) -> None:
+        self._worker_preparation().open_state.require_recovered(
+            self.product_owner, failure=failure,
+        )
 
     def _worker_evidence(
         self,
