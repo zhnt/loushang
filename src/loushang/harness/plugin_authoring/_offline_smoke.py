@@ -7,9 +7,11 @@ import asyncio
 import json
 import os
 import subprocess
+import sys
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -456,7 +458,6 @@ def hold_authoring_wheel(
 
 
 def smoke_data_plugin_use(
-    report: dict[str, object],
     *,
     wheel_path: str | Path,
     bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
@@ -466,12 +467,44 @@ def smoke_data_plugin_use(
     invocation_arguments: str,
     run_cli: Callable[..., Coroutine[object, object, int]],
     cli_label: str,
-    prove_resource_use: Callable[
-        [str, Path, Path, _ProductSettingsT], Coroutine[object, object, None]
-    ],
+    plugin_id_pattern: Pattern[str],
+    resource_name_pattern: Pattern[str],
+    offline_model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[_TranscriptT, Model, _ProductSettingsT], AgentProductSession],
+    prove_theme: Callable[[str, _ProductSettingsT, ResourceBundle], None],
     after_enable: Callable[[_ProductSettingsT], None] | None = None,
 ) -> dict[str, object]:
     """Prove the standard Package install and enable before checking resource use."""
+    report: dict[str, object] = {
+        "status": "failed",
+        "artifactSha256": None,
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "productUse": "not_checked",
+        "modelTransport": "offline",
+        "workspace": "disposable",
+    }
+    if os.name != "posix":
+        return record_product_smoke_failure(report, "artifact", "ordinary_posix_product_required")
+    if kind not in {"skill", "prompt", "theme"} or plugin_id_pattern.fullmatch(plugin_id) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_profile_identity")
+    if resource_name_pattern.fullmatch(resource_name) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_resource_name")
+
+    async def prove_resource_use(
+        body: str, workspace: Path, session_root: Path, settings: _ProductSettingsT,
+    ) -> None:
+        async with offline_model.hold_session(
+            transcript_type, lambda manager, model: build_session(manager, model, settings),
+            workspace=workspace, session_dir=session_root,
+        ) as (manager, session):
+            await prove_authoring_session_resource_use(
+                session, manager, kind=kind, resource_name=resource_name,
+                invocation_arguments=invocation_arguments, expected_body=body,
+                prove_theme=partial(prove_theme, body, settings),
+            )
+
     with hold_authoring_wheel(
         wheel_path, report, native_worker=False, bind_product=bind_product,
     ) as prepared:
@@ -596,25 +629,59 @@ def _user_message_text(logical_input: object) -> Iterator[str]:
                         yield value
 
 
+_WorkerSettingsCo = TypeVar("_WorkerSettingsCo", covariant=True)
+
+
+class _WorkerAuthoringProduct(Protocol[_WorkerSettingsCo]):
+    def __call__(
+        self, root: Path, workspace: Path, /, *, windows_candidate: bool,
+    ) -> tuple[_WorkerSettingsCo, Callable[[], object]]: ...
+
+
 def smoke_worker_candidate_selection(
-    report: dict[str, object],
     *,
     wheel_path: str | Path,
-    bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
-    build_command_prefix: Callable[[Path], tuple[str, ...]],
+    bind_product: _WorkerAuthoringProduct[_ProductSettingsT],
+    linux_command_module: str,
+    windows_command_module: str,
     plugin_id: str,
+    plugin_id_pattern: Pattern[str],
     contribution_id: str,
     owner_id: str,
-    native_platform: Literal["linux-x86_64", "windows-amd64"],
+    smoke_profile: str,
 ) -> dict[str, object]:
     """Exercise native candidate admission and read-back in an authoring workspace."""
+    report: dict[str, object] = {
+        "status": "failed",
+        "smokeProfile": smoke_profile,
+        "artifactSha256": None,
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "nativeRelease": "not_checked",
+        "productUse": "not_checked",
+        "workspace": "disposable",
+    }
+    native_platform: Literal["linux-x86_64", "windows-amd64"]
+    if sys.platform == "linux" and os.name == "posix":
+        native_platform = "linux-x86_64"
+    elif sys.platform == "win32" and os.name == "nt":
+        native_platform = "windows-amd64"
+    else:
+        return record_product_smoke_failure(report, "artifact", "native_worker_candidate_required")
+    if plugin_id_pattern.fullmatch(plugin_id) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_profile_identity")
+    windows = native_platform == "windows-amd64"
     with hold_authoring_wheel(
-        wheel_path, report, native_worker=True, bind_product=bind_product,
+        wheel_path, report, native_worker=True,
+        bind_product=partial(bind_product, windows_candidate=windows),
     ) as prepared:
         if prepared is None:
             return report
         root, workspace, wheel, _ = prepared
-        command_prefix = build_command_prefix(workspace)
+        command_prefix = (
+            sys.executable, "-m", windows_command_module if windows else linux_command_module,
+            "--workspace", str(workspace), *(("--windows-candidate",) if windows else ()),
+        )
 
         def command(action: str, *arguments: str) -> dict[str, object]:
             completed = subprocess.run(

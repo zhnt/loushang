@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import argparse as argparse
 import json as json
-import os
 import re
-import sys
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Literal
@@ -26,7 +23,6 @@ from loushang.coding.ui.plugin_theme import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
     OfflineAuthoringModel,
-    prove_authoring_session_resource_use,
     run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
@@ -41,13 +37,12 @@ from loushang.harness.plugin_authoring._offline_smoke import (
     prove_prepared_authoring_resource_use as prove_prepared_authoring_resource_use,
 )
 from loushang.harness.plugin_authoring._offline_smoke import (
-    record_product_smoke_failure as _failure,
-)
-from loushang.harness.plugin_authoring._offline_smoke import (
     require_authoring_resource_selection as require_authoring_resource_selection,
 )
 
 if TYPE_CHECKING:
+    from loushang.ai import Model
+    from loushang.coding.session.agent_session import AgentSession
     from loushang.harness.resources.types import ResourceBundle
 
 CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
@@ -84,44 +79,16 @@ def smoke_coding_worker_candidate_wheel(
 ) -> dict[str, object]:
     """Prove inert native Worker admission and selection in a disposable Product."""
 
-    report: dict[str, object] = {
-        "status": "failed",
-        "smokeProfile": "coding-worker-candidate-selection-v1",
-        "artifactSha256": None,
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "nativeRelease": "not_checked",
-        "productUse": "not_checked",
-        "workspace": "disposable",
-    }
-    native_platform: Literal["linux-x86_64", "windows-amd64"]
-    if sys.platform == "linux" and os.name == "posix":
-        native_platform = "linux-x86_64"
-    elif sys.platform == "win32" and os.name == "nt":
-        native_platform = "windows-amd64"
-    else:
-        return _failure(report, "artifact", "native_worker_candidate_required")
-    if _ID.fullmatch(plugin_id) is None:
-        return _failure(report, "artifact", "invalid_profile_identity")
-    windows = native_platform == "windows-amd64"
     return smoke_worker_candidate_selection(
-        report,
         wheel_path=wheel_path,
-        bind_product=partial(_bind_authoring_product, windows_candidate=windows),
-        build_command_prefix=lambda workspace: (
-            sys.executable,
-            "-m",
-            "loushang.coding.cli.package_worker_windows_candidate"
-            if windows
-            else "loushang.coding.cli.package_worker_native",
-            "--workspace",
-            str(workspace),
-            *(("--windows-candidate",) if windows else ()),
-        ),
+        bind_product=_bind_authoring_product,
+        linux_command_module="loushang.coding.cli.package_worker_native",
+        windows_command_module="loushang.coding.cli.package_worker_windows_candidate",
         plugin_id=plugin_id,
+        plugin_id_pattern=_ID,
         contribution_id=contribution_id,
         owner_id=owner_id,
-        native_platform=native_platform,
+        smoke_profile="coding-worker-candidate-selection-v1",
     )
 
 
@@ -138,23 +105,7 @@ def smoke_coding_data_wheel(
     real workspace. The offline adapter never sends a model request to a network.
     """
 
-    report: dict[str, object] = {
-        "status": "failed",
-        "artifactSha256": None,
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "productUse": "not_checked",
-        "modelTransport": "offline",
-        "workspace": "disposable",
-    }
-    if os.name != "posix":
-        return _failure(report, "artifact", "ordinary_posix_product_required")
-    if kind not in {"skill", "prompt", "theme"} or _ID.fullmatch(plugin_id) is None:
-        return _failure(report, "artifact", "invalid_profile_identity")
-    if _NAME.fullmatch(resource_name) is None:
-        return _failure(report, "artifact", "invalid_resource_name")
     return smoke_data_plugin_use(
-        report,
         wheel_path=wheel_path,
         bind_product=_bind_authoring_product,
         plugin_id=plugin_id,
@@ -163,10 +114,12 @@ def smoke_coding_data_wheel(
         invocation_arguments=_SMOKE_ARGUMENTS,
         run_cli=run_cli,
         cli_label="Coding CLI",
-        prove_resource_use=lambda body, workspace, session_root, settings: _prove_new_session_use(
-            body, workspace=workspace, settings=settings, session_root=session_root,
-            kind=kind, resource_name=resource_name,
-        ),
+        plugin_id_pattern=_ID,
+        resource_name_pattern=_NAME,
+        offline_model=_OFFLINE_MODEL,
+        transcript_type=SessionManager,
+        build_session=_build_authoring_session,
+        prove_theme=_prove_theme,
         after_enable=(
             (lambda settings: settings.set_theme(f"plugin:{resource_name}", scope="project"))
             if kind == "theme" else None
@@ -174,52 +127,35 @@ def smoke_coding_data_wheel(
     )
 
 
-async def _prove_new_session_use(
-    expected_body: str,
-    *,
-    workspace: Path,
-    settings: SettingsManager,
-    session_root: Path,
-    kind: CodingDataSmokeKind,
-    resource_name: str,
-) -> None:
-    async with _OFFLINE_MODEL.hold_session(
-        SessionManager,
-        lambda manager, model: create_agent_session(
-            session_manager=manager,
-            model=model,
-            services=create_services(settings_manager=settings),
-            composition_set="coding-standard",
-        ),
-        workspace=workspace,
-        session_dir=session_root,
-    ) as (manager, session):
-        def prove_theme(bundle: ResourceBundle) -> None:
-            expected_tokens = parse_coding_plugin_theme_document(expected_body)
-            app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
-            current = SimpleNamespace(
-                settings_manager=settings, resource_bundle=bundle,
-            )
-            apply_coding_plugin_theme_to_screen(app, current)
-            for token, style in expected_tokens.items():
-                resolver = (
-                    app.welcome_theme
-                    if token.startswith("welcome.")
-                    else app.transcript_theme
-                )
-                applied = resolver.resolve(token)
-                if any(applied.get(key) != value for key, value in style.items()):
-                    raise RuntimeError(f"Screen did not apply Theme token {token}")
+def _build_authoring_session(
+    manager: SessionManager, model: Model, settings: SettingsManager,
+) -> AgentSession:
+    return create_agent_session(
+        session_manager=manager,
+        model=model,
+        services=create_services(settings_manager=settings),
+        composition_set="coding-standard",
+    )
 
-        await prove_authoring_session_resource_use(
-            session,
-            manager,
-            kind=kind,
-            resource_name=resource_name,
-            invocation_arguments=_SMOKE_ARGUMENTS,
-            expected_body=expected_body,
-            prove_theme=prove_theme,
+
+def _prove_theme(
+    expected_body: str, settings: SettingsManager, bundle: ResourceBundle,
+) -> None:
+    expected_tokens = parse_coding_plugin_theme_document(expected_body)
+    app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
+    current = SimpleNamespace(
+        settings_manager=settings, resource_bundle=bundle,
+    )
+    apply_coding_plugin_theme_to_screen(app, current)
+    for token, style in expected_tokens.items():
+        resolver = (
+            app.welcome_theme
+            if token.startswith("welcome.")
+            else app.transcript_theme
         )
+        applied = resolver.resolve(token)
+        if any(applied.get(key) != value for key, value in style.items()):
+            raise RuntimeError(f"Screen did not apply Theme token {token}")
 
 
 __all__ = ["main", "smoke_coding_data_wheel", "smoke_coding_worker_candidate_wheel"]
