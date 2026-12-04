@@ -45,19 +45,13 @@ from loushang.harness.package_product._plugin_bootstrap import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
 )
-
-# Dataclass-generated public constructors resolve inherited annotations here.
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductRuntimeFactory as PosixLocalWheelProductRuntimeFactory,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     WindowsLocalWheelProductSessionOwner,
     _ApplicationWorkerProductRuntimeFactory,
     _SessionOwnedProductRuntimeFactory,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductRuntimeFactory as WindowsLocalWheelProductRuntimeFactory,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -266,6 +260,7 @@ class CodingFencedProductApplicationSelection(
 
         return _FRESH_BOOTSTRAP.select_session_workspace(
             workspace, owner, historical_origin=historical_origin,
+            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
             settings_manager=settings_manager,
             windows_candidate=self._windows_candidate,
             worker_candidates=self._worker_candidates,

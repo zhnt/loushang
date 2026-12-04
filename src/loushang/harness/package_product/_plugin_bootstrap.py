@@ -193,7 +193,6 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     runtime_protocol_epoch: int
     cutover: LegacyProductSnapshotCutover[_FreshLayoutT, Any, Any, Any, _FreshCutoverT]
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
-    resolve_workspace_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT]
     source_catalogs: FencedProductSourceCatalogs
     read_installed_version: Callable[[], str]
 
@@ -231,13 +230,14 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
         *,
         historical_origin: Path | None,
+        resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT],
         settings_manager: SettingsManager | None,
         windows_candidate: bool,
         worker_candidates: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Resolve one workspace layout and select its current Product owner."""
-        layout = self.resolve_workspace_layout(workspace, historical_origin=historical_origin)
+        layout = resolve_layout(workspace, historical_origin=historical_origin)
         if owner is not None:
             if self.source_catalogs.matches_selected_product(owner, scope_id=layout.scope_id):
                 return owner
