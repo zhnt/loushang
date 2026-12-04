@@ -10801,3 +10801,38 @@ one and out-degree ten. Coding has 42,087 directory and 43,093 attributed
 lines with the existing external attribution. This is 16,374 below fixed main
 and 28,093 above target. Full P1–P4, native Windows and final ownership review
 remain open.
+
+### Goal assembly and delegated family initialization
+
+HarnessWork now assembles the Work writer, transcript source, verification
+executor and Goal policy directly for owned, attached and staged Sessions.
+It supplies the original Session and cancellation callback to verification
+and retains the original construction and cleanup scopes. Coding declares
+the work and journal profiles, concrete factories and planning policy. Its
+owned startup uses the same file tools and command name that the execution
+profile later admits.
+[Session Goal assembly](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+
+HarnessWork also initializes the delegated family from the admitted parent
+and execution profile. It supplies the original child Session directory,
+workspace, approval resolver and limits to the existing factory. The
+Product still supplies its child SDK, prompt and policy. The original shared
+and Coding constructor signatures are preserved.
+[Goal delegation](../../../../src/loushang/harnesswork/integrations/delegation.py)
+
+Both the baseline and initial migration passed 60 targeted Linux cases.
+The frozen final source at `da0170a78` passed 52 cases covering attachment
+cleanup, entry equivalence, old records and delegation traces, plus all
+eight real Repository Goal delegation cases in a separate run. The baseline
+group of eight had six passes, a verification output parse failure and a
+cancel-create timeout. A candidate run made during edits mixed code
+revisions and was superseded by the frozen run. Scoped Ruff, mypy and the
+public signature comparison passed.
+
+Coding removed 57 lines and added 31. HarnessWork removed 44 and added 80.
+Production source grew by ten lines. No new compatibility adapter was added.
+Coding Adapters has 2,298 physical lines and internal in-degree and out-degree
+of four each. Coding has 42,061 directory lines and 43,067 attributed lines
+with the existing external attribution. This is 16,400 below fixed main and
+28,067 above target. Full P1–P4, native Windows and final ownership review
+remain open.
