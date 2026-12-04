@@ -173,11 +173,13 @@ GUARDED_CONSTRUCTION_SYMBOLS = frozenset(
 
 
 @cache
+def _source_tree(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+@cache
 def _source_trees() -> dict[Path, ast.Module]:
-    return {
-        path: ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for path in SOURCE_ROOT.rglob("*.py")
-    }
+    return {path: _source_tree(path) for path in SOURCE_ROOT.rglob("*.py")}
 
 
 def _call_name(value: ast.expr) -> str | None:
@@ -281,7 +283,7 @@ def _method_node(
     class_name: str,
     method_name: str,
 ) -> ast.FunctionDef | ast.AsyncFunctionDef:
-    tree = _source_trees()[path]
+    tree = _source_tree(path)
     class_node = next(
         node
         for node in tree.body
@@ -301,7 +303,7 @@ def _function_node(
 ) -> ast.FunctionDef | ast.AsyncFunctionDef:
     return next(
         node
-        for node in _source_trees()[path].body
+        for node in _source_tree(path).body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and node.name == function_name
     )
@@ -512,7 +514,7 @@ def test_extension_generation_has_one_private_publication_entrypoint() -> None:
 def test_cla6_extension_declaration_preflight_is_value_only_and_precedes_effects() -> (
     None
 ):
-    declaration_tree = _source_trees()[EXTENSION_DECLARATION_PATH]
+    declaration_tree = _source_tree(EXTENSION_DECLARATION_PATH)
     dto_names = {
         "ExtensionRuntimeCapabilityDeclaration",
         "ExtensionCapabilityDeclarationSnapshot",
@@ -537,7 +539,7 @@ def test_cla6_extension_declaration_preflight_is_value_only_and_precedes_effects
         )
 
     for path in EXTENSION_PREFLIGHT_PATHS:
-        tree = _source_trees()[path]
+        tree = _source_tree(path)
         imported_modules = {
             node.module
             for node in ast.walk(tree)
@@ -765,7 +767,7 @@ def test_cla4_session_has_no_peer_resource_profile_owner() -> None:
     ):
         assert "_capability_runtime" not in path.read_text(encoding="utf-8")
 
-    coding_tree = _source_trees()[Path('src/loushang/coding/composition/bootstrap.py')]
+    coding_tree = _source_tree(Path('src/loushang/coding/composition/bootstrap.py'))
     construction = next(
         node.value
         for node in coding_tree.body
