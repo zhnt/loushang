@@ -233,7 +233,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.subagent import (
         ChildSessionRuntime,
-        _BaseToolSelection,
         _InstallRootMultiagent,
     )
     from loushang.harness.session.tool_owner_binding import (
@@ -1875,7 +1874,9 @@ class PreparationRootCustody(Generic[_PreparationT]):
 
 _StartupSessionT = TypeVar("_StartupSessionT", bound="AgentProductSession")
 
-class _CatalogBaseCompilation(ProductBaseSelectionEvidence, _InstalledResourceCompilation, Protocol):
+class _CatalogBaseCompilation(
+    ProductBaseSelectionEvidence, _InstalledResourceCompilation, _WorkspaceToolBase, Protocol,
+):
     pass
 
 
@@ -1887,7 +1888,7 @@ class _CatalogDataCompilation(_InstalledResourceCompilation, Protocol):
     def selected_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]: ...
 
 
-class _CatalogSeedSource(Protocol):
+class _CatalogSeedSource(_WorkspaceToolBase, Protocol):
     @property
     def plan_seed(self) -> ProductPluginPlanSeed: ...
 
@@ -2197,9 +2198,18 @@ class CatalogSessionPackageEvidence(Generic[_CatalogDataT]):
     desired: tuple[PackageProductPluginDesiredSelectionV1, ...]
 
 
+class _CatalogStartupSession(_ManagedStartupSession, Protocol):
+    @property
+    def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
+
+    def get_session_dir(self) -> Path: ...
+
+
 class _CatalogWorkspaceBinder(Protocol):
     def __call__(
-        self, *, hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+        self, services: BootstrapServices, get_cwd: Callable[[], str], /, *,
+        hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+        session_id: str, audit_sink: ProcessAuditSink, product_label: str,
     ) -> tuple[SandboxExecutionRuntime, CapabilityBundleProviderBinding]: ...
 
 
@@ -2241,6 +2251,10 @@ class SessionStartupCustody(
     product_label: str
     session_id: str
     services: BootstrapServices = field(repr=False)
+    session_manager: _CatalogStartupSession = field(repr=False)
+    host_boot_id: str
+    max_manifest_files: int
+    max_manifest_bytes: int
     admission_failure: type[ResourceCatalogAdmissionError]
     startup_tools: RootSessionStartupTools = field(repr=False)
     exact_tool_names: frozenset[str]
@@ -2299,7 +2313,6 @@ class SessionStartupCustody(
         product_runtime: PackageProductRuntimeBindingV1 | None = None,
         *,
         common: Mapping[str, Callable[[], _ConfigurationT]],
-        get_cwd: Callable[[], str],
         configure_private: Callable[[str, Path], _ConfigurationT],
         legacy_private_path: Path,
         product_private_root: Callable[[PackageProductRuntimeBindingV1], Path],
@@ -2308,7 +2321,7 @@ class SessionStartupCustody(
         configurations = {key: build() for key, build in common.items() if key in plugin_ids}
         private_id = self.capability_roots.private_plugin_id
         if private_id in plugin_ids:
-            cwd = get_cwd()
+            cwd = self.session_manager.get_cwd()
             if self.private_root is not None:
                 private_root = Path(self.private_root.name)
             elif product_runtime is None:
@@ -2352,8 +2365,6 @@ class SessionStartupCustody(
         *,
         base_plugin_id: str,
         require_capabilities: bool,
-        max_files: int,
-        max_total_bytes: int,
         compile_base: Callable[[PackageProductSelectedPluginManifestV1, int], _CatalogBaseT],
         compile_data: Callable[
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
@@ -2379,7 +2390,7 @@ class SessionStartupCustody(
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
         capture_manifests = partial(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
-            max_files=max_files, max_total_bytes=max_total_bytes,
+            max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
         )
         base = external = receipt = evaluated_at = builtin = None
         if disabled_base is not None:
@@ -2639,11 +2650,8 @@ class SessionStartupCustody(
     def session_arguments(
         self,
         *,
-        services: BootstrapServices,
         defaults: DefaultToolProfileSnapshot,
         model_override: Callable[[], Model | None],
-        product_base: _WorkspaceToolBase | None,
-        legacy_base: _WorkspaceToolBase | None,
         registry: WorkspaceToolRegistry | None,
         allowed: list[str] | ToolSelection | None,
         requested_active: list[str] | None,
@@ -2652,11 +2660,10 @@ class SessionStartupCustody(
         runtime: SandboxExecutionRuntime,
         workspace: CapabilityBundleProviderBinding,
         bootstrap: InitialSessionResourceCatalogBootstrap,
-        get_cwd: Callable[[], str],
-        get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
     ) -> _CatalogSessionArguments:
         """Prepare the Session through the same Catalog that owns its refresh."""
-        base = product_base if product_base is not None else legacy_base
+        services = self.services
+        base = self.base if self.base is not None else self.base_assembly
         active = initial_workspace_tool_names(initial_active, base, registry, defaults)
         return _CatalogSessionArguments(
             initial_model_override=model_override(),
@@ -2672,40 +2679,22 @@ class SessionStartupCustody(
             sandbox_runtime=runtime,
             workspace_capability_binding=workspace,
             initial_resource_catalog_bootstrap=bootstrap,
-            resource_catalog_refresh_bootstrap_factory=partial(
-                self.prepare_resource_catalog_refresh,
-                services=services, get_cwd=get_cwd, get_hosted_workspace=get_hosted_workspace,
-            ),
+            resource_catalog_refresh_bootstrap_factory=self.prepare_resource_catalog_refresh,
             resource_catalog_refresh_lock=services.resource_catalog_refresh_lock,
         )
 
     def prepare_resource_catalog_refresh(
         self,
         catalog_generation: int,
-        *,
-        services: BootstrapServices,
-        get_cwd: Callable[[], str],
-        get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
     ) -> InitialSessionResourceCatalogBootstrap:
-        """Refresh from the current workspace authority before reading the pinned Catalog."""
-        configure_session_skill_discovery(services, get_cwd, get_hosted_workspace())
-        return self.prepare_catalog_refresh(
-            catalog_generation, loader=services.resource_loader, get_cwd=get_cwd,
-        )
-
-    def prepare_catalog_refresh(
-        self,
-        catalog_generation: int,
-        *,
-        loader: ResourceLoader,
-        get_cwd: Callable[[], str],
-    ) -> InitialSessionResourceCatalogBootstrap:
-        """Read and prepare a replacement using the Catalog route pinned at startup."""
+        """Refresh the pinned Catalog from the same Session workspace authority."""
+        services, manager = self.services, self.session_manager
+        configure_session_skill_discovery(services, manager.get_cwd, manager._hosted_workspace)
         self.catalog_selection.require_current(
             product_label=self.product_label, refresh_failure=self.admission_failure
         )
-        cwd = Path(get_cwd())
-        receipt = self.require_catalog_input(loader, cwd)
+        cwd = Path(manager.get_cwd())
+        receipt = self.require_catalog_input(services.resource_loader, cwd)
         disabled_base = self.catalog_selection.disabled_base is not None
         clock = self.clock if self.base_assembly is not None else None
         base = self.base
@@ -2749,12 +2738,9 @@ class SessionStartupCustody(
         self,
         *,
         defaults: DefaultToolProfileSnapshot,
-        legacy_tools: _WorkspaceToolBase | None,
         allowed_tools: list[str] | ToolSelection | None,
         requested_active_tools: list[str] | None,
         has_model_override: bool,
-        get_cwd: Callable[[], str],
-        get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
         bind_workspace: _CatalogWorkspaceBinder,
         read_builtin: Callable[
             [], _PreparedWorkspacePlugin[
@@ -2764,9 +2750,6 @@ class SessionStartupCustody(
         read_capability: Callable[[], _PreparedCapabilityComposition[_CapabilityAssemblyT] | None],
         read_legacy_base: Callable[[], _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None],
         read_product_base: Callable[[], _CatalogWorkspaceBase[_ProductBaseAssemblyT] | None],
-        max_manifest_files: int,
-        max_manifest_bytes: int,
-        host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
@@ -2788,6 +2771,7 @@ class SessionStartupCustody(
         AgentProductSessionCompletion[_StartupSessionT],
     ]:
         """Combine the configured Agent and the staged Catalog on their original owners."""
+        manager = self.session_manager
         def create(
             capability_runtime, side_question_binding, agent, bundle, extension_runner,
             registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
@@ -2795,23 +2779,26 @@ class SessionStartupCustody(
             selection = self.catalog_selection
             product_base = read_product_base()
             product_runtime = selection.runtime
-            workspace_factory = partial(bind_workspace, hosted_workspace=get_hosted_workspace())
+            workspace_factory = partial(
+                bind_workspace, self.services, manager.get_cwd,
+                hosted_workspace=manager._hosted_workspace, session_id=self.session_id,
+                audit_sink=self.emit_workspace_audit, product_label=self.product_label,
+            )
 
             def construct(runtime, workspace, capability, legacy, base, worker, worker_tool, bootstrap):
                 arguments = self.session_arguments(
-                    services=self.services, defaults=defaults,
+                    defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
-                    product_base=product_base, legacy_base=legacy_tools, registry=registry,
+                    registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
-                    workspace=workspace, bootstrap=bootstrap, get_cwd=get_cwd,
-                    get_hosted_workspace=get_hosted_workspace,
+                    workspace=workspace, bootstrap=bootstrap,
                 )
                 evidence = CatalogSessionPackageEvidence(
                     external=self.external,
                     runtime=product_runtime,
                     selected_capabilities=selection.capture_capabilities_without_base(
-                        max_files=max_manifest_files, max_total_bytes=max_manifest_bytes,
+                        max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
                     ),
                     desired=selection.desired,
                 )
@@ -2832,7 +2819,7 @@ class SessionStartupCustody(
                 bundle=bundle, bind_workspace=workspace_factory,
                 builtin=read_builtin(), capability=read_capability(),
                 legacy_base=read_legacy_base(), product_base=product_base,
-                host_boot_id=host_boot_id, tool_modes=tool_modes,
+                tool_modes=tool_modes,
                 worker_startup=worker_startup, worker_preparer=worker_preparer,
                 make_worker_tool=make_worker_tool, registry=registry,
                 construct=construct, finish=finish,
@@ -2851,7 +2838,6 @@ class SessionStartupCustody(
         capability: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
         product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
-        host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
@@ -2886,7 +2872,7 @@ class SessionStartupCustody(
             builtin_product_session = (
                 builtin.bind_workspace(
                     workspace_binding,
-                    host_boot_id=host_boot_id,
+                    host_boot_id=self.host_boot_id,
                     tool_modes=selected_tool_modes,
                     clock=self.clock,
                 )
@@ -2898,7 +2884,7 @@ class SessionStartupCustody(
                 if builtin_product_session is not None
                 else capability.bind_workspace(
                     workspace_binding=workspace_binding,
-                    host_boot_id=host_boot_id,
+                    host_boot_id=self.host_boot_id,
                     tool_modes=selected_tool_modes,
                     clock=self.clock,
                 )
@@ -2980,17 +2966,13 @@ class SessionStartupCustody(
         workspace_binding: CapabilityBundleProviderBinding,
         *,
         generation: type[_DeferredGenerationT],
-        host_boot_id: str,
         tool_names: tuple[str, ...],
-        persistent: Callable[[], bool],
         state_directory: str,
         configure: Callable[[], _StartupConfigurationT],
         prepare_fenced: Callable[
             [PackageProductRuntimeBindingV1, Mapping[str, _StartupConfigurationT], Path],
             _CatalogPreparationT,
         ],
-        max_files: int,
-        max_total_bytes: int,
         install: Callable[
             [_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None],
             None,
@@ -3007,7 +2989,7 @@ class SessionStartupCustody(
         def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
             custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
             state_root = custody.prepare_roots(
-                state_prefix=None if persistent() else f"{roots.temporary_prefix}{state_directory}-",
+                state_prefix=None if self.session_manager.persist else f"{roots.temporary_prefix}{state_directory}-",
                 private_prefix=None,
                 persistent_root=lambda: roots.persistent_root() / state_directory,
             )
@@ -3017,8 +2999,8 @@ class SessionStartupCustody(
                     capture_enabled_plugin_recheck(
                         runtime,
                         generation._plugin_id,
-                        max_files=max_files,
-                        max_total_bytes=max_total_bytes,
+                        max_files=self.max_manifest_files,
+                        max_total_bytes=self.max_manifest_bytes,
                         admission_failure=self.admission_failure,
                     )
                     if runtime is not None
@@ -3036,7 +3018,7 @@ class SessionStartupCustody(
                     )
                 return custody.preparation.bind_workspace(
                     workspace_binding=workspace_binding,
-                    host_boot_id=host_boot_id,
+                    host_boot_id=self.host_boot_id,
                     tool_modes={generation._capability.capability_id: "on_demand"},
                     clock=self.clock,
                 ), require_current
@@ -3061,12 +3043,8 @@ class SessionStartupCustody(
         session: _StartupSessionT,
         audit: CwdBoundServicesAudit,
         *,
-        read_base: Callable[[], _BaseToolSelection | None],
-        legacy_base: _BaseToolSelection | None,
         read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
         exact_capability_tools: Mapping[str, tuple[str, ...]],
-        get_session_dir: Callable[[], str | Path],
-        get_cwd: Callable[[], str],
         approval_resolver: InteractiveApprovalResolver | None,
         host_environment: HostEnvironment,
         runtime_builder: Callable[..., ChildSessionRuntime],
@@ -3083,11 +3061,12 @@ class SessionStartupCustody(
 
         create_factory, install, workspace_leases = load_subagents()
         capability = read_capability(session)
-        base = read_base()
+        base = self.base
         selected_capabilities = frozenset(capability.tool_owners if capability is not None else ())
-        selected_base = base if base is not None else legacy_base
+        selected_base = base if base is not None else self.base_assembly
+        manager = self.session_manager
         child_factory = create_factory(
-            session_dir=get_session_dir(), cwd=get_cwd(),
+            session_dir=manager.get_session_dir(), cwd=manager.get_cwd(),
             tool_registry=tools.registry or WorkspaceToolRegistry(),
             default_model_provider=lambda: session.agent.model, services=self.services,
             approval_resolver=approval_resolver, host_environment=host_environment,
@@ -3096,7 +3075,7 @@ class SessionStartupCustody(
                 *(name for plugin, names in exact_capability_tools.items()
                   if plugin in selected_capabilities for name in names),
             ),
-            workspace_leases=workspace_leases(get_cwd()), runtime_builder=runtime_builder,
+            workspace_leases=workspace_leases(manager.get_cwd()), runtime_builder=runtime_builder,
         )
         install(
             session, child_factory=child_factory, agent_types=tools.agent_types,
@@ -3107,17 +3086,17 @@ class SessionStartupCustody(
         self,
         construct: Callable[..., _StartupResultT],
         *,
-        session_manager: _ManagedStartupSession,
         restore_history: bool,
         blocked_image_placeholder: str,
         legacy: CatalogBootstrapProjectionPreparer,
         fenced: PackageProductCatalogBootstrapProjectionPreparer | None,
-        selected_plugin_packages: Sequence[SelectedPluginPackageInput],
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
         private_label: str,
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
+        selected_plugin_packages = self.selected_base_packages()
+        session_manager = self.session_manager
         try:
             from loushang.harness.transcript.profile import (
                 context_items_to_model_messages,

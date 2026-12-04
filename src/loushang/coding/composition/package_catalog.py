@@ -95,8 +95,6 @@ class InitialCatalogHandoff(
         self,
         *,
         composition_set: CodingCompositionSetPlan,
-        max_files: int,
-        max_total_bytes: int,
         compile_base: Callable[
             [PackageProductSelectedPluginManifestV1, int], CodingBaseProductCompilation
         ],
@@ -110,8 +108,6 @@ class InitialCatalogHandoff(
             self.prepare_fenced_catalog,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             require_capabilities=resume_parents is not None,
-            max_files=max_files,
-            max_total_bytes=max_total_bytes,
             compile_base=compile_base,
             compile_data=partial(
                 compile_coding_selected_data_resources,

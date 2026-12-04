@@ -735,7 +735,10 @@ def _create_agent_session(
     )
 
     initial_catalog = InitialCatalogHandoff(
-        services=services,
+        services=services, session_manager=session_manager,
+        host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
+        max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
+        max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         session_id=session_id,
@@ -772,7 +775,6 @@ def _create_agent_session(
     build_capability_configurations = partial(
         initial_catalog.configure_startup_capabilities,
         common=capability_configurations,
-        get_cwd=session_manager.get_cwd,
         configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
             workspace_root=cwd, private_data_root=root,
         ),
@@ -781,8 +783,6 @@ def _create_agent_session(
             session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
         ),
     )
-
-    selected_plugin_packages = initial_catalog.selected_base_packages()
 
     prepare_initial_resource_catalog_projection = initial_catalog.bind_legacy_startup_catalog(
         default_revision=_PRODUCT_POLICY_REVISION,
@@ -818,8 +818,6 @@ def _create_agent_session(
     prepare_package_product_catalog_projection = (
         initial_catalog.bind_fenced_projection(
             composition_set=resolved_composition_set,
-            max_files=_CATALOG_MANIFEST_MAX_FILES,
-            max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
             compile_base=compile_base,
             configure_capabilities=build_capability_configurations,
             resume_parents=_resume_plugin_parents,
@@ -870,25 +868,21 @@ def _create_agent_session(
 
     create_session = initial_catalog.bind_catalog_workspace_session(
         defaults=CODING_SESSION_TOOL_DEFAULTS,
-        legacy_tools=coding_base_plugin_assembly, allowed_tools=allowed_tool_names,
+        allowed_tools=allowed_tool_names,
         requested_active_tools=active_tool_names, has_model_override=model is not None,
-        get_cwd=session_manager.get_cwd, get_hosted_workspace=lambda: session_manager._hosted_workspace,
         bind_workspace=partial(
-            bind_workspace_execution, services, session_manager.get_cwd,
-            session_id=session_id, writable_workspace=sandbox_workspace_writable,
+            bind_workspace_execution, writable_workspace=sandbox_workspace_writable,
             allow_host_access=True, delegated_execution_profile=delegated_execution_profile,
             authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
             operations_factory=CodingWorkspaceOperations, policy_evaluator=tool_policy_evaluator,
-            approval_resolver=approval_resolver, audit_sink=initial_catalog.emit_workspace_audit,
+            approval_resolver=approval_resolver,
             provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
-            fingerprint_namespace="coding.workspace.standard.v1", product_label="Coding",
+            fingerprint_namespace="coding.workspace.standard.v1",
         ),
         read_builtin=lambda: initial_catalog.builtin_preparation,
         read_capability=lambda: initial_catalog.preparation,
         read_legacy_base=lambda: initial_catalog.legacy_preparation,
         read_product_base=lambda: initial_catalog.base,
-        max_manifest_files=_CATALOG_MANIFEST_MAX_FILES, max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-        host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         worker_startup=worker_startup, worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
         session_type=partial(
@@ -904,10 +898,9 @@ def _create_agent_session(
         finish=partial(
             initial_catalog.install_deferred_workspace_plugin,
             generation=CodingDeferredLspGeneration,
-            host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
             configure=lambda: lsp_configuration(lsp_discovery.current()),
-            persistent=lambda: session_manager.persist, state_directory="deferred-lsp",
-            max_files=_CATALOG_MANIFEST_MAX_FILES, max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
+            state_directory="deferred-lsp",
             prepare_fenced=lambda runtime, configurations, root: (
                 prepare_coding_product_capability_plugin_composition(
                     runtime, session_id=session_id, configurations=configurations,
@@ -957,14 +950,11 @@ def _create_agent_session(
             ),
             finish_startup=partial(
                 initial_catalog.finish_root_session,
-                read_base=lambda: initial_catalog.base, legacy_base=coding_base_plugin_assembly,
                 read_capability=lambda session: session._coding_capability_plugin_assembly,
                 exact_capability_tools={
                     "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
                     "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
                 },
-                get_session_dir=lambda: session_manager.get_session_dir(),
-                get_cwd=lambda: session_manager.get_cwd(),
                 approval_resolver=approval_resolver, host_environment=session_host_environment,
                 runtime_builder=partial(
                     _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
@@ -973,12 +963,10 @@ def _create_agent_session(
                 load_subagents=load_subagent_bindings,
             ),
         ),
-        session_manager=session_manager,
         restore_history=bool(historical_entries),
         blocked_image_placeholder="Image reading is disabled.",
         legacy=prepare_initial_resource_catalog_projection,
         fenced=prepare_package_product_catalog_projection,
-        selected_plugin_packages=selected_plugin_packages,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
         private_label="Coding Arch private-state cleanup",
         deferred_label="Deferred Coding LSP management-state cleanup",
