@@ -514,6 +514,52 @@ class _StaticSessionCatalog:
         return _StaticOpenedCandidate(envelope)
 
 
+_WORKER_ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+@dataclass(frozen=True, slots=True)
+class _HostedWorkerBindingFacts:
+    """Frozen non-owning Worker facts visible to Product profile adapters."""
+
+    binding_key: SessionBindingKeyV1
+    receipt_fingerprint: str
+    attempt_id: str
+    owner_generation: int
+    required: bool
+    requested_owner: Literal["hosting"]
+    effective_owner: Literal["hosting"]
+    readiness: Literal["ready", "degraded"]
+    status_code: str
+    join_version: int = 1
+
+    _binding_label = "AppHost"
+    _expected_join_version = 1
+
+    def __post_init__(self) -> None:
+        label = self._binding_label
+        if type(self.binding_key) is not SessionBindingKeyV1:
+            raise TypeError(f"{label} binding key is invalid")
+        if _CANARY_SHA256.fullmatch(self.receipt_fingerprint) is None:
+            raise ValueError(f"{label} receipt fingerprint is invalid")
+        if _WORKER_ATTEMPT_ID.fullmatch(self.attempt_id) is None:
+            raise ValueError(f"{label} attempt identity is invalid")
+        if type(self.owner_generation) is not int or self.owner_generation < 1:
+            raise ValueError(f"{label} owner generation is invalid")
+        if type(self.required) is not bool:
+            raise TypeError(f"{label} requiredness is invalid")
+        if self.requested_owner != "hosting" or self.effective_owner != "hosting":
+            raise ValueError(f"{label} Worker owner is invalid")
+        if self.readiness not in {"ready", "degraded"}:
+            raise ValueError(f"{label} readiness is invalid")
+        if self.required and self.readiness != "ready":
+            raise ValueError(f"Required {label} Worker is not ready")
+        if _CANARY_STABLE_CODE.fullmatch(self.status_code) is None:
+            raise ValueError(f"{label} status code is invalid")
+        if self.join_version != self._expected_join_version:
+            raise ValueError(f"{label} Product join version is unsupported")
+
+
+
 class _WorkerActivationBinding(Protocol):
     @property
     def binding_key(self) -> SessionBindingKeyV1: ...
@@ -550,11 +596,23 @@ class _HostedWorkerProductFactory(_ProductWorkerRuntimeJoin[_HostedWorkerStatusT
 
     __slots__ = ()
 
+    _status_binding: ClassVar[type[_HostedWorkerBindingFacts]]
+
     def _project_status(
         self, key: SessionBindingKeyV1, receipt: ProductWorkerActivationReceiptV1,
         status: _HostedWorkerStatusT,
-    ) -> _WorkerActivationBinding:
-        raise NotImplementedError
+    ) -> _HostedWorkerBindingFacts:
+        return self._status_binding(
+            binding_key=key,
+            receipt_fingerprint=receipt.fingerprint,
+            attempt_id=cast(str, status.attempt_id),
+            owner_generation=cast(int, status.owner_generation),
+            required=status.required,
+            requested_owner="hosting",
+            effective_owner="hosting",
+            readiness=cast(Literal["ready", "degraded"], status.readiness),
+            status_code=status.code,
+        )
 
     async def create_runtime(self, candidate: OpenedProductCandidateV1) -> ScopedProductRuntimeV1:
         failure = self._join_attempt_type._failure

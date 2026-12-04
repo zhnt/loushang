@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, Protocol, cast
+from typing import Literal as Literal
+from typing import Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
@@ -13,7 +13,11 @@ from loushang.apphost import (
     ProductRegistrationV1,
     SessionBindingKeyV1,
 )
-from loushang.apphost.integrations.session_product import _HostedWorkerProductFactory
+from loushang.apphost.integrations.session_product import (
+    _CANARY_STABLE_CODE,
+    _HostedWorkerBindingFacts,
+    _HostedWorkerProductFactory,
+)
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._worker_canary import CodingProductWorkerCanaryStatusV1
 from loushang.harness.worker import ProductWorkerActivationReceiptV1
@@ -23,16 +27,11 @@ from loushang.harness.worker._product_attempt_lifecycle import (
 
 CODING_APPHOST_PRODUCT_JOIN_VERSION = 1
 
-_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-_ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
-_STATUS_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-
-
 class CodingAppHostProductError(RuntimeError):
     """Stable Product-owned failure hidden by the AppHost error boundary."""
 
     def __init__(self, *, code: str) -> None:
-        if not isinstance(code, str) or _STATUS_CODE.fullmatch(code) is None:
+        if not isinstance(code, str) or _CANARY_STABLE_CODE.fullmatch(code) is None:
             raise ValueError("Coding AppHost Product error code is invalid")
         self.code = code
         super().__init__(code)
@@ -72,41 +71,13 @@ class CodingAppHostWorkerAttemptFactoryV1(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingAppHostProductBindingV1:
+class CodingAppHostProductBindingV1(_HostedWorkerBindingFacts):
     """Frozen non-owning Worker facts visible to Product profile adapters."""
 
-    binding_key: SessionBindingKeyV1
-    receipt_fingerprint: str
-    attempt_id: str
-    owner_generation: int
-    required: bool
-    requested_owner: Literal["hosting"]
-    effective_owner: Literal["hosting"]
-    readiness: Literal["ready", "degraded"]
-    status_code: str
+    __annotations__ = _HostedWorkerBindingFacts.__annotations__.copy()
     join_version: int = CODING_APPHOST_PRODUCT_JOIN_VERSION
-
-    def __post_init__(self) -> None:
-        if type(self.binding_key) is not SessionBindingKeyV1:
-            raise TypeError("Coding AppHost binding key is invalid")
-        if _SHA256.fullmatch(self.receipt_fingerprint) is None:
-            raise ValueError("Coding AppHost receipt fingerprint is invalid")
-        if _ATTEMPT_ID.fullmatch(self.attempt_id) is None:
-            raise ValueError("Coding AppHost attempt identity is invalid")
-        if type(self.owner_generation) is not int or self.owner_generation < 1:
-            raise ValueError("Coding AppHost owner generation is invalid")
-        if type(self.required) is not bool:
-            raise TypeError("Coding AppHost requiredness is invalid")
-        if self.requested_owner != "hosting" or self.effective_owner != "hosting":
-            raise ValueError("Coding AppHost Worker owner is invalid")
-        if self.readiness not in {"ready", "degraded"}:
-            raise ValueError("Coding AppHost readiness is invalid")
-        if self.required and self.readiness != "ready":
-            raise ValueError("Required Coding AppHost Worker is not ready")
-        if _STATUS_CODE.fullmatch(self.status_code) is None:
-            raise ValueError("Coding AppHost status code is invalid")
-        if self.join_version != CODING_APPHOST_PRODUCT_JOIN_VERSION:
-            raise ValueError("Coding AppHost Product join version is unsupported")
+    _binding_label = "Coding AppHost"
+    _expected_join_version = CODING_APPHOST_PRODUCT_JOIN_VERSION
 
 
 class _WorkerAttemptOwner(_BoundProductWorkerAttempt[CodingProductWorkerCanaryStatusV1]):
@@ -123,6 +94,7 @@ class CodingAppHostProductFactoryV1(_HostedWorkerProductFactory[CodingProductWor
     _join_error_type = CodingAppHostProductError
     _join_product_id = CODING_PRODUCT_ID
     _join_label = "Coding AppHost"
+    _status_binding = CodingAppHostProductBindingV1
 
     def __init__(
         self,
@@ -131,22 +103,6 @@ class CodingAppHostProductFactoryV1(_HostedWorkerProductFactory[CodingProductWor
         correlation_id_factory: Callable[[], str] | None = None,
     ) -> None:
         super().__init__(attempt_factory, correlation_id_factory=correlation_id_factory)
-
-    def _project_status(
-        self, key: SessionBindingKeyV1, receipt: ProductWorkerActivationReceiptV1,
-        status: CodingProductWorkerCanaryStatusV1,
-    ) -> CodingAppHostProductBindingV1:
-        return CodingAppHostProductBindingV1(
-            binding_key=key,
-            receipt_fingerprint=receipt.fingerprint,
-            attempt_id=cast(str, status.attempt_id),
-            owner_generation=cast(int, status.owner_generation),
-            required=status.required,
-            requested_owner="hosting",
-            effective_owner="hosting",
-            readiness=cast(Literal["ready", "degraded"], status.readiness),
-            status_code=status.code,
-        )
 
 
 def coding_apphost_product_registration(

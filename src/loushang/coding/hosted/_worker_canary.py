@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Protocol
+from typing import Literal as Literal
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_worker_policy import (
@@ -35,6 +36,7 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _WorkerCleanupPort,
     _WorkerDomainPort,
     _WorkerReadiness,
+    _WorkerReadinessStatus,
     _WorkerRecoveryPort,
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
@@ -88,57 +90,14 @@ class CodingProductWorkerCanaryError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingProductWorkerCanaryStatusV1:
+class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus):
     """Bounded pathless readiness projection for the Coding canary."""
 
-    code: str
+    __annotations__ = _WorkerReadinessStatus.__annotations__.copy()
     readiness: CodingWorkerCanaryReadiness
-    required: bool
-    requested_owner: Literal["current", "hosting"]
-    effective_owner: Literal["current", "hosting"]
-    receipt_fingerprint: str | None = None
-    attempt_id: str | None = None
-    owner_generation: int | None = None
     status_version: int = CODING_PRODUCT_WORKER_CANARY_VERSION
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.code, str) or not self.code:
-            raise ValueError("Coding Worker canary status code is invalid")
-        if self.readiness not in {
-            "current",
-            "selected",
-            "starting",
-            "ready",
-            "degraded",
-            "unavailable",
-            "rolled_back",
-        }:
-            raise ValueError("Coding Worker canary readiness is invalid")
-        if type(self.required) is not bool:
-            raise TypeError("Coding Worker canary requiredness must be boolean")
-        if self.requested_owner not in {"current", "hosting"} or (
-            self.effective_owner not in {"current", "hosting"}
-        ):
-            raise ValueError("Coding Worker canary owner is invalid")
-        if (self.receipt_fingerprint is None) != (self.attempt_id is None):
-            raise ValueError("Coding Worker canary attempt identity is incomplete")
-        if (self.attempt_id is None) != (self.owner_generation is None):
-            raise ValueError("Coding Worker canary generation identity is incomplete")
-        if self.status_version != CODING_PRODUCT_WORKER_CANARY_VERSION:
-            raise ValueError("Coding Worker canary status version is unsupported")
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "attemptId": self.attempt_id,
-            "code": self.code,
-            "effectiveOwner": self.effective_owner,
-            "ownerGeneration": self.owner_generation,
-            "readiness": self.readiness,
-            "receiptFingerprint": self.receipt_fingerprint,
-            "requestedOwner": self.requested_owner,
-            "required": self.required,
-            "statusVersion": self.status_version,
-        }
+    _status_label = "Coding Worker canary"
+    _expected_status_version = CODING_PRODUCT_WORKER_CANARY_VERSION
 
 
 class CodingProductWorkerCanaryDomainPort(_WorkerDomainPort, Protocol):

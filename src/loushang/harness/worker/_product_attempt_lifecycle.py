@@ -2,7 +2,7 @@
 
 This layer serializes the original start/rollback/recover/close program. It
 neither selects a Product nor creates authority, a second state machine, native
-resources or durable facts. Domain error/status projection stays at the caller.
+resources or durable facts. Products supply the labels, error types and policy.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
@@ -67,6 +68,65 @@ from .supervisor import WorkerSupervisor
 _WorkerReadiness = Literal[
     "current", "selected", "starting", "ready", "degraded", "unavailable", "rolled_back"
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerReadinessStatus:
+    """Bounded readiness facts shared by Worker activation and Hosted joins."""
+
+    code: str
+    readiness: _WorkerReadiness
+    required: bool
+    requested_owner: Literal["current", "hosting"]
+    effective_owner: Literal["current", "hosting"]
+    receipt_fingerprint: str | None = None
+    attempt_id: str | None = None
+    owner_generation: int | None = None
+    status_version: int = 1
+
+    _status_label = "Worker"
+    _expected_status_version = 1
+
+    def __post_init__(self) -> None:
+        label = self._status_label
+        if not isinstance(self.code, str) or not self.code:
+            raise ValueError(f"{label} status code is invalid")
+        if self.readiness not in {
+            "current",
+            "selected",
+            "starting",
+            "ready",
+            "degraded",
+            "unavailable",
+            "rolled_back",
+        }:
+            raise ValueError(f"{label} readiness is invalid")
+        if type(self.required) is not bool:
+            raise TypeError(f"{label} requiredness must be boolean")
+        if self.requested_owner not in {"current", "hosting"} or (
+            self.effective_owner not in {"current", "hosting"}
+        ):
+            raise ValueError(f"{label} owner is invalid")
+        if (self.receipt_fingerprint is None) != (self.attempt_id is None):
+            raise ValueError(f"{label} attempt identity is incomplete")
+        if (self.attempt_id is None) != (self.owner_generation is None):
+            raise ValueError(f"{label} generation identity is incomplete")
+        if self.status_version != self._expected_status_version:
+            raise ValueError(f"{label} status version is unsupported")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "attemptId": self.attempt_id,
+            "code": self.code,
+            "effectiveOwner": self.effective_owner,
+            "ownerGeneration": self.owner_generation,
+            "readiness": self.readiness,
+            "receiptFingerprint": self.receipt_fingerprint,
+            "requestedOwner": self.requested_owner,
+            "required": self.required,
+            "statusVersion": self.status_version,
+        }
+
 
 
 class _LifecycleStatus(Protocol):
@@ -506,6 +566,9 @@ class _ProductWorkerRuntimeJoin(Generic[_StatusT]):
 
 
 class _JoinedWorkerStatus(_LifecycleStatus, Protocol):
+    @property
+    def code(self) -> str: ...
+
     @property
     def receipt_fingerprint(self) -> str | None: ...
 
