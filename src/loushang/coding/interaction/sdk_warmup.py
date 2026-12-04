@@ -2,63 +2,20 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Awaitable, Callable
 
-from loushang.ai.sdk_import import load_sdk_symbols, sdk_package_for_api
+from loushang.ai.sdk_import import builtin_sdk_for_model, load_sdk_symbols
+from loushang.ai.sdk_import import is_sdk_loaded as _sdk_loaded
 from loushang.foundation.observability import get_log
 from loushang.harnesstui.conversation.application_host import _ScreenSdkPreparation
 from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
 
 _log = get_log(__name__).bind(component="CodingSdkWarmup")
-_BUILTIN_ADAPTERS = {
-    "anthropic-messages": (
-        "loushang.ai.protocols.anthropic_messages",
-        "AnthropicMessagesAdapter",
-    ),
-    "openai-completions": (
-        "loushang.ai.protocols.openai_chat_completions",
-        "OpenAIChatCompletionsAdapter",
-    ),
-    "openai-responses": (
-        "loushang.ai.protocols.openai_responses",
-        "OpenAIResponsesAdapter",
-    ),
-}
-
-
-def _sdk_loaded(package: str) -> bool:
-    module = sys.modules.get(package)
-    if module is None or getattr(getattr(module, "__spec__", None), "_initializing", False):
-        return False
-    constructor = "AsyncAnthropic" if package == "anthropic" else "AsyncOpenAI"
-    return hasattr(module, constructor) and hasattr(module, "Omit")
 
 
 def _current_builtin_sdk(session: object) -> tuple[str, str] | None:
     model = getattr(getattr(session, "agent", None), "model", None)
-    api = getattr(model, "api", None)
-    provider = getattr(model, "provider_id", None)
-    if not isinstance(api, str) or not isinstance(provider, str):
-        return None
-    package = sdk_package_for_api(api)
-    expected = _BUILTIN_ADAPTERS.get(api)
-    if package is None or expected is None:
-        return None
-    from loushang.ai.provider_registry import get_default_provider_registry
-
-    registry = get_default_provider_registry()
-    if registry.get_provider_adapter(provider, api) is not None:
-        return None
-    try:
-        adapter = registry.api_registry.get_api_adapter(api)
-    except KeyError:
-        # The first request installs the built-ins when the registry is empty.
-        return (api, package) if not registry.api_registry.list_api_adapters() else None
-    adapter_type = type(adapter)
-    if (adapter_type.__module__, adapter_type.__name__) != expected:
-        return None
-    return api, package
+    return builtin_sdk_for_model(model)
 
 
 class CodingSdkWarmup(_ScreenSdkPreparation):

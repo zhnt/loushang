@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from types import ModuleType, SimpleNamespace
 
 from loushang.coding.interaction import sdk_warmup
@@ -96,6 +97,7 @@ def test_old_model_completion_cannot_clear_new_model_hint(monkeypatch) -> None:
 
 def test_only_builtin_adapter_for_current_model_is_prepared(monkeypatch) -> None:
     from loushang.ai.api_registry import APIRegistry
+    from loushang.ai.protocols.anthropic_messages import AnthropicMessagesAdapter
     from loushang.ai.provider_registry import ProviderRegistry
 
     registry = ProviderRegistry(APIRegistry())
@@ -104,6 +106,9 @@ def test_only_builtin_adapter_for_current_model_is_prepared(monkeypatch) -> None
     )
     model = SimpleNamespace(api="anthropic-messages", provider_id="kimi-code")
     session = SimpleNamespace(agent=SimpleNamespace(model=model))
+    assert sdk_warmup._current_builtin_sdk(session) == ("anthropic-messages", "anthropic")
+
+    registry.api_registry.register_api_adapter(AnthropicMessagesAdapter())
     assert sdk_warmup._current_builtin_sdk(session) == ("anthropic-messages", "anthropic")
 
     custom = SimpleNamespace(api="anthropic-messages", invoke_raw=lambda request: None)
@@ -116,7 +121,7 @@ def test_partially_imported_sdk_still_needs_preparation(monkeypatch) -> None:
     module.__spec__ = SimpleNamespace(_initializing=True)
     module.AsyncAnthropic = object()
     module.Omit = object()
-    monkeypatch.setitem(sdk_warmup.sys.modules, "anthropic", module)
+    monkeypatch.setitem(sys.modules, "anthropic", module)
     assert not sdk_warmup._sdk_loaded("anthropic")
     module.__spec__._initializing = False
     assert sdk_warmup._sdk_loaded("anthropic")
