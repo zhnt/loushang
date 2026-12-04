@@ -5268,3 +5268,70 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == invalid_plugin
     assert diagnostics[0].details == {"plugin_source": str(invalid_plugin)}
+
+
+@pytest.mark.usefixtures("legacy_coding_route")
+@pytest.mark.parametrize("failure", [None, "evidence", "constructor"])
+def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
+    tmp_path, monkeypatch, failure
+):
+    from loushang.coding.composition import bootstrap
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductCatalogSelection,
+    )
+    from loushang.harness.session.bootstrap_construction import SessionStartupCustody
+
+    trace = []
+    session_arguments = SessionStartupCustody.session_arguments
+    capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
+    init_session = bootstrap.AgentSession.__init__
+
+    def prepare_arguments(self, **kwargs):
+        trace.append("workspace arguments")
+        return session_arguments(self, **kwargs)
+
+    def capture(self, **kwargs):
+        trace.append("package evidence")
+        if failure == "evidence":
+            raise RuntimeError("injected package evidence failure")
+        return capture_capabilities(self, **kwargs)
+
+    def initialize(self, **kwargs):
+        trace.append("session constructor")
+        if failure == "constructor":
+            raise RuntimeError("injected session constructor failure")
+        return init_session(self, **kwargs)
+
+    monkeypatch.setattr(SessionStartupCustody, "session_arguments", prepare_arguments)
+    monkeypatch.setattr(ProductCatalogSelection, "capture_capabilities_without_base", capture)
+    monkeypatch.setattr(bootstrap.AgentSession, "__init__", initialize)
+
+    async def scenario():
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False
+        )
+        services = bootstrap.create_services(
+            settings_manager=SettingsManager(
+                ControlConfig(capabilities={"coding.lsp": "disabled", "coding.arch": "disabled"})
+            ),
+        )
+        active_leases = set(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+        if failure is None:
+            session = bootstrap.create_agent_session(
+                session_manager=manager, model=_model(), services=services,
+            )
+            await session.dispose()
+        else:
+            with pytest.raises(RuntimeError, match="injected .* failure"):
+                bootstrap.create_agent_session(
+                    session_manager=manager, model=_model(), services=services,
+                )
+        assert set(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == active_leases
+
+    asyncio.run(scenario())
+    expected = ["workspace arguments", "package evidence"]
+    if failure != "evidence":
+        expected.append("session constructor")
+    assert trace == expected
