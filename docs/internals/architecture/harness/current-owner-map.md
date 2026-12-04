@@ -8681,3 +8681,29 @@ Coding Adapters have 2,996 lines, in-degree four and out-degree three.
 Coding has 44,529 directory lines and 109 internal edges. Its 45,535
 attributed lines are 13,932 below fixed main and 30,535 above the target.
 Native Windows and full P1–P4 acceptance remain open.
+
+### Legacy Plugin startup and management handoff
+
+At `2977b635a`, the existing
+[Harness Package startup owner](../../../../src/loushang/harness/package_product/_legacy_runtime.py)
+hands the same startup lease to legacy ledger assembly, lifecycle recovery,
+and CLI command port binding. The previous Coding mode dispatcher exited.
+The original assembly still runs the CLI handoff before leaving the lease
+scope. The service's read-only route continues to observe existing state
+without claiming a startup lease. The existing
+[Harness Plugin Management capture](../../../../src/loushang/harness/plugin_management/_enablement_capture.py)
+also owns the lock scope for a fresh compatibility view. Coding supplies
+the deployed layout, runtime version source, and Product evidence constructor.
+
+All 37 baseline Linux cases passed again. The final 40 cases also cover
+startup fault injection and workspace-scoped command binding. Nine public
+function signatures matched by AST comparison. Scoped Ruff, mypy and the
+cold import passed.
+
+Coding removed 62 lines and added 22. Harness Package added 47 lines and
+Harness Plugin Management added 15 net. The system gained 22 production
+Python lines and compatibility adaptation added zero lines.
+Plugin Manager has 1,765 lines, in-degree five and out-degree five.
+Coding has 44,489 directory lines and 109 internal edges. Its 45,495
+attributed lines are 13,972 below fixed main and 30,495 above the target.
+Native Windows and full P1–P4 acceptance remain open.
