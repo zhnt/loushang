@@ -6,6 +6,7 @@ import ast
 from functools import partial
 
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.planning import (
     PlanningWork as _SharedPlanningWork,
 )
@@ -18,7 +19,6 @@ from loushang.harnesswork.integrations.verification import (
     ScopedVerificationWork as ScopedVerificationWork,
 )
 
-from . import _goal_driver as driver
 from ._goal_calculator import put
 from ._goal_planning_response import capture_response
 from ._goal_proposal import ProposalRejected, parse_proposal

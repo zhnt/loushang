@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._verification_work import (
     inspect_verification,
     prepare_coding_python_verification,
@@ -20,6 +19,7 @@ from loushang.harnesswork.goal import (
     Requirement,
 )
 from loushang.harnesswork.goal.records import canonical
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedGoalVerificationProfile,
     FixedVerificationGoalPolicy,

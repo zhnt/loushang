@@ -1,12 +1,12 @@
 """Coding profile and original Work preparation over the shared Goal selector."""
 from __future__ import annotations
 
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.planning import (
     SessionBatchPlanningPolicy,
     trusted_planning_material,
 )
 
-from . import _goal_driver as driver
 from ._goal_calculator import put, read
 from ._goal_planning_response import verify_response
 from ._goal_planning_work import PlanningWork, ScopedSessionWork

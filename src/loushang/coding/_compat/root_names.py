@@ -107,6 +107,7 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.adapters._goal_driver': 'loushang.harnesswork.integrations._calculator_verifier',
     'loushang.coding.plugin_manager.cli': 'loushang.coding.plugin_manager.binding',
     'loushang.coding.package.product_management_cli': 'loushang.coding.package.management_binding',
     'loushang.coding.package.product_worker_history_segments': 'loushang.harness.worker._segmented_history',
