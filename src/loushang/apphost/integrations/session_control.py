@@ -190,7 +190,7 @@ from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
-    from loushang.agent.types import AgentEvent
+    from loushang.agent.types import AgentEvent, StreamFn
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
         _HostedConstructionWorkspace,
@@ -199,7 +199,11 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.apphost.runtime import AppHostRuntimeV1
     from loushang.harness.model_catalog import ModelCatalog
+    from loushang.harness.package_product._application_runtime import (
+        _HostedResumeWorkspace,
+    )
     from loushang.harness.session._resume_continuation import (
+        NativeResumePolicy,
         _PublishedResumeInput,
         _RecordedActivationPlan,
         _ResumeContinuationSession,
@@ -219,6 +223,7 @@ if TYPE_CHECKING:
         AgentTranscriptContext,
         AgentTranscriptRecord,
     )
+    from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
@@ -2732,10 +2737,10 @@ def read_hosted_interactive_goal_recovery(
 _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 
 
-_HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_ResumePlanRead")
-_HostedActivationPlanT = TypeVar("_HostedActivationPlanT", bound="_RecordedActivationPlan")
+_HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPlan")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
+_HostedResumeResultT = TypeVar("_HostedResumeResultT", bound="_PublishedResumeInput")
 _HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
 _HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
 _HostedWriterInputT = TypeVar(
@@ -2922,7 +2927,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         subject_digest: str,
         submission_id: str,
         read_policy: Callable[[], _HostedResumePolicyT],
-        read_plan: Callable[[], Awaitable[_HostedActivationPlanT]],
+        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
         prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
         prepare_epoch: Callable[[Path, Callable[[], None]], str],
         select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
@@ -3217,6 +3222,14 @@ class _HostedDetachedPlanning(Protocol[_HostedPlanCo]):
     async def close(self) -> None: ...
 
 
+class _HostedResumeProductSelection(Protocol):
+    def prepare_hosted_resume_epoch(
+        self, workspace: Path, require_subject: Callable[[], None], *,
+        hosted_workspace: _HostedResumeWorkspace | None,
+        read_settings: Callable[[], SettingsManager],
+    ) -> str: ...
+
+
 class _HostedActiveExecution(Protocol):
     def create_execution_work(
         self, text: str, cancel_requested: Callable[[], bool],
@@ -3282,6 +3295,14 @@ class _HostedDeferredSession(
             input_metadata: Mapping[str, JSONValue] | None = None,
         ) -> _PublishedResumeInput: ...
 
+    def _resume_policy(self) -> NativeResumePolicy:
+        from loushang.harness.tools.workspace import workspace_tool_runtime_settings
+
+        policy = workspace_tool_runtime_settings(self._services.settings_manager).policy_engine
+        if policy is None:
+            raise self._control._invalid_activation()
+        return cast("NativeResumePolicy", policy)
+
     async def _activate_detached_input(
         self,
         text: str,
@@ -3292,37 +3313,54 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
-        read_policy: Callable[[], PolicyEvaluator],
         workspace_policy: PolicyEvaluator | None,
-        read_settings: Callable[[], object],
-        read_plan: Callable[[], Awaitable[_HostedActivationPlanT]],
         prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
-        prepare_epoch: Callable[[Path, Callable[[], None]], str],
         select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
         prepare_continuation: Callable[..., Awaitable[_HostedCommittedResumeT]],
         bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
-    ) -> _HostedCommittedResumeT:
+        deliver: Callable[[_HostedCommittedResumeT], _HostedResumeResultT],
+        product_owner_selection: _HostedResumeProductSelection,
+        hosted_workspace: _HostedResumeWorkspace | None,
+        stream_fn: StreamFn | None,
+        output_capture_factory: ExecCaptureFactory | None,
+    ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
+        prepare = partial(
+            prepare_continuation, services=self._services, stream_fn=stream_fn,
+            output_capture_factory=output_capture_factory,
+            _hosted_workspace=hosted_workspace, product_owner_selection=product_owner_selection,
+        )
+
         def bind_continuation(
             model: Model, policy: PolicyEvaluator,
         ) -> Callable[..., Awaitable[_HostedCommittedResumeT]]:
             return partial(
-                prepare_continuation,
-                images=images, input_metadata=input_metadata, model=model,
+                prepare, images=images, input_metadata=input_metadata, model=model,
                 tools=self._tools, approval_resolver=self._approval, no_tools=self._no_tools,
                 allowed_tool_names=self._allowed_tool_names,
                 tool_policy_evaluator=HostReferencePolicy.bind_workspace(policy, workspace_policy),
                 observe_input_identity=self._control.retain_resume_input,
             )
 
-        return await self._control.activate_resume_input(
+        def read_settings() -> SettingsManager:
+            return self._services.settings_manager
+
+        def prepare_epoch(workspace: Path, require_subject: Callable[[], None]) -> str:
+            return product_owner_selection.prepare_hosted_resume_epoch(
+                workspace, require_subject, hosted_workspace=hosted_workspace,
+                read_settings=read_settings,
+            )
+
+        continuation = await self._control.activate_resume_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
-            read_policy=read_policy, read_plan=read_plan, prepare_first_input=prepare_first_input,
+            read_policy=self._resume_policy, read_plan=self._current_plan,
+            prepare_first_input=prepare_first_input,
             prepare_epoch=prepare_epoch, select_plugins=select_plugins,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation, bind=bind,
         )
+        return deliver(continuation)
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._control.emit

@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
-from typing import cast
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -55,7 +54,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session._resume_continuation import open_detached_resume_writer
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
@@ -116,12 +114,6 @@ class CodingDeferredHostedSessionV1(
     def _active(self) -> CodingRealHostedSessionV1 | None:
         return self._control.resume_binding
 
-    def _resume_policy(self) -> NativeResumePolicy:
-        policy = workspace_tool_runtime_settings(self._services.settings_manager).policy_engine
-        if policy is None:
-            raise CodingHostedCatalogError()
-        return cast(NativeResumePolicy, policy)
-
     def _planning_configuration(self, policy: NativeResumePolicy) -> ResumePlanningConfiguration:
         return ResumePlanningConfiguration(
             current_composition=resolve_coding_composition_set("coding-standard"),
@@ -173,30 +165,21 @@ class CodingDeferredHostedSessionV1(
                 resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
             )
 
-        continuation = await self._activate_detached_input(
+        return await self._activate_detached_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             images=images, input_metadata=input_metadata,
-            read_policy=self._resume_policy, workspace_policy=self._workspace_policy,
-            read_plan=self._current_plan,
+            workspace_policy=self._workspace_policy,
             prepare_first_input=prepare_first_input,
-            prepare_epoch=lambda workspace, require: self._product_owner_selection.prepare_hosted_resume_epoch(
-                workspace, require,
-                hosted_workspace=self._hosted_workspace,
-                read_settings=lambda: self._services.settings_manager,
-            ),
             select_plugins=select_first_input_plugins,
-            read_settings=lambda: self._services.settings_manager,
-            prepare_continuation=partial(
-                prepare_coding_resume_continuation, services=self._services,
-                stream_fn=self._stream_fn, output_capture_factory=self._output_capture_factory,
-                _hosted_workspace=self._hosted_workspace,
-                product_owner_selection=self._product_owner_selection,
-            ),
+            prepare_continuation=prepare_coding_resume_continuation,
             bind=bind,
-        )
-        return _ActivatedHostedResumeV1(
-            continuation.session, continuation.attempt_id, continuation.input_record_id,
+            deliver=lambda continuation: _ActivatedHostedResumeV1(
+                continuation.session, continuation.attempt_id, continuation.input_record_id,
+            ),
+            product_owner_selection=self._product_owner_selection,
+            hosted_workspace=self._hosted_workspace,
+            stream_fn=self._stream_fn, output_capture_factory=self._output_capture_factory,
         )
 
 
