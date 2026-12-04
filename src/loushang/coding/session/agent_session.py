@@ -150,8 +150,6 @@ from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.bootstrap_construction import (
-    PreparedAgentSessionInitialization,
-    hold_session_construction_resources,
     initialize_prepared_agent_session,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
@@ -447,10 +445,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             clock=coding_plugin_clock,
             product_label="Coding",
         )
-        initialize = super().__init__
-
-        def initialize_session(inputs: PreparedAgentSessionInitialization) -> None:
-            initialize(
+        initialize_prepared_agent_session(
+            self,
+            partial(
+                super().__init__,
                 agent=agent,
                 session_manager=session_manager,
                 initial_model_override=initial_model_override,
@@ -484,58 +482,38 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
                 workspace_capability_binding=workspace_capability_binding,
-                capability_owner_generation_bindings=registrations.generations,
                 owner_publication_hooks=owner_publication_hooks,
-                command_generation_registry=registrations.command_registry,
                 initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
                 resource_catalog_refresh_bootstrap_factory=(
                     resource_catalog_refresh_bootstrap_factory
                 ),
                 resource_catalog_refresh_lock=resource_catalog_refresh_lock,
-                **inputs,
-            )
-
-        with hold_session_construction_resources(
-            CODING_CAPABILITY_PROFILE,
+            ),
+            profile=CODING_CAPABILITY_PROFILE,
             candidate=capability_runtime,
             side_question=side_question_binding,
             resolve_profile=(
                 lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
             ) if extension_runner is not None else None,
-            worker_tool_lease=lambda: self._worker_turn_tool_lease,
-            capability=capability_plugin_assembly,
-            base=coding_base_plugin_assembly,
-            product_label="Coding",
-        ) as (resolved_capability_runtime, bind_side_question):
-            initialize_prepared_agent_session(
-                self, initialize_session,
-                runtime=resolved_capability_runtime, bind_side_question=bind_side_question,
-                defaults=CODING_SESSION_TOOL_DEFAULTS,
-                base_tools=product_base if product_base is not None else coding_base_plugin_assembly,
-                active=active_tool_names, activate_new=default_activate_new_tools,
-                make_compaction=lambda: ConfiguredSessionCompaction(
-                    agent, settings_manager,
-                    summarize=lambda **options: _execute_coding_compaction(**options),
-                    probe=coding_single_call_capacity_pressure,
-                ),
-                footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
-                selected_packages=lambda: (
-                    coding_base_plugin_assembly.selected_package_inputs()
-                    if coding_base_plugin_assembly is not None else ()
-                ),
-                exec_service=exec_service, sandbox=sandbox_runtime,
-                legacy_base=coding_base_plugin_session_assembly, product_base=coding_base_product_session_assembly,
-                capabilities=capability_plugin_assembly,
-                component_host=lambda: (
-                    capability_plugin_assembly.component_host
-                    if capability_plugin_assembly is not None else None
-                ),
-                prepare_extensions=(
-                    lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
-                ) if extension_runner is not None else None,
-                registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
-                product_id=CODING_PRODUCT_ID,
-            )
+            base_preparation=coding_base_plugin_assembly,
+            defaults=CODING_SESSION_TOOL_DEFAULTS,
+            base_tools=product_base if product_base is not None else coding_base_plugin_assembly,
+            active=active_tool_names, activate_new=default_activate_new_tools,
+            make_compaction=lambda: ConfiguredSessionCompaction(
+                agent, settings_manager,
+                summarize=lambda **options: _execute_coding_compaction(**options),
+                probe=coding_single_call_capacity_pressure,
+            ),
+            footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
+            exec_service=exec_service, sandbox=sandbox_runtime,
+            legacy_base=coding_base_plugin_session_assembly, product_base=coding_base_product_session_assembly,
+            capabilities=capability_plugin_assembly,
+            prepare_extensions=(
+                lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
+            ) if extension_runner is not None else None,
+            registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
+            product_id=CODING_PRODUCT_ID, product_label="Coding",
+        )
 
     async def _ensure_session_graph_prepared(
         self,

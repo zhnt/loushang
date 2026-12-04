@@ -20,6 +20,7 @@ from typing import (
     Protocol,
     TypedDict,
     TypeVar,
+    Unpack,
     cast,
 )
 
@@ -201,6 +202,10 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
+        SessionCapabilityOwnerGenerationBinding,
+    )
+    from loushang.harness.session.command_controller import (
+        SessionCommandGenerationRegistry,
     )
     from loushang.harness.session.composition import (
         ConfiguredSessionCompaction,
@@ -1254,6 +1259,10 @@ def hold_session_construction_resources(
     return hold()
 
 
+class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
+    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]: ...
+
+
 class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
@@ -1266,14 +1275,23 @@ class PreparedAgentSessionInitialization(TypedDict):
     capability_composition_inputs: SessionCapabilityCompositionInputs | None
     capability_component_host: CapabilityComponentHost | None
     extension_declaration_preflight: ExtensionDeclarationPreflight | None
+    capability_owner_generation_bindings: tuple[SessionCapabilityOwnerGenerationBinding, ...]
+    command_generation_registry: SessionCommandGenerationRegistry | None
+
+
+class _PreparedAgentSessionInitializer(Protocol):
+    def __call__(self, **inputs: Unpack[PreparedAgentSessionInitialization]) -> None: ...
 
 
 def initialize_prepared_agent_session(
     session: AgentProductSession,
-    initialize: Callable[[PreparedAgentSessionInitialization], None],
+    initialize: _PreparedAgentSessionInitializer,
     *,
-    runtime: StagedResourceCompositionCandidate,
-    bind_side_question: Callable[[], LegacySideQuestionBinding],
+    profile: ResolvedRuntimeProfile,
+    candidate: StagedResourceCompositionCandidate | None,
+    side_question: LegacySideQuestionBinding | None,
+    resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
+    base_preparation: _DirectSessionBasePreparation | None,
     defaults: DefaultToolProfileSnapshot,
     base_tools: _WorkspaceToolBase | None,
     active: list[str] | None,
@@ -1281,36 +1299,48 @@ def initialize_prepared_agent_session(
     make_compaction: Callable[[], ConfiguredSessionCompaction],
     footer: FooterDataPort | None,
     get_cwd: Callable[[], str],
-    selected_packages: Callable[[], tuple[SelectedPluginPackageInput, ...]],
     exec_service: ExecService | None,
     sandbox: SandboxExecutionRuntime | None,
     legacy_base: _PreparedSessionInputs | None,
     product_base: _PreparedSessionInputs | None,
-    capabilities: _PreparedSessionInputs | None,
-    component_host: Callable[[], CapabilityComponentHost | None],
+    capabilities: _PublishedCapabilityComposition | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
     registrations: PreparedOwnerBindings,
     worker: _WorkerOrdinarySessionBindingMethods | None,
     worker_tool: _WorkerQueryTool | None,
     product_id: str,
+    product_label: str,
 ) -> None:
-    """Bind the admitted graph and its registrations within startup custody."""
+    """Initialize the admitted graph and registrations under their startup guard."""
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
     )
 
-    profile = workspace_default_tool_profile(defaults, base_tools, active=active, activate_new=activate_new)
-    side_question = bind_side_question()
-    compaction = make_compaction()
-    initialize(
-        PreparedAgentSessionInitialization(
+    with hold_session_construction_resources(
+        profile,
+        candidate=candidate,
+        side_question=side_question,
+        resolve_profile=resolve_profile,
+        worker_tool_lease=lambda: session._worker_turn_tool_lease,
+        capability=capabilities,
+        base=base_preparation,
+        product_label=product_label,
+    ) as (runtime, bind_side_question):
+        tool_profile = workspace_default_tool_profile(
+            defaults, base_tools, active=active, activate_new=activate_new,
+        )
+        bound_side_question = bind_side_question()
+        compaction = make_compaction()
+        initialize(
             capability_runtime=runtime,
-            side_question_binding=side_question,
+            side_question_binding=bound_side_question,
             execute_compaction=compaction.execute,
             single_call_capacity_probe=compaction.single_call_capacity,
             footer_data_provider=footer or FooterDataProvider(get_cwd()),
-            default_tool_profile=profile,
-            selected_plugin_packages=selected_packages(),
+            default_tool_profile=tool_profile,
+            selected_plugin_packages=(
+                base_preparation.selected_package_inputs() if base_preparation is not None else ()
+            ),
             tool_exec_service=select_startup_tool_exec_service(
                 exec_service,
                 has_bound_base_session=legacy_base is not None or product_base is not None,
@@ -1319,14 +1349,15 @@ def initialize_prepared_agent_session(
             capability_composition_inputs=select_prepared_session_inputs(
                 worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
             ),
-            capability_component_host=component_host(),
+            capability_component_host=capabilities.component_host if capabilities is not None else None,
             extension_declaration_preflight=(
                 prepare_extensions(runtime.profile) if prepare_extensions is not None else None
             ),
+            capability_owner_generation_bindings=registrations.generations,
+            command_generation_registry=registrations.command_registry,
         )
-    )
-    registrations.bind_tool_slots(lambda: session._composition.tool_controller)
-    session._stage_worker_query_tool(worker_tool, worker, product_id=product_id)
+        registrations.bind_tool_slots(lambda: session._composition.tool_controller)
+        session._stage_worker_query_tool(worker_tool, worker, product_id=product_id)
 
 
 def require_catalog_receipt(
