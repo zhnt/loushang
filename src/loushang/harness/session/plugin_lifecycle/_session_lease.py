@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, Literal, Protocol, TypeVar, cast
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.diagnostics.types import (
     DiagnosticDraft,
@@ -39,10 +39,6 @@ if TYPE_CHECKING:
 
 
 LeaseT = TypeVar("LeaseT", bound=_SessionOwnerLease)
-
-
-class _CloseState(Protocol):
-    _closed: bool
 
 
 class _ManagementChange(Protocol):
@@ -224,16 +220,17 @@ class _PluginManagementChangeFields:
 _ManagementChangeT = TypeVar("_ManagementChangeT", bound=_PluginManagementChangeFields)
 
 
+@dataclass(slots=True, repr=False, eq=False)
 class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
-    __slots__ = ()
-    lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT]
-    family: PluginInstanceLeaseFamilyV1
+    lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT] = field(repr=False)
     installation_key: PluginInstallationKeyV1
+    family: PluginInstanceLeaseFamilyV1
     package_revision: PluginPackageRevisionRefV1
     instance_revision_ref: PluginInstanceRevisionRef
-    _session_owner_lease: LeaseT
-    _closed: bool
-    _membership_policy: _MembershipPolicy
+    owner_contributions: tuple[tuple[str, tuple[str, ...]], ...]
+    _session_owner_lease: LeaseT = field(repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
+    _membership_policy: ClassVar[_MembershipPolicy]
 
     def _project_management_change(
         self, result_type: type[_ManagementChangeT],
@@ -325,5 +322,4 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
             )
         self.lifecycle.release_session_family_and_reconcile(self.family)
         self._session_owner_lease.__exit__(None, None, None)
-        state: _CloseState = self
-        state._closed = True
+        self._closed = True
