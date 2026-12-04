@@ -8379,3 +8379,33 @@ Hosted has 5,146 lines,
 in-degree 1 and out-degree 10. Coding has 44,713 directory lines and
 45,719 attributed lines, down 13,748 from the fixed goal baseline with
 30,719 remaining to the target.
+
+### Managed Base and deferred Capability startup handoff
+
+At `40ea5b58c`, the original
+[Coding Session entry](../../../../src/loushang/coding/composition/bootstrap.py)
+binds deferred publication directly to
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py).
+The Catalog custody reads retained Base package inputs and closes the
+same Base preparation during rollback. For deferred LSP, custody selects
+the original persistent or temporary root, reads deferred management
+cleanup from the same managed startup that prepares the capability, and
+transfers that cleanup before the existing desired-state check and slot
+installation. Coding supplies the mount decision, LSP configuration,
+state-directory label and Session projection. Startup still prepares the
+same managed revision and deferred activation still owns the same current
+selection recheck.
+
+The same 16 non-live Linux cases passed before and after. They exercise
+on-demand LSP in ordinary and managed Product Sessions, disabled
+selection, Base and LSP preparation failure, startup lease and root
+release, partial registration rollback, shared Arch and LSP publication,
+plugin management replay and the concurrent SDK import. The two Coding
+size cases and the existing durable-caller fence check also passed.
+
+Scoped Ruff and mypy passed. Coding removed 48 lines and added 24.
+Harness removed 19 and added 43. The four production roots have no net
+change, and the batch added no compatibility entry. Composition has
+5,101 lines, in-degree 13 and out-degree 14. Coding has 44,689 directory
+lines, 109 internal edges and 45,695 attributed lines. It is down 13,772
+from fixed main and 30,695 above the target.
