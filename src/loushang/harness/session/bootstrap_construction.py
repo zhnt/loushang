@@ -1976,7 +1976,7 @@ class CapabilityStartupRoots:
 
 _CapabilityRequestT = TypeVar("_CapabilityRequestT")
 _ManagedCapabilityPreparer = Callable[
-    [_CapabilityRequestT, _ConfigurationT, Path, ProductPluginPlanSeed | None,
+    [_CapabilityRequestT, _ConfigurationT, Path, "ProductPluginPlanSeed | None",
      _Cleanup | None, _Cleanup | None],
     _CatalogPreparationT | None,
 ]
