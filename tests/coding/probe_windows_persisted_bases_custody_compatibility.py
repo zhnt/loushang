@@ -519,4 +519,4 @@ def test_cutover_review_revalidates_sources_between_pinned_reads(changed_checkpo
     assert events.index("root-exit") < events.index("reprove-checkpoint") < events.index("gc-exit")
     assert root_events == ["root-enter", "root-exit"] * (1 if changed_checkpoint else 2)
     if changed_checkpoint:
-        assert observed["error"][0][1] == "Windows Worker cutover source changed"
+        assert observed["error"]["args"] == ["Windows Worker cutover source changed"]
