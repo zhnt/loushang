@@ -10352,3 +10352,36 @@ Coding has 42,604 directory lines. Including the existing 1,006
 externally attributed lines gives 43,610, down 15,857 from fixed main
 and 28,610 above target. Full P1–P4, native Windows and final attribution
 remain open.
+
+### Hosted first-input binding and shared Resume capability selection
+
+[AppHost detached Session control](../../../../src/loushang/apphost/integrations/session_control.py)
+now binds the current settings, workspace policy, Product epoch selection and
+continuation to the original Hosted session before running first-input
+activation. The existing transition lock still covers subject admission,
+the Writer, the history-to-live binding and the first-input commit. Coding
+provides the Product selection, Plugin and Session constructors, and original
+activation result type. The Coding-side policy reader and continuation and
+epoch setup exited.
+
+[Harness Session capability selection](../../../../src/loushang/harness/session/composition_evidence.py)
+now supplies the LSP eager decision for both ordinary bootstrap and first
+input on Hosted or Embedded Resume. Coding retains the composition choices,
+the Architecture Plugin policy and the existing effect-owner types. The
+Coding-only LSP deferral helper was removed. Legacy history, a dormant
+receipt and an eagerly selected revision retain their prior behavior.
+
+The comparison against `abd7e658e` matched 900 capability observations and
+five existing callable signatures. The same 60 Hosted workflow, lookup and
+Work custody cases passed on `abd7e658e` and `196f1c4fd`. The 42-case Embedded
+Resume coordinator selection passed at baseline and `5b87e45bb`. The final
+source also passed the Hosted production first-input case, including refusal
+of legacy submission, committing once and reusing the original execution on
+repeated submission.
+
+Coding removed 61 lines and added 23. AppHost added 38 net. Harness and
+total production source each changed by zero net lines. Compatibility
+adaptation cost zero lines. Coding has 42,566 directory lines and 43,572 including the
+previously attributed external source. This is 15,895 below fixed main and
+28,572 above the target. Full P1–P4, native Windows and final attribution
+remain open.
