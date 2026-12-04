@@ -247,42 +247,6 @@ def _record_drafts(
     )
 
 
-def require_package_product_catalog_route(
-    factory: PackageProductRuntimeFactoryPort | None,
-    *,
-    requested_plugins: set[str],
-    product_base_requested: bool,
-    use_standard_catalog_policy: bool,
-    include_package_resources: bool,
-    legacy_materializer: PackageMaterializer | None,
-    custom_composition: ProductCompositionAssemblyRequest | None,
-    conflict: Callable[[], Exception],
-) -> None:
-    """Keep legacy Catalog authorities out of a startup with a Product factory."""
-    if factory is not None and (
-        custom_composition is not None
-        or legacy_materializer is not None
-        or (product_base_requested and not use_standard_catalog_policy)
-        or (not product_base_requested and (requested_plugins or include_package_resources))
-    ):
-        raise conflict()
-
-
-def read_startup_legacy_disabled_plugins(
-    settings_manager: SettingsManager,
-    factory: PackageProductRuntimeFactoryPort | None,
-    *,
-    conflict: Callable[[], Exception],
-) -> frozenset[str]:
-    """Read the active route's settings without joining legacy sources to a Product."""
-    settings = settings_manager.get_settings()
-    if factory is None:
-        return frozenset(getattr(settings, "disabled_plugins", ()))
-    if settings.package_roots or settings.plugin_sources:
-        raise conflict()
-    return frozenset()
-
-
 def select_startup_tool_exec_service(
     exec_service: ExecService | None,
     *,
@@ -1875,6 +1839,86 @@ class _OrdinaryWorkerStartup:
         return cls(plugin_id, cast(_WorkerProductRuntimeFactorySelection, factory), query_tool, failure)
 
 
+@dataclass(frozen=True, slots=True)
+class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
+    source_policy: _CatalogPolicyT
+    product_base_requested: bool
+    worker: _OrdinaryWorkerStartup | None
+    legacy_disabled: frozenset[str]
+    factory: PackageProductRuntimeFactoryPort | None
+    supplied_materializer: _MaterializerT | None
+
+    def resolve_materializer(
+        self, make_default: Callable[[], _MaterializerT],
+    ) -> _MaterializerT | None:
+        """Open legacy materialization only for the admitted legacy route."""
+        if self.factory is not None:
+            return None
+        return self.supplied_materializer or make_default()
+
+
+@dataclass(frozen=True, slots=True)
+class PackageStartupProfile(Generic[_CatalogPolicyT]):
+    """Admit the Package route and its authority before reading Plugin inputs."""
+
+    base_plugin_id: str
+    standard_catalog: _CatalogPolicyT
+    empty_product_catalog: _CatalogPolicyT
+    worker_factories: tuple[type[_WorkerProductRuntimeFactorySelection], ...]
+    worker_failure: Callable[[str], Exception]
+    legacy_conflict: Callable[[], Exception]
+
+    def select(
+        self, *,
+        factory: PackageProductRuntimeFactoryPort | None,
+        source_policy: _CatalogPolicyT,
+        empty_composition: bool,
+        standard_composition: bool,
+        requested_plugins: set[str],
+        worker_plugin_id: str | None,
+        worker_query_tool: bool,
+        platform: str,
+        architecture: str,
+        no_tools: NoToolsMode | None,
+        transcript: _WorkerStartupTranscript,
+        legacy_materializer: _MaterializerT | None,
+        custom_composition: ProductCompositionAssemblyRequest | None,
+        delegated_profile: DelegatedExecutionProfile | None,
+        allowed_tools: Sequence[str] | ToolSelection | None,
+        approval: InteractiveApprovalResolver | None,
+        read_settings: Callable[[], SettingsManager],
+    ) -> PackageStartupSelection[_CatalogPolicyT, _MaterializerT]:
+        if factory is not None and empty_composition and source_policy == self.standard_catalog:
+            source_policy = self.empty_product_catalog
+        with_base = factory is not None and self.base_plugin_id in requested_plugins
+        worker = _OrdinaryWorkerStartup.admit(
+            plugin_id=worker_plugin_id, query_tool=worker_query_tool,
+            platform=platform, architecture=architecture, standard_composition=standard_composition,
+            no_tools=no_tools, product_base_requested=with_base, factory=factory,
+            allowed_factory_types=self.worker_factories, transcript=transcript,
+            failure=self.worker_failure,
+        )
+        use_standard_catalog = source_policy == self.standard_catalog
+        include_package_resources = source_policy.include_package_resources
+        if factory is not None and (
+            custom_composition is not None
+            or legacy_materializer is not None
+            or (with_base and not use_standard_catalog)
+            or (not with_base and (requested_plugins or include_package_resources))
+        ):
+            raise self.legacy_conflict()
+        require_delegated_startup_authority(delegated_profile, allowed_tools, approval)
+        settings = read_settings().get_settings()
+        legacy_disabled: frozenset[str] = frozenset()
+        if factory is None:
+            legacy_disabled = frozenset(getattr(settings, "disabled_plugins", ()))
+        elif settings.package_roots or settings.plugin_sources:
+            raise self.legacy_conflict()
+        return PackageStartupSelection(
+            source_policy, with_base, worker, legacy_disabled, factory, legacy_materializer,
+        )
+
+
 def require_ordinary_worker_runtime_selection(
     plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
 ) -> None:
@@ -1931,6 +1975,11 @@ class CapabilityStartupRoots:
 
 
 _CapabilityRequestT = TypeVar("_CapabilityRequestT")
+_ManagedCapabilityPreparer = Callable[
+    [_CapabilityRequestT, _ConfigurationT, Path, ProductPluginPlanSeed | None,
+     _Cleanup | None, _Cleanup | None],
+    _CatalogPreparationT | None,
+]
 
 
 class _CatalogSessionArguments(TypedDict):
@@ -2045,11 +2094,7 @@ class SessionStartupCustody(
         default_revision: str,
         make_request: Callable[[frozenset[str], str], _CapabilityRequestT],
         configure: Callable[[Collection[str], Path], _ConfigurationT],
-        prepare: Callable[
-            [_CapabilityRequestT, _ConfigurationT, Path, ProductPluginPlanSeed | None,
-             _Cleanup | None, _Cleanup | None],
-            _CatalogPreparationT | None,
-        ] | None,
+        prepare: _ManagedCapabilityPreparer[_CapabilityRequestT, _ConfigurationT, _CatalogPreparationT] | None,
         management_disabled: Callable[[Exception], bool],
     ) -> _CatalogPreparationT | None:
         """Prepare the managed selection with the roots retained by startup custody."""
@@ -2253,6 +2298,37 @@ class SessionStartupCustody(
         except admission_error as error:
             record_failure(error)
             raise
+
+    def bind_legacy_startup_catalog(
+        self,
+        *,
+        admission_error: type[Exception],
+        record_failure: Callable[[BaseException], None],
+        has_capability_plugins: bool,
+        has_eager_capabilities: bool,
+        capability_requests: tuple[tuple[str, bool], ...],
+        default_revision: str,
+        make_request: Callable[[frozenset[str], str], _CapabilityRequestT],
+        configure: Callable[[Collection[str], Path], _ConfigurationT],
+        prepare: _ManagedCapabilityPreparer[_CapabilityRequestT, _ConfigurationT, _CatalogPreparationT] | None,
+        management_disabled: Callable[[Exception], bool],
+        open_compatibility: Callable[[], _StartupEnablementCompatibility | None],
+    ) -> CatalogBootstrapProjectionPreparer:
+        """Stage the selected legacy capabilities on the same Catalog owner."""
+        prepare_capabilities = (
+            partial(
+                self.prepare_managed_startup_capabilities,
+                capability_requests=capability_requests, default_revision=default_revision,
+                make_request=make_request, configure=configure, prepare=prepare,
+                management_disabled=management_disabled,
+            )
+            if has_eager_capabilities else None
+        )
+        return partial(
+            self.prepare_legacy_catalog, admission_error=admission_error,
+            record_failure=record_failure, has_capability_plugins=has_capability_plugins,
+            prepare_capabilities=prepare_capabilities, open_compatibility=open_compatibility,
+        )
 
     def prepare_initial_catalog(
         self,
