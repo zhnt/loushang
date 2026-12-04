@@ -30,9 +30,6 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management import (
     PluginManagementSourceRecordV1 as PluginManagementSourceRecordV1,
 )
-from loushang.harness.plugin_management.application import (
-    PluginSourceProjectionSourcePort,
-)
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandAuthorityV1 as PluginDesiredCommandAuthorityV1,
 )
@@ -45,7 +42,6 @@ from loushang.harness.plugin_management.desired_command import (
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationV1,
 )
@@ -58,7 +54,6 @@ from loushang.harness.plugin_management.retirement import (
 from loushang.harness.plugin_management.retirement_sets import (
     PluginRetirementSetLedger as PluginRetirementSetLedger,
 )
-from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
     PackageRetentionHandoffReceiptV1,
 )
@@ -66,7 +61,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .epoch_layout import CodingPackageEpochLayoutV1
 from .epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
@@ -147,34 +141,12 @@ def read_coding_fenced_handoff_desired_commit(
 
 
 @dataclass(frozen=True, slots=True)
-class _ProductCliOwner(FencedProductManagementApplication):
+class _ProductCliOwner(FencedProductManagementApplication[CodingPluginLifecycleStateLayout]):
     layout: CodingPluginLifecycleStateLayout
     workspace_guard: Callable[[], None] | None = None
 
-    def _resolve_epoch(self) -> CodingPackageEpochLayoutV1:
-        return resolve_coding_package_epoch_layout(self.layout)
-
-    def _open_write_state(
-        self, runtime: PackageProductPosixFencedRuntimeOwner
-    ) -> tuple[PluginDesiredStateLedger, PluginManagementService]:
-        state = open_coding_package_product_state(
-            self.layout, runtime, before_recovery=self.assert_workspace_current
-        )
-        return state.desired_state, state.management
-
-    def _source(
-        self,
-        runtime: PackageProductPosixFencedRuntimeOwner,
-        desired: PluginDesiredStateLedger,
-        *,
-        read_only: bool,
-    ) -> PluginSourceProjectionSourcePort:
-        return _SOURCE_CATALOGS.bind_management_sources(
-            runtime,
-            desired,
-            lifecycle=self.layout,
-            read_only=read_only,
-        )
+    _source_catalogs = _SOURCE_CATALOGS
+    _open_product_state = staticmethod(open_coding_package_product_state)
 
     def _backup_retention(
         self, runtime: PackageProductPosixFencedRuntimeOwner

@@ -668,33 +668,34 @@ def read_scoped_fenced_plugin_operation(
     return replace(explanation, repair_command=repair_command(explanation.to_dict()))
 
 
-class FencedProductManagementApplication(ABC):
+_ManagementLayoutContra = TypeVar(
+    "_ManagementLayoutContra", bound=LegacyPluginLifecycleLayout, contravariant=True,
+)
+
+
+class _OpenProductManagementState(Protocol[_ManagementLayoutContra]):
+    def __call__(
+        self, layout: _ManagementLayoutContra, runtime: PackageProductPosixFencedRuntimeOwner,
+        /, *, before_recovery: Callable[[], None],
+    ) -> _FencedSessionState: ...
+
+
+class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
     """Scope each management or Package observation to its POSIX Product epoch."""
 
     __slots__ = ()
+    layout: _SourceLayoutT
     workspace_guard: Callable[[], None] | None
+    _source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
+    _open_product_state: _OpenProductManagementState[_SourceLayoutT]
 
-    @abstractmethod
-    def _resolve_epoch(self) -> LegacyProductEpochLayout: ...
+    def _resolve_epoch(self) -> LegacyProductEpochLayout:
+        return self._source_catalogs.resolve_epoch(self.layout)
 
     def _open_epoch(self, *, read_only: bool) -> PackageProductPosixFencedRuntimeOwner:
         return PackageProductPosixFencedRuntimeOwner.open(
             **self._resolve_epoch().fenced_runtime_open_kwargs(), read_only=read_only
         )
-
-    @abstractmethod
-    def _open_write_state(
-        self, runtime: PackageProductPosixFencedRuntimeOwner
-    ) -> tuple[PluginDesiredStateLedger, PluginManagementService]: ...
-
-    @abstractmethod
-    def _source(
-        self,
-        runtime: PackageProductPosixFencedRuntimeOwner,
-        desired: PluginDesiredStateLedger,
-        *,
-        read_only: bool,
-    ) -> PluginSourceProjectionSourcePort: ...
 
     @abstractmethod
     def _backup_retention(
@@ -718,14 +719,19 @@ class FencedProductManagementApplication(ABC):
                 )
             else:
                 runtime.prepare_product_state_root()
-                desired, management = self._open_write_state(runtime)
+                state = self._open_product_state(
+                    self.layout, runtime, before_recovery=self.assert_workspace_current,
+                )
+                desired, management = state.desired_state, state.management
             ports = PluginManagementApplicationPorts(
                 commands=PluginManagementCommandApplication(management),
                 queries=PluginManagementReadModelProjector(
                     desired_state=desired,
                     operations=management,
                     retirement=management.retirement_projection,
-                    source=self._source(runtime, desired, read_only=read_only),
+                    source=self._source_catalogs.bind_management_sources(
+                        runtime, desired, lifecycle=self.layout, read_only=read_only,
+                    ),
                     backup_retention=self._backup_retention(runtime),
                 ),
             )
