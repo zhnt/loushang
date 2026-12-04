@@ -10655,3 +10655,33 @@ lines, with internal in-degree one and out-degree ten. Coding has 42,238
 directory lines and 43,244 including the 1,006 previously attributed
 external lines. This is 16,223 below fixed main and 28,244 above target.
 Full P1–P4, native Windows and final attribution remain open.
+
+### Windows private-data history lifecycle and expiry binding
+
+[Harness Plugin Management](../../../../src/loushang/harness/plugin_management/_private_data_journal.py)
+owns the common close and use-after-close checks for owned Windows deletion
+and restore histories. [Windows expiry](../../../../src/loushang/harness/plugin_management/_private_data_expiry_windows.py)
+still borrows the original restore lifetime. It now checks the bound Product
+and exact restore owner and resolves the Product state root before expiry
+operations. [Harness Package Product](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+performs Windows deletion confirmation admission and derives the existing
+read-only restore state root. Coding retains the Arch Installation rules,
+record constructors, wire formats and public entries.
+
+Coding's duplicate confirmation and expiry checks, restore state-root
+calculation and test-only filesystem forwards exited. The deletion test
+and tree probe now invoke the existing Harness operations directly.
+The frozen source `e68b188f0` and candidate `156dded70` passed the same 24
+targeted tests and 145 fixed behavior probes. They covered closed owners,
+replayed receipts and expiry, refusal of stale evidence, and tree mutation
+and cleanup. Eight constructor, field-layout and method signature groups
+matched. Scoped Ruff and mypy passed. The evidence uses controlled Windows
+ports on Linux.
+
+Coding removed 45 lines and added three. Harness removed 22 and added 45.
+Total production source fell by 19 lines. No new compatibility adapter
+was required. Coding Package has 13,630 physical lines, with internal
+in-degree 12 and out-degree seven. Coding has 42,196 directory lines and
+43,202 attributed lines with the earlier external attribution. This is
+16,265 below fixed main and 28,202 above target. Full P1–P4, native Windows
+and final attribution remain open.
