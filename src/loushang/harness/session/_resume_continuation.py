@@ -1115,12 +1115,20 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     ) -> _SessionT:
         """Bind Resume selection, Writer admission and the undelivered Session."""
         acquire_factory = admit_factory()
-        admission = cls(manager, attempt_id, resolve_composition(), current_admission)
-        return await admission.construct(
-            acquire_factory=acquire_factory,
-            build=partial(build, admission),
-            cleanup_error=cleanup_error,
-        )
+        composition = resolve_composition()
+        admission = cls(manager, attempt_id, composition, current_admission)
+
+        def admit() -> None:
+            admission.require(manager, composition)
+
+        with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
+            admission.require(manager, composition)
+            candidate = build(admission, factory)
+        async with cleanup_error.guard_candidate_handoff(
+            candidate, cleanup_note=f"{cls._bootstrap_label} candidate cleanup also failed: "
+        ):
+            admission.require(manager, composition)
+        return candidate
 
     def require(
         self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
@@ -1138,25 +1146,6 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
                 invalid_return=f"{label} bootstrap admission must return None",
             )
         return composition
-
-    async def construct(
-        self,
-        *,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
-        cleanup_error: type[ResumeContinuationCleanupFailure],
-    ) -> _SessionT:
-        def admit() -> None:
-            self.require(self.manager, self.composition)
-
-        with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
-            self.require(self.manager, self.composition)
-            candidate = build(factory)
-        async with cleanup_error.guard_candidate_handoff(
-            candidate, cleanup_note=f"{self._bootstrap_label} candidate cleanup also failed: "
-        ):
-            self.require(self.manager, self.composition)
-        return candidate
 
 
 class _ResumeTranscript(Protocol[IntentCo]):
