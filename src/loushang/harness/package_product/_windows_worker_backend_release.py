@@ -265,6 +265,18 @@ class _WindowsBackendInstalledMethods:
     def native_closure(self) -> ProductWorkerNativeClosureFacts:
         raise NotImplementedError
 
+    def _current_native_closure(self, closure_type: type[_ClosureT]) -> _ClosureT:
+        """Project the retained backend and approving generation as native facts."""
+        approval = self.review.approval
+        return closure_type(
+            native_platform="windows-amd64",
+            native_profile_catalog_revision=(
+                f"h6-windows:{approval.catalog_sha256}:g{self.approval_generation}"
+            ),
+            containment_launcher_digest=approval.launcher_sha256,
+            containment_profile_digest=approval.profile_sha256,
+        )
+
     @classmethod
     def _install(
         cls,

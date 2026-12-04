@@ -51,15 +51,7 @@ class CodingWindowsWorkerInstalledBackendV1(_WindowsBackendInstalledMethods):
     def native_closure(self) -> CodingWorkerNativeClosureV1:
         """Bind the reviewed backend and approval generation as native facts."""
 
-        approval = self.review.approval
-        return CodingWorkerNativeClosureV1(
-            native_platform="windows-amd64",
-            native_profile_catalog_revision=(
-                f"h6-windows:{approval.catalog_sha256}:g{self.approval_generation}"
-            ),
-            containment_launcher_digest=approval.launcher_sha256,
-            containment_profile_digest=approval.profile_sha256,
-        )
+        return self._current_native_closure(CodingWorkerNativeClosureV1)
 
 
 class CodingWindowsWorkerInstalledBackendReader(

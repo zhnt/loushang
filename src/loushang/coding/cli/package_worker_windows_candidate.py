@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from functools import partial
 
@@ -74,7 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=admit_coding_external_worker_wheel,
-        open_application=partial(_open_installed_product, windows_candidate=True, worker_candidates=True),
+        open_application=_open_installed_product,
         product_type=WindowsLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",
@@ -89,20 +88,13 @@ _RECOVERY_OPERATOR = partial(
 )
 
 
-def _release(
-    product: WindowsLocalWheelProductSessionOwner, args: argparse.Namespace
-) -> dict[str, object]:
-    return execute_windows_worker_release_action(
-        args,
-        _RELEASE_INPUT,
-        approval_owner=lambda: CodingWindowsWorkerNativeApprovalOwner(product),
-        inspect_release=lambda body: review_coding_windows_worker_backend_release(
-            product, loushang_wheel=body
-        ),
-        install_release=lambda body, review_id: install_coding_windows_worker_backend_release(
-            product, loushang_wheel=body, review_id=review_id
-        ),
-    )
+_release = partial(
+    execute_windows_worker_release_action,
+    release_input=_RELEASE_INPUT,
+    open_approval=lambda product: CodingWindowsWorkerNativeApprovalOwner(product),
+    inspect_release=review_coding_windows_worker_backend_release,
+    install_release=install_coding_windows_worker_backend_release,
+)
 
 
 _execute = _CANDIDATE_OPERATOR.bind_product_actions(

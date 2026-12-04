@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from functools import partial
 
@@ -79,7 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=admit_coding_external_worker_wheel,
-        open_application=partial(_open_installed_product, worker_candidates=True),
+        open_application=_open_installed_product,
         product_type=PosixLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="platform_unsupported",
@@ -96,13 +95,12 @@ _observe_candidate_status = partial(
 )
 
 
-def _release(
-    product: PosixLocalWheelProductSessionOwner, args: argparse.Namespace
-) -> dict[str, object]:
-    return execute_linux_worker_release_action(
-        product, args, _RELEASE_INPUT, _PRODUCT_NATIVE_RELEASE,
-        CodingWorkerNativeApprovalJournal(product), label=_CANDIDATE_OPERATOR.label,
-    )
+_release = partial(
+    execute_linux_worker_release_action,
+    release_input=_RELEASE_INPUT, custody=_PRODUCT_NATIVE_RELEASE,
+    open_approval=lambda product: CodingWorkerNativeApprovalJournal(product),
+    label=_CANDIDATE_OPERATOR.label,
+)
 
 
 _execute = _CANDIDATE_OPERATOR.bind_product_actions(
