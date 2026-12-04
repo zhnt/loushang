@@ -1404,6 +1404,27 @@ class WindowsProductRestoreEvidence(
             )
 
 
+_RestoreHistoryT = TypeVar("_RestoreHistoryT", bound=_NativePrivateDataTransaction)
+
+
+class WindowsProductRestoreHistoryPreview(Generic[_SessionLayoutT, _TargetT, _RestoreHistoryT]):
+    """Validate a read Product and borrow its existing restore history for queries."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: _WindowsPrivateDataProduct
+    _targets: WindowsPrivateDataTargetAccess[_SessionLayoutT, _TargetT]
+    _restore_history_reader: Callable[[_SessionLayoutT, _WindowsPrivateDataProduct, int], _RestoreHistoryT]
+
+    def __post_init__(self) -> None:
+        self._targets.require_bound(self.layout, self.product, read_only=True)
+
+    def _read_restore_history(self, read: Callable[[_RestoreHistoryT], _SdkResultT]) -> _SdkResultT:
+        return self._targets.read_history(
+            self.layout, self.product, create=self._restore_history_reader, read=read,
+        )
+
+
 @contextmanager
 def windows_private_data_read_descriptor(
     product: WindowsLocalWheelProductSessionOwner,
