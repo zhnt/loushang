@@ -248,13 +248,7 @@ class CodingFencedProductApplicationSelection(
     def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
         """Freeze the selected Product's original Worker C5 obligation."""
 
-        from .product_worker_resume import prepare_coding_worker_resume_effect_owner
-
-        with self._hold_selected_worker_product(workspace) as product:
-            return prepare_coding_worker_resume_effect_owner(
-                product_id=product.policy.product_id,
-                product_scope_id=product.policy.project_scope_id,
-            )
+        return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
     def _open_workspace_selection(
         self,

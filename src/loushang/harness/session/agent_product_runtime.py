@@ -27,6 +27,7 @@ from loushang.harness.extensions.context import (
     SessionStartEvent,
 )
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.resume_effects import _ResumeEffectOwnerFields
 from loushang.harness.runtime import FileCopy, VerifiedFileCopy, copy_file_exclusive
 from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session.composition import SessionExtensionCompositionPort
@@ -789,6 +790,8 @@ def build_agent_product_session_runtime_ports(
 
 
 class _SessionRuntimeSelectionOwner(Protocol):
+    def resume_worker_effect_owner(self, workspace: Path) -> _ResumeEffectOwnerFields: ...
+
     def prepare_resume_epoch(
         self, workspace: Path, *, require_current_admission: Callable[[], None],
         settings_manager: SettingsManager | None = None,
@@ -1088,6 +1091,18 @@ class AgentProductSessionRuntime(
             f"{self._embedded_resume_label} requires its original history input scope"
         )
         return self._current_embedded_resume_subject_digest()
+
+    def _read_embedded_resume_worker_effect_owner(
+        self, workspace: Path
+    ) -> _ResumeEffectOwnerFields:
+        """Freeze the selected Worker obligation under the current Root subject."""
+        self.embedded_resume_subject_digest()
+        selection = self._product_owner_selection
+        if selection is None:
+            raise RuntimeError(f"{self._resume_view_label} Product owner is unavailable")
+        owner = selection.resume_worker_effect_owner(workspace)
+        self.embedded_resume_subject_digest()
+        return owner
 
     def embedded_resume_approval_owner(self) -> InteractiveApprovalResolver:
         """Borrow the original native Approval owner from the current history input."""

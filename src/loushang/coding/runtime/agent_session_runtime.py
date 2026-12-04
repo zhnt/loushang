@@ -185,13 +185,7 @@ class AgentSessionRuntime(
     ) -> CodingResumeEffectOwnerV1:
         """Freeze the current Product's original Worker settlement lookup."""
 
-        self.embedded_resume_subject_digest()
-        selection = self._product_owner_selection
-        if selection is None:
-            raise RuntimeError("Coding Resume Product owner is unavailable")
-        owner = selection.resume_worker_effect_owner(workspace)
-        self.embedded_resume_subject_digest()
-        return owner
+        return cast("CodingResumeEffectOwnerV1", self._read_embedded_resume_worker_effect_owner(workspace))
 
     async def prepare_resume_continuation(
         self,

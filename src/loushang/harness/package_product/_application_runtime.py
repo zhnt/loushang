@@ -102,6 +102,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
     inspect_windows_product_private_directory_identity,
 )
+from loushang.harness.resume_effects import _NativeOwnerT
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -1957,11 +1958,17 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             check_caller()
         return fingerprint
 
-    @contextmanager
-    def _hold_selected_worker_product(
-        self, workspace: Path
-    ) -> Iterator[_ProductSessionOwner]:
-        """Recheck the selected Product while deriving a Worker Resume obligation."""
+    def _read_worker_resume_effect_owner(
+        self,
+        workspace: Path,
+        *,
+        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
+    ) -> _NativeOwnerT:
+        """Freeze the Worker obligation under the original Product selection lock."""
+        from loushang.harness.worker.product_activation import (
+            ProductWorkerActivationCoordinator,
+        )
+
         label = self._application_label
         _require_canonical_resume_workspace(
             workspace, message=f"{label} Resume epoch workspace must be canonical"
@@ -1972,7 +1979,11 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
                 raise RuntimeError(f"{label} Worker Product selection is unavailable")
             product = owner.runtime_owner.product_owner
             product.assert_root_gc_authority_current()
-            yield product
+            return ProductWorkerActivationCoordinator.resume_effect_owner(
+                product_id=product.policy.product_id,
+                product_scope_id=product.policy.project_scope_id,
+                owner_type=owner_type,
+            )
 
     def product_owner_for_factory(
         self, factory: _ProductSessionFactory
