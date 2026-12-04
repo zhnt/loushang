@@ -10987,3 +10987,35 @@ out-degree seven. Coding has 41,971 directory lines and 42,977 attributed
 lines, including the previously audited 1,006 external lines. This is
 16,490 below fixed main and 27,977 above target. Full P1–P4, native Windows
 and final ownership review remain open.
+
+### Private-data CLI and backup kind admission
+
+The original Harness private-data CLI now decides the platform, invokes the
+POSIX application opener with the admitted layout and workspace, and binds
+restore, expiry, and deletion owners inside that Product fence. The Windows
+branch calls the already admitted client and existing action dispatcher.
+Coding supplies the Arch Installation selector, actor policy, record profile,
+and original factories. The POSIX and Windows action forwarding functions
+exited. Harness Package Product validates the selected backup kind for writers
+after the original GC read guard releases. The read-only Windows backup client
+uses that same kind validation at its existing admission point.
+[Harness operator](../../../../src/loushang/harness/cli/package_lifecycle.py)
+[Backup topology](../../../../src/loushang/harness/package_product/_backup_topology.py)
+[Coding CLI](../../../../src/loushang/coding/cli/plugin_private_data.py)
+
+The baseline `3b0df1451` and runtime candidate `c4cff9535` each passed
+17 private-data CLI cases and 79 frozen topology cases. The CLI covers separately
+confirmed deletion and restore, cross-process replay, expiry, and stale
+workspace and partial-epoch refusal. The frozen topology cases check lock
+order, kind refusal, and serialized observations, including controlled
+Windows inputs on Linux. The subsequent cutover layout typing correction
+preserved executable behavior. Scoped Ruff and mypy passed.
+
+Coding removed 53 lines and added 31. Harness removed 14 lines and added 36.
+The production total is unchanged. No compatibility entry or persistent
+format was added. Coding CLI has 2,881 lines, in-degree two and out-degree
+16. Package has 13,606 lines, in-degree 12 and out-degree seven. Coding has
+41,949 directory lines and 42,955 attributed lines, including the previously
+audited 1,006 external lines. This is 16,512 below fixed main and 27,955
+above target. Full P1–P4, native Windows and final ownership review remain
+open.
