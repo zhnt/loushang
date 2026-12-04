@@ -10109,3 +10109,36 @@ UI has 1,414 physical lines, in-degree three and out-degree seven. Coding
 has 43,058 directory lines and 110 internal edges. The existing 1,006
 externally attributed lines give 44,064 Coding lines, 15,403 below fixed main
 and 29,064 above target. Full P1–P4 and native Windows acceptance remain open.
+
+### Fixed verification Goal planning and model allowance
+
+[HarnessWork Session planning](../../../../src/loushang/harnesswork/integrations/planning.py)
+now owns the fixed verification planning path from resume and progress
+admission through existing Work preparation. It reads the original historical
+verification and inspection reports, finds the current failed verification
+for a proposed repair, and retains the checked inspection executor or the
+scoped repair executor for the accepted Work. The fixed verification policy
+still prepares the verifier and the Product's repair Method. The shared
+batch selector still owns the original choice and confirmation sequence.
+
+The same component now constructs the Work-scoped model allowance from the
+admitted Session transport and its existing checkpoint. Coding supplies the
+calculator driver and inspection projection, supported Method steps, report
+identity, error copy, and allowance policy values. The public Goal and
+allowance entry types retain their original signatures. The legacy evidence
+keys and report operation kinds remain the original Product inputs.
+
+The same 63 non-live Linux cases passed and one skipped at `0ec87d5a9`,
+`2e8234e9f` and `0033a7686`. The check includes the frozen selector trace and
+planning input bytes, original report and reply evidence, pending-input and
+unsupported Method refusals, model call cancellation, and equivalent
+Embedded and application-local results for successful and invalid plans.
+Scoped Ruff and mypy passed.
+
+Coding removed 219 lines and added 15. HarnessWork added 226 net, for a
+system production Python increase of 22 lines and zero new compatibility
+entries. Adapters has 2,488 physical lines, in-degree four and out-degree
+four. Coding has 42,854 directory lines and 110 internal edges. The existing
+1,006 externally attributed lines bring the total to 43,860, down 15,607
+from fixed main and 28,860 above target. Full P1–P4 and native Windows
+acceptance remain open.
