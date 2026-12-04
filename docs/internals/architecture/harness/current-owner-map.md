@@ -9582,3 +9582,36 @@ physical lines, in-degree nine and out-degree ten. Coding has 43,830
 directory lines and 109 internal edges. Its 44,836 attributed lines are
 14,631 below fixed main and 29,836 above target. Full P1–P4 and native
 Windows acceptance remain open.
+
+### Foreground Goal commands and review custody
+
+The [HarnessWork foreground Goal binding](../../../../src/loushang/harnesswork/integrations/goal_run.py)
+now routes the embedded `/goal` command, checks command conflicts before
+binding, parses the task contract, and keeps the original Session owner
+through creation, execution, review, cancellation and close. It retains
+the review identity and short token together until the original owner
+accepts the decision. The existing Work scheduler and control receipts
+remain the execution authority.
+
+[Coding's embedded command binding](../../../../src/loushang/coding/interaction/goal.py)
+supplies the Coding Goal constructor and presentation, including status,
+changed paths, cancellation and review messages. Its existing command and
+task parsing entry points remain. The previous Coding dispatch, task
+parser, review-token handling and Session owner lookup exited together.
+
+Frozen baseline `65c67fe9b` and candidate `ada6c0c98` each passed
+16 focused Linux cases. The existing cases exercise real TUI creation,
+run, accept, cancellation, retained history and attachment cleanup.
+Three controlled probes compare explicit task parsing, command conflicts,
+retaining the original failed attachment for close, and keeping the review
+token across rejection and retry. The five Coding entry signatures
+matched. Scoped Ruff and mypy passed.
+
+Across `826b357fb` and `ada6c0c98`, Coding removed 146 production
+lines and added 45, for a net reduction of 101. HarnessWork removed 20
+and added 164. System production Python increased by 43 lines. The
+existing entry points add no new compatibility contract. Interaction has
+637 physical lines, in-degree four and out-degree four. Coding has
+43,729 directory lines and 109 internal edges. Its 44,735 attributed
+lines are 14,732 below fixed main and 29,735 above the target. Full P1–P4
+and native Windows acceptance remain open.
