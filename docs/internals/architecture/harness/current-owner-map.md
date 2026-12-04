@@ -9309,3 +9309,36 @@ by 38 lines, with zero additional compatibility lines. Resources has
 44,089 directory lines and 109 internal edges. Its 45,095 attributed
 lines are 14,372 below fixed main and 30,095 above the target.
 Full P1–P4 and native Windows acceptance remain open.
+
+### Prepared Session construction and Tool registration
+
+At `bfdc1d101`, the existing [Harness Session bootstrap owner](../../../../src/loushang/harness/session/bootstrap_construction.py#L1270)
+initializes the original prepared Session and stages its exact registrations
+under the existing startup resource guard. It resolves the default Tool
+profile, Side Question binding, configured compaction callbacks, the
+startup Tool executor, and the selected graph in their original order.
+Base and capability owners enter the Tool controller before the selected
+Worker query registration. Coding supplies its Tool defaults, summary and
+extension policies, product evidence and nominal Session constructor.
+
+A controlled comparison invoked the original Coding constructor on both
+revisions. Its signature and five ordered traces matched, including
+success, default Tool resolution failure, constructor failure, slot-binding
+failure, and Worker staging failure. In the last case the original Worker
+lease rolled back before Side Question and capability cleanup.
+
+The same 42 cases passed on Linux at baseline `fe5b6dc2f` and candidate
+`bfdc1d101`, with the existing host-runtime selector. They covered
+Session Tool behavior, Resume bootstrap with original Header
+preservation, hosted failed construction with retryable cleanup,
+process-hosting disposal, the base package's exact owner admissions,
+and the construction and import boundaries. Scoped Ruff, mypy and
+governed-document checks passed.
+
+Coding removed 70 lines and added 48 for a net reduction of 22.
+Harness added 92 lines and system production Python increased by 70,
+with zero additional compatibility lines. Session has 1,988 physical
+lines, in-degree nine and out-degree ten. Coding has 44,067 directory
+lines and 109 internal edges. Its 45,073 attributed lines are 14,394
+below fixed main and 30,073 above the target. Full P1–P4 acceptance and
+Windows native validation remain open.
