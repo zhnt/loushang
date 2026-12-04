@@ -9814,8 +9814,8 @@ Five direct model comparisons matched explicit default, model and reasoning
 cancellation, invalid choice and success. Eight direct screen comparisons
 matched the enable, read and format effects, failure and status results,
 and whether a traceback was presented. The temporary probe was removed.
-Three public entry signatures and existing product binding imports matched.
-Scoped Ruff passed.
+Three public entry signatures matched. The existing product imports, scoped
+Ruff, mypy and governed-document checks passed.
 
 Across `c16018a31`, `b12bbd1de` and `61b920d25`, Coding removed 90 lines
 and added 28. HarnessTUI removed 20 and added 146, for a net system
