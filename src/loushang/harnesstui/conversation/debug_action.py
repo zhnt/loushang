@@ -92,7 +92,7 @@ def bind_screen_debug_action(
     disable: Callable[[], None],
     enabled_status: Callable[[EnableResultT, DebugScopes], str],
     disabled_status: str,
-    on_error: Callable[[Exception, str], None],
+    on_error: Callable[[Exception, str], object],
     verbose: bool,
 ) -> Callable[[ConversationIntent], Awaitable[HostActionResult]]:
     """Route screen debug through the same effect as the plain terminal."""
