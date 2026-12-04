@@ -63,12 +63,12 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product._legacy_runtime import (
         _FencedRuntime,
-        _LegacyStateRoots,
     )
     from loushang.harness.package_product._plugin_bootstrap import (
         FreshProductBootstrap,
         _CutoverReview,
         _FreshCutoverT,
+        _FreshWorkspaceLayout,
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PosixLocalWheelProductSessionOwner,
@@ -92,7 +92,7 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 _RecordT = TypeVar("_RecordT")
-_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_LegacyStateRoots")
+_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_FreshWorkspaceLayout")
 
 
 class PackageCutoverReviewRoute(NamedTuple):
