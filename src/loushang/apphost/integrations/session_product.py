@@ -11,6 +11,7 @@ import inspect
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from secrets import token_hex
 from typing import (
@@ -63,6 +64,8 @@ from loushang.harness.runtime._owned_tasks import (
 from loushang.harness.worker._product_attempt_lifecycle import (
     _BoundProductWorkerAttempt,
     _JoinedWorkerStatus,
+    _NativeWorkerProbeRun,
+    _ProbeReceiptBinding,
     _ProductWorkerRuntimeJoin,
     _require_worker_join_receipt,
     _require_worker_join_status,
@@ -224,11 +227,12 @@ class _NativeCanaryReport:
         }
 
 
-_ProbeBindingT = TypeVar("_ProbeBindingT")
+_ProbeBindingT = TypeVar("_ProbeBindingT", bound=_ProbeReceiptBinding)
 _ProbeLatchT = TypeVar("_ProbeLatchT")
 _ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
 _ProbeResultT = TypeVar("_ProbeResultT")
 _CanarySnapshotT = TypeVar("_CanarySnapshotT", bound="_SelectionSnapshotMethods")
+_CanaryRunT = TypeVar("_CanaryRunT", bound=_NativeWorkerProbeRun[Any, Any])
 
 
 async def _run_native_canary_selection(
@@ -237,9 +241,42 @@ async def _run_native_canary_selection(
     *,
     report: Callable[..., _ProbeResultT],
     code_prefix: str,
-    run_admitted: Callable[[_CanarySnapshotT], Awaitable[_ProbeResultT]],
+    open_attempts: Callable[[int], _CanaryRunT],
+    compose: Callable[
+        [_CanaryRunT, str, _StaticSessionCatalog, _InstalledAdmissionSource, ProfileRegistrationV1],
+        Awaitable[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT]],
+    ],
+    product_id: str,
+    compatibility_id: str,
+    provider_id: str,
+    locator_revision: str,
+    generation_prefix: str,
+    profile_id: str,
+    profile_version: str,
+    binding_type: type[_ProbeBindingT],
+    error: Callable[[str], RuntimeError],
 ) -> _ProbeResultT:
-    """Project the original selection journal's outcomes into a bounded report."""
+    """Run the selected probe under its original control journal and Session owner."""
+
+    async def run_admitted(snapshot: _CanarySnapshotT) -> _ProbeResultT:
+        attempts = open_attempts(snapshot.selection_generation)
+        return await _run_ephemeral_resume(
+            partial(compose, attempts),
+            product_id=product_id,
+            compatibility_id=compatibility_id,
+            provider_id=provider_id,
+            locator_revision=locator_revision,
+            generation_prefix=generation_prefix,
+            profile_id=profile_id,
+            profile_version=profile_version,
+            candidate_error=lambda reason: error(code_prefix + reason),
+            binding_type=binding_type,
+            invalid_binding=lambda: error(code_prefix + "binding_invalid"),
+            complete=attempts.complete,
+            failed=attempts.failed,
+            cleanup_failure=attempts.cleanup_failure,
+        )
+
     return await journal.execute_selection_command(
         request.operation,
         timeout_seconds=request.timeout_seconds,

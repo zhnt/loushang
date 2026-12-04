@@ -18,7 +18,6 @@ from loushang.apphost.integrations.session_product import (
     _CANARY_STABLE_CODE,
     _NativeCanaryReport,
     _NativeCanaryRequest,
-    _run_ephemeral_resume,
     _run_native_canary_selection,
     _StaticOpenedCandidate,
     _StaticSessionCatalog,
@@ -35,7 +34,6 @@ from loushang.coding.hosted._canary_control import (
 )
 from loushang.coding.hosted._canary_control import (
     CodingAppHostCanaryControlJournal,
-    CodingAppHostCanaryControlSnapshotV1,
     default_coding_apphost_canary_control_path,
 )
 from loushang.coding.hosted._worker_canary import (
@@ -178,32 +176,19 @@ async def run_coding_apphost_canary(
     if type(request) is not CodingAppHostCanaryRequestV1:
         raise TypeError("Coding AppHost canary request is invalid")
     journal = CodingAppHostCanaryControlJournal(cast(Path, request.control_path))
-    return await _run_native_canary_selection(
-        request, journal, report=CodingAppHostCanaryReportV1,
-        code_prefix="coding_apphost_canary_",
-        run_admitted=lambda control: _run_native_canary(
-            request, control=control, journal=journal, process_host_factory=process_host_factory,
-        ),
-    )
 
-
-async def _run_native_canary(
-    request: CodingAppHostCanaryRequestV1,
-    *,
-    control: CodingAppHostCanaryControlSnapshotV1,
-    journal: CodingAppHostCanaryControlJournal,
-    process_host_factory: ProcessHostFactory,
-) -> CodingAppHostCanaryReportV1:
-    attempts = _AttemptFactory(
-        selection_generation=control.selection_generation,
-        cwd=request.cwd,
-        timeout_seconds=request.timeout_seconds,
-        process_host_factory=process_host_factory,
-        max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
-        max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
-    )
+    def open_attempts(selection_generation: int) -> _AttemptFactory:
+        return _AttemptFactory(
+            selection_generation=selection_generation,
+            cwd=request.cwd,
+            timeout_seconds=request.timeout_seconds,
+            process_host_factory=process_host_factory,
+            max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
+            max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
+        )
 
     async def compose(
+        attempts: _AttemptFactory,
         generation_id: str,
         sessions: _StaticSessionCatalog,
         admission: _InstalledAdmissionSource,
@@ -225,8 +210,13 @@ async def _run_native_canary(
             )
         )
 
-    return await _run_ephemeral_resume(
-        compose,
+    return await _run_native_canary_selection(
+        request,
+        journal,
+        report=CodingAppHostCanaryReportV1,
+        code_prefix="coding_apphost_canary_",
+        open_attempts=open_attempts,
+        compose=compose,
         product_id=CODING_PRODUCT_ID,
         compatibility_id=_COMPATIBILITY_ID,
         provider_id="g10-ephemeral",
@@ -234,16 +224,8 @@ async def _run_native_canary(
         generation_prefix="g10-",
         profile_id=_PROFILE_ID,
         profile_version="1.0",
-        candidate_error=lambda reason: CodingAppHostCanaryError(
-            code=f"coding_apphost_canary_{reason}"
-        ),
         binding_type=CodingAppHostProductBindingV1,
-        invalid_binding=lambda: CodingAppHostCanaryError(
-            code="coding_apphost_canary_binding_invalid"
-        ),
-        complete=attempts.complete,
-        failed=attempts.failed,
-        cleanup_failure=attempts.cleanup_failure,
+        error=lambda code: CodingAppHostCanaryError(code=code),
     )
 
 
