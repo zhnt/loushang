@@ -7901,3 +7901,37 @@ calculation includes Product code in the hypothetical subtraction. It
 quantifies the limit of moving function bodies by themselves and leaves the
 required inventory of removable declarations, adapters and public contracts
 open.
+
+### Offline backup and repair workspace binding
+
+At `3f43769b9`, both Coding Arch backup SDK factories and the existing
+Package repair factory use
+[Harness Package workspace admission](../../../../src/loushang/harness/package_product/_application_runtime.py)
+to resolve the caller's path, pin its directory identity and bind the
+offline client under the resolved or explicitly supplied layout. The original
+client classes keep the same installation policy, nominal records and error
+messages. The POSIX backup client's layout and identity admission now runs
+in the same Harness component as the Windows SDK checks. The existing
+operation-time fences and cleanup continue to govern the readers and writers.
+
+Direct comparison with `0629cc46f` matched three signatures and 67
+observations, including missing paths, ordinary files, symlink resolution,
+directory replacement, invalid identities, caller-provided layouts and
+the order of platform, layout and deployed-version checks. The final
+non-live Linux runs passed eight focused backup SDK and Windows CLI
+routing cases and four Package repair SDK cases. The Windows CLI tests
+use controlled adapters and provide no native Windows execution evidence.
+Scoped Ruff and mypy passed.
+
+Coding deleted 29 lines and added 26 for the existing entry points and
+policy inputs. Harness gained 27 net and the four production roots gained
+24. No compatibility entry was added. Coding Package has 14,212 lines
+with in-degree 12 and out-degree 7. Coding totals 46,193 attributed lines,
+including 45,187 directory lines and 109 internal edges. The gap to the
+15,000-line target is 31,193. Full P1–P4 acceptance, remaining native
+evidence and final attribution remain open.
+
+The managed and deferred Hosted model recovery cases also passed at
+`0629cc46f` using an editable installation matching the source tree.
+They restore the recorded model before first input and reject unavailable
+selection without consuming the pending submission.
