@@ -19,7 +19,6 @@ from loushang.appserver.execution.goal_model import (
 )
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.hosted.goal_commands import HostedGoalCommands
-from loushang.coding.hosted.goal_review import summarize_review
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.tasks import GoalTask
 
@@ -92,7 +91,7 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
 
         return await self._read_attached_goal_review(
             goal_id, check_current=check_current,
-            review_owner=InteractiveGoal, summarize=summarize_review,
+            review_owner=InteractiveGoal,
         )
 
     async def interactive_goal_view(self) -> InteractiveGoalViewV1:

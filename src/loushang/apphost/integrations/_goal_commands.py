@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+import json
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 from uuid import uuid4
@@ -16,7 +17,10 @@ from loushang.appserver.execution.goal_model import (
     InteractiveGoalReviewSubmissionV1,
     InteractiveGoalReviewV1,
     InteractiveGoalViewV1,
+    is_review_path,
 )
+from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.tasks import changed_review_paths, review_identity_digest
 
 if TYPE_CHECKING:
     from loushang.harnesswork.goal.controller import GoalController
@@ -203,8 +207,30 @@ class _AttachedGoalOwner(_GoalOwner, Protocol):
     async def close(self) -> None: ...
 
 
+class _ReviewGoalOwner(_GoalOwner, Protocol):
+    async def review_basis(self, goal_id: str) -> str: ...
+
+    def review_check_status(self, goal_id: str, snapshot) -> tuple[int, bool]: ...
+
+
+async def summarize_review(owner: _ReviewGoalOwner, goal_id: str) -> InteractiveGoalReviewV1:
+    """Project the recorded review basis without exposing source content."""
+    identity = await owner.review_basis(goal_id)
+    snapshot = json.loads(identity)["inventory"]
+    state = owner.controller.query(goal_id)
+    initial = state.metadata["initial_inventory"]
+    if not isinstance(initial, Mapping):
+        raise GoalError("Goal creation inventory unavailable")
+    changed = changed_review_paths(snapshot.keys() | initial.keys(), snapshot, initial)
+    names = tuple(path for path in changed if is_review_path(path))[:100]
+    count, satisfied = owner.review_check_status(goal_id, snapshot)
+    return InteractiveGoalReviewV1(
+        goal_id, state.revision, state.epoch, review_identity_digest(identity), names,
+        len(changed) != len(names), count, satisfied,
+    )
+
+
 AttachedOwnerT = TypeVar("AttachedOwnerT", bound=_AttachedGoalOwner)
-_ReviewOwnerT = TypeVar("_ReviewOwnerT", bound=_AttachedGoalOwner)
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,8 +379,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
         goal_id: str,
         *,
         check_current: Callable[[], None],
-        review_owner: type[_ReviewOwnerT],
-        summarize: Callable[[_ReviewOwnerT, str], Awaitable[InteractiveGoalReviewV1]],
+        review_owner: type[_ReviewGoalOwner],
     ) -> InteractiveGoalReviewV1:
         if self._interactive_goal_lock.locked():
             raise self._goal_commands._error("current hosted Goal busy")
@@ -364,7 +389,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             if not isinstance(owner, review_owner) or not self._review_available(owner, goal_id):
                 raise self._goal_commands._error("current hosted Goal is not ready for review")
             check_current()
-            result = await summarize(owner, goal_id)
+            result = await summarize_review(owner, goal_id)
             self._current_goal_owner(goal_id)
             check_current()
             return result

@@ -11,9 +11,8 @@ from loushang.appserver.execution.goal_model import (
     InteractiveGoalCommandV1,
     InteractiveGoalReviewSubmissionV1,
 )
-from loushang.coding.hosted.goal_review import execute_review
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.integrations.goal_run import run_goal
+from loushang.harnesswork.integrations.goal_run import run_goal, submit_goal_review
 
 if TYPE_CHECKING:
     from loushang.coding.adapters.goal import CodingGoal
@@ -28,7 +27,7 @@ async def _execute_goal_command(
 
         if not isinstance(owner, InteractiveGoal):
             raise GoalError("current Goal cannot be reviewed")
-        await execute_review(owner, command)
+        await submit_goal_review(owner, command)
     else:
         await run_goal(
             owner, command.goal_id, steps=1 if command.action == "step" else 24, seconds=600
