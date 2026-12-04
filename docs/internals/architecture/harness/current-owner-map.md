@@ -10265,3 +10265,30 @@ Coding. The Coding directory has 42,666 lines and 110 internal edges.
 Including the 1,006 previously attributed lines outside the directory,
 the total is 43,672, down 15,795 from fixed main and 28,672 above target.
 Full P1–P4 verification, native Windows and final attribution remain open.
+
+### Windows Worker backend approval and revocation
+
+The [Harness Package Product backend owner](../../../../src/loushang/harness/package_product/_windows_worker_backend_release.py)
+now reviews the exact Windows backend material, checks the supplied review
+identity, and writes the approval through its existing guarded journal.
+Revocation takes that same write route without reading the released Wheel
+or running images. The original generation check, operation identity and
+descriptor release order remain with the journal and its Product root.
+Coding preserves the public Product class, signatures and decision types.
+The Coding-side review and decision assembly exited.
+
+The six targeted approval and revocation cases passed at `5d6eba25b` and
+`1126901c7`. The final focused run passed 12 with one native case skipped.
+Public API signatures and 86 distinct controlled custody traces matched
+directly across those revisions, including refused review, failed write
+and retry. The older fixed archive still reported 67 mismatches against
+previous package paths and Wheel evidence in the intermediate run. Direct
+comparison with the current frozen source matched all 80 legacy cases.
+Scoped Ruff and mypy passed. No native Win32 execution is established here.
+
+Coding removed seven lines and added two. Harness added nine net, and
+production source increased by four. No compatibility entry was added.
+Package has 13,738 physical lines and Coding has 42,661 directory lines.
+Including the 1,006 previously attributed external lines, Coding totals
+43,667, down 15,800 from fixed main and 28,667 above the target.
+Full P1–P4 verification, native Windows and final attribution remain open.
