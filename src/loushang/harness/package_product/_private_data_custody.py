@@ -61,6 +61,7 @@ from loushang.harness.plugin_management.application import (
 from loushang.harness.plugin_management.private_data_backup import (
     PosixPrivateDataRestore,
     PrivateArchiveCodec,
+    PrivateDataBackupReceiptWire,
     PrivateTreePreparePort,
     R,
     S,
@@ -859,7 +860,10 @@ class _BackupSnapshotSource(Protocol):
     def snapshot(self) -> PluginBackupRetentionSnapshotV1: ...
 
 
-class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, R]):
+_RetainedArchiveReceiptT = TypeVar("_RetainedArchiveReceiptT", bound=PrivateDataBackupReceiptWire)
+
+
+class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveReceiptT]):
     """Read retained Installation archives only within their exact POSIX epoch."""
 
     __slots__ = ()
@@ -868,7 +872,7 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, R]):
     _roots: PrivateDataInstallationRoots[_SessionLayoutT]
     _retention: BackupRetentionProjection
     _archive_io: PrivatePosixTreeIO
-    _archive_codec: PrivateArchiveCodec[S, R]
+    _archive_codec: PrivateArchiveCodec[S, _RetainedArchiveReceiptT]
     _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
     _expiry_events: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]]
 
@@ -1171,13 +1175,13 @@ class WindowsProductArchive(_WindowsProductPrivateData[_SessionLayoutT, _TargetT
 
 class WindowsProductBackup(
     WindowsProductArchive[_SessionLayoutT, _TargetT],
-    Generic[_SessionLayoutT, _TargetT, R],
+    Generic[_SessionLayoutT, _TargetT, _RetainedArchiveReceiptT],
 ):
     """Retain and verify an archive under the bound Installation's offline scope."""
 
     __slots__ = ()
     product: WindowsLocalWheelProductSessionOwner
-    _archive_io: WindowsPrivateArchiveIO[_TargetT, R]
+    _archive_io: WindowsPrivateArchiveIO[_TargetT, _RetainedArchiveReceiptT]
     _require_writer: Callable[[WindowsLocalWheelProductSessionOwner], None]
     _retention: BackupRetentionProjection
     _expiry_history: Callable[
@@ -1188,10 +1192,10 @@ class WindowsProductBackup(
         self._require_writer(self.product)
         self._targets.require_bound(self.layout, self.product)
 
-    def retain(self, key: PluginInstallationKeyV1) -> R:
+    def retain(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
         return self._retain_backup(key)
 
-    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> R:
+    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> _RetainedArchiveReceiptT:
         return self._verify_backup(key, backup_id_value)
 
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
@@ -1202,7 +1206,7 @@ class WindowsProductBackup(
             read_expiry=self._expiry_history, label=self._targets.label,
         )
 
-    def _retain_backup(self, key: PluginInstallationKeyV1) -> R:
+    def _retain_backup(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         source_root = self._root_for(key)
@@ -1217,7 +1221,7 @@ class WindowsProductBackup(
                 package_root=self.layout.package_root,
             )
 
-    def _verify_backup(self, key: PluginInstallationKeyV1, backup_id: str) -> R:
+    def _verify_backup(self, key: PluginInstallationKeyV1, backup_id: str) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         self._root_for(key)
