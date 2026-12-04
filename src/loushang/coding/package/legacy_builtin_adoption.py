@@ -14,7 +14,7 @@ from .legacy_builtin_acceptance import (
     accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
 )
 from .legacy_review import _reviewed_local_builtin_choices
-from .product_runtime import _adopt_coding_reviewed_plugins
+from .pre_b_snapshot import _FRESH_BOOTSTRAP
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
@@ -34,7 +34,7 @@ def adopt_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyAcceptanceV1:
     """Accept the old review once and seed only its builtin Product choices."""
 
-    return _adopt_coding_reviewed_plugins(
+    return _FRESH_BOOTSTRAP.adopt_reviewed(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         windows_candidate=windows_candidate,

@@ -41,7 +41,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
-    adopt_reviewed_product_plugins,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
@@ -435,21 +434,14 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
 ) -> CodingLegacyDisabledOnlyAcceptanceV1:
     """Install builtins from an explicitly accepted, fenced Source snapshot."""
 
-    return _adopt_coding_reviewed_plugins(
+    from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
+    return _FRESH_BOOTSTRAP.adopt_reviewed(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_disabled_only,
         reviewed_choices=lambda receipt: frozenset(receipt.review.reviewed_disabled_ids()),
     )
-
-
-_adopt_coding_reviewed_plugins = partial(
-    adopt_reviewed_product_plugins,
-    open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(*args, **kwargs),
-    resolve_roots=lambda layout: resolve_coding_package_epoch_layout(layout).fenced_runtime_open_kwargs(),
-    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-    history_label="Coding builtin-only Product",
-)
 
 
 _FRESH_INPUTS = FreshProductInputs(

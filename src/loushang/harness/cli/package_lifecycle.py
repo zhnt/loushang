@@ -199,7 +199,7 @@ def run_package_cutover_operator(
 
     def execute(workspace: Path) -> dict[str, object] | int:
         layout = resolve_layout(workspace)
-        epoch = bootstrap.resolve_epoch(layout)
+        epoch = bootstrap.cutover.resolve_epoch(layout)
         if action == "backup":
             return write_package_operator_result(inspect_backup(layout).to_dict())
         windows = os.name == "nt"

@@ -16,7 +16,7 @@ from .legacy_removed_acceptance import (
 from .legacy_removed_acceptance import (
     accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
 )
-from .product_runtime import _adopt_coding_reviewed_plugins
+from .pre_b_snapshot import _FRESH_BOOTSTRAP
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
@@ -35,7 +35,7 @@ def adopt_coding_first_b_removed_local(
 ) -> CodingLegacyRemovedAcceptanceV1:
     """Write the accepted absent choices and bootstrap current builtin choices."""
 
-    return _adopt_coding_reviewed_plugins(
+    return _FRESH_BOOTSTRAP.adopt_reviewed(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_removed_local,
