@@ -63,7 +63,6 @@ CODING_APPHOST_CANARY_TIMEOUT_SECONDS = 10.0
 CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES = 128
 CODING_APPHOST_CANARY_MAX_TRANSITIONS = 32
 
-_PROTOCOL_PREFIX = b"loushang-apphost-canary/v1 "
 _PROFILE_ID = "apphost-canary"
 _COMPATIBILITY_ID = "coding-apphost-canary-v1"
 _DIGESTS = {
@@ -123,8 +122,6 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
     _error_type = CodingAppHostCanaryError
     _error = staticmethod(lambda code: CodingAppHostCanaryError(code=code))
     _code_prefix = "coding_apphost_canary_"
-    _module = "loushang.coding.hosted._canary_child"
-    _line_prefix = _PROTOCOL_PREFIX
     _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
 
 class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostCanaryReportV1]):

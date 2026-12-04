@@ -37,6 +37,7 @@ from loushang.hosting.process_probe import (
     python_module_probe_request,
 )
 
+from .. import _worker_probe_child
 from ..runtime._owned_tasks import _UnpublishedProductOwners
 from ._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
@@ -170,8 +171,6 @@ class _NativeWorkerProbeAttempt(Generic[_ProbeStatusT]):
     _error_type: type[RuntimeError]
     _error: Callable[[str], RuntimeError]
     _code_prefix: str
-    _module: str
-    _line_prefix: bytes
     _attempt_fingerprint_domain: bytes
 
     def __init__(
@@ -228,13 +227,15 @@ class _NativeWorkerProbeAttempt(Generic[_ProbeStatusT]):
     async def start(self, *, correlation_id: str) -> _ProbeStatusT:
         if not correlation_id or self._probe.closed:
             raise self._failed("attempt_invalid")
-        request = python_module_probe_request(self._module, (self._nonce,), cwd=self._cwd)
+        request = python_module_probe_request(
+            _worker_probe_child.__name__, (self._nonce,), cwd=self._cwd,
+        )
         if request is None:
             raise self._failed("python_unavailable")
         try:
             await self._probe.run_exact_line(
                 request,
-                line=self._line_prefix + self._nonce.encode("ascii"),
+                line=_worker_probe_child.response_line(self._nonce).encode("ascii"),
                 timeout_seconds=self._timeout_seconds,
             )
         except ProcessProbeOutputError as error:
