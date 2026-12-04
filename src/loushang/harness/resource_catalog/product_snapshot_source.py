@@ -56,6 +56,9 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeBindingV1,
+    )
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 
 
@@ -255,6 +258,13 @@ class SelectedResourceCompilation(Generic[_CapturedBodyT]):
         return project_selected_resource_inputs(
             self.product_composition.resource_admissions, self.selected_manifests, self.resource_bodies
         )
+
+    def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
+        from loushang.harness.package_product._selected_plugin_revisions import (
+            require_current_manifests,
+        )
+
+        require_current_manifests(runtime, self.selected_manifests)
 
 
 def validate_base_resource_selection(

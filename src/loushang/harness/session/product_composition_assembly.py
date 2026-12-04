@@ -4265,14 +4265,35 @@ class ProductDataResourcePolicy:
 
     def compile_standalone(
         self, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        read_context: Callable[[], StandaloneProductDataSelection],
-        *, evaluated_at: int, capture_bodies: _CaptureResourceBodies[_BodyT],
+        read_context: Callable[[str], StandaloneProductDataSelection],
+        *,
+        composition_set: object,
+        composition_type: type,
+        product_label: str,
+        session_id: str,
+        evaluated_at: int,
+        capture_bodies: _CaptureResourceBodies[_BodyT],
         make_result: Callable[
             [ProductCompositionCompilation, tuple[PackageProductSelectedPluginManifestV1, ...], tuple[_BodyT, ...]],
             _DataCompilationT,
         ],
     ) -> _DataCompilationT:
-        _, compilation, _ = self.compile(selected, read_context, standalone=True, evaluated_at=evaluated_at)
+        if not selected or tuple(sorted(item.manifest.name for item in selected)) != tuple(
+            item.manifest.name for item in selected
+        ):
+            raise ValueError("Product external data selections must be sorted and nonempty")
+        if len({item.manifest.name for item in selected}) != len(selected):
+            raise ValueError("Product external data Plugin identity is duplicated")
+        if not isinstance(composition_set, composition_type):
+            raise TypeError(f"{product_label} composition set is required")
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError(f"{product_label} Product Session id is invalid")
+        if type(evaluated_at) is not int or evaluated_at < 0:
+            raise ValueError(f"{product_label} Product evaluation time is invalid")
+        _, compilation, _ = self.compile(
+            selected, lambda: read_context(f"session:{session_id.strip()}"),
+            standalone=True, evaluated_at=evaluated_at,
+        )
         bodies = capture_bodies(None, compilation, external_selected=selected)
         return make_result(compilation, selected, bodies)
 
