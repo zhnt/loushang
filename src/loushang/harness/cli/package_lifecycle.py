@@ -974,6 +974,26 @@ def preflight_product_package_wheels(
     return None
 
 
+def require_fenced_or_fresh_package_workspace(
+    workspace: Path,
+    *,
+    services: object | None,
+    resolve_layout: Callable[[Path], _FencedCliLayoutT],
+    is_fenced: Callable[[_FencedCliLayoutT], bool],
+    require_fresh: Callable[..., None],
+) -> None:
+    """Keep Wheel preflight read-only until the Product admits its storage."""
+    from loushang.harness.config.agent import SettingsManager
+
+    layout = resolve_layout(workspace)
+    if not is_fenced(layout):
+        settings = getattr(services, "settings_manager", None)
+        require_fresh(
+            layout, workspace=workspace,
+            settings_manager=settings if isinstance(settings, SettingsManager) else None,
+        )
+
+
 def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
     """An explicitly fenced CLI operation is scoped to its Product workspace."""
     if scope == "project":
@@ -1280,6 +1300,36 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     program: str
     repair_program: str
     gc_program: str
+
+    def run_selected(
+        self,
+        layout: _FencedCliLayoutT,
+        args: AgentCliArgs,
+        *,
+        is_fenced: Callable[[_FencedCliLayoutT], bool],
+        workspace: Path,
+        stdout: TextIO,
+        stderr: TextIO,
+    ) -> int | None:
+        """Dispatch a selected fenced mutation before Session startup."""
+        if not is_fenced(layout):
+            return None
+        changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
+            ("install", args.install_packages),
+            ("update", args.update_packages),
+        )
+        for action, sources in changes:
+            if sources:
+                return self.change(
+                    layout, action=action, sources=sources, workspace=workspace,
+                    scope=args.package_scope, stdout=stdout, stderr=stderr,
+                )
+        if args.uninstall_packages:
+            return self.remove(
+                layout, plugin_ids=args.uninstall_packages, workspace=workspace,
+                scope=args.package_scope, stdout=stdout, stderr=stderr,
+            )
+        return None
 
     def change(
         self, layout: _FencedCliLayoutT, *,

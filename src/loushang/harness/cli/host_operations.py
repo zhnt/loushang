@@ -9,7 +9,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
@@ -51,8 +51,10 @@ from loushang.harness.cli.model_listing import (
     list_model_entries,
 )
 from loushang.harness.cli.package_lifecycle import (
+    FencedPackageCliRoutes,
     PackageLifecycleError,
     PackageLifecycleRequest,
+    _FencedCliLayoutT,
     run_package_lifecycle,
 )
 from loushang.harness.cli.plugin_listing import (
@@ -177,35 +179,34 @@ async def run_agent_cli_early_operation(
 async def run_agent_cli_pre_runtime_operations(
     context: AgentCliStatePreparationContext[AgentArgsT],
     *,
-    open_plugin_management: Callable[[], PluginManagementCliBinding],
-    package_fenced: Callable[[], bool],
-    change_packages: Callable[[Literal["install", "update"], tuple[str, ...]], int],
-    uninstall_packages: Callable[[tuple[str, ...]], int],
+    open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
+    resolve_package_layout: Callable[[Path], _FencedCliLayoutT],
+    package_fenced: Callable[[_FencedCliLayoutT], bool],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
     capability_modes: Sequence[tuple[str, str]],
     workflow_path: str | None,
     workflow_runner: WorkflowCliRunner,
     format_error: Callable[[BaseException], str] = str,
 ) -> int | None:
     """Dispatch one-shot operations before acquiring a Session runtime."""
+    layout = resolve_package_layout(context.project_root)
     args = context.args
     if args.list_plugins and args.export is None:
         try:
-            records = list_plugin_records(open_plugin_management())
+            records = list_plugin_records(open_plugin_management(
+                context.project_root, getattr(context.services, "settings_manager", None),
+            ))
             context.stdout.write(format_plugin_records(records, args.list_plugins_format))
             return 0
         except (OSError, RuntimeError, ValueError) as error:
             context.stderr.write(f"Error: {error}\n")
             return 1
-    if package_fenced():
-        changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
-            ("install", args.install_packages),
-            ("update", args.update_packages),
-        )
-        for action, sources in changes:
-            if sources:
-                return change_packages(action, sources)
-        if args.uninstall_packages:
-            return uninstall_packages(args.uninstall_packages)
+    package_result = package_routes.run_selected(
+        layout, args, is_fenced=package_fenced, workspace=context.project_root,
+        stdout=context.stdout, stderr=context.stderr,
+    )
+    if package_result is not None:
+        return package_result
     if capability_modes:
         settings_manager = getattr(context.services, "settings_manager", None)
         apply_overrides = getattr(settings_manager, "apply_overrides", None)

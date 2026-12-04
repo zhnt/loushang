@@ -54,6 +54,7 @@ _ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayout] = FencedPackag
     repair_program="loushang-package-repair",
     gc_program="loushang-package-gc",
 )
+CODING_FENCED_CLI_ROUTES = _ROUTES
 _package_operator_output = _ROUTES.output
 _uninstall_operation_id = _ROUTES.removal_operation_id
 

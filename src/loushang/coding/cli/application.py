@@ -78,8 +78,7 @@ from loushang.coding.package.management_binding import (
     repair_coding_fenced_cli_desired_operation,
 )
 from loushang.coding.package.product_cli import (
-    route_coding_fenced_data_wheels,
-    uninstall_coding_fenced_data_wheels,
+    CODING_FENCED_CLI_ROUTES,
 )
 from loushang.coding.package.product_runtime import (
     require_fresh_coding_product_inputs_without_writes,
@@ -178,11 +177,13 @@ from loushang.harness.cli.host_operations import (
     run_agent_cli_pre_runtime_operations,
     run_agent_cli_session_operations,
 )
+from loushang.harness.cli.package_lifecycle import (
+    require_fenced_or_fresh_package_workspace,
+)
 from loushang.harness.cli.parser import RootCommandRoute
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.host.product_host import (
     ProductHostLifecycle,
     dispose_runtime_or_session,
@@ -366,15 +367,6 @@ async def run_cli(
     apphost_runner=run_coding_apphost_command,
     _prepared_screen_runner: Any = None,
 ) -> int:
-    def require_wheel_workspace(workspace: Path) -> None:
-        layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        if not coding_fenced_product_exists(layout):
-            settings = getattr(services, "settings_manager", None)
-            require_fresh_coding_product_inputs_without_writes(
-                layout, workspace=workspace,
-                settings_manager=settings if isinstance(settings, SettingsManager) else None,
-            )
-
     def root_commands() -> tuple[RootCommandRoute, ...]:
         command_options: dict[str, object] = {"cwd": cwd}
         service_options = {**command_options, "services": services, "build_services": build_default_services}
@@ -472,7 +464,12 @@ async def run_cli(
         argv, stdin=stdin, stdout=stdout, stderr=stderr, cwd=cwd,
         reject_usage=_reject_removed_legacy_resource_input, parse_args=_parse_application_args,
         package_mutation_requested=package_mutation_option_requested,
-        require_package_workspace=require_wheel_workspace,
+        require_package_workspace=partial(
+            require_fenced_or_fresh_package_workspace, services=services,
+            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+            is_fenced=coding_fenced_product_exists,
+            require_fresh=require_fresh_coding_product_inputs_without_writes,
+        ),
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(
             run_standalone_plugin_management,
@@ -623,22 +620,12 @@ async def _run_coding_pre_runtime_operation(
     *,
     workflow_runner: Any,
 ) -> int | None:
-    layout = resolve_coding_plugin_lifecycle_state_layout(context.project_root)
     return await run_agent_cli_pre_runtime_operations(
         context,
-        open_plugin_management=lambda: build_coding_plugin_management_cli_read_binding(
-            context.project_root,
-            getattr(context.services, "settings_manager", None),
-        ),
-        package_fenced=partial(coding_fenced_product_exists, layout),
-        change_packages=lambda action, sources: route_coding_fenced_data_wheels(
-            layout, action=action, sources=sources, workspace=context.project_root,
-            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
-        ),
-        uninstall_packages=lambda plugin_ids: uninstall_coding_fenced_data_wheels(
-            layout, plugin_ids=plugin_ids, workspace=context.project_root,
-            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
-        ),
+        open_plugin_management=build_coding_plugin_management_cli_read_binding,
+        resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
+        package_fenced=coding_fenced_product_exists,
+        package_routes=CODING_FENCED_CLI_ROUTES,
         capability_modes=context.args.capability_modes,
         workflow_path=context.args.prompt_steps,
         workflow_runner=workflow_runner,
