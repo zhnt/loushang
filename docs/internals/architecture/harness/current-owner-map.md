@@ -7489,3 +7489,39 @@ in-degree 0 and out-degree 6. Coding totals 46,873 attributed lines,
 including 45,867 directory lines and 109 directed internal edges. The
 gap to the target is 31,873 lines. Full P1–P4 acceptance and the final
 attribution review remain open.
+
+### Hosted catalog attachment and read-only Resume input
+
+The final source at `88f35b340` routes the installed native Hosted
+attachment through the existing
+[AppHost transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py).
+It opens the bounded history view, validates the claim against the
+original candidate and envelope, and returns the opened binding to the
+existing construction owner. The catalog already holds the display and
+the original Writer factory for the transfer. The shared Resume source
+checks the display's nominal history and closes it through the existing
+owner. The
+[AppHost Session service adapter](../../../../src/loushang/apphost/integrations/session_control.py)
+now dispatches optional input observations and handles closing,
+missing-capability and invalid-result errors. Coding keeps the identity
+namespace, nominal query and result records, compatibility bindings and
+transcript format. AppService still authorizes the reads.
+
+All 29 current Hosted test cases passed at both `c49653f55` and
+`88f35b340`. The cases exercise stable-input activation on Linux, original
+Writer transfer, resumed input observation, create replay, stale candidate
+refusal, cleanup failures and lease contention across processes. The
+platform-parameter cases exercise branch selection with simulated
+platform facts. At the final commit, scoped Ruff and mypy passed and 38
+direct public method signatures matched the baseline. The separate
+historical catalog value probe returned 22 passes and the same nine
+existing failures with identical assertion messages on both revisions.
+Those probe failures remain open under the historical fixture.
+
+Coding removed 49 lines and added 18 for Product binding and
+compatibility, a net reduction of 31. AppHost gained 48 lines net. The four
+production roots gained 17 lines. Hosted has 5,229 Coding lines, in-degree
+1 and out-degree 10. Coding totals 46,842 attributed lines, including
+45,836 in the Coding directory with 109 directed internal edges. The
+gap to the target is 31,842 lines. Full P1–P4, remaining native platform
+evidence and final attribution remain open.
