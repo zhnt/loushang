@@ -189,7 +189,11 @@ _FRESH_BOOTSTRAP = FreshProductBootstrap(
     policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     cutover=_SNAPSHOT_CUTOVER,
-    resolve_workspace_layout=resolve_coding_plugin_lifecycle_state_layout,
+    resolve_workspace_layout=lambda workspace, *, historical_origin: (
+        _product_runtime.resolve_coding_plugin_lifecycle_state_layout(
+            workspace, historical_origin=historical_origin,
+        )
+    ),
     source_catalogs=_product_runtime._SOURCE_CATALOGS,
     read_installed_version=lambda: _product_runtime.version("loushang"),
     open_application=lambda *args, **kwargs: (
