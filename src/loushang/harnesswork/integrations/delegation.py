@@ -19,7 +19,6 @@ from loushang.harness.multiagent import (
     AgentRef,
     AgentTypeRegistry,
     AgentTypeSpec,
-    ControlLimits,
     ForkTier,
     HostCaller,
     MultiAgentControl,
@@ -437,8 +436,8 @@ class SessionGoalDelegation:
     The Product supplies the child factory and child Session policy.
     Private policy attributes declare choice/view/Work
     types, history format, ref codec, tool/phase/worker vocabulary, operation
-    and report role. _context_prompt reads the Product prompt; _work_type
-    retains its real compatibility class. These hooks do not
+    and report role. The admitted profile supplies the prompt and tool policy.
+    _work_type retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
     and the original owners it calls.
     """
@@ -464,11 +463,15 @@ class SessionGoalDelegation:
         )
 
     def __init__(
-        self, *, session, work, allowance, blobs, reader, source_identity, selection
+        self, *, owner, profile, blobs, reader, source_identity,
+        create_factory: Callable[..., SessionSubagentFactory],
+        approval_resolver: object,
+        additional_tool_policy: PolicyEvaluator | None,
     ):
-        self.session, self.work, self.allowance = session, work, allowance
+        self.owner, self.profile = owner, profile
+        self.session, self.work, self.allowance = owner._session, owner._work, owner._allowance
         self.blobs, self.reader, self.source_identity = blobs, reader, source_identity
-        self.selection = selection
+        self.selection = profile.execution_policy.choice
         self.revision = 0
         self.gate = asyncio.Lock()
         self.children = {}
@@ -477,13 +480,9 @@ class SessionGoalDelegation:
         self.closing = False
         self.fenced = False
         self.cleanup_pending = set()
-        self.model = self.model_data(session)
+        self.model = self.model_data(self.session)
 
-    def _bind_child_family(
-        self, *, limits: ControlLimits,
-        create_factory: Callable[..., SessionSubagentFactory],
-        additional_tool_policy: PolicyEvaluator | None,
-    ) -> None:
+        limits = profile.execution_policy.limits
         self.additional_tool_policy = additional_tool_policy
         self.control = MultiAgentControl(
             limits=limits,
@@ -499,6 +498,9 @@ class SessionGoalDelegation:
         self.runtime = SessionMultiAgentRuntime(
             control=self.control,
             child_factory=create_factory(
+                session_dir=owner.data_root / "sessions",
+                cwd=owner.workspace,
+                approval_resolver=approval_resolver,
                 tool_registry=WorkspaceToolRegistry(),
                 runtime_builder=self._build,
                 default_model_provider=lambda: self.session.agent.model,
@@ -526,7 +528,11 @@ class SessionGoalDelegation:
         return child
 
     def _new_child_tool_policy(self):
-        raise NotImplementedError
+        return self.profile.tool_policy(self.owner.workspace)
+
+    @property
+    def _context_prompt(self):
+        return self.profile.system_prompt
 
     def _create_child_sdk(self, **kwargs):
         raise NotImplementedError

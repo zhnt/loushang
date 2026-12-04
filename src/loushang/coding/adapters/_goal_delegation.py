@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime_with_product_policy as _create_agent_session_runtime,
@@ -62,28 +61,11 @@ class DelegatedSessions(SessionGoalDelegation):
         approval_resolver,
         additional_tool_policy=None,
     ):
-        self.owner, self.profile = owner, profile
         super().__init__(
-            session=owner._session,
-            work=owner._work,
-            allowance=owner._allowance,
-            blobs=blobs,
-            reader=reader,
-            source_identity=source_identity,
-            selection=profile.execution_policy.choice,
+            owner=owner, profile=profile, blobs=blobs, reader=reader,
+            source_identity=source_identity, create_factory=CodingSubagentFactory,
+            approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
         )
-        self._bind_child_family(
-            limits=profile.execution_policy.limits,
-            create_factory=partial(
-                CodingSubagentFactory,
-                session_dir=owner.data_root / "sessions", cwd=owner.workspace,
-                approval_resolver=approval_resolver,
-            ),
-            additional_tool_policy=additional_tool_policy,
-        )
-
-    def _new_child_tool_policy(self):
-        return self.profile.tool_policy(self.owner.workspace)
 
     def _create_child_sdk(self, **kwargs):
         return _create_agent_session_runtime(
@@ -100,10 +82,6 @@ class DelegatedSessions(SessionGoalDelegation):
     @property
     def _work_type(self):
         return DelegatedWork
-
-    @property
-    def _context_prompt(self):
-        return self.profile.system_prompt
 
 
 class DelegatedWork(DelegatedSessionWork):
