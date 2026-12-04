@@ -7562,3 +7562,40 @@ Coding composition now has 5,269 lines and runtime has 430. Coding totals
 46,823 attributed lines, including 45,817 in the Coding directory with
 109 directed internal edges. The gap to the target is 31,823 lines.
 Full P1–P4 acceptance and final attribution remain open.
+
+### Agent CLI grammar for Method, Work and Plugin operations
+
+At `eee309344`, the original
+[Coding argument entry](../../../../src/loushang/coding/cli/args.py)
+calls the existing [Harness Agent CLI](../../../../src/loushang/harness/cli/agent_args.py)
+for both initial parsing and the pass after Extension flag discovery.
+Harness CLI registers flags, normalizes aliases, captures unknown long
+options for discovery and projects typed constructor values. The same
+owner declares the [Method, Work and Plugin management grammar](../../../../src/loushang/harness/cli/profile.py).
+Method subcommand rewrites belong to the existing Method listing module.
+The generic profile parser and the Agent parser now share the same
+ownership projection, and Coding no longer lists each parsed Product
+field a second time. Coding supplies the Profile, capability and Worker
+options, help text for its specific operations and the original nominal
+`CliArgs` record. The removed-resource admission rule and execution
+policies still use the original Coding routes.
+
+The same 31 focused cases passed before and after. Direct comparison
+matched all 109 root argument declarations in order, the 120 dataclass
+fields, eight public callable signatures, 11,707 bytes of parser help,
+and output, errors and values for 45 ordinary and six dynamic-flag cases.
+Scoped Ruff and mypy passed.
+
+The 74 additional cases passed on both commits, including production
+Method listing and plan display, Work log inspection, local Plugin
+inventory, rejection of combined writes and unfenced preview, and the
+existing Coding and Harness cold-import constraints. The two groups
+contain 105 distinct successful tests.
+
+Coding removed 286 lines and added 33, for a net reduction of 253.
+Harness CLI gained 282 lines. The four production roots grew by 29
+lines. Coding CLI now has 3,139 lines, in-degree 2 and out-degree 16.
+Coding totals 46,570 attributed lines, including 45,564 in the Coding
+directory with 109 directed internal edges. The gap to the target is
+31,570 lines. Full P1–P4 acceptance, remaining native evidence and
+final attribution review remain open.
