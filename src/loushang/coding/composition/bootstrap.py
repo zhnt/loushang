@@ -227,9 +227,11 @@ from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
+    AgentProductConstructionResult,
     AgentProductSessionCompletion,
     CapabilityStartupRoots,
     PackageStartupProfile,
+    _CatalogStartupArguments,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
     configure_session_skill_discovery,
@@ -1009,7 +1011,7 @@ def _create_agent_session(
             finish=partial(
                 initial_catalog.install_deferred_workspace_plugin,
                 enabled="coding.lsp.default" in capability_startup.deferred,
-                generation=CodingDeferredLspGeneration, runtime=product_base_runtime,
+                generation=CodingDeferredLspGeneration,
                 host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
                 configure=lambda: lsp_configuration(lsp_discovery.current()),
                 persistent=lambda: session_manager.persist, state_directory="deferred-lsp",
@@ -1066,38 +1068,14 @@ def _create_agent_session(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
         default_system_prompt=coding_kernel_prompt,
     )
-    with initial_catalog.guard_startup(
-        read_failure_custodian=coding_capability_plugin_failure_custodian,
-        managed=managed,
-        private_label="Coding Arch private-state cleanup",
-        deferred_label="Deferred Coding LSP management-state cleanup",
-    ):
-        result = construction_binding.construct(
+    def construct(
+        catalog_inputs: _CatalogStartupArguments,
+    ) -> AgentProductConstructionResult[AgentSession, ExtensionRunner]:
+        return construction_binding.construct(
             services=services,
             package_materializer=resolved_package_materializer,
             package_product_runtime_factory=package_product_runtime_factory,
-            session_id=session_id,
-            package_product_workspace=session_manager.package_product_workspace(),
-            cwd=session_manager.get_cwd(),
             extension_flag_values=extension_flag_values,
-            catalog_authoritative=True,
-            prepare_catalog_bootstrap_projection=(
-                prepare_initial_resource_catalog_projection
-            ),
-            prepare_package_product_catalog_bootstrap_projection=(
-                prepare_package_product_catalog_projection
-                if product_base_requested
-                else None
-            ),
-            package_product_catalog_failure=(
-                (
-                    initial_catalog.record_admission_failure,
-                    "Coding Product runtime bootstrap cleanup",
-                )
-                if product_base_requested
-                else None
-            ),
-            selected_plugin_packages=selected_plugin_packages,
             explicit_system_prompt=system_prompt,
             append_system_prompt=resolved_append_system_prompt,
             model=model,
@@ -1124,7 +1102,21 @@ def _create_agent_session(
                 cast(list[dict[str, object]], scoped_models)
             ),
             finish_startup=finish_startup,
+            **catalog_inputs,
         )
+
+    result = initial_catalog.construct_startup(
+        construct,
+        session_manager=session_manager,
+        legacy=prepare_initial_resource_catalog_projection,
+        fenced=prepare_package_product_catalog_projection if product_base_requested else None,
+        selected_plugin_packages=selected_plugin_packages,
+        record_failure=initial_catalog.record_admission_failure,
+        read_failure_custodian=coding_capability_plugin_failure_custodian,
+        managed=managed,
+        private_label="Coding Arch private-state cleanup",
+        deferred_label="Deferred Coding LSP management-state cleanup",
+    )
     return result.session
 
 

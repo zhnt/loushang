@@ -2016,6 +2016,22 @@ class _CatalogSessionArguments(TypedDict):
     resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort
 
 
+_StartupResultT = TypeVar("_StartupResultT")
+
+
+class _CatalogStartupArguments(TypedDict):
+    session_id: str
+    package_product_workspace: Path
+    cwd: str
+    catalog_authoritative: bool
+    prepare_catalog_bootstrap_projection: CatalogBootstrapProjectionPreparer
+    prepare_package_product_catalog_bootstrap_projection: (
+        PackageProductCatalogBootstrapProjectionPreparer | None
+    )
+    package_product_catalog_failure: tuple[Callable[[BaseException], None], str] | None
+    selected_plugin_packages: Sequence[SelectedPluginPackageInput]
+
+
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
@@ -2672,7 +2688,6 @@ class SessionStartupCustody(
         *,
         enabled: bool,
         generation: type[_DeferredGenerationT],
-        runtime: PackageProductRuntimeBindingV1 | None,
         host_boot_id: str,
         tool_names: tuple[str, ...],
         persistent: Callable[[], bool],
@@ -2694,6 +2709,7 @@ class SessionStartupCustody(
         """Connect the admitted Catalog to one dormant workspace capability."""
         if not enabled:
             return
+        runtime = self.catalog_selection.runtime
         management_cleanup = managed.deferred_cleanup if managed is not None else None
         roots = self.capability_roots
 
@@ -2749,18 +2765,38 @@ class SessionStartupCustody(
             install=lambda slot: install(session, slot, management_cleanup),
         )
 
-    @contextmanager
-    def guard_startup(
+    def construct_startup(
         self,
+        construct: Callable[[_CatalogStartupArguments], _StartupResultT],
         *,
+        session_manager: _ManagedStartupSession,
+        legacy: CatalogBootstrapProjectionPreparer,
+        fenced: PackageProductCatalogBootstrapProjectionPreparer | None,
+        selected_plugin_packages: Sequence[SelectedPluginPackageInput],
+        record_failure: Callable[[BaseException], None],
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
         managed: _ManagedStartupCleanup | None,
         private_label: str,
         deferred_label: str,
-    ) -> Iterator[None]:
-        """Rollback original startup owners until the Session owns its own cleanup."""
+    ) -> _StartupResultT:
+        """Construct and publish through this Catalog's original rollback custody."""
         try:
-            yield
+            inputs = _CatalogStartupArguments(
+                session_id=self.session_id,
+                package_product_workspace=session_manager.package_product_workspace(),
+                cwd=session_manager.get_cwd(),
+                catalog_authoritative=True,
+                prepare_catalog_bootstrap_projection=legacy,
+                prepare_package_product_catalog_bootstrap_projection=fenced,
+                package_product_catalog_failure=(
+                    (record_failure, f"{self.product_label} Product runtime bootstrap cleanup")
+                    if fenced is not None
+                    else None
+                ),
+                selected_plugin_packages=selected_plugin_packages,
+            )
+            return construct(inputs)
+
         except BaseException as error:
             cleanup = get_session_construction_cleanup(error)
             if cleanup is not None and cleanup.owns_session(self._constructed_session):
