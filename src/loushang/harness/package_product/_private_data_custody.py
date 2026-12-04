@@ -599,36 +599,6 @@ def require_private_data_sdk_route(
         raise ValueError(unavailable)
 
 
-def require_posix_private_data_sdk_binding(
-    workspace: Path, layout: _SourceLayoutT, identity: tuple[int, int], *,
-    matches_layout: Callable[[Path, _SourceLayoutT], bool],
-    invalid: str,
-) -> None:
-    if not matches_layout(workspace, layout) or not is_workspace_directory_identity(identity):
-        raise ValueError(invalid)
-
-
-def require_windows_private_data_sdk_binding(
-    workspace: Path, layout: _SourceLayoutT, *,
-    layout_type: type[_SourceLayoutT], resolve_layout: Callable[[Path], _SourceLayoutT],
-    platform_name: str, runtime_version: str, runtime_protocol_epoch: int,
-    assert_workspace: Callable[[], None], unavailable: str,
-) -> None:
-    if (
-        platform_name != "nt"
-        or not isinstance(layout, layout_type)
-        or layout.scope_id != resolve_layout(workspace).scope_id
-        or not workspace.is_absolute()
-        or workspace != workspace.resolve(strict=True)
-        or type(runtime_version) is not str
-        or not runtime_version
-        or type(runtime_protocol_epoch) is not int
-        or runtime_protocol_epoch < 1
-    ):
-        raise ValueError(unavailable)
-    assert_workspace()
-
-
 @dataclass(frozen=True, slots=True)
 class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
     """Admit one native Product and observe only its bound Installation data."""
@@ -1694,14 +1664,20 @@ class WindowsPrivateDataSdkOperations(
     ]
 
     def __post_init__(self) -> None:
-        require_windows_private_data_sdk_binding(
-            self.workspace, self.layout,
-            layout_type=self._layout_type, resolve_layout=self._resolve_layout,
-            platform_name=os.name, runtime_version=self.runtime_version,
-            runtime_protocol_epoch=self.runtime_protocol_epoch,
-            assert_workspace=self._assert_workspace_identity,
-            unavailable=f"{self._label} backup candidate is unavailable",
-        )
+        workspace, layout = self.workspace, self.layout
+        if (
+            os.name != "nt"
+            or not isinstance(layout, self._layout_type)
+            or layout.scope_id != self._resolve_layout(workspace).scope_id
+            or not workspace.is_absolute()
+            or workspace != workspace.resolve(strict=True)
+            or type(self.runtime_version) is not str
+            or not self.runtime_version
+            or type(self.runtime_protocol_epoch) is not int
+            or self.runtime_protocol_epoch < 1
+        ):
+            raise ValueError(f"{self._label} backup candidate is unavailable")
+        self._assert_workspace_identity()
 
     @property
     def installation_key(self) -> PluginInstallationKeyV1:
@@ -1991,11 +1967,11 @@ class PosixPrivateDataSdkOperations(
     ]
 
     def __post_init__(self) -> None:
-        require_posix_private_data_sdk_binding(
-            self.workspace, self.layout, self.workspace_identity,
-            matches_layout=self._matches_layout,
-            invalid=f"{self._installation_label} backup workspace is invalid",
-        )
+        if (
+            not self._matches_layout(self.workspace, self.layout)
+            or not is_workspace_directory_identity(self.workspace_identity)
+        ):
+            raise ValueError(f"{self._installation_label} backup workspace is invalid")
 
     @property
     def installation_key(self) -> PluginInstallationKeyV1:
