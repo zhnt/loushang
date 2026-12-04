@@ -8575,3 +8575,30 @@ runtime handoff exited. This batch leaves 44,603 Coding directory lines,
 109 internal edges and 45,609 attributed lines. It is down 13,858 from the
 fixed baseline and 30,609 above the target. Native Windows and full P1–P4
 acceptance remain open.
+
+### Managed Plugin startup leases retained by the Catalog
+
+At `d9c7fb0f2`, [Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+retains the original managed Startup lease and the immutable workspace
+capability selection. Legacy eager preparation, fenced Catalog observation,
+deferred publication and startup rollback read those retained inputs.
+The managed preparation still opens the original lifecycle and transfers
+its original cleanup callbacks. Coding supplies the Plugin configuration,
+admission errors and the Base assembler.
+
+The same six Linux startup cases passed before and after the cutover.
+They cover startup recovery, Base and LSP failure cleanup, deferred LSP
+activation, Base publication rollback, and fenced materializer selection.
+The eight public Coding bootstrap signatures matched. Scoped Ruff and
+mypy passed. Three selected architecture checks passed. The Harness-wide
+acyclicity check reported three existing components with cycles. Using
+the check's own import collector, the only modified Harness source had
+identical cross-component edges before and after, with no lazy exports.
+
+Coding removed 25 lines and added 11. Harness Session removed 55 and
+added 60. The old split Base, capability selection and cleanup bindings
+exited from the Product call path. Compatibility added zero lines and
+production Python fell by nine lines overall. Coding has 44,589 directory
+lines, 109 internal edges and 45,595 attributed lines. It is down 13,872
+from the fixed baseline and 30,595 above the target. Native Windows and
+full P1–P4 acceptance remain open.
