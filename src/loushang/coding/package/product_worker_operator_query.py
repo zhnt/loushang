@@ -23,7 +23,7 @@ from .product_worker_capability import (
 )
 from .product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
     validate_coding_worker_query_symbol,
 )
 from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
@@ -66,9 +66,7 @@ async def query_coding_product_worker(
         composition=_WORKER_SESSION_COMPOSITION,
         bind_authority=_bind_query_authority,
         facet_id=CODING_WORKER_QUERY_FACET_ID,
-        query=lambda session, symbol: bind_coding_worker_query_consumer(session).query(
-            symbol=symbol
-        ),
+        consumer_type=CodingWorkerQueryCapabilityConsumer,
         prepare_inputs=prepare_coding_product_worker_session_inputs,
         clock=lambda: int(time.time()),
         eligibility_duration=300,

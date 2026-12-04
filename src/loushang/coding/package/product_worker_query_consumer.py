@@ -11,12 +11,14 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerSnapshot,
 )
-from loushang.harness.session.agent_product import AgentProductSession
+from loushang.harness.session.agent_product import (
+    AgentProductSession,
+    capture_worker_symbol_consumer,
+)
 from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
 from loushang.harness.worker.facet_owner import (
     CapabilityWorkerFacetOwnerPolicy,
@@ -83,8 +85,6 @@ def bind_coding_worker_query_facet_owner(
 class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     """One generation-scoped Product view of the admitted query facet."""
 
-    facets: CapabilityFacetSet
-
     _query_requirement = CODING_WORKER_QUERY_REQUIREMENT
     _query_facet_id = CODING_WORKER_QUERY_FACET_ID
     _query_label = "Coding Worker query"
@@ -96,11 +96,7 @@ def bind_coding_worker_query_consumer(
 ) -> CodingWorkerQueryCapabilityConsumer:
     """Capture the explicit selected Worker from a prepared Product Session."""
 
-    if not isinstance(session, AgentProductSession):
-        raise TypeError("Coding Worker query requires a Product Session")
-    return CodingWorkerQueryCapabilityConsumer(
-        session.capture_host_product_consumer(CODING_WORKER_QUERY_REQUIREMENT)
-    )
+    return capture_worker_symbol_consumer(session, CodingWorkerQueryCapabilityConsumer)
 
 
 __all__ = [

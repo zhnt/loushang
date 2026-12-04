@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from loushang.harness.capabilities.contracts import CapabilityRequirement
@@ -177,10 +178,10 @@ class CapabilityWorkerReadOnlyFacetProxy:
         return grant, decoder
 
 
+@dataclass(frozen=True, slots=True)
 class _WorkerSymbolFacetConsumer:
     """Query one admitted, generation-scoped read-only Worker facet."""
 
-    __slots__ = ()
     facets: CapabilityFacetSet
     _query_requirement: ClassVar[CapabilityRequirement]
     _query_facet_id: ClassVar[str]

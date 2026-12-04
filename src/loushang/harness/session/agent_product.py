@@ -275,6 +275,7 @@ from loushang.harness.transcript import (
     CompactionResult,
     ProductTranscriptSession,
 )
+from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.workspace.exec import ExecCaptureFactory, ExecService
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 
@@ -381,6 +382,18 @@ class WorkerSymbolQueryToolExecution:
 
 
 _WorkerQueryToolT = TypeVar("_WorkerQueryToolT", bound=WorkerSymbolQueryToolExecution)
+_WorkerSymbolConsumerT = TypeVar("_WorkerSymbolConsumerT", bound=_WorkerSymbolFacetConsumer)
+
+
+def capture_worker_symbol_consumer(
+    session: AgentProductSession, consumer_type: type[_WorkerSymbolConsumerT],
+) -> _WorkerSymbolConsumerT:
+    """Capture the selected Worker facet from the exact prepared Session graph."""
+    if not isinstance(session, AgentProductSession):
+        raise TypeError(f"{consumer_type._query_label} requires a Product Session")
+    return consumer_type(
+        session.capture_host_product_consumer(consumer_type._query_requirement)
+    )
 
 
 def prepare_worker_symbol_query_tool(
