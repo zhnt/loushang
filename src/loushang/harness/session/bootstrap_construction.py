@@ -1444,6 +1444,23 @@ class _ManagedStartupLifecycle(Protocol):
     def release_owned_process_startup_lease(self) -> None: ...
 
 
+class _ManagedStartupSession(Protocol):
+    @property
+    def persist(self) -> bool: ...
+
+    def get_cwd(self) -> str: ...
+    def package_product_workspace(self) -> Path: ...
+    def legacy_plugin_workspace(self) -> Path | None: ...
+
+
+class _ManagedStartupCleanup(Protocol):
+    @property
+    def eager_cleanup(self) -> Callable[[], None] | None: ...
+
+    @property
+    def deferred_cleanup(self) -> Callable[[], None] | None: ...
+
+
 _LayoutT = TypeVar("_LayoutT", bound=_ManagedStartupLayout)
 _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
@@ -1544,21 +1561,25 @@ def session_plugin_owner_id(
 
 def prepare_managed_plugin_startup(
     *,
-    resolve_layout: Callable[[str | None], _LayoutT],
+    session_manager: _ManagedStartupSession,
+    services: BootstrapServices,
+    use_fenced_package: bool,
+    has_supplied_catalog: bool,
+    needs_capabilities: bool,
+    resolve_persistent_layout: Callable[..., _LayoutT],
+    resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
     materializer_type: type[_MaterializerT],
     package_materializer: _MaterializerT | None,
     resolved_package_materializer: _MaterializerT | None,
     ephemeral_prefix: str,
-    session_persistent: bool,
-    has_configured_settings: Callable[[], bool],
     prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT | None] | None,
     needs_eager: bool,
     needs_deferred: bool,
-    diagnostics_service: DiagnosticsService,
     session_id: str,
     authority_mismatch: Callable[[], Exception],
-    record_failure: Callable[[BaseException], None],
+    read_failure_code: Callable[[BaseException], str | None],
+    failure_check: str,
     prepare_capability: _PrepareManagedCapability[
         _LifecycleT, _MaterializerT, _ManagedRequestT, _ManagedConfigT, _PrimaryT,
         _ManagedPreparationT,
@@ -1567,9 +1588,18 @@ def prepare_managed_plugin_startup(
 ) -> ManagedPluginStartup[
     _LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
     _ManagedConfigT, _ManagedPreparationT,
-]:
+] | None:
     """Hand off the original startup lease and temporary root, or recover both."""
-    use_ephemeral = not session_persistent and not has_configured_settings()
+    if (
+        use_fenced_package
+        or has_supplied_catalog
+        or (prepare_primary is None and not needs_capabilities)
+    ):
+        return None
+    session_persistent = session_manager.persist
+    diagnostics_service = services.diagnostics_service
+    # Configured settings retain durable Desired State even with a temporary transcript.
+    use_ephemeral = not session_persistent and services.settings_manager.global_base_dir is None
     record_diagnostics = partial(
         record_package_lockfile_diagnostics,
         diagnostics_service=diagnostics_service,
@@ -1586,7 +1616,14 @@ def prepare_managed_plugin_startup(
     materializer = None
     primary_cleanup = eager_cleanup = deferred_cleanup = None
     try:
-        layout = resolve_layout(ephemeral.name if ephemeral is not None else None)
+        cwd = session_manager.get_cwd()
+        if ephemeral is None:
+            layout = resolve_persistent_layout(
+                session_manager.package_product_workspace(),
+                historical_origin=session_manager.legacy_plugin_workspace(),
+            )
+        else:
+            layout = resolve_ephemeral_layout(ephemeral.name, cwd=cwd)
         if (
             ephemeral is None
             and package_materializer is not None
@@ -1613,7 +1650,12 @@ def prepare_managed_plugin_startup(
             else None
         )
     except BaseException as error:
-        record_failure(error)
+        code = read_failure_code(error)
+        if code is not None:
+            services.diagnostics_service.capture_failure(
+                code=code, error=str(error), phase="startup", source="bootstrap",
+                session_id=session_id, details={"check": failure_check, "ok": False},
+            )
         if materializer is not None:
             record_diagnostics(
                 [
@@ -1713,6 +1755,10 @@ class _CatalogDataCompilation(_InstalledResourceCompilation, Protocol):
 class _CatalogSeedSource(Protocol):
     @property
     def plan_seed(self) -> ProductPluginPlanSeed: ...
+
+
+class _StartupEnablementCompatibility(Protocol):
+    def reconcile(self) -> None: ...
 
 
 _CatalogSeedSourceT = TypeVar("_CatalogSeedSourceT", bound=_CatalogSeedSource)
@@ -2185,7 +2231,7 @@ class SessionStartupCustody(
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None], _CatalogPreparationT | None
         ] | None,
-        reconcile_compatibility: Callable[[], None],
+        open_compatibility: Callable[[], _StartupEnablementCompatibility | None],
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
         try:
@@ -2196,7 +2242,9 @@ class SessionStartupCustody(
             composition = self._compile_legacy_composition(
                 receipt, evaluated_at, refresh=False, prepare_capabilities=prepare_capabilities,
             )
-            reconcile_compatibility()
+            compatibility = open_compatibility()
+            if compatibility is not None:
+                compatibility.reconcile()
             if composition is not None:
                 evaluated_at = composition.authority_context.evaluated_at
             return self.prepare_initial_catalog(
@@ -2609,9 +2657,9 @@ class SessionStartupCustody(
         self,
         *,
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
-        management_cleanup: Callable[[], None] | None,
+        managed: _ManagedStartupCleanup | None,
         private_label: str,
-        before: tuple[str, Callable[[], None] | None],
+        deferred_label: str,
         base_preparation: _PreparedCompositionCleanup | None,
     ) -> Iterator[None]:
         """Rollback original startup owners until the Session owns its own cleanup."""
@@ -2634,13 +2682,14 @@ class SessionStartupCustody(
                 steps = (
                     (
                         f"{self.product_label} Capability Plugin management-state cleanup",
-                        management_cleanup,
+                        managed.eager_cleanup if managed is not None else None,
                     ),
                     (preparation_label, self.state_cleanup),
                     (private_label, self.private_cleanup),
                 )
             else:
                 steps = ((preparation_label, preparation.close),)
+            before = (deferred_label, managed.deferred_cleanup if managed is not None else None)
             run_cleanup_steps(
                 error,
                 ((label, cleanup) for label, cleanup in (before, *steps, after) if cleanup is not None),

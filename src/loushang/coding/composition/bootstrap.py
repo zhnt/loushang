@@ -737,7 +737,6 @@ def _create_agent_session(
     def coding_plugin_clock() -> int:
         return time.time_ns() // 1_000_000
 
-    managed = None
     use_managed_base = "coding.base" in requested_plugin_ids
     include_base_tools = session_no_tools_mode is None and (
         resolved_invocation_profile is None
@@ -755,47 +754,40 @@ def _create_agent_session(
         resolved_invocation_profile is None
         or resolved_invocation_profile.include_base_command_contribution
     )
-    if (
-        package_product_runtime_factory is None
-        and initial_resource_catalog_product_composition_assembly is None
-        and (use_managed_base or capability_plugins_enabled_for_session)
-    ):
-
-        def prepare_primary(
-            lifecycle: CodingPluginLifecycle,
-            selected_materializer: PackageMaterializer,
-            cleanup: Callable[[], None] | None,
-        ) -> CodingBasePluginAssembly | None:
-            return prepare_managed_coding_base_plugin_assembly(
-                resolved_composition_set,
-                session_id=session_id,
-                package_materializer=selected_materializer,
-                lifecycle=lifecycle,
-                legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
-                host_environment=session_host_environment,
-                include_tool_contribution=include_base_tools,
-                include_tool_claim_prompt=include_base_tool_claim,
-                include_skill_contribution=include_base_skills,
-                include_command_contribution=include_base_commands,
-                state_cleanup=cleanup,
-                session_owner_id=(_session_manager_plugin_owner_id(session_manager)),
-            )
-
-        # A configured settings runtime keeps Product desired state durable
-        # even when the Session itself has no persistent transcript.
-        managed = prepare_managed_plugins(
-            session_manager=session_manager,
-            services=services,
+    def prepare_primary(
+        lifecycle: CodingPluginLifecycle,
+        selected_materializer: PackageMaterializer,
+        cleanup: Callable[[], None] | None,
+    ) -> CodingBasePluginAssembly | None:
+        return prepare_managed_coding_base_plugin_assembly(
+            resolved_composition_set,
             session_id=session_id,
-            package_materializer=package_materializer,
-            resolved_package_materializer=resolved_package_materializer,
-            ephemeral_prefix="loushang-coding-plugin-",
-            prepare_primary=prepare_primary if use_managed_base else None,
-            needs_eager=bool(capability_startup.eager),
-            needs_deferred=bool(capability_startup.deferred),
-            clock=coding_plugin_clock,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            package_materializer=selected_materializer,
+            lifecycle=lifecycle,
+            legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
+            host_environment=session_host_environment,
+            include_tool_contribution=include_base_tools,
+            include_tool_claim_prompt=include_base_tool_claim,
+            include_skill_contribution=include_base_skills,
+            include_command_contribution=include_base_commands,
+            state_cleanup=cleanup,
+            session_owner_id=_session_manager_plugin_owner_id(session_manager),
         )
+
+    managed = prepare_managed_plugins(
+        session_manager=session_manager, services=services, session_id=session_id,
+        use_fenced_package=package_product_runtime_factory is not None,
+        has_supplied_catalog=initial_resource_catalog_product_composition_assembly is not None,
+        needs_capabilities=capability_plugins_enabled_for_session,
+        package_materializer=package_materializer,
+        resolved_package_materializer=resolved_package_materializer,
+        ephemeral_prefix="loushang-coding-plugin-",
+        prepare_primary=prepare_primary if use_managed_base else None,
+        needs_eager=bool(capability_startup.eager),
+        needs_deferred=bool(capability_startup.deferred),
+        clock=coding_plugin_clock,
+        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+    )
     coding_base_plugin_assembly = managed.primary if managed is not None else None
     deferred_lsp_management_state_cleanup = managed.deferred_cleanup if managed is not None else None
 
@@ -853,14 +845,6 @@ def _create_agent_session(
         else ()
     )
 
-    def reconcile_compatibility() -> None:
-        compatibility = bind_coding_plugin_enablement_compatibility(
-            session_plugin_lifecycle_layout(session_manager),
-            services.settings_manager,
-        )
-        if compatibility is not None:
-            compatibility.reconcile()
-
     prepare_initial_resource_catalog_projection = partial(
         initial_catalog.prepare_legacy_catalog,
         admission_error=CodingResourceCatalogAdmissionError,
@@ -882,7 +866,9 @@ def _create_agent_session(
                 ),
             ) if capability_startup.eager else None
         ),
-        reconcile_compatibility=reconcile_compatibility,
+        open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
+            session_plugin_lifecycle_layout(session_manager), services.settings_manager,
+        ),
     )
 
     def prepare_package_product_catalog_projection(
@@ -1131,12 +1117,9 @@ def _create_agent_session(
     )
     with initial_catalog.guard_startup(
         read_failure_custodian=coding_capability_plugin_failure_custodian,
-        management_cleanup=managed.eager_cleanup if managed is not None else None,
+        managed=managed,
         private_label="Coding Arch private-state cleanup",
-        before=(
-            "Deferred Coding LSP management-state cleanup",
-            deferred_lsp_management_state_cleanup,
-        ),
+        deferred_label="Deferred Coding LSP management-state cleanup",
         base_preparation=coding_base_plugin_assembly,
     ):
         result = construction_binding.construct(

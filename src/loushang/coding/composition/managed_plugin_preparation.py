@@ -69,6 +69,9 @@ def prepare_managed_plugins(
     *,
     session_manager: SessionManager,
     services: BootstrapServices,
+    use_fenced_package: bool,
+    has_supplied_catalog: bool,
+    needs_capabilities: bool,
     session_id: str,
     package_materializer: CodingPackageMaterializer | None,
     resolved_package_materializer: CodingPackageMaterializer | None,
@@ -78,24 +81,7 @@ def prepare_managed_plugins(
     needs_deferred: bool,
     clock: Callable[[], int],
     legacy_disabled_plugin_ids: frozenset[str],
-) -> ManagedPluginPreparation:
-    def resolve_layout(ephemeral: str | None) -> CodingPluginLifecycleStateLayout:
-        cwd = session_manager.get_cwd()
-        if ephemeral is None:
-            return session_plugin_lifecycle_layout(session_manager)
-        return resolve_ephemeral_coding_plugin_lifecycle_state_layout(ephemeral, cwd=cwd)
-
-    def record_failure(error: BaseException) -> None:
-        if isinstance(error, CodingBasePluginAssemblyError):
-            services.diagnostics_service.capture_failure(
-                code=error.code,
-                error=str(error),
-                phase="startup",
-                source="bootstrap",
-                session_id=session_id,
-                details={"check": _MANAGED_PACKAGE_REPLAY_CHECK, "ok": False},
-            )
-
+) -> ManagedPluginPreparation | None:
     def prepare_capability(
         lifecycle: CodingPluginLifecycle,
         materializer: CodingPackageMaterializer,
@@ -122,21 +108,23 @@ def prepare_managed_plugins(
 
     message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
     return prepare_managed_plugin_startup(
-        resolve_layout=resolve_layout,
+        session_manager=session_manager, services=services,
+        use_fenced_package=use_fenced_package, has_supplied_catalog=has_supplied_catalog,
+        needs_capabilities=needs_capabilities,
+        resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
+        resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
         build_lifecycle=build_coding_plugin_lifecycle,
         materializer_type=CodingPackageMaterializer,
         package_materializer=package_materializer,
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix=ephemeral_prefix,
-        session_persistent=session_manager.persist,
-        has_configured_settings=lambda: services.settings_manager.global_base_dir is not None,
         prepare_primary=prepare_primary,
         needs_eager=needs_eager,
         needs_deferred=needs_deferred,
-        diagnostics_service=services.diagnostics_service,
         session_id=session_id,
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
-        record_failure=record_failure,
+        read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
+        failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,
         prepare_capability=prepare_capability,
         make_deferred_request=lambda plugin_ids: create_coding_capability_plugin_composition_request(
             clock=clock, plugin_ids=plugin_ids,
