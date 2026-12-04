@@ -337,7 +337,8 @@ class CodingHostedCandidateValidatorV1:
             candidate, envelope,
             binding_types=(CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1),
             compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-            error=CodingHostedCatalogError, open_binding=_Opened,
+            error=CodingHostedCatalogError,
+            open_binding=lambda binding: _Opened(cast(_CodingHostedCandidateBinding, binding)),
         )
 
 

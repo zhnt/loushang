@@ -123,6 +123,7 @@ from loushang.appserver.protocol import (
 from loushang.appserver.resume_model import (
     ResumeInputLookupQueryV1,
     ResumeInputLookupResultV1,
+    ResumeInputLookupStatusV1,
 )
 from loushang.appservice import HostedSessionEventListenerV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
@@ -239,6 +240,15 @@ class _HostedBinding(Protocol[SnapshotCo, EventCo]):
 
 
 _HostedBindingT = TypeVar("_HostedBindingT", bound=_HostedBinding[Any, Any])
+
+
+class _ProductResumeInputObservation(Protocol):
+    @property
+    def input_id(self) -> str: ...
+    @property
+    def record_id(self) -> str | None: ...
+    @property
+    def status(self) -> ResumeInputLookupStatusV1: ...
 
 
 class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
@@ -534,7 +544,7 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
         query: ResumeInputLookupQueryV1,
         *,
         make_query: Callable[[str, str], object],
-        result_type: type[object],
+        result_type: type[_ProductResumeInputObservation],
     ) -> ResumeInputLookupResultV1:
         """Observe an optional Product lookup for an already scoped caller."""
         if self._close_task is not None:
