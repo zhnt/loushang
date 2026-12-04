@@ -22,6 +22,7 @@ from loushang.harnesswork.recording import WorkRecording
 
 from ._goal_calculator import POLICY_ID
 from ._goal_store import GoalJournal
+from ._goal_store import goal_journal_path as goal_journal_path
 
 
 @dataclass(frozen=True)
