@@ -7297,3 +7297,52 @@ has 3,468 lines with in-degree 2 and out-degree 16. LSP has 2,061 lines
 with in-degree 6 and out-degree 1. Coding totals 47,528 attributed lines,
 including 46,522 in its directory with 109 directed internal edges. The
 gap to the target is 32,528 lines.
+
+### Fixed verification for the Calculator Goal
+
+The Coding Goal open and attach routes and the Hosted Goal route continue
+to select the calculator profile. At `be5237734`,
+[HarnessWork's fixed verification policy](../../../../src/loushang/harnesswork/integrations/fixed_verification_goal.py)
+captures the initial baseline and immutable input references, checks the
+protected workspace and pending input, prepares the original verification
+Work, and reopens its report under the recorded run and input identity.
+The same policy owns the fixed verification and repair decision and the
+acceptance evidence projection. It reuses the existing Work verification
+profile and runtime to run the command and settle cancellation. Coding still
+selects the requirements, mutable source, bounded inventory, verifier and
+repair Method. The original isolated driver stays at its deployed path, with
+the same source bytes, artifact naming and persisted evidence keys.
+
+The branch before the switch passed 111 cases and skipped five in the
+non-live Goal feature suite. The same 26 focused cases gave matching
+results on the original revision and the initial switch (`e2d95df97`):
+23 passed and three skipped. They include failed verification, cancellation,
+unsupported repair Methods, Hosted limits and cleanup, and the embedded
+and app-local routes. The final profile commit preserved the public
+entries and driver checksum. The final route comparison passed both
+embedded/app-local cases and the public signature test. It skipped two
+tests under the existing host-runtime selector. A controlled comparison
+also matched initial metadata, Blob digests, command inputs and the
+acceptance and refusal observations with timestamps and fixture locations
+normalized. Scoped Ruff and mypy passed on the final policy and binding.
+
+During the final check the existing import boundary reported the same
+six violations before and after the policy move. At `3266b5467`, the
+[existing Work Agent bridge](../../../../src/loushang/harnesswork/integrations/agent_session.py)
+owns the three Agent accesses needed by the Session Goal. The Goal still
+performs the transport identity and admission decisions and emits the
+original failure messages. The existing architecture assertion was used
+without changing its policy. It passed on the repaired revision along
+with the seven existing Session Goal transport cases. Those cover the
+standard and declared transports, prior Work history and backend
+preservation, and refusal after the original transport changes.
+
+The main switch removed 366 Coding lines and added 37 for domain bindings
+and compatibility, for a net reduction of 329. HarnessWork added 450
+physical lines for the moved policy and another 19 for the Agent boundary
+repair. The four production roots grew by 140 lines across the batch.
+The Coding adapters component has 3,043 lines, in-degree 4 and out-degree 3.
+Coding totals 47,199 attributed lines, including 46,193 in its directory
+with 109 directed internal edges. The gap to the target is 32,199 lines.
+Full P1–P4 acceptance, native platform evidence and the final attribution
+review remain open.
