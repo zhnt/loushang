@@ -217,13 +217,15 @@ class CodingGoal(_SessionGoalLifetime):
     ) -> CodingGoal:
         from ._goal_planning_limits import PlanningCallAllowance
 
+        execution_profile = cls._goal_execution_profile
+
         def open_runtime(directory, transport, policy):
             return create_agent_session_runtime(
                 session_dir=directory,
                 model=model,
                 stream_fn=transport,
-                active_tool_names=["read", "edit", "write"],
-                allowed_tool_names=["read", "edit", "write", "bash"],
+                active_tool_names=list(execution_profile.file_tools),
+                allowed_tool_names=[*execution_profile.file_tools, execution_profile.command_tool],
                 composition_set="coding-standard",
                 enable_multiagent=False,
                 approval_resolver=approval_resolver,
