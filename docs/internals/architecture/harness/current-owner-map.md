@@ -8362,9 +8362,20 @@ and first-input preparation. Coding supplies Product admission and effect
 policy, Package epoch selection and the live Session projection.
 
 The eight original Hosted Resume method signatures match the fixed batch
-baseline, and scoped Ruff and mypy passed. Coding removed 11 lines and
-added 5. AppHost gained 32 net, Harness lost 60, and the four production
-roots lost 34. No compatibility entry was added. Hosted has 5,146 lines,
+baseline, and scoped Ruff and mypy passed. The focused Linux runs cover
+stable first input, duplicate submission, rejection before claim, history
+transfer, discovery in both scopes, close and recovery. All 71 applicable
+runtime cases passed on both revisions across the first runs and isolated
+retries. Three current cases and one baseline case met their original time
+limits on the isolated retries. The Windows-native case was skipped.
+The Coding size tests and nine AppHost architecture cases passed. The
+AppHost consumer inventory assertion already lists the Hosted Resume
+module as unexpected on the fixed baseline and reports the same module
+on the current revision. The AppHost import inventory did not change.
+
+Coding removed 11 lines and added 5. AppHost gained 32 net, Harness lost
+60, and the four production roots lost 34. No compatibility entry was added.
+Hosted has 5,146 lines,
 in-degree 1 and out-degree 10. Coding has 44,713 directory lines and
 45,719 attributed lines, down 13,748 from the fixed goal baseline with
 30,719 remaining to the target.
