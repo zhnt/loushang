@@ -9067,3 +9067,41 @@ in-degree 13 and out-degree 14. Coding has 44,217 directory lines and
 109 internal edges. Its 45,223 attributed lines are 14,244 below fixed
 main and 30,223 above the target. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Hosted claimed history and detached Session startup
+
+At `335497ad2`, the existing
+[AppHost candidate construction](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+calls the claimed history binding's transfer methods directly. A read-only
+candidate transfers only the detached display. A writable Resume candidate
+also transfers the original Writer source and starts planning while AppHost
+still owns failed construction cleanup. Workspace admission precedes that
+transfer on the writable route.
+
+The existing
+[AppHost detached Session](../../../../src/loushang/apphost/integrations/session_control.py)
+binds that source to the approval presenter, resource records, model
+catalogue and execution control. It starts the original planning owner with
+the attached project's model discovery, or the source workspace for an
+unattached Session. Coding specifies model discovery, the allowed policy,
+Plan construction, the Writer function, and the first-input binding.
+Five Hosted constructor, factory, planning, activation and lookup
+signatures matched by AST comparison. Scoped Ruff and mypy passed.
+
+The broader Linux selection passed 26 cases at the baseline and after
+moving detached startup. The final candidate transfer selection passed
+13 cases, including the import boundary, original Writer transfer,
+historical lookup and first input. The detached and managed model-selection
+cases passed on both revisions with separate offline editable installations
+pointing at their tested sources. The initial shared-installation runs
+did not complete both cases. The managed case exceeded its 60-second
+deadline when the revisions ran concurrently, then passed in 53.20
+seconds at the baseline and 52.28 seconds at the final revision when
+run independently under the original limit.
+
+Coding removed 27 lines and added five. AppHost removed 16 lines and added
+45. System production Python increased seven lines, with zero additional
+compatibility lines. Hosted has 5,103 lines, in-degree one and out-degree
+10. Coding has 44,195 directory lines and 109 internal edges. Its 45,201
+attributed lines are 14,266 below fixed main and 30,201 above the target.
+Full P1–P4 and native Windows acceptance remain open.
