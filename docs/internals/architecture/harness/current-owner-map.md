@@ -6863,3 +6863,33 @@ Coding decision and identifier bodies. Coding has 47,269 directory lines and
 109 internal edges. With 1,006 externally attributed lines, Coding totals
 48,275 lines, down 11,192 from fixed main and 33,275 above the target.
 Full P1–P4, native platform evidence and final attribution review remain open.
+
+### Managed child local launch and foreground handoff
+
+In `04e7d7c54`, the [AppHost local application owner](../../../../src/loushang/apphost/local_application.py)
+binds the already-admitted child to the existing managed launch and Mux
+binding, validates the exact connection, instance and durable roots, and
+prepares output capture on the original bootstrap deadline. It resolves
+retained foreground state and transfers its continuity before replacing the
+immutable application roots and binding capture. The existing managed child
+entry retains the process and settles all phases. Coding supplies the launch
+and command constructors, its identity and endpoint, and the macOS legacy
+marker and Product launchd policy.
+
+The same 35 cases passed on Linux at base `5951dd8e2` and candidate
+`04e7d7c54`, including the installed managed entry's start, reconnect and
+stop, launch refusals, shutdown cleanup and legacy receipt replay. Three
+native cases skipped in both runs. Four direct handoff comparisons matched
+the ordinary Linux path and simulated macOS paths with absent legacy state,
+successful import and refusal before capture. Seven declarations matched.
+Scoped Ruff and mypy passed. Both runs reproduced the same four consumer
+inventory differences from earlier Hosted migrations. The AppHost inventory
+passed after `462d14246` recognized those existing imports by symbol.
+
+Coding removed 70 lines and added 29 lines of bindings. AppHost added 130
+lines net, for a production Python increase of 89 lines overall. The shared
+launch and continuity owners remain in place, and the prior Coding
+validation and handoff execution bodies have exited. Coding has 47,228
+directory lines and 109 internal edges. With 1,006 externally attributed
+lines, Coding totals 48,234, down 11,233 from fixed main and 33,234 above the
+target. Full P1–P4, native platform evidence and final attribution remain open.
