@@ -135,9 +135,14 @@ class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
         return self.product.epoch_runtime.control_root / "product-state"
 
 
-_CodingRestoreHistoryPreview = WindowsProductRestoreHistoryPreview[
-    CodingPluginLifecycleStateLayout, CodingArchPrivateDataTargetSnapshotV1, _CodingWindowsRestoreReader
-]
+class _CodingRestoreHistoryPreview(
+    WindowsProductRestoreHistoryPreview[
+        CodingPluginLifecycleStateLayout, CodingArchPrivateDataTargetSnapshotV1, _CodingWindowsRestoreReader
+    ]
+):
+    __slots__ = ()
+    _targets = _ARCH_TARGET_ACCESS
+    _restore_history_reader = staticmethod(_CodingWindowsRestoreReader)
 
 
 @dataclass(frozen=True, slots=True)

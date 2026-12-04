@@ -14,11 +14,7 @@ from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpir
 from .private_data_windows_backup_expiry_journal import (
     _CodingWindowsExpiryEvidence,
 )
-from .private_data_windows_preview import _ARCH_TARGET_ACCESS
-from .private_data_windows_restore_journal import (
-    _CodingRestoreHistoryPreview,
-    _CodingWindowsRestoreReader,
-)
+from .private_data_windows_restore_journal import _CodingRestoreHistoryPreview
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,9 +23,6 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview(
 ):
     layout: CodingPluginLifecycleStateLayout
     product: _WindowsPrivateDataProduct
-
-    _targets = _ARCH_TARGET_ACCESS
-    _restore_history_reader = staticmethod(lambda *args: _CodingWindowsRestoreReader(*args))
 
     def preview(
         self,

@@ -185,12 +185,17 @@ def test_archive_preview_releases_the_original_read_history(action, cancel, monk
     monkeypatch.setattr(client_type, "_assert_workspace_identity", lambda _: trace.append("workspace"))
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
     monkeypatch.setattr(custody, "hold_windows_private_data_read_product", open_product)
-    targets = type(restore._ARCH_TARGET_ACCESS)
+    restore_type = restore.CodingWindowsArchPrivateDataRestorePreview
+    expiry_type = expiry.CodingWindowsArchPrivateDataBackupExpiryPreview
+    targets = type(restore_type._targets)
     monkeypatch.setattr(targets, "require_bound", require_bound)
     monkeypatch.setattr(targets, "hold_read", hold_read)
-    monkeypatch.setattr(restore, "_CodingWindowsRestoreReader", History)
-    monkeypatch.setattr(expiry, "_CodingWindowsRestoreReader", History)
-    monkeypatch.setattr(expiry.CodingWindowsArchPrivateDataBackupExpiryPreview, "_preview_expiry_from_history", read)
+    for module, preview_type in ((restore, restore_type), (expiry, expiry_type)):
+        if hasattr(preview_type, "_restore_history_reader"):
+            monkeypatch.setattr(preview_type, "_restore_history_reader", staticmethod(History))
+        else:
+            monkeypatch.setattr(module, "_CodingWindowsRestoreReader", History)
+    monkeypatch.setattr(expiry_type, "_preview_expiry_from_history", read)
 
     key = client.installation_key
     backup_id = "b" * 64

@@ -18,11 +18,9 @@ from .private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
 )
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
-from .private_data_windows_preview import _ARCH_TARGET_ACCESS as _ARCH_TARGET_ACCESS
 from .private_data_windows_restore_journal import (
     _CodingRestoreHistoryPreview,
     _CodingWindowsRestoreEvidence,
-    _CodingWindowsRestoreReader,
 )
 
 
@@ -32,8 +30,6 @@ class CodingWindowsArchPrivateDataRestorePreview(
 ):
     layout: CodingPluginLifecycleStateLayout
     product: _WindowsPrivateDataProduct
-
-    _restore_history_reader = staticmethod(lambda *args: _CodingWindowsRestoreReader(*args))
 
     def preview(
         self, key: PluginInstallationKeyV1, backup_id: str
