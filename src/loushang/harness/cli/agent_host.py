@@ -282,7 +282,7 @@ def prepare_agent_cli_host_input(
 def prepare_agent_cli_session_input(
     context: CliSessionContext[ArgsT, AgentCliApplicationState[ArgsT], object, object],
     *,
-    prepare_turns: Callable[[str], Sequence[CliDomainPreparedTurn]],
+    prepare_turns: Callable[[str], Sequence[object]],
     project_plan_turns: Callable[
         [Sequence[CliDomainPreparedTurn], Sequence[object] | None, tuple[str, ...]],
         tuple[object, ...],
