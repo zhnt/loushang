@@ -8,10 +8,10 @@ input queue around a Session that already owns those mechanisms.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import InitVar, dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, Self, TypeVar
 
 from loushang.ai.model import Model, ModelSelection, parse_model_selection_reference
 from loushang.foundation._owned_tasks import (
@@ -23,6 +23,7 @@ from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.environment import HostEnvironment
 from loushang.harness.multiagent import (
     AgentInputMessage,
+    AgentTypeRegistry,
     DelegatedExecutionProfile,
     SubagentDisposeResult,
     SubagentRoundResult,
@@ -33,8 +34,10 @@ from loushang.harness.multiagent import (
 )
 from loushang.harness.multiagent.run_handle import RoundMode
 from loushang.harness.session.multiagent import (
+    SessionMultiAgentRuntime,
     SessionSubagentBinding,
     SessionSubagentCreationError,
+    SessionSubagentFactory,
     SessionSubagentRequest,
     build_agent_session_input_facade,
     install_agent_forked_history,
@@ -48,6 +51,64 @@ from loushang.harness.tools.workspace.selection import (
 
 if TYPE_CHECKING:
     from loushang.harness.session.bootstrap_services import BootstrapServices
+
+
+class _BaseToolSelection(Protocol):
+    @property
+    def tool_names(self) -> tuple[str, ...]: ...
+
+
+_RootSessionT = TypeVar("_RootSessionT")
+_RootSessionContra = TypeVar("_RootSessionContra", contravariant=True)
+
+
+class _InstallRootMultiagent(Protocol[_RootSessionContra]):
+    def __call__(
+        self, session: _RootSessionContra, *, child_factory: SessionSubagentFactory,
+        agent_types: AgentTypeRegistry, register_tools: bool,
+    ) -> SessionMultiAgentRuntime: ...
+
+
+def install_root_session_subagents(
+    session: _RootSessionT,
+    *,
+    agent_types: AgentTypeRegistry,
+    register_tools: bool,
+    base: _BaseToolSelection | None,
+    legacy_base: _BaseToolSelection | None,
+    capability_tool_owners: Collection[str],
+    exact_capability_tools: Mapping[str, tuple[str, ...]],
+    get_session_dir: Callable[[], str | Path],
+    get_cwd: Callable[[], str],
+    tool_registry: WorkspaceToolRegistry | None,
+    default_model_provider: Callable[[], Model | ModelSelection | None],
+    services: BootstrapServices,
+    approval_resolver: ApprovalResolver | None,
+    host_environment: HostEnvironment,
+    workspace_leases: Callable[[str], WorkspaceLeasePort],
+    runtime_builder: Callable[..., ChildSessionRuntime],
+    create_factory: Callable[..., SessionSubagentFactory],
+    install: _InstallRootMultiagent[_RootSessionT],
+) -> SessionMultiAgentRuntime:
+    """Publish the root binding with only its selected exact Tool owners."""
+    selected_capabilities = frozenset(capability_tool_owners)
+    selected_base = base if base is not None else legacy_base
+
+    child_factory = create_factory(
+        session_dir=get_session_dir(), cwd=get_cwd(),
+        tool_registry=tool_registry or WorkspaceToolRegistry(),
+        default_model_provider=default_model_provider, services=services,
+        approval_resolver=approval_resolver, host_environment=host_environment,
+        selected_exact_tool_names=(
+            *(selected_base.tool_names if selected_base is not None else ()),
+            *(name for plugin, names in exact_capability_tools.items()
+              if plugin in selected_capabilities for name in names),
+        ),
+        workspace_leases=workspace_leases(get_cwd()), runtime_builder=runtime_builder,
+    )
+    return install(
+        session, child_factory=child_factory, agent_types=agent_types, register_tools=register_tools,
+    )
 
 
 class ChildSessionRuntime(Protocol):
@@ -189,6 +250,43 @@ class AgentSessionSubagentFactory:
         self._workspaces = workspace_leases
         self._missing_response = missing_response
         self._completed_response = completed_response
+
+    @classmethod
+    def from_product(
+        cls, *, cwd: str | Path, session_dir: str | Path,
+        registry: WorkspaceToolRegistry, runtime_builder: Callable[..., ChildSessionRuntime],
+        default_model: Model | ModelSelection | None,
+        default_model_provider: Callable[[], Model | ModelSelection | None] | None,
+        services: BootstrapServices | None,
+        approval_resolver: ApprovalResolver | None,
+        workspace_leases: WorkspaceLeasePort | None,
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment],
+        product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
+        writable_roles: frozenset[str],
+        workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
+        role_prompt: Callable[[str], str],
+        missing_response: str, completed_response: str,
+    ) -> Self:
+        """Admit the workspace, then build the original non-persistent child owner."""
+        resolved_cwd = Path(cwd).expanduser().resolve()
+        if not resolved_cwd.is_dir():
+            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        session_directory = Path(session_dir)
+        model_provider = default_model_provider or (lambda: default_model)
+        environment = host_environment or detect_host()
+        construction = SubagentConstruction(
+            product_label=product_label, session_dir=session_directory,
+            registry=registry, runtime_builder=runtime_builder, default_model=model_provider,
+            services=services, host_environment=environment, exact_owner_tools=exact_owner_tools,
+            selected_exact_tools=selected_exact_tools, writable_roles=writable_roles,
+            workspace_ceiling=workspace_ceiling, role_prompt=role_prompt,
+        )
+        return cls(
+            cwd=resolved_cwd, runtime_builder=construction.build, approval_resolver=approval_resolver,
+            workspace_leases=workspace_leases, missing_response=missing_response,
+            completed_response=completed_response,
+        )
 
     async def create(self, request: SessionSubagentRequest) -> SessionSubagentBinding:
         owner = _AgentSessionChild(
