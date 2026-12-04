@@ -1037,30 +1037,21 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
-    include_worker_candidates = CodingFencedProductApplicationSelection.require_resume_selection(
-        product_owner_selection,
-        worker_candidates,
-        worker_candidate_plugin_id,
-        require_selected_plugin=resume_worker_parent is not None,
-    )
-    composition = _canonical_coding_composition_set(composition_set)
-    admission = _CodingResumeBootstrapAdmission(
-        session_manager, attempt_id, composition, require_current_admission,
-    )
-    return await admission.construct(
-        acquire_factory=lambda: (
-            product_owner_selection.borrow_factory_for_session(
-                session_manager,
-                settings_manager=None if services is None else services.settings_manager,
-                include_worker=include_worker_candidates,
-            )
-            if product_owner_selection is not None
-            else _select_direct_coding_product_factory(
+    return await _CodingResumeBootstrapAdmission.construct_candidate(
+        session_manager, attempt_id=attempt_id,
+        resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
+        current_admission=require_current_admission,
+        admit_factory=lambda: CodingFencedProductApplicationSelection.bind_resume_factory(
+            session_manager, selection=product_owner_selection,
+            worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
+            require_selected_plugin=resume_worker_parent is not None,
+            read_settings=lambda: None if services is None else services.settings_manager,
+            select_direct=lambda: _select_direct_coding_product_factory(
                 session_manager, services=services, windows_candidate=sys.platform == "win32",
-            )
+            ),
         ),
-        build=lambda selected_factory: _create_agent_session(
-            session_manager=session_manager, composition_set=composition,
+        build=lambda admission, selected_factory: _create_agent_session(
+            session_manager=session_manager, composition_set=admission.composition,
             composition_set_explicit=True, services=services, model=model,
             stream_fn=stream_fn, thinking_level=thinking_level, tools=tools,
             output_capture_factory=output_capture_factory,

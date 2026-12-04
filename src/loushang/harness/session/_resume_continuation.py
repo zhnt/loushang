@@ -1101,6 +1101,27 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         with cls.guard_ordinary_factory(manager, acquire=acquire_factory) as factory:
             return build(factory)
 
+    @classmethod
+    async def construct_candidate(
+        cls,
+        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        *,
+        attempt_id: str,
+        resolve_composition: Callable[[], _ResumeCompositionT],
+        current_admission: Callable[[IntentT], None],
+        admit_factory: Callable[[], Callable[[], PackageProductRuntimeFactoryPort | None]],
+        build: Callable[[Self, PackageProductRuntimeFactoryPort | None], _SessionT],
+        cleanup_error: type[ResumeContinuationCleanupFailure],
+    ) -> _SessionT:
+        """Bind Resume selection, Writer admission and the undelivered Session."""
+        acquire_factory = admit_factory()
+        admission = cls(manager, attempt_id, resolve_composition(), current_admission)
+        return await admission.construct(
+            acquire_factory=acquire_factory,
+            build=partial(build, admission),
+            cleanup_error=cleanup_error,
+        )
+
     def require(
         self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
         composition: _ResumeCompositionT,

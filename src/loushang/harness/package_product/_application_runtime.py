@@ -1790,6 +1790,29 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             raise ValueError(f"{cls._application_label} Resume Worker requires its application Product owner")
         return include_candidates or selected
 
+    @classmethod
+    def bind_resume_factory(
+        cls,
+        manager: _SessionManagerT,
+        *,
+        selection: Self | None,
+        worker_candidates: bool,
+        worker_plugin_id: str | None,
+        require_selected_plugin: bool,
+        read_settings: Callable[[], _SettingsT | None],
+        select_direct: Callable[[], PackageProductRuntimeFactoryPort | None],
+    ) -> Callable[[], PackageProductRuntimeFactoryPort | None]:
+        """Admit the selected route now and acquire its factory after Writer admission."""
+        include_worker = cls.require_resume_selection(
+            selection, worker_candidates, worker_plugin_id,
+            require_selected_plugin=require_selected_plugin,
+        )
+        if selection is None:
+            return select_direct
+        return lambda: selection.borrow_factory_for_session(
+            manager, settings_manager=read_settings(), include_worker=include_worker,
+        )
+
     @abstractmethod
     def _open_workspace_selection(
         self,
