@@ -8707,3 +8707,23 @@ Plugin Manager has 1,765 lines, in-degree five and out-degree five.
 Coding has 44,489 directory lines and 109 internal edges. Its 45,495
 attributed lines are 13,972 below fixed main and 30,495 above the target.
 Native Windows and full P1–P4 acceptance remain open.
+
+### One-shot delegate command compilation
+
+At `fbdb0d83f`, the existing
+[Harness Tools delegate](../../../../src/loushang/harness/tools/agent_delegate.py)
+builds the actual one-shot command after authorizing the workspace, selected
+agent role and intersected Tool set. Coding supplies the installed command
+name, invocation profile, role policy and system prompt. The same production
+tool registration enters the original execution and cancellation owner.
+
+The eight Linux cases passed before and after the cutover, including the
+real local subprocess, cancellation, workspace and Tool refusal, and
+bounded output. Scoped Ruff and mypy passed.
+
+Coding removed 29 lines and added three. Harness Tools removed one line
+and added 23. System production source fell four lines, with no new
+compatibility lines. Adapters has 2,970 lines, in-degree four and out-degree
+three. Coding has 44,463 directory lines and 109 internal edges. The
+45,469 attributed lines are 13,998 below fixed main and 30,469 above the
+target. Native Windows and full P1–P4 acceptance remain open.
