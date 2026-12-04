@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
@@ -239,17 +239,6 @@ def build_agent_product_session_runtime(
 
 
 _OrdinarySessionT = TypeVar("_OrdinarySessionT", bound="AgentProductSession")
-_FactoryManagerContra = TypeVar("_FactoryManagerContra", contravariant=True)
-
-
-class _OrdinaryFactoryGuard(Protocol[_FactoryManagerContra]):
-    def __call__(
-        self,
-        manager: _FactoryManagerContra,
-        /,
-        *,
-        acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
-    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]: ...
 
 
 def build_ordinary_agent_product_session_runtime(
@@ -269,7 +258,10 @@ def build_ordinary_agent_product_session_runtime(
     platform_home: Callable[[], Path],
     materialize_new_transcript: bool,
     new_session_metadata: Callable[[], dict[str, JSONValue]],
-    guard_factory: _OrdinaryFactoryGuard[SessionManagerT],
+    guard_factory: Callable[
+        [SessionManagerT, Callable[[], PackageProductRuntimeFactoryPort | None]],
+        AbstractContextManager[PackageProductRuntimeFactoryPort | None],
+    ],
     borrow_factory: Callable[
         [SessionManagerT, ServicesT], PackageProductRuntimeFactoryPort | None
     ],
@@ -279,7 +271,7 @@ def build_ordinary_agent_product_session_runtime(
     def construct(
         manager: SessionManagerT, services: ServicesT, start_event: object | None,
     ) -> _OrdinarySessionT:
-        with guard_factory(manager, acquire=lambda: borrow_factory(manager, services)) as factory:
+        with guard_factory(manager, lambda: borrow_factory(manager, services)) as factory:
             return build_session(manager, services, start_event, factory)
 
     return build_agent_product_session_runtime(

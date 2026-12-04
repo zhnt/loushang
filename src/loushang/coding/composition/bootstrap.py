@@ -1709,7 +1709,9 @@ def _create_agent_session_runtime(
         materialize_new_transcript=worker_candidate_plugin_id is not None,
         new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
         session_cwd=lambda manager: manager.get_cwd(),
-        guard_factory=_CodingResumeBootstrapAdmission.guard_ordinary_factory,
+        guard_factory=lambda manager, acquire: _CodingResumeBootstrapAdmission.guard_ordinary_factory(
+            manager, acquire=acquire,
+        ),
         borrow_factory=lambda manager, session_services: product_owner_selection.borrow_factory_for_session(
             manager, settings_manager=session_services.settings_manager,
             include_worker=worker_candidate_plugin_id is not None,
