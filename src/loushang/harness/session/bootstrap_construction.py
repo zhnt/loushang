@@ -136,6 +136,7 @@ from loushang.harness.session.bootstrap_utils import (
     normalize_no_tools,
     resolve_base_system_prompt,
     resolve_initial_active_tool_names,
+    workspace_default_tool_profile,
 )
 from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
@@ -143,6 +144,7 @@ from loushang.harness.session.extension_profiles import (
     SessionExtensionProfileResolution,
     prepare_session_resource_candidate,
 )
+from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import (
     LegacySideQuestionBinding,
     bind_legacy_side_question,
@@ -165,8 +167,10 @@ from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 if TYPE_CHECKING:
     from loushang.agent.types import ThinkingLevel
     from loushang.ai.model.registry import ModelRegistry
+    from loushang.ai.prepared_request import PreparedRequestLimits
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.authorization import ExecutionProfileProvider
+    from loushang.harness.capabilities.component_host import CapabilityComponentHost
     from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
@@ -189,27 +193,40 @@ if TYPE_CHECKING:
     from loushang.harness.sandbox.runtime import SandboxExecutionRuntime
     from loushang.harness.session.agent_product import (
         AgentProductSession,
+        FooterDataPort,
         WorkerSymbolQueryToolExecution,
+        _WorkerQueryTool,
     )
     from loushang.harness.session.bootstrap_utils import _WorkspaceToolBase
+    from loushang.harness.session.capability_composition_inputs import (
+        SessionCapabilityCompositionInputs,
+    )
+    from loushang.harness.session.composition import (
+        ConfiguredSessionCompaction,
+        ProductCompactionExecutor,
+    )
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
         _PreparedCapabilityComposition,
+        _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,
     )
+    from loushang.harness.session.resource_refresh import ExtensionDeclarationPreflight
     from loushang.harness.session.resource_refresh_gate import (
         ResourceCatalogRefreshGatePort,
     )
     from loushang.harness.session.tool_owner_binding import (
+        PreparedOwnerBindings,
         _DeferredSessionCapabilityGeneration,
     )
     from loushang.harness.tools.process_hosting import (
         ProcessAuditSink,
         ProcessLauncherBinder,
     )
+    from loushang.harness.transcript import CompactionPreparation
     from loushang.harness.workspace.operations import ToolOperations
 
 
@@ -1234,6 +1251,81 @@ def hold_session_construction_resources(
             raise
 
     return hold()
+
+
+class PreparedAgentSessionInitialization(TypedDict):
+    capability_runtime: StagedResourceCompositionCandidate
+    side_question_binding: LegacySideQuestionBinding
+    execute_compaction: ProductCompactionExecutor
+    single_call_capacity_probe: Callable[[CompactionPreparation, object, PreparedRequestLimits | None], bool]
+    footer_data_provider: FooterDataPort
+    default_tool_profile: DefaultToolProfileSnapshot
+    selected_plugin_packages: tuple[SelectedPluginPackageInput, ...]
+    tool_exec_service: ExecService | None
+    capability_composition_inputs: SessionCapabilityCompositionInputs | None
+    capability_component_host: CapabilityComponentHost | None
+    extension_declaration_preflight: ExtensionDeclarationPreflight | None
+
+
+def initialize_prepared_agent_session(
+    session: AgentProductSession,
+    initialize: Callable[[PreparedAgentSessionInitialization], None],
+    *,
+    runtime: StagedResourceCompositionCandidate,
+    bind_side_question: Callable[[], LegacySideQuestionBinding],
+    defaults: DefaultToolProfileSnapshot,
+    base_tools: _WorkspaceToolBase | None,
+    active: list[str] | None,
+    activate_new: bool | None,
+    make_compaction: Callable[[], ConfiguredSessionCompaction],
+    footer: FooterDataPort | None,
+    get_cwd: Callable[[], str],
+    selected_packages: Callable[[], tuple[SelectedPluginPackageInput, ...]],
+    exec_service: ExecService | None,
+    sandbox: SandboxExecutionRuntime | None,
+    legacy_base: _PreparedSessionInputs | None,
+    product_base: _PreparedSessionInputs | None,
+    capabilities: _PreparedSessionInputs | None,
+    component_host: Callable[[], CapabilityComponentHost | None],
+    prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
+    registrations: PreparedOwnerBindings,
+    worker: _WorkerOrdinarySessionBindingMethods | None,
+    worker_tool: _WorkerQueryTool | None,
+    product_id: str,
+) -> None:
+    """Bind the admitted graph and its registrations within startup custody."""
+    from loushang.harness.session.product_composition_assembly import (
+        select_prepared_session_inputs,
+    )
+
+    profile = workspace_default_tool_profile(defaults, base_tools, active=active, activate_new=activate_new)
+    side_question = bind_side_question()
+    compaction = make_compaction()
+    initialize(
+        PreparedAgentSessionInitialization(
+            capability_runtime=runtime,
+            side_question_binding=side_question,
+            execute_compaction=compaction.execute,
+            single_call_capacity_probe=compaction.single_call_capacity,
+            footer_data_provider=footer or FooterDataProvider(get_cwd()),
+            default_tool_profile=profile,
+            selected_plugin_packages=selected_packages(),
+            tool_exec_service=select_startup_tool_exec_service(
+                exec_service,
+                has_bound_base_session=legacy_base is not None or product_base is not None,
+                sandbox_active=lambda: sandbox is not None and sandbox.status().state != "disabled",
+            ),
+            capability_composition_inputs=select_prepared_session_inputs(
+                worker=worker, capabilities=capabilities, legacy_base=legacy_base, product_base=product_base,
+            ),
+            capability_component_host=component_host(),
+            extension_declaration_preflight=(
+                prepare_extensions(runtime.profile) if prepare_extensions is not None else None
+            ),
+        )
+    )
+    registrations.bind_tool_slots(lambda: session._composition.tool_controller)
+    session._stage_worker_query_tool(worker_tool, worker, product_id=product_id)
 
 
 def require_catalog_receipt(

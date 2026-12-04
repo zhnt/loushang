@@ -150,10 +150,10 @@ from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.bootstrap_construction import (
+    PreparedAgentSessionInitialization,
     hold_session_construction_resources,
-    select_startup_tool_exec_service,
+    initialize_prepared_agent_session,
 )
-from loushang.harness.session.bootstrap_utils import workspace_default_tool_profile
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import (
     ConfiguredSessionCompaction,
@@ -182,7 +182,6 @@ from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
     admit_session_assembly_types,
     claim_prepared_session_owners,
-    select_prepared_session_inputs,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
@@ -448,6 +447,54 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             clock=coding_plugin_clock,
             product_label="Coding",
         )
+        initialize = super().__init__
+
+        def initialize_session(inputs: PreparedAgentSessionInitialization) -> None:
+            initialize(
+                agent=agent,
+                session_manager=session_manager,
+                initial_model_override=initial_model_override,
+                execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
+                    entries, **options
+                ),
+                get_changelog=read_changelog_for_cwd,
+                copy_to_clipboard=_copy_to_clipboard,
+                retry_sleep=lambda delay, signal: sleep_for_retry(delay, signal),
+                package_summary_provider=summarize_coding_package_root,
+                settings_manager=settings_manager,
+                model_registry=model_registry,
+                resource_loader=resource_loader,
+                resource_bundle=resource_bundle,
+                extension_runner=extension_runner,
+                tool_registry=tool_registry,
+                allowed_tool_names=allowed_tool_names,
+                active_tool_names=active_tool_names,
+                default_activate_new_tools=default_activate_new_tools,
+                show_empty_tool_prompt=show_empty_tool_prompt,
+                base_prompt=base_prompt,
+                diagnostics_service=diagnostics_service,
+                package_materializer=package_materializer,
+                package_product_lifecycle=package_product_lifecycle,
+                package_product_inventory=package_product_inventory,
+                package_product_lifecycle_mode=package_product_lifecycle_mode,
+                session_start_event=session_start_event,
+                api_registry=api_registry,
+                exec_service=exec_service,
+                output_capture_factory=output_capture_factory,
+                approval_resolver=approval_resolver,
+                tool_policy_evaluator=tool_policy_evaluator,
+                workspace_capability_binding=workspace_capability_binding,
+                capability_owner_generation_bindings=registrations.generations,
+                owner_publication_hooks=owner_publication_hooks,
+                command_generation_registry=registrations.command_registry,
+                initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
+                resource_catalog_refresh_bootstrap_factory=(
+                    resource_catalog_refresh_bootstrap_factory
+                ),
+                resource_catalog_refresh_lock=resource_catalog_refresh_lock,
+                **inputs,
+            )
+
         with hold_session_construction_resources(
             CODING_CAPABILITY_PROFILE,
             candidate=capability_runtime,
@@ -460,103 +507,34 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             base=coding_base_plugin_assembly,
             product_label="Coding",
         ) as (resolved_capability_runtime, bind_side_question):
-            coding_default_profile = workspace_default_tool_profile(
-                CODING_SESSION_TOOL_DEFAULTS,
-                product_base if product_base is not None else coding_base_plugin_assembly,
+            initialize_prepared_agent_session(
+                self, initialize_session,
+                runtime=resolved_capability_runtime, bind_side_question=bind_side_question,
+                defaults=CODING_SESSION_TOOL_DEFAULTS,
+                base_tools=product_base if product_base is not None else coding_base_plugin_assembly,
                 active=active_tool_names, activate_new=default_activate_new_tools,
-            )
-            side_question_binding = bind_side_question()
-            compaction = ConfiguredSessionCompaction(
-                agent, settings_manager,
-                summarize=lambda **options: _execute_coding_compaction(**options),
-                probe=coding_single_call_capacity_pressure,
-            )
-            super().__init__(
-                agent=agent,
-                session_manager=session_manager,
-                initial_model_override=initial_model_override,
-                capability_runtime=resolved_capability_runtime,
-                side_question_binding=side_question_binding,
-                execute_compaction=compaction.execute,
-                single_call_capacity_probe=compaction.single_call_capacity,
-                execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
-                    entries, **options
+                make_compaction=lambda: ConfiguredSessionCompaction(
+                    agent, settings_manager,
+                    summarize=lambda **options: _execute_coding_compaction(**options),
+                    probe=coding_single_call_capacity_pressure,
                 ),
-                get_changelog=read_changelog_for_cwd,
-                copy_to_clipboard=_copy_to_clipboard,
-                retry_sleep=lambda delay, signal: sleep_for_retry(delay, signal),
-                footer_data_provider=footer_data_provider
-                or FooterDataProvider(session_manager.get_cwd()),
-                package_summary_provider=summarize_coding_package_root,
-                settings_manager=settings_manager,
-                model_registry=model_registry,
-                resource_loader=resource_loader,
-                resource_bundle=resource_bundle,
-                extension_runner=extension_runner,
-                tool_registry=tool_registry,
-                allowed_tool_names=allowed_tool_names,
-                active_tool_names=active_tool_names,
-                default_activate_new_tools=default_activate_new_tools,
-                default_tool_profile=coding_default_profile,
-                show_empty_tool_prompt=show_empty_tool_prompt,
-                base_prompt=base_prompt,
-                diagnostics_service=diagnostics_service,
-                package_materializer=package_materializer,
-                package_product_lifecycle=package_product_lifecycle,
-                package_product_inventory=package_product_inventory,
-                package_product_lifecycle_mode=package_product_lifecycle_mode,
-                selected_plugin_packages=(
+                footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
+                selected_packages=lambda: (
                     coding_base_plugin_assembly.selected_package_inputs()
-                    if coding_base_plugin_assembly is not None
-                    else ()
+                    if coding_base_plugin_assembly is not None else ()
                 ),
-                session_start_event=session_start_event,
-                api_registry=api_registry,
-                exec_service=exec_service,
-                output_capture_factory=output_capture_factory,
-                tool_exec_service=select_startup_tool_exec_service(
-                    exec_service,
-                    has_bound_base_session=(
-                        coding_base_plugin_session_assembly is not None
-                        or coding_base_product_session_assembly is not None
-                    ),
-                    sandbox_active=lambda: (
-                        sandbox_runtime is not None and sandbox_runtime.status().state != "disabled"
-                    ),
-                ),
-                approval_resolver=approval_resolver,
-                tool_policy_evaluator=tool_policy_evaluator,
-                workspace_capability_binding=workspace_capability_binding,
-                capability_composition_inputs=select_prepared_session_inputs(
-                    worker=worker,
-                    capabilities=capability_plugin_assembly,
-                    legacy_base=coding_base_plugin_session_assembly,
-                    product_base=coding_base_product_session_assembly,
-                ),
-                capability_component_host=(
+                exec_service=exec_service, sandbox=sandbox_runtime,
+                legacy_base=coding_base_plugin_session_assembly, product_base=coding_base_product_session_assembly,
+                capabilities=capability_plugin_assembly,
+                component_host=lambda: (
                     capability_plugin_assembly.component_host
-                    if capability_plugin_assembly is not None
-                    else None
+                    if capability_plugin_assembly is not None else None
                 ),
-                capability_owner_generation_bindings=registrations.generations,
-                owner_publication_hooks=owner_publication_hooks,
-                command_generation_registry=registrations.command_registry,
-                initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
-                resource_catalog_refresh_bootstrap_factory=(
-                    resource_catalog_refresh_bootstrap_factory
-                ),
-                resource_catalog_refresh_lock=resource_catalog_refresh_lock,
-                extension_declaration_preflight=(
-                    CodingExtensionDeclarationPreflight(
-                        baseline_profile=resolved_capability_runtime.profile
-                    )
-                    if extension_runner is not None
-                    else None
-                ),
-            )
-            registrations.bind_tool_slots(lambda: self._composition.tool_controller)
-            self._stage_worker_query_tool(
-                coding_worker_turn_tool, coding_product_worker_ordinary_binding, product_id=CODING_PRODUCT_ID,
+                prepare_extensions=(
+                    lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
+                ) if extension_runner is not None else None,
+                registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
+                product_id=CODING_PRODUCT_ID,
             )
 
     async def _ensure_session_graph_prepared(
