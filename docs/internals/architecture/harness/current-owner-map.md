@@ -1963,6 +1963,403 @@ barrier and replacement of the delivered session. Ruff, focused mypy and the
 lightweight documentation check passed. Native Windows/macOS execution and
 full P1–P4 acceptance remain open.
 
+## Resume activation planning through Writer revalidation
+
+At `e00d1a05e`, the configured Session planning slot and the Resume Writer
+both entered Coding to assemble a V1 activation plan. Coding validated owner
+references, observed Catalog inputs, rechecked composition, joined the history
+and owner evidence, and constructed the plan. The Writer selected the current
+composition again and passed the recorded inputs and selections back into
+the builder.
+
+At `7be9d66d8`, the same public functions delegate to
+`harness.session._resume_continuation.ResumeActivationPlanner`. The configured
+slot and `SessionManager._load_resume_writer` use its same build operation.
+The planner also resolves and checks the recorded source before the Writer
+asks it to rebuild. Transcript still orders the capability, source and
+workspace checks and acquires the original exclusive Writer. Resources still
+owns the synchronous Catalog receipt and the bounded asynchronous fingerprint
+work, including cancellation. Session keeps only redacted owner references.
+
+The old build, synchronous and asynchronous observation bodies, source check
+and Writer reconstruction in Coding have exited. The planner reuses Session's
+owner-reference checks, history matching and V1 identity projection, and the
+two existing ResourceLoader preview operations. It compares composition both
+before requesting Resource work and after receiving the result. Coding supplies
+the composition policy, V2 path projector, V1 result and reference types,
+fingerprint domain, limits and stale error. No storage format changed.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base e00d1a05e | Candidate 7be9d66d8 |
+| --- | ---: | ---: | ---: |
+| Coding resume component | 2,419 | 2,373 | 2,292 |
+| Coding session component | 2,342 | 2,273 | 2,265 |
+| Coding directory | 58,232 | 57,251 | 57,162 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,348 | 58,259 |
+| Harness | 419,676 | 421,070 | 421,210 |
+| Four production roots | 675,208 | 675,483 | 675,534 |
+
+The Coding diff removes 122 lines and adds 33 lines of configuration and
+compatibility wiring. Harness removes one line and adds 141, including the
+read interfaces for the Product records. Production grows by 51 lines this
+batch. Preview, foreground promotion and Writer revalidation now share the
+same plan construction and the original freshness checks.
+
+On Linux the original 21 activation-plan and Writer cases passed before the
+migration and again within the final 69-case run. The latter also exercised
+the configured planning slot, a hosted background slot, archived cancellation
+and retry traces, and native Writer delivery. Two direct comparisons used
+the same inputs against both revisions. Nine pure outcomes, exported callable
+signatures and V1 plan fields matched byte for byte. Eleven sync and async
+Resource observations matched on plan content, forwarded budgets and priority,
+source changes during observation, errors, cancellation and suppressed reads.
+Focused Ruff and mypy passed. Native Windows/macOS and P1–P4 acceptance remain
+open. The measured Coding responsibility subtotal is 43,259 lines above target.
+
+
+## First resumed input and original effect owners
+
+On batch base `7f681781c`, both the Embedded coordinator and the deferred
+Hosted session called `FirstInputEffects.bind` in Coding. It constructed the
+V2 intent, chose a settlement callback and combined the Worker obligation with
+the selected Plugin obligations. Coding also matched the receipt's owner set
+before consulting the original Definition and Activation journals.
+
+At `85562676c` the same two entry points reach Session's
+`bind_resume_input_effects`. It binds the sorted obligations to the selected
+plan and validates the observed intent each time the continuation requests settlement.
+Approval checks the exact owner set before resolving either Plugin parent.
+The selected route reads both sealed journals and compares their revisions
+with the current receipt. The route without Plugins rejects any unexpected
+Plugin revision and leaves both journals unopened. The Worker coordinator
+issues its own obligation from its native scope and contract. Registration and
+later parent selection share the same three phase tuples.
+
+The old intent construction, settlement dispatch, Plugin parent reconstruction
+and Worker obligation build have exited Coding. Coding still selects its
+capability Plugins, names the state root, supplies the V2 type and maps
+failures to its recovery codes. The original Worker activation coordinator
+continues to enroll, seal and settle C5. Both versions used the same journal protocols and produced identical stored
+intent documents in the comparisons below.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base 7f681781c | Candidate 85562676c |
+| --- | ---: | ---: | ---: |
+| Coding package | 16,225 | 16,225 | 16,216 |
+| Coding composition | 6,879 | 6,148 | 6,125 |
+| Coding resume | 2,419 | 2,292 | 2,270 |
+| Coding directory | 58,232 | 57,162 | 57,108 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,259 | 58,205 |
+| Harness | 419,676 | 421,210 | 421,319 |
+| Four production roots | 675,208 | 675,534 | 675,589 |
+
+The Coding diff removes 80 lines and adds 26 lines of Product binding and
+compatibility wiring. Harness gains 109 lines, and production grows by 55.
+The phase definitions previously repeated in issuance and selection now have
+one source. The pre-existing journal, receipt and C5 proofs are reused.
+
+For all four combinations of Plugin and Worker participation, direct comparisons
+on the frozen base and candidate matched the intent documents and digests, every
+parent context, the order of state-root and journal calls, stable errors and
+success on retry after a settlement failure. Public callable signatures and
+the first-input record fields also matched.
+
+On Linux the 63 original focused cases passed on the batch base. The candidate
+passed 96 focused cases, including Embedded, native Plugin journals, Worker
+recovery and both managed and deferred AppHost model-selection routes. Two
+Hosted cases hit their original 60-second limit in an intermediate run. Both
+passed on the candidate with that same limit and also passed on a matching
+editable installation of the frozen batch base (31.40 and 28.36 seconds).
+Pairing the archive with a different checkout's editable installation had
+returned `session_unavailable` and was excluded from the baseline comparison.
+Native Windows and macOS, full P1–P4 and the final ownership audit remain open.
+The measured Coding responsibility subtotal is 43,205 lines above target.
+
+## Session workspace authority on Catalog refresh
+
+At `345bf347d`, the Coding constructor installed a closure on each AgentSession.
+On every refresh that closure applied current Skill settings and Host workspace
+roots, then selected the loader, working directory and legacy compiler for the
+next Catalog generation. At `9605a24ce`, the constructor binds a new method
+on the same startup owner, `SessionStartupCustody.prepare_resource_catalog_refresh`. It orders
+these reads before calling its existing `prepare_catalog_refresh` operation.
+The Product supplies its legacy-base selection and compiler. The compiler is
+bound after rediscovery and before validating the pinned Catalog. The ordinary
+Session refresh gate still controls generation publication and rollback.
+
+| Production measure | 345bf347d | 9605a24ce | Change |
+| --- | ---: | ---: | ---: |
+| Coding composition | 6,125 | 6,115 | −10 |
+| Coding directory | 57,108 | 57,098 | −10 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,205 | 58,195 | −10 |
+| Harness | 421,319 | 421,338 | +19 |
+| Four production roots | 675,589 | 675,598 | +9 |
+
+Sixteen Coding lines exited and six lines bind the Product inputs. The Harness
+operation receives readers for the current working directory and workspace roots. The removed
+closure orchestrated one refresh per call. The existing Skill discovery,
+Catalog admission, publication and rollback implementations are reused.
+
+Nine Linux cases passed before and after the change. They cover exactly one
+successor generation, updated Skill depth and access, cancellation, refusal
+before publication and restoration after publication failure. Five controlled
+comparisons at the installed callback boundary also matched the calls, return
+values and exceptions for local, attached, private, revoked and failed reads.
+Both versions refused revoked roots before reading the Catalog. RCP54 fails at
+the same assertion on the frozen source and on this branch. It looks for
+`ResourceSkillStatusCatalogCapabilityConsumer` in the publication method,
+which constructs `ResourceSkillDiscoveryCatalogCapabilityConsumer`. Focused
+Ruff and mypy passed. With transitive dependency reporting enabled, mypy
+reported the same 250 errors in 16 dependency files on the frozen batch base
+and the migration checkout. Native Windows/macOS and full P1–P4 acceptance
+remain open.
+
+For the next batch, 110 Python files directly under Coding package whose
+filename contains `worker` account for 7,585 physical lines, including 2,092
+lines of import statements. Of 161 functions, 19 contain an explicit branch,
+loop, context manager or exception handler in their own body. The largest of
+these is the 32-line operator query. Its production call already runs through
+`_query_selected_worker_once`. The Session constructor and composition bootstrap
+are a larger review surface. Their bodies cover 276 and 414 lines respectively
+when nested definitions, docstrings and gaps between direct statements are
+excluded. Both include Product policy and argument wiring. These measurements
+identify where to trace ownership and do not establish removable line counts.
+
+## Initial tool selection in ordinary Session startup
+
+At `73f8beb7c`, the ordinary Coding bootstrap selected defaults from the base
+and registry before calling `AgentSession`. The constructor assembled a second
+view of that intent for its tool controller. At `5303154b1`, Coding supplies one
+revisioned `DefaultToolProfileSnapshot` with its original names, exclusions
+and fingerprint. It still chooses the selected base and implements its
+no-tools policy. The same two production entry points call
+`initial_workspace_tool_names` and `workspace_default_tool_profile` in Harness
+Session. These use the existing workspace selection code. An explicit list,
+including an empty list, passes through the initial selection by identity.
+The constructor probes the local host only when there is no selected base.
+
+The legacy composition constructor and `AgentProductSession` both used to
+enumerate enabled registry definitions and construct a fallback profile.
+Both now call `registry_default_tool_profile`; each supplies its original
+profile ID and automatic-selection fingerprint. The caller-supplied profile
+and conflict checks retain their respective entry-point behavior.
+
+| Production measure | 73f8beb7c | 5303154b1 | Change |
+| --- | ---: | ---: | ---: |
+| Coding composition | 6,115 | 6,106 | −9 |
+| Coding Session | 2,265 | 2,237 | −28 |
+| Coding resources | 837 | 847 | +10 |
+| Coding directory | 57,098 | 57,071 | −27 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,195 | 58,168 | −27 |
+| Harness | 421,338 | 421,393 | +55 |
+| Four production roots | 675,598 | 675,626 | +28 |
+
+The diff removes 50 Coding lines and adds 23, including the Product profile
+and bindings. It removes 38 Harness lines and adds 93, including the common
+registry fallback and the two Session operations. The existing public
+compatibility helpers required zero new forwarding lines. The two former
+registry fallbacks account for one duplicate implementation eliminated.
+
+On Linux, the run started before the edit and the candidate run each passed
+the same 37 tests. They covered the public Session factory and direct
+constructor, allowed and disabled tools, ordered defaults, dynamic extensions,
+publication failure and rollback. An additional comparison used the four
+operation bodies from the batch base and candidate with identical inputs.
+All 384 pairs matched, including 111 cases returning an exception. This
+compared field values, list identity, errors and the order of base, registry
+and host reads. Windows tool aliases used a supplied host observation.
+The 235 pre-existing function and method parameter and return declarations
+in the six touched files matched. Focused Ruff and mypy passed.
+
+Relative to fixed main `5d88cb405`, measured Coding responsibility fell by
+1,299 lines. A further 43,168 lines separate this subtotal from 15,000. Native
+Windows/macOS, full P1–P4 acceptance and final attribution remain open.
+
+## Process state and request history behind LSP status
+
+At `1f2167e53`, `LspServerSupervisor.status` inspected Harness's pending starts,
+live runtimes, errors and start counts. Coding also decided which process key
+to evict on transitions from Harness and merged retired request counts with
+the current JSON-RPC client. At `3c7eae45d`, the original
+`ProcessClientSupervisor` performs those operations. The public path runs from
+the LSP command or Provider through the runtime binding to the same supervisor
+used by start, stop and dispose. Reading status acquires no process and starts
+no task.
+
+Coding supplies the 128-record soft limit, stable server ordering, LSP error
+presentation, diagnostic counts and document counts. Harness protects keys
+that are starting, stopping or still live. When space becomes available,
+it evicts the oldest eligible key, clears its lifecycle and request history,
+and tells Coding to clear the two diagnostic counters for that key. The limit
+may be exceeded while all keys are protected. Status and history are in memory.
+
+| Production measure | 1f2167e53 | 3c7eae45d | Change |
+| --- | ---: | ---: | ---: |
+| Coding LSP | 4,810 | 4,755 | −55 |
+| Coding directory | 57,071 | 57,016 | −55 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,168 | 58,113 | −55 |
+| Harness | 421,393 | 421,475 | +82 |
+| Four production roots | 675,626 | 675,653 | +27 |
+
+The Coding diff removes 65 lines and adds 10. Harness removes three and adds
+85, including the typed status observation and protocol-statistics callback.
+The known-key union now serves both observation and disposal. One calculation
+of request totals serves both status queries and client retirement. The state
+classifier and eviction loop each had one prior implementation. The existing
+public LSP methods, runtime handles and status values required no compatibility
+wrapper.
+
+The 29 existing supervisor, runtime and fake-launcher cases passed before the
+change and again on the candidate. The candidate's 77 focused cases included
+those 29, the frozen JSON-RPC behavior comparisons, the LSP command and the
+Provider. They cover pending-start cancellation, repeated dispose after a
+cleanup error, request timeout, replacement, and bounded history. Comparing
+the actual old and new status methods on controlled inputs produced identical
+results for 480 state snapshots and 12 soft-limit scenarios. Focused Ruff and
+mypy passed. The real Linux Harness launcher exercised the LSP handshake,
+queries and graceful exit with the local fixture server. The Hosted command
+test exercised status and guarded stop through its remote Session entry point.
+
+All eight Session bootstrap cases for the LSP Plugin passed with the editable
+installation bound to this worktree. An initial run used the control virtual
+environment, whose editable metadata points to a different checkout. The
+package distribution verifier refused that origin before starting a language
+server. The corrected run exercised eager and deferred startup, selection
+revocation, close retry and reopening from history with the original checks.
+
+Measured Coding responsibility is 1,354 lines below fixed main `5d88cb405`
+and 43,113 above the target. Native Windows/macOS evidence, complete P1–P4
+acceptance and final ownership review remain open.
+
+## Selection preflight for ordinary and resumed Sessions
+
+At `ae30ac59c`, a model call or resumed graph entered Harness Session, then
+Coding's AgentSession checked the workspace, checked pinned PackageProduct
+selections, and read the active deferred generation. Coding also set the flag
+that skips Desired State checks after the first successful preparation.
+At `20ad8198b`, the same entries use
+[Session's preflight](../../../../src/loushang/harness/session/_resume_continuation.py).
+It checks the original workspace witness first, calls the existing
+[PackageProduct selection owner](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py),
+then reads the current slot and checks its active generation. Looking up the
+slot after the package check preserves a generation change during that check.
+Session sets the completed flag at the original ordinary-startup and resume
+publication points. A failed preparation before that point keeps the Desired
+State check eligible for retry.
+
+Coding's remaining binding passes its workspace witness, a reader for its
+deferred LSP slot, and its existing diagnostic policy. The ordered checks
+and preflight flag writer have exited Coding. The four added lines in Coding
+connect the existing owner and are included in the net figures. This batch
+moves one execution body and reuses the existing manifest checks and error
+translation. It removes no second manifest-checking implementation.
+
+| Physical production lines | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Coding Session | 2,237 | 2,224 | −13 |
+| Coding directory | 57,016 | 57,003 | −13 |
+| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
+| Measured Coding responsibility | 58,113 | 58,100 | −13 |
+| Harness | 421,475 | 421,512 | +37 |
+| Four production roots | 675,653 | 675,677 | +24 |
+
+On Linux, the same 32 controlled inputs produced byte-identical observations
+on the old and new paths. They cover the workspace, Worker, Desired State,
+base, capability, external manifest and deferred generation, with and without
+a selected base and before and after completed preflight. The comparison
+includes the order of reads, the deferred slot installed during a manifest
+read, diagnostics, error types, codes and causes. Ruff, targeted mypy and
+four existing Session architecture checks passed. Follow-up `e5c6a6f37`
+keeps the exception translator import inside the active-generation check.
+A cold standalone Harness Session import now leaves the selected-revisions
+module unloaded, matching the batch base. The cost table includes this change.
+
+The focused candidate run passed 51 tests, including the comparison probe,
+ordinary Session startup, resumed publication, deferred activation, revocation,
+close retry and history reopen. A separate lifecycle run started before the
+source change and finished after it. It had 100 passes and two 20-second child
+handshake timeouts while the candidate route was also running. On the final
+commit, both cross-process identity and orphan-recovery cases passed serially
+with the original deadline. The final five-case run also repeated the
+32-input comparison, a real deferred revocation, and committed-input dispatch.
+The final comparison output again matched the frozen original byte-for-byte.
+Native platform coverage and end-to-end P1–P4 acceptance remain open.
+
+Of the 461 current Coding production files, 66 (4,834 lines) match the
+12-digit content fingerprints in the historical file inventory, 370
+(50,771 lines) have changed, and 25 (1,398 lines) have no corresponding
+Coding source link there. The 15,000-line target still requires 43,100
+lines of attributable reduction. Package, composition and Session together
+contain 24,546 physical lines. Even removing every line in all three would
+leave 33,554 measured Coding lines. The remaining Hosted, adapter, domain,
+entry and compatibility responsibilities still require review across P1–P4.
+
+Two small components have concrete retention evidence. In Coding compaction
+(440 lines), 266 lines define the summary Profiles. Its public adapters call
+Transcript's existing compaction and branch-summary executors with those
+Profiles and Coding's file-operation decoration. Coding's `_compat` directory
+(122 lines) supplies historical module-name mappings. The 181-line import
+finder is counted in the Coding root. For each of the four retired C07 facade
+files, importing the two old paths and the Harness path in all six orders in
+fresh interpreters returned the same module object with the Harness module
+specification. Those 24 observations cover module identity only.
+
+## Live Goal admission and cold Goal history (P3)
+
+At `8aac39ed9`, `CodingGoal.open`, `CodingGoal.attach` and Hosted borrowed
+Goal initialization all reached `CodingGoal._assemble_session`. Coding chose
+the companion Work path, made the execution prompt and Goal header, supplied
+the journal for admission, and acquired the Transcript reader before binding
+its retention deadline. HarnessWork already selected or reused the Work backend,
+retained the writer before opening it and sequenced cleanup after a failure.
+
+At `a99776344`, the same three callers use
+[`_SessionGoalLifetime._open_goal_work_history` and `_open_goal_transcript`](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+The lifetime owner now opens the original pair of histories and keeps the
+reader before the first retention await. The existing Work implementation
+checks backend compatibility. The existing cleanup releases delegated children
+and the reader before retiring the owned Session and closing the writer.
+Coding supplies its Work profile and factory, journal owner identity, reader
+location, prompt policy and stop actions. The independent synchronous repository
+inspector uses the same reader location and retains its own close-error contract.
+
+Interactive task status, cold Goal inspection and the borrowed-reader source
+query now use [one journal replay scope](../../../../src/loushang/harnesswork/integrations/goal_store.py).
+The hand-written open/load/replay/finally-close in `read_task_history` exited.
+Opt-in absence applies at open. The source query still validates supported
+headers before replay, and the journal stays open while its caller projects
+the result. The active and cold routes now share one Work filename derivation.
+
+| Physical production lines | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Coding adapters | 5,122 | 5,112 | −10 |
+| Coding directory | 57,003 | 56,993 | −10 |
+| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
+| Measured Coding responsibility | 58,100 | 58,090 | −10 |
+| Harness | 421,512 | 421,512 | 0 |
+| HarnessWork | 10,640 | 10,685 | +45 |
+| Four production roots | 675,677 | 675,712 | +35 |
+
+Coding's diff removes 62 lines and adds 52, including factory wiring and
+re-exports. The final import-compatibility commit adds 17 net Coding lines.
+Separate interpreters loaded the frozen `main` and candidate. All 45 public
+module names and five entry signatures matched. The five re-exports still
+resolve to their original objects. Against fixed `main` at `5d88cb405`,
+measured Coding has fallen by 1,377 lines. The remaining gap is 43,090.
+
+On Linux, 12 real-entry tests passed before the live admission changes. The
+60-test candidate run included the same cases, source and writer close retries,
+a fresh-process historical read and frozen Work-source observations. The cold
+history change passed a separate 57-test run. For both values of `missing_ok`,
+24 controlled comparisons covered absence, other open failures, load failure,
+cancellation, replay failure and a subsequent close failure. The return values,
+call order, exceptions and exception contexts matched byte-for-byte. A real
+expired admission with an injected reader-close failure also retained the
+original reader and excluded a competing writer until the same owner retried.
+The 15-test final run repeated the comparison, expired admission, frozen public
+API and record checks, writer-last retry and failed ordinary attachment.
+These runs overlap. Full P1–P4 acceptance and native Windows evidence remain open.
+
 ### P2 legacy Catalog compilation and original workspace handoff
 
 At production commit `5b323af86`, both the initial Session projection and its
@@ -8233,400 +8630,3 @@ out-degree 7. Coding has 44,583 directory lines, 109 internal edges and
 45,589 attributed lines. It is down 13,878 from the fixed baseline and
 30,589 above the target. Native Windows and full P1–P4 acceptance remain
 open.
-
-## Resume activation planning through Writer revalidation
-
-At `e00d1a05e`, the configured Session planning slot and the Resume Writer
-both entered Coding to assemble a V1 activation plan. Coding validated owner
-references, observed Catalog inputs, rechecked composition, joined the history
-and owner evidence, and constructed the plan. The Writer selected the current
-composition again and passed the recorded inputs and selections back into
-the builder.
-
-At `7be9d66d8`, the same public functions delegate to
-`harness.session._resume_continuation.ResumeActivationPlanner`. The configured
-slot and `SessionManager._load_resume_writer` use its same build operation.
-The planner also resolves and checks the recorded source before the Writer
-asks it to rebuild. Transcript still orders the capability, source and
-workspace checks and acquires the original exclusive Writer. Resources still
-owns the synchronous Catalog receipt and the bounded asynchronous fingerprint
-work, including cancellation. Session keeps only redacted owner references.
-
-The old build, synchronous and asynchronous observation bodies, source check
-and Writer reconstruction in Coding have exited. The planner reuses Session's
-owner-reference checks, history matching and V1 identity projection, and the
-two existing ResourceLoader preview operations. It compares composition both
-before requesting Resource work and after receiving the result. Coding supplies
-the composition policy, V2 path projector, V1 result and reference types,
-fingerprint domain, limits and stale error. No storage format changed.
-
-| Physical source lines | Fixed main 5d88cb405 | Batch base e00d1a05e | Candidate 7be9d66d8 |
-| --- | ---: | ---: | ---: |
-| Coding resume component | 2,419 | 2,373 | 2,292 |
-| Coding session component | 2,342 | 2,273 | 2,265 |
-| Coding directory | 58,232 | 57,251 | 57,162 |
-| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
-| Measured Coding responsibility subtotal | 59,467 | 58,348 | 58,259 |
-| Harness | 419,676 | 421,070 | 421,210 |
-| Four production roots | 675,208 | 675,483 | 675,534 |
-
-The Coding diff removes 122 lines and adds 33 lines of configuration and
-compatibility wiring. Harness removes one line and adds 141, including the
-read interfaces for the Product records. Production grows by 51 lines this
-batch. Preview, foreground promotion and Writer revalidation now share the
-same plan construction and the original freshness checks.
-
-On Linux the original 21 activation-plan and Writer cases passed before the
-migration and again within the final 69-case run. The latter also exercised
-the configured planning slot, a hosted background slot, archived cancellation
-and retry traces, and native Writer delivery. Two direct comparisons used
-the same inputs against both revisions. Nine pure outcomes, exported callable
-signatures and V1 plan fields matched byte for byte. Eleven sync and async
-Resource observations matched on plan content, forwarded budgets and priority,
-source changes during observation, errors, cancellation and suppressed reads.
-Focused Ruff and mypy passed. Native Windows/macOS and P1–P4 acceptance remain
-open. The measured Coding responsibility subtotal is 43,259 lines above target.
-
-
-## First resumed input and original effect owners
-
-On batch base `7f681781c`, both the Embedded coordinator and the deferred
-Hosted session called `FirstInputEffects.bind` in Coding. It constructed the
-V2 intent, chose a settlement callback and combined the Worker obligation with
-the selected Plugin obligations. Coding also matched the receipt's owner set
-before consulting the original Definition and Activation journals.
-
-At `85562676c` the same two entry points reach Session's
-`bind_resume_input_effects`. It binds the sorted obligations to the selected
-plan and validates the observed intent each time the continuation requests settlement.
-Approval checks the exact owner set before resolving either Plugin parent.
-The selected route reads both sealed journals and compares their revisions
-with the current receipt. The route without Plugins rejects any unexpected
-Plugin revision and leaves both journals unopened. The Worker coordinator
-issues its own obligation from its native scope and contract. Registration and
-later parent selection share the same three phase tuples.
-
-The old intent construction, settlement dispatch, Plugin parent reconstruction
-and Worker obligation build have exited Coding. Coding still selects its
-capability Plugins, names the state root, supplies the V2 type and maps
-failures to its recovery codes. The original Worker activation coordinator
-continues to enroll, seal and settle C5. Both versions used the same journal protocols and produced identical stored
-intent documents in the comparisons below.
-
-| Physical source lines | Fixed main 5d88cb405 | Batch base 7f681781c | Candidate 85562676c |
-| --- | ---: | ---: | ---: |
-| Coding package | 16,225 | 16,225 | 16,216 |
-| Coding composition | 6,879 | 6,148 | 6,125 |
-| Coding resume | 2,419 | 2,292 | 2,270 |
-| Coding directory | 58,232 | 57,162 | 57,108 |
-| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
-| Measured Coding responsibility subtotal | 59,467 | 58,259 | 58,205 |
-| Harness | 419,676 | 421,210 | 421,319 |
-| Four production roots | 675,208 | 675,534 | 675,589 |
-
-The Coding diff removes 80 lines and adds 26 lines of Product binding and
-compatibility wiring. Harness gains 109 lines, and production grows by 55.
-The phase definitions previously repeated in issuance and selection now have
-one source. The pre-existing journal, receipt and C5 proofs are reused.
-
-For all four combinations of Plugin and Worker participation, direct comparisons
-on the frozen base and candidate matched the intent documents and digests, every
-parent context, the order of state-root and journal calls, stable errors and
-success on retry after a settlement failure. Public callable signatures and
-the first-input record fields also matched.
-
-On Linux the 63 original focused cases passed on the batch base. The candidate
-passed 96 focused cases, including Embedded, native Plugin journals, Worker
-recovery and both managed and deferred AppHost model-selection routes. Two
-Hosted cases hit their original 60-second limit in an intermediate run. Both
-passed on the candidate with that same limit and also passed on a matching
-editable installation of the frozen batch base (31.40 and 28.36 seconds).
-Pairing the archive with a different checkout's editable installation had
-returned `session_unavailable` and was excluded from the baseline comparison.
-Native Windows and macOS, full P1–P4 and the final ownership audit remain open.
-The measured Coding responsibility subtotal is 43,205 lines above target.
-
-## Session workspace authority on Catalog refresh
-
-At `345bf347d`, the Coding constructor installed a closure on each AgentSession.
-On every refresh that closure applied current Skill settings and Host workspace
-roots, then selected the loader, working directory and legacy compiler for the
-next Catalog generation. At `9605a24ce`, the constructor binds a new method
-on the same startup owner, `SessionStartupCustody.prepare_resource_catalog_refresh`. It orders
-these reads before calling its existing `prepare_catalog_refresh` operation.
-The Product supplies its legacy-base selection and compiler. The compiler is
-bound after rediscovery and before validating the pinned Catalog. The ordinary
-Session refresh gate still controls generation publication and rollback.
-
-| Production measure | 345bf347d | 9605a24ce | Change |
-| --- | ---: | ---: | ---: |
-| Coding composition | 6,125 | 6,115 | −10 |
-| Coding directory | 57,108 | 57,098 | −10 |
-| Measured Coding responsibility including 1,097 outside the directory | 58,205 | 58,195 | −10 |
-| Harness | 421,319 | 421,338 | +19 |
-| Four production roots | 675,589 | 675,598 | +9 |
-
-Sixteen Coding lines exited and six lines bind the Product inputs. The Harness
-operation receives readers for the current working directory and workspace roots. The removed
-closure orchestrated one refresh per call. The existing Skill discovery,
-Catalog admission, publication and rollback implementations are reused.
-
-Nine Linux cases passed before and after the change. They cover exactly one
-successor generation, updated Skill depth and access, cancellation, refusal
-before publication and restoration after publication failure. Five controlled
-comparisons at the installed callback boundary also matched the calls, return
-values and exceptions for local, attached, private, revoked and failed reads.
-Both versions refused revoked roots before reading the Catalog. RCP54 fails at
-the same assertion on the frozen source and on this branch. It looks for
-`ResourceSkillStatusCatalogCapabilityConsumer` in the publication method,
-which constructs `ResourceSkillDiscoveryCatalogCapabilityConsumer`. Focused
-Ruff and mypy passed. With transitive dependency reporting enabled, mypy
-reported the same 250 errors in 16 dependency files on the frozen batch base
-and the migration checkout. Native Windows/macOS and full P1–P4 acceptance
-remain open.
-
-For the next batch, 110 Python files directly under Coding package whose
-filename contains `worker` account for 7,585 physical lines, including 2,092
-lines of import statements. Of 161 functions, 19 contain an explicit branch,
-loop, context manager or exception handler in their own body. The largest of
-these is the 32-line operator query. Its production call already runs through
-`_query_selected_worker_once`. The Session constructor and composition bootstrap
-are a larger review surface. Their bodies cover 276 and 414 lines respectively
-when nested definitions, docstrings and gaps between direct statements are
-excluded. Both include Product policy and argument wiring. These measurements
-identify where to trace ownership and do not establish removable line counts.
-
-## Initial tool selection in ordinary Session startup
-
-At `73f8beb7c`, the ordinary Coding bootstrap selected defaults from the base
-and registry before calling `AgentSession`. The constructor assembled a second
-view of that intent for its tool controller. At `5303154b1`, Coding supplies one
-revisioned `DefaultToolProfileSnapshot` with its original names, exclusions
-and fingerprint. It still chooses the selected base and implements its
-no-tools policy. The same two production entry points call
-`initial_workspace_tool_names` and `workspace_default_tool_profile` in Harness
-Session. These use the existing workspace selection code. An explicit list,
-including an empty list, passes through the initial selection by identity.
-The constructor probes the local host only when there is no selected base.
-
-The legacy composition constructor and `AgentProductSession` both used to
-enumerate enabled registry definitions and construct a fallback profile.
-Both now call `registry_default_tool_profile`; each supplies its original
-profile ID and automatic-selection fingerprint. The caller-supplied profile
-and conflict checks retain their respective entry-point behavior.
-
-| Production measure | 73f8beb7c | 5303154b1 | Change |
-| --- | ---: | ---: | ---: |
-| Coding composition | 6,115 | 6,106 | −9 |
-| Coding Session | 2,265 | 2,237 | −28 |
-| Coding resources | 837 | 847 | +10 |
-| Coding directory | 57,098 | 57,071 | −27 |
-| Measured Coding responsibility including 1,097 outside the directory | 58,195 | 58,168 | −27 |
-| Harness | 421,338 | 421,393 | +55 |
-| Four production roots | 675,598 | 675,626 | +28 |
-
-The diff removes 50 Coding lines and adds 23, including the Product profile
-and bindings. It removes 38 Harness lines and adds 93, including the common
-registry fallback and the two Session operations. The existing public
-compatibility helpers required zero new forwarding lines. The two former
-registry fallbacks account for one duplicate implementation eliminated.
-
-On Linux, the run started before the edit and the candidate run each passed
-the same 37 tests. They covered the public Session factory and direct
-constructor, allowed and disabled tools, ordered defaults, dynamic extensions,
-publication failure and rollback. An additional comparison used the four
-operation bodies from the batch base and candidate with identical inputs.
-All 384 pairs matched, including 111 cases returning an exception. This
-compared field values, list identity, errors and the order of base, registry
-and host reads. Windows tool aliases used a supplied host observation.
-The 235 pre-existing function and method parameter and return declarations
-in the six touched files matched. Focused Ruff and mypy passed.
-
-Relative to fixed main `5d88cb405`, measured Coding responsibility fell by
-1,299 lines. A further 43,168 lines separate this subtotal from 15,000. Native
-Windows/macOS, full P1–P4 acceptance and final attribution remain open.
-
-## Process state and request history behind LSP status
-
-At `1f2167e53`, `LspServerSupervisor.status` inspected Harness's pending starts,
-live runtimes, errors and start counts. Coding also decided which process key
-to evict on transitions from Harness and merged retired request counts with
-the current JSON-RPC client. At `3c7eae45d`, the original
-`ProcessClientSupervisor` performs those operations. The public path runs from
-the LSP command or Provider through the runtime binding to the same supervisor
-used by start, stop and dispose. Reading status acquires no process and starts
-no task.
-
-Coding supplies the 128-record soft limit, stable server ordering, LSP error
-presentation, diagnostic counts and document counts. Harness protects keys
-that are starting, stopping or still live. When space becomes available,
-it evicts the oldest eligible key, clears its lifecycle and request history,
-and tells Coding to clear the two diagnostic counters for that key. The limit
-may be exceeded while all keys are protected. Status and history are in memory.
-
-| Production measure | 1f2167e53 | 3c7eae45d | Change |
-| --- | ---: | ---: | ---: |
-| Coding LSP | 4,810 | 4,755 | −55 |
-| Coding directory | 57,071 | 57,016 | −55 |
-| Measured Coding responsibility including 1,097 outside the directory | 58,168 | 58,113 | −55 |
-| Harness | 421,393 | 421,475 | +82 |
-| Four production roots | 675,626 | 675,653 | +27 |
-
-The Coding diff removes 65 lines and adds 10. Harness removes three and adds
-85, including the typed status observation and protocol-statistics callback.
-The known-key union now serves both observation and disposal. One calculation
-of request totals serves both status queries and client retirement. The state
-classifier and eviction loop each had one prior implementation. The existing
-public LSP methods, runtime handles and status values required no compatibility
-wrapper.
-
-The 29 existing supervisor, runtime and fake-launcher cases passed before the
-change and again on the candidate. The candidate's 77 focused cases included
-those 29, the frozen JSON-RPC behavior comparisons, the LSP command and the
-Provider. They cover pending-start cancellation, repeated dispose after a
-cleanup error, request timeout, replacement, and bounded history. Comparing
-the actual old and new status methods on controlled inputs produced identical
-results for 480 state snapshots and 12 soft-limit scenarios. Focused Ruff and
-mypy passed. The real Linux Harness launcher exercised the LSP handshake,
-queries and graceful exit with the local fixture server. The Hosted command
-test exercised status and guarded stop through its remote Session entry point.
-
-All eight Session bootstrap cases for the LSP Plugin passed with the editable
-installation bound to this worktree. An initial run used the control virtual
-environment, whose editable metadata points to a different checkout. The
-package distribution verifier refused that origin before starting a language
-server. The corrected run exercised eager and deferred startup, selection
-revocation, close retry and reopening from history with the original checks.
-
-Measured Coding responsibility is 1,354 lines below fixed main `5d88cb405`
-and 43,113 above the target. Native Windows/macOS evidence, complete P1–P4
-acceptance and final ownership review remain open.
-
-## Selection preflight for ordinary and resumed Sessions
-
-At `ae30ac59c`, a model call or resumed graph entered Harness Session, then
-Coding's AgentSession checked the workspace, checked pinned PackageProduct
-selections, and read the active deferred generation. Coding also set the flag
-that skips Desired State checks after the first successful preparation.
-At `20ad8198b`, the same entries use
-[Session's preflight](../../../../src/loushang/harness/session/_resume_continuation.py).
-It checks the original workspace witness first, calls the existing
-[PackageProduct selection owner](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py),
-then reads the current slot and checks its active generation. Looking up the
-slot after the package check preserves a generation change during that check.
-Session sets the completed flag at the original ordinary-startup and resume
-publication points. A failed preparation before that point keeps the Desired
-State check eligible for retry.
-
-Coding's remaining binding passes its workspace witness, a reader for its
-deferred LSP slot, and its existing diagnostic policy. The ordered checks
-and preflight flag writer have exited Coding. The four added lines in Coding
-connect the existing owner and are included in the net figures. This batch
-moves one execution body and reuses the existing manifest checks and error
-translation. It removes no second manifest-checking implementation.
-
-| Physical production lines | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| Coding Session | 2,237 | 2,224 | −13 |
-| Coding directory | 57,016 | 57,003 | −13 |
-| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
-| Measured Coding responsibility | 58,113 | 58,100 | −13 |
-| Harness | 421,475 | 421,512 | +37 |
-| Four production roots | 675,653 | 675,677 | +24 |
-
-On Linux, the same 32 controlled inputs produced byte-identical observations
-on the old and new paths. They cover the workspace, Worker, Desired State,
-base, capability, external manifest and deferred generation, with and without
-a selected base and before and after completed preflight. The comparison
-includes the order of reads, the deferred slot installed during a manifest
-read, diagnostics, error types, codes and causes. Ruff, targeted mypy and
-four existing Session architecture checks passed. Follow-up `e5c6a6f37`
-keeps the exception translator import inside the active-generation check.
-A cold standalone Harness Session import now leaves the selected-revisions
-module unloaded, matching the batch base. The cost table includes this change.
-
-The focused candidate run passed 51 tests, including the comparison probe,
-ordinary Session startup, resumed publication, deferred activation, revocation,
-close retry and history reopen. A separate lifecycle run started before the
-source change and finished after it. It had 100 passes and two 20-second child
-handshake timeouts while the candidate route was also running. On the final
-commit, both cross-process identity and orphan-recovery cases passed serially
-with the original deadline. The final five-case run also repeated the
-32-input comparison, a real deferred revocation, and committed-input dispatch.
-The final comparison output again matched the frozen original byte-for-byte.
-Native platform coverage and end-to-end P1–P4 acceptance remain open.
-
-Of the 461 current Coding production files, 66 (4,834 lines) match the
-12-digit content fingerprints in the historical file inventory, 370
-(50,771 lines) have changed, and 25 (1,398 lines) have no corresponding
-Coding source link there. The 15,000-line target still requires 43,100
-lines of attributable reduction. Package, composition and Session together
-contain 24,546 physical lines. Even removing every line in all three would
-leave 33,554 measured Coding lines. The remaining Hosted, adapter, domain,
-entry and compatibility responsibilities still require review across P1–P4.
-
-Two small components have concrete retention evidence. In Coding compaction
-(440 lines), 266 lines define the summary Profiles. Its public adapters call
-Transcript's existing compaction and branch-summary executors with those
-Profiles and Coding's file-operation decoration. Coding's `_compat` directory
-(122 lines) supplies historical module-name mappings. The 181-line import
-finder is counted in the Coding root. For each of the four retired C07 facade
-files, importing the two old paths and the Harness path in all six orders in
-fresh interpreters returned the same module object with the Harness module
-specification. Those 24 observations cover module identity only.
-
-## Live Goal admission and cold Goal history (P3)
-
-At `8aac39ed9`, `CodingGoal.open`, `CodingGoal.attach` and Hosted borrowed
-Goal initialization all reached `CodingGoal._assemble_session`. Coding chose
-the companion Work path, made the execution prompt and Goal header, supplied
-the journal for admission, and acquired the Transcript reader before binding
-its retention deadline. HarnessWork already selected or reused the Work backend,
-retained the writer before opening it and sequenced cleanup after a failure.
-
-At `a99776344`, the same three callers use
-[`_SessionGoalLifetime._open_goal_work_history` and `_open_goal_transcript`](../../../../src/loushang/harnesswork/integrations/session_goal.py).
-The lifetime owner now opens the original pair of histories and keeps the
-reader before the first retention await. The existing Work implementation
-checks backend compatibility. The existing cleanup releases delegated children
-and the reader before retiring the owned Session and closing the writer.
-Coding supplies its Work profile and factory, journal owner identity, reader
-location, prompt policy and stop actions. The independent synchronous repository
-inspector uses the same reader location and retains its own close-error contract.
-
-Interactive task status, cold Goal inspection and the borrowed-reader source
-query now use [one journal replay scope](../../../../src/loushang/harnesswork/integrations/goal_store.py).
-The hand-written open/load/replay/finally-close in `read_task_history` exited.
-Opt-in absence applies at open. The source query still validates supported
-headers before replay, and the journal stays open while its caller projects
-the result. The active and cold routes now share one Work filename derivation.
-
-| Physical production lines | Before | After | Change |
-| --- | ---: | ---: | ---: |
-| Coding adapters | 5,122 | 5,112 | −10 |
-| Coding directory | 57,003 | 56,993 | −10 |
-| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
-| Measured Coding responsibility | 58,100 | 58,090 | −10 |
-| Harness | 421,512 | 421,512 | 0 |
-| HarnessWork | 10,640 | 10,685 | +45 |
-| Four production roots | 675,677 | 675,712 | +35 |
-
-Coding's diff removes 62 lines and adds 52, including factory wiring and
-re-exports. The final import-compatibility commit adds 17 net Coding lines.
-Separate interpreters loaded the frozen `main` and candidate. All 45 public
-module names and five entry signatures matched. The five re-exports still
-resolve to their original objects. Against fixed `main` at `5d88cb405`,
-measured Coding has fallen by 1,377 lines. The remaining gap is 43,090.
-
-On Linux, 12 real-entry tests passed before the live admission changes. The
-60-test candidate run included the same cases, source and writer close retries,
-a fresh-process historical read and frozen Work-source observations. The cold
-history change passed a separate 57-test run. For both values of `missing_ok`,
-24 controlled comparisons covered absence, other open failures, load failure,
-cancellation, replay failure and a subsequent close failure. The return values,
-call order, exceptions and exception contexts matched byte-for-byte. A real
-expired admission with an injected reader-close failure also retained the
-original reader and excluded a competing writer until the same owner retried.
-The 15-test final run repeated the comparison, expired admission, frozen public
-API and record checks, writer-last retry and failed ordinary attachment.
-These runs overlap. Full P1–P4 acceptance and native Windows evidence remain open.
