@@ -119,6 +119,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.workspace.paths import (
+    _BoundWorkspaceDirectory,
     assert_workspace_directory_identity,
     is_workspace_directory_identity,
 )
@@ -1647,6 +1648,7 @@ class _WindowsExpirySdkPreview(Protocol[_ExpiryPreviewPlanCo]):
 
 
 class WindowsPrivateDataSdkOperations(
+    _BoundWorkspaceDirectory,
     Generic[
         _SourceLayoutT, _BackupReceiptCo, _SdkRestorePlanT, _RestoreConfirmationT,
         _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _SdkExpiryReceiptT,
@@ -1656,8 +1658,21 @@ class WindowsPrivateDataSdkOperations(
 
     __slots__ = ()
 
+    layout: _SourceLayoutT
+    runtime_version: str
+    runtime_protocol_epoch: int
+    _translate_workspace_os_errors = False
     _label: ClassVar[str]
     _deletion_owner_id: ClassVar[str]
+    _layout_type: type[_SourceLayoutT]
+    _resolve_layout: Callable[[Path], _SourceLayoutT]
+    _installation_key_for_scope: ClassVar[Callable[[str], PluginInstallationKeyV1]]
+    _workspace_scope: ClassVar[Callable[[Path], str]]
+    _source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
+    _backup_topology: ClassVar[ProductBackupTopology]
+    _fenced_product_exists: Callable[[_SourceLayoutT], bool]
+    _open_application: Callable[..., FencedOrdinaryProductApplication]
+    _require_backup_kind: ClassVar[Callable[[], None]]
     _backup_owner: Callable[
         [_SourceLayoutT, WindowsLocalWheelProductSessionOwner], _WindowsBackupSdkOwner[_BackupReceiptCo],
     ]
@@ -1678,12 +1693,34 @@ class WindowsPrivateDataSdkOperations(
         [_SourceLayoutT, WindowsPrivateDataReadProduct], _WindowsExpirySdkPreview[_ExpiryPlanT],
     ]
 
+    def __post_init__(self) -> None:
+        require_windows_private_data_sdk_binding(
+            self.workspace, self.layout,
+            layout_type=self._layout_type, resolve_layout=self._resolve_layout,
+            platform_name=os.name, runtime_version=self.runtime_version,
+            runtime_protocol_epoch=self.runtime_protocol_epoch,
+            assert_workspace=self._assert_workspace_identity,
+            unavailable=f"{self._label} backup candidate is unavailable",
+        )
+
     @property
     def installation_key(self) -> PluginInstallationKeyV1:
-        raise NotImplementedError
+        return self._installation_key_for_scope(self.layout.scope_id)
 
     def _access(self) -> WindowsPrivateDataSdkAccess[_SourceLayoutT]:
-        raise NotImplementedError
+        return WindowsPrivateDataSdkAccess(
+            layout=self.layout, workspace=self.workspace, workspace_scope=self._workspace_scope,
+            source_catalogs=self._source_catalogs, topology=self._backup_topology,
+            fenced_product_exists=lambda: self._fenced_product_exists(self.layout),
+            assert_workspace=self._assert_workspace_identity,
+            open_application=lambda: self._open_application(
+                self.layout, workspace=self.workspace, runtime_version=self.runtime_version,
+                runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
+            ),
+            backup_owner=self._backup_owner,
+            require_kind=self._require_backup_kind,
+            label=f"{self._label} backup",
+        )
 
     def retain(self) -> _BackupReceiptCo:
         """Retain the current exact source under the Product offline gate."""
@@ -1918,6 +1955,7 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
 
 
 class PosixPrivateDataSdkOperations(
+    _BoundWorkspaceDirectory,
     Generic[_SessionLayoutT, R, _PosixPlanT, _RestoreConfirmationT, _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _ExpiryReceiptT],
 ):
     """Execute one Installation's SDK commands through the existing POSIX owners."""
@@ -1927,6 +1965,13 @@ class PosixPrivateDataSdkOperations(
     layout: _SessionLayoutT
     _installation_label: ClassVar[str]
     _expiry_policy_revision: ClassVar[str]
+    _installation_key_for_scope: ClassVar[Callable[[str], PluginInstallationKeyV1]]
+    _matches_layout: Callable[[Path, _SessionLayoutT], bool]
+    _fenced_product_exists: Callable[[_SessionLayoutT], bool]
+    _open_application: Callable[..., FencedOrdinaryProductApplication]
+    _open_reader: Callable[
+        ..., PosixPrivateDataReadCustody[_SessionLayoutT, Any, R, Any, _RestoreConfirmationT, _PosixPlanT, _ExpiryPlanT]
+    ]
     _backup_owner: Callable[
         [_SessionLayoutT, PosixLocalWheelProductSessionOwner],
         PosixProductBackupOwner[_SessionLayoutT, Any, R],
@@ -1945,21 +1990,38 @@ class PosixPrivateDataSdkOperations(
         ],
     ]
 
+    def __post_init__(self) -> None:
+        require_posix_private_data_sdk_binding(
+            self.workspace, self.layout, self.workspace_identity,
+            matches_layout=self._matches_layout,
+            invalid=f"{self._installation_label} backup workspace is invalid",
+        )
+
     @property
     def installation_key(self) -> PluginInstallationKeyV1:
-        raise NotImplementedError
+        return self._installation_key_for_scope(self.layout.scope_id)
 
     def _access(self) -> PosixPrivateDataSdkAccess[
         PosixPrivateDataReadCustody[_SessionLayoutT, Any, R, Any, _RestoreConfirmationT, _PosixPlanT, _ExpiryPlanT]
     ]:
-        raise NotImplementedError
+        return PosixPrivateDataSdkAccess(
+            fenced_product_exists=partial(self._fenced_product_exists, self.layout),
+            open_reader=partial(
+                self._open_reader, layout=self.layout, workspace=self.workspace,
+                workspace_identity=self.workspace_identity,
+            ),
+            open_application=partial(self._open_application, self.layout, workspace=self.workspace),
+            assert_workspace=self._assert_workspace_identity,
+            label=f"{self._installation_label} backup",
+            installation_key=lambda: self.installation_key,
+        )
 
     def _open_backup_retention(self) -> AbstractContextManager[PluginBackupRetentionSnapshotV1]:
         raise NotImplementedError
 
     @staticmethod
     def _expiry_actor() -> str:
-        raise NotImplementedError
+        return f"local-uid:{os.geteuid()}"
 
     def retain(self) -> R:
         """Retain or replay the archive for the current exact source snapshot."""

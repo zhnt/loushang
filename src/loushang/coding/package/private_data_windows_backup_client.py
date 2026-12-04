@@ -8,7 +8,6 @@ remain candidates until native Windows proof is accepted.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -25,12 +24,8 @@ from loushang.harness.package_product._application_runtime import (
     open_workspace_product_client,
 )
 from loushang.harness.package_product._private_data_custody import (
-    WindowsPrivateDataSdkAccess,
     WindowsPrivateDataSdkOperations,
-    require_windows_private_data_sdk_binding,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.workspace.paths import _BoundWorkspaceDirectory
 
 from .installation_private_data import coding_arch_workspace_installation_key
 from .private_data_backup_expiry_records import (
@@ -74,7 +69,6 @@ from .product_runtime import (
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchBackupCandidateClientV1(
-    _BoundWorkspaceDirectory,
     WindowsPrivateDataSdkOperations[
         CodingPluginLifecycleStateLayout,
         CodingArchPrivateDataBackupReceiptV1,
@@ -91,7 +85,6 @@ class CodingWindowsArchBackupCandidateClientV1(
     workspace_identity: tuple[int, int]
     runtime_version: str
     runtime_protocol_epoch: int
-    _translate_workspace_os_errors = False
     _label = "Windows Coding Arch"
     _deletion_owner_id = _OWNER_ID
     _backup_owner = CodingWindowsArchPrivateDataBackupOwner
@@ -103,35 +96,17 @@ class CodingWindowsArchBackupCandidateClientV1(
     _expiry_plan_type = CodingArchPrivateDataBackupExpiryPlanV1
     _expiry_owner = CodingWindowsArchPrivateDataBackupExpiryOwner
     _expiry_preview_owner = CodingWindowsArchPrivateDataBackupExpiryPreview
-
-    def __post_init__(self) -> None:
-        require_windows_private_data_sdk_binding(
-            self.workspace, self.layout, layout_type=CodingPluginLifecycleStateLayout,
-            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            platform_name=os.name, runtime_version=self.runtime_version,
-            runtime_protocol_epoch=self.runtime_protocol_epoch,
-            assert_workspace=self._assert_workspace_identity,
-            unavailable="Windows Coding Arch backup candidate is unavailable",
-        )
-
-    @property
-    def installation_key(self) -> PluginInstallationKeyV1:
-        return coding_arch_workspace_installation_key(self.layout.scope_id)
-
-    def _access(self) -> WindowsPrivateDataSdkAccess[CodingPluginLifecycleStateLayout]:
-        return WindowsPrivateDataSdkAccess(
-            layout=self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
-            source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
-            fenced_product_exists=lambda: coding_fenced_product_exists(self.layout),
-            assert_workspace=self._assert_workspace_identity,
-            open_application=lambda: open_coding_fenced_product_application_owner(
-                self.layout, workspace=self.workspace, runtime_version=self.runtime_version,
-                runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
-            ),
-            backup_owner=self._backup_owner,
-            require_kind=_require_arch_backup_kind,
-            label=f"{self._label} backup",
-        )
+    _layout_type = CodingPluginLifecycleStateLayout
+    _resolve_layout = staticmethod(resolve_coding_plugin_lifecycle_state_layout)
+    _installation_key_for_scope = staticmethod(coding_arch_workspace_installation_key)
+    _workspace_scope = staticmethod(_workspace_scope_id)
+    _source_catalogs = _SOURCE_CATALOGS
+    _backup_topology = _TOPOLOGY
+    _require_backup_kind = staticmethod(_require_arch_backup_kind)
+    _fenced_product_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
+    _open_application = staticmethod(
+        lambda layout, **options: open_coding_fenced_product_application_owner(layout, **options)
+    )
 
     @staticmethod
     def _workspace_change_error() -> ValueError:
