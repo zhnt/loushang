@@ -18,9 +18,8 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    _CODING_PLUGIN_RUNTIME_BOOT_ID,
+    _MANAGEMENT_STARTUP,
     CodingPluginLifecycleStateLayout,
-    _assemble_legacy_plugin_management,
     build_coding_plugin_management_application,
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -73,9 +72,8 @@ def _bind_legacy_commands(
     source: PluginSourceProjectionSourcePort,
     finish: Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding],
 ) -> PluginManagementCliBinding:
-    return cast(PluginManagementCliBinding, _assemble_legacy_plugin_management(
-        layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
-        mode="commands", source=source, finish_ports=finish,
+    return cast(PluginManagementCliBinding, _MANAGEMENT_STARTUP.assemble(
+        layout, source=source, finish_ports=finish,
     ))
 
 

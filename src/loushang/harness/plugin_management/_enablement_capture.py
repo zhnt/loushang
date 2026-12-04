@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Hashable, Iterator
-from contextlib import AbstractContextManager, ExitStack, contextmanager
+from collections.abc import Callable, Hashable, Iterator
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
@@ -135,6 +135,21 @@ def project_captured_plugin_enablement(
         installation_scope=installation_scope,
         scope_id=layout.scope_id,
     )
+
+
+def project_existing_plugin_enablement(
+    layout: _EnablementCaptureLayout,
+    *,
+    product_id: str,
+    installation_scope: Literal["process", "tenant", "workspace"],
+    capture: _EnablementCapture | None,
+    open_capture: Callable[[], AbstractContextManager[_EnablementCapture | None]],
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    """Replay while the fresh capture's locks are held, or use the caller's capture."""
+    with nullcontext(capture) if capture is not None else open_capture() as captured:
+        return project_captured_plugin_enablement(
+            layout, captured, product_id=product_id, installation_scope=installation_scope,
+        )
 
 
 def _plugin_enablement_capture_lock_names(

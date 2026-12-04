@@ -28,6 +28,9 @@ from typing import (
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
+from loushang.harness.plugin_management.assembly import (
+    assemble_legacy_plugin_management,
+)
 from loushang.harness.resources.packages._private_directory import (
     prepare_private_directory_tree,
 )
@@ -82,6 +85,16 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 
 if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.plugin_management.application import (
+        PluginManagementApplicationPorts,
+        PluginSourceProjectionSourcePort,
+    )
+    from loushang.harness.plugin_management.assembly import (
+        LegacyPluginLifecycleBindings,
+    )
+    from loushang.harness.plugin_management.security_acceptance import (
+        PluginInstanceSecurityRetirementJournal,
+    )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
 
     from ._legacy_local_migration import FreshProductInputs
@@ -1264,6 +1277,7 @@ def legacy_plugin_management_startup(
 
 
 _LegacyStartupLayoutT = TypeVar("_LegacyStartupLayoutT", bound=LegacyPluginLifecycleLayout)
+_LegacyAssemblyT = TypeVar("_LegacyAssemblyT")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1273,6 +1287,8 @@ class LegacyPluginManagementStartup(Generic[_LegacyStartupLayoutT]):
     policy: _LegacyStartupPolicy
     lease_path: Callable[[_LegacyStartupLayoutT, str], Path]
     resolve_epoch: Callable[[_LegacyStartupLayoutT], _LegacyEpoch]
+    default_startup_id: str
+    runtime_version: Callable[[], str]
 
     def hold(self, layout: _LegacyStartupLayoutT, *, startup_id: str) -> bool:
         return _hold_process_startup_lease(
@@ -1291,6 +1307,37 @@ class LegacyPluginManagementStartup(Generic[_LegacyStartupLayoutT]):
             legacy_plugin_management_startup, layout, policy=self.policy,
             hold_startup=partial(self.hold, layout, startup_id=startup_id),
             release_startup=partial(self.release, layout, startup_id=startup_id),
+        )
+
+    def assemble(
+        self,
+        layout: _LegacyStartupLayoutT,
+        *,
+        startup_id: str | None = None,
+        read_only: bool = False,
+        source: PluginSourceProjectionSourcePort | None = None,
+        security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
+        build_lifecycle: (
+            Callable[[_LegacyStartupLayoutT, str, LegacyPluginLifecycleBindings], _LegacyAssemblyT]
+            | None
+        ) = None,
+        finish_ports: Callable[[PluginManagementApplicationPorts], _LegacyAssemblyT] | None = None,
+    ) -> PluginManagementApplicationPorts | _LegacyAssemblyT:
+        """Assemble management under the original startup lease through port handoff."""
+        selected_startup = startup_id or self.default_startup_id
+        return assemble_legacy_plugin_management(
+            layout,
+            startup_id=selected_startup,
+            startup=self.bind(layout, startup_id=selected_startup),
+            runtime_version=self.runtime_version,
+            read_only=read_only,
+            source=source,
+            security_acceptances=security_acceptances,
+            build_lifecycle=(
+                partial(build_lifecycle, layout, selected_startup)
+                if build_lifecycle is not None else None
+            ),
+            finish_ports=finish_ports,
         )
 
 

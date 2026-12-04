@@ -6,12 +6,11 @@ import hashlib
 import json as json
 import secrets
 import sys as sys
-from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from importlib.metadata import version as version
 from pathlib import Path
-from typing import Literal, TypeVar, cast
+from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.owner_generations import (
@@ -62,7 +61,6 @@ from loushang.harness.plugin_management.assembly import (
     _LegacyPluginManagementLifecycle,
     _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
-    assemble_legacy_plugin_management,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -237,6 +235,8 @@ _MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
     policy=_STARTUP_POLICY,
     lease_path=lambda layout, startup_id: _startup_lease_path(layout, startup_id=startup_id),
     resolve_epoch=_resolve_startup_epoch,
+    default_startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
+    runtime_version=lambda: version("loushang"),
 )
 
 
@@ -402,11 +402,9 @@ def build_coding_plugin_lifecycle(
         raise TypeError(_LAYOUT_REQUIRED)
     return cast(
         CodingPluginLifecycle,
-        _assemble_legacy_plugin_management(
-            layout,
-            startup_id=startup_id or _CODING_PLUGIN_RUNTIME_BOOT_ID,
-            mode="lifecycle",
-            security_acceptances=security_acceptances,
+        _MANAGEMENT_STARTUP.assemble(
+            layout, startup_id=startup_id, security_acceptances=security_acceptances,
+            build_lifecycle=_build_coding_lifecycle_with_bindings,
         ),
     )
 
@@ -423,49 +421,20 @@ def build_coding_plugin_management_application(
         raise TypeError(_LAYOUT_REQUIRED)
     return cast(
         PluginManagementApplicationPorts,
-        _assemble_legacy_plugin_management(
-            layout,
-            startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
-            mode="queries" if read_only else "commands",
-            source=source,
-        ),
+        _MANAGEMENT_STARTUP.assemble(layout, read_only=bool(read_only), source=source),
     )
 
 
-_AssemblyResultT = TypeVar("_AssemblyResultT")
-
-
-def _assemble_legacy_plugin_management(
+def _build_coding_lifecycle_with_bindings(
     layout: CodingPluginLifecycleStateLayout,
-    *,
     startup_id: str,
-    mode: Literal["lifecycle", "commands", "queries"],
-    source: PluginSourceProjectionSourcePort | None = None,
-    security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
-    finish_ports: Callable[[PluginManagementApplicationPorts], _AssemblyResultT] | None = None,
-) -> CodingPluginLifecycle | PluginManagementApplicationPorts | _AssemblyResultT:
-    def build_lifecycle(
-        bindings: LegacyPluginLifecycleBindings,
-    ) -> CodingPluginLifecycle:
-        return CodingPluginLifecycle(
-            layout=layout,
-            startup_id=startup_id,
-            owner_evidence=CodingOwnerGenerationEvidenceLedger(
-                layout.owner_generation_evidence
-            ),
-            **bindings,
-        )
-
-    return assemble_legacy_plugin_management(
-        layout,
+    bindings: LegacyPluginLifecycleBindings,
+) -> CodingPluginLifecycle:
+    return CodingPluginLifecycle(
+        layout=layout,
         startup_id=startup_id,
-        startup=_MANAGEMENT_STARTUP.bind(layout, startup_id=startup_id),
-        runtime_version=lambda: version("loushang"),
-        read_only=mode == "queries",
-        source=source,
-        security_acceptances=security_acceptances,
-        build_lifecycle=build_lifecycle if mode == "lifecycle" else None,
-        finish_ports=finish_ports,
+        owner_evidence=CodingOwnerGenerationEvidenceLedger(layout.owner_generation_evidence),
+        **bindings,
     )
 
 
@@ -478,17 +447,10 @@ def project_coding_plugin_enablement_compatibility(
 
     if not isinstance(layout, CodingPluginLifecycleStateLayout):
         raise TypeError(_LAYOUT_REQUIRED)
-    with (
-        nullcontext(_capture)
-        if _capture is not None
-        else _capture_existing_plugin_enablement_state(layout)
-    ) as captured:
-        return _enablement_capture.project_captured_plugin_enablement(
-            layout,
-            captured,
-            product_id=CODING_PRODUCT_ID,
-            installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
-        )
+    return _enablement_capture.project_existing_plugin_enablement(
+        layout, product_id=CODING_PRODUCT_ID, installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
+        capture=_capture, open_capture=lambda: _capture_existing_plugin_enablement_state(layout),
+    )
 
 
 def package_revision_ref(
