@@ -21,7 +21,9 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-from loushang.harness.worker.history._windows_product_journals import WindowsActivationStateJournal
+from loushang.harness.worker.history._windows_product_journals import (
+    WindowsActivationStateJournal,
+)
 from loushang.harness.worker.product_activation import _ActivationStateStore
 
 from .product_local_wheel_runtime import (
