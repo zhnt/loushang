@@ -165,7 +165,21 @@ class _CutoverReview(Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_LegacyStateRoots)
+class _FreshWorkspaceLayout(_LegacyStateRoots, Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_FreshWorkspaceLayout)
+_FreshLayoutCo = TypeVar("_FreshLayoutCo", bound=_FreshWorkspaceLayout, covariant=True)
+
+
+class _FreshWorkspaceLayoutResolver(Protocol[_FreshLayoutCo]):
+    def __call__(
+        self, workspace: Path, /, *, historical_origin: Path | None
+    ) -> _FreshLayoutCo: ...
+
+
 _FreshCutoverT = TypeVar("_FreshCutoverT", bound=_FreshCutover)
 _ReceiptT = TypeVar("_ReceiptT")
 
@@ -179,6 +193,9 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     runtime_protocol_epoch: int
     cutover: LegacyProductSnapshotCutover[_FreshLayoutT, Any, Any, Any, _FreshCutoverT]
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
+    resolve_workspace_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT]
+    source_catalogs: FencedProductSourceCatalogs
+    read_installed_version: Callable[[], str]
 
     def bind_disposable_workspace(
         self,
@@ -210,32 +227,30 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
 
     def select_session_workspace(
         self,
-        layout: _FreshLayoutT,
+        workspace: Path,
         owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
         *,
-        workspace: Path,
-        scope_id: str,
-        catalogs: FencedProductSourceCatalogs,
+        historical_origin: Path | None,
         settings_manager: SettingsManager | None,
-        runtime_version: Callable[[], str],
         windows_candidate: bool,
         worker_candidates: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
-        """Reuse exact Source evidence or settle startup before opening its owner."""
+        """Resolve one workspace layout and select its current Product owner."""
+        layout = self.resolve_workspace_layout(workspace, historical_origin=historical_origin)
         if owner is not None:
-            if catalogs.matches_selected_product(owner, scope_id=scope_id):
+            if self.source_catalogs.matches_selected_product(owner, scope_id=layout.scope_id):
                 return owner
         else:
             legacy = self.prepare_session_workspace(
                 layout, workspace=workspace, settings_manager=settings_manager,
-                runtime_version=runtime_version, windows_candidate=windows_candidate,
+                runtime_version=self.read_installed_version, windows_candidate=windows_candidate,
                 require_current_admission=require_current_admission,
             )
             if legacy is not None:
                 return legacy
         return self.open_application(
-            layout, workspace=workspace, runtime_version=runtime_version(),
+            layout, workspace=workspace, runtime_version=self.read_installed_version(),
             runtime_protocol_epoch=self.runtime_protocol_epoch,
             windows_candidate=windows_candidate, worker_candidates=worker_candidates,
             require_current_admission=require_current_admission,

@@ -5,11 +5,10 @@ from __future__ import annotations
 import json as json
 import os as os
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
-from threading import Lock
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -46,9 +45,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductRuntimeFactory,
     PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductRuntimeFactory,
     WindowsLocalWheelProductSessionOwner,
     _ApplicationWorkerProductRuntimeFactory,
     _SessionOwnedProductRuntimeFactory,
@@ -229,9 +226,6 @@ class CodingApplicationWorkerProductRuntimeFactory(
 
     _product_label = "Coding"
 
-    factory: (
-        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
-    )
     selection: CodingFencedProductApplicationSelection
 
 
@@ -261,13 +255,9 @@ class CodingFencedProductApplicationSelection(
     ) -> FencedOrdinaryProductApplication[SessionManager] | LegacyProductWorkspace:
         from .pre_b_snapshot import _FRESH_BOOTSTRAP
 
-        lifecycle = resolve_coding_plugin_lifecycle_state_layout(
-            workspace, historical_origin=historical_origin,
-        )
         return _FRESH_BOOTSTRAP.select_session_workspace(
-            lifecycle, owner, workspace=workspace, scope_id=lifecycle.scope_id,
-            catalogs=_SOURCE_CATALOGS, settings_manager=settings_manager,
-            runtime_version=partial(version, "loushang"),
+            workspace, owner, historical_origin=historical_origin,
+            settings_manager=settings_manager,
             windows_candidate=self._windows_candidate,
             worker_candidates=self._worker_candidates,
             require_current_admission=require_current_admission,
@@ -280,12 +270,8 @@ class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory
 
     _product_label = "Coding"
 
-    factory: (
-        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
-    )
     selection: CodingFencedProductApplicationSelection
-    _binding_issued: bool = False
-    _lock: Lock = field(default_factory=Lock, repr=False)
+
 
 @dataclass(frozen=True, slots=True)
 class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):

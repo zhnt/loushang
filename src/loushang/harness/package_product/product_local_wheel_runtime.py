@@ -2456,16 +2456,15 @@ class _WorkerProductRuntimeFactorySelection:
         return owner
 
 
-class _IssuedProductRuntimeBinding(Protocol):
-    _binding_issued: bool
-
-
+@dataclass(init=False, repr=False, eq=False)
 class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Transfer a single Session's application owner with its native binding."""
 
     __slots__ = ()
-    _binding_issued: bool
-    _lock: Lock
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
+    _binding_issued: bool = False
+    _lock: Lock = field(default_factory=Lock, repr=False)
 
     def create(
         self, request: PackageProductRuntimeRequestV1
@@ -2493,8 +2492,7 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
                         f"{self._product_label} Product Session owner cleanup also failed"
                     )
                 raise
-            issued: _IssuedProductRuntimeBinding = self
-            issued._binding_issued = True
+            self._binding_issued = True
             return owned
 
     def dispose_unbound_runtime(self) -> None:
@@ -2505,10 +2503,13 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
             self.selection.close()
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Borrow an application-owned factory without disposing its selection."""
 
     __slots__ = ()
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
 
     def create(
         self, request: PackageProductRuntimeRequestV1
