@@ -7002,3 +7002,32 @@ has 1,665 lines, in-degree 3 and out-degree 7. Coding has 47,075 directory
 lines and 109 internal edges. With 1,006 externally attributed lines,
 Coding totals 48,081, down 11,386 from fixed main and 33,081 above target.
 Full P1–P4, native coverage and final ownership review remain open.
+
+### Live screen Session binding and capability declarations
+
+In `da7533b7b` and `a3713c03c`, the
+[HarnessTUI Agent screen binding](../../../../src/loushang/harnesstui/conversation/agent_application.py)
+owns startup label installation, the original event source, approval
+interaction lookup and the generation key used for live capability
+observations. The generation follows the active Session identity and each
+observation reads current operation declarations. Startup and live refresh
+now share label installation. The existing binding still owns history
+replacement, subscriptions and presenter cleanup. Coding supplies its
+theme, completion policy, product actions and clipboard declaration.
+
+The same 38 Linux cases passed before and after the switch. The final
+candidate passed 104 cases with the cold screen and first-frame handoff
+suite included. Direct comparison matched 72 capability combinations,
+five observations across changes in the active Session and its resolver,
+and four startup observations including a reused app and completion
+failure. The Coding capability entry's signature matches. Scoped Ruff and
+mypy passed.
+
+Coding removed 91 lines and added 31 for bindings and compatibility.
+HarnessTUI gained 104 lines net, for 44 additional production Python lines.
+The prior Coding declaration and screen startup coordination bodies
+exited. Coding UI has 1,605 lines, in-degree 3 and out-degree 7. Coding has
+47,015 directory lines and 109 internal edges. With 1,006 externally
+attributed lines, Coding totals 48,021, down 11,446 from fixed main and
+33,021 above target. Full P1–P4, native coverage and the final ownership
+review remain open.
