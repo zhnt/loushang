@@ -7978,3 +7978,50 @@ lines, in-degree 1 and out-degree 10. Coding totals 46,173 attributed lines,
 including 45,167 directory lines with 109 directed internal edges. The gap
 to the target is 31,173 lines. Full P1–P4 acceptance, remaining native
 platform evidence and final attribution remain open.
+
+### Standard Agent CLI startup and fenced Package dispatch
+
+At `6e41125e0`, the existing
+[Harness CLI host](../../../../src/loushang/harness/cli/agent_host.py)
+selects the Product RPC route only when the ordinary mode and RPC adapters
+are both selected. Explicit runner overrides keep their original precedence.
+The
+[Harness CLI application](../../../../src/loushang/harness/cli/application.py)
+binds startup and Session observability, opens the registry with its
+prepared services and approval owner, and supplies the configured
+Continuity opener with the current workspace, Session directory, settings
+and diagnostics. Coding supplies the RPC scope, diagnostics source resolver,
+services and configured Continuity policy. The existing application retains
+startup recovery and cleanup.
+
+At `fa9b5df35`, the original CLI uses the
+[Harness Package lifecycle routes](../../../../src/loushang/harness/cli/package_lifecycle.py)
+for both read-only Wheel preflight and the fenced pre-runtime mutation route.
+Harness resolves the Product layout, observes its fence, applies the
+fresh-input refusal when necessary, and dispatches install, update or
+uninstall through the existing authority and settlement owners. The
+[pre-runtime host](../../../../src/loushang/harness/cli/host_operations.py)
+keeps Plugin listing ahead of mutation. The prior Coding callable entries
+remain available, and production dispatch uses the shared routes directly.
+
+Twelve Coding CLI cases passed before and after the host binding change.
+Four Harness host cases also passed. The two cold import probes that
+timed out during concurrent runs passed when repeated separately on the
+final source, with the same time limit. Thirty-two directly compared host
+dispatch outcomes matched, including default and overridden RPC, TUI
+and file-input refusal. Forty-two Package comparisons matched including
+layout and fence ordering, read-only listing failure, mutation priority
+and fresh-input settings admission. Nine Package and capability override
+cases passed before and after the second change, including real Wheel
+installation, interrupted retention handoff recovery and keeping the peer
+Package unchanged after rejection. Scoped Ruff passed. The baseline and
+final mypy invocations report the same five existing Coding CLI diagnostics.
+
+Coding deleted 79 lines and added 32 for the retained entry bindings and
+Product policy inputs. Harness gained 117 net and the four production roots
+gained 70. No compatibility entry was added. Coding CLI has 3,002 lines,
+with in-degree 2 and out-degree 16. Package has 14,213 lines, with in-degree
+12 and out-degree 7. Coding totals 46,126 attributed lines, including
+45,120 directory lines and 109 directed internal edges. The gap to the
+15,000-line target is 31,126. Full P1–P4 acceptance, remaining native
+platform evidence and final attribution remain open.
