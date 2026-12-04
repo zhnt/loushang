@@ -14,7 +14,6 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, TypeVar, cast
 
 import loushang.harness.worker.payload._recovery as _recovery
@@ -97,9 +96,7 @@ from ._linux_worker_history import (
     unrecognized_worker_state_name,
 )
 from ._worker_history_access import (
-    _ProductActivationStoreCommands,
-    bind_posix_product_worker_activation_journal,
-    require_current_worker_activation_product,
+    PosixProductActivationStateStore,
 )
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
@@ -127,7 +124,7 @@ class RecoveryBindings(Generic[HistoryT]):
     crash_c5_error: type[Exception]
     evidence_authority_id: str
     evidence_authority_fingerprint: str
-    state_store_type: Callable[..., ProductActivationStateStore]
+    state_store_type: Callable[..., PosixProductActivationStateStore]
     host_domain: str
     cleanup_owner_message: str
 
@@ -561,38 +558,6 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
     def verify_registered_lease_expired(self, **arguments: object) -> bool:
         verify: Callable[..., bool] = self._verify_registered_review
         return verify(**arguments)
-
-
-class ProductActivationStateStore(_ProductActivationStoreCommands):
-    """Product epoch/GC custody around the original C5 journal, with no new state."""
-
-    _product_id: str
-    _journal_type: type[SegmentedActivationJournal]
-    _invalid_product: str
-    _candidate_required: str
-    _journal: SegmentedActivationJournal
-
-    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        if not isinstance(product, PosixLocalWheelProductSessionOwner):
-            raise TypeError(self._invalid_product)
-        require_current_worker_activation_product(
-            product, product_id=self._product_id, candidate_required=self._candidate_required
-        )
-        self._product = product
-        self._journal = bind_posix_product_worker_activation_journal(
-            self._journal_type, product, store_id=product.epoch_runtime.registry.store_id
-        )
-
-    @property
-    def path(self) -> Path:
-        return self._journal.path
-
-    @contextmanager
-    def _activation_custody(self) -> Iterator[None]:
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            yield
-            self._product.assert_root_gc_authority_current()
 
 
 def _activation_documents_for(

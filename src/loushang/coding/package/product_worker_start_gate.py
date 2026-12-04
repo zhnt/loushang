@@ -31,6 +31,8 @@ class CodingProductWorkerStartGate(PosixProductWorkerStartGate):
     _error_type = CodingWorkerStartGateError
     _error_prefix = "coding_worker_start_gate"
     _journal_type = staticmethod(CodingWorkerStartGateJournal)
+    _receipt_owner_type = CodingWorkerProductReceiptOwner
+    _receipt_owner_required = "Coding Worker receipt owner is required"
 
     def __init__(
         self,
@@ -40,8 +42,6 @@ class CodingProductWorkerStartGate(PosixProductWorkerStartGate):
         worker_request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> None:
-        if not isinstance(receipt_owner, CodingWorkerProductReceiptOwner):
-            raise TypeError("Coding Worker receipt owner is required")
         self._initialize(
             receipt_owner=receipt_owner,
             receipt=receipt,

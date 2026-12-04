@@ -18,9 +18,6 @@ from loushang.harness.journal import (
 from loushang.harness.package_product._posix_worker_journals import (
     PosixProductStartGateJournal,
 )
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    has_worker_candidate_binding,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.gated_start import (
     WorkerNativeProcessIdentityV1 as WorkerNativeProcessIdentityV1,
@@ -72,13 +69,10 @@ class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStar
 
     _product_id = "coding"
     _product_label = "Coding"
+    _candidate_required = "Coding Worker candidate Product owner is required"
     _gate_error = CodingWorkerStartGateJournalError
     _activation_type = CodingProductWorkerActivationStateJournal
     _reader_for_product = staticmethod(_retained_snapshot_reader)
-
-    def _require_append_admission(self) -> None:
-        if not has_worker_candidate_binding(self._product.policy):
-            raise ValueError("Coding Worker candidate Product owner is required")
 
 
 __all__ = [

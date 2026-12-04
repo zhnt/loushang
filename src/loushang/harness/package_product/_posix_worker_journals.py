@@ -7,6 +7,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Self, TypeVar
 
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    has_worker_candidate_binding,
+)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
@@ -28,6 +31,7 @@ class PosixProductStartGateJournal(StartGateHistory[_GateRecordT]):
     _product_id: str
     _product_label: str
     _gate_error: type[RuntimeError]
+    _candidate_required: str
     _reader_for_product: Callable[[], RetainedHistoryReader]
     _activation_type: Callable[[Path], SegmentedActivationJournal]
 
@@ -41,6 +45,10 @@ class PosixProductStartGateJournal(StartGateHistory[_GateRecordT]):
             access.state_root / "worker-start-gates.jsonl", access=access,
             history_reader=self._reader_for_product(), error_type=self._gate_error,
         )
+
+    def _require_append_admission(self) -> None:
+        if not has_worker_candidate_binding(self._product.policy):
+            raise ValueError(self._candidate_required)
 
     def _activation_journal(self) -> SegmentedActivationJournal:
         return self._activation_type(posix_worker_activation_journal_path(self._product))

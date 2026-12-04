@@ -2168,6 +2168,8 @@ class PosixProductWorkerStartGate:
     _error_prefix: str
     _journal_type: Callable[[PosixLocalWheelProductSessionOwner], _GateJournalAppender]
     _receipt_owner: _StartGateReceiptAuthority
+    _receipt_owner_type: type[_StartGateReceiptAuthority]
+    _receipt_owner_required: str
 
     def _initialize(
         self,
@@ -2177,6 +2179,8 @@ class PosixProductWorkerStartGate:
         worker_request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> None:
+        if not isinstance(receipt_owner, self._receipt_owner_type):
+            raise TypeError(self._receipt_owner_required)
         _require_exact_binding(receipt=receipt, worker_request=worker_request)
         if attempt_id != worker_request.identity.attempt_id:
             raise self._error_type(self._error_prefix + "_attempt_mismatch")
