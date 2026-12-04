@@ -7859,3 +7859,45 @@ now has 5,242 lines with in-degree 13 and out-degree 14. Session has
 attributed lines, including 45,247 directory lines and 109 directed
 internal edges. The gap to the target is 31,253 lines. Full P1–P4, native
 platform evidence and final attribution remain open.
+
+### Active Plugin restart preflight before Catalog refresh
+
+At `25f70245e`, the original Agent Session checks the active Plugin
+selection through
+[Harness Session lease admission](../../../../src/loushang/harness/session/plugin_lifecycle/_session_lease.py).
+For legacy management it reads Capability changes first and reads the
+Base lease only if those checks allow refresh. The same operation records
+the first refusal before any settings reload or package-root refresh.
+The fenced Package selection keeps its existing currentness and deferred
+slot checks. Harness Session now projects their refusal into the original
+error type, message and diagnostic evidence. Coding supplies the Product
+identity, Plugin identities and existing exception constructors.
+
+The same eight non-live Linux cases passed before and after. They exercise
+successful Catalog publication, cancellation and restoration after publication
+failure, Base and Arch Package selection changes, and a revoked Product
+selection after deferred LSP activation.
+
+The direct comparison matched three callable signatures and thirteen
+traces. These cover absence and unchanged management, Base and Capability
+changes, first-Capability precedence, failure in either journal read, and
+all six fenced-selection phases. The traces include diagnostic contents
+and ordering with settings reload. Scoped Ruff and mypy passed.
+
+Coding removed 75 lines and added 18 for its original entry points and
+policy bindings. Harness gained 119 net and the four production roots
+gained 62. The batch added zero compatibility entry points. Coding Session
+now has 2,034 lines with in-degree 9 and out-degree 10. Coding totals 46,196
+attributed lines, including 45,190 directory lines with 109 directed
+internal edges. The gap to the target is 31,196 lines. Full P1–P4, remaining
+native platform evidence and final attribution remain open.
+
+At this checkpoint, 11,665 directory lines fall within the union of
+function-body statement spans, excluding leading docstrings. Package has
+1,455 such lines, Composition 1,975, Hosted 1,639 and Adapters 1,337.
+Subtracting every counted span would still leave 34,531 attributable
+physical lines, including the existing 1,006 outside the directory. This
+calculation includes Product code in the hypothetical subtraction. It
+quantifies the limit of moving function bodies by themselves and leaves the
+required inventory of removable declarations, adapters and public contracts
+open.
