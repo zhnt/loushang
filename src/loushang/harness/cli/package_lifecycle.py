@@ -12,12 +12,14 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
 from importlib.metadata import PackageNotFoundError
 from operator import attrgetter
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
+    Generic,
     Literal,
     NamedTuple,
     Protocol,
@@ -1252,6 +1254,82 @@ def run_fenced_package_removals(
                 operation_id, evidence, expected_actor_id=authority.actor_id
             )
         return 1
+
+
+class _FencedPackageCliLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound=_FencedPackageCliLayout)
+
+
+@dataclass(frozen=True, slots=True)
+class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
+    """Bind one-shot CLI operations to an existing fenced Product owner."""
+
+    product_id: str
+    admit_source: Callable[[_FencedCliLayoutT, Path], _AdmittedPackageWheel]
+    open_application: Callable[[_FencedCliLayoutT, Path], FencedOrdinaryProductApplication]
+    open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
+    removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
+    operation_prefix: str
+    runtime_prefix: str
+    removal_namespace: str
+    removal_max_attempts: int
+    program: str
+    repair_program: str
+    gc_program: str
+
+    def change(
+        self, layout: _FencedCliLayoutT, *,
+        action: Literal["install", "update"], workspace: Path, sources: Sequence[str],
+        scope: str, stdout: TextIO, stderr: TextIO,
+    ) -> int:
+        if not accepts_fenced_package_cli_scope(action, scope, stderr):
+            return 1
+        return run_fenced_package_changes(
+            sources,
+            action=action,
+            admit_source=partial(self.admit_source, layout),
+            open_application=partial(self.open_application, layout, workspace),
+            management=self.open_management(layout),
+            product_id=self.product_id,
+            operation_prefix=self.operation_prefix,
+            runtime_prefix=self.runtime_prefix,
+            output=self.output(workspace, stdout, stderr),
+        )
+
+    def remove(
+        self, layout: _FencedCliLayoutT, *,
+        workspace: Path, plugin_ids: Sequence[str], scope: str, stdout: TextIO, stderr: TextIO,
+    ) -> int:
+        if not accepts_fenced_package_cli_scope("uninstall", scope, stderr):
+            return 1
+        return run_fenced_package_removals(
+            plugin_ids,
+            application=self.open_management(layout),
+            authority=self.removal_authority(layout.scope_id),
+            max_attempts=self.removal_max_attempts,
+            operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
+            output=self.output(workspace, stdout, stderr),
+        )
+
+    def output(self, workspace: Path, stdout: TextIO, stderr: TextIO) -> FencedPackageOperatorOutput:
+        workspace_args = ("--workspace", str(workspace))
+        return FencedPackageOperatorOutput(
+            program=self.program,
+            explain_command=(self.program, "--explain-plugin-operation"),
+            repair_handoff_command=(self.repair_program, *workspace_args, "repair-handoff"),
+            repair_desired_command=(self.program, "--repair-plugin-desired-operation"),
+            gc_command=(self.gc_program, *workspace_args),
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    def removal_operation_id(self, scope_id: str, plugin_id: str, revision: int) -> str:
+        identity = sha256(f"{self.removal_namespace}{scope_id}:{plugin_id}:{revision}".encode())
+        return f"cli-product-uninstall:{identity.hexdigest()}"
 
 
 class PackageLifecycleError(RuntimeError):
