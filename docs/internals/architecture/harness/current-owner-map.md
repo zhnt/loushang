@@ -8348,3 +8348,23 @@ gained 76 net and the four production roots gained 50. No compatibility
 entry was added. Composition has 5,125 lines, with in-degree 13 and
 out-degree 14. Coding totals 45,725 attributed lines, including 44,719
 directory lines and 109 internal edges. The gap to target is 30,725 lines.
+
+### Hosted Resume first-input custody
+
+At `9d94f530f`, the original
+[Coding Hosted Resume entry](../../../../src/loushang/coding/hosted/resume.py)
+calls its [AppHost control](../../../../src/loushang/apphost/integrations/session_control.py)
+directly. The control uses the detached source it already holds to select
+effect owners, bind the continuation to the original Writer and close
+history during live handoff. These steps remain behind the same subject
+checks and transition lock. Harness Session still supplies Writer opening
+and first-input preparation. Coding supplies Product admission and effect
+policy, Package epoch selection and the live Session projection.
+
+The eight original Hosted Resume method signatures match the fixed batch
+baseline, and scoped Ruff and mypy passed. Coding removed 11 lines and
+added 5. AppHost gained 32 net, Harness lost 60, and the four production
+roots lost 34. No compatibility entry was added. Hosted has 5,146 lines,
+in-degree 1 and out-degree 10. Coding has 44,713 directory lines and
+45,719 attributed lines, down 13,748 from the fixed goal baseline with
+30,719 remaining to the target.
