@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -18,6 +16,7 @@ from loushang.coding.lsp.discovery import (
     default_lsp_environment,
     discover_lsp_catalog,
 )
+from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
@@ -50,121 +49,37 @@ async def run_coding_lsp_command(
     """Inspect Product configuration without constructing a session or process."""
 
     del stdin
-    namespace = _parser().parse_subcommand(argv, stdout=stdout, stderr=stderr)
-    if isinstance(namespace, int):
-        return namespace
-
-    project_root = Path(namespace.cwd or cwd or Path.cwd()).expanduser().resolve()
-    if not project_root.is_dir():
-        stderr.write(f"Error: not a directory: {project_root}\n")
-        return 2
-    try:
-        resolved_services = services or build_services(project_root)
-        settings_manager = getattr(resolved_services, "settings_manager", None)
-        mode = coding_capability_mount_mode(
-            settings_manager,
-            CODING_LSP_CAPABILITY,
-        )
-        global_config, project_config = coding_lsp_config_paths(
-            settings_manager,
-            workspace_root=project_root,
-        )
-        snapshot = discover_lsp_catalog(
-            workspace_root=project_root,
-            baseline_environment=default_lsp_environment(),
-            global_config_path=global_config,
-            project_config_path=project_config,
-        )
-    except (OSError, UnicodeError, TypeError, ValueError) as error:
-        stderr.write(f"Error: {error}\n")
-        return 1
-
-    if namespace.output_format == "json":
-        _write_json(stdout, mode=mode, snapshot=snapshot)
-    else:
-        _write_text(
-            stdout,
-            mode=mode,
-            snapshot=snapshot,
-            doctor=namespace.command == "doctor",
-        )
-    if namespace.command == "doctor" and mode != "disabled":
-        return 0 if _doctor_ready(snapshot) else 1
-    return 0
-
-
-def _parser() -> _NoExitParser:
-    parser = _NoExitParser(
-        prog="loushang lsp",
-        add_help=False,
-        description="Inspect Coding LSP configuration without starting a server.",
+    return run_language_server_report(
+        argv, stdout=stdout, stderr=stderr, cwd=cwd, services=services,
+        build_services=build_services, read_catalog=_read_catalog,
+        parser=_NoExitParser(
+            prog="loushang lsp", add_help=False,
+            description="Inspect Coding LSP configuration without starting a server.",
+        ),
+        capability=CODING_LSP_CAPABILITY,
+        missing_message=(
+            "Doctor: no language server is available; install a Product "
+            "default or configure .loushang/lsp.json.\n"
+        ),
     )
-    parser.add_help_option()
-    parser.add_argument("--cwd")
-    parser.add_report_subcommands(("status", "doctor"))
-    return parser
 
 
-def _write_json(
-    stdout: TextIO,
-    *,
-    mode: str,
-    snapshot: LspCatalogSnapshot,
-) -> None:
-    stdout.write(
-        json.dumps(
-            {
-                "scope": "catalog",
-                "capability": CODING_LSP_CAPABILITY,
-                "mount_mode": mode,
-                "catalog_generation": snapshot.generation,
-                "admitted_count": snapshot.admitted_count,
-                "process_start_attempted": False,
-                "servers": [asdict(record) for record in snapshot.records],
-            },
-            indent=2,
-        )
+def _read_catalog(settings_manager: object | None, project_root: Path) -> tuple[str, LspCatalogSnapshot]:
+    mode = coding_capability_mount_mode(
+        settings_manager,
+        CODING_LSP_CAPABILITY,
     )
-    stdout.write("\n")
-
-
-def _write_text(
-    stdout: TextIO,
-    *,
-    mode: str,
-    snapshot: LspCatalogSnapshot,
-    doctor: bool,
-) -> None:
-    stdout.write("Scope: catalog (offline)\n")
-    stdout.write(f"Capability: {CODING_LSP_CAPABILITY} ({mode})\n")
-    stdout.write(f"Catalog: {snapshot.generation}\n")
-    stdout.write(f"Admitted servers: {snapshot.admitted_count}\n")
-    stdout.write("Process start attempted: no\n")
-    if snapshot.records:
-        stdout.write("STATE\tSERVER\tSOURCE\tDETAIL\n")
-        for record in snapshot.records:
-            stdout.write(
-                f"{record.state}\t{record.definition_id}\t{record.source}\t"
-                f"{record.detail}\n"
-            )
-    if doctor:
-        if mode == "disabled":
-            stdout.write("Doctor: capability is disabled.\n")
-        elif _doctor_ready(snapshot):
-            stdout.write("Doctor: ready.\n")
-        elif snapshot.admitted_count:
-            stdout.write("Doctor: configuration errors require attention.\n")
-        else:
-            stdout.write(
-                "Doctor: no language server is available; install a Product "
-                "default or configure .loushang/lsp.json.\n"
-            )
-
-
-def _doctor_ready(snapshot: LspCatalogSnapshot) -> bool:
-    return snapshot.admitted_count > 0 and not any(
-        record.state == "rejected" for record in snapshot.records
+    global_config, project_config = coding_lsp_config_paths(
+        settings_manager,
+        workspace_root=project_root,
     )
+    snapshot = discover_lsp_catalog(
+        workspace_root=project_root,
+        baseline_environment=default_lsp_environment(),
+        global_config_path=global_config,
+        project_config_path=project_config,
+    )
+    return mode, snapshot
 
 
 __all__ = [

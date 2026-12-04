@@ -53,6 +53,47 @@ class _DiscoverSessionDefinitions(Protocol[_DefinitionT]):
     ) -> tuple[_DefinitionT, ...]: ...
 
 
+_BASELINE_ENVIRONMENT_NAMES = frozenset(
+    {
+        "CONDA_PREFIX",
+        "COMSPEC",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "LOGNAME",
+        "NODE_PATH",
+        "NVM_BIN",
+        "NVM_DIR",
+        "PATH",
+        "PATHEXT",
+        "PYENV_ROOT",
+        "SHELL",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "USER",
+        "VIRTUAL_ENV",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+    }
+)
+
+
+def default_language_server_environment(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Project a stable, secret-averse environment for language servers."""
+
+    source = os.environ if environ is None else environ
+    return {
+        name: value
+        for name, value in source.items()
+        if name in _BASELINE_ENVIRONMENT_NAMES and isinstance(value, str)
+    }
+
 class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
     """Keep the startup inputs and reopen settings for an on-demand generation."""
 

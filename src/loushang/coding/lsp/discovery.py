@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,35 +18,8 @@ from loushang.harness.workspace.process.language_server_discovery import (
     LspAdmissionState as LspAdmissionState,
 )
 from loushang.harness.workspace.process.language_server_discovery import (
+    default_language_server_environment,
     discover_language_server_catalog,
-)
-
-_BASELINE_ENVIRONMENT_NAMES = frozenset(
-    {
-        "CONDA_PREFIX",
-        "COMSPEC",
-        "HOME",
-        "LANG",
-        "LC_ALL",
-        "LC_CTYPE",
-        "LOGNAME",
-        "NODE_PATH",
-        "NVM_BIN",
-        "NVM_DIR",
-        "PATH",
-        "PATHEXT",
-        "PYENV_ROOT",
-        "SHELL",
-        "SYSTEMROOT",
-        "TEMP",
-        "TMP",
-        "TMPDIR",
-        "USER",
-        "VIRTUAL_ENV",
-        "XDG_CACHE_HOME",
-        "XDG_CONFIG_HOME",
-        "XDG_DATA_HOME",
-    }
 )
 
 
@@ -104,14 +76,9 @@ def coding_lsp_config_paths(
 def default_lsp_environment(
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Project a stable, secret-averse environment for language servers."""
+    """Project the shared language-server environment for Coding."""
 
-    source = os.environ if environ is None else environ
-    return {
-        name: value
-        for name, value in source.items()
-        if name in _BASELINE_ENVIRONMENT_NAMES and isinstance(value, str)
-    }
+    return default_language_server_environment(environ)
 
 
 def product_default_lsp_definitions() -> tuple[LspServerDefinition, ...]:
