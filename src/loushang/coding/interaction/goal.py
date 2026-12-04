@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib as hashlib
+from collections.abc import Mapping, Sequence
+from typing import cast
 
 from loushang.harnesswork.goal import GoalError, GoalState
 from loushang.harnesswork.integrations.goal_run import (
@@ -90,7 +92,7 @@ class _SessionCommands(_ForegroundGoalCommands):
             + "\nChanged files since Goal creation:\n"
             + "\n".join(changed)
             + "\nChecks: "
-            + str(list(state.metadata["task_contract"]["checks"]))
+            + str(list(cast(Mapping[str, Sequence[str]], state.metadata["task_contract"])["checks"]))
             + f"\nAfter reviewing the actual files, accept with /goal accept {self.review_token}. "
             "Required configured checks must pass; this token never waives them. "
             "Or /goal reject TOKEN <specific feedback> to continue planning."

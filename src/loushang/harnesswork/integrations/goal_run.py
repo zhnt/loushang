@@ -6,7 +6,7 @@ import asyncio
 import json
 import shlex
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from hmac import compare_digest
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
@@ -171,7 +171,7 @@ class _ForegroundGoalCommands:
         self.review_token = digest[:16]
         state = owner.controller.query(goal_id)
         snapshot = json.loads(identity)["inventory"]
-        baseline = state.metadata["initial_inventory"]
+        baseline = cast(Mapping[str, object], state.metadata["initial_inventory"])
         changed = changed_review_paths(set(snapshot) | set(baseline), snapshot, baseline)
         return self._render_review(digest, changed[:100], state)
 
