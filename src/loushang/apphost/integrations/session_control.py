@@ -33,6 +33,7 @@ from typing import (
 from uuid import uuid4
 
 from loushang.ai.model import (
+    Model,
     ModelSelection,
     model_selection_ref,
     normalize_model_selection,
@@ -132,7 +133,11 @@ from loushang.appservice.execution_contract import (
     ExecutionStatusV1,
     InterruptModeV1,
 )
-from loushang.appservice.execution_guard import ExecutionControlV1, ExecutionGuardV1
+from loushang.appservice.execution_guard import (
+    ExecutionControlV1,
+    ExecutionGuardV1,
+    ExecutionWorkV1,
+)
 from loushang.appservice.ports import (
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
@@ -172,14 +177,12 @@ from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
     from loushang.agent.types import AgentEvent
-    from loushang.ai.model import Model
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
     )
     from loushang.apphost.integrations._fixed_method import _HostedFixedMethodSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.apphost.runtime import AppHostRuntimeV1
-    from loushang.appservice.execution_guard import ExecutionWorkV1
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
