@@ -9342,3 +9342,45 @@ lines, in-degree nine and out-degree ten. Coding has 44,067 directory
 lines and 109 internal edges. Its 45,073 attributed lines are 14,394
 below fixed main and 30,073 above the target. Full P1–P4 acceptance and
 Windows native validation remain open.
+
+### Windows private-data history and deletion confirmation custody
+
+The [Harness Package private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+now completes restore confirmation and archive expiry preview inside one
+read-only fence and a borrowed state descriptor. It closes the history
+reader before releasing the descriptor and fence. The existing expiry
+planner owns the read-only Desired snapshot selection. The existing
+[Windows deletion transaction](../../../../src/loushang/harness/plugin_management/_private_data_deletion_windows.py)
+also requires its original confirmation owner and accepts only the
+original receipt check's literal true result. Coding still supplies the
+Installation and archive rules, nominal records, domains and public
+entry points.
+
+A controlled baseline and final comparison matched all eight restore and
+expiry traces across success, reader acquisition failure, read failure, and
+authority recheck failure. Five deletion confirmation observations also
+matched, including absent ownership, false and non-boolean results, and
+a propagated read error. The three compared call signatures matched.
+
+The initial selection produced the same 46 passes and 22 failures before
+and after the read custody switch. The 22 failures were all in the older
+expiry parent probe setup, which still patches a retired module-level
+function. The restore half of that probe passed on both revisions.
+
+The targeted Linux selection passed the same 45 cases on baseline
+`cb0422c8f` and on `f6df0268c`, including SDK scope checks,
+retained backup and expiry reads, deletion journal sequencing, the
+frozen deletion procedures and the core import boundary. At
+`e9ecb3e67` the restore verification call also kept the original
+fixed Arch target binding. The nine affected restore and SDK cases
+and the controlled comparisons passed again. Scoped Ruff, mypy and
+governed-document checks passed.
+
+Across the four production commits ending at `e9ecb3e67`, Coding removed
+30 lines and added 11 for a net reduction of 19. Harness removed seven
+lines and added 37. System production Python grew by 11 lines, with zero
+additional compatibility lines. Package has 13,835 physical lines,
+in-degree twelve and out-degree seven. Coding has 44,048 directory
+lines and 109 internal edges. Its 45,054 attributed lines are 14,413
+below fixed main and 30,054 above target. Native Windows validation
+and full P1–P4 acceptance remain open.
