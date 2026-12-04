@@ -35,6 +35,7 @@ from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationInput,
     _ManagedForegroundCatalogPolicy,
     _open_foreground_application,
+    _open_scoped_foreground_application,
 )
 from loushang.apphost.integrations.session_control import (
     _ForegroundSessionResolver,
@@ -311,14 +312,6 @@ async def create_coding_foreground_hosted_application(
 ) -> HostedApplicationRuntimeV1:
     """Compose one explicit Coding/AppHost/AppService foreground application."""
 
-    return await _open_coding_foreground_application(request)
-
-
-async def _open_coding_foreground_application(
-    request: CodingForegroundHostedApplicationRequestV1,
-    *,
-    prepare_client_scopes: Callable[[], None] | None = None,
-) -> HostedApplicationRuntimeV1:
     if type(request) is not CodingForegroundHostedApplicationRequestV1:
         raise TypeError("Coding foreground hosted application request is invalid")
     return await _open_foreground_application(
@@ -333,7 +326,6 @@ async def _open_coding_foreground_application(
             request, product_factory=factory, runtime=runtime, foreground_work=True,
         ),
         cleanup_failure="coding_foreground_cleanup_incomplete",
-        prepare_client_scopes=prepare_client_scopes,
     )
 
 
@@ -375,8 +367,9 @@ async def _create_coding_scoped_work_application(
         method=method,
         goal=goal,
     )
-    return await _open_coding_foreground_application(
-        request, prepare_client_scopes=partial(prepare_coding_hosted_session_roots, launch),
+    return await _open_scoped_foreground_application(
+        partial(create_coding_foreground_hosted_application, request),
+        partial(prepare_coding_hosted_session_roots, launch),
     )
 
 
