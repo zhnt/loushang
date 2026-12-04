@@ -771,14 +771,6 @@ class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
 _WritableCandidateT = TypeVar("_WritableCandidateT", bound=_CanonicalRecordBinding)
 
 
-class _HostedHistoryCandidate(_CanonicalRecordBinding, Protocol):
-    @property
-    def supports_writable_resume(self) -> bool: ...
-
-
-_HistoryCandidateT = TypeVar("_HistoryCandidateT", bound=_HostedHistoryCandidate)
-
-
 class _HostedResumeConstructionSource(Protocol):
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
@@ -786,6 +778,21 @@ class _HostedResumeConstructionSource(Protocol):
 
 
 _ResumeConstructionSourceT = TypeVar("_ResumeConstructionSourceT", bound=_HostedResumeConstructionSource)
+_ResumeConstructionSourceCo = TypeVar(
+    "_ResumeConstructionSourceCo", bound=_HostedResumeConstructionSource, covariant=True,
+)
+_HistoryDisplayCo = TypeVar("_HistoryDisplayCo", bound=_AsyncBinding, covariant=True)
+
+
+class _HostedHistoryCandidate(
+    _CanonicalRecordBinding, Protocol[_HistoryDisplayCo, _ResumeConstructionSourceCo],
+):
+    @property
+    def supports_writable_resume(self) -> bool: ...
+
+    def take_binding(self) -> _HistoryDisplayCo: ...
+
+    def take_resume_source(self) -> _ResumeConstructionSourceCo: ...
 
 
 class HostedCandidateConstruction:
@@ -808,14 +815,12 @@ class HostedCandidateConstruction:
         binding_key: SessionBindingKeyV1,
         *,
         writable_type: type[_WritableCandidateT],
-        history_type: type[_HistoryCandidateT],
+        history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
         workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
         active_tools: list[str] | None,
         allowed_tools: list[str] | None,
         user_choice_enabled: bool,
         tool_policy: PolicyEvaluator | None,
-        take_history: Callable[[_HistoryCandidateT], DisplayT],
-        take_resume_source: Callable[[_HistoryCandidateT], _ResumeConstructionSourceT],
         build_resume: Callable[
             [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT]],
             _BackgroundResumeBindingT,
@@ -828,18 +833,20 @@ class HostedCandidateConstruction:
         """Choose the admitted construction route before taking a candidate owner."""
         if not self._accepting:
             raise self._error()
-        candidate = require_hosted_construction_candidate(
+        candidate: _WritableCandidateT | _HostedHistoryCandidate[
+            DisplayT, _ResumeConstructionSourceT
+        ] = require_hosted_construction_candidate(
             opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
         )
         if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
-            return take_history(candidate)
+            return candidate.take_binding()
         workspace = await prepare_hosted_workspace_opening(
             cast(_HostedScopeT, candidate.record.scope), workspace_environment,
             active_tools=active_tools, allowed_tools=allowed_tools,
             user_choice_enabled=user_choice_enabled, tool_policy=tool_policy,
         )
         if isinstance(candidate, history_type):
-            source = take_resume_source(candidate)
+            source = candidate.take_resume_source()
             return await source.construct_hosted_resume(lambda current: build_resume(current, workspace))
         return await build_writable(cast(_WritableCandidateT, candidate), workspace)
 

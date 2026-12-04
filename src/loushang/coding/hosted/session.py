@@ -268,8 +268,6 @@ class CodingRealHostedSessionFactoryV1:
             workspace_environment=self._workspace_environment,
             active_tools=self._session_active_tools, allowed_tools=self._session_allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
-            take_history=lambda candidate: candidate.take_binding(),
-            take_resume_source=lambda candidate: candidate.take_resume_source(),
             build_resume=self._bind_resume, build_writable=self._open_writable,
         )
 
