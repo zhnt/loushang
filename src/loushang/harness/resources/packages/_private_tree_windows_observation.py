@@ -261,12 +261,13 @@ def capture_private_windows_tree(
     *,
     expected_root: tuple[int, int],
     io: PrivateWindowsTreeIO,
-    shape: PrivateWindowsTreeShape,
+    make_shape: Callable[[], PrivateWindowsTreeShape],
     make_member: Callable[
         [str, Literal["directory", "file"], MetadataIdentity, str | None], _MemberT
     ],
     project_snapshot: Callable[[Path, MetadataIdentity, tuple[_MemberT, ...]], _SnapshotT],
 ) -> _SnapshotT:
+    shape = make_shape()
     with (
         WindowsPrivateDirectoryAcl() as exact_acl,
         WindowsPrivateDirectoryAcl(inherit_children=True) as inherited_acl,

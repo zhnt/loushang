@@ -88,7 +88,7 @@ def _absent_windows_target_snapshot(
 _capture_windows_target_snapshot = partial(
     capture_private_windows_tree,
     io=_native_io,
-    shape=PrivateWindowsTreeShape(
+    make_shape=lambda: PrivateWindowsTreeShape(
         root_directory=_ROOT_DIRECTORY,
         child_names=_SESSION_NAME,
         invalid_child_message="Windows Coding Arch private-data Session is invalid",
