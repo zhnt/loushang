@@ -7149,3 +7149,26 @@ nine lines net and the production Python total was unchanged. Coding
 Hosted has 5,440 lines, with in-degree 1 and out-degree 10. Coding totals
 47,911 attributed lines, including 46,905 in the directory with 109 directed
 internal edges. The gap to the target is 32,911 lines.
+
+### Workspace capability startup selection
+
+At `b8d02d9c2`, [Harness Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
+selects eager and deferred workspace Plugin mounts from the admitted
+composition, requested modes, workspace tool authority, and original
+startup receipt. The [Coding Session bootstrap](../../../../src/loushang/coding/composition/bootstrap.py)
+uses that one selection for Resume participation, language-server
+discovery, managed startup, fenced Catalog preparation, and dormant
+installation. Coding provides the Plugin identities and decides which
+Plugin may defer, including the invocation Profile's LSP restriction.
+
+The 6,912 paired observations matched eager and deferred selection,
+ordered Catalog requests, and the decision to read historical startup
+evidence, including rejection of malformed historical evidence.
+Scoped Ruff passed.
+
+Coding removed 47 lines and added 21 for Profile inputs and startup
+bindings. Harness gained 48 lines net, bringing the product Python
+increase to 22 lines. Composition totals 5,340 lines with in-degree 13
+and out-degree 14. Coding totals 47,885 attributed lines, including
+46,879 in its directory with 109 directed internal dependency edges.
+The gap to the target is 32,885 lines.
