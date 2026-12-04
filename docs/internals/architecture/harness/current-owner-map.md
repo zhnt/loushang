@@ -7172,3 +7172,25 @@ increase to 22 lines. Composition totals 5,340 lines with in-degree 13
 and out-degree 14. Coding totals 47,885 attributed lines, including
 46,879 in its directory with 109 directed internal dependency edges.
 The gap to the target is 32,885 lines.
+
+### Managed Capability Plugin resolution and approval admission
+
+At `aea29d51c`, the [Harness workspace composition policy](../../../../src/loushang/harness/session/product_composition_assembly.py)
+calls the original managed Plugin resolver with the ordered selection and
+derives its capability and Tool owner contributions. Its existing custodian
+retains the original leases and preparation state on failure. The
+[Harness approval issuer](../../../../src/loushang/harness/approval/_plugin_issuance.py)
+admits approved selection and revision inputs before issuing any decisions.
+Coding supplies the selected Plugin specs, error policy, and approval defaults
+through the existing composition and request entry points.
+
+Ninety-six paired approval requests and 32 managed resolver input traces
+matched, including invalid approval inputs, legacy disabled selection, the
+unmanaged publishing route, contribution IDs and cleanup-owner identity.
+Both public signatures matched. Scoped Ruff passed.
+
+Coding removed 58 lines and added four for policy bindings. Harness gained
+56 lines net, adding two lines to product Python. Composition now has 5,286
+lines with in-degree 13 and out-degree 14. Coding totals 47,831 attributable
+lines, including 46,825 in its directory with 109 directed internal edges.
+The remaining gap to the target is 32,831 lines.
