@@ -93,11 +93,17 @@ class CodingProductWorkerCanaryError(RuntimeError):
 class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus):
     """Bounded pathless readiness projection for the Coding canary."""
 
-    __annotations__ = _WorkerReadinessStatus.__annotations__.copy()
     readiness: CodingWorkerCanaryReadiness
     status_version: int = CODING_PRODUCT_WORKER_CANARY_VERSION
     _status_label = "Coding Worker canary"
     _expected_status_version = CODING_PRODUCT_WORKER_CANARY_VERSION
+
+
+# Retain the public field annotations after the dataclass has inherited defaults.
+CodingProductWorkerCanaryStatusV1.__annotations__ = {
+    **_WorkerReadinessStatus.__annotations__,
+    **CodingProductWorkerCanaryStatusV1.__annotations__,
+}
 
 
 class CodingProductWorkerCanaryDomainPort(_WorkerDomainPort, Protocol):

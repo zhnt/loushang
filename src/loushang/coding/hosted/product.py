@@ -74,10 +74,16 @@ class CodingAppHostWorkerAttemptFactoryV1(Protocol):
 class CodingAppHostProductBindingV1(_HostedWorkerBindingFacts):
     """Frozen non-owning Worker facts visible to Product profile adapters."""
 
-    __annotations__ = _HostedWorkerBindingFacts.__annotations__.copy()
     join_version: int = CODING_APPHOST_PRODUCT_JOIN_VERSION
     _binding_label = "Coding AppHost"
     _expected_join_version = CODING_APPHOST_PRODUCT_JOIN_VERSION
+
+
+# Retain the public field annotations after the dataclass has inherited defaults.
+CodingAppHostProductBindingV1.__annotations__ = {
+    **_HostedWorkerBindingFacts.__annotations__,
+    **CodingAppHostProductBindingV1.__annotations__,
+}
 
 
 class _WorkerAttemptOwner(_BoundProductWorkerAttempt[CodingProductWorkerCanaryStatusV1]):
