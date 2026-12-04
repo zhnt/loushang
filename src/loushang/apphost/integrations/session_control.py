@@ -133,7 +133,7 @@ from loushang.appserver.resume_model import (
     ResumeInputLookupResultV1,
     ResumeInputLookupStatusV1,
 )
-from loushang.appservice import HostedSessionEventListenerV1
+from loushang.appservice import HostedSessionEventListenerV1, HostedSessionPortV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
 from loushang.appservice.execution_contract import (
@@ -1452,7 +1452,8 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
-        "_managed_selection", "_open_consumed",
+        "_managed_selection", "_open_consumed", "_publish_session", "_publish_scoped",
+        "_load_execution", "_managed_resolver_type",
     )
 
     _product_id: str
@@ -1470,6 +1471,10 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         operation_id_factory: Callable[[], str],
         admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
         managed_selection: bool,
+        publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
+        publish_scoped: Callable[[LeasedBindingT], HostedSessionPortV1] | None,
+        load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]] | None,
+        managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
         self._runtime = runtime
         self._sessions = sessions
@@ -1478,6 +1483,10 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._scopes = admitted_scopes
         self._managed_selection = managed_selection
         self._open_consumed = False
+        self._publish_session = publish_session
+        self._publish_scoped = publish_scoped
+        self._load_execution = load_execution
+        self._managed_resolver_type = managed_resolver_type
 
     def _workspace_catalog(self) -> _ForegroundWorkspaceCatalog | None:
         return None
@@ -1485,9 +1494,6 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     @staticmethod
     def _execution_claimed(binding: object) -> bool:
         raise NotImplementedError
-
-    def _exclusive_open(self) -> bool:
-        return False
 
     def admits(self, request: SessionOpenSpecV1) -> bool:
         scope = HostedSessionDiscoveryScopeV1(
@@ -1502,19 +1508,31 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self,
         owner: LeasedBindingT,
         request: SessionOpenSpecV1,
-        *,
-        resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
-        execution: bool,
     ) -> None:
         if type(owner) is not self._lease_owner_type:
             raise ValueError("invalid managed execution owner")
         original = owner._binding.identity
-        if type(self) is not resolver_type or not self._managed_selection or not execution:
+        if (
+            type(self) is not self._managed_resolver_type
+            or not self._managed_selection
+            or self._load_execution is None
+        ):
             raise ValueError("invalid managed execution projection")
         owner._seal_execution_projection(
             request, original=original, runtime=self._runtime,
             profile_id=self._profile_id, admits=self.admits,
         )
+
+    async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
+        async with self._open_binding(request) as owner:
+            if self._publish_scoped is not None:
+                return self._publish_scoped(owner)
+            if self._load_execution is not None:
+                publish = self._load_execution()
+                if self._managed_selection:
+                    self._seal_managed_execution(owner, request)
+                return publish(owner)
+            return self._publish_session(owner)
 
     @asynccontextmanager
     async def _open_binding(
@@ -1524,7 +1542,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             raise ValueError(f"{self._product_label} hosted open request is invalid")
         if not self.admits(request):
             raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
-        if self._exclusive_open():
+        if self._publish_scoped is not None:
             if request.session_id is not None or self._open_consumed:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._open_consumed = True

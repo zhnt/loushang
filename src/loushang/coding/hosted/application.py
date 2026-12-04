@@ -43,7 +43,6 @@ from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
     _ForegroundProductFactory,
 )
-from loushang.appserver.protocol import SessionOpenSpecV1
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -218,10 +217,41 @@ class _LeasedCodingHostedBinding(
     __slots__ = ()
 
 
+def _publish_scoped_work(
+    owner: _LeasedCodingHostedBinding,
+    *,
+    goal: HostedGoalSetup | None,
+    method: CodingHostedMethodV1 | None,
+) -> HostedSessionPortV1:
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
+    binding = owner._binding
+    if goal is not None:
+        from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
+
+        if type(binding) is not CodingRealHostedSessionV1:
+            raise TypeError("hosted Goal requires a fresh Coding Session")
+        return CodingHostedGoalSessionV1(binding, goal, owner=owner)
+    from loushang.coding.hosted.method import CodingHostedMethodSessionV1
+
+    if type(binding) is not CodingRealHostedSessionV1:
+        raise TypeError("hosted Method requires a fresh Coding Session")
+    assert method is not None
+    return CodingHostedMethodSessionV1(binding, method, owner=owner)
+
+
+def _load_execution_publisher() -> Callable[[_LeasedCodingHostedBinding], HostedSessionPortV1]:
+    from loushang.coding.hosted.execution import create_leased_coding_execution_session
+
+    return lambda owner: create_leased_coding_execution_session(
+        cast(CodingHostedSessionBindingV1, owner._binding), owner,
+    )
+
+
 class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
     """Resolve G11 Session requests exclusively through canonical AppHost routes."""
 
-    __slots__ = ("_execution", "_method", "_goal")
+    __slots__ = ()
 
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
@@ -256,54 +286,21 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
             raise TypeError("invalid Coding execution activation")
         if method is not None and (type(method) is not CodingHostedMethodV1 or not execution):
             raise ValueError("invalid hosted Method resolver configuration")
-        self._goal = goal
-        self._method = method
-        self._execution = execution
         super().__init__(
             runtime=runtime, sessions=sessions, profile_id=profile_id,
             operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
             managed_selection=managed_selection,
+            publish_session=CodingHostedSessionV1,
+            publish_scoped=(
+                partial(_publish_scoped_work, goal=goal, method=method)
+                if goal is not None or method is not None else None
+            ),
+            load_execution=_load_execution_publisher if execution else None,
+            managed_resolver_type=CodingAppHostHostedSessionResolverV1,
         )
 
     def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
         return _MANAGED_CATALOG.workspace_catalog(self._sessions)
-
-    def _exclusive_open(self) -> bool:
-        return self._method is not None or self._goal is not None
-
-    def admits(self, request: SessionOpenSpecV1) -> bool:
-        return super().admits(request)
-
-    async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
-        async with self._open_binding(request) as wrapper:
-            from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-            binding = cast(CodingHostedSessionBindingV1, wrapper._binding)
-            if self._goal is not None:
-                from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
-
-                if type(binding) is not CodingRealHostedSessionV1:
-                    raise TypeError("hosted Goal requires a fresh Coding Session")
-                return CodingHostedGoalSessionV1(binding, self._goal, owner=wrapper)
-            if self._method is not None:
-                from loushang.coding.hosted.method import CodingHostedMethodSessionV1
-
-                if type(binding) is not CodingRealHostedSessionV1:
-                    raise TypeError("hosted Method requires a fresh Coding Session")
-                return CodingHostedMethodSessionV1(binding, self._method, owner=wrapper)
-            if self._execution:
-                from loushang.coding.hosted.execution import (
-                    create_leased_coding_execution_session,
-                )
-
-                if self._managed_selection:
-                    self._seal_managed_execution(
-                        wrapper, request, resolver_type=CodingAppHostHostedSessionResolverV1,
-                        execution=self._execution,
-                    )
-                return create_leased_coding_execution_session(binding, wrapper)
-            return CodingHostedSessionV1(wrapper)
-
 
 async def create_coding_foreground_hosted_application(
     request: CodingForegroundHostedApplicationRequestV1,
