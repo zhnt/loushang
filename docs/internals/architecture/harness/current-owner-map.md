@@ -8983,6 +8983,15 @@ older nominal API and dataclass discrepancies had byte-identical
 normalized observations on the two revisions. The existing architecture
 import assertion, scoped Ruff and scoped mypy passed.
 
+The same eight production-entry Linux tests passed at both revisions
+with the local fixture TMPDIR on disk. They cover fresh, reused and
+inherited child Sessions, cold proof reads, cancellation at child
+creation and during execution, capacity refusal and cleanup retry. The
+initial selections encountered quota failures in the fixture's default
+`/tmp`. Using `/var/tmp` for fixture directories satisfied the existing
+Transcript path checks. Managed test leases used the same private
+disk-backed runtime directory throughout.
+
 Coding removed 23 lines and added nine. HarnessWork removed four and added
 21. System production Python increased three lines, with zero additional
 compatibility lines. Adapters has 2,861 lines, in-degree four and out-degree
