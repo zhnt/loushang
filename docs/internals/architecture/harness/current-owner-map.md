@@ -7268,3 +7268,25 @@ Architecture has 700 Coding lines, in-degree 4 and out-degree 2. LSP has
 2,094 lines, in-degree 6 and out-degree 1. Coding totals 47,646 attributed
 lines, including 46,640 in its directory with 109 directed internal
 dependency edges. The gap to the target is 32,646 lines.
+
+### Offline LSP status, doctor and discovery environment
+
+At `ffefc86fa`, [Harness CLI](../../../../src/loushang/harness/cli/language_server.py)
+owns the offline language-server report parser, directory and service
+admission, catalog rendering and exit status. [Harness Workspace discovery](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
+owns the existing environment allowlist used by both CLI discovery and
+Session startup. Coding supplies its config locations, default servers,
+capability identity and help text. The CLI still reads only catalog facts.
+
+Fifty-four paired CLI observations matched exit status, stdout, stderr
+and discovery call order. They cover disabled, missing, admitted and
+rejected servers, unusable directories and invalid arguments, and failed
+configuration reads. Four environment comparisons and the public CLI
+signature matched. Scoped Ruff passed.
+
+Coding removed 149 lines and added 31 for product inputs. Harness added
+179 lines, for a net increase of 61 production Python lines. Coding CLI
+has 3,468 lines with in-degree 2 and out-degree 16. LSP has 2,061 lines
+with in-degree 6 and out-degree 1. Coding totals 47,528 attributed lines,
+including 46,522 in its directory with 109 directed internal edges. The
+gap to the target is 32,528 lines.
