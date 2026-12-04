@@ -9757,3 +9757,34 @@ new compatibility entry. Coding CLI has 2,906 lines, in-degree two and out-degre
 sixteen. Coding has 43,556 directory lines, 109 internal edges and 44,562
 attributed lines, 14,905 below fixed main and 29,562 above target. Full P1–P4
 and native Windows acceptance remain open.
+
+### Selected Worker query authority
+
+The [Harness Package Product authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+now binds the existing query facet policy and the original Provider owner
+snapshot reader before constructing the current Product Worker authority.
+The [Linux operator query](../../../../src/loushang/coding/package/product_worker_operator_query.py)
+and the [two-platform deferred graph binding](../../../../src/loushang/coding/package/worker_preparation_inputs.py)
+both call that owner. The original receipt, request, capability binding,
+and permission checks travel together. Coding supplies its existing query
+facet policy, decoder and Product error type. The former Coding authority
+binding function exited.
+
+Six focused, managed non-live Linux cases passed at both `6c428a3eb` and
+`c67421ac8`, covering the detached operator's rejected selection and disposal,
+native preparation failure and retained graph handoff. Three direct
+before-and-after observations matched the callback order and arguments for
+success, policy failure and authority construction failure. Both failures
+retained the original exception object. The temporary probe was removed
+after comparison. The explicit operator versus default launch architecture
+check, scoped Ruff and mypy passed. The public operator coroutine and
+authority constructor signatures match. This batch has no native Windows
+execution evidence.
+
+At `c67421ac8`, Coding removed 29 lines and added five. Harness added 26
+production lines. System production Python increased two lines and no
+compatibility entry was added. Package has 13,805 physical lines with in-degree
+12 and out-degree seven. Coding has 43,532 directory lines and 109 directed
+internal edges. Its 44,538 attributed lines are 14,929 below fixed main and
+29,538 above the target. Full P1–P4 acceptance and native Windows verification
+remain open.
