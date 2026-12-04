@@ -31,7 +31,6 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal import JournalLoadPolicy
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionProjectionSourcePort,
-    PluginBackupRetentionSnapshotV1,
     PluginManagementApplicationCommandV1,
     PluginManagementApplicationPorts,
     PluginManagementApplicationResultV1,
@@ -769,14 +768,6 @@ class FencedProductManagementApplication(Generic[_SourceLayoutT], ABC):
             commands=_FencedManagementCommands(self),
             queries=_FencedManagementQueries(self),
         )
-
-    @contextmanager
-    def read_backup_retention(self) -> Iterator[PluginBackupRetentionSnapshotV1]:
-        """Read backup evidence without opening the broader management state."""
-        with self._open_epoch(read_only=True) as runtime:
-            self.assert_workspace_current()
-            yield self._backup_retention(runtime).snapshot()
-            self.assert_workspace_current()
 
     def explain_package_operation(
         self, operation_id: str

@@ -7,7 +7,6 @@ use it as an RPC command.
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,9 +14,9 @@ from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.installation_private_data import (
     coding_arch_workspace_installation_key,
 )
-from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
+    CodingArchPrivateDataBackupReadSource,
     CodingArchPrivateDataBackupReceiptV1,
 )
 from loushang.coding.package.private_data_backup_expiry import (
@@ -51,9 +50,6 @@ from loushang.harness.package_product._application_runtime import (
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataSdkOperations,
 )
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionSnapshotV1,
-)
 
 _EXPIRY_POLICY_REVISION = "coding-arch-backup-expiry-sdk:1"
 
@@ -82,6 +78,7 @@ class CodingArchPrivateDataBackupClientV1(
     _installation_label = "Coding Arch"
     _expiry_policy_revision = _EXPIRY_POLICY_REVISION
     _backup_owner = CodingArchPrivateDataBackupOwner
+    _backup_read_source = CodingArchPrivateDataBackupReadSource
     _restore_plan_type = CodingArchPrivateDataRestorePlanV1
     _restore_owner = CodingArchPrivateDataRestoreOwner
     _expiry_plan_type = CodingArchPrivateDataBackupExpiryPlanV1
@@ -93,9 +90,6 @@ class CodingArchPrivateDataBackupClientV1(
         lambda layout, **options: _open_installed_product(layout, **options)
     )
     _open_reader = staticmethod(lambda **options: CodingArchPrivateDataReadOwner.open(**options))
-
-    def _open_backup_retention(self) -> AbstractContextManager[PluginBackupRetentionSnapshotV1]:
-        return _ProductCliOwner(self.layout, self._assert_workspace_identity).read_backup_retention()
 
     @staticmethod
     def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:

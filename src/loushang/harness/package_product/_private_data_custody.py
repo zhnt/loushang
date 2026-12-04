@@ -18,6 +18,7 @@ from typing import (
     Generic,
     ParamSpec,
     Protocol,
+    Self,
     TypeVar,
     cast,
 )
@@ -306,41 +307,6 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
             or product.epoch_runtime.registry.store_id != self.epoch_for(layout).store_id
         ):
             raise ValueError(f"{self.label} private-data Product owner is not bound")
-
-    def open_posix_reader(
-        self,
-        layout: _SessionLayoutT,
-        workspace: Path,
-        workspace_identity: tuple[int, int],
-        *,
-        bind_owner: Callable[..., _PosixReaderT],
-    ) -> _PosixReaderT:
-        """Admit the workspace before opening and transferring a read-only epoch."""
-        label = self.label
-        assert_private_read_workspace(workspace, workspace_identity, label=label)
-        if layout != self.layout_for_workspace(workspace):
-            raise ValueError(f"{label} read Product scope changed")
-        roots = self.epoch_for(layout).fenced_runtime_open_kwargs()
-        with open_read_only_fenced_product(**roots) as epoch:
-            assert_private_read_workspace(workspace, workspace_identity, label=label)
-            state_root = epoch.control_root / "product-state"
-            state_identity = private_product_state_identity(
-                state_root, unsafe_message=f"{label} read Product state is unsafe"
-            )
-            binding = bind_read_only_product_desired_state(state_root)
-            epoch.assert_current()
-            assert_private_read_workspace(workspace, workspace_identity, label=label)
-            owner = bind_owner(
-                workspace=workspace,
-                workspace_identity=workspace_identity,
-                epoch_runtime=epoch,
-                state_root=state_root,
-                state_identity=state_identity,
-                gc_gate=binding.gc_reservations,
-                desired_state=binding.desired,
-            )
-            owner.assert_current()
-            return owner
 
     def hold_posix_product(
         self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner
@@ -883,6 +849,23 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveR
     _archive_codec: PrivateArchiveCodec[S, _RetainedArchiveReceiptT]
     _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
     _expiry_events: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]]
+
+    @classmethod
+    @contextmanager
+    def hold_snapshot(
+        cls, layout: _SessionLayoutT, *, assert_workspace: Callable[[], None],
+    ) -> Iterator[PluginBackupRetentionSnapshotV1]:
+        """Read retention under the original POSIX epoch and workspace checks."""
+        epoch = cls._roots.epoch_for(layout)
+        bind_source = cast(
+            Callable[[_SessionLayoutT, PackageProductPosixFencedRuntimeOwner], Self], cls,
+        )
+        with PackageProductPosixFencedRuntimeOwner.open(
+            **epoch.fenced_runtime_open_kwargs(), read_only=True,
+        ) as runtime:
+            assert_workspace()
+            yield bind_source(layout, runtime).snapshot()
+            assert_workspace()
 
     def __post_init__(self) -> None:
         label = self._roots.label
@@ -1473,6 +1456,34 @@ class PosixPrivateDataReadCustody(
         _restore_plan_type: type[_PosixPlanT]
         _expiry_plan_type: type[_ExpiryPlanT]
 
+    @classmethod
+    def _acquire_read_authority(
+        cls, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
+    ) -> Self:
+        """Transfer the original read-only epoch once the reader is current."""
+        roots = cls._roots
+        label = roots.label
+        assert_private_read_workspace(workspace, workspace_identity, label=label)
+        if layout != roots.layout_for_workspace(workspace):
+            raise ValueError(f"{label} read Product scope changed")
+        bind_owner = cast(Callable[..., Self], cls)
+        with open_read_only_fenced_product(**roots.epoch_for(layout).fenced_runtime_open_kwargs()) as epoch:
+            assert_private_read_workspace(workspace, workspace_identity, label=label)
+            state_root = epoch.control_root / "product-state"
+            state_identity = private_product_state_identity(
+                state_root, unsafe_message=f"{label} read Product state is unsafe"
+            )
+            binding = bind_read_only_product_desired_state(state_root)
+            epoch.assert_current()
+            assert_private_read_workspace(workspace, workspace_identity, label=label)
+            owner = bind_owner(
+                layout=layout, workspace=workspace, workspace_identity=workspace_identity,
+                epoch_runtime=epoch, state_root=state_root, state_identity=state_identity,
+                gc_gate=binding.gc_reservations, desired_state=binding.desired,
+            )
+            owner.assert_current()
+            return owner
+
     def verify_backup(
         self, key: PluginInstallationKeyV1, backup_id: str
     ) -> R:
@@ -1974,6 +1985,7 @@ class PosixPrivateDataSdkOperations(
     _open_reader: Callable[
         ..., PosixPrivateDataReadCustody[_SessionLayoutT, Any, R, Any, _RestoreConfirmationT, _PosixPlanT, _ExpiryPlanT]
     ]
+    _backup_read_source: type[PosixProductBackupReadSource[_SessionLayoutT, Any, Any]]
     _backup_owner: Callable[
         [_SessionLayoutT, PosixLocalWheelProductSessionOwner],
         PosixProductBackupOwner[_SessionLayoutT, Any, R],
@@ -2017,9 +2029,6 @@ class PosixPrivateDataSdkOperations(
             label=f"{self._installation_label} backup",
             installation_key=lambda: self.installation_key,
         )
-
-    def _open_backup_retention(self) -> AbstractContextManager[PluginBackupRetentionSnapshotV1]:
-        raise NotImplementedError
 
     @staticmethod
     def _expiry_actor() -> str:
@@ -2115,7 +2124,10 @@ class PosixPrivateDataSdkOperations(
         """Read the backup owner's typed status without changing retention."""
 
         return self._access().backup_status(
-            self._open_backup_retention,
+            partial(
+                self._backup_read_source.hold_snapshot, self.layout,
+                assert_workspace=self._assert_workspace_identity,
+            ),
             foreign=f"{self._installation_label} backup status changed Installation",
         )
 

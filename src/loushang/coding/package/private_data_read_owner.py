@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -89,9 +88,7 @@ class CodingArchPrivateDataReadOwner(
         workspace: Path,
         workspace_identity: tuple[int, int],
     ) -> CodingArchPrivateDataReadOwner:
-        return _ROOTS.open_posix_reader(
-            layout, workspace, workspace_identity, bind_owner=partial(cls, layout=layout)
-        )
+        return cls._acquire_read_authority(layout, workspace, workspace_identity)
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]
