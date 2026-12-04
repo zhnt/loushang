@@ -6,10 +6,13 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
 
 from loushang.harnesswork.event_log import JsonlEventLogBackend
 from loushang.harnesswork.plan_projection import project_work_plan_runs
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.application import CliBootstrapContext
 
 
 class WorkLogInspectionError(RuntimeError):
@@ -82,6 +85,39 @@ def run_work_log_inspection_operation(
         return 1
     stdout.write(output)
     return 0
+
+
+class _WorkLogInspectionArgs(Protocol):
+    @property
+    def work_log_inspect(self) -> str | None: ...
+
+    @property
+    def work_log_run(self) -> str | None: ...
+
+    @property
+    def work_log_inspect_format(self) -> str: ...
+
+
+_WorkLogArgsT = TypeVar("_WorkLogArgsT", bound=_WorkLogInspectionArgs)
+
+
+def run_cli_work_log_inspection(
+    context: CliBootstrapContext[_WorkLogArgsT],
+    *,
+    format_error: Callable[[BaseException], str] = str,
+) -> int | None:
+    """Serve the Work query during CLI preflight without opening a Session."""
+    args = context.args
+    return run_work_log_inspection_operation(
+        path=args.work_log_inspect,
+        project_root=context.project_root,
+        run_id=args.work_log_run,
+        output_format=args.work_log_inspect_format,
+        limit=20,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        format_error=format_error,
+    )
 
 
 def resolve_work_log_path(raw_path: str | Path, project_root: Path) -> Path:

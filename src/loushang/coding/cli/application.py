@@ -126,7 +126,6 @@ from loushang.harness.cli import (
     AgentCliSessionHostBinding,
     AgentCliStatePreparationContext,
     AgentCliStatePreparationPorts,
-    CliBootstrapContext,
     CliParseResult,
     CliPhaseResult,
     CliSessionContext,
@@ -213,10 +212,8 @@ from loushang.harnesstui.conversation.agent_binding import (
     run_agent_plain_mode,
     run_agent_plain_plan_mode,
 )
-from loushang.harnesswork import (
-    create_work_event_log,
-    run_work_log_inspection_operation,
-)
+from loushang.harnesswork import create_work_event_log
+from loushang.harnesswork.cli import run_cli_work_log_inspection
 from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
     project_prepared_session_work_turns,
@@ -227,8 +224,6 @@ from loushang.method import (
     MethodLoader,
     resolve_method_policy,
 )
-
-_WORK_LOG_INSPECT_LIMIT = 20
 
 
 def build_default_services(project_root: Path) -> BootstrapServices:
@@ -432,7 +427,7 @@ async def run_cli(
             package_version=lambda: distribution_version("loushang"),
             runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
             format_runtime_identity=format_coding_runtime_identity_text,
-            validated_operation=_run_work_log_inspect,
+            validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
             startup_context=partial(
                 agent_cli_startup_observability, source_resolver=coding_diagnostic_source,
             ),
@@ -691,22 +686,6 @@ def _prepare_coding_host_input(
         ),
         format_error=_format_cli_error,
         format_preparation_error=_format_method_cli_error,
-    )
-
-
-def _run_work_log_inspect(
-    context: CliBootstrapContext[CliArgs],
-) -> int | None:
-    args = context.args
-    return run_work_log_inspection_operation(
-        path=args.work_log_inspect,
-        project_root=context.project_root,
-        run_id=args.work_log_run,
-        output_format=args.work_log_inspect_format,
-        limit=_WORK_LOG_INSPECT_LIMIT,
-        stdout=context.stdout,
-        stderr=context.stderr,
-        format_error=_format_cli_error,
     )
 
 
