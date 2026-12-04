@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -485,6 +485,35 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _worker_query_tool_name: str
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _sandbox_runtime: SandboxExecutionRuntime | None
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
+    _deferred_tool_management_cleanup: Callable[[], None] | None = None
+    _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
+    _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
+    _describe_deferred_tools: ClassVar[Callable[[], Iterable[dict[str, object]]]] = staticmethod(tuple)
+
+    def _retain_deferred_tool_cleanup(self, cleanup: Callable[[], None] | None) -> None:
+        self._deferred_tool_management_cleanup = cleanup
+
+    async def set_active_tools(self, tool_names: list[str]) -> None:
+        if self._deferred_tool_slot is not None:
+            from loushang.harness.session.tool_owner_binding import (
+                activate_requested_deferred_tools,
+            )
+
+            generation = await activate_requested_deferred_tools(
+                self._deferred_tool_slot,
+                requested_tools=tool_names,
+                capability_tools=self._deferred_tool_names,
+                is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+                prepare_session=self.prepare_model_call_runtime,
+                denied=self._deferred_tool_denied,
+            )
+            if generation is not None:
+                self._bind_deferred_tool_access(generation)
+        await super().set_active_tools(tool_names)
+
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        raise NotImplementedError
 
     async def prompt(
         self,
@@ -1533,8 +1562,27 @@ class AgentProductSession(AgentSessionAdapterMixin):
             ),
         )
 
+    def get_all_tool_infos(self) -> list[dict[str, object]]:
+        return self._with_dormant_workspace_tools(super().get_all_tool_infos())
+
     def _get_command_tool_infos(self) -> list[dict[str, object]]:
-        return self._composition.tool_controller.get_available_tool_infos()
+        return self._with_dormant_workspace_tools(
+            self._composition.tool_controller.get_available_tool_infos()
+        )
+
+    def _with_dormant_workspace_tools(
+        self, infos: list[dict[str, object]],
+    ) -> list[dict[str, object]]:
+        if self._deferred_tool_slot is None:
+            return infos
+        from loushang.harness.session.tool_owner_binding import (
+            include_dormant_tool_infos,
+        )
+
+        return include_dormant_tool_infos(
+            self._deferred_tool_slot, infos, describe=self._describe_deferred_tools,
+            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+        )
 
     def get_context_usage(self):
         return serialize_context_usage_payload(super().get_context_usage())

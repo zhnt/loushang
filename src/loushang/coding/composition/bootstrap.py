@@ -1005,9 +1005,6 @@ def _create_agent_session(
                         state_root=root, clock=coding_plugin_clock,
                     )
                 ),
-                retain_cleanup=lambda session, cleanup: setattr(
-                    session, "_deferred_lsp_management_cleanup", cleanup,
-                ),
                 install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
                     slot, management_cleanup=cleanup,
                 ),

@@ -2708,7 +2708,6 @@ class SessionStartupCustody(
         ],
         max_files: int,
         max_total_bytes: int,
-        retain_cleanup: Callable[[_StartupSessionT, _Cleanup | None], None],
         install: Callable[
             [_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None],
             None,
@@ -2770,7 +2769,7 @@ class SessionStartupCustody(
             assemble=assemble,
             runtime=runtime,
             management_cleanup=management_cleanup,
-            retain_cleanup=partial(retain_cleanup, session),
+            retain_cleanup=session._retain_deferred_tool_cleanup,
             install=lambda slot: install(session, slot, management_cleanup),
         )
 

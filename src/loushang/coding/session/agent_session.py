@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent import Agent
 from loushang.ai.api_registry import APIRegistry
@@ -98,7 +98,10 @@ from loushang.harness.capabilities import (
     CapabilityBundleProviderBinding,
     StagedResourceCompositionCandidate,
 )
-from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
+from loushang.harness.capabilities.deferred_slot import (
+    DeferredCapabilitySlot,
+    PreparedDeferredCapability,
+)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
@@ -185,8 +188,6 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.tool_owner_binding import (
-    activate_requested_deferred_tools,
-    include_dormant_tool_infos,
     select_prepared_capability_tool_owner,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -253,8 +254,28 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _lsp_access: CodingLspSessionAccess | None
-    _deferred_lsp_slot: DeferredCapabilitySlot[CodingDeferredLspGeneration] | None
-    _deferred_lsp_management_cleanup: Callable[[], None] | None
+    _deferred_tool_names = CODING_LSP_EXACT_OWNER_TOOL_NAMES
+    _deferred_tool_denied = "LSP Tool is not allowed in this Session"
+    _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
+
+    @property
+    def _deferred_lsp_slot(self) -> DeferredCapabilitySlot[CodingDeferredLspGeneration] | None:
+        return cast(
+            "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None",
+            self._deferred_tool_slot,
+        )
+
+    @_deferred_lsp_slot.setter
+    def _deferred_lsp_slot(self, slot: DeferredCapabilitySlot[CodingDeferredLspGeneration] | None) -> None:
+        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability] | None", slot)
+
+    @property
+    def _deferred_lsp_management_cleanup(self) -> Callable[[], None] | None:
+        return self._deferred_tool_management_cleanup
+
+    @_deferred_lsp_management_cleanup.setter
+    def _deferred_lsp_management_cleanup(self, cleanup: Callable[[], None] | None) -> None:
+        self._retain_deferred_tool_cleanup(cleanup)
 
     @staticmethod
     def _reject_peer_worker_tool(tool: object) -> None:
@@ -269,32 +290,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _peer_runtime_tool_admission(self) -> Callable[[object], None]:
         return self._reject_peer_worker_tool
 
-    async def set_active_tools(self, tool_names: list[str]) -> None:
-        generation = await activate_requested_deferred_tools(
-            self._deferred_lsp_slot,
-            requested_tools=tool_names,
-            capability_tools=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
-            prepare_session=self.prepare_model_call_runtime,
-            denied="LSP Tool is not allowed in this Session",
-        )
-        if generation is not None:
-            self._lsp_access = generation.access
-        await super().set_active_tools(tool_names)
-
-    def get_all_tool_infos(self) -> list[dict[str, object]]:
-        return self._with_dormant_lsp_tools(super().get_all_tool_infos())
-
-    def _get_command_tool_infos(self) -> list[dict[str, object]]:
-        return self._with_dormant_lsp_tools(super()._get_command_tool_infos())
-
-    def _with_dormant_lsp_tools(
-        self, infos: list[dict[str, object]],
-    ) -> list[dict[str, object]]:
-        return include_dormant_tool_infos(
-            self._deferred_lsp_slot, infos, describe=dormant_lsp_tool_infos,
-            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
-        )
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
 
     def install_deferred_lsp_slot(
         self,
@@ -423,8 +420,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
         self._sandbox_runtime = sandbox_runtime
         self._lsp_access = None
-        self._deferred_lsp_slot = None
-        self._deferred_lsp_management_cleanup = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
         lsp_tool_owner = select_prepared_capability_tool_owner(
             capability_plugin_assembly, "coding.lsp.default", owner_type=CodingLspToolOwner,
