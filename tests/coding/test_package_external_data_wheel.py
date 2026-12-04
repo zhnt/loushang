@@ -5875,8 +5875,8 @@ def test_external_data_skill_survives_disabled_base_product_session(
     try:
         assert session._coding_base_product_compilation is None
         assert session._coding_lsp_plugin_assembly is None
-        assert session._deferred_lsp_slot is not None
-        assert session._deferred_lsp_slot.state == "dormant"
+        assert session._deferred_tool_slot is not None
+        assert session._deferred_tool_slot.state == "dormant"
         assert session.resource_bundle is not None
         external = {
             item.name: item

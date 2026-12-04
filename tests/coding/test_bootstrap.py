@@ -825,8 +825,8 @@ def test_coding_session_mounts_workspace_and_rejects_process_cwd_outside_root(
             )
             nodes = {node.capability_id: node for node in snapshot.nodes}
             assert "coding.lsp" not in nodes
-            assert session._deferred_lsp_slot is not None
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot is not None
+            assert session._deferred_tool_slot.state == "dormant"
             assert tuple(
                 requirement.capability_id
                 for requirement in nodes["harness.model_input"].requirements
@@ -3850,8 +3850,8 @@ def test_create_agent_session_defaults_custom_tools_active_without_defaulting_al
     assert {"document_outline", "inspect_symbol"} <= {
         str(item["name"]) for item in session.get_all_tool_infos()
     }
-    assert session._deferred_lsp_slot is not None
-    assert session._deferred_lsp_slot.state == "dormant"
+    assert session._deferred_tool_slot is not None
+    assert session._deferred_tool_slot.state == "dormant"
     assert "- custom_tool:" not in session.agent.system_prompt
     assert "- grep:" in session.agent.system_prompt
 

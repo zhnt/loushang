@@ -55,7 +55,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             ),
         )
         await session.prepare_model_call_runtime()
-        slot = session._deferred_lsp_slot
+        slot = session._deferred_tool_slot
         assert slot is not None and slot.state == "dormant"
         loop = asyncio.get_running_loop()
         ui_thread = threading.get_ident()

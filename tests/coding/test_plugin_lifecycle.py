@@ -691,7 +691,7 @@ def test_product_on_demand_lsp_activates_after_dormant_startup(
         try:
             assert session._coding_base_product_compilation is not None
             assert session._coding_capability_plugin_assembly is None
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.state == "dormant"
             await session.prepare_model_call_runtime()
             assert slot.state == "dormant"

@@ -1704,7 +1704,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
     async def _retire_session_profile_owners(
         self,
         *,
-        deferred_slot_attribute: str,
         base_plugin_assembly_attribute: str,
         base_owner_publication_attribute: str,
         capability_plugin_assembly_attribute: str,
@@ -1712,15 +1711,13 @@ class AgentProductSession(AgentSessionAdapterMixin):
         diagnostic_prefix: str,
     ) -> None:
         primary_error: BaseException | None = None
-        deferred_slot = cast(
-            "DeferredCapabilitySlot[PreparedDeferredCapability] | None",
-            getattr(self, deferred_slot_attribute, None),
-        )
+        deferred_slot = self._deferred_tool_slot
         if deferred_slot is not None:
             # Keep borrowed parent owners and retirement handles alive until
             # the original deferred candidate closes successfully.
             await deferred_slot.close()
-            deferred_cleanup = self._clear_deferred_profile_access()
+            self._clear_deferred_profile_access()
+            deferred_cleanup = self._deferred_tool_management_cleanup
             if deferred_cleanup is not None:
                 deferred_cleanup()
         worker_tool_lease = self._worker_turn_tool_lease
@@ -1832,7 +1829,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         if primary_error is not None:
             raise primary_error
 
-    def _clear_deferred_profile_access(self) -> Callable[[], None] | None:
+    def _clear_deferred_profile_access(self) -> None:
         raise NotImplementedError
 
     def _clear_retired_profile_access(self) -> None:

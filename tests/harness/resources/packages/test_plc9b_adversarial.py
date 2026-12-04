@@ -8000,8 +8000,8 @@ def _exercise_posix_local_wheel_product_composition(
                                     default_builtin_session.prepare_model_call_runtime()
                                 )
                             assert default_builtin_session._coding_capability_plugin_assembly is None
-                            assert default_builtin_session._deferred_lsp_slot is not None
-                            assert default_builtin_session._deferred_lsp_slot.state == "dormant"
+                            assert default_builtin_session._deferred_tool_slot is not None
+                            assert default_builtin_session._deferred_tool_slot.state == "dormant"
                             assert (
                                 default_builtin_session._coding_base_product_compilation.plan.selected_plugin_ids
                                 == ("coding.base",)
@@ -8140,8 +8140,8 @@ def _exercise_posix_local_wheel_product_composition(
                             assert set(
                                 architecture_session._coding_capability_plugin_assembly.tool_owners
                             ) == {"coding.arch.default"}
-                            assert architecture_session._deferred_lsp_slot is not None
-                            assert architecture_session._deferred_lsp_slot.state == "dormant"
+                            assert architecture_session._deferred_tool_slot is not None
+                            assert architecture_session._deferred_tool_slot.state == "dormant"
                         finally:
                             if architecture_session is not None:
                                 asyncio.run(architecture_session.dispose())

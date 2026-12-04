@@ -52,6 +52,14 @@ def error_value(error, seen=None):
     }
 
 
+# Keep the frozen observation and fault labels while reading Harness-owned fields.
+_DEFERRED_READ_LABELS = {
+    "_deferred_tool_slot": "_deferred_lsp_slot",
+    "_deferred_tool_management_cleanup": "_deferred_lsp_management_cleanup",
+}
+_DEFERRED_READ_ATTRIBUTES = {label: attribute for attribute, label in _DEFERRED_READ_LABELS.items()}
+
+
 READS = (
     "_deferred_lsp_slot",
     "_deferred_lsp_management_cleanup",
@@ -243,8 +251,9 @@ async def observe(case, monkeypatch):
 
     class Session(AgentSession):
         def __getattribute__(self, name):
-            if name in READS:
-                mark("read:" + name)
+            label = _DEFERRED_READ_LABELS.get(name, name)
+            if label in READS:
+                mark("read:" + label)
             return super().__getattribute__(name)
 
         def __setattr__(self, name, value):
@@ -462,13 +471,13 @@ async def observe(case, monkeypatch):
 
     base, cap = make_base(), make_cap()
     basepub, cappub = pub("basepub"), pub("cappub")
-    session._deferred_lsp_slot = Child() if config.get("child", True) else None
+    session._deferred_tool_slot = Child() if config.get("child", True) else None
 
     def management():
         mark("management.cleanup")
         flags["management_cleaned"] = True
 
-    session._deferred_lsp_management_cleanup = management
+    session._deferred_tool_management_cleanup = management
     session._worker_turn_tool_lease = (
         Worker() if config.get("worker", True) else None
     )
@@ -492,7 +501,10 @@ async def observe(case, monkeypatch):
     session._sandbox_runtime = Sandbox() if config.get("sandbox", True) else None
     access, capture = object(), object()
     session._lsp_access, session._coding_lsp_plugin_capture = access, capture
-    original_refs = {name: object.__getattribute__(session, name) for name in READS}
+    original_refs = {
+        name: object.__getattribute__(session, _DEFERRED_READ_ATTRIBUTES.get(name, name))
+        for name in READS
+    }
 
     async def parent(owner):
         assert owner is session
@@ -513,7 +525,7 @@ async def observe(case, monkeypatch):
             "capture": object.__getattribute__(session, "_coding_lsp_plugin_capture")
             is capture,
             "refs": {
-                name: object.__getattribute__(session, name) is value
+                name: object.__getattribute__(session, _DEFERRED_READ_ATTRIBUTES.get(name, name)) is value
                 for name, value in original_refs.items()
             },
             "base_flags": {

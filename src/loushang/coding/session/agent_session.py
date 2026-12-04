@@ -258,25 +258,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
-    @property
-    def _deferred_lsp_slot(self) -> DeferredCapabilitySlot[CodingDeferredLspGeneration] | None:
-        return cast(
-            "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None",
-            self._deferred_tool_slot,
-        )
-
-    @_deferred_lsp_slot.setter
-    def _deferred_lsp_slot(self, slot: DeferredCapabilitySlot[CodingDeferredLspGeneration] | None) -> None:
-        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability] | None", slot)
-
-    @property
-    def _deferred_lsp_management_cleanup(self) -> Callable[[], None] | None:
-        return self._deferred_tool_management_cleanup
-
-    @_deferred_lsp_management_cleanup.setter
-    def _deferred_lsp_management_cleanup(self, cleanup: Callable[[], None] | None) -> None:
-        self._retain_deferred_tool_cleanup(cleanup)
-
     @staticmethod
     def _reject_peer_worker_tool(tool: object) -> None:
         if (
@@ -299,12 +280,12 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         *,
         management_cleanup: Callable[[], None] | None = None,
     ) -> None:
-        if self._deferred_lsp_slot is not None or self._coding_lsp_plugin_assembly:
+        if self._deferred_tool_slot is not None or self._coding_lsp_plugin_assembly:
             raise RuntimeError("Coding LSP already has an owner")
         if slot.declaration.capability_id != "coding.lsp":
             raise ValueError("deferred slot does not declare Coding LSP")
-        self._deferred_lsp_slot = slot
-        self._deferred_lsp_management_cleanup = management_cleanup
+        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability]", slot)
+        self._retain_deferred_tool_cleanup(management_cleanup)
 
     def __init__(
         self,
@@ -610,7 +591,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     def get_lsp_status(self) -> LspSessionStatus:
         if self._lsp_access is None:
-            if self._deferred_lsp_slot is not None:
+            if self._deferred_tool_slot is not None:
                 return LspSessionStatus(enabled=True)
             return disabled_lsp_session_status()
         return self._lsp_access.status()
@@ -657,7 +638,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(
             self._lsp_access
-            or (_DORMANT_LSP_ACCESS if self._deferred_lsp_slot is not None else None),
+            or (_DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None),
             args,
         )
 
@@ -672,7 +653,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _require_current_runtime_selection(self) -> None:
         self._check_runtime_selection(
             self.coding_product_workspace_witness,
-            lambda: self._deferred_lsp_slot,
+            lambda: cast(
+                "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None", self._deferred_tool_slot,
+            ),
             self._current_selection_failure,
         )
 
@@ -691,7 +674,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             capabilities=self._coding_capability_plugin_assembly,
             runtime_claim_id=f"coding-session-runtime:{self.session_manager.get_header().conversation_id}",
             read_legacy_base=lambda: self._coding_base_plugin_assembly,
-            has_deferred_capability=lambda: self._deferred_lsp_slot is not None,
+            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
         )
 
     _resume_label = "Coding Resume"
@@ -790,7 +773,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     async def _dispose_session_runtime_profile(self) -> None:
         await self._retire_session_profile_owners(
-            deferred_slot_attribute="_deferred_lsp_slot",
             base_plugin_assembly_attribute="_coding_base_plugin_assembly",
             base_owner_publication_attribute="_coding_base_owner_publication",
             capability_plugin_assembly_attribute="_coding_capability_plugin_assembly",
@@ -798,9 +780,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             diagnostic_prefix="Coding",
         )
 
-    def _clear_deferred_profile_access(self) -> Callable[[], None] | None:
+    def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None
-        return self._deferred_lsp_management_cleanup
 
     def _clear_retired_profile_access(self) -> None:
         self._coding_lsp_plugin_capture = None

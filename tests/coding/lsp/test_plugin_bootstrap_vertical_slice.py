@@ -102,13 +102,13 @@ def test_private_plugin_executes_real_lsp_tools_and_retires_exact_generation(
             assert session.get_lsp_status().enabled is False
         else:
             assert session.get_lsp_status().enabled is True
-            assert session._deferred_lsp_slot is not None
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot is not None
+            assert session._deferred_tool_slot.state == "dormant"
             assert session._coding_lsp_plugin_assembly is None
             dormant_status = await session.execute_command_async("lsp", "status")
             assert dormant_status is not None
             assert dormant_status.result["enabled"] is True
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot.state == "dormant"
 
         try:
             await session.prepare_model_call_runtime()
@@ -229,7 +229,7 @@ def test_session_close_preserves_parent_until_deferred_lsp_retry_succeeds(
 
         try:
             await session.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.active is not None
             candidate = slot.active
             parent = session._capability_graph_runtime
@@ -285,7 +285,7 @@ def test_active_deferred_lsp_rejects_revoked_product_selection(tmp_path: Path) -
         )
         try:
             await session.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.active is not None
 
             def revoked() -> None:
@@ -324,9 +324,9 @@ def test_deferred_lsp_session_reopens_with_dormant_receipt(tmp_path: Path) -> No
             session_manager=manager, model=_model(), services=services
         )
         try:
-            assert first._deferred_lsp_slot is not None
+            assert first._deferred_tool_slot is not None
             await first.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            assert first._deferred_lsp_slot.state == "active"
+            assert first._deferred_tool_slot.state == "active"
             await manager.append_message(
                 UserMessage(role="user", content="preserved", timestamp=1.0)
             )
@@ -340,14 +340,14 @@ def test_deferred_lsp_session_reopens_with_dormant_receipt(tmp_path: Path) -> No
             session_manager=reopened_manager, model=_model(), services=services
         )
         try:
-            assert reopened._deferred_lsp_slot is not None
-            assert reopened._deferred_lsp_slot.state == "dormant"
+            assert reopened._deferred_tool_slot is not None
+            assert reopened._deferred_tool_slot.state == "dormant"
             await reopened.prepare_model_call_runtime()
             assert INSPECT_SYMBOL_TOOL_NAME not in {
                 definition.name for definition in reopened.get_all_tools()
             }
             await reopened.set_active_tools([INSPECT_SYMBOL_TOOL_NAME])
-            assert reopened._deferred_lsp_slot.state == "active"
+            assert reopened._deferred_tool_slot.state == "active"
         finally:
             await reopened.dispose()
 
@@ -406,7 +406,7 @@ def test_product_selected_deferred_lsp_executes_and_reopens_dormant(
                 services=create_services(settings_manager=settings),
                 lsp_definitions=(definition,),
             )
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.state == "dormant"
             registry = session._composition.tool_controller.tool_registry
             assert registry is not None
@@ -499,7 +499,7 @@ def test_historical_eager_lsp_receipt_stays_eager_on_resume(tmp_path: Path) -> N
             ),
         )
         try:
-            assert reopened._deferred_lsp_slot is None
+            assert reopened._deferred_tool_slot is None
             await reopened.prepare_model_call_runtime()
             assert INSPECT_SYMBOL_TOOL_NAME in {
                 definition.name for definition in reopened.get_all_tools()
