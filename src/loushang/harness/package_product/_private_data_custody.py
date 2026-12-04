@@ -1192,12 +1192,6 @@ class WindowsProductBackup(
         self._require_writer(self.product)
         self._targets.require_bound(self.layout, self.product)
 
-    def retain(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
-        return self._retain_backup(key)
-
-    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> _RetainedArchiveReceiptT:
-        return self._verify_backup(key, backup_id_value)
-
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
         """Project archive bytes and receipt-backed expiry under the Product gate."""
         return self._retention.read_windows(

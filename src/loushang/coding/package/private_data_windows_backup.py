@@ -20,6 +20,7 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
 )
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_expiry_records import _RETENTION
 from .private_data_backup_records import (
@@ -70,6 +71,16 @@ class CodingWindowsArchPrivateDataBackupOwner(
     _require_writer = staticmethod(require_coding_arch_backup_writer)
     _retention = _RETENTION
     _expiry_history = staticmethod(_read_expiry_history)
+
+    def retain(
+        self, key: PluginInstallationKeyV1
+    ) -> CodingArchPrivateDataBackupReceiptV1:
+        return self._retain_backup(key)
+
+    def verify(
+        self, key: PluginInstallationKeyV1, backup_id_value: str
+    ) -> CodingArchPrivateDataBackupReceiptV1:
+        return self._verify_backup(key, backup_id_value)
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupOwner"]
