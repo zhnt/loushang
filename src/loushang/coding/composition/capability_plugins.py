@@ -60,13 +60,6 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.capabilities.component_host import (
     CapabilityActivationApprovalIssuer,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority,
-)
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority,
-    CapabilityProviderOwnerPolicy,
-)
 from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
@@ -118,7 +111,6 @@ _DEFAULT_APPROVAL_SOURCE = "coding-capability-plugin-product-policy"
 # the 300-second admission expires.
 _DEFAULT_APPROVAL_TTL_MS = 300_000
 _DEFAULT_DEFINITION_ENTRYPOINT = "definition.py:declare"
-_PLUGIN_IDS = CODING_CAPABILITY_PLUGIN_IDS
 _RESUME_PLUGIN_LABEL = "Coding Resume Plugin"
 
 
@@ -403,68 +395,18 @@ def prepare_coding_capability_plugin_composition(
     )
 
 
-def _admit_capability_definitions(
-    seed: ProductPluginPlanSeed,
-    request: CodingCapabilityPluginCompositionRequest,
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None,
-) -> tuple[CodingCapabilityPluginApprovalOwner, tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None]:
-    if resume_parents is not None:
-        if type(resume_parents) is not CodingResumePluginParents:
-            raise TypeError("Coding Resume requires original Plugin parent lookups")
-        resume_parents.require_open(
-            session_id=seed.plan.context.scope_id.removeprefix("session:"),
-            state_root=state_root,
-            clock=clock,
-        )
-    approval_owner = request.approval_owner
-    windows_initial_approval_recovery = None
+def _initial_approval_recovery(
+    approval_owner: object,
+) -> tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None:
     if (
-        resume_parents is None
-        and isinstance(approval_owner, _CodingDefaultCapabilityPluginApprovalOwner)
+        isinstance(approval_owner, _CodingDefaultCapabilityPluginApprovalOwner)
         and approval_owner.approval_source == _DEFAULT_APPROVAL_SOURCE
     ):
-        windows_initial_approval_recovery = (
+        return (
             _default_approval_authorization(_DEFAULT_APPROVAL_SOURCE),
             approval_owner.plugin_ids,
         )
-    return approval_owner, windows_initial_approval_recovery
-
-
-def _provider_owner_authorities(
-    plugin_ids: frozenset[str],
-) -> dict[str, CapabilityProviderOwnerAuthority]:
-    return {
-        spec.capability.capability_id: CapabilityProviderOwnerAuthority(
-            CapabilityProviderOwnerPolicy(
-                capability_id=spec.capability.capability_id,
-                owner_id=spec.capability.owner_id,
-                policy_revision=spec.provider_owner_policy_revision,
-                revocation_epoch=0,
-                allowed_provider_ids=(spec.provider_id,),
-                allowed_source_trust_classes=(_SOURCE_TRUST_CLASS,),
-                authority_ceiling=tuple(sorted(spec.capability.authority_ceiling)),
-            )
-        )
-        for spec in ordered_coding_capability_plugin_specs(plugin_ids)
-    }
-
-
-def _tool_owner_authority(plugin_ids: frozenset[str]) -> OwnerContributionAuthority:
-    return OwnerContributionAuthority.for_direct_session(
-        owner_id=_TOOL_OWNER_ID,
-        contribution_kind="tool_pack",
-        product_id=CODING_PRODUCT_ID,
-        policy_revision=_TOOL_OWNER_POLICY_REVISION,
-        trust_classes=(_SOURCE_TRUST_CLASS,),
-        collection_ids=tuple(
-            sorted(
-                spec.tool_catalog_id
-                for spec in ordered_coding_capability_plugin_specs(plugin_ids)
-            )
-        ),
-    )
+    return None
 
 
 def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV1:
@@ -505,18 +447,19 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
     declaration_host=lambda: PluginDeclarationHost,
-    admit_definitions=_admit_capability_definitions,
+    resume_parent_type=CodingResumePluginParents,
+    invalid_resume_parents="Coding Resume requires original Plugin parent lookups",
+    initial_approval_recovery=_initial_approval_recovery,
     catalog_policy=_CATALOG_OWNER_POLICY,
     reject_catalog=CodingResourceCatalogAdmissionError,
-    provider_authorities=_provider_owner_authorities,
-    provider_definitions=lambda selected_ids: (
-        spec.capability
-        for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
-    ),
+    authority_source_trust_class=_SOURCE_TRUST_CLASS,
+    tool_owner_policy_revision=_TOOL_OWNER_POLICY_REVISION,
     read_clock=_read_clock,
     preparation=CodingCapabilityPluginCompositionPreparation,
-    make_tool_authority=_tool_owner_authority, allowed_authority_ceiling=("filesystem", "process"),
+    allowed_authority_ceiling=("filesystem", "process"),
 )
+
+_tool_owner_authority = _CAPABILITY_WORKSPACE.make_tool_authority
 
 __all__ = [
     "CodingCapabilityPluginApprovalOwner",

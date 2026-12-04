@@ -54,6 +54,7 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderAdmissionRecord,
     CapabilityProviderCandidateEnvelope,
     CapabilityProviderOwnerAuthority,
+    CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
     _admit_provider_for_duration,
 )
@@ -2632,7 +2633,22 @@ _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilit
 
 class _WorkspaceApprovalRequest(Protocol):
     @property
-    def approval_owner(self) -> CapabilityActivationApprovalIssuer: ...
+    def approval_owner(self) -> _WorkspaceApprovalIssuer: ...
+
+
+if TYPE_CHECKING:
+    class _WorkspaceApprovalIssuer(PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol):
+        pass
+
+    class _WorkspaceCapabilitySpec(_ManagedCapabilitySpec, Protocol):
+        @property
+        def provider_id(self) -> str: ...
+
+        @property
+        def provider_owner_policy_revision(self) -> str: ...
+
+        @property
+        def tool_catalog_id(self) -> str: ...
 
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
@@ -3299,28 +3315,70 @@ class CapabilityWorkspacePlanPolicy(
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
     configuration_types: Mapping[str, type[object]]
-    managed_specs: Callable[[Iterable[str]], Sequence[_ManagedCapabilitySpec]]
+    managed_specs: Callable[[Iterable[str]], Sequence[_WorkspaceCapabilitySpec]]
     managed_errors: _ManagedPluginErrors
     make_request: Callable[..., _WorkspaceRequestT]
     declaration_host: Callable[[], type[PluginDeclarationHost]]
-    admit_definitions: Callable[
-        [ProductPluginPlanSeed, _WorkspaceRequestT, Path, Callable[[], int], _PlanParentsT | None],
-        tuple[PluginDefinitionApprovalIssuer, tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None],
+    resume_parent_type: type[_PlanParentsT]
+    invalid_resume_parents: str
+    initial_approval_recovery: Callable[
+        [_WorkspaceApprovalIssuer], tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None
     ]
     catalog_policy: CatalogContributionOwnerPolicy
     reject_catalog: Callable[[Sequence[str]], Exception]
-    provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]]
-    provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]]
+    authority_source_trust_class: str
+    tool_owner_policy_revision: str
     read_clock: Callable[[Callable[[], int]], int]
     preparation: Callable[..., _PreparationT]
-    make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority]
     allowed_authority_ceiling: tuple[str, ...]
+
+    def provider_authorities(
+        self, plugin_ids: frozenset[str],
+    ) -> dict[str, CapabilityProviderOwnerAuthority]:
+        return {
+            spec.capability.capability_id: CapabilityProviderOwnerAuthority(
+                CapabilityProviderOwnerPolicy(
+                    capability_id=spec.capability.capability_id,
+                    owner_id=spec.capability.owner_id,
+                    policy_revision=spec.provider_owner_policy_revision,
+                    revocation_epoch=0,
+                    allowed_provider_ids=(spec.provider_id,),
+                    allowed_source_trust_classes=(self.authority_source_trust_class,),
+                    authority_ceiling=tuple(sorted(spec.capability.authority_ceiling)),
+                )
+            )
+            for spec in self.managed_specs(plugin_ids)
+        }
+
+    def provider_definitions(self, selected_ids: frozenset[str]) -> Iterable[CapabilityDefinition]:
+        return (
+            spec.capability
+            for spec in self.managed_specs(selected_ids & self.configuration_types.keys())
+        )
+
+    def make_tool_authority(self, plugin_ids: frozenset[str]) -> OwnerContributionAuthority:
+        return OwnerContributionAuthority.for_direct_session(
+            owner_id=self.tool_owner_id,
+            contribution_kind="tool_pack",
+            product_id=self.product_id,
+            policy_revision=self.tool_owner_policy_revision,
+            trust_classes=(self.authority_source_trust_class,),
+            collection_ids=tuple(sorted(spec.tool_catalog_id for spec in self.managed_specs(plugin_ids))),
+        )
 
     def finalize_selection(
         self, seed: ProductPluginPlanSeed, *, request: _WorkspaceRequestT,
         scope_id: str, state_root: Path, clock: Callable[[], int], resume_parents: _PlanParentsT | None = None,
     ) -> PluginSelection:
-        issuer, recovery = self.admit_definitions(seed, request, state_root, clock, resume_parents)
+        if resume_parents is not None:
+            if type(resume_parents) is not self.resume_parent_type:
+                raise TypeError(self.invalid_resume_parents)
+            resume_parents.require_open(
+                session_id=seed.plan.context.scope_id.removeprefix("session:"),
+                state_root=state_root, clock=clock,
+            )
+        issuer = request.approval_owner
+        recovery = self.initial_approval_recovery(issuer) if resume_parents is None else None
         return self.resolve_definitions(
             seed, host=self.declaration_host(), approval_owner=issuer, scope_id=scope_id,
             state_root=state_root, clock=clock, resume_parents=resume_parents, initial_recovery=recovery,
