@@ -112,16 +112,9 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
         if type(launch) is not CodingLocalLaunchV1:
             raise TypeError("local command requires admitted launch facts")
 
-    def _connection_instance(self) -> str | None:
-        return None
+    _session_execution = True
 
-    def _mux_management(self) -> bool:
-        return False
-
-    def _session_execution(self) -> bool:
-        return True
-
-    def _prepare_session_roots(self) -> None:
+    def _prepare_explicit_session_roots(self) -> None:
         assert type(self._launch) is CodingLocalLaunchV1
         prepare_coding_hosted_session_roots(self._launch.application)
 
@@ -145,9 +138,6 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
                 self._package_product_runtime_factory_for_session
             ),
         )
-
-    def _check_retry_budget(self, value: float) -> None:
-        _require_budget(value)
 
     _startup_error_prefix = "coding_local"
 

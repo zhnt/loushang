@@ -12,7 +12,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast
 
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
@@ -30,7 +30,7 @@ from loushang.hosting.foreground_service import foreground_stop_signals
 from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
-from .local import _LocalStartup, _require_budget, _wait
+from .local import _LocalStartup, _wait
 from .managed._files import ManagedStorageError
 from .managed.contracts import ManagedContractError
 from .managed.invocation import (
@@ -204,9 +204,13 @@ class _ManagedLocalLaunch(_LocalLaunchFacts, Protocol):
     def instance_id(self) -> str | None: ...
 
     @property
+    def app_tunnel(self) -> LocalConnectionRecordV1 | None: ...
+
+    @property
     def managed_mux(self) -> ManagedMuxServiceBindingV1 | None: ...
 
 
+_LocalLaunchT = TypeVar("_LocalLaunchT", bound=_LocalLaunchFacts)
 _ManagedApplicationT = TypeVar("_ManagedApplicationT", bound=_ManagedApplicationLaunch)
 _ManagedLocalLaunchT = TypeVar("_ManagedLocalLaunchT", bound=_ManagedLocalLaunch)
 
@@ -241,6 +245,26 @@ def _prepare_managed_local_launch(
         application, Path(paths.connection), endpoint, session_discovery=session_discovery,
         instance_id=invocation.instance.instance_id, managed_mux=managed_mux, app_tunnel=tunnel,
     )
+
+
+def _prepare_explicit_managed_local_launch(
+    invocation: ManagedChildInvocationV1, *, product_id: str, application_id: str,
+    endpoint: str, cwd_sessions: Path, home_sessions: Path, session_discovery: bool,
+    make_application: Callable[[Path, Path, str, Path, Path], object],
+    make_local_launch: Callable[..., _LocalLaunchT],
+) -> _LocalLaunchT:
+    """Build the explicit local launch, then check its original Session roots."""
+    _require_managed_product_invocation(invocation, product_id)
+    paths = _resolve_managed_invocation_paths(invocation)
+    launch = make_local_launch(
+        make_application(
+            Path(invocation.service.host_root), Path(paths.application), application_id,
+            cwd_sessions, home_sessions,
+        ),
+        Path(paths.connection), endpoint, session_discovery=session_discovery,
+    )
+    require_separate_managed_session_storage(invocation, cwd_sessions, home_sessions)
+    return launch
 
 
 def _validate_local_launch(
@@ -388,6 +412,8 @@ class _LocalApplicationStartup(_LocalStartup):
     _directory: LocalConnectionDirectoryV1
     _attempt: _ApplicationAttempt
     _output_capture_factory: ManagedOutputCaptureFactory | None = None
+    _uses_managed_launch = False
+    _session_execution = False
 
     def __init__(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
@@ -399,6 +425,8 @@ class _LocalApplicationStartup(_LocalStartup):
         for timeout in (startup_timeout, settlement_timeout):
             require_budget(timeout)
         self._launch = launch
+        self._managed_launch = cast(_ManagedLocalLaunch, launch) if self._uses_managed_launch else None
+        self._require_launch_budget = require_budget
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
         self._attempt = make_attempt()
         super().__init__(startup_timeout, settlement_timeout)
@@ -409,22 +437,11 @@ class _LocalApplicationStartup(_LocalStartup):
         return self._local is not None and self._local.accepting
 
     def _prepare_session_roots(self) -> None:
+        if self._managed_launch is None:
+            self._prepare_explicit_session_roots()
+
+    def _prepare_explicit_session_roots(self) -> None:
         raise NotImplementedError
-
-    def _session_execution(self) -> bool:
-        raise NotImplementedError
-
-    def _connection_instance(self) -> str | None:
-        raise NotImplementedError
-
-    def _mux_management(self) -> bool:
-        raise NotImplementedError
-
-    def _app_tunnel(self) -> LocalConnectionRecordV1 | None:
-        return None
-
-    def _check_retry_budget(self, value: float) -> None:
-        _require_budget(value)
 
     @property
     def cleanup_pending(self) -> bool:
@@ -439,6 +456,7 @@ class _LocalApplicationStartup(_LocalStartup):
         self._remaining_startup()
         self._application = await self._attempt.open()
         self._remaining_startup()
+        managed = self._managed_launch
         self._local = local.HostedLocalRuntimeV1(
             self._application,
             self._directory,
@@ -446,10 +464,10 @@ class _LocalApplicationStartup(_LocalStartup):
             scopes=self._launch.scopes,
             settlement_timeout=self._timeout,
             session_discovery=self._launch.session_discovery,
-            session_execution=self._session_execution(),
-            connection_instance=self._connection_instance(),
-            mux_management=self._mux_management(),
-            app_tunnel=self._app_tunnel(),
+            session_execution=self._session_execution,
+            connection_instance=managed.instance_id if managed is not None else None,
+            mux_management=managed is not None and managed.managed_mux is not None,
+            app_tunnel=managed.app_tunnel if managed is not None else None,
         )
         self._application = None  # AppHost has adopted both application and directory.
         await self._local.prepare(deadline=self._startup_deadline)
@@ -511,7 +529,7 @@ class _LocalApplicationStartup(_LocalStartup):
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         if retry_timeout is not None:
-            self._check_retry_budget(retry_timeout)
+            self._require_launch_budget(retry_timeout)
         if not self._settled:
             self.fence()
             if self._deadline is None:

@@ -19,17 +19,13 @@ from loushang.apphost.integrations._foreground_launch import (
     validate_managed_application_launch,
 )
 from loushang.apphost.local_application import (
+    _prepare_explicit_managed_local_launch,
+)
+from loushang.apphost.local_application import (
     import_foreground_continuity as _import_foreground_continuity,
 )
 from loushang.apphost.managed._files import ManagedStorageError as ManagedStorageError
-from loushang.apphost.managed.invocation import (
-    ManagedChildInvocationV1,
-    _require_managed_product_invocation,
-)
-from loushang.apphost.managed.paths import (
-    _resolve_managed_invocation_paths,
-    require_separate_managed_session_storage,
-)
+from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import (
     JsonFileApplicationContinuityStoreV1 as JsonFileApplicationContinuityStoreV1,
@@ -123,17 +119,11 @@ def create_coding_managed_launch(
     the canonical shared default catalog must be admitted separately before
     managed CLI activation. No factory or model selection comes from this value.
     """
-    _require_managed_product_invocation(invocation, "coding")
-    paths = _resolve_managed_invocation_paths(invocation)
-    launch = CodingLocalLaunchV1(
-        CodingHostedLaunchV1(
-            Path(invocation.service.host_root), Path(paths.application), application_id,
-            cwd_sessions, home_sessions,
-        ),
-        Path(paths.connection), endpoint, session_discovery=session_discovery,
+    return _prepare_explicit_managed_local_launch(
+        invocation, product_id="coding", application_id=application_id, endpoint=endpoint,
+        cwd_sessions=cwd_sessions, home_sessions=home_sessions, session_discovery=session_discovery,
+        make_application=CodingHostedLaunchV1, make_local_launch=CodingLocalLaunchV1,
     )
-    require_separate_managed_session_storage(invocation, cwd_sessions, home_sessions)
-    return launch
 
 
 __all__ = ["CodingManagedApplicationLaunchV1", "create_coding_managed_attempt", "create_coding_managed_launch"]

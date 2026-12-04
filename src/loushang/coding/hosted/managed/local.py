@@ -75,21 +75,7 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
         if type(launch) is not CodingManagedLocalLaunchV1:
             raise TypeError("managed local command requires exact admitted launch facts")
 
-    def _connection_instance(self) -> str | None:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.instance_id
-
-    def _mux_management(self) -> bool:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.managed_mux is not None
-
-    def _app_tunnel(self) -> LocalConnectionRecordV1 | None:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.app_tunnel
-
-    def _prepare_session_roots(self) -> None:
-        # Managed installation/startup owns preparation of its admitted store.
-        return None
+    _uses_managed_launch = True
 
     def _create_attempt(
         self, launch: _LocalLaunchFacts, *, model: Model | ModelSelection | None,
