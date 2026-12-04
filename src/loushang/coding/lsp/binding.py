@@ -120,13 +120,12 @@ class CodingLspBinding(_CodingLspQueries):
         definition_id: str,
         workspace_root: str | Path,
     ) -> bool:
-        key = self._supervisor._admitted_stop_key(
+        return await self._supervisor.stop_in_workspace(
             definition_id=definition_id, workspace_root=workspace_root,
             workspace_boundary=self._workspace_root, make_key=LspServerKey,
             input_error=LspInvalidInputError,
             boundary_message="LSP Server root must stay within the Coding workspace",
         )
-        return await self._supervisor.stop(key)
 
     async def dispose(self) -> None:
         await self._supervisor.dispose()

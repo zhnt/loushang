@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Generic, Protocol, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeAlias, TypeVar, cast
 
 from loushang.harness.workspace.operations import OperationResult, resolve_operation
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
@@ -147,6 +147,45 @@ class LanguageServerProviderConfigCodec(Generic[_DefinitionT]):
         }
 
 
+class LanguageServerProviderConfig(Generic[_DefinitionT]):
+    """Canonical records over the Provider's existing configuration codec."""
+
+    __slots__ = ()
+    workspace_root: Path
+    definitions: tuple[_DefinitionT, ...]
+    baseline_environment: Mapping[str, str]
+    config_version: int
+    _codec: LanguageServerProviderConfigCodec[_DefinitionT]
+
+    def __post_init__(self) -> None:
+        root, definitions, environment = self._codec.normalize(
+            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
+        )
+        object.__setattr__(self, "workspace_root", root)
+        object.__setattr__(self, "definitions", definitions)
+        object.__setattr__(self, "baseline_environment", environment)
+
+    @classmethod
+    def from_runtime_inputs(
+        cls, *, workspace_root: str | Path, definitions: Iterable[_DefinitionT],
+        baseline_environment: Mapping[str, str],
+    ) -> Self:
+        construct = cast(Callable[..., Self], cls)
+        return construct(
+            workspace_root=Path(workspace_root), definitions=tuple(definitions),
+            baseline_environment=baseline_environment,
+        )
+
+    @classmethod
+    def from_mapping(cls, value: object) -> Self:
+        return cls._codec.decode(value, construct=cls)
+
+    def to_dict(self) -> dict[str, object]:
+        return self._codec.encode(
+            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
+        )
+
+
 def _require_string_environment(
     value: object,
     *,
@@ -198,6 +237,60 @@ class LanguageServerProviderOwner(Generic[_RuntimeT]):
 
     async def dispose(self) -> None:
         await self.runtime.close()
+
+
+_SessionStatusCo = TypeVar("_SessionStatusCo", covariant=True)
+_DiagnosticCo = TypeVar("_DiagnosticCo", covariant=True)
+_DiagnosticSnapshotCo = TypeVar("_DiagnosticSnapshotCo", covariant=True)
+
+
+class _RuntimeView(Protocol[_RuntimeCo]):
+    @property
+    def runtime(self) -> _RuntimeCo: ...
+
+
+class _SemanticRuntime(_OwnedRuntime, Protocol[_SessionStatusCo]):
+    def status(self) -> _SessionStatusCo: ...
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool: ...
+
+
+class _DiagnosticRuntime(_OwnedRuntime, Protocol[_DiagnosticCo, _DiagnosticSnapshotCo]):
+    def current_diagnostics(self) -> tuple[_DiagnosticCo, ...]: ...
+    def diagnostics_snapshot(self) -> _DiagnosticSnapshotCo: ...
+
+
+class LanguageServerSemanticFacet(Generic[_SessionStatusCo]):
+    """Borrow status and stop from the same Provider runtime."""
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+        @property
+        def _owner(self) -> _RuntimeView[_SemanticRuntime[_SessionStatusCo]]: ...
+
+    def status(self) -> _SessionStatusCo:
+        return self._owner.runtime.status()
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
+        return await self._owner.runtime.stop(
+            definition_id=definition_id, workspace_root=workspace_root,
+        )
+
+
+class LanguageServerDiagnosticsFacet(Generic[_DiagnosticCo, _DiagnosticSnapshotCo]):
+    """Borrow diagnostics without exposing Provider disposal or launch."""
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+        @property
+        def _owner(self) -> _RuntimeView[_DiagnosticRuntime[_DiagnosticCo, _DiagnosticSnapshotCo]]: ...
+
+    def current(self) -> tuple[_DiagnosticCo, ...]:
+        return self._owner.runtime.current_diagnostics()
+
+    def snapshot(self) -> _DiagnosticSnapshotCo:
+        return self._owner.runtime.diagnostics_snapshot()
 
 
 _OwnerViews: TypeAlias = tuple[

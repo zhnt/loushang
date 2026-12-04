@@ -135,7 +135,7 @@ class LanguageServerSupervisor(
         )
         self._diagnostics = diagnostics
 
-    def _admitted_stop_key(
+    async def stop_in_workspace(
         self,
         *,
         definition_id: str,
@@ -144,7 +144,8 @@ class LanguageServerSupervisor(
         make_key: Callable[[str, Path], _KeyT],
         input_error: type[ValueError],
         boundary_message: str,
-    ) -> _KeyT:
+    ) -> bool:
+        """Validate the definition and workspace before stopping the original runtime."""
         try:
             self._definition_for(definition_id)
         except KeyError as exc:
@@ -153,7 +154,7 @@ class LanguageServerSupervisor(
             workspace_root, workspace_boundary,
             error_type=input_error, message=boundary_message,
         )
-        return make_key(definition_id, root)
+        return await self._stop_process_runtime(make_key(definition_id, root))
 
     def _startup_inputs(
         self, key: _KeyT

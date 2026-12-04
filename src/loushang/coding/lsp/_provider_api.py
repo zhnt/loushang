@@ -6,7 +6,7 @@ not a public Plugin SDK or an ambient service-locator boundary.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
@@ -30,8 +30,11 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.language_server_provider import (
+    LanguageServerDiagnosticsFacet,
+    LanguageServerProviderConfig,
     LanguageServerProviderConfigCodec,
     LanguageServerProviderOwner,
+    LanguageServerSemanticFacet,
     bind_language_server_provider_bundle,
     dispose_language_server_provider_bundle,
 )
@@ -145,7 +148,7 @@ _CONFIG_CODEC = LanguageServerProviderConfigCodec(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLspPluginConfigV1:
+class CodingLspPluginConfigV1(LanguageServerProviderConfig[LspServerDefinition]):
     """Canonical Product-owned inputs retained by one Plugin reservation."""
 
     workspace_root: Path
@@ -153,56 +156,12 @@ class CodingLspPluginConfigV1:
     baseline_environment: Mapping[str, str]
     config_version: int = CODING_LSP_PLUGIN_CONFIG_VERSION
 
-    def __post_init__(self) -> None:
-        root, definitions, environment = _CONFIG_CODEC.normalize(
-            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
-        )
-        object.__setattr__(self, "workspace_root", root)
-        object.__setattr__(self, "definitions", definitions)
-        object.__setattr__(self, "baseline_environment", environment)
-
-    @classmethod
-    def from_runtime_inputs(
-        cls,
-        *,
-        workspace_root: str | Path,
-        definitions: Iterable[LspServerDefinition],
-        baseline_environment: Mapping[str, str],
-    ) -> CodingLspPluginConfigV1:
-        root = Path(workspace_root)
-        return cls(
-            workspace_root=root,
-            definitions=tuple(definitions),
-            baseline_environment=baseline_environment,
-        )
-
-    @classmethod
-    def from_mapping(cls, value: object) -> CodingLspPluginConfigV1:
-        return _CONFIG_CODEC.decode(value, construct=cls)
-
-    def to_dict(self) -> dict[str, object]:
-        return _CONFIG_CODEC.encode(
-            self.workspace_root, self.definitions, self.baseline_environment, self.config_version,
-        )
+    _codec = _CONFIG_CODEC
 
 
 @dataclass(frozen=True, slots=True)
-class _CodingLspSessionView:
+class _CodingLspSessionView(LanguageServerSemanticFacet[LspSessionStatus]):
     _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
-
-    def status(self) -> LspSessionStatus:
-        return self._owner.runtime.status()
-
-    async def stop(
-        self,
-        *,
-        definition_id: str,
-        workspace_root: str | Path,
-    ) -> bool:
-        return await self._owner.runtime.stop(
-            definition_id=definition_id,
-            workspace_root=workspace_root,
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,14 +173,8 @@ class _CodingLspToolRuntimeView(_CodingLspQueries):
 
 
 @dataclass(frozen=True, slots=True)
-class _CodingLspDiagnosticsView:
+class _CodingLspDiagnosticsView(LanguageServerDiagnosticsFacet[CodeDiagnostic, DiagnosticInboxSnapshot]):
     _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
-
-    def current(self) -> tuple[CodeDiagnostic, ...]:
-        return self._owner.runtime.current_diagnostics()
-
-    def snapshot(self) -> DiagnosticInboxSnapshot:
-        return self._owner.runtime.diagnostics_snapshot()
 
 
 _BUNDLE_VIEWS = (
