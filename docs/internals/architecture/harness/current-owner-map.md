@@ -8235,3 +8235,34 @@ No compatibility entry was added. Package has 14,180 lines with in-degree
 12 and out-degree 7. Composition has 5,151 lines with in-degree 13 and
 out-degree 14. Total Coding attribution is 45,973 lines, including
 44,967 directory lines and 109 internal edges. The gap is 30,973 lines.
+
+### Linux registered Worker recovery entry ownership
+
+At `3c555bb9b`, the Linux Worker operator and its historical Python
+entries share the
+[Harness Package recovery bindings](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py).
+The shared entry opens the Product binding once per operation and
+dispatches review, orphan lease repair, payload intent read and repair,
+and C5 settlement to their existing owners. Coding supplies the concrete
+record types, error types and Product authority identities. The existing
+locks, journal readers and mutation order still belong to the original
+recovery programs.
+
+The two revisions matched 85 controlled recovery observations, the
+frozen historical observations and the reflected record shapes. The
+cases exercise refusal, cancellation, review drift, interrupted payload
+removal, same-disk retry and V2 reopen. Scoped Ruff and mypy passed.
+The retained internal Python entries now resolve to bound Harness
+methods. Their reflected definition location and annotations follow
+those methods. All seven preserve the original parameter names, kinds
+and defaults; old callable pickles load and the new bound methods
+round-trip. The existing Linux-native exact orphan recovery case passed
+on this revision in 288 seconds, exercising the real operator refusal,
+partial payload recovery and C5 settlement.
+
+Coding removed 115 lines and added 27 for its original entries and
+bindings. Harness gained 57 net and the four production roots decreased
+by 31. No compatibility entry was added. Coding Package has 14,092 lines
+with in-degree 12 and out-degree 7. Coding totals 45,885 attributed lines,
+including 44,879 directory lines and 109 directed internal edges. The
+remaining gap is 30,885 lines.
