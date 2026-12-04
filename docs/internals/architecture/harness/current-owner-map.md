@@ -8321,3 +8321,30 @@ signatures. Harness gained 63 net and the four production roots gained
 48. No compatibility entry was added. Package has 13,958 lines, in-degree
 12 and out-degree 7. Coding totals 45,751 attributed lines, including
 44,745 directory lines and 109 directed internal edges. The gap is 30,751.
+
+### Session Package route and managed Catalog startup
+
+At `b60ed26e4` and `4fdf1d77e`, the original Coding Session entry uses
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+to select fenced or legacy Package authority. The same selection admits
+an explicit Worker, checks legacy Catalog conflicts and delegated authority,
+reads the original settings and opens legacy materialization only when
+the selected route needs it. Harness also binds eager managed Capability
+preparation to its legacy Catalog callback, so preparation and rollback
+use the same Catalog owner. Coding supplies the composition and Catalog
+policies, Product owner types, diagnostics and Plugin configuration.
+
+The same eight non-live Linux cases passed on the fixed baseline and
+final source. They exercise Worker refusal, a peer materializer, legacy
+sources and roots, fenced materializer avoidance, cleanup after base or
+Capability failure, and delegated child approval. The initial candidate
+raised during import because its shared callback type named a type-only
+dependency before it was available. The follow-up defers the reference;
+a cold import, Ruff, scoped mypy and the final production cases passed.
+Direct comparison matched 3,840 route outcomes and ordered observations.
+
+Coding removed 63 lines and added 37 for its retained bindings. Harness
+gained 76 net and the four production roots gained 50. No compatibility
+entry was added. Composition has 5,125 lines, with in-degree 13 and
+out-degree 14. Coding totals 45,725 attributed lines, including 44,719
+directory lines and 109 internal edges. The gap to target is 30,725 lines.
