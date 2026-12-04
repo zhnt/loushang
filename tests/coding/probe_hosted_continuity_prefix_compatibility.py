@@ -249,7 +249,7 @@ async def observe(case, monkeypatch):
         assert self is workspace
         event("load")
 
-    def registrations(request, product_factory):
+    def registrations(_binding, request, product_factory):
         event(
             "registrations", request is foreground, isinstance(product_factory, Factory)
         )
@@ -304,11 +304,15 @@ async def observe(case, monkeypatch):
         event("child.construct", request.continuity_lease is lease)
         return child
 
-    monkeypatch.setattr(code, "CodingForegroundProductFactoryV1", Factory)
+    monkeypatch.setattr(_foreground_owner, "CodingForegroundProductFactoryV1", Factory)
     monkeypatch.setattr(code, "AppHostCatalogV1", Catalog)
     monkeypatch.setattr(code, "AppHostRuntimeV1", Runtime)
     monkeypatch.setattr(_foreground_owner, "CodingAppHostHostedSessionResolverV1", resolver)
-    monkeypatch.setattr(code, "_coding_hosted_catalog_input", registrations)
+    monkeypatch.setattr(
+        _apphost_foreground_owner._ForegroundApplicationBinding,
+        "catalog_input",
+        registrations,
+    )
     monkeypatch.setattr(_apphost_foreground_owner, "HostedApplicationRequestV1", application)
     monkeypatch.setattr(code, "HostedApplicationContinuityRequestV1", child_request)
     monkeypatch.setattr(

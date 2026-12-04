@@ -23,9 +23,7 @@ from loushang.appservice.continuity_file import JsonFileApplicationContinuitySto
 from loushang.foundation._owned_tasks import _join_failure_first
 
 from .._ownership import _settle_failed_product_construction
-from ..application import (
-    HostedApplicationError,
-)
+from ..application import HostedApplicationError
 from ..catalog import AppHostCatalogV1
 from ..continuity import (
     _CONTINUITY_ATTEMPT_SLOTS,
