@@ -6928,3 +6928,23 @@ remain a comparatively larger execution surface, at 2,107 function-body
 lines across the composition component. Both production branches already
 call [Harness Session construction](../../../../src/loushang/harness/session/bootstrap_construction.py);
 the remaining selection and handoff should be reviewed against that owner.
+
+### P1–P4 Linux acceptance checkpoint
+
+Three runs targeted the production source at `972cb4bad` using the managed
+pytest wrapper with `--skip-host-runtime -m 'not live'`. The main matrix
+passed 146 and skipped four. The persisted-data and architecture run passed
+14, and the controlled Worker run passed two. The JUnit case entries give
+the following coverage.
+
+| Wave | Passed | Skipped | Proven scope and open evidence |
+| --- | ---: | ---: | --- |
+| P1 Worker | 10 | 4 | Coding candidate catalog admission with controlled native facts, rejection before Product selection, retained start-gate history, and Worker parent enrollment and settlement. The selector skipped the installed Worker Session, exact orphan crash recovery and both V2 recovery variants. |
+| P2 Startup, Plugin and Session | 27 | 0 | Default capability profile, extension replacement and rejection, startup rollback, deferred Plugin retry and retirement, and Resume Session shutdown. A complete startup and refresh ownership audit remains open. |
+| P3 Hosted and execution | 88 | 0 | Managed admission and continuity, fixed Method, calculator Goal and repository Goal, including cancellation, stale scopes, recoverable cleanup and repeated close. Native routes and the remaining Continuity scenarios need separate evidence. |
+| P4 Entrypoints and existing data | 32 | 0 | CLI prompts and recorded fixed plans, Channel, workflow, SDK signatures and smoke, Package repair workspace refusal, old Source admission and durable disabled-only acceptance and replay. The final inventory of remaining Product and compatibility contracts remains open. |
+| Existing architecture checks | 5 | 0 | Product and Harness host bindings, neutral Scenario and Package Projection boundaries, and existing Coding source budgets. |
+
+The checkpoint advances verification of the accumulated change. It leaves
+full P1–P4 acceptance open alongside the platform runs, the remaining
+responsibility audit and the 15,000-line target.
