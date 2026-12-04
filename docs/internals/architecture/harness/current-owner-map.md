@@ -10688,14 +10688,16 @@ and final attribution remain open.
 
 ### Plugin startup ledger and Session lease custody
 
-[Harness Plugin Management assembly](../../../../src/loushang/harness/plugin_management/assembly.py)
-declares the startup ledger fields and assembles the existing ledgers while
-the original startup authority is held. Coding supplies its layout and
-owner-generation evidence reader. [Harness Session membership](../../../../src/loushang/harness/session/plugin_lifecycle/_membership.py)
-uses the same startup record and releases its process startup lease.
-[The existing Session lease](../../../../src/loushang/harness/session/plugin_lifecycle/_session_lease.py)
-declares the release state and uses the original membership and retirement
-operations. Coding keeps the public types and product-specific admission.
+Harness Plugin Management declares the startup ledger fields and assembles
+the existing ledgers while the original startup authority is held. Coding
+supplies its layout and owner-generation evidence reader. Harness Session
+membership uses the same startup record and releases its process startup
+lease. The existing Session lease declares the release state and uses the
+original membership and retirement operations. Coding keeps the public types
+and product-specific admission.
+[Plugin Management assembly](../../../../src/loushang/harness/plugin_management/assembly.py)
+[Session membership](../../../../src/loushang/harness/session/plugin_lifecycle/_membership.py)
+[Session lease](../../../../src/loushang/harness/session/plugin_lifecycle/_session_lease.py)
 
 The same 12 managed non-live Linux cases passed before the move at
 `6e838c6b5` and at `548770d7e`. They covered interrupted installation, refusal
@@ -10707,27 +10709,32 @@ lines. No new compatibility adapter was added.
 ### Ordinary Product workspace selection and Session factory custody
 
 Ordinary Session startup and Resume continue through the existing application
-selection lock. [Package Product bootstrap](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
-now invokes the layout resolver with the admitted workspace and historical
-origin, takes the scope from that layout, and uses its bound Source catalogs
-and installed version reader to check or reopen the selected owner. Coding
-binds the resolver, Source policy, version reader and public Product types.
+selection lock. Package Product bootstrap now invokes the layout resolver
+with the admitted workspace and historical origin, takes the scope from that
+layout, and uses its bound Source catalogs and installed version reader to
+check or reopen the selected owner. Coding binds the resolver, Source policy,
+version reader and public Product types.
+[Package Product bootstrap](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
 
+Package Product runtime declares the fields for its borrowed and one-use
+factory paths. The one-use path keeps the lock and issued flag in the
+original factory and releases the native binding before closing the
+selection. The borrowed path leaves selection closure with the application.
+The concrete Coding types retain their original constructor signatures,
+annotations and slotted storage.
 [Package Product runtime](../../../../src/loushang/harness/package_product/product_local_wheel_runtime.py)
-declares the fields for its borrowed and one-use factory paths. The one-use
-path keeps the lock and issued flag in the original factory and releases the
-native binding before closing the selection. The borrowed path leaves
-selection closure with the application. The concrete Coding types retain
-their original constructor signatures, annotations and slotted storage.
 
 Both `548770d7e` and `1fa312b2d` passed the two ordinary entry cases for fresh
-B startup and retry after an interrupted first enable. A paired factory probe
-matched constructor and field metadata, duplicate issue refusal, unbound
-cleanup, missing-release cleanup and borrowed versus transferred release
-order. Scoped Ruff and mypy passed.
+B startup and retry after an interrupted first enable. A second run covered
+46 existing legacy workspace, first-fence and Resume cases. The baseline
+passed all 46. The candidate passed 45 in the grouped run and the remaining
+observation case on its isolated rerun after the grouped subprocess reached
+its 60-second timeout. A paired factory probe matched constructor and field
+metadata, duplicate issue refusal, unbound cleanup, missing-release cleanup
+and borrowed versus transferred release order. Scoped Ruff and mypy passed.
 
 Coding removed 18 lines and added ten. Harness removed 12 and added 33,
-for 13 additional production lines. There is no new compatibility adapter.
+for 13 additional production lines. No new compatibility adapter was added.
 Coding Package has 13,622 physical lines, in-degree 12 and out-degree seven.
 Coding has 42,147 directory lines and 43,153 attributed lines with the
 existing external attribution, down 16,314 from fixed main and 28,153 above
