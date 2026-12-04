@@ -41,7 +41,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     def verify_confirmation(
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        return self._targets.read_history(
+        return _ARCH_TARGET_ACCESS.read_history(
             self.layout, self.product, create=_CodingWindowsRestoreReader,
             read=lambda history: history.verify_confirmation(plan, confirmation_id),
         )
