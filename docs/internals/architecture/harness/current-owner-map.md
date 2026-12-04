@@ -9540,3 +9540,45 @@ in-degree thirteen and out-degree fourteen, with 1,632 lines in
 `bootstrap.py`. Coding has 43,852 directory lines and 109 internal
 edges. Its 44,858 attributed lines are 14,609 below fixed main and 29,858
 above target. Full P1–P4 and native Windows acceptance remain open.
+
+### Prepared Session registration and construction rollback
+
+The [Harness Session initializer](../../../../src/loushang/harness/session/bootstrap_construction.py)
+now holds the existing direct construction guard across initialization,
+command and Tool owner generation intake, slot binding and Worker Tool
+registration. It takes selected packages and component hosts from their
+original preparation objects. The
+[Coding Session constructor](../../../../src/loushang/coding/session/agent_session.py)
+keeps its public parameters and supplies Product owners, compaction
+callbacks and extension policy. Its former callback for expanding
+prepared arguments and its separate startup guard exited.
+
+Two controlled Worker Tool registration failures yielded the same order
+on frozen baseline `ef04bdf1a` and candidate `69a4d089e`. The original
+Worker lease rolled back before Side Question and resource disposal.
+An injected rollback error was retained as a note on the original
+registration exception and remaining disposal still ran. The probe
+was retired after both observations. The existing architecture check
+follows the same direct startup guard through its new Harness initializer.
+Scoped Ruff and mypy passed.
+
+The two initial comparison runs reached their architecture checks and
+started swapping while parsing the full source tree. They were stopped
+along with a duplicate isolated check. At `d3c6f0493` targeted
+architecture lookups parse only their requested files, while the checks
+that scan the full tree still use the same inventory. The updated
+construction ownership assertion passed in 1.55 seconds in isolation.
+The same parser optimization was applied to the frozen comparison's
+test harness for a sequential rerun. The same 14 cases then passed on
+both revisions, covering direct Side Question cleanup, Catalog and Tool
+publication rollback, Hosted construction cleanup retry, and the existing
+architecture boundaries. The public AgentSession constructor signature
+matched the frozen baseline.
+
+At `69a4d089e`, Coding removed 47 production lines and added 25.
+Harness removed 19 and added 50, so system production Python grew by
+nine lines. No new compatibility entry was added. Session has 1,966
+physical lines, in-degree nine and out-degree ten. Coding has 43,830
+directory lines and 109 internal edges. Its 44,836 attributed lines are
+14,631 below fixed main and 29,836 above target. Full P1–P4 and native
+Windows acceptance remain open.
