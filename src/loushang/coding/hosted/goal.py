@@ -1,10 +1,12 @@
 """Opt-in hosted Goal facade borrowing the original canonical Coding Session."""
 from __future__ import annotations
 
-from dataclasses import replace
 from secrets import token_hex
 
-from loushang.apphost.integrations.session_control import _HostedScopedGoalExecution
+from loushang.apphost.integrations.session_control import (
+    _HostedScopedGoalExecution,
+    project_private_goal_work,
+)
 from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
@@ -38,25 +40,8 @@ class CodingHostedGoalSessionV1(
             work_projection=lambda: _repository_observation if setup.repository is not None else None,
         )
 
-    async def snapshot(self):
-        snapshot = await super().snapshot()
-        if self._setup.repository is not None:
-            return replace(snapshot, title="Repository Goal", records=())
-        return snapshot
-
-    async def snapshot_execution(self):
-        snapshot = await super().snapshot_execution()
-        if self._setup.repository is not None:
-            return replace(snapshot, source=replace(snapshot.source, title="Repository Goal", records=()),
-                           draft="", truncated=False)
-        return snapshot
-
-    async def _on_runtime_event(self, event):
-        # Repository prompts contain trusted source/review material. Ordinary
-        # Session content subscriptions must not bypass the Goal DTO boundary.
-        # Guard observation remains the execution-status event authority.
-        if self._setup.repository is None:
-            await super()._on_runtime_event(event)
+    def _private_goal_content_title(self) -> str | None:
+        return "Repository Goal" if self._setup.repository is not None else None
 
 def create_coding_goal_service_binding(application_id, *, service_instance_id=None):
     def select(port):
@@ -69,13 +54,6 @@ def create_coding_goal_service_binding(application_id, *, service_instance_id=No
 
 
 def _repository_observation(observed: MethodWorkObservationV1) -> MethodWorkObservationV1:
-    work = observed.work
-    if work is None:
-        return observed
-    allowed = {"planning", "inspect", "repair", "report", "validation", "review"}
-    unknown = (work.current_step_id is not None and work.current_step_id not in allowed) or any(
-        step.step_id not in allowed for step in work.steps)
-    return replace(observed, work=replace(
-        work, method_id=None, plan_id=None, current_step_id=None if unknown else work.current_step_id,
-        steps=() if unknown else work.steps),
-        errors=observed.errors + (("work_plan_unavailable",) if unknown else ()))
+    return project_private_goal_work(
+        observed, visible_steps={"planning", "inspect", "repair", "report", "validation", "review"},
+    )

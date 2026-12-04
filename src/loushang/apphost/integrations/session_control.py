@@ -10,7 +10,14 @@ import asyncio
 import inspect
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Mapping,
+    Sequence,
+)
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -2249,6 +2256,27 @@ class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
 _HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
 
 
+def project_private_goal_work(
+    observed: MethodWorkObservationV1, *, visible_steps: Collection[str],
+) -> MethodWorkObservationV1:
+    """Expose configured step names without publishing private plan identifiers."""
+    work = observed.work
+    if work is None:
+        return observed
+    unknown = (
+        work.current_step_id is not None and work.current_step_id not in visible_steps
+    ) or any(step.step_id not in visible_steps for step in work.steps)
+    return replace(
+        observed,
+        work=replace(
+            work, method_id=None, plan_id=None,
+            current_step_id=None if unknown else work.current_step_id,
+            steps=() if unknown else work.steps,
+        ),
+        errors=observed.errors + (("work_plan_unavailable",) if unknown else ()),
+    )
+
+
 class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
     """Keep one opt-in Goal and its invocation on the original execution owner."""
 
@@ -2259,6 +2287,32 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
         _observe_goal_details = staticmethod(observe_hosted_goal_details)
 
         def _require_open(self) -> None: ...
+
+    def _private_goal_content_title(self) -> str | None:
+        return None
+
+    async def snapshot(self) -> SessionSnapshotV1:
+        parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
+        snapshot = await parent.snapshot()
+        title = self._private_goal_content_title()
+        return replace(snapshot, title=title, records=()) if title is not None else snapshot
+
+    async def snapshot_execution(self) -> ExecutionSourceSnapshotV1:
+        parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
+        snapshot = await parent.snapshot_execution()
+        title = self._private_goal_content_title()
+        if title is None:
+            return snapshot
+        return replace(
+            snapshot, source=replace(snapshot.source, title=title, records=()),
+            draft="", truncated=False,
+        )
+
+    async def _on_runtime_event(self, event: RuntimeEvent[object]) -> None:
+        # Goal execution status continues through the guard's own event authority.
+        if self._private_goal_content_title() is None:
+            parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
+            await parent._on_runtime_event(event)
 
     def _bind_scoped_goal(
         self,
