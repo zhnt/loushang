@@ -1081,8 +1081,12 @@ def _bound_product_history_write(
     product.assert_root_gc_authority_current()
 
 
+_CutoverIntentT = TypeVar("_CutoverIntentT", bound=_PreparationIntentMethods)
+_CutoverIndexT = TypeVar("_CutoverIndexT", bound=_IndexMethods)
+
+
 @dataclass(frozen=True, slots=True)
-class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
+class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT, _CutoverIntentT, _CutoverIndexT]):
     """Run the existing V1-to-V2 operations inside native Product custody."""
 
     product_id: str
@@ -1090,7 +1094,33 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
     bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
     prepared_type: type[_PreparedT]
     preflight_error_type: type[Exception]
+    commit_error_type: type[RuntimeError]
+    retirement_error_type: type[RuntimeError]
+    seal_error_type: type[RuntimeError]
     publication: HistoryPublication
+
+    def stage_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIntentT:
+        """Durably stage exact bytes; retries complete only the same intent."""
+        return cast(_CutoverIntentT, self.publication.reader.preparation.stage(rooted, prepared=prepared))
+
+    def read_under_guard(self, rooted: RootedFile) -> _PreparedT | None:
+        """Verify staged bytes without granting Product owner authority."""
+        return cast("_PreparedT | None", self.publication.reader.preparation.read(rooted))
+
+    def rollback_under_guard(self, rooted: RootedFile) -> bool:
+        """Remove intent-owned bytes while V1 owns all history."""
+        return self.publication.reader.preparation.rollback(rooted)
+
+    def commit_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIndexT:
+        """Publish one durable owner; retry only the exact same owner."""
+        return cast(
+            _CutoverIndexT,
+            self.publication.commit_under_guard(rooted, prepared=prepared, error_type=self.commit_error_type),
+        )
+
+    def retire_under_guard(self, rooted: RootedFile) -> bool:
+        """Write exact deletion debt before unlinking retired source bytes."""
+        return self.publication.retire_under_guard(rooted, error_type=self.retirement_error_type)
 
     def _require_product(
         self,
@@ -1140,7 +1170,8 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
         product: PosixLocalWheelProductSessionOwner,
         *,
         first_retained_generations: tuple[int, ...],
-    ) -> _PreparationIntentMethods:
+    ) -> _CutoverIntentT:
+        """Stage exact preparation under runtime and GC custody."""
         self._require_product(product, "staging requires its Product")
         bindings = self.bindings_for_product()
         with _product_history_write_guard(product) as (_, quiet):
@@ -1150,7 +1181,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return self.publication.reader.preparation.stage(rooted, prepared=prepared)
+                return self.stage_under_guard(rooted, prepared=prepared)
 
     def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
         """Remove only matching staged bytes while V1 still owns all history."""
@@ -1159,15 +1190,15 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return self.publication.reader.preparation.rollback(rooted)
+                return self.rollback_under_guard(rooted)
 
     def commit(
         self,
         product: PosixLocalWheelProductSessionOwner,
         *,
-        error_type: type[RuntimeError],
         first_retained_generations: tuple[int, ...],
-    ) -> _IndexMethods:
+    ) -> _CutoverIndexT:
+        """Reprove staged Product facts under custody, then publish one owner."""
         message = "owner commit requires its Product and cutoffs"
         self._require_product(product, message)
         if not valid_history_cutoffs(first_retained_generations):
@@ -1177,48 +1208,44 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                prepared = self.publication.reader.preparation.read(rooted)
+                prepared = self.read_under_guard(rooted)
                 if prepared is None:
-                    raise error_type("coding_worker_v2_preparation_absent")
+                    raise self.commit_error_type("coding_worker_v2_preparation_absent")
                 cutoffs = tuple(
                     stream.first_retained_generation for stream in prepared.streams
                 )
                 if cutoffs != first_retained_generations:
-                    raise error_type("coding_worker_v2_cutoffs_changed")
+                    raise self.commit_error_type("coding_worker_v2_cutoffs_changed")
                 if self.publication.owner_bytes(rooted) is None:
                     current = self._capture_under_guard(
                         bindings, product, first_retained_generations, quiet
                     )
                     if current != prepared:
-                        raise error_type("coding_worker_v2_preparation_stale")
-                return self.publication.commit_under_guard(
-                    rooted, prepared=prepared, error_type=error_type
-                )
+                        raise self.commit_error_type("coding_worker_v2_preparation_stale")
+                return self.commit_under_guard(rooted, prepared=prepared)
 
     def retire(
         self,
         product: PosixLocalWheelProductSessionOwner,
-        *,
-        error_type: type[RuntimeError],
     ) -> bool:
+        """Retire owner-authorized bytes under runtime and GC custody."""
         self._require_product(
             product, "retirement requires its Linux Product", linux_only=True
         )
-        with _product_history_write_guard(product, offline_error=error_type):
+        with _product_history_write_guard(product, offline_error=self.retirement_error_type):
             with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
-                return self.publication.retire_under_guard(rooted, error_type=error_type)
+                return self.retire_under_guard(rooted)
 
     def seal(
         self,
         product: PosixLocalWheelProductSessionOwner,
-        *,
-        error_type: type[RuntimeError],
     ) -> tuple[int, ...]:
+        """Seal V1 streams and return their minimal first-retained cutoffs."""
         self._require_product(
             product, "sealing requires its Linux Product", linux_only=True
         )
         bindings = self.bindings_for_product()
-        with _product_history_write_guard(product, offline_error=error_type):
+        with _product_history_write_guard(product, offline_error=self.seal_error_type):
             product.assert_root_gc_authority_current()
             checkpoints = _read_checkpoints(bindings, product)
             snapshot = None if not checkpoints else checkpoints[-1].stream_snapshots[4]
@@ -1233,7 +1260,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             return HistoryPublication.seal_v1(
                 PosixProductWorkerHistoryAccess(product),
                 empty_supervisor_checkpointed=empty,
-                error_type=error_type,
+                error_type=self.seal_error_type,
             )
 
 
