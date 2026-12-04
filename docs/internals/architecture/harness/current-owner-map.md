@@ -9686,3 +9686,31 @@ introduced. Hosted has 4,992 physical lines with in-degree one and out-degree
 ten. Coding has 43,641 directory lines, 109 directed edges and 44,647
 attributed lines, 14,820 below fixed main and 29,647 above target. Full
 P1–P4 acceptance, native Windows evidence and final attribution remain open.
+
+### Interactive Hosted Goal Session admission
+
+[The AppHost Goal attachment](../../../../src/loushang/apphost/integrations/_goal_commands.py)
+now checks the current Session, usable model, retained Workspace, persistent
+Transcript and execution reservation alongside its existing attachment lock.
+Creation, review and command execution use that owner for admission. The
+idle view reads the original Goal journal and rechecks the current Session and
+tool admission after the history read. The existing command and same-owner
+close retry operate on the same attachment.
+
+[Coding supplies task and product bindings](../../../../src/loushang/coding/hosted/session_goal.py)
+for the Goal constructor, tool check and read-only journal. Its admission
+and idle-view coordination bodies exited. The constructor and three public
+method signatures match the prior source.
+
+A controlled comparison against `ce07fc9be` matched ten observations, including
+close and busy refusal, title generation, missing model, transient Transcript,
+Workspace change, reserved execution and retained history. The tool check that
+changed during the history read was consulted after that read in both versions.
+The temporary probe was removed after running the comparison.
+
+Across `ca259af27` and `faa54d805`, Coding removed 50 lines and added seven.
+AppHost added 63 and removed 12, for a production Python increase of eight.
+No compatibility entry was added. Hosted has 4,949 lines, in-degree one and
+out-degree ten. Coding has 43,598 directory lines, 109 directed internal edges
+and 44,604 attributed lines. It is 14,863 below fixed main and 29,604 above the
+target. Full P1–P4 and native Windows acceptance remain open.
