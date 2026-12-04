@@ -671,25 +671,6 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
         self.require_bound(layout, product, read_only=read_only)
         return windows_private_data_read_fence(product, label=self.label, read_only=read_only)
 
-    @contextmanager
-    def hold_history(
-        self,
-        layout: _SessionLayoutT,
-        product: _WindowsPrivateDataProduct,
-        *,
-        create: Callable[[_SessionLayoutT, _WindowsPrivateDataProduct, int], TransactionT],
-    ) -> Iterator[TransactionT]:
-        """Close the read view before releasing the existing state and read fence."""
-        with (
-            self.hold_read(layout, product, read_only=True),
-            product.epoch_runtime.borrow_existing_product_state_root_descriptor() as fd,
-        ):
-            history = create(layout, product, fd)
-            try:
-                yield history
-            finally:
-                history._close()
-
     def read_history(
         self,
         layout: _SessionLayoutT,
@@ -698,9 +679,16 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
         create: Callable[[_SessionLayoutT, _WindowsPrivateDataProduct, int], TransactionT],
         read: Callable[[TransactionT], _SdkResultT],
     ) -> _SdkResultT:
-        """Complete a read while the same fenced history and descriptor are live."""
-        with self.hold_history(layout, product, create=create) as history:
-            return read(history)
+        """Complete a read before releasing the original descriptor and fence."""
+        with (
+            self.hold_read(layout, product, read_only=True),
+            product.epoch_runtime.borrow_existing_product_state_root_descriptor() as fd,
+        ):
+            history = create(layout, product, fd)
+            try:
+                return read(history)
+            finally:
+                history._close()
 
     @contextmanager
     def hold_confirmation_target(
