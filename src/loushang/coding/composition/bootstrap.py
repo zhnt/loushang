@@ -31,7 +31,6 @@ from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
     CODING_LSP_CAPABILITY,
     coding_capability_mount_mode,
-    coding_lsp_should_defer,
 )
 from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
@@ -242,6 +241,9 @@ from loushang.harness.session.bootstrap_construction import (
     prepare_services_catalog_preview as prepare_services_catalog_preview,
 )
 from loushang.harness.session.bootstrap_utils import initial_workspace_tool_names
+from loushang.harness.session.composition_evidence import (
+    select_workspace_capability_startup,
+)
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -653,52 +655,27 @@ def _create_agent_session(
     has_workspace_tools = session_manager._hosted_workspace is None or bool(
         session_manager._hosted_workspace.roots
     )
-    lsp_enabled_for_session = (
-        "coding.lsp.default" in requested_plugin_ids
-        and (
-            resolved_invocation_profile is None
-            or resolved_invocation_profile.include_lsp_provider
-        )
-        and lsp_mode != "disabled"
-        and has_workspace_tools
-        and session_no_tools_mode != "all"
-    )
-    arch_enabled_for_session = (
-        "coding.arch.default" in requested_plugin_ids
-        and arch_mode != "disabled"
-        and has_workspace_tools
-        and session_no_tools_mode != "all"
-    )
     historical_entries = session_manager.get_entries()
-    historical_startup = (
-        historical_startup_composition_record(historical_entries)
-        if historical_entries and lsp_enabled_for_session and lsp_mode == "on_demand"
-        else None
-    )
-    defer_lsp_for_session = coding_lsp_should_defer(
-        enabled=lsp_enabled_for_session,
-        mode=lsp_mode,
+    capability_startup = select_workspace_capability_startup(
+        requested=requested_plugin_ids,
+        modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
+        allow_workspace_tools=has_workspace_tools and session_no_tools_mode != "all",
+        excluded=("coding.lsp.default",)
+        if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
+        may_defer=("coding.lsp.default",),
+        legacy_disabled=legacy_disabled_plugin_ids,
         has_history=bool(historical_entries),
-        startup=historical_startup,
-        legacy_disabled="coding.lsp.default" in legacy_disabled_plugin_ids,
+        read_startup=lambda: historical_startup_composition_record(historical_entries),
     )
-    eager_lsp_enabled_for_session = (
-        lsp_enabled_for_session and not defer_lsp_for_session
-    )
-    eager_capability_plugins_enabled_for_session = (
-        eager_lsp_enabled_for_session or arch_enabled_for_session
-    )
-    capability_plugins_enabled_for_session = (
-        lsp_enabled_for_session or arch_enabled_for_session
-    )
+    capability_plugins_enabled_for_session = bool(capability_startup.enabled)
     _CodingResumeBootstrapAdmission.require_startup_participation(
         plugin_parents=_resume_plugin_parents,
         effect_owner_ids=_resume_effect_owner_ids,
-        plugins_selected=eager_capability_plugins_enabled_for_session,
+        plugins_selected=bool(capability_startup.eager),
         worker_selected=worker_candidate_plugin_id is not None,
         changed=CodingResourceCatalogAdmissionError,
     )
-    if lsp_enabled_for_session and lsp_read_text is not None:
+    if "coding.lsp.default" in capability_startup.enabled and lsp_read_text is not None:
         raise ValueError("Coding LSP reads only through harness.workspace")
 
     def lsp_configuration(
@@ -710,7 +687,7 @@ def _create_agent_session(
             baseline_environment=lsp_discovery.baseline_environment,
         )
 
-    resolved_lsp_definitions = lsp_discovery.startup(eager=eager_lsp_enabled_for_session)
+    resolved_lsp_definitions = lsp_discovery.startup(eager="coding.lsp.default" in capability_startup.eager)
     multiagent_types = None
     resolved_append_system_prompt = tuple(append_system_prompt or ())
     if enable_multiagent:
@@ -802,8 +779,8 @@ def _create_agent_session(
             resolved_package_materializer=resolved_package_materializer,
             ephemeral_prefix="loushang-coding-plugin-",
             prepare_primary=prepare_primary if use_managed_base else None,
-            needs_eager=eager_capability_plugins_enabled_for_session,
-            needs_deferred=defer_lsp_for_session,
+            needs_eager=bool(capability_startup.eager),
+            needs_deferred=bool(capability_startup.deferred),
             clock=coding_plugin_clock,
             legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
         )
@@ -840,10 +817,7 @@ def _create_agent_session(
         ),
     )
 
-    requested_capabilities = (
-        ("coding.lsp.default", eager_lsp_enabled_for_session),
-        ("coding.arch.default", arch_enabled_for_session),
-    )
+    requested_capabilities = capability_startup.eager_requests
 
     capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
         "coding.lsp.default": partial(lsp_configuration, resolved_lsp_definitions),
@@ -894,7 +868,7 @@ def _create_agent_session(
                     isinstance(error, CodingCapabilityPluginCompositionError)
                     and error.code == "coding_capability_plugins_management_disabled"
                 ),
-            ) if eager_capability_plugins_enabled_for_session else None
+            ) if capability_startup.eager else None
         ),
         reconcile_compatibility=reconcile_compatibility,
     )
@@ -1084,7 +1058,7 @@ def _create_agent_session(
                     resource_catalog_refresh_lock=(services.resource_catalog_refresh_lock),
                 )
             def finish_child_session(session: AgentSession) -> None:
-                if defer_lsp_for_session:
+                if "coding.lsp.default" in capability_startup.deferred:
                     initial_catalog.install_deferred_workspace_plugin(
                         session,
                         CodingDeferredLspGeneration,

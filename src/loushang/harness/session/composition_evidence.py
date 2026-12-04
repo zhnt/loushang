@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
@@ -356,6 +356,54 @@ def should_defer_mount(
     return not any(
         item["pluginId"] == plugin_id
         for item in cast(list[dict[str, object]], startup["selectedRevisions"])
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceCapabilityStartup:
+    """The admitted eager and deferred Plugin selection for one startup."""
+
+    eager: frozenset[str]
+    deferred: frozenset[str]
+    eager_requests: tuple[tuple[str, bool], ...]
+
+    @property
+    def enabled(self) -> frozenset[str]:
+        return self.eager | self.deferred
+
+
+def select_workspace_capability_startup(
+    *,
+    requested: Collection[str],
+    modes: Mapping[str, CapabilityMountMode],
+    allow_workspace_tools: bool,
+    excluded: Collection[str],
+    may_defer: Collection[str],
+    legacy_disabled: Collection[str],
+    has_history: bool,
+    read_startup: Callable[[], Mapping[str, object] | None],
+) -> WorkspaceCapabilityStartup:
+    """Select mounts before startup can prepare any Plugin owner."""
+    enabled = frozenset(
+        plugin for plugin, mode in modes.items()
+        if allow_workspace_tools and plugin in requested and plugin not in excluded
+        and mode != "disabled"
+    )
+    on_demand = tuple(
+        plugin for plugin, mode in modes.items()
+        if mode == "on_demand" and plugin in enabled and plugin in may_defer
+    )
+    startup = read_startup() if has_history and on_demand else None
+    deferred = frozenset(
+        plugin for plugin in on_demand
+        if should_defer_mount(
+            plugin, enabled=True, mode="on_demand", has_history=has_history,
+            startup=startup, legacy_disabled=plugin in legacy_disabled,
+        )
+    )
+    eager = enabled - deferred
+    return WorkspaceCapabilityStartup(
+        eager, deferred, tuple((plugin, plugin in eager) for plugin in modes),
     )
 
 
