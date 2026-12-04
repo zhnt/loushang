@@ -4,6 +4,7 @@ import asyncio
 import json
 import shlex
 import shutil
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -3031,8 +3032,6 @@ def test_goal_repair_input_preserves_original_source_groups(
 def test_goal_method_batches_record_original_sources_and_cold_read_in_new_process(
     standalone_workspace, monkeypatch
 ):
-    import subprocess
-
     from loushang.coding.adapters.goal import read_goal_work_sources
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.integrations.transcript import WorkTranscriptExpired
@@ -3449,6 +3448,32 @@ def test_original_fixture_bytes_and_actual_driver_failures(tmp_path):
         result["errors"],
         result["skipped"],
     ) == (23, 13, 0, 0)
+
+
+def test_original_fixed_verifier_command_replays_frozen_driver_digest(tmp_path):
+    root = _goal_project(tmp_path)
+    source = (root / "calculator.py").read_bytes()
+    tests = (root / "TESTS.json").read_bytes()
+    digest = "4a17c03e938263f58a6f88528388dce8b51ecedcbe9f20fc3b294bc96ae28be8"
+    assert driver.digest(Path(driver.__file__).read_bytes()) == digest
+    bundle = json.dumps(
+        {
+            "version": 1,
+            "identity": {"goal_id": "g", "revision": 1, "epoch": 1, "operation_id": "op"},
+            "source": driver.content_entry(source),
+            "tests": driver.content_entry(tests),
+            "driver_sha256": digest,
+        }
+    ).encode()
+    expected = driver.verify(bundle)
+    legacy_script = Path(__file__).resolve().parents[2] / "src/loushang/coding/adapters/_goal_driver.py"
+    completed = subprocess.run(
+        [sys.executable, "-I", "-S", str(legacy_script)],
+        input=bundle, capture_output=True, cwd=root, timeout=10, check=False,
+    )
+    assert completed.returncode == 1
+    assert completed.stderr == b""
+    assert json.loads(completed.stdout) == expected
 
 
 def test_inventory_detects_unlisted_files_and_links(tmp_path):
