@@ -7768,3 +7768,57 @@ and out-degree 7. Coding totals 46,341 attributed lines, including 45,335
 directory lines and 109 directed internal edges. The gap to the target is
 31,341 lines. Full P1–P4, native platform evidence and final attribution
 remain open.
+
+### Fenced Package CLI admission and Agent runtime construction
+
+At `000bcbcaa`, the original Coding install, update and uninstall entries
+call the existing
+[Harness Package CLI](../../../../src/loushang/harness/cli/package_lifecycle.py).
+The same component now rejects a foreign CLI scope before instantiating the
+Package owner, supplies the original operator commands in output, and
+derives the persisted uninstall operation ID from the configured namespace,
+scope, Plugin and revision. It enters the existing change or removal
+transaction and continues to report repair evidence from the original owner.
+Coding supplies the source admission, Product and Desired authority
+factories, operation namespaces, and deployed command names. Both historical
+public functions retain their signatures.
+
+At `07843e942`, the original Coding runtime builder uses the existing
+[Harness Agent CLI application](../../../../src/loushang/harness/cli/application.py)
+to order tool selection, delegated resource restrictions, option preparation,
+Worker-query admission, the selected runtime factory and Session discovery.
+Failed profile admission, Worker admission or runtime construction exits
+before publishing discovery. Coding still supplies the ordinary and
+delegated constructors, the Product Profile and Composition selection, the
+Worker policy and the ordinary embedded Resume binding.
+
+The same eight Package cases passed before and after, covering real Coding
+CLI install and removal, retention handoff recovery, stale update refusal,
+and keeping the other selected Package intact after a rejected update. Ten
+ordinary, delegated and Worker-query CLI tests also passed at both revisions,
+including CWD-bound services, discovery, tool ceilings and invalid Worker
+selection. The test routes were non-live on Linux.
+
+A direct comparison matched three public callable signatures, six Package
+entry observations and seven runtime construction traces. The Package
+comparison includes project-scope success, foreign-scope refusal before
+opening management, operator command output and the same removal-operation
+ID. The CLI comparison includes ordinary and delegated options, explicit
+composition, Worker selection, and exits after profile, Worker or
+construction failure. The two existing Package source-inventory checks
+passed. Scoped Ruff passed. The same mypy invocation reported five existing
+diagnostics after the change compared with 38 before it. The difference
+comes from the former Coding-side runtime keyword assembly call.
+
+| Migration | Coding removed | Coding added | Coding net | Harness net | Production net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fenced Package CLI | 54 | 39 | −15 | +78 | +63 |
+| Agent CLI runtime | 90 | 59 | −31 | +68 | +37 |
+| Total | 144 | 98 | −46 | +146 | +100 |
+
+Neither migration added a public compatibility entry. Coding Package has
+14,215 lines, in-degree 12 and out-degree 7. Coding CLI has 3,050 lines,
+in-degree 2 and out-degree 16. Coding totals 46,295 attributed lines,
+including 45,289 directory lines and 109 directed internal edges. The gap
+to the target is 31,295 lines. Full P1–P4, native platform evidence and final
+attribution remain open.
