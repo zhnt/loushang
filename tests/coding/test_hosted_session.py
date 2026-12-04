@@ -798,6 +798,46 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     asyncio.run(scenario())
 
 
+def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkeypatch):
+    from loushang.apphost.integrations import _canonical_transcript_catalog
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+
+    attempts = []
+    close_selection = CodingFencedProductApplicationSelection.close
+
+    def close(selection):
+        attempts.append(selection)
+        if len(attempts) == 1:
+            raise RuntimeError("temporarily unable to close the Product selection")
+        close_selection(selection)
+
+    def require_candidate(*args, **kwargs):
+        pytest.fail("A fenced factory reached candidate admission")
+
+    monkeypatch.setattr(CodingFencedProductApplicationSelection, "close", close)
+    monkeypatch.setattr(_canonical_transcript_catalog, "require_hosted_construction_candidate", require_candidate)
+    factory = CodingRealHostedSessionFactoryV1(
+        services_factory=lambda _: pytest.fail("A fenced factory opened services"),
+    )
+
+    async def scenario():
+        with pytest.raises(RuntimeError, match="temporarily unable"):
+            await factory.close()
+        with pytest.raises(CodingHostedCatalogError):
+            await factory.create_session(
+                binding_key=SessionBindingKeyV1("coding", "continuity", "session"),
+                opaque_session_binding=object(),
+            )
+        await factory.close()
+        await factory.close()
+        assert len(attempts) == 2 and attempts[0] is attempts[1]
+
+    asyncio.run(scenario())
+
+
 def test_hosted_product_runtime_requires_a_session_factory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
