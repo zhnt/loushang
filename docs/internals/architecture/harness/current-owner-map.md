@@ -7451,3 +7451,41 @@ lines, in-degree 2 and out-degree 16. Hosted totals 5,260 lines, in-degree
 45,931 directory lines with 109 directed internal edges. The gap to the
 target is 31,937 lines. Native Windows evidence, full P1–P4 acceptance
 and the final ownership review remain open.
+
+### Disposable Plugin authoring Wheel proof
+
+At `ead30804d`, the existing
+[Harness Plugin authoring module](../../../../src/loushang/harness/plugin_authoring/_offline_smoke.py)
+owns the data Wheel proof from platform and identifier admission through
+opening the offline Session, checking Resource consumption and leaving
+Session custody. It uses the same captured Wheel, Package install and
+Plugin enable commands, transcript evidence and cleanup context. For
+inert Worker candidates, the same Harness module owns native platform
+admission, report initialization and command setup, then uses the existing
+capture, install, enable and selection read-back. The public
+[Coding authoring entries](../../../../src/loushang/coding/authoring/plugin_smoke.py)
+provide Product identity, CLI modules, the Session constructor and Theme
+selection and rendering. The original Coding preflight, Worker command
+assembly and nested Session proof bodies have exited.
+
+At `52422cc3b` and `ead30804d` the same nine non-live Plugin and
+Extension cases passed and the same two platform-selected cases were
+skipped in the ordinary run. The existing qualified-owner architecture
+assertion and scoped Ruff and mypy passed at `ead30804d`. Comparing both
+versions also matched the three public signatures and the contents and
+field order of seven refusal reports, including a simulated unsupported
+platform and identity rejection on Linux and Windows. The existing
+separate native Linux host-runtime case passed at both commits and
+proved installed Worker admission and selection. The public author-to-target
+journey also passed at both revisions. It generated and proved Skill and
+Prompt Wheels, installed and enabled them in a separate target Product,
+then observed both Resources in prepared model inputs. Native Windows
+Wheel selection remains open.
+
+Coding removed 104 lines and added 40, a net reduction of 64. Harness
+Plugin authoring gained 67 lines, for a net increase of three across the
+four production roots in this batch. Coding authoring has 288 lines,
+in-degree 0 and out-degree 6. Coding totals 46,873 attributed lines,
+including 45,867 directory lines and 109 directed internal edges. The
+gap to the target is 31,873 lines. Full P1–P4 acceptance and the final
+attribution review remain open.
