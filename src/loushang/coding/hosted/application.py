@@ -311,6 +311,14 @@ async def create_coding_foreground_hosted_application(
 ) -> HostedApplicationRuntimeV1:
     """Compose one explicit Coding/AppHost/AppService foreground application."""
 
+    return await _open_coding_foreground_application(request)
+
+
+async def _open_coding_foreground_application(
+    request: CodingForegroundHostedApplicationRequestV1,
+    *,
+    prepare_client_scopes: Callable[[], None] | None = None,
+) -> HostedApplicationRuntimeV1:
     if type(request) is not CodingForegroundHostedApplicationRequestV1:
         raise TypeError("Coding foreground hosted application request is invalid")
     return await _open_foreground_application(
@@ -325,6 +333,7 @@ async def create_coding_foreground_hosted_application(
             request, product_factory=factory, runtime=runtime, foreground_work=True,
         ),
         cleanup_failure="coding_foreground_cleanup_incomplete",
+        prepare_client_scopes=prepare_client_scopes,
     )
 
 
@@ -366,9 +375,9 @@ async def _create_coding_scoped_work_application(
         method=method,
         goal=goal,
     )
-    application = await create_coding_foreground_hosted_application(request)
-    await application._publish_client_scopes(partial(prepare_coding_hosted_session_roots, launch))
-    return application
+    return await _open_coding_foreground_application(
+        request, prepare_client_scopes=partial(prepare_coding_hosted_session_roots, launch),
+    )
 
 
 async def _load_coding_hosted_sessions(

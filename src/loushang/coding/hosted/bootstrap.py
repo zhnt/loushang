@@ -26,6 +26,8 @@ from loushang.apphost.integrations._foreground_application import (
 )
 from loushang.apphost.integrations._foreground_launch import (
     _validate_application_launch_roots,
+    describe_foreground_launch,
+    prepare_foreground_session_roots,
 )
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -51,7 +53,6 @@ from loushang.coding.hosted.session import (
     CodingHostedProductRuntimeFactoryForSession,
     CodingRealHostedSessionFactoryV1,
 )
-from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -94,17 +95,10 @@ class CodingHostedLaunchV1:
     def describe(
         self, *, profile: AppConnectionProfileV1 = AppConnectionProfileV1.STDIO
     ) -> dict[str, object]:
-        if type(profile) is not AppConnectionProfileV1:
-            raise ValueError("invalid hosted connection profile")
-        return {
-            "profile": profile.value,
-            "productId": "coding",
-            "applicationId": self.application_id,
-            "scopes": [
-                {"scope": scope.scope.value, "scopeFingerprint": scope.fingerprint}
-                for scope in self.scopes
-            ],
-        }
+        return describe_foreground_launch(
+            profile, product_id="coding", application_id=self.application_id,
+            read_scopes=lambda: self.scopes,
+        )
 
 
 def create_coding_hosted_attempt(
@@ -149,8 +143,7 @@ def prepare_coding_hosted_session_roots(launch: CodingHostedLaunchV1) -> None:
     """Prepare owned Session leaves only after an explicit startup is admitted."""
     if type(launch) is not CodingHostedLaunchV1:
         raise TypeError("invalid hosted launch")
-    for scope in launch.scopes:
-        prepare_private_directory_chain(scope.session_dir)
+    prepare_foreground_session_roots(scope.session_dir for scope in launch.scopes)
 
 
 def _create_coding_attempt(

@@ -319,6 +319,7 @@ async def _open_foreground_application(
         [_FactoryT, AppHostRuntimeV1], HostedApplicationRequestV1
     ],
     cleanup_failure: str,
+    prepare_client_scopes: Callable[[], None] | None = None,
 ) -> HostedApplicationRuntimeV1:
     if request.managed_mux is not None:
         raise ValueError(f"managed Mux requires {product_label} application continuity")
@@ -330,7 +331,7 @@ async def _open_foreground_application(
             application_request(product_factory, runtime)
         )
 
-    return await _construct_product_apphost(
+    application = await _construct_product_apphost(
         partial(catalog_input, product_factory),
         request.sessions,
         product_factory,
@@ -338,3 +339,6 @@ async def _open_foreground_application(
         cleanup_failure=RuntimeError(cleanup_failure),
         join_owned=_join_failure_first,
     )
+    if prepare_client_scopes is not None:
+        await application._publish_client_scopes(prepare_client_scopes)
+    return application

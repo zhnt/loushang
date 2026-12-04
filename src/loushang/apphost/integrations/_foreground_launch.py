@@ -8,7 +8,14 @@ import re
 import subprocess
 import sys
 from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Coroutine, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Coroutine,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
@@ -17,6 +24,8 @@ from ..managed.paths import _overlaps, _overlaps_session_storage
 
 if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+
+    from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -317,6 +326,37 @@ def _validate_application_launch_roots(
         for left, right in combinations((application_root, *session_roots), 2)
     ):
         raise ValueError(overlap_error)
+
+
+def describe_foreground_launch(
+    profile: AppConnectionProfileV1,
+    *,
+    product_id: str,
+    application_id: str,
+    read_scopes: Callable[[], Sequence[CanonicalTranscriptScope]],
+) -> dict[str, object]:
+    """Project the admitted scope selectors without preparing their directories."""
+    from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+
+    if type(profile) is not AppConnectionProfileV1:
+        raise ValueError("invalid hosted connection profile")
+    return {
+        "profile": profile.value,
+        "productId": product_id,
+        "applicationId": application_id,
+        "scopes": [
+            {"scope": scope.scope.value, "scopeFingerprint": scope.fingerprint}
+            for scope in read_scopes()
+        ],
+    }
+
+
+def prepare_foreground_session_roots(roots: Iterable[Path]) -> None:
+    """Prepare the admitted Session directories in launch order."""
+    from loushang.harness.machine_resources import prepare_private_directory_chain
+
+    for root in roots:
+        prepare_private_directory_chain(root)
 
 
 class _GoalLaunchScope(Protocol):
