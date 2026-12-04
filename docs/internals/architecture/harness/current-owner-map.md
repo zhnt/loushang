@@ -9384,3 +9384,37 @@ in-degree twelve and out-degree seven. Coding has 44,048 directory
 lines and 109 internal edges. Its 45,054 attributed lines are 14,413
 below fixed main and 30,054 above target. Native Windows validation
 and full P1–P4 acceptance remain open.
+
+### CLI Work prompt, plan and log preflight
+
+The [HarnessWork Session host port](../../../../src/loushang/harnesswork/integrations/session.py)
+binds the original Work submission for plain prompts and for fixed
+MethodPlans. It keeps Work creation lazy, records the first turn's
+metadata and attachments through the existing turn binding, and submits
+the complete plan as one Work run. HarnessTUI still owns rendering,
+subscription and final disposal. Coding supplies its renderer, model
+admission, Work profile and public command signatures.
+
+The [HarnessWork CLI owner](../../../../src/loushang/harnesswork/cli.py)
+uses the original Work log inspection operation in preflight. The
+optional path, run selector, format and original 20-entry limit are
+resolved before creating any Session. Coding supplies the CLI argument
+profile and error presentation. HarnessWork also binds the admitted CLI
+Session to its Work factory while preserving lazy Session identity lookup.
+
+The same 20 focused Linux cases passed on the frozen `8b8976810`
+baseline and after the switch. Four additional controlled calls exercised
+cancellation and Work failure through both public prompt entry points.
+They passed on both revisions with the original Session identity and
+subscription, Work creation, submission, unsubscribe and disposal order.
+The HarnessTUI import boundary failed on both revisions on the existing
+observability imports. Scoped Ruff and governed-document checks passed.
+
+Across `70ba7d2f8`, `0b96796f5` and `815a4fa4e`, Coding removed
+68 lines and added 24, for a net reduction of 44. HarnessWork removed
+19 lines and added 136. System production Python increased by 73 lines,
+with zero additional compatibility lines. CLI has 2,948 physical lines,
+in-degree two and out-degree sixteen. Coding has 44,004 directory lines
+with 109 internal edges. Its 45,010 attributed lines are 14,457 below
+fixed main and 30,010 above the target. Full P1–P4 and Windows native
+validation remain open.
