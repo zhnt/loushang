@@ -2093,36 +2093,8 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     async def create_task(
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
     ) -> str:
-        """Create an interactive task in the retained Session."""
-
-        def resolve_method() -> str | None:
-            policy = resolve_method_policy(
-                explicit_method=task.method,
-                disabled=False,
-                settings_manager=self._session.settings_manager,
-            )
-            return policy.selected_method if policy.mode != "off" else None
-
-        return await self._create_interactive_task(
-            task,
-            check_current=check_current,
-            resolve_method=resolve_method,
-            new_allowance=lambda: self._task_allowance_type.from_stream(
-                self._ordinary_transport,
-                total_limit=task.max_model_calls,
-                max_output_tokens=4096,
-                checkpoint=self._check_current_transport,
-            ),
-        )
-
-
-    async def _create_interactive_task(
-        self, task: GoalTask, *,
-        check_current: Callable[[], None] | None,
-        resolve_method: Callable[[], str | None],
-        new_allowance: Callable[[], PlanningModelAllowance],
-    ) -> str:
         """Publish the task contract and install its allowance under Session admission."""
+
         def publish() -> str:
             if check_current is not None:
                 check_current()
@@ -2134,12 +2106,22 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
             ):
                 raise GoalError("finish or abandon the current Goal before creating another")
             contract = task.data()
-            method = resolve_method()
+            method_policy = resolve_method_policy(
+                explicit_method=task.method,
+                disabled=False,
+                settings_manager=self._session.settings_manager,
+            )
+            method = method_policy.selected_method if method_policy.mode != "off" else None
             contract["method"] = method
             policy = self._task_policy
             contract["method_identity"] = policy.method_identity(method)
             snapshot = dict(policy._snapshot)
-            allowance = new_allowance()
+            allowance = self._task_allowance_type.from_stream(
+                self._ordinary_transport,
+                total_limit=task.max_model_calls,
+                max_output_tokens=4096,
+                checkpoint=self._check_current_transport,
+            )
             goal_id = f"goal-{uuid4().hex[:12]}"
             self.controller.create(
                 goal_id, (Requirement("R1", task.text),),
