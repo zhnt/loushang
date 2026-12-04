@@ -9938,3 +9938,41 @@ those spans and includes retained Product execution. Further bulk
 reductions require reviewing whole declarations and bindings with their
 production and persisted consumers. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Terminal package Theme use and SDK readiness
+
+[HarnessTUI Theme binding](../../../../src/loushang/harnesstui/conversation/theme.py)
+now selects the exact admitted external Theme, parses its captured content,
+applies the two token groups to separate default resolvers, and reports
+unavailable selection through the Product callback. The live Coding screen
+and disposable Plugin-author journey use that same consumer. Coding keeps
+its nominal result and error types, welcome defaults and diagnostic copy.
+The prior selection, application and authoring proof bodies exited.
+
+[AI SDK import](../../../../src/loushang/ai/sdk_import.py) now owns the
+built-in SDK and adapter identity table and the readiness check shared by
+prewarm and import. Provider-scoped overrides and unfamiliar API adapters
+still bypass prewarm. The existing HarnessTUI screen waiter still owns the
+hint and cancellation. Coding supplies its current model and diagnostic
+copy. The former Coding adapter table, selection and module probe exited.
+
+The Linux comparison covered 13 focused cases, including the real screen
+and the offline author-to-Product Theme journey. Fifteen direct Theme
+observations, three original public signatures and eight SDK selection
+observations matched. The shared TUI import checks exposed an existing
+allowlist failure in both `2fc3b2c81` and the candidate. A source comparison
+confirmed the same four imports from Foundation observability and reasoning
+at both checkpoints. Scoped checks passed. The final complete offline
+AI test run passed 944 cases with two skipped, including both Provider
+and SDK routes. The full AI gate remains below its 90% coverage minimum.
+The frozen baseline measured 89.55% and the candidate measured 89.60%
+with direct tests for built-in adapter selection and completed SDK loads.
+The candidate core coverage was 89.26%. The gate configuration is unchanged.
+
+Coding removed 134 lines and added 29. HarnessTUI added 100 net and AI
+added 56 net, for a system production Python increase of 51 lines.
+No compatibility entry was added. UI has 1,437 directory lines, Interaction
+594 and Authoring 263. Coding has 43,243 directory lines and 110 internal
+edges. With 1,006 existing lines of outside attribution, Coding has 44,249
+lines, 15,218 below fixed main and 29,249 above target. Full P1–P4 and
+native Windows acceptance remain open.
