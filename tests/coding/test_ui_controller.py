@@ -290,6 +290,41 @@ def test_controller_plugin_management_follows_current_session_workspace(
     assert writes == [first_root, second_root]
 
 
+def test_controller_discards_goal_result_after_session_replacement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.interaction import goal
+    from loushang.coding.ui.product_binding import build_coding_ui_controller
+    from loushang.harnesstui.conversation.intents import PromptIntent
+
+    async def scenario() -> None:
+        first, replacement = _Session(), _Session()
+        runtime = SimpleNamespace(current_session=first)
+        runtime.get_current_session = lambda: runtime.current_session
+        started, finish = asyncio.Event(), asyncio.Event()
+
+        async def execute(session: object, text: str) -> HostActionResult:
+            assert session is first
+            assert text == "/goal status"
+            started.set()
+            await finish.wait()
+            return HostActionResult(status_message="stale result")
+
+        monkeypatch.setattr(goal, "execute_goal_command", execute)
+        controller = build_coding_ui_controller(session=first, runtime=runtime)
+        command = asyncio.create_task(controller.dispatch(PromptIntent(text="/goal status")))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        runtime.current_session = replacement
+        finish.set()
+
+        result = await command
+        assert result.error_message == "Goal result belongs to the previous Session."
+        assert result.status_message is None
+        assert first.prompts == replacement.prompts == []
+
+    asyncio.run(scenario())
+
+
 def test_controller_plugins_reports_selected_command_name_conflict() -> None:
     from loushang.coding.ui.product_binding import build_coding_ui_controller
     from loushang.harnesstui.conversation.intents import PromptIntent
