@@ -1728,6 +1728,24 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
         return (SelectedPluginPackageInput(self.package, self.binding),)
 
+    def prepare_agent_session_composition(
+        self,
+        selection_seed: ProductPluginSelectionSeed,
+        *,
+        evaluated_at: int,
+        plugin_id: str,
+        product_label: str,
+    ) -> ProductPluginCompositionPreparation:
+        """Compile the pinned base selection for one Agent Session."""
+        if not isinstance(selection_seed, ProductPluginSelectionSeed):
+            raise TypeError(f"{product_label} base Session selection seed is invalid")
+        if plugin_id not in selection_seed.selection.plan.selected_plugin_ids:
+            raise ValueError(f"{product_label} base Session selection omits {plugin_id}")
+        return prepare_product_plugin_composition(
+            ProductPluginCompositionAssemblyRequest.for_agent_session(selection_seed),
+            evaluated_at=evaluated_at,
+        )
+
     def evaluate_management_change(self) -> _BaseChangeT | None:
         if self.management_lease is None:
             return None
@@ -2518,6 +2536,18 @@ class ProductPluginCompositionPreparation:
     )
     provider_choices: tuple[ProductCapabilityProviderChoice, ...]
     evaluated_at: int
+
+    def bind_workspace_session(
+        self,
+        workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        label: str,
+    ) -> tuple[ProductPluginCompositionAssembly, SessionCapabilityCompositionInputs]:
+        """Bind the prepared closure and project its exact Session inputs."""
+        if not isinstance(workspace_binding, CapabilityBundleProviderBinding):
+            raise TypeError(f"{label} requires a workspace binding")
+        assembly = self.bind_host_providers((workspace_binding.provider,))
+        return assembly, assembly.bind_session_inputs({})
 
     def bind_host_providers(
         self,

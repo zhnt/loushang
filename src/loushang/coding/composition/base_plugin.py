@@ -68,18 +68,22 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 from loushang.harness.session.product_composition_assembly import (
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionAssemblyRequest,
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
     _PreparedBasePluginComposition,
-    prepare_product_plugin_composition,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
 from loushang.harness.session.product_composition_assembly import (
+    ProductPluginCompositionAssemblyRequest as ProductPluginCompositionAssemblyRequest,
+)
+from loushang.harness.session.product_composition_assembly import (
     prepare_compiled_registration_packs as prepare_compiled_registration_packs,
+)
+from loushang.harness.session.product_composition_assembly import (
+    prepare_product_plugin_composition as prepare_product_plugin_composition,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -194,14 +198,12 @@ class CodingBasePluginSessionPreparation:
         self,
         workspace_binding: CapabilityBundleProviderBinding,
     ) -> CodingBasePluginSessionAssembly:
-        if not isinstance(workspace_binding, CapabilityBundleProviderBinding):
-            raise TypeError("Coding base Session requires a workspace binding")
-        plugin_assembly = self.product.bind_host_providers(
-            (workspace_binding.provider,)
+        plugin_assembly, session_inputs = self.product.bind_workspace_session(
+            workspace_binding, label="Coding base Session",
         )
         return CodingBasePluginSessionAssembly(
             plugin_assembly=plugin_assembly,
-            session_inputs=plugin_assembly.bind_session_inputs({}),
+            session_inputs=session_inputs,
         )
 
 
@@ -348,16 +350,10 @@ def prepare_coding_base_plugin_session(
 
     if not isinstance(assembly, CodingBasePluginAssembly):
         raise TypeError("Coding base Session preparation requires base assembly")
-    if not isinstance(selection_seed, ProductPluginSelectionSeed):
-        raise TypeError("Coding base Session selection seed is invalid")
-    seed = selection_seed
-    if _PLUGIN_ID not in seed.selection.plan.selected_plugin_ids:
-        raise ValueError("Coding base Session selection omits coding.base")
     return CodingBasePluginSessionPreparation(
         base=assembly,
-        product=prepare_product_plugin_composition(
-            ProductPluginCompositionAssemblyRequest.for_agent_session(seed),
-            evaluated_at=evaluated_at,
+        product=assembly.prepare_agent_session_composition(
+            selection_seed, evaluated_at=evaluated_at, plugin_id=_PLUGIN_ID, product_label="Coding",
         ),
     )
 
