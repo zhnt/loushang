@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING, Unpack, cast
+from typing import cast
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -59,13 +58,14 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
+from loushang.harness.session._resume_continuation import (
+    activate_detached_resume,
+    open_detached_resume_writer,
+)
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-
-if TYPE_CHECKING:
-    from loushang.coding.resume.first_input import CodingFirstResumeInput
 
 
 class CodingDeferredHostedSessionV1(
@@ -117,10 +117,7 @@ class CodingDeferredHostedSessionV1(
             settings_manager=services.settings_manager,
             model_catalog=services.model_registry,
             initial_model=model, active_model=lambda active: active.current_model,
-            open_writer_at_plan=lambda plan: source.manager_type._load_resume_writer(
-                source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-                _factory=source.writer_factory,
-            ),
+            open_writer_at_plan=partial(open_detached_resume_writer, source),
             read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
@@ -199,26 +196,16 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        async def continue_input(
+        def bind_continuation(
             admitted: _HostedResumePreparationInput[SessionActivationPlanV1, NativeResumePolicy],
-            **prepared: Unpack[CodingFirstResumeInput],
-        ) -> CodingResumePreparedContinuation:
-            plan = admitted.plan
-            return await prepare_coding_resume_continuation(
-                manager_type=self._source.manager_type,
-                session_file=self._source.record.path,
-                plan=plan,
-                current_owner_inputs=plan.owner_inputs,
-                text=text,
-                images=images,
-                input_metadata=input_metadata,
-                services=self._services,
-                model=admitted.model,
-                stream_fn=self._stream_fn,
-                tools=self._tools,
+        ) -> Callable[..., Awaitable[CodingResumePreparedContinuation]]:
+            return partial(
+                prepare_coding_resume_continuation,
+                images=images, input_metadata=input_metadata,
+                services=self._services, model=admitted.model,
+                stream_fn=self._stream_fn, tools=self._tools,
                 output_capture_factory=self._output_capture_factory,
-                approval_resolver=self._approval,
-                no_tools=self._no_tools,
+                approval_resolver=self._approval, no_tools=self._no_tools,
                 allowed_tool_names=self._allowed_tool_names,
                 tool_policy_evaluator=HostReferencePolicy.bind_workspace(
                     admitted.policy, self._workspace_policy,
@@ -226,18 +213,6 @@ class CodingDeferredHostedSessionV1(
                 _hosted_workspace=self._hosted_workspace,
                 observe_input_identity=self._control.retain_resume_input,
                 product_owner_selection=self._product_owner_selection,
-                resume_writer_factory=self._source.writer_factory,
-                **prepared,
-            )
-
-        def prepare_epoch(workspace: Path, require_subject: Callable[[], None]) -> str:
-            hosted = self._hosted_workspace
-            return self._product_owner_selection.prepare_resume_epoch(
-                hosted.anchor if hosted is not None else workspace,
-                require_current_admission=require_subject,
-                settings_manager=self._services.settings_manager,
-                historical_origin=hosted.legacy_plugin_origin if hosted is not None else None,
-                recheck_caller_after_selection=True,
             )
 
         def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:
@@ -246,17 +221,22 @@ class CodingDeferredHostedSessionV1(
                 resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
             )
 
-        continuation = await self._control.activate_resume_input(
-            text,
-            scope=scope, subject_control=subject_control, subject_digest=subject_digest,
-            submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
-            prepare_first_input=prepare_first_input, prepare_epoch=prepare_epoch,
-            select_plugins=lambda plan: select_first_input_plugins(
-                plan, no_tools=self._no_tools, history=self._source.history,
-                session_dir=self._source.record.scope.session_dir,
-                settings_manager=self._services.settings_manager,
+        continuation = await activate_detached_resume(
+            text, source=self._source,
+            activate=partial(
+                self._control.activate_resume_input,
+                scope=scope, subject_control=subject_control, subject_digest=subject_digest,
+                submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
             ),
-            continue_input=continue_input, close_history=lambda: self._source.close(), bind=bind,
+            prepare_first_input=prepare_first_input,
+            prepare_epoch=lambda workspace, require: self._product_owner_selection.prepare_hosted_resume_epoch(
+                workspace, require,
+                hosted_workspace=self._hosted_workspace,
+                read_settings=lambda: self._services.settings_manager,
+            ),
+            select_plugins=select_first_input_plugins, read_no_tools=lambda: self._no_tools,
+            read_settings=lambda: self._services.settings_manager,
+            bind_continuation=bind_continuation, bind=bind,
         )
         return _ActivatedHostedResumeV1(
             continuation.session, continuation.attempt_id, continuation.input_record_id,

@@ -1728,6 +1728,14 @@ class LegacyProductWorkspace(NamedTuple):
     package_root: Path
 
 
+class _HostedResumeWorkspace(Protocol):
+    @property
+    def anchor(self) -> Path: ...
+
+    @property
+    def legacy_plugin_origin(self) -> Path | None: ...
+
+
 class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], ABC):
     """Own workspace selection, Resume observation and retained epoch lifetimes."""
 
@@ -1880,6 +1888,23 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             ):
                 raise TypeError(f"{self._application_label} Worker requires Product selection")
             return worker_factory(factory, self)
+
+    def prepare_hosted_resume_epoch(
+        self,
+        workspace: Path,
+        require_subject: Callable[[], None],
+        *,
+        hosted_workspace: _HostedResumeWorkspace | None,
+        read_settings: Callable[[], _SettingsT],
+    ) -> str:
+        """Bind Hosted Resume to its original Product workspace and admission."""
+        return self.prepare_resume_epoch(
+            hosted_workspace.anchor if hosted_workspace is not None else workspace,
+            require_current_admission=require_subject,
+            settings_manager=read_settings(),
+            historical_origin=hosted_workspace.legacy_plugin_origin if hosted_workspace is not None else None,
+            recheck_caller_after_selection=True,
+        )
 
     def prepare_resume_epoch(
         self,
