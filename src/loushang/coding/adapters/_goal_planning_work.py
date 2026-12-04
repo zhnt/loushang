@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import ast
 from functools import partial
 
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.integrations import _calculator_verifier as driver
+from loushang.harnesswork.integrations.fixed_verification_goal import (
+    read_calculator_inspection as read_calculator_inspection,
+)
 from loushang.harnesswork.integrations.planning import (
     PlanningWork as _SharedPlanningWork,
 )
@@ -59,22 +60,3 @@ class PlanningWork(_SharedPlanningWork):
             publish_report=partial(publish_report, blobs, role="goal_planning_report"),
             rejection_error=ProposalRejected,
         )
-
-
-def read_calculator_inspection(
-    source: bytes, tests: bytes, *, targets: tuple[str, ...],
-) -> dict[str, object]:
-    tree = driver.validate_source(source)
-    cases = driver.validate_tests(tests)
-    names = {"subtract" if target == "subtraction" else "clamp" for target in targets}
-    return {
-        "source_sha256": driver.digest(source),
-        "tests_sha256": driver.digest(tests),
-        "targets": targets,
-        "functions": {
-            node.name: ast.get_source_segment(source.decode(), node)
-            for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name in names
-        },
-        "tests": [case for case in cases if case["function"] in names],
-    }

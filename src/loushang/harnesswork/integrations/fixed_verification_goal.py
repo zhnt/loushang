@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from abc import ABC, abstractmethod
@@ -23,6 +24,7 @@ from loushang.harnesswork.goal import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.records import document, plain
+from loushang.harnesswork.integrations import _calculator_verifier as driver
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
     SessionTurnExecutor,
@@ -50,6 +52,26 @@ _RESULT_KEYS = {
     "skipped",
 }
 
+
+
+def read_calculator_inspection(
+    source: bytes, tests: bytes, *, targets: tuple[str, ...],
+) -> dict[str, object]:
+    """Project the validated calculator fixture without running its source."""
+    tree = driver.validate_source(source)
+    cases = driver.validate_tests(tests)
+    names = {"subtract" if target == "subtraction" else "clamp" for target in targets}
+    return {
+        "source_sha256": driver.digest(source),
+        "tests_sha256": driver.digest(tests),
+        "targets": targets,
+        "functions": {
+            node.name: ast.get_source_segment(source.decode(), node)
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name in names
+        },
+        "tests": [case for case in cases if case["function"] in names],
+    }
 
 
 def put_goal_input(

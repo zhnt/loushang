@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from loushang.harnesswork.integrations.fixed_verification_goal import (
+    read_calculator_inspection,
+)
 from loushang.harnesswork.integrations.planning import (
     FixedVerificationBatchPlanningPolicy,
 )
@@ -9,7 +12,7 @@ from loushang.harnesswork.integrations.planning import (
 from ._goal_calculator import CalculatorPolicy
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_shared import planning_prompt as planning_prompt
-from ._goal_planning_work import publish_report, read_calculator_inspection
+from ._goal_planning_work import publish_report
 from ._goal_proposal import LIMITS, POLICY_ID
 from ._goal_proposal import planning_instructions as planning_instructions
 
