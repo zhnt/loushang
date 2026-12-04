@@ -7525,3 +7525,40 @@ production roots gained 17 lines. Hosted has 5,229 Coding lines, in-degree
 45,836 in the Coding directory with 109 directed internal edges. The
 gap to the target is 31,842 lines. Full P1–P4, remaining native platform
 evidence and final attribution remain open.
+
+### Embedded Agent runtime startup and transcript ownership
+
+At `128e71dc8`, both the ordinary Coding runtime and the internal
+one-shot delegation runtime use
+[Harness Session bootstrap services](../../../../src/loushang/harness/session/bootstrap_services.py)
+to select the standard transcript store, open each Session with its cwd-bound
+services and hold the original Package Product factory guard through
+construction. The existing admission checks the Writer before borrowing
+the factory. The same guard releases an unbound factory on failure. The
+application still retains its selection, and a transient Session still clears
+its Agent session identifier after construction. The existing
+[Harness Agent Product runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+admits the transcript and Product owners before creating a transcript factory
+or starting Resume planning. Coding supplies the platform facts, Product
+Profile, the selected Worker, header projection and concrete Session builder.
+
+The same 15 existing Coding cases passed at `04a4d6f29` and `128e71dc8`.
+They cover cwd-specific services, internal delegation, a preflight
+refusal before borrowing, release after failed construction, interrupted
+Product startup retry, and native Linux create, restore and fork with
+the original Writer lease. Native Linux cases also verify that canonical
+legacy assets survive enrollment, a custom legacy store is refused, and
+the embedded runtime respects an existing application Writer. Three
+existing Harness bootstrap tests passed on the final commit. Scoped
+Ruff and mypy passed. A direct comparison matched five signatures, eight
+ordered admission error outcomes and six sets of constructor options from
+controlled Linux, Windows and macOS platform facts. The platform injection
+checks only the options; native Windows and macOS verification remains open.
+
+Coding removed 89 lines and added 70, including the re-indented Product
+builder and runtime binding. The net Coding reduction is 19. Harness
+Session gained 95 lines net. The four production roots gained 76 lines.
+Coding composition now has 5,269 lines and runtime has 430. Coding totals
+46,823 attributed lines, including 45,817 in the Coding directory with
+109 directed internal edges. The gap to the target is 31,823 lines.
+Full P1–P4 acceptance and final attribution remain open.
