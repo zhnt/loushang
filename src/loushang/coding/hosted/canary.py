@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from secrets import token_hex
 from typing import cast
 
 from loushang.apphost import (
@@ -43,6 +42,7 @@ from loushang.coding.hosted.composition import (
     CodingAppHostCompositionActivationV1,
     CodingAppHostCompositionRequestV1,
     CodingAppHostCompositionV1,
+    CodingAppHostRollbackControlV1,
     CodingAppHostRollbackLatchV1,
     create_coding_apphost_composition,
 )
@@ -146,20 +146,6 @@ class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostC
         )
 
 
-class _RollbackControl:
-    __slots__ = ("_journal",)
-
-    def __init__(self, journal: CodingAppHostCanaryControlJournal) -> None:
-        self._journal = journal
-
-    async def latch_future_attempts(self) -> CodingAppHostRollbackLatchV1:
-        snapshot = self._journal.rollback(operation_id=token_hex(16))
-        return CodingAppHostRollbackLatchV1(
-            selection_generation=snapshot.selection_generation,
-            active_attempt_fingerprints=(),
-        )
-
-
 async def run_coding_apphost_canary(
     request: CodingAppHostCanaryRequestV1,
     *,
@@ -183,6 +169,7 @@ async def run_coding_apphost_canary(
 
     async def compose(
         attempts: _AttemptFactory,
+        rollback_control: CodingAppHostRollbackControlV1,
         generation_id: str,
         sessions: _StaticSessionCatalog,
         admission: _InstalledAdmissionSource,
@@ -199,7 +186,7 @@ async def run_coding_apphost_canary(
                 attempt_factory=attempts,
                 profiles=(profile,),
                 sessions=sessions,
-                rollback_control=_RollbackControl(journal),
+                rollback_control=rollback_control,
                 shutdown_budget=AppHostShutdownBudgetV1(5.0, 2.0),
             )
         )
@@ -210,6 +197,7 @@ async def run_coding_apphost_canary(
         report=CodingAppHostCanaryReportV1,
         code_prefix="coding_apphost_canary_",
         open_attempts=open_attempts,
+        make_rollback_latch=CodingAppHostRollbackLatchV1,
         compose=compose,
         product_id=CODING_PRODUCT_ID,
         compatibility_id=_COMPATIBILITY_ID,

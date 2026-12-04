@@ -32,6 +32,7 @@ from loushang.apphost._ownership import (
     _method_descriptor,
     _OpenedCandidateView,
     _ProductBindingView,
+    _ProductRollbackControl,
     _read_product_binding,
     _settle_owned_closes,
 )
@@ -235,6 +236,21 @@ _CanarySnapshotT = TypeVar("_CanarySnapshotT", bound="_SelectionSnapshotMethods"
 _CanaryRunT = TypeVar("_CanaryRunT", bound=_NativeWorkerProbeRun[Any, Any])
 
 
+@dataclass(frozen=True, slots=True)
+class _NativeCanaryRollbackControl(Generic[_ProbeLatchT, _CanarySnapshotT]):
+    """Latch the same durable selection journal that admitted the canary."""
+
+    journal: _PrivateJournalOperations[Any, _CanarySnapshotT]
+    make_latch: Callable[..., _ProbeLatchT]
+
+    async def latch_future_attempts(self) -> _ProbeLatchT:
+        snapshot = self.journal.rollback(operation_id=token_hex(16))
+        return self.make_latch(
+            selection_generation=snapshot.selection_generation,
+            active_attempt_fingerprints=(),
+        )
+
+
 async def _run_native_canary_selection(
     request: _NativeCanaryRequest,
     journal: _PrivateJournalOperations[Any, _CanarySnapshotT],
@@ -242,8 +258,12 @@ async def _run_native_canary_selection(
     report: Callable[..., _ProbeResultT],
     code_prefix: str,
     open_attempts: Callable[[int], _CanaryRunT],
+    make_rollback_latch: Callable[..., _ProbeLatchT],
     compose: Callable[
-        [_CanaryRunT, str, _StaticSessionCatalog, _InstalledAdmissionSource, ProfileRegistrationV1],
+        [
+            _CanaryRunT, _ProductRollbackControl[_ProbeLatchT], str,
+            _StaticSessionCatalog, _InstalledAdmissionSource, ProfileRegistrationV1,
+        ],
         Awaitable[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT]],
     ],
     product_id: str,
@@ -260,8 +280,9 @@ async def _run_native_canary_selection(
 
     async def run_admitted(snapshot: _CanarySnapshotT) -> _ProbeResultT:
         attempts = open_attempts(snapshot.selection_generation)
+        rollback = _NativeCanaryRollbackControl(journal, make_rollback_latch)
         return await _run_ephemeral_resume(
-            partial(compose, attempts),
+            partial(compose, attempts, rollback),
             product_id=product_id,
             compatibility_id=compatibility_id,
             provider_id=provider_id,
