@@ -7,8 +7,6 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from loushang.ai.model import normalize_model_selection
-from loushang.ai.model.selection import is_usable_model_selection
 from loushang.apphost.integrations._goal_commands import (
     _HostedGoalAttachment,
     _InteractiveGoalStatus,
@@ -19,7 +17,6 @@ from loushang.appserver.execution.goal_model import (
 )
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.hosted.goal_commands import HostedGoalCommands
-from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.tasks import GoalTask
 
 if TYPE_CHECKING:
@@ -27,37 +24,15 @@ if TYPE_CHECKING:
     from loushang.coding.session.agent_session import AgentSession
 
 
-class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
+class HostedSessionGoal(_HostedGoalAttachment["CodingGoal", "AgentSession"]):
     def __init__(
         self, session: AgentSession, identity: SessionIdentityV1, workspace: Path,
         *, closing: Callable[[], bool], execution_idle: Callable[[], bool],
         title_pending: Callable[[], bool],
     ) -> None:
-        self._session, self.identity, self._workspace = session, identity, workspace
-        self._execution_idle, self._title_pending = execution_idle, title_pending
-        super().__init__(commands=HostedGoalCommands(), closing=closing)
-
-
-    def _require_interactive_goal_admission(self) -> None:
-        session = self._session
-        if self._closing() or not session.execution_available:
-            raise GoalError("Hosted Session is unavailable for an interactive Goal")
-        if not self._execution_idle():
-            raise GoalError("Hosted execution is busy, closing, or reserved for a fixed profile")
-        if self._title_pending():
-            raise GoalError("Hosted Session is finishing title generation")
-        if not is_usable_model_selection(normalize_model_selection(session.agent.model)):
-            raise GoalError("Interactive Goal requires the current Hosted model")
-        manager = session.session_manager
-        if not manager.is_persisted():
-            raise GoalError("Interactive Goal requires a persistent Transcript")
-        if not self._matches_goal_session():
-            raise GoalError("Interactive Goal requires the original Hosted Session and Workspace")
-
-    def _matches_goal_session(self) -> bool:
-        return (
-            self._session.session_id == self.identity.session_id
-            and Path(self._session.session_manager.get_cwd()).resolve() == self._workspace
+        super().__init__(
+            commands=HostedGoalCommands(), session=session, identity=identity, workspace=workspace,
+            closing=closing, execution_idle=execution_idle, title_pending=title_pending,
         )
 
     async def create_interactive_goal(
@@ -77,13 +52,6 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
             check_current=check_current,
         )
 
-    def _require_goal_idle(self) -> None:
-        self._require_interactive_goal_admission()
-        admission = self._session.runtime.execution_admission
-        admission.require_current()
-        if admission.execution_reserved:
-            raise GoalError("Session already reserved")
-
     async def interactive_goal_review(
         self, goal_id: str, *, check_current: Callable[[], None],
     ) -> InteractiveGoalReviewV1:
@@ -100,20 +68,7 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
             read_task_history,
         )
 
-        def require_ready() -> None:
-            self._require_interactive_goal_admission()
-            self._session.runtime.execution_admission.require_current()
-            InteractiveGoal.require_session_tools(self._session, self._workspace)
-
         return await self._observe_interactive_goal(
-            history_available=lambda: self._matches_goal_session()
-            and self._session.session_manager.is_persisted(),
             read_history=partial(read_task_history, self._session, missing_ok=True),
-            require_ready=require_ready,
-        )
-
-    @property
-    def execution_available(self) -> bool:
-        return not self.goal_command_running and not self._interactive_goal_lock.locked() and self._session.execution_available and (
-            self._interactive_goal_owner is None or not self._session.runtime.execution_admission.execution_reserved
+            require_tools=InteractiveGoal.require_session_tools,
         )
