@@ -9708,6 +9708,12 @@ Workspace change, reserved execution and retained history. The tool check that
 changed during the history read was consulted after that read in both versions.
 The temporary probe was removed after running the comparison.
 
+The same 53 non-live Linux cases passed before and after the change. They
+cover real Hosted Goal creation and admission, execution and cancellation,
+review, cleanup retry, fixed Goal execution and progress budgets. The final
+tool-check handoff also passed the real cold read of a completed Goal journal
+when run independently. Scoped Ruff, mypy and governed-document checks passed.
+
 Across `ca259af27` and `faa54d805`, Coding removed 50 lines and added seven.
 AppHost added 63 and removed 12, for a production Python increase of eight.
 No compatibility entry was added. Hosted has 4,949 lines, in-degree one and
