@@ -227,18 +227,28 @@ def parse_args(
     specs = list(profile.root_arguments)
     if command is not None:
         specs.extend(command.arguments)
-    standard_dests = {spec.dest for spec in specs if spec.owner == "standard"}
-    product_dests = {spec.dest for spec in specs if spec.owner == "product"}
-    parsed = vars(namespace)
-    positionals = tuple(parsed.pop("__positionals", ()))
-    standard = {key: parsed[key] for key in standard_dests if key in parsed}
-    product = {key: parsed[key] for key in product_dests if key in parsed}
+    positionals = tuple(vars(namespace).pop("__positionals", ()))
+    standard, product = partition_argument_values(namespace, specs)
     return CliInvocation(
         command_id=command_id,
         standard_values=standard,
         product_values=product,
         positionals=positionals,
         unknown=tuple(unknown),
+    )
+
+
+def partition_argument_values(
+    namespace: Namespace,
+    specs: Sequence[CliArgumentSpec],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Project declared values by ownership without consuming the namespace."""
+    standard_dests = {spec.dest for spec in specs if spec.owner == "standard"}
+    product_dests = {spec.dest for spec in specs if spec.owner == "product"}
+    parsed = vars(namespace)
+    return (
+        {key: parsed[key] for key in standard_dests if key in parsed},
+        {key: parsed[key] for key in product_dests if key in parsed},
     )
 
 

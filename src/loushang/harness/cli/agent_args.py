@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 import os
-from argparse import Namespace
-from collections.abc import Callable, Mapping
+from argparse import ArgumentParser, Namespace
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
 
 from loushang.ai.model import ModelSelection, parse_model_selection_reference
 from loushang.ai.model.registry import ModelRegistry
+from loushang.harness.cli.extension_flags import (
+    extract_unknown_long_options,
+    project_extension_flag_values,
+    register_extension_flag_arguments,
+)
+from loushang.harness.cli.parser import partition_argument_values
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver
+    from loushang.harness.cli.profile import CliProfile
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.workspace.factory import WorkspaceToolRuntimeSettings
     from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
@@ -251,6 +258,40 @@ def agent_cli_argument_values(
         "unknown_flags": unknown_flags,
         "extension_flag_values": extension_flag_values,
     }
+
+
+def parse_product_agent_cli_args(
+    argv: Sequence[str],
+    *,
+    parser: ArgumentParser,
+    profile: CliProfile,
+    extension_flags: Mapping[str, object] | None,
+    extra_reserved_names: frozenset[str],
+    allow_unknown: bool,
+    rewrite_argv: Callable[[list[str]], list[str]],
+    project_product: Callable[[Namespace, dict[str, object]], None],
+    make_args: Callable[..., AgentArgsT],
+) -> AgentArgsT:
+    """Resolve dynamic flags and construct the Product's typed Agent CLI arguments."""
+    reserved_names = profile.option_names | extra_reserved_names
+    registered = register_extension_flag_arguments(
+        parser, dict(extension_flags or {}), reserved_names=reserved_names,
+    )
+    raw = normalize_agent_cli_argv(rewrite_argv(list(argv)))
+    unknown: dict[str, bool | str] = {}
+    if allow_unknown:
+        raw, unknown = extract_unknown_long_options(
+            raw, known_names=reserved_names | frozenset(registered),
+        )
+    namespace = parser.parse_intermixed_args(raw)
+    standard = agent_cli_argument_values(
+        namespace,
+        unknown_flags=unknown,
+        extension_flag_values=project_extension_flag_values(namespace, registered),
+    )
+    _, product = partition_argument_values(namespace, profile.root_arguments)
+    project_product(namespace, product)
+    return make_args(**standard, **product)
 
 
 def normalize_agent_cli_argv(argv: list[str]) -> list[str]:

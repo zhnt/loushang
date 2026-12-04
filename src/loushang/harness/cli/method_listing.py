@@ -10,6 +10,54 @@ from typing import TextIO, TypeVar
 _MethodT = TypeVar("_MethodT")
 
 
+def rewrite_method_subcommands(argv: list[str]) -> list[str]:
+    """Translate the Method aliases before parsing the Product's root options."""
+    method_index = _method_subcommand_index(argv)
+    if method_index is None or len(argv) <= method_index + 1:
+        return argv
+    prefix = argv[:method_index]
+    command = argv[method_index + 1]
+    suffix = argv[method_index + 2 :]
+    if command == "list":
+        return [*prefix, "--list-methods", *suffix]
+    if command == "show" and suffix:
+        return [*prefix, "--show-method", suffix[0], *suffix[1:]]
+    if command == "plan" and len(suffix) >= 2 and suffix[0] == "show":
+        return [
+            *prefix,
+            "--show-method-plan",
+            suffix[1],
+            *_rewrite_method_plan_show_options(suffix[2:]),
+        ]
+    return argv
+
+
+def _rewrite_method_plan_show_options(argv: list[str]) -> list[str]:
+    rewritten: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token == "--format":
+            rewritten.append("--show-method-plan-format")
+            if index + 1 < len(argv):
+                rewritten.append(argv[index + 1])
+                index += 2
+                continue
+        rewritten.append(token)
+        index += 1
+    return rewritten
+
+
+def _method_subcommand_index(argv: list[str]) -> int | None:
+    if argv and argv[0] == "method":
+        return 0
+    if len(argv) >= 3 and argv[0] == "--cwd" and argv[2] == "method":
+        return 2
+    if len(argv) >= 2 and argv[0].startswith("--cwd=") and argv[1] == "method":
+        return 1
+    return None
+
+
 class MethodListingError(RuntimeError):
     """Raised when Method discovery or projection fails."""
 
