@@ -25,6 +25,7 @@ from loushang.harness.multiagent import (
     MultiAgentControl,
     MultiAgentError,
 )
+from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
 from loushang.harness.session.delegated_history import (
     delegated_message_digest,
     detach_delegated_message,
@@ -36,6 +37,7 @@ from loushang.harness.session.multiagent import (
     SessionSubagentFactory,
     build_agent_context_plan,
 )
+from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
@@ -479,8 +481,10 @@ class SessionGoalDelegation:
 
     def _bind_child_family(
         self, *, limits: ControlLimits,
-        create_factory: Callable[[Callable[..., DelegatedChildRuntime]], SessionSubagentFactory],
+        create_factory: Callable[..., SessionSubagentFactory],
+        additional_tool_policy: PolicyEvaluator | None,
     ) -> None:
+        self.additional_tool_policy = additional_tool_policy
         self.control = MultiAgentControl(
             limits=limits,
             agent_types=AgentTypeRegistry(
@@ -493,7 +497,13 @@ class SessionGoalDelegation:
             ),
         )
         self.runtime = SessionMultiAgentRuntime(
-            control=self.control, child_factory=create_factory(self._build),
+            control=self.control,
+            child_factory=create_factory(
+                tool_registry=WorkspaceToolRegistry(),
+                runtime_builder=self._build,
+                default_model_provider=lambda: self.session.agent.model,
+                selected_exact_tool_names=self._tools,
+            ),
             root_input=None, notice_wake_policy="discard",
         )
 
@@ -502,7 +512,14 @@ class SessionGoalDelegation:
             raise GoalError("child creation no longer admitted")
         policy = self._new_child_tool_policy()
         policy.step = self._phase
-        sdk = self._create_child_sdk(policy, **kwargs)
+        admitted_policy = policy
+        if self.additional_tool_policy is not None:
+            admitted_policy = PolicyEvaluatorChain(
+                (policy, self.additional_tool_policy), strategy="most_restrictive"
+            )
+        sdk = self._create_child_sdk(
+            stream_fn=self.allowance.stream, tool_policy_evaluator=admitted_policy, **kwargs
+        )
         ref = kwargs["delegated_execution_profile"].actor_ref
         child = DelegatedChildRuntime(sdk, policy, self, ref)
         self.children[ref] = child
@@ -511,7 +528,7 @@ class SessionGoalDelegation:
     def _new_child_tool_policy(self):
         raise NotImplementedError
 
-    def _create_child_sdk(self, policy, /, **kwargs):
+    def _create_child_sdk(self, **kwargs):
         raise NotImplementedError
 
     def _validate_child_session(self, session) -> None:

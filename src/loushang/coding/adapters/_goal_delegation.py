@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime_with_product_policy as _create_agent_session_runtime,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.multiagent import CodingSubagentFactory
-from loushang.harness.policy import PolicyEvaluatorChain
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
     DelegatedChildRuntime,
@@ -63,9 +62,7 @@ class DelegatedSessions(SessionGoalDelegation):
         approval_resolver,
         additional_tool_policy=None,
     ):
-        self.owner, self.profile, self.blobs = owner, profile, blobs
-        self.additional_tool_policy = additional_tool_policy
-        self.reader, self.source_identity = reader, source_identity
+        self.owner, self.profile = owner, profile
         super().__init__(
             session=owner._session,
             work=owner._work,
@@ -77,34 +74,23 @@ class DelegatedSessions(SessionGoalDelegation):
         )
         self._bind_child_family(
             limits=profile.execution_policy.limits,
-            create_factory=lambda build: CodingSubagentFactory(
-                session_dir=owner.data_root / "sessions",
-                cwd=owner.workspace,
-                tool_registry=WorkspaceToolRegistry(),
-                runtime_builder=build,
-                default_model_provider=lambda: owner._session.agent.model,
-                selected_exact_tool_names=TOOLS,
+            create_factory=partial(
+                CodingSubagentFactory,
+                session_dir=owner.data_root / "sessions", cwd=owner.workspace,
                 approval_resolver=approval_resolver,
             ),
+            additional_tool_policy=additional_tool_policy,
         )
 
     def _new_child_tool_policy(self):
         return self.profile.tool_policy(self.owner.workspace)
 
-    def _create_child_sdk(self, policy, /, **kwargs):
-        kwargs.update(
+    def _create_child_sdk(self, **kwargs):
+        return _create_agent_session_runtime(
             composition_set=resolve_coding_composition_set("coding-standard"),
             enable_multiagent=False,
-            stream_fn=self.owner._allowance.stream,
-            tool_policy_evaluator=(
-                PolicyEvaluatorChain(
-                    (policy, self.additional_tool_policy), strategy="most_restrictive"
-                )
-                if self.additional_tool_policy is not None
-                else policy
-            ),
+            **kwargs,
         )
-        return _create_agent_session_runtime(**kwargs)
 
     def _validate_child_session(self, session) -> None:
         from .goal import _validate_goal_session
