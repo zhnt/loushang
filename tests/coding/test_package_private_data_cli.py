@@ -873,6 +873,9 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
     )
     client = open_coding_arch_private_data_backup_client(workspace)
     original = tmp_path / "original-workspace"
+    status = client.status()
+    assert status.installation_key == client.installation_key
+    assert status.status == "unknown"
     workspace.rename(original)
     workspace.mkdir(mode=0o700)
     before = tuple(workspace.rglob("*"))
