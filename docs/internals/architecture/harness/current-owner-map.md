@@ -10385,3 +10385,35 @@ adaptation cost zero lines. Coding has 42,566 directory lines and 43,572 includi
 previously attributed external source. This is 15,895 below fixed main and
 28,572 above the target. Full P1–P4, native Windows and final attribution
 remain open.
+
+### Hosted Worker readiness and profile binding
+
+[Harness Worker](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+now owns the readiness field checks, its wire projection, and the native
+probe's transition to readiness after the exact process report. [AppHost's
+Worker join](../../../../src/loushang/apphost/integrations/session_product.py)
+projects the admitted status and receipt into the existing non-owning Profile
+binding and validates its bounded fields. Coding supplies the nominal
+record classes, version and label, and retains the Product activation
+policy. The Coding validators, serializer, readiness update and Profile
+projection were removed. The existing Worker attempt and AppHost owners
+continue to handle failure compensation and resource settlement.
+
+The initial implementation lost three optional defaults when regenerating
+the public dataclass constructor. Inheriting the defaults before restoring
+the public field annotations fixed the discrepancy. A regression test now
+opens the default canary without an attempt and verifies its wire projection.
+Direct comparison with `421927cc9` matched 4,860 readiness outcomes, 30
+Profile binding outcomes, both signatures, resolved annotations, field
+order and an in-process pickle round trip for valid records. The same 45
+non-live Linux cases passed on the frozen source and `dbba54e3d`. They covered
+join refusal, optional degradation, cancellation, cleanup debt and retry,
+rollback and the installed POSIX canary through its local process backend.
+
+Across the production diff, Coding removed 110 lines and added 31, including
+12 net lines for retaining the original field annotations. Harness
+Worker added 63 net and AppHost added 58 net. The production total increased
+by 42 lines. Hosted has 4,792 physical lines and Coding has 42,487 directory
+lines. With the existing external attribution, the total is 43,493, down
+15,974 from fixed main and 28,493 above the target. Full P1–P4, native
+Windows and final attribution remain open.
