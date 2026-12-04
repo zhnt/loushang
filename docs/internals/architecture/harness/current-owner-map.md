@@ -8930,3 +8930,36 @@ Across tracked Python source under `src/loushang`, the cumulative net
 change from fixed main is an increase of 7,279 lines. This includes all
 production packages and excludes tests and documentation. Full P1–P4 and
 native Windows acceptance remain open.
+
+### Deferred workspace tool ownership
+
+At `26a5ede0e`, the existing
+[Harness Agent Session](../../../../src/loushang/harness/session/agent_product.py#L497)
+retains the deferred tool slot and its management cleanup. It projects
+dormant tool descriptions, checks the requested tools against the Session
+ceiling, activates the slot, and releases management after the same child
+closes. It uses the original single-flight slot and the original
+[Catalog installation](../../../../src/loushang/harness/session/bootstrap_construction.py#L2772).
+Coding still supplies the LSP tool names, discovery metadata and access,
+and keeps the public LSP installation entry. The two old private fields
+exited. Existing tests observe the new owner, with the frozen cancellation
+and fault trace labels retained. Three public method signatures matched by
+AST comparison. Scoped Ruff and mypy passed.
+
+The original 27 targeted startup and Tool cases passed before and after.
+The final selection passed 149 cases, including the 27 startup cases,
+120 frozen retirement observations and two Linux terminal activation
+cases. The same terminal activation cases passed in both revisions,
+including
+input and Escape during deferred activation, with each checkout's own
+offline editable distribution and an isolated dependency path. Initial
+runs reproduced editable-origin rejection in both revisions when multiple
+installed distributions were visible. Product origin checks stay in force.
+
+Coding removed 47 lines and added 20. Harness removed 11 lines and added
+57. System production Python increased 19 lines. The two private field
+aliases introduced in the first commit exited in the second. Composition
+has 5,064 lines and Session has 2,010. Coding has 44,254 directory lines
+and 109 internal edges. Its 45,260 attributed lines are 14,207 below fixed
+main and 30,260 above the target. Full P1–P4 and native Windows acceptance
+remain open.
