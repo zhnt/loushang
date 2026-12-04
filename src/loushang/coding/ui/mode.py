@@ -27,6 +27,7 @@ from loushang.harness.diagnostics import observability_runtime
 from loushang.harnesstui.conversation.agent_application import (
     AgentPlainConversationApplicationBinding,
     AgentScreenConversationApplicationBinding,
+    AgentScreenSessionBinding,
     current_agent_runtime_session,
     handle_agent_screen_approval,
 )
@@ -40,11 +41,7 @@ from loushang.harnesstui.conversation.host import (
     run_action_host_conversation_screen,
 )
 from loushang.harnesstui.conversation.intents import PromptIntent
-from loushang.harnesstui.conversation.run_context import (
-    RebindableEventSource,
-    StableEmit,
-)
-from loushang.harnesstui.conversation.session_view import session_observability_id
+from loushang.harnesstui.conversation.run_context import StableEmit
 from loushang.tui import CompletionProvider
 from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
 from loushang.tui.prompt import run_non_interactive_prompt_loop
@@ -164,17 +161,12 @@ async def _run_bound_screen_interactive_tui(
         session_label=snapshot.session_label,
         now=time.monotonic,
     )
-    current = current_agent_runtime_session(runtime, session)
-    apply_coding_plugin_theme_to_screen(app, current)
-    app.state.session_id = session_observability_id(current)
-    completion_provider = await _load_completion_provider(
-        session, base_path=Path(snapshot.cwd)
+    binding = AgentScreenSessionBinding(runtime=runtime, session=session)
+    completion_provider = await binding.prepare_app(
+        app, startup=snapshot, reuse_app=startup_app is not None,
+        present=apply_coding_plugin_theme_to_screen,
+        load_completion=_load_screen_completion,
     )
-    if startup_app is not None:
-        app.state.model_label = snapshot.model_label
-        app.state.cwd = snapshot.cwd
-        app.state.branch = snapshot.branch
-        app.state.session_label = snapshot.session_label
     controller = build_coding_ui_controller(
         runtime=runtime,
         session=session,
@@ -183,31 +175,19 @@ async def _run_bound_screen_interactive_tui(
         on_bash_record=app.append_command_execution_record,
     )
 
-    def current_session():
-        return current_agent_runtime_session(runtime, session)
-
-    sdk_warmup = CodingSdkWarmup.attach(app=app, session_provider=current_session)
+    sdk_warmup = CodingSdkWarmup.attach(app=app, session_provider=binding.current_session)
     action_host = build_screen_coding_action_host(
         presenter=app,
         controller=controller,
         stderr=stderr,
         verbose=verbose,
         debug=ScreenCodingDebugBinding(
-            current_session=current_session,
+            current_session=binding.current_session,
             current_cwd=lambda: app.state.cwd,
             enable=observability_runtime.enable_session_debug,
             disable=observability_runtime.disable_session_debug,
         ),
     )
-    event_source = RebindableEventSource(session)
-
-    def current_approval_interaction():
-        return getattr(
-            current_session(),
-            "approval_interaction",
-            None,
-        )
-
     def build_surface(status_provider):
         return ScreenSurfaceManager(
             app=app,
@@ -217,10 +197,10 @@ async def _run_bound_screen_interactive_tui(
             status_provider=status_provider,
             goal_command=lambda text: controller.dispatch(PromptIntent(text)),
             on_approval=lambda event: handle_agent_screen_approval(
-                current_approval_interaction(),
+                binding.current_approval(),
                 event,
             ),
-            approval_interaction_provider=current_approval_interaction,
+            approval_interaction_provider=binding.current_approval,
             on_model_changed=sdk_warmup.observe_current,
         )
 
@@ -231,22 +211,6 @@ async def _run_bound_screen_interactive_tui(
             message=str(error) or error.__class__.__name__,
             recoverable=True,
             exc=error,
-        )
-
-    capability_session: object | None = None
-    capability_generation = 0
-
-    def current_capabilities():
-        from .screen_input import project_coding_capabilities
-
-        nonlocal capability_session, capability_generation
-        active = current_session()
-        if active is not capability_session:
-            capability_session = active
-            capability_generation += 1
-        return project_coding_capabilities(
-            ("coding", str(id(app)), str(capability_generation)), controller.get_operations,
-            clipboard_declared=screen_run_profile is CODING_SCREEN_RUN_PROFILE,
         )
 
     prepared = AgentScreenConversationApplicationBinding(
@@ -266,16 +230,18 @@ async def _run_bound_screen_interactive_tui(
         now=time.monotonic,
         completion_provider=completion_provider,
         cooperative_large_deltas=True,
-        capability_provider=current_capabilities,
-        resume_command_prefix=("loushang", "--resume"),
-        session_provider=lambda: current_agent_runtime_session(runtime, session),
-        get_operations=controller.get_operations,
-        approval_interaction_provider=current_approval_interaction,
-        event_source=event_source,
-        runtime=runtime,
-        completion_provider_loader=lambda next_session, cwd: _load_completion_provider(
-            next_session, base_path=Path(cwd)
+        capability_provider=binding.bind_capability_provider(
+            lambda: controller.get_operations, binding_prefix=("coding", str(id(app))),
+            clipboard_declared=screen_run_profile is CODING_SCREEN_RUN_PROFILE,
+            product_commands_declared=True,
         ),
+        resume_command_prefix=("loushang", "--resume"),
+        session_provider=binding.current_session,
+        get_operations=controller.get_operations,
+        approval_interaction_provider=binding.current_approval,
+        event_source=binding.event_source,
+        runtime=runtime,
+        completion_provider_loader=_load_screen_completion,
         report_rebind_problem=report_rebind_problem,
         on_session_rebound=sdk_warmup.observe_current,
     ).prepare()
@@ -339,6 +305,10 @@ async def _run_plain_tui(
 
 def _trace(name: str, **data: Any) -> None:
     log.debug_event("tui", name, **data)
+
+
+async def _load_screen_completion(session: object, cwd: str) -> object:
+    return await _load_completion_provider(session, base_path=Path(cwd))
 
 
 async def _load_completion_provider(session: Any, *, base_path: Path | None) -> Any:

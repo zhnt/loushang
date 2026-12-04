@@ -16,6 +16,8 @@ from loushang.harness.session import (
     SessionApprovalInteractionPort,
     SessionInputCapabilities,
     SessionInputCapability,
+    SessionOperationAvailability,
+    SessionOperationCapability,
     SessionOperationResolver,
 )
 from loushang.harness.session.model_selection import (
@@ -52,7 +54,9 @@ from loushang.harnesstui.conversation.control import (
 from loushang.harnesstui.conversation.host import ConversationScreenRunProfile
 from loushang.harnesstui.conversation.input_policy import (
     ConversationCapabilities,
+    ConversationCapability,
     ConversationInputCapabilities,
+    ConversationOperation,
 )
 from loushang.harnesstui.conversation.intents import (
     PromptIntent,
@@ -122,6 +126,7 @@ if TYPE_CHECKING:
 
 Cleanup = Callable[[], None]
 SurfaceT = TypeVar("SurfaceT", bound=PreparedScreenSurfacePort)
+_ScreenAppT = TypeVar("_ScreenAppT", bound=ScreenConversationApp)
 AgentScreenApprovalHandler = Callable[[dict[str, object]], Awaitable[bool | None]]
 PrepareAgentSession = Callable[[object], object | Awaitable[object]]
 _AgentScreenCompletionProviderLoader = Callable[
@@ -169,6 +174,104 @@ def _project_session_input_capabilities(
         steer=declared.supports(SessionInputCapability.STEER),
         follow_up=declared.supports(SessionInputCapability.FOLLOW_UP),
     )
+
+
+def project_agent_screen_capabilities(
+    binding_key: tuple[str, ...],
+    resolver: SessionOperationResolver,
+    *,
+    clipboard_declared: bool,
+    product_commands_declared: bool,
+) -> ConversationCapabilities:
+    """Project declarations without resolving operations or pending approvals."""
+    availability = resolver.availability
+    if availability is None:
+        availability = SessionOperationAvailability.standard()
+    inputs = resolver.input_capabilities
+    has_input = availability.supports(SessionOperationCapability.INPUT)
+
+    def declared(operation: ConversationOperation, supported: bool) -> ConversationCapability:
+        return ConversationCapability(
+            operation, "available" if supported else "unavailable",
+            "supported" if supported else "not_supported",
+        )
+
+    return ConversationCapabilities(binding_key, (
+        ConversationCapability("transcript", "read_only", "read_only"),
+        declared("submit", has_input),
+        declared("steer", has_input and inputs.supports(SessionInputCapability.STEER)),
+        declared("follow_up", has_input and inputs.supports(SessionInputCapability.FOLLOW_UP)),
+        declared(
+            "interrupt", availability.supports(SessionOperationCapability.LIFECYCLE)
+            and availability.supports(SessionOperationCapability.QUEUE),
+        ),
+        ConversationCapability("approval_details", "unavailable", "not_projected"),
+        ConversationCapability("approve", "unavailable", "not_projected"),
+        ConversationCapability("deny", "unavailable", "not_projected"),
+        declared("image_paste", True) if clipboard_declared else
+        ConversationCapability("image_paste", "unavailable", "not_projected"),
+        declared("product_commands", product_commands_declared),
+    ))
+
+
+class AgentScreenSessionBinding:
+    """Keep startup and live screen observations on one Agent runtime binding."""
+
+    def __init__(self, *, runtime: object, session: object) -> None:
+        self._runtime = runtime
+        self._session = session
+        self.event_source = RebindableEventSource(session)
+
+    def current_session(self) -> object:
+        return current_agent_runtime_session(self._runtime, self._session)
+
+    def current_approval(self) -> SessionApprovalInteractionPort | None:
+        return getattr(self.current_session(), "approval_interaction", None)
+
+    async def prepare_app(
+        self,
+        app: _ScreenAppT,
+        *,
+        startup: ConversationStartupView,
+        reuse_app: bool,
+        present: Callable[[_ScreenAppT, object], None],
+        load_completion: Callable[[object, str], Awaitable[object]],
+    ) -> object:
+        current = self.current_session()
+        present(app, current)
+        app.state.session_id = session_observability_id(current)
+        completion = await load_completion(self._session, startup.cwd)
+        if reuse_app:
+            app.state.model_label = startup.model_label
+            app.state.cwd = startup.cwd
+            app.state.branch = startup.branch
+            app.state.session_label = startup.session_label
+        return completion
+
+    def bind_capability_provider(
+        self,
+        read_resolver: Callable[[], SessionOperationResolver],
+        *,
+        binding_prefix: tuple[str, ...],
+        clipboard_declared: bool,
+        product_commands_declared: bool,
+    ) -> Callable[[], ConversationCapabilities]:
+        observed_session: object | None = None
+        generation = 0
+
+        def project() -> ConversationCapabilities:
+            nonlocal observed_session, generation
+            active = self.current_session()
+            if active is not observed_session:
+                observed_session = active
+                generation += 1
+            return project_agent_screen_capabilities(
+                (*binding_prefix, str(generation)), read_resolver(),
+                clipboard_declared=clipboard_declared,
+                product_commands_declared=product_commands_declared,
+            )
+
+        return project
 
 
 @dataclass(frozen=True, slots=True)
