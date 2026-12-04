@@ -10320,3 +10320,35 @@ lines, with in-degree 12 and out-degree seven within Coding. Coding has
 externally attributed lines gives 43,614, down 15,853 from fixed main and
 28,614 above the target. Full P1–P4, native Windows and final attribution
 remain open.
+
+### Windows private-data preview and snapshot custody
+
+[Harness Package Product](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+now validates the read Product and borrows and closes the same restore
+history for confirmation verification and backup expiry previews. Coding
+retains the original public preview classes, evidence types and plan
+projection. The [Windows tree observer](../../../../src/loushang/harness/resources/packages/_private_tree_windows_observation.py)
+now passes the observed root directly to the snapshot projector while
+holding the original descriptor. It resolves the Product's capture
+limits for each call.
+
+The initial change bound those limits at import time and failed five
+existing fault cases. Per-call limit resolution restored their frozen
+traces. The old expiry preview probe also required an obsolete owner
+binding at baseline. Its mocks now reach the actual read-only history
+route. The 70 direct traces match the frozen pre-change source and their
+existing fixed fixtures, including exact plans, archive and quota
+refusals, and scope closure.
+
+All 86 targeted non-live cases passed on the frozen source and the
+candidate. New controlled SDK cases cover successful queries and
+cancellation during history use, including history and descriptor
+closure before Product release. Five public signatures and dataclass
+field shapes matched. Scoped Ruff and mypy passed.
+
+Coding removed 41 lines and added 37. Harness added 23 net, for a
+production increase of 19 lines. Package has 13,681 physical lines and
+Coding has 42,604 directory lines. Including the existing 1,006
+externally attributed lines gives 43,610, down 15,857 from fixed main
+and 28,610 above target. Full P1–P4, native Windows and final attribution
+remain open.
