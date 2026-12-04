@@ -7125,3 +7125,27 @@ AppHost gained 47 lines net, leaving one fewer production Python line
 overall. Hosted totals 5,449 lines, with in-degree 1 and out-degree 10.
 Coding totals 47,920 attributed lines, including 46,914 in its directory
 with 109 directed internal edges. The remaining gap is 32,920 lines.
+
+### Hosted Resume first-input preparation
+
+At `f320d44c2`, the [AppHost deferred Session control](../../../../src/loushang/apphost/integrations/session_control.py)
+supplies the original durable request and record IDs, attempt identity,
+clock, and current-subject check to the Harness first-input operation
+while holding its existing transition lock. The same control still
+publishes the live binding and settles failed handoffs. Coding supplies the
+Product epoch and plugin selection, its continuation profile and the live
+Session binding.
+
+The 52 Linux baseline tests passed. The candidate matrix passed 51 tests.
+Its simulated Windows legacy case timed out while opening the member,
+before the resume input. The same case passed in an isolated candidate
+rerun. The 24 paired observations matched the public signature and
+outcomes for creation and refusal under both workspace configurations,
+including input cancellation and failure before or during handoff.
+Scoped Ruff and mypy passed. Native platform validation remains open.
+
+Coding removed 52 lines and added 43 for Product bindings. AppHost gained
+nine lines net and the production Python total was unchanged. Coding
+Hosted has 5,440 lines, with in-degree 1 and out-degree 10. Coding totals
+47,911 attributed lines, including 46,905 in the directory with 109 directed
+internal edges. The gap to the target is 32,911 lines.
