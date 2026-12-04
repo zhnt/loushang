@@ -8168,8 +8168,14 @@ directed internal edges. The gap to the target is 31,003 lines.
 The dedicated non-live Linux Worker run at `ced54aa0d` passed the exact
 registered orphan recovery before effects. Both V2 recovery variants
 timed out in the independent registered-crash Python subprocess at its
-original 90-second deadline. The two V2 outcomes and full P1–P4 acceptance
-remain open.
+original 90-second deadline. A separate run of the previously failing
+`mixed-before-v2` variant passed on the same revision in 266 seconds
+with the original child deadline. The `v2-active` variant and full P1–P4
+acceptance remain open.
+
+At `7cf10b7ed`, the existing tests share the same child invocation and
+report its last stdout and stderr on timeout. The command, environment,
+deadline and success assertion were checked against both original callers.
 
 ### Remaining Package source inventory
 
