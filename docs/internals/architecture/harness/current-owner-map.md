@@ -9195,3 +9195,42 @@ compatibility forwarding binding uses three physical lines. Package has
 directory lines and 109 internal edges. Its 45,161 attributed lines are
 14,306 below fixed main and 30,161 above the target. Full P1–P4 and
 native Windows acceptance remain open.
+
+### Fixed and Repository Goal repair Method admission
+
+The [fixed verification policy](../../../../src/loushang/harnesswork/integrations/fixed_verification_goal.py#L262)
+now validates the Method identity and fixed plan mode, checks supported
+constraints and audit policy, and retains the prepared execution and
+cancellation binding against the original Work operation. Coding supplies
+the calculator policy, repair prompt, Method compiler and executor profile.
+
+[Repository closeout](../../../../src/loushang/harnesswork/integrations/session_goal.py#L940)
+owns the projection and admission of the single supported repair turn.
+[Hosted repository preflight](../../../../src/loushang/coding/hosted/_repository_config.py#L65)
+uses that same check after verifying the protected inputs and environment.
+Execution checks the same shape again when preparing the original local or
+delegated Work. Both entry points retain their original rejection messages.
+The previous Coding fixed repair execution method and repository turn
+projection exited. Existing paths, policy IDs and persisted Work fields
+are preserved.
+
+A controlled comparison compiled the same protected Method on both
+revisions. The supported repair turn matched field for field. An inspect
+turn, a two-turn plan, a constrained turn and an audited turn all failed
+the shape check on both revisions.
+
+The same 26 non-live cases passed on fixed baseline `bc685ee65` and
+candidate `ed099db32` under the existing host-runtime selector. The
+selection covered Hosted preparation and first Work, local origination,
+independent verification and failed closeout, cancellation during child
+creation and execution, cleanup retry, unsupported fixed Methods,
+historical record and signature compatibility, and the core import
+boundary. Scoped Ruff, mypy and governed-document checks passed.
+
+Across `c0291be98` and `ed099db32`, Coding removed 58 lines and added
+18. HarnessWork removed four lines and added 63. The four production
+roots increased by 19 physical lines, with zero additional compatibility
+lines. Adapters has 2,819 lines, in-degree four and out-degree three.
+Coding has 44,115 directory lines and 109 internal edges. Its 45,121
+attributed lines are 14,346 below fixed main and 30,121 above the target.
+Full P1–P4 and native Windows acceptance remain open.
