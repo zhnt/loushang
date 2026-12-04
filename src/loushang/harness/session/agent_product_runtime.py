@@ -8,6 +8,8 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, S
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from datetime import datetime
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
@@ -114,6 +116,7 @@ _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
 _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
+_EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_ResumePlanRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
@@ -1108,6 +1111,51 @@ class AgentProductSessionRuntime(
             raise PermissionError(f"{self._embedded_resume_label} Approval owner changed")
         if attempt.subject_digest != self._current_embedded_resume_subject_digest():
             raise PermissionError(f"{self._embedded_resume_label} subject changed")
+
+    async def _prepare_embedded_first_input(
+        self,
+        *,
+        read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
+        require_plan: Callable[[_EmbeddedPlanT], None],
+        settings_manager: Callable[[], SettingsManager],
+        select_plugins: Callable[[_EmbeddedPlanT, Path], tuple[Path, tuple[object, ...]]],
+        select_worker: Callable[[Path], object] | None,
+        id_factory: Callable[[], str],
+        clock: Callable[[], int],
+        now: Callable[[], datetime],
+        prepare_first_input: Callable[..., Awaitable[_ContinuationT]],
+        continue_input: Callable[..., Awaitable[_ContinuationT]],
+    ) -> _ContinuationT:
+        """Prepare the displayed plan using the original Root and Approval owner."""
+        plan = await read_plan()
+        require_plan(plan)
+        workspace = Path(plan.workspace_root)
+        subject_digest = self.embedded_resume_subject_digest()
+        approval_owner = self.embedded_resume_approval_owner()
+
+        def capture_time() -> datetime:
+            created_at = now()
+            if not isinstance(created_at, datetime) or created_at.tzinfo is None:
+                raise TypeError("Embedded Resume clock must be timezone-aware")
+            return created_at
+
+        return await prepare_first_input(
+            plan,
+            prepare_epoch=lambda: self.prepare_embedded_resume_epoch(
+                workspace, settings_manager=settings_manager(),
+            ),
+            select_plugins=lambda: select_plugins(plan, Path(self.session_dir)),
+            select_worker=partial(select_worker, workspace) if select_worker is not None else None,
+            identify=lambda: (f"resume-attempt:{id_factory()}", f"resume-input:{id_factory()}", None),
+            subject_digest=subject_digest,
+            clock=clock,
+            require_current=lambda attempt: self.require_current_embedded_resume_subject(
+                attempt, approval_owner=approval_owner,
+            ),
+            created_at=capture_time,
+            identify_record=lambda _: f"resume-record:{id_factory()}",
+            continue_input=partial(continue_input, plan, approval_owner),
+        )
 
     def _bind_embedded_resume_admission(
         self,

@@ -46,6 +46,7 @@ from .plugin_effects import (
 )
 
 if TYPE_CHECKING:
+    from .activation_plan import SessionActivationPlanV1
     from .first_input import CodingFirstResumeInput
 
 
@@ -99,19 +100,11 @@ class EmbeddedResumeInputCoordinator:
         action: ConversationTextAction,
         observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None],
     ) -> CodingRuntimePreparedResume:
-        plan = await self.runtime.prepare_configured_resume_plan(history)
-        require_first_input_plan(plan)
-        workspace = Path(plan.workspace_root)
-        subject_digest = self.runtime.embedded_resume_subject_digest()
-        approval_owner = self.runtime.embedded_resume_approval_owner()
-
-        def capture_time() -> datetime:
-            created_at = self.now()
-            if not isinstance(created_at, datetime) or created_at.tzinfo is None:
-                raise TypeError("Embedded Resume clock must be timezone-aware")
-            return created_at
-
-        async def continue_input(**prepared: Unpack[CodingFirstResumeInput]) -> CodingRuntimePreparedResume:
+        async def continue_input(
+            plan: SessionActivationPlanV1,
+            approval_owner: InteractiveApprovalResolver,
+            **prepared: Unpack[CodingFirstResumeInput],
+        ) -> CodingRuntimePreparedResume:
             return await self.runtime.prepare_resume_continuation(
                 session_file=session_file,
                 plan=plan,
@@ -138,25 +131,20 @@ class EmbeddedResumeInputCoordinator:
                 **prepared,
             )
 
-        return await prepare_first_input(
-            plan,
-            prepare_epoch=lambda: self.runtime.prepare_embedded_resume_epoch(
-                workspace, settings_manager=self.services.settings_manager,
-            ),
-            select_plugins=lambda: select_first_input_plugins(
-                plan, history=history, session_dir=Path(self.runtime.session_dir),
+        return await self.runtime._prepare_embedded_first_input(
+            read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
+            require_plan=require_first_input_plan,
+            settings_manager=lambda: self.services.settings_manager,
+            select_plugins=lambda plan, session_dir: select_first_input_plugins(
+                plan, history=history, session_dir=session_dir,
                 settings_manager=self.services.settings_manager, no_tools=self.no_tools,
             ),
-            select_worker=(lambda: self.runtime.embedded_resume_worker_effect_owner(workspace))
+            select_worker=self.runtime.embedded_resume_worker_effect_owner
             if self.worker_candidate_plugin_id is not None else None,
-            identify=lambda: (f"resume-attempt:{self.id_factory()}", f"resume-input:{self.id_factory()}", None),
-            subject_digest=subject_digest,
+            id_factory=self.id_factory,
             clock=self.clock_ms,
-            require_current=lambda attempt: self.runtime.require_current_embedded_resume_subject(
-                attempt, approval_owner=approval_owner,
-            ),
-            created_at=capture_time,
-            identify_record=lambda _: f"resume-record:{self.id_factory()}",
+            now=self.now,
+            prepare_first_input=prepare_first_input,
             continue_input=continue_input,
         )
 
