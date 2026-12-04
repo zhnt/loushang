@@ -16,7 +16,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
 from .product_worker_windows_backend_release import (
     CodingWindowsWorkerBackendMaterialReviewV1,
-    review_coding_windows_worker_backend_release,
 )
 from .product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -46,14 +45,11 @@ class CodingWindowsWorkerNativeApprovalOwner(
     ) -> CodingWorkerNativeApprovalDecisionV1:
         """Recheck the running release and persist an exact operator review."""
 
-        return self._change_backend_approval(
+        return self._approve_backend_release(
+            loushang_wheel=loushang_wheel,
+            review_id=review_id,
             operation_id=operation_id,
             expected_generation=expected_generation,
-            action="approve",
-            review=review_coding_windows_worker_backend_release(
-                self._product, loushang_wheel=loushang_wheel
-            ),
-            review_id=review_id,
         )
 
     def revoke(
@@ -61,10 +57,9 @@ class CodingWindowsWorkerNativeApprovalOwner(
     ) -> CodingWorkerNativeApprovalDecisionV1:
         """Fence a prior approval even after its backend material is lost."""
 
-        return self._change_backend_approval(
+        return self._revoke_backend_release(
             operation_id=operation_id,
             expected_generation=expected_generation,
-            action="revoke",
         )
 
 

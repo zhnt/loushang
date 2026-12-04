@@ -86,6 +86,7 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
 
     _product: WindowsLocalWheelProductSessionOwner
     _journal: WindowsNativeApprovalRecords[Any, _N]
+    _approval_material: type[_WindowsBackendMaterialMethods]
 
     def _bind_backend_approval(
         self,
@@ -95,6 +96,7 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
     ) -> None:
         material_type._require_current_product(product)
         self._product = product
+        self._approval_material = material_type
         self._journal = bind_windows_product_worker_journal(
             journal_type, product, NATIVE_APPROVAL_JOURNAL_NAME
         )
@@ -104,24 +106,47 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
         with WindowsProductWorkerHistoryAccess(product).decision_root() as root:
             return journal.current(directory_fd=root)
 
-    def _change_backend_approval(
+    def _approve_backend_release(
+        self,
+        *,
+        loushang_wheel: bytes,
+        review_id: str,
+        operation_id: str,
+        expected_generation: int,
+    ) -> _N:
+        review = self._approval_material._inspect_material(
+            self._product, loushang_wheel=loushang_wheel,
+        ).review
+        if review.review_id != review_id:
+            raise ValueError("Windows Worker backend review changed")
+        return self._write_backend_decision(
+            operation_id=operation_id, expected_generation=expected_generation,
+            action="approve", approval=review.approval,
+        )
+
+    def _revoke_backend_release(
+        self, *, operation_id: str, expected_generation: int,
+    ) -> _N:
+        return self._write_backend_decision(
+            operation_id=operation_id, expected_generation=expected_generation,
+            action="revoke", approval=None,
+        )
+
+    def _write_backend_decision(
         self,
         *,
         operation_id: str,
         expected_generation: int,
         action: Literal["approve", "revoke"],
-        review: _BackendReview | None = None,
-        review_id: str | None = None,
+        approval: _NativeApprovalMethods | None,
     ) -> _N:
-        if action == "approve" and cast(_BackendReview, review).review_id != review_id:
-            raise ValueError("Windows Worker backend review changed")
         with WindowsProductWorkerHistoryAccess(self._product).decision_root(
             require_write=True
         ) as root:
             return self._journal.change(
                 directory_fd=root, operation_id=operation_id,
                 expected_generation=expected_generation, action=action,
-                approval=None if review is None else review.approval,
+                approval=approval,
             )
 
 
