@@ -70,5 +70,7 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal", "AgentSession"]):
 
         return await self._observe_interactive_goal(
             read_history=partial(read_task_history, self._session, missing_ok=True),
-            require_tools=InteractiveGoal.require_session_tools,
+            require_tools=lambda session, workspace: InteractiveGoal.require_session_tools(
+                session, workspace,
+            ),
         )
