@@ -9,7 +9,7 @@ from loushang.coding.package.product_worker_activation_state import (
     open_coding_product_worker_activation_state_store,
 )
 from loushang.coding.package.product_worker_capability import (
-    _bind_query_authority,
+    CodingProductWorkerCapabilityAuthority,
 )
 from loushang.coding.package.product_worker_cleanup_evidence import (
     CodingPosixWorkerCleanupEvidenceAuthority,
@@ -81,7 +81,7 @@ _WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
 
 bind_pending_provider = partial(
     CodingPreparedWorkerProvider._bind_pending_prepare,
-    bind_authority=_bind_query_authority,
+    bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
     capability_id=_WORKER_SESSION_COMPOSITION.worker_definition.capability_id,
     facet_id=CODING_WORKER_QUERY_FACET_ID,
     parent_failure=_parent_failure,

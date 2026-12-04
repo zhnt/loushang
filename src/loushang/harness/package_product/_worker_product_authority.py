@@ -23,6 +23,7 @@ from typing import (
 from loushang.harness.capabilities.contracts import CapabilityDefinition
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderCandidateEnvelope,
+    CapabilityProviderOwnerAuthority,
     CapabilityWorkerProviderBindingSpec,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -1033,10 +1034,35 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
 
     _capability_receipt_owner_types: ClassVar[tuple[type[object], ...]]
     _capability_invalid_inputs: ClassVar[str]
+    _bind_query_facet_owner: ClassVar[Callable[..., CapabilityWorkerFacetOwnerPolicy]]
 
     @staticmethod
     def _capability_failure(code: str) -> RuntimeError:
         raise NotImplementedError
+
+    @classmethod
+    def _bind_query_authority(
+        cls,
+        *,
+        receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],
+        receipt: ProductWorkerActivationReceiptV1,
+        request: ManagedWorkerLaunchRequestV1,
+        binding: CapabilityWorkerBindingV1,
+        provider_owner: CapabilityProviderOwnerAuthority,
+    ) -> Self:
+        """Join the current query facet owner to the exact selected Worker."""
+        construct = cast(Callable[..., Self], cls)
+        return construct(
+            receipt_owner=receipt_owner,
+            receipt=receipt,
+            request=request,
+            binding=binding,
+            owner_policy=cls._bind_query_facet_owner(
+                binding=binding,
+                provider_owner=provider_owner,
+                current_owner_snapshot=provider_owner.snapshot,
+            ),
+        )
 
     def _initialize_capability(
         self,

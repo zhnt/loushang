@@ -19,7 +19,7 @@ from loushang.harness.worker.contracts import (
 )
 
 from .product_worker_capability import (
-    _bind_query_authority,
+    CodingProductWorkerCapabilityAuthority,
 )
 from .product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
@@ -64,7 +64,7 @@ async def query_coding_product_worker(
         invalid_product="Coding Worker query requires a POSIX Product owner",
         plugin_id=plugin_id,
         composition=_WORKER_SESSION_COMPOSITION,
-        bind_authority=_bind_query_authority,
+        bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
         facet_id=CODING_WORKER_QUERY_FACET_ID,
         consumer_type=CodingWorkerQueryCapabilityConsumer,
         prepare_inputs=prepare_coding_product_worker_session_inputs,
