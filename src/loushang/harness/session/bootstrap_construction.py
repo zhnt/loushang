@@ -76,6 +76,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     _WorkerProductRuntimeFactorySelection,
 )
 from loushang.harness.package_product.product_runtime import (
+    PackageProductPluginDesiredSelectionV1,
     PackageProductRuntimeBindingV1,
     PackageProductRuntimeFactoryPort,
     PackageProductRuntimeRequestV1,
@@ -132,6 +133,7 @@ from loushang.harness.session.bootstrap_services import (
 )
 from loushang.harness.session.bootstrap_utils import (
     NoToolsMode,
+    _WorkspaceToolBase,
     initial_workspace_tool_names,
     normalize_no_tools,
     resolve_base_system_prompt,
@@ -197,7 +199,6 @@ if TYPE_CHECKING:
         WorkerSymbolQueryToolExecution,
         _WorkerQueryTool,
     )
-    from loushang.harness.session.bootstrap_utils import _WorkspaceToolBase
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
     )
@@ -2139,6 +2140,20 @@ class CapabilityStartupRoots:
     directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
 
 
+class _CatalogWorkspaceBase(
+    _PreparedWorkspaceBase[_WorkspaceAssemblyCo], _WorkspaceToolBase, Protocol,
+):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSessionPackageEvidence(Generic[_CatalogDataT]):
+    external: _CatalogDataT | None
+    runtime: PackageProductRuntimeBindingV1 | None
+    selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...]
+    desired: tuple[PackageProductPluginDesiredSelectionV1, ...]
+
+
 class _CatalogWorkspaceBinder(Protocol):
     def __call__(
         self, *, hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
@@ -2719,8 +2734,9 @@ class SessionStartupCustody(
         ],
         read_capability: Callable[[], _PreparedCapabilityComposition[_CapabilityAssemblyT] | None],
         read_legacy_base: Callable[[], _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None],
-        read_product_base: Callable[[], _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None],
-        read_product_tools: Callable[[], _WorkspaceToolBase | None],
+        read_product_base: Callable[[], _CatalogWorkspaceBase[_ProductBaseAssemblyT] | None],
+        max_manifest_files: int,
+        max_manifest_bytes: int,
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
@@ -2730,7 +2746,8 @@ class SessionStartupCustody(
         construct_product: Callable[
             [Callable[..., _StartupSessionT], _CapabilityAssemblyT | None,
              _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
-             _CatalogWorkerT | None, _CatalogWorkerToolT | None],
+             _CatalogWorkerT | None, _CatalogWorkerToolT | None,
+             CatalogSessionPackageEvidence[_CatalogDataT]],
             _StartupSessionT,
         ],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
@@ -2746,19 +2763,28 @@ class SessionStartupCustody(
             capability_runtime, side_question_binding, agent, bundle, extension_runner,
             registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
         ):
+            selection = self.catalog_selection
             product_base = read_product_base()
-            product_tools = read_product_tools()
+            product_runtime = selection.runtime
             workspace_factory = partial(bind_workspace, hosted_workspace=get_hosted_workspace())
 
             def construct(runtime, workspace, capability, legacy, base, worker, worker_tool, bootstrap):
                 arguments = self.session_arguments(
                     services=services, defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
-                    product_base=product_tools, legacy_base=legacy_tools, registry=registry,
+                    product_base=product_base, legacy_base=legacy_tools, registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
                     workspace=workspace, bootstrap=bootstrap, get_cwd=get_cwd,
                     get_hosted_workspace=get_hosted_workspace,
+                )
+                evidence = CatalogSessionPackageEvidence(
+                    external=self.external,
+                    runtime=product_runtime,
+                    selected_capabilities=selection.capture_capabilities_without_base(
+                        max_files=max_manifest_files, max_total_bytes=max_manifest_bytes,
+                    ),
+                    desired=selection.desired,
                 )
                 return construct_product(
                     partial(
@@ -2770,7 +2796,7 @@ class SessionStartupCustody(
                         capability_runtime=capability_runtime,
                         side_question_binding=side_question_binding, **arguments,
                     ),
-                    capability, legacy, base, worker, worker_tool,
+                    capability, legacy, base, worker, worker_tool, evidence,
                 )
 
             return self.construct_catalog_workspace_session(

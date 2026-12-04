@@ -216,6 +216,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     AgentProductConstructionResult,
     CapabilityStartupRoots,
+    CatalogSessionPackageEvidence,
     PackageStartupProfile,
     _CatalogStartupArguments,
     _OrdinaryWorkerPreparer,
@@ -258,6 +259,9 @@ if TYPE_CHECKING:
     )
     from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionAssembly,
+    )
+    from loushang.coding.composition.external_data import (
+        CodingExternalDataProductCompilation,
     )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
@@ -860,18 +864,16 @@ def _create_agent_session(
         product_base_session_assembly: CodingBaseProductSessionAssembly | None,
         worker_ordinary_binding: CodingProductWorkerOrdinarySessionBinding | None,
         worker_turn_tool: CodingWorkerTurnToolBinding | None,
+        evidence: CatalogSessionPackageEvidence[CodingExternalDataProductCompilation],
     ) -> AgentSession:
-        catalog_selection = initial_catalog.catalog_selection
         return build(
             coding_capability_plugin_assembly=capability_plugin_assembly,
             coding_base_plugin_session_assembly=base_plugin_session_assembly,
             coding_base_product_session_assembly=product_base_session_assembly,
-            coding_external_data_product_compilation=initial_catalog.external,
-            coding_selected_capability_manifests=catalog_selection.capture_capabilities_without_base(
-                max_files=_CATALOG_MANIFEST_MAX_FILES, max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-            ),
-            coding_base_product_runtime_binding=catalog_selection.runtime,
-            coding_product_desired_selections=catalog_selection.desired,
+            coding_external_data_product_compilation=evidence.external,
+            coding_selected_capability_manifests=evidence.selected_capabilities,
+            coding_base_product_runtime_binding=evidence.runtime,
+            coding_product_desired_selections=evidence.desired,
             coding_product_worker_ordinary_binding=worker_ordinary_binding,
             coding_worker_turn_tool=worker_turn_tool,
         )
@@ -895,7 +897,7 @@ def _create_agent_session(
         read_capability=lambda: initial_catalog.preparation,
         read_legacy_base=lambda: initial_catalog.legacy_preparation,
         read_product_base=lambda: initial_catalog.base,
-        read_product_tools=lambda: initial_catalog.base,
+        max_manifest_files=_CATALOG_MANIFEST_MAX_FILES, max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         worker_startup=worker_startup, worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
