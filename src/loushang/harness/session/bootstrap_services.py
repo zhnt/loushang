@@ -337,8 +337,10 @@ def read_agent_session_extension_flags(
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
 
     with guard_unbound_factory(factory):
-        runner = prepared.extension_runner
-        return runner.get_flag_values() if runner is not None else None
+        return (
+            prepared.extension_runner.get_flag_values()
+            if prepared.extension_runner is not None else None
+        )
 
 
 def construct_standard_agent_session_result(
