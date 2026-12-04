@@ -8297,3 +8297,27 @@ decreased by 48. No compatibility entry was added. Coding Package has
 13,973 lines with in-degree 12 and out-degree 7. Total Coding attribution
 is 45,766 lines, including 44,760 directory lines and 109 internal edges.
 The gap is 30,766 lines.
+
+### Private backup retention across POSIX and Windows
+
+At `d4c2f02e0`, `ddbbf7f4a` and `304c71bd5`, the shared
+[Package private-data custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+checks and opens the POSIX backup-retention source used by the management
+queries and backup owner. The existing Windows backup owner admits its
+writer and projects retained archives and expiry receipts under the
+original Product gate. Both use the existing retention projection with
+the Installation key, archive codec and expiry reader supplied by
+Product policy. The original Coding classes and public method signatures
+remain available.
+
+The same 55 non-live cases passed on the fixed baseline and final
+revision. They cover the POSIX Product's retained, pending, expired and
+untrusted states, including managed Package query snapshots; controlled
+Windows tests cover expiry projection and archive behavior. Scoped Ruff
+and mypy passed. This batch has no new native Windows run.
+
+Coding removed 59 lines and added 44 for the retained bindings and
+signatures. Harness gained 63 net and the four production roots gained
+48. No compatibility entry was added. Package has 13,958 lines, in-degree
+12 and out-degree 7. Coding totals 45,751 attributed lines, including
+44,745 directory lines and 109 directed internal edges. The gap is 30,751.
