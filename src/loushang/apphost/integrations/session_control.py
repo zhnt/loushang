@@ -2291,13 +2291,13 @@ class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
     def _private_goal_content_title(self) -> str | None:
         return None
 
-    async def snapshot(self) -> SessionSnapshotV1:
+    async def snapshot(self):
         parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
         snapshot = await parent.snapshot()
         title = self._private_goal_content_title()
         return replace(snapshot, title=title, records=()) if title is not None else snapshot
 
-    async def snapshot_execution(self) -> ExecutionSourceSnapshotV1:
+    async def snapshot_execution(self):
         parent = cast("_ExecutionSessionServiceAdapter[Any, Any, Any]", super())
         snapshot = await parent.snapshot_execution()
         title = self._private_goal_content_title()
