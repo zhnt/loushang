@@ -9418,3 +9418,43 @@ in-degree two and out-degree sixteen. Coding has 44,004 directory lines
 with 109 internal edges. Its 45,010 attributed lines are 14,457 below
 fixed main and 30,010 above the target. Full P1–P4 and Windows native
 validation remain open.
+
+### Interactive Goal proposal admission and Hosted review
+
+[HarnessWork's interactive task contract](../../../../src/loushang/harnesswork/goal/tasks.py)
+now owns its action vocabulary, action evidence and configured check ID
+validation. It uses the existing proposal decoder with the existing Coding
+proposal and rejection constructors. The shared
+[Session Goal policy](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+refreshes the admitted Session inventory before Work selection and when
+assessment is idle. The Coding SDK, TUI and Hosted entries use that policy
+through `InteractiveGoal`. Coding still supplies its workspace observation,
+Method binding, tool policy, prompt and allowance profile.
+
+[AppHost's Hosted attachment](../../../../src/loushang/apphost/integrations/_goal_commands.py)
+now projects the existing review basis while it holds the same attachment
+lock. Hosted review submissions call the original HarnessWork decision
+operation directly. The Coding review entry points forward to these owners.
+Review token, changed-file limit, check status and current-owner validation
+retain their original inputs and order.
+
+The frozen `729dea71f` comparison matched five entry signatures and
+eleven proposal results, including out-of-range check IDs, multiple check
+IDs, invalid action targets, evidence mismatch and a mismatched route.
+The 30 focused Linux cases passed on the candidate, covering SDK attach
+failure and retained cleanup, original tool admission, cancellation,
+review revalidation and old journal reads. The frozen baseline passed 29
+in the same selection. Its Hosted policy-denial case timed out in the
+initial run and passed when rerun by itself. The 19 existing Calculator
+and Repository proposal cases also passed on the candidate. Scoped Ruff,
+mypy and governed-document checks passed.
+
+Across `3e9574b93` and `fc8954fb1`, Coding removed 87 lines and added
+16, for a net reduction of 71. HarnessWork added 84 and AppHost net added
+25, for a system production Python increase of 38 lines. The existing
+compatibility module keeps its two forwarding entry points and adds no new
+contract. Adapters has 2,768 physical lines with in-degree four and
+out-degree three. Hosted has 5,080 lines with in-degree one and out-degree
+ten. Coding has 43,933 directory lines and 109 internal edges. Its
+44,939 attributed lines are 14,528 below fixed main and 29,939 above
+target. Full P1–P4 and native Windows validation remain open.
