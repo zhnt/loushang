@@ -1459,9 +1459,9 @@ class PosixPrivateDataReadCustody(
     @classmethod
     def _acquire_read_authority(
         cls, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
+        *, roots: PrivateDataInstallationRoots[_SessionLayoutT],
     ) -> Self:
         """Transfer the original read-only epoch once the reader is current."""
-        roots = cls._roots
         label = roots.label
         assert_private_read_workspace(workspace, workspace_identity, label=label)
         if layout != roots.layout_for_workspace(workspace):

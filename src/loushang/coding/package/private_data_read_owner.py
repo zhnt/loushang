@@ -88,7 +88,7 @@ class CodingArchPrivateDataReadOwner(
         workspace: Path,
         workspace_identity: tuple[int, int],
     ) -> CodingArchPrivateDataReadOwner:
-        return cls._acquire_read_authority(layout, workspace, workspace_identity)
+        return cls._acquire_read_authority(layout, workspace, workspace_identity, roots=_ROOTS)
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]
