@@ -7675,3 +7675,45 @@ Coding totals 46,498 attributed lines, including 45,492 in the Coding
 directory and 109 directed internal edges. The gap to the target is
 31,498 lines. Full P1–P4 acceptance, remaining native evidence and final
 attribution review remain open.
+
+### Hosted local deployment and managed workspace storage
+
+At `2e896bfdb`, the original Coding local and managed-local commands
+use the existing [AppHost local startup owner](../../../../src/loushang/apphost/local_application.py)
+to prepare explicit Session roots where required and bind the connection
+instance, Mux availability and tunnel to the local runtime that adopts the
+application. That owner also applies the same launch budget validator when
+closing is retried. The explicit managed bridge admits the Product identity,
+constructs the local launch and checks the original pair of Session roots
+in the same order. Coding still supplies the admitted launch types,
+application factories, profile budget and execution capability selection.
+
+At `a06d7f1db`, the existing
+[AppHost transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+constructs the managed workspace registry and uses the same explicit or
+default store-admission path. It passes those dependencies to the original
+Coding catalog type. The same catalog remains responsible for workspace
+and transcript cleanup. The durable layout and public entry points are
+unchanged.
+
+The scoped type check and Ruff passed. The nine direct public callable
+signatures matched. Both the detached baseline `fc6b493d5` and the final
+source passed the same 30 targeted managed launch and architecture cases.
+They cover wrong-Product admission before path access, disjoint Session
+roots, and the existing AppHost dependency boundaries. Five existing Linux
+tests passed at both revisions through the real local listener, including
+disconnected execution and reopening both Session scopes. The broader
+targeted Hosted run passed 62 cases at each revision, including cancellation,
+partial startup cleanup, close retry and existing workspace recovery. Its
+two model-selection cases failed at both revisions. Isolated baseline runs
+also failed these cases. The failure alternated between the test's deadline
+and a terminal `session_unavailable` in the first submission after restoring
+the model. That evidence leaves model-selection recovery open.
+
+Coding removed 51 lines and added 13 for its original entry-point and
+Product bindings. AppHost gained 33 net and the four production roots
+lost five. The batch added no compatibility entry points. Hosted now has
+5,191 physical lines with in-degree 1 and out-degree 10. Coding totals
+46,460 attributed lines, including 45,454 in the Coding directory with
+109 directed internal edges. The gap to the target is 31,460 lines.
+Full P1–P4 acceptance, native evidence and final attribution remain open.
