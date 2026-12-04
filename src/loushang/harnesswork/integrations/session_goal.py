@@ -1320,6 +1320,13 @@ class _SessionGoalLifetime:
     _goal_verification_operation: ClassVar[str]
     _goal_unprepared_error: ClassVar[str]
     _goal_execution_profile: ClassVar[SessionGoalExecutionProfile]
+    _goal_work_profile: ClassVar[SessionWorkProfile]
+    _goal_store_factory: ClassVar[Callable[[Path, GoalHeader], JsonlGoalRecordStore]]
+    _goal_transcript_reader: ClassVar[Callable[[Path, str], TranscriptSourceReader]]
+    _goal_transcript_namespace: ClassVar[str]
+    _goal_verification_type: ClassVar[type[VerificationExecutor]]
+    _goal_fixed_policy: ClassVar[Callable[..., _SessionGoalPolicy]]
+    _goal_planning_policy: ClassVar[Callable[[Any], Callable[..., _SessionGoalPolicy]]]
     _session: AgentProductSession
     workspace: Path
     data_root: Path
@@ -1368,13 +1375,11 @@ class _SessionGoalLifetime:
         assert self._sdk is not None
         await self._sdk.dispose_session_runtime()
 
-    async def _assemble_session(
-        self, *, policy_id: str, create: bool,
-        planning_tool_policy: PolicyEvaluator | None = None,
-        transcript_retained_until: datetime | None = None,
-        approval_resolver: object = None,
-        additional_tool_policy: PolicyEvaluator | None = None,
-    ) -> None:
+    def _new_goal_delegation(
+        self, profile: Any, blobs: SessionBlobStore, reader: TranscriptSourceReader,
+        source_identity: str, approval_resolver: object,
+        additional_tool_policy: PolicyEvaluator | None,
+    ) -> SessionGoalDelegation:
         raise NotImplementedError
 
     def _planning_policy_id(self) -> str:
@@ -1581,47 +1586,39 @@ class _SessionGoalLifetime:
         else:
             await self._scope.invoke(prepare if staged else assemble)
 
-    async def _assemble_goal_session(
-        self,
-        *,
-        policy_id: str,
-        create: bool,
-        work_profile: SessionWorkProfile,
-        new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
-        open_reader: Callable[[Path, str], TranscriptSourceReader],
-        binding_namespace: str,
-        retained_until: datetime | None,
-        new_delegation: Callable[
-            [SessionBlobStore, TranscriptSourceReader, str], SessionGoalDelegation
-        ],
-        new_verification: Callable[
-            [SessionBlobStore, JsonlEventLogBackend, Callable[[], Awaitable[None]]],
-            VerificationExecutor,
-        ],
-        planning_tool_policy: PolicyEvaluator | None,
-        fixed_policy: Callable[..., _SessionGoalPolicy],
-        read_planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]],
+    async def _assemble_session(
+        self, *, policy_id: str, create: bool,
+        planning_tool_policy: PolicyEvaluator | None = None,
+        transcript_retained_until: datetime | None = None,
+        approval_resolver: object = None,
+        additional_tool_policy: PolicyEvaluator | None = None,
     ) -> None:
         """Bind the original Work writer, evidence and operation admission together."""
-        use_delegation = getattr(self._profile, "execution_policy", None) is not None
+        profile = self._profile
+        use_delegation = getattr(profile, "execution_policy", None) is not None
         header, log = self._open_goal_work_history(
-            policy_id, create=create, profile=work_profile, new_store=new_store,
-            planning_tool_policy=planning_tool_policy,
+            policy_id, create=create, profile=self._goal_work_profile,
+            new_store=self._goal_store_factory, planning_tool_policy=planning_tool_policy,
         )
         transcript_source = None
-        if retained_until is not None or use_delegation:
+        if transcript_retained_until is not None or use_delegation:
             transcript_source = await self._open_goal_transcript(
                 self._session.session_manager.get_session_file(),
-                open_reader=open_reader, binding_namespace=binding_namespace,
-                retained_until=retained_until,
+                open_reader=self._goal_transcript_reader,
+                binding_namespace=self._goal_transcript_namespace,
+                retained_until=transcript_retained_until,
             )
         blobs = SessionBlobStore(self.data_root, self.session_id)
         if use_delegation:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
-            self._delegation = new_delegation(blobs, self._source_reader, identity.store_identity)
-        executor = new_verification(
-            blobs, log, lambda: self._session.settle_command_execution(interrupted=True),
+            self._delegation = self._new_goal_delegation(
+                profile, blobs, self._source_reader, identity.store_identity,
+                approval_resolver, additional_tool_policy,
+            )
+        executor = self._goal_verification_type(
+            session=self._session, blobs=blobs, event_log=log,
+            cancel_command=lambda: self._session.settle_command_execution(interrupted=True),
         )
         self._verification_executor = executor
         if self._model_planning and planning_tool_policy is not None:
@@ -1629,7 +1626,7 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = read_planning_policy() if self._model_planning else fixed_policy
+        policy_factory = self._goal_planning_policy(profile) if self._model_planning else self._goal_fixed_policy
         planning_inputs = (
             dict(
                 allowance=self._allowance, tool_policy=planning_tool_policy,

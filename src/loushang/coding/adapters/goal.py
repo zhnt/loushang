@@ -117,6 +117,12 @@ def _ordinary_goal_transport(session):
     return _GOAL_EXECUTION_PROFILE.ordinary_transport(session, standard_stream=stream)
 
 
+def _read_planning_policy(profile=None):
+    from ._goal_planning import ModelPlanningPolicy
+
+    return profile.policy if profile is not None else ModelPlanningPolicy
+
+
 class CodingGoal(_SessionGoalLifetime):
     """A retained profile owner. Use open() or attach(); retain failed cleanup owners."""
 
@@ -127,6 +133,13 @@ class CodingGoal(_SessionGoalLifetime):
     _goal_unprepared_error = "unprepared Coding Goal operation"
 
     _goal_execution_profile = _GOAL_EXECUTION_PROFILE
+    _goal_work_profile = CODING_WORK_PROFILE
+    _goal_store_factory = GoalJournal
+    _goal_transcript_reader = staticmethod(_open_goal_transcript_reader)
+    _goal_transcript_namespace = "coding-goal"
+    _goal_verification_type = CodingVerificationExecutor
+    _goal_fixed_policy = CalculatorPolicy
+    _goal_planning_policy = staticmethod(_read_planning_policy)
 
     def __init__(self, workspace: Path, data_root: Path):
         super().__init__(workspace, data_root)
@@ -250,31 +263,15 @@ class CodingGoal(_SessionGoalLifetime):
 
         return self._profile.tool_policy(self.workspace) if self._profile is not None else PlanningToolPolicy(self.workspace)
 
-    async def _assemble_session(
-        self, *, policy_id, create, planning_tool_policy=None,
-        transcript_retained_until=None, approval_resolver=None, additional_tool_policy=None,
+    def _new_goal_delegation(
+        self, profile, blobs, reader, source_identity, approval_resolver,
+        additional_tool_policy,
     ):
-        profile = self._profile
+        from ._goal_delegation import DelegatedSessions
 
-        def new_delegation(blobs, reader, identity):
-            from ._goal_delegation import DelegatedSessions
-
-            return DelegatedSessions(
-                self, profile, blobs, reader, identity, approval_resolver, additional_tool_policy,
-            )
-
-        await self._assemble_goal_session(
-            policy_id=policy_id, create=create, work_profile=CODING_WORK_PROFILE,
-            new_store=GoalJournal,
-            open_reader=_open_goal_transcript_reader, binding_namespace="coding-goal",
-            retained_until=transcript_retained_until,
-            new_delegation=new_delegation,
-            new_verification=lambda blobs, log, cancel: CodingVerificationExecutor(
-                session=self._session, blobs=blobs, event_log=log, cancel_command=cancel,
-            ),
-            planning_tool_policy=planning_tool_policy,
-            fixed_policy=CalculatorPolicy,
-            read_planning_policy=lambda: _read_planning_policy(profile),
+        return DelegatedSessions(
+            self, profile, blobs, reader, source_identity, approval_resolver,
+            additional_tool_policy,
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
@@ -309,12 +306,6 @@ class CodingGoal(_SessionGoalLifetime):
             ),
         )
 
-
-
-def _read_planning_policy(profile=None):
-    from ._goal_planning import ModelPlanningPolicy
-
-    return profile.policy if profile is not None else ModelPlanningPolicy
 
 
 def inspect_goal(
