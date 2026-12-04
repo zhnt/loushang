@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     ClassVar,
+    Concatenate,
     Generic,
     Literal,
+    ParamSpec,
     Protocol,
     TypeGuard,
     TypeVar,
@@ -630,6 +632,111 @@ _TERMINAL_USAGE = (
 _TerminalQuery = Callable[[], dict[str, object]]
 _TerminalRenderer = Callable[[dict[str, object]], str]
 _TerminalCommand = Callable[[str], HostActionResult]
+
+
+_TerminalReadBinding = tuple[_TerminalQuery | None, _TerminalRenderer]
+_TerminalArgs = ParamSpec("_TerminalArgs")
+_TerminalResult = TypeVar("_TerminalResult")
+
+
+class _TerminalPluginReadClient(Protocol):
+    def management_snapshot(
+        self, *, correlation_id: str, settings_manager: object | None,
+    ) -> dict[str, object]: ...
+
+    def preview_current(self, *, correlation_id: str) -> dict[str, object]: ...
+
+    def support_status(self, *, correlation_id: str) -> dict[str, object]: ...
+
+    def explain_operation(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> dict[str, object]: ...
+
+
+def bind_workspace_plugin_terminal_dispatch(
+    *,
+    current_session: Callable[[], object],
+    fallback_workspace: str | Path | None,
+    open_read_client: Callable[[Path], _TerminalPluginReadClient],
+    correlation_prefix: str,
+    preview: _TerminalReadBinding,
+    inventory: _TerminalReadBinding,
+    support: _TerminalReadBinding,
+    explain: Callable[[str], dict[str, object]] | None,
+    command: _TerminalCommand | None,
+    repair_package: _TerminalCommand | None,
+    execute_command: Callable[[Path, str], HostActionResult],
+    execute_package_repair: Callable[[Path, str], HostActionResult],
+) -> Callable[[str, bool], Awaitable[HostActionResult]]:
+    """Keep default terminal operations on the Session and workspace that admitted them."""
+
+    def scope() -> tuple[object, Path]:
+        session = current_session()
+        manager = getattr(session, "session_manager", None)
+        get_cwd = getattr(manager, "get_cwd", None)
+        value = get_cwd() if callable(get_cwd) else fallback_workspace
+        if value is None:
+            raise RuntimeError("Plugin workspace is unavailable")
+        return session, Path(value).resolve(strict=True)
+
+    def require_scope(session: object, workspace: Path) -> None:
+        current, current_workspace = scope()
+        if current is not session or current_workspace != workspace:
+            raise RuntimeError("Plugin Session workspace changed")
+
+    def bind_default(
+        provided: Callable[_TerminalArgs, _TerminalResult] | None,
+        operation: Callable[Concatenate[Path, _TerminalArgs], _TerminalResult],
+    ) -> Callable[_TerminalArgs, _TerminalResult] | None:
+        if provided is not None or fallback_workspace is None:
+            return provided
+
+        def guarded(*args: _TerminalArgs.args, **kwargs: _TerminalArgs.kwargs) -> _TerminalResult:
+            session, workspace = scope()
+            with WorkspaceOperationGuard(lambda: require_scope(session, workspace)):
+                return operation(workspace, *args, **kwargs)
+
+        return guarded
+
+    def read_workspace(workspace: Path, *, route: str) -> dict[str, object]:
+        if route == "/plugins list":
+            session = current_session()
+            return open_read_client(workspace).management_snapshot(
+                correlation_id=f"{correlation_prefix}:list",
+                settings_manager=getattr(session, "settings_manager", None),
+            )
+        client = open_read_client(workspace)
+        if route == "/plugins":
+            return client.preview_current(correlation_id=correlation_prefix)
+        return client.support_status(correlation_id=f"{correlation_prefix}:status")
+
+    def explain_workspace(workspace: Path, operation_id: str, /) -> dict[str, object]:
+        return open_read_client(workspace).explain_operation(
+            operation_id, correlation_id=f"{correlation_prefix}:explain",
+        )
+
+    queries = {
+        route: (bind_default(provided, partial(read_workspace, route=route)), render)
+        for route, (provided, render) in (
+            ("/plugins", preview), ("/plugins list", inventory), ("/plugins status", support),
+        )
+    }
+    explain_default = bind_default(explain, explain_workspace)
+    command_default = bind_default(command, execute_command)
+    repair_default = bind_default(repair_package, execute_package_repair)
+
+    async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
+        return await dispatch_plugin_terminal_command(
+            text,
+            has_attachments=has_attachments,
+            session_commands=lambda: getattr(current_session(), "list_commands", None),
+            queries=queries,
+            explain=explain_default,
+            command=command_default,
+            repair_package=repair_default,
+        )
+
+    return dispatch
 
 
 async def dispatch_plugin_terminal_command(

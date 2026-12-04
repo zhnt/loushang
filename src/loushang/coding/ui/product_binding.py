@@ -5,9 +5,8 @@ from __future__ import annotations
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import Any, Concatenate, ParamSpec, TextIO, TypeVar, cast
+from typing import Any, TextIO, cast
 
 from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
@@ -29,7 +28,9 @@ from loushang.coding.plugin_manager.ui import (
 from loushang.foundation.observability import get_log
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_listing import render_plugin_management_list
-from loushang.harness.cli.plugin_management import dispatch_plugin_terminal_command
+from loushang.harness.cli.plugin_management import (
+    bind_workspace_plugin_terminal_dispatch,
+)
 from loushang.harness.cli.plugin_preview import (
     render_plugin_preview as _format_coding_plugin_preview,
 )
@@ -43,7 +44,6 @@ from loushang.harness.session import (
     require_active_session,
     session_operation_resolver,
 )
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
 from loushang.harnesstui.conversation.action_presentation import (
     ConversationActionPresentationPort,
     PresentedConversationActionHost,
@@ -65,8 +65,6 @@ from loushang.harnesstui.conversation.intents import (
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
 _format_coding_plugin_operation_explanation = render_plugin_operation_explanation
-_PluginArgs = ParamSpec("_PluginArgs")
-_PluginResultT = TypeVar("_PluginResultT")
 
 @dataclass(frozen=True, slots=True)
 class ScreenCodingDebugBinding:
@@ -100,71 +98,19 @@ def build_coding_ui_controller(
     def current_session() -> Any:
         return _current_coding_session(session=session, runtime=runtime)
 
-    def plugin_scope() -> tuple[Any, Path]:
-        current = current_session()
-        manager = getattr(current, "session_manager", None)
-        get_cwd = getattr(manager, "get_cwd", None)
-        value = get_cwd() if callable(get_cwd) else plugin_workspace
-        if value is None:
-            raise RuntimeError("Plugin workspace is unavailable")
-        return current, Path(value).resolve(strict=True)
-
-    def assert_plugin_scope(bound_session: Any, workspace: Path) -> None:
-        current, current_workspace = plugin_scope()
-        if current is not bound_session or current_workspace != workspace:
-            raise RuntimeError("Plugin Session workspace changed")
-
-    def bind_plugin_workspace(
-        provided: Callable[_PluginArgs, _PluginResultT] | None,
-        operation: Callable[Concatenate[Path, _PluginArgs], _PluginResultT],
-    ) -> Callable[_PluginArgs, _PluginResultT] | None:
-        if provided is not None or plugin_workspace is None:
-            return provided
-
-        def guarded(
-            *args: _PluginArgs.args, **kwargs: _PluginArgs.kwargs
-        ) -> _PluginResultT:
-            bound_session, workspace = plugin_scope()
-            with WorkspaceOperationGuard(
-                lambda: assert_plugin_scope(bound_session, workspace)
-            ):
-                return operation(workspace, *args, **kwargs)
-
-        return guarded
-
-    def read_workspace(workspace: Path, *, route: str) -> dict[str, object]:
-        if route == "/plugins list":
-            current = current_session()
-            return open_coding_plugin_management_read_client(workspace).management_snapshot(
-                correlation_id="coding:tui:plugins:list",
-                settings_manager=getattr(current, "settings_manager", None),
-            )
-        client = open_coding_plugin_management_read_client(workspace)
-        if route == "/plugins":
-            return client.preview_current(correlation_id="coding:tui:plugins")
-        return client.support_status(correlation_id="coding:tui:plugins:status")
-
-    def explain_workspace(workspace: Path, operation_id: str, /) -> dict[str, object]:
-        return open_coding_plugin_management_read_client(workspace).explain_operation(
-            operation_id, correlation_id="coding:tui:plugins:explain"
-        )
-
-    plugin_queries = {
-        route: (bind_plugin_workspace(provided, partial(read_workspace, route=route)), render)
-        for route, provided, render in (
-            ("/plugins", plugin_preview, _format_coding_plugin_preview),
-            ("/plugins list", plugin_management_snapshot, _format_coding_plugin_management_list),
-            ("/plugins status", plugin_support_status, _format_coding_plugin_support_status),
-        )
-    }
-    plugin_explain = bind_plugin_workspace(plugin_operation_explanation, explain_workspace)
-    plugin_mutation = bind_plugin_workspace(
-        plugin_command,
-        lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-    )
-    package_repair = bind_plugin_workspace(
-        plugin_package_repair_command,
-        lambda workspace, text: execute_coding_package_repair_ui_command(workspace, text),
+    dispatch_plugins = bind_workspace_plugin_terminal_dispatch(
+        current_session=current_session,
+        fallback_workspace=plugin_workspace,
+        open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
+        correlation_prefix="coding:tui:plugins",
+        preview=(plugin_preview, _format_coding_plugin_preview),
+        inventory=(plugin_management_snapshot, _format_coding_plugin_management_list),
+        support=(plugin_support_status, _format_coding_plugin_support_status),
+        explain=plugin_operation_explanation,
+        command=plugin_command,
+        repair_package=plugin_package_repair_command,
+        execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
+        execute_package_repair=lambda workspace, text: execute_coding_package_repair_ui_command(workspace, text),
     )
 
     async def dispatch_session_command(
@@ -185,15 +131,7 @@ def build_coding_ui_controller(
                 return HostActionResult(error_message="Goal result belongs to the previous Session.")
             return result
         if isinstance(text, str) and (text == "/plugins" or text.startswith("/plugins ")):
-            return await dispatch_plugin_terminal_command(
-                text,
-                has_attachments=bool(getattr(intent, "images", None)),
-                session_commands=lambda: getattr(current_session(), "list_commands", None),
-                queries=plugin_queries,
-                explain=plugin_explain,
-                command=plugin_mutation,
-                repair_package=package_repair,
-            )
+            return await dispatch_plugins(text, bool(getattr(intent, "images", None)))
         if getattr(intent, "images", None):
             return None
         current = current_session()
