@@ -56,6 +56,10 @@ from loushang.harness.cli.session_resolution import (
     resolve_agent_cli_continuity_session,
     resolve_agent_cli_session,
 )
+from loushang.harness.diagnostics.observability_runtime import (
+    ProblemSourceResolver,
+    startup_observability_context,
+)
 from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,
@@ -71,6 +75,7 @@ from loushang.harness.tools.workspace import (
 from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 if TYPE_CHECKING:
+    from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
     from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
@@ -559,6 +564,33 @@ class AgentCliStatePreparationPorts(Generic[AgentArgsT]):
     format_error: Callable[[BaseException], str] = str
 
 
+def prepare_agent_cli_registry(
+    services: object,
+    runtime_settings: WorkspaceToolRuntimeSettings,
+    approval_resolver: object,
+    *,
+    build_registry: Callable[..., object],
+) -> object:
+    """Pass the prepared Session services to the Product's registry factory."""
+    return build_registry(
+        diagnostics_service=getattr(services, "diagnostics_service", None),
+        settings_manager=getattr(services, "settings_manager", None),
+        approval_resolver=approval_resolver,
+        runtime_settings=runtime_settings,
+    )
+
+
+def prepare_agent_cli_interactive_approval(
+    fallback: ApprovalResolver | None = None,
+) -> InteractiveApprovalResolver:
+    from loushang.harness.approval import (
+        HeadlessApprovalResolver,
+        InteractiveApprovalResolver,
+    )
+
+    return InteractiveApprovalResolver(fallback=fallback or HeadlessApprovalResolver(mode="deny"))
+
+
 async def prepare_agent_cli_application_state(
     context: CliBootstrapContext[AgentArgsT],
     *,
@@ -919,13 +951,19 @@ async def configure_bound_agent_cli_session(
     )
 
 
+def agent_cli_startup_observability(
+    context: CliBootstrapContext[AgentArgsT], state: AgentCliApplicationState[AgentArgsT], *,
+    source_resolver: ProblemSourceResolver,
+) -> AbstractContextManager[None]:
+    return startup_observability_context(
+        args=context.args, services=state.services, cwd=context.project_root, source_resolver=source_resolver,
+    )
+
+
 async def run_agent_cli_continuity_bootstrap(
     context: CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object],
     *,
-    open_composition: Callable[
-        [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
-        Awaitable[_ContinuityCompositionLifetime],
-    ],
+    open_composition: Callable[..., Awaitable[_ContinuityCompositionLifetime]],
     shutdown_continuity: Callable[[object], Awaitable[None]],
     run_picker: Callable[..., Awaitable[_ContinuitySelection | None]],
     cleanup_label: str,
@@ -945,7 +983,14 @@ async def run_agent_cli_continuity_bootstrap(
         )
     session = await resolve_agent_cli_continuity_session(
         context.runtime,
-        open_composition=lambda: open_composition(context),
+        open_composition=lambda: open_composition(
+            context.runtime,
+            settings_manager=context.state.settings_manager,
+            session_dir=context.state.session_dir,
+            cwd=bootstrap.project_root,
+            all_sessions=context.state.args.all_sessions,
+            diagnostics_service=getattr(context.state.services, "diagnostics_service", None),
+        ),
         shutdown_continuity=shutdown_continuity,
         run_picker=run_picker,
         stdin=bootstrap.stdin,

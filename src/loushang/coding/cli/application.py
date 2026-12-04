@@ -109,14 +109,12 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
 from loushang.coding.session.continuity import (
-    CodingContinuityRuntimePort,
     shutdown_coding_continuity,
 )
 from loushang.coding.ui.mode import run_coding_tui
 from loushang.coding.workflow import run_prompt_steps_workflow
 from loushang.harness.approval import (
     ApprovalResolver,
-    HeadlessApprovalResolver,
     InteractiveApprovalResolver,
 )
 from loushang.harness.approval import (
@@ -159,12 +157,18 @@ from loushang.harness.cli.agent_args import (
 from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
-from loushang.harness.cli.agent_host import prepare_agent_cli_session_input
+from loushang.harness.cli.agent_host import (
+    agent_cli_session_observability,
+    prepare_agent_cli_session_input,
+)
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
+    agent_cli_startup_observability,
     build_agent_cli_runtime,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
+    prepare_agent_cli_interactive_approval,
+    prepare_agent_cli_registry,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
     run_plugin_current_preview,
@@ -179,10 +183,6 @@ from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.diagnostics.observability_runtime import (
-    session_observability_context,
-    startup_observability_context,
-)
 from loushang.harness.host.product_host import (
     ProductHostLifecycle,
     dispose_runtime_or_session,
@@ -410,14 +410,8 @@ async def run_cli(
             ),
             workflow_output_mode=agent_cli_output_mode,
             prepare_host_input=_prepare_coding_host_input,
-            observability_context=lambda args, session, project_root, mode: (
-                session_observability_context(
-                    args=args,
-                    session=session,
-                    cwd=project_root,
-                    mode=mode,
-                    source_resolver=coding_diagnostic_source,
-                )
+            observability_context=partial(
+                agent_cli_session_observability, source_resolver=coding_diagnostic_source,
             ),
         )
         host_runners = AgentCliHostRunners(
@@ -426,11 +420,8 @@ async def run_cli(
             prompt=prompt_runner,
             workflow=workflow_runner,
             plain=print_runner,
-            rpc=(
-                _run_coding_rpc_host
-                if rpc_runner is run_rpc_host and mode_runner is run_agent_mode
-                else rpc_runner
-            ),
+            rpc=rpc_runner,
+            product_rpc=_run_coding_rpc_host,
             channel=channel_runner,
             tui=tui_runner,
             prompt_plan=run_prompt_plan_command,
@@ -450,11 +441,8 @@ async def run_cli(
             runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
             format_runtime_identity=format_coding_runtime_identity_text,
             validated_operation=_run_work_log_inspect,
-            startup_context=lambda context, state: startup_observability_context(
-                args=context.args,
-                services=state.services,
-                cwd=context.project_root,
-                source_resolver=coding_diagnostic_source,
+            startup_context=partial(
+                agent_cli_startup_observability, source_resolver=coding_diagnostic_source,
             ),
             configure_session=configure_bound_agent_cli_session,
             session_operations=_run_coding_cli_operations,
@@ -466,14 +454,7 @@ async def run_cli(
             services=services,
             pre_session_bootstrap=partial(
                 run_agent_cli_continuity_bootstrap,
-                open_composition=lambda context: bind_coding_configured_continuity(
-                    cast(CodingContinuityRuntimePort, context.runtime),
-                    settings_manager=context.state.settings_manager,
-                    session_dir=context.state.session_dir,
-                    cwd=context.bootstrap.project_root,
-                    all_sessions=context.state.args.all_sessions,
-                    diagnostics_service=getattr(context.state.services, "diagnostics_service", None),
-                ),
+                open_composition=bind_coding_configured_continuity,
                 shutdown_continuity=shutdown_coding_continuity,
                 run_picker=continuity_runner,
                 cleanup_label="Coding Continuity bootstrap cleanup",
@@ -566,27 +547,11 @@ def _coding_state_preparation_ports(
             workflow_runner=workflow_runner,
         ),
         build_empty_tool_registry=WorkspaceToolRegistry,
-        build_tool_registry=lambda services, runtime_settings, approval_resolver: (
-            build_builtin_tool_registry(
-                diagnostics_service=getattr(
-                    services,
-                    "diagnostics_service",
-                    None,
-                ),
-                settings_manager=getattr(services, "settings_manager", None),
-                approval_resolver=cast(ApprovalResolver | None, approval_resolver),
-                runtime_settings=runtime_settings,
-            )
+        build_tool_registry=partial(
+            prepare_agent_cli_registry, build_registry=build_builtin_tool_registry,
         ),
         policy_factory=PolicyEngine,
-        build_interactive_approval_resolver=lambda fallback=None: (
-            InteractiveApprovalResolver(
-                fallback=cast(
-                    ApprovalResolver,
-                    fallback or HeadlessApprovalResolver(mode="deny"),
-                )
-            )
-        ),
+        build_interactive_approval_resolver=prepare_agent_cli_interactive_approval,
         run_resource_toggle=run_resource_toggle_operation,
         build_plugin_management=build_coding_plugin_management_cli_binding,
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,

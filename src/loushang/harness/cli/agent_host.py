@@ -36,6 +36,10 @@ from loushang.harness.cli.turns import (
     project_domain_turns_to_cli,
     run_keyword_cli_turns,
 )
+from loushang.harness.diagnostics.observability_runtime import (
+    ProblemSourceResolver,
+    session_observability_context,
+)
 from loushang.harness.host.mode import ModeConfig, ModeName
 from loushang.harness.host.prompt_input import PromptInputPlan
 
@@ -100,6 +104,16 @@ class AgentCliHostRunners:
     default_prompt: CliKeywordRunner
     default_plain: CliKeywordRunner
     default_rpc: Callable[..., object]
+    product_rpc: Callable[..., object] | None = None
+
+
+def agent_cli_session_observability(
+    args: AgentCliArgs, session: object, project_root: Path, mode: str, *,
+    source_resolver: ProblemSourceResolver,
+) -> AbstractContextManager[None]:
+    return session_observability_context(
+        args=args, session=session, cwd=project_root, mode=mode, source_resolver=source_resolver,
+    )
 
 
 @dataclass(frozen=True)
@@ -345,9 +359,16 @@ async def run_agent_cli_host(
                 "Error: @file arguments are not supported in RPC mode.\n"
             )
             return 2
-        if runners.rpc is not runners.default_rpc:
+        rpc = runners.rpc
+        if (
+            rpc is runners.default_rpc
+            and runners.mode is runners.default_mode
+            and runners.product_rpc is not None
+        ):
+            rpc = runners.product_rpc
+        if rpc is not runners.default_rpc:
             return await _invoke(
-                runners.rpc,
+                rpc,
                 runtime=request.runtime,
                 stdin=request.stdin,
                 stdout=request.stdout,
