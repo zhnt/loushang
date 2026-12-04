@@ -9,7 +9,7 @@ from .product_worker_history_preflight_v2 import (
     CodingWorkerV2SealError,
 )
 
-seal_coding_product_worker_v1_history_for_v2 = _PRODUCT_HISTORY_CUTOVER.seal
+seal_coding_product_worker_v1_history_for_v2 = _PRODUCT_HISTORY_CUTOVER.seal_history
 
 
 __all__ = [

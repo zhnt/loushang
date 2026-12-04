@@ -6,7 +6,7 @@ from .product_worker_history_preflight_v2 import (
 )
 
 retire_coding_worker_v2_history_under_guard = _PRODUCT_HISTORY_CUTOVER.retire_under_guard
-retire_coding_product_worker_v2_history = _PRODUCT_HISTORY_CUTOVER.retire
+retire_coding_product_worker_v2_history = _PRODUCT_HISTORY_CUTOVER.retire_history
 
 
 __all__ = [

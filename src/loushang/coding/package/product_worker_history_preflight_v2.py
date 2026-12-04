@@ -7,7 +7,7 @@ reopen this evidence, and durably commit all five streams together.
 from __future__ import annotations
 
 from loushang.harness.package_product._linux_worker_history import (
-    PosixProductHistoryCutover,
+    PosixProductHistoryCommands,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._publication import HistoryPublication
@@ -45,10 +45,10 @@ CodingWorkerV2OwnerCommitError.__module__ = "loushang.coding.package.product_wor
 CodingWorkerV2RetirementError.__module__ = "loushang.coding.package.product_worker_history_retire_v2"
 CodingWorkerV2SealError.__module__ = "loushang.coding.package.product_worker_history_rotate_v2"
 
-_PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCutover[
+_PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCommands[
     CodingWorkerHistoryRetentionReviewV1, CodingWorkerPreparedProductCutoverV2,
     CodingWorkerV2PreparationIntent, CodingWorkerProductCutoverIndexV2,
-] = PosixProductHistoryCutover(
+] = PosixProductHistoryCommands(
     product_id="coding",
     product_label="Coding",
     bindings_for_product=_history_proof_bindings,

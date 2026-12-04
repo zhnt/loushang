@@ -11,7 +11,7 @@ from .product_worker_history_preflight_v2 import (
 )
 
 commit_coding_worker_v2_owner_under_guard = _PRODUCT_HISTORY_CUTOVER.commit_under_guard
-commit_coding_product_worker_v2_owner = _PRODUCT_HISTORY_CUTOVER.commit
+commit_coding_product_worker_v2_owner = _PRODUCT_HISTORY_CUTOVER.commit_owner
 
 
 __all__ = [
