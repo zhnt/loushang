@@ -471,12 +471,12 @@ class SessionGoalDelegation:
         self.selection = selection
         self.revision = 0
         self.gate = asyncio.Lock()
-        self.children = {}
+        self.children: dict[AgentRef, DelegatedChildRuntime] = {}
         self.last_ref = None
         self.active = None
         self.closing = False
         self.fenced = False
-        self.cleanup_pending = set()
+        self.cleanup_pending: set[AgentRef] = set()
         self.model = self.model_data(session)
 
     def _initialize_goal_family(

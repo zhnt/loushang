@@ -130,6 +130,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.planning import PlanningModelAllowance
     from loushang.harnesswork.integrations.session import SessionPromptPort
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
+    from loushang.harnesswork.integrations.verification import _VerificationSession
     from loushang.harnesswork.runtime import WorkRuntime
 
 
@@ -1598,13 +1599,13 @@ class _SessionGoalLifetime:
         use_delegation = getattr(profile, "execution_policy", None) is not None
         header, log = self._open_goal_work_history(
             policy_id, create=create, profile=self._goal_work_profile,
-            new_store=self._goal_store_factory, planning_tool_policy=planning_tool_policy,
+            new_store=type(self)._goal_store_factory, planning_tool_policy=planning_tool_policy,
         )
         transcript_source = None
         if transcript_retained_until is not None or use_delegation:
             transcript_source = await self._open_goal_transcript(
                 self._session.session_manager.get_session_file(),
-                open_reader=self._goal_transcript_reader,
+                open_reader=type(self)._goal_transcript_reader,
                 binding_namespace=self._goal_transcript_namespace,
                 retained_until=transcript_retained_until,
             )
@@ -1617,7 +1618,7 @@ class _SessionGoalLifetime:
                 approval_resolver, additional_tool_policy,
             )
         executor = self._goal_verification_type(
-            session=self._session, blobs=blobs, event_log=log,
+            session=cast("_VerificationSession", self._session), blobs=blobs, event_log=log,
             cancel_command=lambda: self._session.settle_command_execution(interrupted=True),
         )
         self._verification_executor = executor
@@ -1626,7 +1627,11 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = self._goal_planning_policy(profile) if self._model_planning else self._goal_fixed_policy
+        policy_factory = (
+            type(self)._goal_planning_policy(profile)
+            if self._model_planning
+            else type(self)._goal_fixed_policy
+        )
         planning_inputs = (
             dict(
                 allowance=self._allowance, tool_policy=planning_tool_policy,
