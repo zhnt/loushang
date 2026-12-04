@@ -11163,3 +11163,35 @@ in-degree one and out-degree ten. Coding has 41,631 directory lines and
 42,637 attributed lines including the previously accounted 1,006 external
 lines. This is 16,830 below fixed main and 27,637 above target. Full P1–P4,
 native Windows and final ownership review remain open.
+
+### Managed child failure boundary and legacy launchd admission
+
+The installed Coding managed-process entry calls the AppHost process boundary
+to render bounded stderr after the original bootstrap settles its descriptor
+and child owners. The lower-level managed entry still exposes exceptions to
+its callers. Hosting's launchd observer now owns the marker check, native
+observation, and refusal of a still-registered job. Coding supplies the
+existing marker, launchd label derivation and Product error type. AppHost
+continues to own the separate legacy continuity import.
+[Managed child process boundary](../../../../src/loushang/apphost/managed/bootstrap.py)
+[Hosting launchd observation](../../../../src/loushang/hosting/service_launchd.py)
+
+At baseline `54e6e51ff` and candidate `e868d7ac1`, the same focused Linux
+selection passed 20 cases and skipped three under the existing host-runtime
+selector. Both revisions failed the same three trace cases and the same
+legacy continuity fixture setup. A local diagnostic unwrapped the trace
+failure and located the fixture's plain object at the existing exact
+`ManagedMuxServiceBindingV1` admission check. The legacy continuity fixture
+failed the managed-private ancestry check under the group-writable workspace
+root. Nine direct comparisons matched dispatch arguments, return code,
+stdout, stderr, launchd lookup order and exception cause on both versions.
+Scoped Ruff and mypy passed. Native launchd was not exercised.
+
+Coding removed 20 lines and added 18, including the compatibility imports.
+AppHost gained 18 and Hosting gained 21, raising production source by 37
+lines. The original Coding failure translation and job observation bodies
+exited. Hosted has 4,632 physical lines, in-degree one and out-degree ten.
+Coding has 41,629 directory lines and 42,635 attributed lines including the
+previously accounted 1,006 external lines. This is 16,832 below fixed main and
+27,635 above target. Full P1–P4, native platforms and final ownership review
+remain open.
