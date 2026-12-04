@@ -8201,3 +8201,37 @@ Migrating body statements alone in these groups would leave the bulk of
 the Package count. Complete-operation batches also need the current
 callers of the corresponding record types, import entries and route
 bindings. The inventory has no reduction credit.
+
+### Fenced Plugin revision selection
+
+At `e7922419c`, the installed Capability-only and combined builtin/data
+entries use the same [Harness Package revision owner](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py).
+The owner checks the requested Capability group and its order, matches
+the external data selection to the live Store when the base is included,
+and then opens the verified revisions. Harness Session uses that same
+owner inside its existing preparation scope. Coding provides the
+first-party group and policy, and keeps the existing public entries.
+
+The two revisions matched all 48 controlled observations with the same
+Wheels built from the fixed baseline. The successful cases include
+Capability-only, combined builtins and combined external data. The
+remaining observations exercise rejection, cancellation, failed capture,
+cleanup and retries. The separate historical fixture replay matched
+between revisions and reproduced the same 39 discrepancies on both.
+Four exported function signatures and six exports matched. Scoped Ruff
+and mypy passed.
+
+The four targeted non-live production cases passed before and after.
+They cover the LSP-only Session route when the base is disabled or
+removed, an installed external data skill, and refusal when the base
+revision is missing. The initial baseline's two LSP-only cases failed
+editable-origin verification because its installation named the migrated
+checkout. Both passed after an offline editable installation of the
+fixed baseline checkout.
+
+Coding removed 45 lines and added 15 for the retained entries and policy
+bindings. Harness gained 57 net and the four production roots gained 27.
+No compatibility entry was added. Package has 14,180 lines with in-degree
+12 and out-degree 7. Composition has 5,151 lines with in-degree 13 and
+out-degree 14. Total Coding attribution is 45,973 lines, including
+44,967 directory lines and 109 internal edges. The gap is 30,973 lines.
