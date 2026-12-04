@@ -210,16 +210,6 @@ async def prepare_coding_resume_continuation(
     Commit uncertainty requires original logical-input lookup, not another input.
     """
 
-    async def open_writer(required_capabilities: frozenset[str]) -> SessionManager:
-        return await manager_type._load_resume_writer(
-            session_file,
-            plan=plan,
-            current_owner_inputs=current_owner_inputs,
-            required_writer_capabilities=required_capabilities,
-            _factory=resume_writer_factory,
-            **({"_hosted_workspace": _hosted_workspace} if _hosted_workspace is not None else {}),
-        )
-
     def prepare_plugin_state_root(manager: SessionManager) -> Path:
         return prepare_coding_product_approval_state_root(
             _coding_capability_plugin_state_root(manager, session_id=attempt.session_id)
@@ -265,16 +255,18 @@ async def prepare_coding_resume_continuation(
         require_current_epoch_settlement=require_current_epoch_settlement,
         writer_admission=_WRITER_ADMISSION,
         manager_type=manager_type,
+        session_file=session_file,
         plan=plan,
+        current_owner_inputs=current_owner_inputs,
+        writer_factory=resume_writer_factory,
+        hosted_workspace=_hosted_workspace,
         require_selection=lambda: CodingFencedProductApplicationSelection.require_resume_selection(
             product_owner_selection, worker_candidates, worker_candidate_plugin_id,
         ),
         worker_candidates=worker_candidates,
         worker_plugin_id=worker_candidate_plugin_id,
-        open_writer=open_writer,
         build_session=build_session,
         prepare_plugin_state_root=prepare_plugin_state_root,
-        composition_comparison=plan.composition_comparison,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,
         retained_cleanup_error=CodingResumeContinuationCleanupFailure,

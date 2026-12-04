@@ -13,7 +13,17 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, NamedTuple, Protocol, Self, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypeVar,
+)
 
 from loushang.ai.model import Model, ModelSelection, available_thinking_levels
 from loushang.ai.types import UserMessage
@@ -305,6 +315,10 @@ class _ResumeContinuationTranscript(
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
+
+    if TYPE_CHECKING:
+        @classmethod
+        async def _load_resume_writer(cls, *args: Any, **kwargs: Any) -> Self: ...
 
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
     _resume_runtime_publication_pending: bool = False

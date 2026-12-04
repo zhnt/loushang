@@ -732,12 +732,11 @@ class _DetachedResumeRecord(Protocol):
     def path(self) -> Path: ...
 
 
-class _DetachedResumeWriter(Protocol):
-    @classmethod
-    async def _load_resume_writer(cls, *args: Any, **kwargs: Any) -> Self: ...
-
-
-_DetachedWriterCo = TypeVar("_DetachedWriterCo", bound=_DetachedResumeWriter, covariant=True)
+_WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any])
+_DetachedWriterCo = TypeVar(
+    "_DetachedWriterCo", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any],
+    covariant=True,
+)
 
 
 class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
@@ -751,13 +750,34 @@ class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
     def writer_factory(self) -> object: ...
 
 
+async def _open_resume_writer(
+    manager_type: type[_WriterT],
+    session_file: str | Path,
+    *,
+    plan: _RecordedActivationPlan,
+    current_owner_inputs: Sequence[_ActivationOwnerRef],
+    writer_factory: object,
+    required_capabilities: frozenset[str] | None = None,
+    hosted_workspace: object | None = None,
+) -> _WriterT:
+    options: dict[str, object] = {}
+    if required_capabilities is not None:
+        options["required_writer_capabilities"] = required_capabilities
+    options["_factory"] = writer_factory
+    if hosted_workspace is not None:
+        options["_hosted_workspace"] = hosted_workspace
+    return await manager_type._load_resume_writer(
+        session_file, plan=plan, current_owner_inputs=current_owner_inputs, **options,
+    )
+
+
 async def open_detached_resume_writer(
     source: _DetachedResumeInputSource[_DetachedWriterCo], plan: _RecordedActivationPlan,
 ) -> _DetachedWriterCo:
     """Open the original detached Writer using the same saved Plan and owner inputs."""
-    return await source.manager_type._load_resume_writer(
-        source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-        _factory=source.writer_factory,
+    return await _open_resume_writer(
+        source.manager_type, source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+        writer_factory=source.writer_factory,
     )
 
 
@@ -1612,7 +1632,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 self.agent.call_options = original_options
 
 
-_WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any])
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
 _ContinuationT = TypeVar("_ContinuationT")
@@ -1743,14 +1762,16 @@ async def prepare_resume_continuation(
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
     writer_admission: ResumeWriterAdmission[_PluginParentsT],
     manager_type: type[_WriterT],
-    plan: _ResumePlanRead,
+    session_file: str | Path,
+    plan: _RecordedActivationPlan,
+    current_owner_inputs: Sequence[_ActivationOwnerRef],
+    writer_factory: object,
+    hosted_workspace: object | None,
     require_selection: Callable[[], object],
     worker_candidates: bool,
     worker_plugin_id: str | None,
-    open_writer: Callable[[frozenset[str]], Awaitable[_WriterT]],
     build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
     prepare_plugin_state_root: Callable[[_WriterT], Path],
-    composition_comparison: _ResumeCompositionFacts,
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
     retained_cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -1759,6 +1780,7 @@ async def prepare_resume_continuation(
 ) -> _ContinuationT:
     """Commit initial input on the original Writer and publish its prepared Session."""
 
+    composition_comparison = plan.composition_comparison
     admitted = writer_admission.prepare(
         manager_type, plan, attempt, require_selection=require_selection,
         worker_candidates=worker_candidates, worker_plugin_id=worker_plugin_id,
@@ -1792,7 +1814,11 @@ async def prepare_resume_continuation(
     phase = "writer_preparation"
     current()
     try:
-        writer = manager = await open_writer(admitted.required_capabilities)
+        writer = manager = await _open_resume_writer(
+            manager_type, session_file, plan=plan, current_owner_inputs=current_owner_inputs,
+            writer_factory=writer_factory, required_capabilities=admitted.required_capabilities,
+            hosted_workspace=hosted_workspace,
+        )
         with writer._lifecycle_session.sync_operation_scope():
             current()
             writer._require_fresh_resume_input(attempt, input_record_id)
