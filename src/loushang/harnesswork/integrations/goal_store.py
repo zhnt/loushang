@@ -394,6 +394,18 @@ def _read_cold_goal_history(
         yield None
 
 
+def read_session_goal_history(
+    *, session_id: str, session_directory: Path, policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    missing_ok: bool = False,
+) -> GoalHistory | None:
+    """Borrow only a read lease on the original Session's Goal journal."""
+    header = GoalHeader(session_id, session_id, policy_id)
+    store = new_read_only_store(session_directory, header)
+    with _read_cold_goal_history(store, missing_ok=missing_ok) as history:
+        return history
+
+
 @dataclass(frozen=True, slots=True)
 class DetachedGoalWorkFacts:
     goal: GoalState

@@ -115,7 +115,7 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
-    from loushang.harnesswork.goal.tasks import TaskPolicy, TrustedReviewRecord
+    from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.agent_session import StreamFn
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
@@ -1183,17 +1183,25 @@ class _TracedSessionGoalPolicy(Protocol):
     def trace(self, basis: GoalBasis, facts: GoalFacts) -> dict[str, object]: ...
 
 
-class _InteractiveTaskAdmissionPolicy(Protocol):
+class _InteractiveTaskPolicy(Protocol):
+    _facts: Callable[[], GoalFacts]
+    allowance: PlanningModelAllowance
+    pending_review: tuple[str, bool, str] | None
+
     @property
     def _snapshot(self) -> Mapping[str, object]: ...
 
     def method_identity(self, name: str | None) -> str | None: ...
 
     async def refresh(self) -> None: ...
+    def planning_context(self, basis: GoalBasis) -> tuple[Mapping[str, object], object]: ...
+    def action_identity(self, basis: GoalBasis, snapshot: Mapping[str, object]) -> str: ...
+    def review_check_status(
+        self, basis: GoalBasis, snapshot: Mapping[str, object],
+    ) -> tuple[int, bool]: ...
 
 
 _GoalResultT = TypeVar("_GoalResultT")
-_TaskAllowanceT = TypeVar("_TaskAllowanceT")
 
 
 class _GoalSessionRuntime(Protocol):
@@ -1454,45 +1462,6 @@ class _SessionGoalLifetime:
                 reservation.release()
 
         return await self._scope.invoke(bind)
-
-    async def _create_interactive_task(
-        self, task: GoalTask, *,
-        check_current: Callable[[], None] | None,
-        resolve_method: Callable[[], str | None],
-        new_allowance: Callable[[], _TaskAllowanceT],
-        retain_allowance: Callable[[str, _TaskAllowanceT], None],
-    ) -> str:
-        """Publish the task contract and install its allowance under Session admission."""
-        def publish() -> str:
-            if check_current is not None:
-                check_current()
-            if self._closing or self._closed or self.controller.fenced:
-                raise GoalError("Goal binding closing or fenced")
-            if any(
-                goal.status in {"active", "paused"}
-                for goal in self.controller.history.goals.values()
-            ):
-                raise GoalError("finish or abandon the current Goal before creating another")
-            contract = task.data()
-            method = resolve_method()
-            contract["method"] = method
-            policy = cast(_InteractiveTaskAdmissionPolicy, self._policy)
-            contract["method_identity"] = policy.method_identity(method)
-            snapshot = dict(policy._snapshot)
-            allowance = new_allowance()
-            goal_id = f"goal-{uuid4().hex[:12]}"
-            self.controller.create(
-                goal_id, (Requirement("R1", task.text),),
-                command_id=f"{goal_id}:create", limit=TASK_LIMITS["work_intents"],
-                metadata={"task_contract": contract, "initial_inventory": snapshot},
-            )
-            retain_allowance(goal_id, allowance)
-            return goal_id
-
-        return await self._admit_goal_candidate(
-            lambda: cast(_InteractiveTaskAdmissionPolicy, self._policy).refresh(),
-            publish=publish,
-        )
 
     async def _initialize_goal_session(
         self,
@@ -1862,43 +1831,6 @@ class _SessionGoalLifetime:
             self, goal_id, command_id=command_id, revision=revision, epoch=epoch,
         )
 
-    async def _advance_task_review(
-        self, goal_id: str, identity: str, *, approved: bool, reason: str,
-        read_basis: Callable[[str], Awaitable[str]],
-    ):
-        """Revalidate the human decision across resume and settle its staged Work."""
-        if (
-            type(approved) is not bool
-            or not isinstance(reason, str)
-            or not reason.strip()
-        ):
-            raise GoalError("review requires a boolean decision and concrete reason")
-        if await read_basis(goal_id) != identity:
-            raise GoalError("review candidate changed; review again")
-        state = self.controller.query(goal_id)
-        if state.status == "paused":
-            control_observed_goal(
-                self, goal_id, state, "resume",
-                command_id=f"review-resume-{uuid4().hex}", reason="user_review",
-            )
-        # Resume may change the epoch. All other reviewed facts must still match.
-        state = self.controller.query(goal_id)
-        current = await read_basis(goal_id)
-        original, latest = json.loads(identity), json.loads(current)
-        original["epoch"] = latest["epoch"]
-        if original != latest:
-            raise GoalError("review candidate changed; review again")
-        cast("TaskPolicy", self._policy).pending_review = (current, approved, reason)
-        try:
-            return await self.advance(
-                goal_id,
-                command_id=f"review-{uuid4().hex}",
-                revision=state.revision,
-                epoch=state.epoch,
-            )
-        finally:
-            cast("TaskPolicy", self._policy).pending_review = None
-
     async def _advance_trusted_review(
         self, goal_id: str, *, command_id: str, decision: object,
         record: TrustedReviewRecord, value: Mapping[str, object],
@@ -1928,26 +1860,6 @@ class _SessionGoalLifetime:
         if facts.busy or facts.unresolved:
             raise GoalError(busy_error)
         return basis, facts
-
-    async def _observe_review_basis(
-        self, goal_id: str, *, refresh: Callable[[], Awaitable[None]],
-        project: Callable[[GoalBasis], _GoalResultT],
-    ) -> _GoalResultT:
-        """Observe a review only while its Session and Goal evidence are current."""
-        async def inspect() -> _GoalResultT:
-            admission = self._session.runtime.execution_admission
-            admission.require_current()
-            core = self.controller
-            basis, _ = self._read_review_basis(
-                core, goal_id, busy_error="cannot review while execution is busy or unresolved",
-            )
-            await refresh()
-            self._session.runtime.execution_admission.require_current()
-            if core.query(goal_id) != basis.goal or core.history.sequence != basis.sequence:
-                raise GoalError("review basis changed")
-            return project(basis)
-
-        return await self._observations.invoke(inspect)
 
     def steer(self, goal_id: str, text: str, *, images=None) -> None:
         self._input(goal_id, "steer", text, images)
@@ -2057,6 +1969,135 @@ class _SessionGoalLifetime:
         self._prepared.clear()
         self._closed = True
 
+
+class _InteractiveGoalLifetime(_SessionGoalLifetime):
+    """Retain one allowance per task and settle review on its original Session."""
+
+    _allowances: dict[str, PlanningModelAllowance]
+
+    @property
+    def _task_policy(self) -> _InteractiveTaskPolicy:
+        return cast(_InteractiveTaskPolicy, self._policy)
+
+    def _initialize_task_history(self) -> None:
+        self._allowances = {}
+        self._task_policy._facts = self.controller.facts
+
+    def _select_task_allowance(self, goal_id: str) -> None:
+        allowance = self._allowances[goal_id]
+        self._allowance = self._task_policy.allowance = allowance
+
+    def _open_for_commands(self) -> None:
+        if self._policy is not None and self._task_policy.pending_review is not None:
+            if self._closing or self._closed or self.controller.fenced:
+                raise GoalError("Goal binding closing or fenced")
+            return
+        super()._open_for_commands()
+
+    async def advance(self, goal_id, **command):
+        self._select_task_allowance(goal_id)
+        return await super().advance(goal_id, **command)
+
+    async def _create_interactive_task(
+        self, task: GoalTask, *,
+        check_current: Callable[[], None] | None,
+        resolve_method: Callable[[], str | None],
+        new_allowance: Callable[[], PlanningModelAllowance],
+    ) -> str:
+        """Publish the task contract and install its allowance under Session admission."""
+        def publish() -> str:
+            if check_current is not None:
+                check_current()
+            if self._closing or self._closed or self.controller.fenced:
+                raise GoalError("Goal binding closing or fenced")
+            if any(
+                goal.status in {"active", "paused"}
+                for goal in self.controller.history.goals.values()
+            ):
+                raise GoalError("finish or abandon the current Goal before creating another")
+            contract = task.data()
+            method = resolve_method()
+            contract["method"] = method
+            policy = self._task_policy
+            contract["method_identity"] = policy.method_identity(method)
+            snapshot = dict(policy._snapshot)
+            allowance = new_allowance()
+            goal_id = f"goal-{uuid4().hex[:12]}"
+            self.controller.create(
+                goal_id, (Requirement("R1", task.text),),
+                command_id=f"{goal_id}:create", limit=TASK_LIMITS["work_intents"],
+                metadata={"task_contract": contract, "initial_inventory": snapshot},
+            )
+            self._allowances[goal_id] = allowance
+            self._select_task_allowance(goal_id)
+            return goal_id
+
+        return await self._admit_goal_candidate(
+            lambda: self._task_policy.refresh(),
+            publish=publish,
+        )
+
+    async def review_basis(self, goal_id):
+        """Observe a review only while its Session and Goal evidence are current."""
+        async def inspect() -> str:
+            admission = self._session.runtime.execution_admission
+            admission.require_current()
+            core = self.controller
+            basis, _ = self._read_review_basis(
+                core, goal_id, busy_error="cannot review while execution is busy or unresolved",
+            )
+            await self._task_policy.refresh()
+            self._session.runtime.execution_admission.require_current()
+            if core.query(goal_id) != basis.goal or core.history.sequence != basis.sequence:
+                raise GoalError("review basis changed")
+            snapshot, _ = self._task_policy.planning_context(basis)
+            return self._task_policy.action_identity(basis, snapshot)
+
+        return await self._observations.invoke(inspect)
+
+    def review_check_status(self, goal_id, snapshot) -> tuple[int, bool]:
+        """Observe exactly the required check evidence used by review admission."""
+        basis = self.controller._basis(goal_id)
+        return self._task_policy.review_check_status(basis, snapshot)
+
+    async def accept(self, goal_id, identity):
+        return await self.review(
+            goal_id, identity, approved=True, reason="user accepted current result"
+        )
+
+    async def review(self, goal_id, identity, *, approved, reason):
+        """Revalidate the human decision across resume and settle its staged Work."""
+        if (
+            type(approved) is not bool
+            or not isinstance(reason, str)
+            or not reason.strip()
+        ):
+            raise GoalError("review requires a boolean decision and concrete reason")
+        if await self.review_basis(goal_id) != identity:
+            raise GoalError("review candidate changed; review again")
+        state = self.controller.query(goal_id)
+        if state.status == "paused":
+            control_observed_goal(
+                self, goal_id, state, "resume",
+                command_id=f"review-resume-{uuid4().hex}", reason="user_review",
+            )
+        # Resume may change the epoch. All other reviewed facts must still match.
+        state = self.controller.query(goal_id)
+        current = await self.review_basis(goal_id)
+        original, latest = json.loads(identity), json.loads(current)
+        original["epoch"] = latest["epoch"]
+        if original != latest:
+            raise GoalError("review candidate changed; review again")
+        self._task_policy.pending_review = (current, approved, reason)
+        try:
+            return await self.advance(
+                goal_id,
+                command_id=f"review-{uuid4().hex}",
+                revision=state.revision,
+                epoch=state.epoch,
+            )
+        finally:
+            self._task_policy.pending_review = None
 
 class _RepositoryGoalLifetime(_SessionGoalLifetime):
     """Use the original Session command scope for Repository verification and review."""

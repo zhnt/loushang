@@ -5,15 +5,13 @@ from __future__ import annotations
 import hashlib
 import json as json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 from loushang.harness.policy import ToolPolicySubject
 from loushang.harness.workspace.git import observe_workspace_inventory
-from loushang.harnesswork.goal import (
-    GoalBasis,
-    GoalError,
-)
+from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
@@ -21,8 +19,12 @@ from loushang.harnesswork.goal.tasks import (
     GoalTask,
     TaskPolicy,
 )
+from loushang.harnesswork.integrations.goal_store import read_session_goal_history
 from loushang.harnesswork.integrations.planning import trusted_planning_material
-from loushang.harnesswork.integrations.session_goal import InteractiveTaskWork
+from loushang.harnesswork.integrations.session_goal import (
+    InteractiveTaskWork,
+    _InteractiveGoalLifetime,
+)
 from loushang.method.runtime import (
     MethodDomainProfile,
     MethodDomainRequest,
@@ -199,10 +201,8 @@ _PROFILE = SimpleNamespace(
 )
 
 
-class InteractiveGoal(CodingGoal):
+class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
     """One retained current-Session binding, with explicit task creation."""
-
-    _allowances: dict[str, _TaskAllowance]
 
     @staticmethod
     def require_session_tools(session, workspace: Path) -> None:
@@ -212,8 +212,7 @@ class InteractiveGoal(CodingGoal):
     @classmethod
     async def attach(cls, *, session, **limits):
         owner = await cls._attach(session=session, profile=_PROFILE, **limits)
-        owner._allowances = {}
-        owner._policy._facts = owner.controller.facts
+        owner._initialize_task_history()
         return owner
 
     async def create_task(
@@ -227,10 +226,6 @@ class InteractiveGoal(CodingGoal):
             )
             return policy.selected_method if policy.mode != "off" else None
 
-        def retain_allowance(goal_id: str, allowance: _TaskAllowance) -> None:
-            self._allowances[goal_id] = allowance
-            self._allowance = self._policy.allowance = allowance
-
         return await self._create_interactive_task(
             task,
             check_current=check_current,
@@ -241,56 +236,17 @@ class InteractiveGoal(CodingGoal):
                 max_output_tokens=4096,
                 checkpoint=self._check_current_transport,
             ),
-            retain_allowance=retain_allowance,
-        )
-
-    def _open_for_commands(self):
-        if self._policy is not None and self._policy.pending_review is not None:
-            if self._closing or self._closed or self.controller.fenced:
-                raise GoalError("Goal binding closing or fenced")
-            return
-        super()._open_for_commands()
-
-    async def advance(self, goal_id, **command):
-        self._allowance = self._policy.allowance = self._allowances[goal_id]
-        return await super().advance(goal_id, **command)
-
-    async def review_basis(self, goal_id):
-        def project(basis: GoalBasis) -> str:
-            snapshot, _ = self._policy.planning_context(basis)
-            return self._policy.action_identity(basis, snapshot)
-
-        return await self._observe_review_basis(
-            goal_id, refresh=lambda: self._policy.refresh(), project=project,
-        )
-
-    def review_check_status(self, goal_id, snapshot) -> tuple[int, bool]:
-        """Observe exactly the required check evidence used by review admission."""
-        basis = self.controller._basis(goal_id)
-        return self._policy.review_check_status(basis, snapshot)
-
-    async def accept(self, goal_id, identity):
-        return await self.review(
-            goal_id, identity, approved=True, reason="user accepted current result"
-        )
-
-    async def review(self, goal_id, identity, *, approved, reason):
-        return await self._advance_task_review(
-            goal_id, identity, approved=approved, reason=reason,
-            read_basis=lambda key: self.review_basis(key),
         )
 
 
 def read_task_history(session, *, missing_ok: bool = False):
     """Read the original store without obtaining a new execution owner."""
-    from loushang.harnesswork.goal import GoalHeader
-    from loushang.harnesswork.integrations.goal_store import _read_cold_goal_history
-
     from ._goal_store import GoalJournal
 
-    header = GoalHeader(session.session_id, session.session_id, TASK_POLICY)
-    store = GoalJournal(
-        Path(session.session_manager.get_session_dir()), header, read_only=True
+    return read_session_goal_history(
+        session_id=session.session_id,
+        session_directory=Path(session.session_manager.get_session_dir()),
+        policy_id=TASK_POLICY,
+        new_read_only_store=partial(GoalJournal, read_only=True),
+        missing_ok=missing_ok,
     )
-    with _read_cold_goal_history(store, missing_ok=missing_ok) as history:
-        return history
