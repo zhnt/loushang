@@ -8963,3 +8963,29 @@ has 5,064 lines and Session has 2,010. Coding has 44,254 directory lines
 and 109 internal edges. Its 45,260 attributed lines are 14,207 below fixed
 main and 30,260 above the target. Full P1–P4 and native Windows acceptance
 remain open.
+
+### Repository Goal delegated child construction
+
+At `3000a18be`, the existing
+[HarnessWork delegated Session owner](../../../../src/loushang/harnesswork/integrations/delegation.py#L482)
+creates the child factory's registry, binds its parent model provider and
+selected tools, and passes the existing model allowance and most-restrictive
+tool policy into child runtime construction. The owner still retains that
+child through the original round, cancellation and cleanup paths. The
+[Coding binding](../../../../src/loushang/coding/adapters/_goal_delegation.py#L44)
+supplies the workspace and Session paths, the SDK and subagent factories,
+the composition set, the product tool policy and the child admission check.
+The original constructor and delegated evidence identifiers are retained.
+
+The same 38 frozen runtime traces passed at the baseline and at the
+cutover. Of 29 frozen value probes, 24 passed on each revision. The five
+older nominal API and dataclass discrepancies had byte-identical
+normalized observations on the two revisions. The existing architecture
+import assertion, scoped Ruff and scoped mypy passed.
+
+Coding removed 23 lines and added nine. HarnessWork removed four and added
+21. System production Python increased three lines, with zero additional
+compatibility lines. Adapters has 2,861 lines, in-degree four and out-degree
+three. Coding has 44,240 directory lines and 109 internal edges. Its 45,246
+attributed lines are 14,221 below fixed main and 30,246 above the target.
+Full P1–P4 and native Windows acceptance remain open.
