@@ -427,7 +427,7 @@ def run_probe(
                     ],
                 }
             else:
-                value = deletion._remove_members(source, snapshot.members, snapshot)
+                value = native_io.remove_members(source, snapshot.members, snapshot)
             result = {"value": value.hex() if isinstance(value, bytes) else value}
         except Exception as error:
             result = {

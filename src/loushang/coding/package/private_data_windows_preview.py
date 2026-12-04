@@ -111,13 +111,4 @@ _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
 _bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
 
 
-_require_no_named_directory_streams = _native_io.require_no_named_directory_streams
-
-
-_require_simple_windows_metadata = _native_io.require_simple_metadata
-
-
-_require_same_windows_metadata = _native_io.require_same_metadata
-
-
 __all__ = ["CodingWindowsArchPrivateDataReadPreview"]

@@ -15,7 +15,6 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages._tree_observation import require_tree_subset
 
 from .installation_private_data import _ROOTS
 from .private_data_deletion_journal import CodingArchPrivateDataDeletionEventV1
@@ -27,7 +26,6 @@ from .private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionJournal,
     CodingWindowsArchPrivateDataDeletionTransaction,
 )
-from .private_data_windows_preview import _native_io
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,19 +43,6 @@ class CodingWindowsArchPrivateDataDeletionOwner(
     _journal_type = CodingWindowsArchPrivateDataDeletionJournal
     _transaction_type = CodingWindowsArchPrivateDataDeletionTransaction
     _confirmation_type = CodingWindowsArchPrivateDataConfirmationOwner
-
-
-def _require_remaining_subset(
-    remaining: CodingArchPrivateDataTargetSnapshotV1,
-    original: CodingArchPrivateDataTargetSnapshotV1,
-) -> None:
-    require_tree_subset(remaining, original, label="Windows Coding Arch")
-
-
-_remove_members = _native_io.remove_members
-
-
-_require_directory = _native_io.require_directory
 
 
 __all__ = ["CodingWindowsArchPrivateDataDeletionOwner"]
