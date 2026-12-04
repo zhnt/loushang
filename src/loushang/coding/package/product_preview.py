@@ -43,9 +43,6 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
     open_fenced_product_manifest_reader,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    _LocalWheelSelectedManifestReader,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     WorkerPackageCandidateV1,
 )
@@ -53,17 +50,8 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,
 )
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
-)
 from loushang.harness.resource_catalog.bootstrap_projection import (
     preview_fenced_product_resources,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,
 )
 
 from .epoch_layout import (
@@ -96,12 +84,6 @@ class CodingFencedProductReadOnlyPreviewOwner(
 ):
     """Hold the existing Product epoch while inspecting exact selected bytes."""
 
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner
-    policy: PackageProductLocalWheelPolicy
-    selected_manifests: _LocalWheelSelectedManifestReader
-    gc_gate: PluginPackageGcReservationJournal
-    worker_candidates: bool = False
-
     _preview_label = "Coding"
     _candidate_evidence_type = CodingWorkerCandidateReadEvidenceV1
     _opt_in_journal = CodingWorkerOptInJournal
@@ -133,24 +115,10 @@ class CodingFencedProductReadOnlyPreviewOwner(
             max_total_bytes=_RESOURCE_PREVIEW_MAX_BYTES,
             evaluation_clock=time.time,
             observe_clock=time.time_ns,
-            compile_base=lambda composition_set, base, evaluated_at: (
-                compile_coding_base_product_selection(
-                    base,
-                    composition_set,
-                    installation_key=base.snapshot.installation_key,
-                    session_id=_RESOURCE_PREVIEW_SESSION_ID,
-                    host_environment=LocalHostEnvironmentProbe().detect(),
-                    evaluated_at=evaluated_at,
-                )
-            ),
-            compile_data=lambda composition_set, base, selected, evaluated_at: compile_coding_selected_data_resources(
-                base, selected, evaluated_at,
-                composition_set=composition_set,
-                session_id=_RESOURCE_PREVIEW_SESSION_ID,
-            ),
-            catalog_receipt=lambda root: CodingResourceLoader(
-                workspace_root=root
-            ).prepare_catalog_input_receipt(root),
+            read_host_environment=lambda: LocalHostEnvironmentProbe().detect(),
+            compile_base=compile_coding_base_product_selection,
+            compile_data=compile_coding_selected_data_resources,
+            create_catalog_loader=CodingResourceLoader,
             prepare_catalog=prepare_coding_catalog_projection,
             preview_session_id=_RESOURCE_PREVIEW_SESSION_ID,
             base_disabled_source_policy=(

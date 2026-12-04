@@ -1081,6 +1081,7 @@ _CandidateEvidenceT = TypeVar("_CandidateEvidenceT", bound=_WorkerCandidateReadE
 _OptInDecisionT = TypeVar("_OptInDecisionT")
 
 
+@dataclass(init=False, repr=False, eq=False)
 class FencedProductManifestPreview(Generic[_CandidateEvidenceT, _OptInDecisionT]):
     """Own one read-only epoch and observe selected manifests under that lease."""
 
@@ -1089,10 +1090,10 @@ class FencedProductManifestPreview(Generic[_CandidateEvidenceT, _OptInDecisionT]
     policy: PackageProductLocalWheelPolicy
     selected_manifests: _LocalWheelSelectedManifestReader
     gc_gate: PluginPackageGcReservationJournal
-    worker_candidates: bool
-    _preview_label: str
-    _candidate_evidence_type: type[_CandidateEvidenceT]
-    _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
+    worker_candidates: bool = False
+    _preview_label: ClassVar[str]
+    _candidate_evidence_type: ClassVar[type[_CandidateEvidenceT]]
+    _opt_in_journal: ClassVar[Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]]
 
     def selected_worker_candidate(self, plugin_id: str) -> WorkerPackageCandidateV1:
         """Verify inert bytes of one currently selected Worker."""

@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
         _LocalWheelSelectedManifestReader,
@@ -142,6 +143,33 @@ class _PreviewCompositionSet(Protocol):
 _PreviewCompositionT = TypeVar("_PreviewCompositionT", bound=_PreviewCompositionSet)
 
 
+_PreviewCompositionContra = TypeVar(
+    "_PreviewCompositionContra", bound=_PreviewCompositionSet, contravariant=True,
+)
+_InstalledBaseCo = TypeVar("_InstalledBaseCo", bound=_InstalledBaseCompilation, covariant=True)
+
+
+class _PreviewBaseCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseCo]):
+    def __call__(
+        self, selected: PackageProductSelectedPluginManifestV1,
+        composition: _PreviewCompositionContra, /, *,
+        installation_key: PluginInstallationKeyV1, session_id: str,
+        host_environment: HostEnvironment, evaluated_at: int,
+    ) -> _InstalledBaseCo: ...
+
+
+class _PreviewDataCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseT]):
+    def __call__(
+        self, base: _InstalledBaseT | None,
+        selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        evaluated_at: int, /, *, composition_set: _PreviewCompositionContra, session_id: str,
+    ) -> tuple[_InstalledBaseT | None, _InstalledResourceCompilation | None]: ...
+
+
+class _PreviewResourceLoader(Protocol):
+    def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
+
+
 def preview_fenced_product_resources(
     epoch: PackageProductPosixFencedRuntimeOwner,
     policy: PackageProductLocalWheelPolicy,
@@ -159,20 +187,10 @@ def preview_fenced_product_resources(
     max_total_bytes: int,
     evaluation_clock: Callable[[], float],
     observe_clock: Callable[[], int],
-    compile_base: Callable[
-        [_PreviewCompositionT, PackageProductSelectedPluginManifestV1, int],
-        _InstalledBaseT,
-    ],
-    compile_data: Callable[
-        [
-            _PreviewCompositionT,
-            _InstalledBaseT | None,
-            tuple[PackageProductSelectedPluginManifestV1, ...],
-            int,
-        ],
-        tuple[_InstalledBaseT | None, _InstalledResourceCompilation | None],
-    ],
-    catalog_receipt: Callable[[Path], ResourceCatalogInputReceipt],
+    read_host_environment: Callable[[], HostEnvironment],
+    compile_base: _PreviewBaseCompiler[_PreviewCompositionT, _InstalledBaseT],
+    compile_data: _PreviewDataCompiler[_PreviewCompositionT, _InstalledBaseT],
+    create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     preview_session_id: str,
     base_disabled_source_policy: object,
@@ -299,6 +317,9 @@ def preview_fenced_product_resources(
             ),
         )
 
+    compile_external = partial(
+        compile_data, composition_set=composition, session_id=preview_session_id,
+    )
     compiled: _InstalledResourceCompilation | None = None
     plugin_ids: tuple[str, ...] = ()
     try:
@@ -307,17 +328,21 @@ def preview_fenced_product_resources(
         if base_state == "installed_disabled":
             if external_ids:
                 plugin_ids = external_ids
-                _, compiled = compile_data(
-                    composition, None, capture(external_ids), evaluated_at
-                )
+                _, compiled = compile_external(None, capture(external_ids), evaluated_at)
         else:
             (base,) = capture((base_plugin_id,))
-            compiled_base = compile_base(composition, base, evaluated_at)
+            compiled_base = compile_base(
+                base, composition,
+                installation_key=base.snapshot.installation_key,
+                session_id=preview_session_id,
+                host_environment=read_host_environment(),
+                evaluated_at=evaluated_at,
+            )
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
-                extended, _ = compile_data(
-                    composition, compiled_base, capture(external_ids), evaluated_at
+                extended, _ = compile_external(
+                    compiled_base, capture(external_ids), evaluated_at,
                 )
                 assert extended is not None
                 compiled_base = extended
@@ -325,7 +350,7 @@ def preview_fenced_product_resources(
             compiled = compiled_base
     except composition_errors as error:
         return project(blocker=cast(_PreviewCompositionFailure, error))
-    receipt = catalog_receipt(workspace)
+    receipt = create_catalog_loader(workspace_root=workspace).prepare_catalog_input_receipt(workspace)
     inputs = compiled.product_resource_inputs() if compiled is not None else ()
     _, projection = prepare_catalog(
         receipt,
