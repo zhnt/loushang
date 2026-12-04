@@ -15,6 +15,7 @@ from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateL
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataMutationJournal,
     WindowsProductRestoreEvidence,
+    WindowsProductRestoreHistoryPreview,
     _WindowsPrivateDataProduct,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -132,6 +133,11 @@ class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
     @property
     def _state_root(self) -> Path:
         return self.product.epoch_runtime.control_root / "product-state"
+
+
+_CodingRestoreHistoryPreview = WindowsProductRestoreHistoryPreview[
+    CodingPluginLifecycleStateLayout, CodingArchPrivateDataTargetSnapshotV1, _CodingWindowsRestoreReader
+]
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,26 +6,24 @@ from dataclasses import dataclass
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
-    WindowsProductRestoreHistoryPreview,
     _WindowsPrivateDataProduct,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_backup_expiry_journal import (
     _CodingWindowsExpiryEvidence,
 )
 from .private_data_windows_preview import _ARCH_TARGET_ACCESS
-from .private_data_windows_restore_journal import _CodingWindowsRestoreReader
+from .private_data_windows_restore_journal import (
+    _CodingRestoreHistoryPreview,
+    _CodingWindowsRestoreReader,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataBackupExpiryPreview(
-    _CodingWindowsExpiryEvidence,
-    WindowsProductRestoreHistoryPreview[
-        CodingPluginLifecycleStateLayout, CodingArchPrivateDataTargetSnapshotV1, _CodingWindowsRestoreReader,
-    ],
+    _CodingWindowsExpiryEvidence, _CodingRestoreHistoryPreview,
 ):
     layout: CodingPluginLifecycleStateLayout
     product: _WindowsPrivateDataProduct
