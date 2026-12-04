@@ -251,7 +251,8 @@ def observe(kind, case, patch):
         patch.setattr(restore_type, "_archive_parent_for", staticmethod(lambda *a: parent))
         patch.setattr(restore_type, "_deletion_journal", staticmethod(Deletion))
     elif expiry_owns_preview:
-        patch.setattr(bindings, "backup_parent", lambda *a: parent)
+        if not read_expiry:
+            patch.setattr(bindings, "backup_parent", lambda *a: parent)
     else:
         patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
         if not shared_expiry:
@@ -268,9 +269,12 @@ def observe(kind, case, patch):
             type(bindings._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     elif shared_expiry:
-        plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
-        if not expiry_owns_preview:
+        if read_expiry:
+            plan_owner = importlib.import_module(expiry_preview_type._preview_expiry_from_history.__module__)
+        elif not expiry_owns_preview:
             plan_owner = restore_core
+        else:
+            plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
         patch.setattr(plan_owner, "latest_deleted_target_receipt", latest)
         restore_type = bindings.CodingWindowsArchPrivateDataRestoreTransaction
         Transaction._plan_type = restore_type._plan_type
