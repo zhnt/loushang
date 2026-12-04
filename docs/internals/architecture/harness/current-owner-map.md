@@ -8520,3 +8520,30 @@ The four production roots gained 20 net and no compatibility entry was
 added. Package has 13,888 lines, in-degree 12 and out-degree 7. Coding
 has 44,619 directory lines, 109 internal edges and 45,625 attributed lines.
 It is down 13,842 from fixed main and 30,625 above the target.
+
+### Resume Writer acquisition
+
+At `26b19e96f`, the existing
+[Harness Session continuation](../../../../src/loushang/harness/session/_resume_continuation.py)
+opens the original Writer directly after the existing admission checks.
+The same opening operation serves Hosted model and thinking-level changes
+while detached, and first-input activation. It forwards the original
+path, Plan, owner inputs and transcript factory. First-input activation
+also forwards negotiated capabilities and the Hosted workspace when
+present. The continuation reads the composition comparison from its
+Plan. Coding still supplies
+the Session construction and activation policy, and its public
+continuation signature matches the fixed batch baseline.
+
+Direct comparison matched ten original Writer calls, including the
+presence, values and order of each optional keyword. Scoped Ruff and
+mypy passed. The same 36 non-live Linux cases passed on both revisions.
+They cover V1 and V2 admissions, owner rechecks, cancellation, uncertain
+commit, cleanup debt, first-input publication and stable Hosted
+submission. Native Windows and full P1–P4 acceptance remain open.
+
+Coding removed 12 lines and added four. Harness removed 15 and added 55.
+The four production roots gained 32 net and no compatibility entry was
+added. Resume has 2,167 lines, in-degree 6 and out-degree 5. Coding has
+44,611 directory lines, 109 internal edges and 45,617 attributed lines.
+It is down 13,850 from fixed main and 30,617 above the target.
