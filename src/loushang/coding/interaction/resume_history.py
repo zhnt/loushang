@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TextIO
 
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
 from loushang.coding.resume.history import (
     CodingResumeHistoryPreview,
     CodingResumeRecentPage,
@@ -27,6 +26,9 @@ from loushang.coding.ui.product_binding import (
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
 from loushang.harness.session.facade import SessionApprovalInteractionPort
+from loushang.harness.transcript._resume_continuation import (
+    require_resume_history_extension,
+)
 from loushang.harnesstui.conversation.agent_application import (
     RESUME_RECOVERY_REQUIRED,
     ResumeHistoryActions,
@@ -112,12 +114,7 @@ class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
             history = await self._runtime.preview_resume_history(self._target)
             if not isinstance(self._history, CodingResumeHistoryPreview):
                 raise ValueError("Resume recovery history target changed")
-            prefix = self._history.selected_records
-            if (
-                history.header_preview.header != self._history.header_preview.header
-                or history.selected_records[:len(prefix)] != prefix
-            ):
-                raise ValueError("Resume recovery history target changed")
+            require_resume_history_extension(self._history, history)
             self._recovery = observe_coding_resume_model_outcome(history, self._query)
             if self._recovery.input_record_id is not None:
                 self._records = agent_session_history_records(history.selected_records)
@@ -161,20 +158,15 @@ class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
         assert isinstance(history, CodingResumeHistoryPreview)
         continuation = prepared.continuation
         manager = continuation.session._coding_session_manager
-        with manager._lifecycle_session.sync_operation_scope():
-            attempt, _ = manager._require_committed_resume_input(
-                continuation.attempt_id,
-                continuation.input_record_id,
-            )
-            if (
-                manager.session_file != self._target
-                or attempt.session_id != history.header_preview.header.conversation_id
-                or attempt.original_leaf_id != history.selected_leaf_id
-                or attempt.ancestry_digest != history.selected_ancestry_digest
-                or self._query != continuation.input_lookup_query
-            ):
-                raise CodingResumeRecoveryRequired("input.history_view_changed")
-            return agent_session_history_records(manager.get_active_entries())
+        return manager._project_committed_resume_history_view(
+            continuation.attempt_id,
+            continuation.input_record_id,
+            target=self._target,
+            history=history,
+            matches_input=lambda: self._query == continuation.input_lookup_query,
+            project=agent_session_history_records,
+        )
+
 
 
 def build_coding_resume_history_screen(

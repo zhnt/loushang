@@ -119,6 +119,24 @@ class _ResumeWriterHistory(Protocol):
     def selected_records(self) -> tuple[AgentTranscriptRecord, ...]: ...
 
 
+class _ResumeViewHistory(_ResumeWriterHistory, Protocol):
+    @property
+    def selected_ancestry_digest(self) -> str | None: ...
+
+
+def require_resume_history_extension(
+    displayed: _ResumeWriterHistory, refreshed: _ResumeWriterHistory,
+) -> None:
+    """Require the same header and original selected records before observing input."""
+    prefix = displayed.selected_records
+    if (
+        refreshed.header_preview.header != displayed.header_preview.header
+        or refreshed.selected_records[:len(prefix)] != prefix
+    ):
+        raise ValueError("Resume recovery history target changed")
+
+
+_ResumeViewProjectionT = TypeVar("_ResumeViewProjectionT")
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
 BindingT = TypeVar("BindingT", bound=_RuntimeBinding)
@@ -831,6 +849,29 @@ class _ResumeContinuationTranscript(
         ) or not self._same_activation_path(selected, self._transcript.active_path()):
             raise self._resume_recovery_error("runtime.input_changed")
         return result
+
+    def _project_committed_resume_history_view(
+        self,
+        attempt_id: str,
+        record_id: str,
+        *,
+        target: Path,
+        history: _ResumeViewHistory,
+        matches_input: Callable[[], bool],
+        project: Callable[[list[AgentTranscriptRecord]], _ResumeViewProjectionT],
+    ) -> _ResumeViewProjectionT:
+        """Project the displayed branch's committed input under the original Writer scope."""
+        with self._lifecycle_session.sync_operation_scope():
+            attempt, _ = self._require_committed_resume_input(attempt_id, record_id)
+            if (
+                self.session_file != target
+                or attempt.session_id != history.header_preview.header.conversation_id
+                or attempt.original_leaf_id != history.selected_leaf_id
+                or attempt.ancestry_digest != history.selected_ancestry_digest
+                or not matches_input()
+            ):
+                raise self._resume_recovery_error("input.history_view_changed")
+            return project(self.get_active_entries())
 
     def _require_committed_resume_input_identity(
         self,
