@@ -174,7 +174,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
     from loushang.harness.model_catalog import ModelCatalog
-    from loushang.harness.multiagent import DelegatedExecutionProfile
+    from loushang.harness.multiagent import AgentTypeRegistry, DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog.bootstrap_projection import (
@@ -279,6 +279,51 @@ def prepare_startup_tool_registry(
         for tool in tools or ():
             register_tool(registry, tool)
     return registry
+
+
+@dataclass(frozen=True, slots=True)
+class RootSessionStartupTools:
+    registry: WorkspaceToolRegistry | None
+    construction_tools: list[ToolDefinition] | None
+    agent_types: AgentTypeRegistry | None
+    register_subagent_tools: bool
+    append_system_prompt: tuple[str, ...]
+
+
+def prepare_root_session_startup_tools(
+    *,
+    registry: WorkspaceToolRegistry | None,
+    tools: list[ToolDefinition] | None,
+    allowed_tools: Sequence[str] | ToolSelection | None,
+    no_tools: NoToolsMode | None,
+    capability_plugins_enabled: bool,
+    append_system_prompt: Sequence[str] | None,
+    load_subagents: Callable[
+        [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
+    ] | None = None,
+) -> RootSessionStartupTools:
+    """Stage one matching Tool registry, collaboration prompt and root registration."""
+    prompts = tuple(append_system_prompt or ())
+    agent_types = None
+    register_subagent_tools = False
+    if load_subagents is not None:
+        agent_types, describe_tools = load_subagents()
+        register_subagent_tools = allowed_tools is ToolSelection.ALL and no_tools is None
+        if register_subagent_tools:
+            prompts = (*prompts, describe_tools(agent_types))
+    isolate = capability_plugins_enabled or register_subagent_tools
+    session_registry = prepare_startup_tool_registry(
+        registry, tools, WorkspaceToolRegistry, WorkspaceToolRegistry.register_tool,
+        create=capability_plugins_enabled,
+        clone=(lambda current: current.copy()) if isolate else None,
+    )
+    return RootSessionStartupTools(
+        registry=session_registry,
+        construction_tools=None if registry is None and session_registry is not None else tools,
+        agent_types=agent_types,
+        register_subagent_tools=register_subagent_tools,
+        append_system_prompt=prompts,
+    )
 
 
 @dataclass(frozen=True)

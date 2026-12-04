@@ -233,7 +233,7 @@ from loushang.harness.session.bootstrap_construction import (
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
     configure_session_skill_discovery,
-    prepare_startup_tool_registry,
+    prepare_root_session_startup_tools,
     require_ordinary_worker_runtime_selection,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -622,11 +622,6 @@ def _create_agent_session(
     product_base_requested = package_startup.product_base_requested
     worker_startup = package_startup.worker
     legacy_disabled_plugin_ids = package_startup.legacy_disabled
-    enable_multiagent_tools = (
-        enable_multiagent
-        and allowed_tool_names is ToolSelection.ALL
-        and session_no_tools_mode is None
-    )
     lsp_mode = coding_capability_mount_mode(
         services.settings_manager,
         CODING_LSP_CAPABILITY,
@@ -660,7 +655,6 @@ def _create_agent_session(
         has_history=bool(historical_entries),
         read_startup=lambda: historical_startup_composition_record(historical_entries),
     )
-    capability_plugins_enabled_for_session = bool(capability_startup.enabled)
     _CodingResumeBootstrapAdmission.require_startup_participation(
         plugin_parents=_resume_plugin_parents,
         effect_owner_ids=_resume_effect_owner_ids,
@@ -681,30 +675,24 @@ def _create_agent_session(
         )
 
     resolved_lsp_definitions = lsp_discovery.startup(eager="coding.lsp.default" in capability_startup.eager)
-    multiagent_types = None
-    resolved_append_system_prompt = tuple(append_system_prompt or ())
-    if enable_multiagent:
+    def load_subagent_profile():
         from loushang.coding.session.multiagent import (
             coding_agent_types,
             coding_multiagent_system_prompt,
         )
 
-        multiagent_types = coding_agent_types()
-        if enable_multiagent_tools:
-            resolved_append_system_prompt = (
-                *resolved_append_system_prompt,
-                coding_multiagent_system_prompt(
-                    multiagent_types,
-                    host_environment=session_host_environment,
-                ),
-            )
-    session_tool_registry = prepare_startup_tool_registry(
-        tool_registry, tools, WorkspaceToolRegistry, WorkspaceToolRegistry.register_tool,
-        create=capability_plugins_enabled_for_session,
-        clone=(lambda registry: registry.copy())
-        if capability_plugins_enabled_for_session or enable_multiagent_tools else None,
+        return coding_agent_types(), partial(
+            coding_multiagent_system_prompt, host_environment=session_host_environment,
+        )
+
+    startup_tools = prepare_root_session_startup_tools(
+        registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
+        no_tools=session_no_tools_mode, capability_plugins_enabled=bool(capability_startup.enabled),
+        append_system_prompt=append_system_prompt,
+        load_subagents=load_subagent_profile if enable_multiagent else None,
     )
-    construction_tools = None if tool_registry is None and session_tool_registry is not None else tools
+    session_tool_registry = startup_tools.registry
+    construction_tools = startup_tools.construction_tools
     resolved_package_materializer = package_startup.resolve_materializer(
         lambda: _default_package_materializer(session_manager),
     )
@@ -1013,7 +1001,7 @@ def _create_agent_session(
 
     def finish_startup(session: AgentSession, audit: CwdBoundServicesAudit) -> None:
         session.cwd_bound_services_audit = audit
-        if enable_multiagent:
+        if startup_tools.agent_types is not None:
             from loushang.coding.session.multiagent import (
                 CodingSubagentFactory,
                 install_coding_multiagent_session,
@@ -1021,10 +1009,10 @@ def _create_agent_session(
             from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
             from loushang.harness.session.subagent import install_root_session_subagents
 
-            assert multiagent_types is not None
             capability_assembly = session._coding_capability_plugin_assembly
             install_root_session_subagents(
-                session, agent_types=multiagent_types, register_tools=enable_multiagent_tools,
+                session, agent_types=startup_tools.agent_types,
+                register_tools=startup_tools.register_subagent_tools,
                 base=initial_catalog.base, legacy_base=coding_base_plugin_assembly,
                 capability_tool_owners=capability_assembly.tool_owners if capability_assembly is not None else (),
                 exact_capability_tools={
@@ -1056,7 +1044,7 @@ def _create_agent_session(
             package_product_runtime_factory=package_product_runtime_factory,
             extension_flag_values=extension_flag_values,
             explicit_system_prompt=system_prompt,
-            append_system_prompt=resolved_append_system_prompt,
+            append_system_prompt=startup_tools.append_system_prompt,
             model=model,
             use_default_model=use_default_model,
             thinking_level=thinking_level,
