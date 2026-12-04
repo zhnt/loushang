@@ -2411,8 +2411,6 @@ def test_frozen_closeout_budget_matches_model_input_and_admission(
     ],
 )
 def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
-    from types import SimpleNamespace
-
     from loushang.coding.adapters._goal_repository import _repository_limits
 
     content = json.dumps(
@@ -2427,8 +2425,10 @@ def test_closeout_budget_refuses_invalid_or_expanded_limits(tmp_path, change):
     ).encode()
     path = tmp_path / "manifest.json"
     path.write_bytes(content)
+    task = RepositoryTask.__new__(RepositoryTask)
+    task.path, task.digest = path, digest(content)
     with pytest.raises(GoalError, match="invalid repository closeout budget"):
-        _repository_limits(SimpleNamespace(path=path, digest=digest(content)))
+        _repository_limits(task)
 
 
 def test_closeout_budget_stops_before_first_model_call(tmp_path, monkeypatch):
