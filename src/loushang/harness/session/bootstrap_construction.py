@@ -2139,6 +2139,12 @@ class CapabilityStartupRoots:
     directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
 
 
+class _CatalogWorkspaceBinder(Protocol):
+    def __call__(
+        self, *, hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+    ) -> tuple[SandboxExecutionRuntime, CapabilityBundleProviderBinding]: ...
+
+
 class _CatalogSessionArguments(TypedDict):
     """Session inputs derived from the original Catalog and workspace owners."""
 
@@ -2693,6 +2699,91 @@ class SessionStartupCustody(
         )
         if supplied_names.intersection(self.exact_tool_names):
             raise self.admission_failure(("peer_exact_tool_publisher",))
+
+    def bind_catalog_workspace_session(
+        self,
+        *,
+        services: BootstrapServices,
+        defaults: DefaultToolProfileSnapshot,
+        legacy_tools: _WorkspaceToolBase | None,
+        allowed_tools: list[str] | ToolSelection | None,
+        requested_active_tools: list[str] | None,
+        has_model_override: bool,
+        get_cwd: Callable[[], str],
+        get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
+        bind_workspace: _CatalogWorkspaceBinder,
+        read_builtin: Callable[
+            [], _PreparedWorkspacePlugin[
+                _CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]
+            ] | None,
+        ],
+        read_capability: Callable[[], _PreparedCapabilityComposition[_CapabilityAssemblyT] | None],
+        read_legacy_base: Callable[[], _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None],
+        read_product_base: Callable[[], _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None],
+        read_product_tools: Callable[[], _WorkspaceToolBase | None],
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        worker_startup: _OrdinaryWorkerStartup | None,
+        worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
+        make_worker_tool: Callable[[str], _CatalogWorkerToolT],
+        session_type: Callable[..., _StartupSessionT],
+        construct_product: Callable[
+            [Callable[..., _StartupSessionT], _CapabilityAssemblyT | None,
+             _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
+             _CatalogWorkerT | None, _CatalogWorkerToolT | None],
+            _StartupSessionT,
+        ],
+        finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
+    ) -> Callable[
+        [StagedResourceCompositionCandidate, LegacySideQuestionBinding | None, AgentT,
+         ResourceBundle, StandardExtensionT, WorkspaceToolRegistry | None, list[str] | None,
+         str, NoToolsMode | None, PackageProductLifecycleOperationPort | None,
+         PackageProductLifecycleInventoryPort | None, PackageProductLifecycleMode],
+        AgentProductSessionCompletion[_StartupSessionT],
+    ]:
+        """Combine the configured Agent and the staged Catalog on their original owners."""
+        def create(
+            capability_runtime, side_question_binding, agent, bundle, extension_runner,
+            registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
+        ):
+            product_base = read_product_base()
+            product_tools = read_product_tools()
+            workspace_factory = partial(bind_workspace, hosted_workspace=get_hosted_workspace())
+
+            def construct(runtime, workspace, capability, legacy, base, worker, worker_tool, bootstrap):
+                arguments = self.session_arguments(
+                    services=services, defaults=defaults,
+                    model_override=lambda: agent.model if has_model_override else None,
+                    product_base=product_tools, legacy_base=legacy_tools, registry=registry,
+                    allowed=allowed_tools, requested_active=requested_active_tools,
+                    initial_active=initial_active, no_tools=mode, runtime=runtime,
+                    workspace=workspace, bootstrap=bootstrap, get_cwd=get_cwd,
+                    get_hosted_workspace=get_hosted_workspace,
+                )
+                return construct_product(
+                    partial(
+                        session_type, agent=agent, resource_bundle=bundle,
+                        extension_runner=extension_runner, tool_registry=registry,
+                        base_prompt=base_prompt, package_product_lifecycle=lifecycle,
+                        package_product_inventory=inventory,
+                        package_product_lifecycle_mode=lifecycle_mode,
+                        capability_runtime=capability_runtime,
+                        side_question_binding=side_question_binding, **arguments,
+                    ),
+                    capability, legacy, base, worker, worker_tool,
+                )
+
+            return self.construct_catalog_workspace_session(
+                bundle=bundle, bind_workspace=workspace_factory,
+                builtin=read_builtin(), capability=read_capability(),
+                legacy_base=read_legacy_base(), product_base=product_base,
+                host_boot_id=host_boot_id, tool_modes=tool_modes,
+                worker_startup=worker_startup, worker_preparer=worker_preparer,
+                make_worker_tool=make_worker_tool, registry=registry,
+                construct=construct, finish=finish,
+            )
+
+        return create
 
     def construct_catalog_workspace_session(
         self,
