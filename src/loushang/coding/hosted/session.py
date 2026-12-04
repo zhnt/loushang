@@ -210,20 +210,20 @@ class CodingRealHostedSessionFactoryV1:
         self._package_product_runtime_factory_for_session = (
             package_product_runtime_factory_for_session
         )
-        self._product_owner_selection = CodingFencedProductApplicationSelection(
-            windows_candidate=sys.platform == "win32"
+        self._construction = HostedCandidateConstruction(
+            CodingHostedCatalogError,
+            CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
         )
-        self._construction = HostedCandidateConstruction(CodingHostedCatalogError)
 
     def _default_product_factory_for_session(
         self, manager: SessionManager, services: BootstrapServices
     ) -> PackageProductRuntimeFactoryPort | None:
-        return self._product_owner_selection.factory_for_session(
+        return self._construction.runtime_selection.factory_for_session(
             manager, settings_manager=services.settings_manager
         )
 
     async def close(self) -> None:
-        self._construction.close(self._product_owner_selection.close)
+        self._construction.close()
 
     async def create_session(
         self,
@@ -242,18 +242,25 @@ class CodingRealHostedSessionFactoryV1:
             workspace_environment=self._workspace_environment,
             active_tools=self._session_active_tools, allowed_tools=self._session_allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
-            build_resume=self._bind_resume, build_writable=self._open_writable,
+            tools=self._tools, model=self._model, services_factory=self._services_factory,
+            bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
+            runtime_factory=self._package_product_runtime_factory_for_session,
+            default_runtime_factory=self._default_product_factory_for_session,
+            hold_runtime_factory=hold_ordinary_coding_session_factory,
+            build_resume=self._bind_resume, build_writable=self._build_writable,
+            project_writable=CodingRealHostedSessionV1,
         )
 
     def _bind_resume(
         self, source: CodingHostedResumeSourceV1,
         workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
+        open_services: Callable[[], BootstrapServices],
     ) -> CodingDeferredHostedSessionV1:
         from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
         return CodingDeferredHostedSessionV1(
             source,
-            services=self._services_factory(workspace.settings_cwd),
+            services=open_services(),
             model=self._model,
             stream_fn=self._stream_fn,
             tools=self._tools,
@@ -262,31 +269,19 @@ class CodingRealHostedSessionFactoryV1:
             workspace_policy=workspace.policy,
             user_choice_enabled=workspace.user_choice_enabled,
             output_capture_factory=self._output_capture_factory,
-            product_owner_selection=self._product_owner_selection,
+            product_owner_selection=self._construction.runtime_selection,
         )
 
-    async def _open_writable(
-        self, candidate: CodingHostedCandidateBindingV1,
-        workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
-    ) -> CodingRealHostedSessionV1:
-        def build(opened: _HostedWritableSessionInputs[SessionManager]) -> AgentSession:
-            return create_agent_session(
-                **opened,
-                stream_fn=self._stream_fn,
-                active_tool_names=self._session_active_tools,
-                system_prompt=self._session_system_prompt,
-                output_capture_factory=self._output_capture_factory,
-                composition_set=resolve_coding_composition_set(),
-            )
-
-        return await candidate.construct_hosted_session(
-            workspace=workspace, tools=self._tools, allowed=self._session_allowed_tools,
-            model=self._model, services_factory=self._services_factory,
-            bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
-            runtime_factory=self._package_product_runtime_factory_for_session,
-            default_runtime_factory=self._default_product_factory_for_session,
-            hold_runtime_factory=hold_ordinary_coding_session_factory,
-            build=build, project=CodingRealHostedSessionV1,
+    def _build_writable(
+        self, opened: _HostedWritableSessionInputs[SessionManager],
+    ) -> AgentSession:
+        return create_agent_session(
+            **opened,
+            stream_fn=self._stream_fn,
+            active_tool_names=self._session_active_tools,
+            system_prompt=self._session_system_prompt,
+            output_capture_factory=self._output_capture_factory,
+            composition_set=resolve_coding_composition_set(),
         )
 
 

@@ -824,9 +824,6 @@ class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
         )
 
 
-_WritableCandidateT = TypeVar("_WritableCandidateT", bound=_CanonicalRecordBinding)
-
-
 class _HostedResumeConstructionSource(Protocol):
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
@@ -851,18 +848,26 @@ class _HostedHistoryCandidate(
     def take_resume_source(self) -> _ResumeConstructionSourceCo: ...
 
 
-class HostedCandidateConstruction:
+class _HostedRuntimeSelection(Protocol):
+    def close(self) -> None: ...
+
+
+_HostedRuntimeSelectionT = TypeVar("_HostedRuntimeSelectionT", bound=_HostedRuntimeSelection)
+
+
+class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
     """Fence new candidate construction before settling its runtime selection."""
 
-    def __init__(self, error: type[RuntimeError]) -> None:
+    def __init__(self, error: type[RuntimeError], runtime_selection: _HostedRuntimeSelectionT) -> None:
         self._error = error
+        self.runtime_selection = runtime_selection
         self._accepting = True
         self._closed = False
 
-    def close(self, close_runtime: Callable[[], None]) -> None:
+    def close(self) -> None:
         if not self._closed:
             self._accepting = False
-            close_runtime()
+            self.runtime_selection.close()
             self._closed = True
 
     async def open(
@@ -870,21 +875,30 @@ class HostedCandidateConstruction:
         opaque_binding: object,
         binding_key: SessionBindingKeyV1,
         *,
-        writable_type: type[_WritableCandidateT],
+        writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
         history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
         workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
         active_tools: list[str] | None,
         allowed_tools: list[str] | None,
         user_choice_enabled: bool,
         tool_policy: PolicyEvaluator | None,
+        tools: list[ToolDefinition] | None,
+        model: Model | ModelSelection | None,
+        services_factory: Callable[[Path | None], BootstrapServices],
+        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
+        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
+        default_runtime_factory: Callable[
+            [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
+        ],
+        hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
         build_resume: Callable[
-            [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT]],
+            [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT], Callable[[], BootstrapServices]],
             _BackgroundResumeBindingT,
         ],
         build_writable: Callable[
-            [_WritableCandidateT, _HostedWorkspaceOpening[_HostedWorkspaceT]],
-            Awaitable[_HostedPublicationT],
+            [_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT,
         ],
+        project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> DisplayT | _BackgroundResumeBindingT | _HostedPublicationT:
         """Choose the admitted construction route before taking a candidate owner."""
         if not self._accepting:
@@ -901,8 +915,16 @@ class HostedCandidateConstruction:
         )
         if isinstance(candidate, history_type):
             source = candidate.take_resume_source()
-            return await source.construct_hosted_resume(lambda current: build_resume(current, workspace))
-        return await build_writable(cast(_WritableCandidateT, candidate), workspace)
+            return await source.construct_hosted_resume(
+                lambda current: build_resume(current, workspace, partial(services_factory, workspace.settings_cwd)),
+            )
+        writable = cast(_CanonicalWritableCandidateBinding[RecordT, ManagerT], candidate)
+        return await writable.construct_hosted_session(
+            workspace=workspace, tools=tools, allowed=allowed_tools, model=model,
+            services_factory=services_factory, bind_workspace=bind_workspace,
+            runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
+            hold_runtime_factory=hold_runtime_factory, build=build_writable, project=project_writable,
+        )
 
 
 async def prepare_hosted_workspace_opening(
