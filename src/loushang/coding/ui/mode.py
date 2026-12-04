@@ -22,6 +22,7 @@ from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
 from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.coding.ui.startup import load_coding_tui_startup_view
 from loushang.foundation.observability import get_log
+from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.diagnostics import observability_runtime
 from loushang.harnesstui.conversation.agent_application import (
@@ -104,6 +105,7 @@ async def _run_screen_interactive_tui(
         load_startup=partial(load_coding_tui_startup_view, runtime=runtime, session=session),
         get_continuity=get_coding_configured_continuity_composition,
         bind_continuity=bind_coding_configured_continuity,
+        default_session_directory=lambda: resolve_platform_paths().data / "sessions",
     )
     return await binding.run(
         startup=snapshot,

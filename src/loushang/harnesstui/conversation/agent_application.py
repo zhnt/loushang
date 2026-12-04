@@ -20,7 +20,6 @@ from typing import (
 )
 
 from loushang.foundation.observability import log_context
-from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.approval import ApprovalOutcome
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.host.types import HostActionResult
@@ -276,6 +275,7 @@ class AgentScreenSessionBinding:
         load_startup: Callable[[], Awaitable[ConversationStartupView]],
         get_continuity: Callable[[object], _ScreenContinuityComposition | None],
         bind_continuity: Callable[..., Awaitable[_ScreenContinuityComposition]],
+        default_session_directory: Callable[[], Path],
     ) -> tuple[Self, ConversationStartupView, Callable[[], StableContinuityReference]]:
         """Bind the initial screen to the configured Continuity owner."""
         current = current_agent_runtime_session(runtime, session)
@@ -285,7 +285,7 @@ class AgentScreenSessionBinding:
             composition = await bind_continuity(
                 runtime,
                 settings_manager=getattr(current, "settings_manager", None),
-                session_dir=getattr(runtime, "session_dir", resolve_platform_paths().data / "sessions"),
+                session_dir=getattr(runtime, "session_dir", default_session_directory()),
                 cwd=startup.cwd,
                 diagnostics_service=getattr(current, "diagnostics_service", None),
             )
