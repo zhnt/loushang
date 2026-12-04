@@ -342,7 +342,7 @@ class InteractiveTaskWork:
         self._snapshot = None
 
     async def _observe_inventory(self):
-        return await settled_io(self._workspace_snapshot, self.root)
+        return await settled_io(observe_interactive_task_inventory, self.root)
 
     async def refresh(self):
         self._snapshot = await self._observe_inventory()

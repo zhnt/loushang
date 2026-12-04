@@ -26,7 +26,7 @@ from loushang.harnesswork.integrations.session_goal import (
     _InteractiveGoalLifetime,
 )
 from loushang.harnesswork.integrations.session_goal import (
-    observe_interactive_task_inventory as workspace_snapshot,
+    observe_interactive_task_inventory as workspace_snapshot,  # noqa: F401
 )
 
 from ._goal_planning_limits import PlanningCallAllowance
@@ -69,10 +69,6 @@ class _Domain(InteractiveTaskWork):
     _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
     _publish_task_report = staticmethod(publish_report)
     _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
-
-    @staticmethod
-    def _workspace_snapshot(root):
-        return workspace_snapshot(root)
 
     @staticmethod
     def _task_repair_prompt(basis, proposal):

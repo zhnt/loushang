@@ -427,10 +427,10 @@ def test_gitlink_is_explicitly_unsupported_instead_of_reusing_missing_identity(
 def test_snapshot_worker_keeps_ui_responsive_and_close_joins_it(tmp_path, monkeypatch):
     import threading
 
-    from loushang.coding.adapters import interactive_goal
+    from loushang.harnesswork.integrations import session_goal
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
-    original = interactive_goal.workspace_snapshot
+    original = session_goal.observe_interactive_task_inventory
 
     async def scenario():
         workspace = tmp_path / "workspace"
@@ -443,7 +443,7 @@ def test_snapshot_worker_keeps_ui_responsive_and_close_joins_it(tmp_path, monkey
             assert release.wait(5)
             return original(root)
 
-        monkeypatch.setattr(interactive_goal, "workspace_snapshot", slow_sample)
+        monkeypatch.setattr(session_goal, "observe_interactive_task_inventory", slow_sample)
         sdk = create_agent_session_runtime(
             session_dir=tmp_path / "data/sessions",
             model=_model(),
