@@ -369,7 +369,9 @@ def test_rcp55_default_path_has_no_peer_loader_or_skill_authority() -> None:
     preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
     assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
-    binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
+    binding_source = Path(
+        "src/loushang/harness/resource_catalog/_loader_inputs.py"
+    ).read_text(encoding="utf-8")
     assert "prepare_bootstrap_projection_with_receipt" in binding_source
     assert "reload_resources(" not in coding_source
     assert "_discover_snapshot" not in input_source
