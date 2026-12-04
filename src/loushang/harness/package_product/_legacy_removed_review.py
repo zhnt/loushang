@@ -224,13 +224,14 @@ class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _maximum_entries: ClassVar[int]
     _fence_shared_builtin_id: ClassVar[str]
-    _fence_removal_operation: ClassVar[Callable[[str, str], str]]
     _removal_operation_prefix: ClassVar[str]
     _schema = _REVIEW_SCHEMA
     lockfile_digest: str
     desired_journal_digest: str
 
     if TYPE_CHECKING:
+        @staticmethod
+        def _fence_removal_operation(first_fence_id: str, plugin_id: str) -> str: ...
         @property
         def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
         @property

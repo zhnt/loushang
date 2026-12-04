@@ -107,7 +107,6 @@ class LegacyLocalReviewRecord(_LegacyFencedReviewRecord):
     _wheel_name: ClassVar[Pattern[str]]
     _builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
-    _fence_removal_operation: ClassVar[Callable[[str, str], str]]
     legacy_root_identity: str
     legacy_state_evidence_id: str
     legacy_state_digest: str
@@ -127,6 +126,8 @@ class LegacyLocalReviewRecord(_LegacyFencedReviewRecord):
     policy_revision: str
 
     if TYPE_CHECKING:
+        @staticmethod
+        def _fence_removal_operation(first_fence_id: str, plugin_id: str) -> str: ...
         @property
         def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
         @property
