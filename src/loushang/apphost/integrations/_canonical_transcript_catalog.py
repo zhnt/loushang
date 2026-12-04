@@ -76,6 +76,7 @@ from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryScopeV1,
     HostedSessionDiscoverySnapshotV1,
 )
+from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
@@ -1884,10 +1885,10 @@ WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogP
 _WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT")
 
 
-class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
+class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScopeT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
-    Products choose the catalog and its construction and open policy.
+    Products supply the concrete catalog and scope factories.
     The registry and child catalogs keep their own storage lifetimes.
     """
 
@@ -1899,15 +1900,57 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     _loaded: bool
     _closed: bool
     _model: Model | ModelSelection | None
+    _workspace_product_id: ClassVar[str]
+    _workspace_scope_factory: Callable[..., _HostedScopeT]
+    _native_catalog_factory: Callable[[tuple[_HostedScopeT, ...]], WorkspaceCatalogT]
+    _managed_catalog_factory: Callable[..., WorkspaceCatalogT]
     _preview_workspace_models: Callable[
         [Path | None, Model | ModelSelection | None],
         tuple[Model | None, list[Model], ThinkingLevel | None],
     ]
 
+    def __init__(
+        self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
+        *, model: Model | ModelSelection | None = None,
+    ):
+        self.registry = registry
+        self._model = model
+        self._root = session_root
+        self._state = store_state_root
+        self._catalogs = {}
+        self._logical_catalogs = {}
+        self._loaded = False
+        self._closed = False
+
     def _create_catalog(
         self, path: Path, workspace_id: str | None = None
     ) -> WorkspaceCatalogT:
-        raise NotImplementedError
+        leaf = workspace_id or sha256(str(path).encode()).hexdigest()
+        historical = workspace_id is None
+        roots = self._workspace_transcript_roots(leaf, historical=historical)
+        if self._native_workspace_transcripts:
+            scopes = tuple(
+                self._workspace_scope_factory(
+                    scope, root, path, workspace_id=workspace_id, historical_origin=historical,
+                )
+                for scope, root in zip(
+                    (SessionScopeV1.CWD, SessionScopeV1.USER_HOME), roots, strict=True,
+                )
+            )
+            return self._native_catalog_factory(scopes)
+        (root,) = roots
+        return self._managed_catalog_factory(
+            session_root=root, workspace=path, store_state_root=self._state,
+            workspace_id=workspace_id, historical_origin=historical,
+        )
+
+    def admits(self, scope) -> bool:
+        return not self._closed and any(
+            scope.product_id == self._workspace_product_id
+            and item.scope is scope.scope
+            and item.fingerprint == scope.scope_fingerprint
+            for item in self.scopes
+        )
 
     @property
     def _native_workspace_transcripts(self) -> bool:
@@ -2027,7 +2070,11 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
         return self._catalogs[path]
 
     def _workspace_mux_name(self, workspace: Workspace) -> str:
-        raise NotImplementedError
+        if workspace.default:
+            return TEMPORARY_MUX
+        if workspace.legacy_origins:
+            return project_mux_name(str(workspace.legacy_origins[0]))
+        return f"ws-{workspace.id}"
 
     async def _logical_info(self, item: Workspace) -> WorkspaceInfoV1:
         scope = (await self._logical_catalog(item)).scopes[0]
