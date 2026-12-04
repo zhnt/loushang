@@ -7235,8 +7235,36 @@ timestamp validation to the existing first-input preparation operation.
 Coding supplies the selected Plugin effects, optional Worker owner,
 product policy and terminal attachment projection.
 
+The same 65 Linux cases passed before and after the switch. They cover
+fixed input identities, Plugin and Worker effect owners, approval binding,
+cancellation, and concurrent changes at the first-input barrier. Scoped
+Ruff and mypy passed.
+
 Coding removed 28 lines and added 16 lines of input bindings. Harness
 gained 48 lines, adding 36 lines to product Python. The Coding Resume
 component totals 2,175 lines, with in-degree 6 and out-degree 5. Coding
 totals 47,789 attributable lines, including 46,783 within its directory
 with 109 directed internal edges. The gap to the target is 32,789 lines.
+
+### Read-only Workspace query Tool execution
+
+At `715dfae30`, [Harness Workspace import graph inspection](../../../../src/loushang/harness/tools/workspace/import_graph/inspection.py)
+owns the model-facing Schema and the authorized filesystem action for
+`inspect_import_graph`. The [Harness language-server Tool bindings](../../../../src/loushang/harness/tools/workspace/language_server.py)
+own the bounded Schemas, request forwarding and dataclass result
+projection for `inspect_symbol` and `document_outline`. The three Coding
+Tool entries use these definitions in the existing registration route.
+Coding still supplies the tool names, prompt text and product limits.
+
+All three public factory signatures, complete JSON Schemas, user-facing
+text, execution modes and authorization adapters matched the old
+definitions. Scoped Ruff and four-file mypy passed.
+The 27 existing Tool pack compatibility cases passed, including failed
+staging, retirement and retry on the original owner.
+
+Coding removed 162 lines and added 19 for the product bindings. Harness
+gained 228 lines net, bringing the increase in product Python to 85 lines.
+Architecture has 700 Coding lines, in-degree 4 and out-degree 2. LSP has
+2,094 lines, in-degree 6 and out-degree 1. Coding totals 47,646 attributed
+lines, including 46,640 in its directory with 109 directed internal
+dependency edges. The gap to the target is 32,646 lines.
