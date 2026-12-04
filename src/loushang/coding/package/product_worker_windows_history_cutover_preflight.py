@@ -6,12 +6,11 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 
-from .product_worker_windows_checkpoint import _HISTORY_COMMANDS
 from .product_worker_windows_history_cutover_record import (
     CodingWindowsWorkerHistoryCutoverRecordV1,
 )
 from .product_worker_windows_persisted_bases import (
-    _read_coding_windows_worker_persisted_bases_under_gc_guard,
+    _PERSISTED_HISTORY,
 )
 
 
@@ -24,10 +23,9 @@ def review_coding_windows_worker_history_cutover_candidate(
     cannot grant retirement or new-Session authority.
     """
 
-    return _HISTORY_COMMANDS.review_cutover_candidate(
+    return _PERSISTED_HISTORY.review_cutover_candidate(
         product,
         record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
-        read_persisted=_read_coding_windows_worker_persisted_bases_under_gc_guard,
     )
 
 
