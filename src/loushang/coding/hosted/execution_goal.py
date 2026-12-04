@@ -7,9 +7,7 @@ from typing import TYPE_CHECKING
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 from loushang.coding.hosted.service_adapter import _HostedInteractiveGoalExecution
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-if TYPE_CHECKING:
-    from loushang.coding.adapters.goal import GoalConstructionError
+from loushang.coding.hosted.session_goal import HostedSessionGoal
 
 
 class _HostedExecutionGoal(_HostedInteractiveGoalExecution):
@@ -24,8 +22,4 @@ class _HostedExecutionGoal(_HostedInteractiveGoalExecution):
         binding = self._product_binding
         return binding if isinstance(binding, CodingDeferredHostedSessionV1) else None
 
-    @staticmethod
-    def _goal_construction_error() -> type[GoalConstructionError]:
-        from loushang.coding.adapters.goal import GoalConstructionError
-
-        return GoalConstructionError
+    _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)

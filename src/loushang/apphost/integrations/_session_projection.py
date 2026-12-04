@@ -61,6 +61,7 @@ from loushang.harness.transcript.types import (
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
+    from loushang.apphost.integrations._goal_commands import _HostedGoalAttachment
     from loushang.apphost.integrations._resource_host_reference import (
         WorkspaceReferencePaths,
     )
@@ -693,7 +694,6 @@ class _HostedLivePresentation(
     _transcript_manager_type: type[ProductTranscriptSession[Any, Any]]
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
-    close_interactive_goal: Callable[[], Awaitable[None]]
 
     def __init__(
         self,
@@ -701,6 +701,9 @@ class _HostedLivePresentation(
         identity: SessionIdentityV1,
         approval: InteractiveApprovalResolver,
         *,
+        goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]],
+        workspace: Path | None,
+        user_choice_enabled: bool,
         resource_access: HostedResourceAccess | None,
         resource_transcript: Callable[[_LiveSessionT], _HostedResourceTranscript],
     ) -> None:
@@ -719,6 +722,20 @@ class _HostedLivePresentation(
             messages=self._title_messages,
         )
         self._execution_idle_for_goal: Callable[[], bool] | None = None
+        self._goal = goal_attachment(
+            session, identity,
+            workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
+            closing=lambda: self._close_task is not None,
+            execution_idle=lambda: self._execution_idle_for_goal is None or self._execution_idle_for_goal(),
+            title_pending=lambda: self._title.pending,
+        )
+        self.create_interactive_goal = self._goal.create_interactive_goal
+        self.interactive_goal_review = self._goal.interactive_goal_review
+        self.control_interactive_goal = self._goal.control_interactive_goal
+        self.interactive_goal_view = self._goal.interactive_goal_view
+        self.interactive_goal_status = self._goal.interactive_goal_status
+        self.close_interactive_goal = self._goal.close_interactive_goal
+        self._install_hosted_presenters(user_choice_enabled=user_choice_enabled)
 
     def _install_hosted_presenters(self, *, user_choice_enabled: bool = False) -> None:
         self._user_choice = self._user_choice_type()
@@ -757,6 +774,14 @@ class _HostedLivePresentation(
 
     def enable_user_choice(self) -> None:
         self._user_choice.install(self._session)
+
+    @property
+    def goal_command_running(self) -> bool:
+        return self._goal.goal_command_running
+
+    @property
+    def execution_available(self) -> bool:
+        return self._goal.execution_available
 
     @property
     def execution_claimed(self) -> bool:

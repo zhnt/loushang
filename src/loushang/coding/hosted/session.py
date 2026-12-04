@@ -134,22 +134,11 @@ class CodingRealHostedSessionV1(
         user_choice_enabled: bool = False,
     ) -> None:
         super().__init__(
-            session, identity, approval, resource_access=resource_access,
+            session, identity, approval, goal_attachment=HostedSessionGoal,
+            workspace=workspace, user_choice_enabled=user_choice_enabled,
+            resource_access=resource_access,
             resource_transcript=lambda current: current._coding_session_manager,
         )
-        self._goal = HostedSessionGoal(
-            session, identity, workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
-            closing=lambda: self._close_task is not None,
-            execution_idle=lambda: self._execution_idle_for_goal is None or self._execution_idle_for_goal(),
-            title_pending=lambda: self._title.pending,
-        )
-        self.create_interactive_goal = self._goal.create_interactive_goal
-        self.interactive_goal_review = self._goal.interactive_goal_review
-        self.control_interactive_goal = self._goal.control_interactive_goal
-        self.interactive_goal_view = self._goal.interactive_goal_view
-        self.interactive_goal_status = self._goal.interactive_goal_status
-        self.close_interactive_goal = self._goal.close_interactive_goal
-        self._install_hosted_presenters(user_choice_enabled=user_choice_enabled)
 
     @property
     def control(self) -> SessionControlPort:
@@ -170,14 +159,6 @@ class CodingRealHostedSessionV1(
 
         manager = self._require_current_resume_transcript(SessionManager, CodingHostedCatalogError)
         return await manager.lookup_resume_input(query)
-
-    @property
-    def goal_command_running(self) -> bool:
-        return self._goal.goal_command_running
-
-    @property
-    def execution_available(self) -> bool:
-        return self._goal.execution_available
 
     def create_execution_work(
         self, text: str, cancel_requested: Callable[[], bool],
