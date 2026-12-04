@@ -7072,3 +7072,29 @@ Coding removed 41 lines and added 15 for Profile inputs and binding.
 HarnessWork gained 53 lines net. Product Python grew by 27 lines. Coding
 totals 47,974 attributed lines, including 46,968 in its directory with 109
 directed internal dependency edges. The gap to the target is 32,974 lines.
+
+### Worker symbol query Consumer capture
+
+At `8376a424d`, [Harness Session](../../../../src/loushang/harness/session/agent_product.py)
+captures the exact Profile requirement from the prepared Product graph and
+constructs the Consumer. Both the ordinary Coding Session and the
+[operator-only query](../../../../src/loushang/harness/session/_worker_operator_query.py)
+use that capture. The operator captures after activation publication and
+continues to recheck the same receipt witness after the query.
+[Harness Worker](../../../../src/loushang/harness/worker/facet_proxy.py)
+owns the facet field and its validation. Coding supplies the symbol
+grammar, the capability identity and the existing compatibility names.
+
+The same 25 scoped Linux tests passed before and after the switch. The
+operator rejection and runtime disposal test passed. Ten paired
+observations through ordinary Session query matched preparation order,
+selected and unselected requirements, a wrong facet, symbol refusal and
+decoder output refusal. The original Consumer constructor and bind
+signatures matched. Scoped Ruff and five-file mypy passed. This batch
+has controlled graph evidence and leaves native launch evidence open.
+
+Coding removed 13 lines and added seven binding lines. Harness gained
+20 lines net. Product Python grew by 14 lines. Coding Package has 14,230
+lines, with in-degree 12 and out-degree 7. Coding totals 47,968 attributed
+lines, including 46,962 in its directory with 109 directed internal edges.
+The remaining gap is 32,968 lines.
