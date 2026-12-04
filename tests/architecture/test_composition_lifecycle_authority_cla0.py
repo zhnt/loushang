@@ -432,7 +432,20 @@ def test_current_entrypoint_construction_counts_are_frozen() -> None:
         _call_name(node.func) for node in ast.walk(direct) if isinstance(node, ast.Call)
     ]
     assert direct_calls.count("resolve_coding_capability_profile") == 1
-    assert direct_calls.count("initialize_prepared_agent_session") == 1
+
+    direct_initializer = _function_node(
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        "initialize_prepared_agent_session",
+    )
+    initializer_calls = [
+        _call_name(node.func)
+        for node in ast.walk(direct_initializer)
+        if isinstance(node, ast.Call)
+    ]
+    assert (
+        direct_calls.count("initialize_prepared_agent_session"),
+        initializer_calls.count("hold_session_construction_resources"),
+    ) == (1, 1)
 
     direct_construction = _function_node(
         Path("src/loushang/harness/session/bootstrap_construction.py"),
