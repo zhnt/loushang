@@ -10417,3 +10417,30 @@ by 42 lines. Hosted has 4,792 physical lines and Coding has 42,487 directory
 lines. With the existing external attribution, the total is 43,493, down
 15,974 from fixed main and 28,493 above the target. Full P1–P4, native
 Windows and final attribution remain open.
+
+### Resume factory admission and root Session handoff
+
+[Harness Package Product selection](../../../../src/loushang/harness/package_product/_application_runtime.py)
+validates the original application selection before composition resolution
+and binds one factory acquisition. The existing application lends the
+factory for Resume. A direct Resume opens its original single-Session
+selection. In either case [Harness Resume construction](../../../../src/loushang/harness/session/_resume_continuation.py)
+acquires the factory only after the Writer check, builds the undelivered
+Session, and checks admission again before delivery. A refusal during
+handoff disposes that candidate and retains its cleanup authority if disposal
+fails. Coding supplies the composition, factory and Session constructors.
+
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+now publishes the cwd services audit and, when enabled, installs the child
+factory and exact selected Tool owners within the existing construction
+handoff. Coding supplies the child role registry, Worktree policy, runtime
+builder and Tool names. The Coding completion callback and separate Harness
+root installer were replaced by the single handoff operation. The five
+existing Coding constructor signatures matched the frozen revision.
+
+Coding removed 53 lines and added 40. Harness added 50 net and the production
+source total increased by 37. Compatibility adaptation cost zero lines.
+Composition has 4,872 physical lines. Coding has 42,474 directory lines and
+43,480 including the existing external attribution. The latter is 15,987
+below fixed main and 28,480 above the goal. Full P1–P4, native Windows and
+final attribution remain open.
