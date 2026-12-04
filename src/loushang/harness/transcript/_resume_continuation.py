@@ -857,7 +857,7 @@ class _ResumeContinuationTranscript(
         *,
         target: Path,
         history: _ResumeViewHistory,
-        matches_input: Callable[[], bool],
+        input_changed: Callable[[], bool],
         project: Callable[[list[AgentTranscriptRecord]], _ResumeViewProjectionT],
     ) -> _ResumeViewProjectionT:
         """Project the displayed branch's committed input under the original Writer scope."""
@@ -868,7 +868,7 @@ class _ResumeContinuationTranscript(
                 or attempt.session_id != history.header_preview.header.conversation_id
                 or attempt.original_leaf_id != history.selected_leaf_id
                 or attempt.ancestry_digest != history.selected_ancestry_digest
-                or not matches_input()
+                or input_changed()
             ):
                 raise self._resume_recovery_error("input.history_view_changed")
             return project(self.get_active_entries())

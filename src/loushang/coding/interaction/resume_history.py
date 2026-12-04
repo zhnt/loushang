@@ -163,7 +163,7 @@ class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
             continuation.input_record_id,
             target=self._target,
             history=history,
-            matches_input=lambda: self._query == continuation.input_lookup_query,
+            input_changed=lambda: self._query != continuation.input_lookup_query,
             project=agent_session_history_records,
         )
 
