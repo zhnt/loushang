@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from loushang.coding import create_agent_session_runtime
@@ -49,8 +48,7 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
-from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
-from loushang.harnesswork.goal.contracts import GoalBasis
+from loushang.harnesswork.goal import GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
 from loushang.harnesswork.goal.records import plain
 from loushang.harnesswork.goal.records import replay as replay
@@ -70,6 +68,7 @@ from loushang.harnesswork.integrations.goal_store import (
     inspect_cold_goal,
     inspect_goal_in_session,
 )
+from loushang.harnesswork.integrations.planning import observe_cold_planning_trace
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
@@ -81,9 +80,8 @@ from loushang.harnesswork.integrations.session_goal import (
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptSource as WorkTranscriptSource,
 )
-from loushang.harnesswork.types import WorkRecordingPolicy
 
-from .harnesswork import CODING_WORK_PROFILE, create_coding_work_runtime
+from .harnesswork import CODING_WORK_PROFILE
 
 
 @dataclass(frozen=True)
@@ -134,6 +132,7 @@ class CodingGoal(_SessionGoalLifetime):
     """A retained profile owner. Use open() or attach(); retain failed cleanup owners."""
 
     _goal_close_task_name = "coding-goal-close"
+    _goal_label = "Coding Goal"
     _goal_queued_input_phase = "repair"
     _goal_verification_operation = _OPERATION
     _goal_unprepared_error = "unprepared Coding Goal operation"
@@ -267,7 +266,6 @@ class CodingGoal(_SessionGoalLifetime):
         transcript_retained_until=None, approval_resolver=None, additional_tool_policy=None,
     ):
         profile = self._profile
-        self._planning_tool_policy = planning_tool_policy
 
         def new_delegation(blobs, reader, identity):
             from ._goal_delegation import DelegatedSessions
@@ -276,32 +274,18 @@ class CodingGoal(_SessionGoalLifetime):
                 self, profile, blobs, reader, identity, approval_resolver, additional_tool_policy,
             )
 
-        def new_policy(**inputs):
-            if not self._model_planning:
-                return CalculatorPolicy(**inputs)
-            from ._goal_planning import ModelPlanningPolicy
-
-            factory = profile.policy if profile is not None else ModelPlanningPolicy
-            return factory(
-                **inputs, allowance=self._allowance, tool_policy=planning_tool_policy,
-                history=lambda: self.controller.history,
-            )
-
         await self._assemble_goal_session(
             policy_id=policy_id, create=create, work_profile=CODING_WORK_PROFILE,
-            new_store=GoalJournal, before_prompt=self._before_goal_prompt, stop=self._stop_goal_session,
-            new_work=lambda log, timeout: create_coding_work_runtime(
-                session=self._session, event_log=log, recording_policy=WorkRecordingPolicy(),
-                cancellation_timeout=timeout,
-            ),
+            new_store=GoalJournal,
             open_reader=_open_goal_transcript_reader, binding_namespace="coding-goal",
             retained_until=transcript_retained_until,
-            new_delegation=new_delegation if getattr(profile, "execution_policy", None) is not None else None,
+            new_delegation=new_delegation,
             new_verification=lambda blobs, log, cancel: CodingVerificationExecutor(
                 session=self._session, blobs=blobs, event_log=log, cancel_command=cancel,
             ),
-            verification_policy=planning_tool_policy if self._model_planning else None,
-            new_policy=new_policy,
+            planning_tool_policy=planning_tool_policy,
+            fixed_policy=CalculatorPolicy,
+            read_planning_policy=lambda: _read_planning_policy(profile),
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
@@ -336,32 +320,12 @@ class CodingGoal(_SessionGoalLifetime):
             ),
         )
 
-    def planning_trace(self, goal_id: str) -> dict[str, object]:
-        """Inspect original facts; never advance, call a model or authorize work."""
-        if not self._model_planning:
-            raise GoalError("this Goal does not use model planning")
-        self._open_for_commands()
-        core = self.controller
-        state, facts = core.query(goal_id), core.facts()
-        return self._policy.trace(
-            GoalBasis(core.header, state, core.history.sequence), facts
-        )
 
-    def _open_for_commands(self) -> None:
-        if self._closing or self._closed or self.controller.fenced:
-            raise GoalError("Coding Goal closing or fenced")
-        if self._allowance is not None and self._allowance.fenced:
-            raise GoalError("Coding Goal planning configuration fenced")
 
-    def _before_goal_prompt(self, execution):
-        self._check_current_transport()
-        return _GOAL_EXECUTION_PROFILE.configure_prompt(
-            self._session, execution, model_planning=self._model_planning,
-            planning_tool_policy=self._planning_tool_policy,
-        )
+def _read_planning_policy(profile=None):
+    from ._goal_planning import ModelPlanningPolicy
 
-    def _stop_goal_session(self):
-        _GOAL_EXECUTION_PROFILE.stop(self._session)
+    return profile.policy if profile is not None else ModelPlanningPolicy
 
 
 def inspect_goal(
@@ -398,34 +362,18 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
     def project(directory, history, basis, facts, log, blobs):
         if profile is not None:
             return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
-        policy = CalculatorPolicy(
-            workspace=workspace.resolve(),
-            session=SimpleNamespace(pending_message_count=0),
-            blobs=blobs,
-            event_log=log,
-            prepared={},
-            policy_id=basis.header.policy_id,
+        assessment = CalculatorPolicy.assess_detached(
+            basis, facts, workspace=workspace, blobs=blobs, event_log=log,
         )
-        assessment = policy.assess_now(basis, facts)
         view = _view(basis.goal, assessment, unresolved=facts.unresolved)
         from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
 
         if basis.header.policy_id != PLANNING_POLICY_ID:
             return view
-        try:
-            from loushang.harnesswork.integrations.planning import (
-                observe_cold_planning_goal,
-            )
-
-            from ._goal_planning import ModelPlanningPolicy
-
-            trace = observe_cold_planning_goal(
-                ModelPlanningPolicy, lambda reader: reader.trace(basis, facts),
-                directory=directory, read_workspace=workspace.resolve,
-                history=history, blobs=blobs, event_log=log,
-            )
-        except (ValueError, OSError, KeyError) as error:
-            trace = {"status": "unknown", "reason": str(error)}
+        trace = observe_cold_planning_trace(
+            _read_planning_policy, basis, facts,
+            directory=directory, workspace=workspace, history=history, blobs=blobs, event_log=log,
+        )
         return replace(view, planning=trace)
 
     return inspect_cold_goal(

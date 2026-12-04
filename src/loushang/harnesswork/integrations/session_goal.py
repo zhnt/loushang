@@ -81,6 +81,7 @@ from loushang.harnesswork.goal.tasks import (
 from loushang.harnesswork.integrations.agent_session import (
     agent_provider_window_is_open,
     agent_stream_supports_prepared_requests,
+    create_agent_session_work_runtime,
     first_agent_invocation_failure,
     read_agent_stream,
 )
@@ -120,6 +121,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
     from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.session import SessionPromptPort
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.runtime import WorkRuntime
 
@@ -1177,6 +1179,10 @@ class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
     source_reader: TranscriptSourceReader | None
 
 
+class _TracedSessionGoalPolicy(Protocol):
+    def trace(self, basis: GoalBasis, facts: GoalFacts) -> dict[str, object]: ...
+
+
 class _InteractiveTaskAdmissionPolicy(Protocol):
     @property
     def _snapshot(self) -> Mapping[str, object]: ...
@@ -1210,6 +1216,7 @@ class _SessionGoalLifetime:
     """
 
     _goal_close_task_name: ClassVar[str]
+    _goal_label: ClassVar[str]
     _goal_queued_input_phase: ClassVar[str]
     _goal_verification_operation: ClassVar[str]
     _goal_unprepared_error: ClassVar[str]
@@ -1520,37 +1527,36 @@ class _SessionGoalLifetime:
         policy_id: str,
         create: bool,
         work_profile: SessionWorkProfile,
-        new_work: Callable[[JsonlEventLogBackend, float | None], SessionWorkRuntime],
         new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
-        before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
-        stop: Callable[[], None],
         open_reader: Callable[[Path, str], TranscriptSourceReader],
         binding_namespace: str,
         retained_until: datetime | None,
         new_delegation: Callable[
             [SessionBlobStore, TranscriptSourceReader, str], SessionGoalDelegation
-        ] | None,
+        ],
         new_verification: Callable[
             [SessionBlobStore, JsonlEventLogBackend, Callable[[], Awaitable[None]]],
             VerificationExecutor,
         ],
-        verification_policy: PolicyEvaluator | None,
-        new_policy: Callable[..., _SessionGoalPolicy],
+        planning_tool_policy: PolicyEvaluator | None,
+        fixed_policy: Callable[..., _SessionGoalPolicy],
+        read_planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]],
     ) -> None:
         """Bind the original Work writer, evidence and operation admission together."""
+        use_delegation = getattr(self._profile, "execution_policy", None) is not None
         header, log = self._open_goal_work_history(
-            policy_id, create=create, profile=work_profile, new_work=new_work,
-            new_store=new_store, before_prompt=before_prompt, stop=stop,
+            policy_id, create=create, profile=work_profile, new_store=new_store,
+            planning_tool_policy=planning_tool_policy,
         )
         transcript_source = None
-        if retained_until is not None or new_delegation is not None:
+        if retained_until is not None or use_delegation:
             transcript_source = await self._open_goal_transcript(
                 self._session.session_manager.get_session_file(),
                 open_reader=open_reader, binding_namespace=binding_namespace,
                 retained_until=retained_until,
             )
         blobs = SessionBlobStore(self.data_root, self.session_id)
-        if new_delegation is not None:
+        if use_delegation:
             assert self._source_reader is not None
             identity = await self._source_reader.inspect_identity()
             self._delegation = new_delegation(blobs, self._source_reader, identity.store_identity)
@@ -1558,12 +1564,20 @@ class _SessionGoalLifetime:
             blobs, log, lambda: self._session.settle_command_execution(interrupted=True),
         )
         self._verification_executor = executor
-        if verification_policy is not None:
+        if self._model_planning and planning_tool_policy is not None:
             self._verification_executor = ScopedVerificationWork(
-                executor, policy=verification_policy, session=self._session,
+                executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        self._policy = new_policy(
+        policy_factory = read_planning_policy() if self._model_planning else fixed_policy
+        planning_inputs = (
+            dict(
+                allowance=self._allowance, tool_policy=planning_tool_policy,
+                history=lambda: self.controller.history,
+            )
+            if self._model_planning else {}
+        )
+        self._policy = policy_factory(
             workspace=self.workspace,
             session=self._session,
             blobs=blobs,
@@ -1572,6 +1586,7 @@ class _SessionGoalLifetime:
             transcript_source=transcript_source,
             execution_session=self._execution_session,
             execution=self._current_execution,
+            **planning_inputs,
         )
         if self._delegation is not None:
             self._policy.delegation = self._delegation
@@ -1592,10 +1607,8 @@ class _SessionGoalLifetime:
 
     def _open_goal_work_history(
         self, policy_id: str, *, create: bool, profile: SessionWorkProfile,
-        new_work: Callable[[JsonlEventLogBackend, float | None], SessionWorkRuntime],
         new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
-        before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
-        stop: Callable[[], None],
+        planning_tool_policy: PolicyEvaluator | None,
     ) -> tuple[GoalHeader, JsonlEventLogBackend]:
         """Bind the original Work log before admitting the matching Goal writer."""
         from .goal_store import goal_journal_path, goal_work_log_path
@@ -1604,7 +1617,13 @@ class _SessionGoalLifetime:
         existing = self._session.work_execution_backend
         if existing is None:
             log = JsonlEventLogBackend(path)
-            self._session_work = new_work(log, 30.0 if self._ordinary_session else None)
+            self._session_work = create_agent_session_work_runtime(
+                session=cast("SessionPromptPort", self._session),
+                event_log=log,
+                profile=profile,
+                recording_policy=WorkRecordingPolicy(),
+                cancellation_timeout=30.0 if self._ordinary_session else None,
+            )
         else:
             if (
                 not isinstance(existing, SessionWorkRuntime)
@@ -1618,8 +1637,17 @@ class _SessionGoalLifetime:
             existing.require_goal_compatibility(require_unbounded_cancellation=not self._ordinary_session)
             self._session_work, log = existing, existing.event_log
         self._work = self._session_work.work_runtime
+
+        def before_prompt(execution: ExecutionReservation) -> Callable[[], None] | None:
+            self._check_current_transport()
+            return self._goal_execution_profile.configure_prompt(
+                self._session, execution, model_planning=self._model_planning,
+                planning_tool_policy=planning_tool_policy,
+            )
+
         self._execution_session = SessionGoalPrompt(
-            self._session, self._current_execution, before_prompt=before_prompt, stop=stop,
+            self._session, self._current_execution, before_prompt=before_prompt,
+            stop=lambda: self._goal_execution_profile.stop(self._session),
         )
         header = GoalHeader(self.session_id, self.session_id, policy_id)
         store = new_store(self._journal_directory, header)
@@ -1676,7 +1704,21 @@ class _SessionGoalLifetime:
         return self._core
 
     def _open_for_commands(self) -> None:
-        raise NotImplementedError
+        if self._closing or self._closed or self.controller.fenced:
+            raise GoalError(f"{self._goal_label} closing or fenced")
+        if self._allowance is not None and self._allowance.fenced:
+            raise GoalError(f"{self._goal_label} planning configuration fenced")
+
+    def planning_trace(self, goal_id: str) -> dict[str, object]:
+        """Inspect the original planning evidence for a live Goal."""
+        if not self._model_planning:
+            raise GoalError("this Goal does not use model planning")
+        self._open_for_commands()
+        core = self.controller
+        state, facts = core.query(goal_id), core.facts()
+        return cast(_TracedSessionGoalPolicy, self._policy).trace(
+            GoalBasis(core.header, state, core.history.sequence), facts,
+        )
 
     def _create_profile_goal(
         self,

@@ -97,13 +97,18 @@ def project_agent_runtime_event_to_work_facts(
     )
 
 
+def agent_work_utc_now() -> datetime:
+    """Use the same default clock when reopening a Session Work binding."""
+    return datetime.now(UTC)
+
+
 def create_agent_session_work_runtime(
     *,
     session: SessionPromptPort,
     event_log: EventLogBackend,
     profile: SessionWorkProfile,
     session_id: Callable[[], str] = lambda: "",
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], datetime] = agent_work_utc_now,
     cancellation_timeout: float | None = 30.0,
     transcript_source: WorkTranscriptSource | None = None,
     recording_policy: WorkRecordingPolicy | None = None,

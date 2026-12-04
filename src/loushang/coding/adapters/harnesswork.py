@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import partial
 from typing import TextIO
 
@@ -14,6 +14,7 @@ from loushang.channel.adapters.harnesswork import (
 from loushang.harness.session import JsonEventView
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.agent_session import (
+    agent_work_utc_now,
     create_agent_session_work_runtime,
     project_agent_runtime_event_to_work_facts,
 )
@@ -48,7 +49,7 @@ def create_coding_work_runtime(
     session: SessionPromptPort,
     event_log: EventLogBackend,
     session_id: Callable[[], str] = lambda: "",
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    clock: Callable[[], datetime] = agent_work_utc_now,
     cancellation_timeout: float | None = 30.0,
     transcript_source: WorkTranscriptSource | None = None,
     recording_policy: WorkRecordingPolicy | None = None,

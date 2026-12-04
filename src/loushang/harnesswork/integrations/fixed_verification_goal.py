@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, ClassVar, Protocol, cast
 from uuid import uuid4
 
@@ -392,6 +393,19 @@ class FixedVerificationGoalPolicy(ABC):
 
     async def assess(self, basis: GoalBasis, work_facts: GoalFacts) -> GoalAssessment:
         return self.assess_now(basis, work_facts)
+
+    @classmethod
+    def assess_detached(
+        cls, basis: GoalBasis, facts: GoalFacts, *, workspace: Path,
+        blobs: SessionBlobStore, event_log: Any,
+    ) -> GoalAssessment:
+        """Recheck retained verification evidence without creating a live Session."""
+        policy = cls(
+            workspace=workspace.resolve(),
+            session=SimpleNamespace(pending_message_count=0),
+            blobs=blobs, event_log=event_log, prepared={}, policy_id=basis.header.policy_id,
+        )
+        return policy.assess_now(basis, facts)
 
     def assess_now(self, basis: GoalBasis, work_facts: GoalFacts) -> GoalAssessment:
         if self.session.pending_message_count:

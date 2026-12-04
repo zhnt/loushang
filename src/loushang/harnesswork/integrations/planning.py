@@ -22,7 +22,7 @@ from loushang.harness.transcript.model_input import rebuild_model_input
 from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
-from loushang.harnesswork.goal.contracts import WorkCandidate
+from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts, WorkCandidate
 from loushang.harnesswork.goal.records import (
     GoalError,
     GoalHistory,
@@ -190,6 +190,28 @@ def observe_cold_planning_goal(
             session_id=session_id, session_manager=manager, **(session_values or {}),
         ),
     )
+
+
+def observe_cold_planning_trace(
+    read_policy: Callable[[], Callable[..., Any]],
+    basis: GoalBasis,
+    facts: GoalFacts,
+    *,
+    directory: Path,
+    workspace: Path,
+    history: GoalHistory,
+    blobs: SessionBlobStore,
+    event_log,
+) -> dict[str, object]:
+    """Project an unavailable planning trace separately from fixed Goal evidence."""
+    try:
+        return observe_cold_planning_goal(
+            read_policy(), lambda policy: policy.trace(basis, facts),
+            directory=directory, read_workspace=workspace.resolve,
+            history=history, blobs=blobs, event_log=event_log,
+        )
+    except (ValueError, OSError, KeyError) as error:
+        return {"status": "unknown", "reason": str(error)}
 
 
 class PlanningWork:
