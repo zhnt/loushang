@@ -47,7 +47,7 @@ class _GoalOwner(Protocol):
     def controller(self) -> GoalController: ...
 
 
-OwnerT = TypeVar("OwnerT", bound=_GoalOwner)
+OwnerT = TypeVar("OwnerT", bound=_GoalOwner, contravariant=True)
 
 
 class HostedGoalCommands(Generic[OwnerT]):
