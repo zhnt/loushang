@@ -8154,7 +8154,7 @@ They exercise canonical create, stale source refusal, detached history
 transfer, startup and restart, ambiguous identity rejection, close debt
 and registry cleanup. Direct comparison matched 150 managed catalog
 selection outcomes, and verified the original candidate claim type and
-initial state. Ruff and the diff check passed.
+initial state. Ruff, scoped mypy and the diff check passed.
 
 Coding removed 47 lines and added 28 for Product bindings. The existing
 AppHost integration gained 68 net, Harness directory size was unchanged,
@@ -8162,3 +8162,11 @@ and the four production roots gained 49. No compatibility entry was added.
 Coding Hosted has 5,152 lines with in-degree 1 and out-degree 10. Coding
 totals 46,003 attributed lines, including 44,997 directory lines and 109
 directed internal edges. The gap to the target is 31,003 lines.
+
+### Linux registered Worker recovery
+
+The dedicated non-live Linux Worker run at `ced54aa0d` passed the exact
+registered orphan recovery before effects. Both V2 recovery variants
+timed out in the independent registered-crash Python subprocess at its
+original 90-second deadline. The two V2 outcomes and full P1–P4 acceptance
+remain open.
