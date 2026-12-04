@@ -260,6 +260,13 @@ async def execute_foreground_goal_command(session, text, *, create_commands) -> 
     return HostActionResult(status_message=await commands.execute(text[len("/goal") :].strip()))
 
 
+async def cancel_foreground_goal_command(session: object) -> None:
+    """Cancel through the currently running, retained foreground Goal binding."""
+    commands = getattr(session, "_embedded_goal_commands", None)
+    if commands is not None and commands.running:
+        await commands.execute("cancel")
+
+
 async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600):
     """Keep per-Goal allowances; each explicit call has its own time window."""
     deadline = ExecutionDeadline(

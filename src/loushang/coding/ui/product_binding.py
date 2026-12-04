@@ -53,9 +53,10 @@ from loushang.harnesstui.conversation.agent_binding import (
 )
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
+    bind_session_command_actions,
     bind_user_bash_executor,
     build_standard_conversation_ui_controller,
-    dispatch_catalog_session_command,
+    dispatch_current_session_command,
 )
 from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
 from loushang.harnesstui.conversation.intents import ConversationIntent
@@ -110,53 +111,38 @@ def build_coding_ui_controller(
         execute_package_repair=lambda workspace, text: execute_coding_package_repair_ui_command(workspace, text),
     )
 
-    async def dispatch_session_command(
-        intent: object,
-    ) -> HostActionResult | None:
-        text = getattr(intent, "text", None)
+    async def dispatch_product_command(text: str, has_attachments: bool) -> HostActionResult | None:
         from loushang.coding.interaction.goal import (
             execute_goal_command,
             is_goal_command,
         )
 
-        if isinstance(text, str) and is_goal_command(text):
-            if getattr(intent, "images", None):
-                return HostActionResult(error_message="/goal does not accept image attachments.")
-            bound = current_session()
-            result = await execute_goal_command(bound, text)
-            if current_session() is not bound:
-                return HostActionResult(error_message="Goal result belongs to the previous Session.")
-            return result
-        if isinstance(text, str) and (text == "/plugins" or text.startswith("/plugins ")):
-            return await dispatch_plugins(text, bool(getattr(intent, "images", None)))
-        if getattr(intent, "images", None):
-            return None
-        current = current_session()
-        command_provider = getattr(current, "list_commands", None)
-        executor = getattr(current, "execute_command_async", None)
-        if not callable(command_provider) or not callable(executor):
-            return None
-        return await dispatch_catalog_session_command(
-            intent, session_commands=command_provider, execute=executor,
+        if is_goal_command(text):
+            return await dispatch_current_session_command(
+                current_session, execute_goal_command, text,
+                has_attachments=has_attachments,
+                attachment_error="/goal does not accept image attachments.",
+                stale_result_error="Goal result belongs to the previous Session.",
+            )
+        if text == "/plugins" or text.startswith("/plugins "):
+            return await dispatch_plugins(text, has_attachments)
+        return None
+
+    async def cancel_product_command(current: object) -> None:
+        from loushang.harnesswork.integrations.goal_run import (
+            cancel_foreground_goal_command,
         )
 
-    async def abort_command() -> None:
-        current = current_session()
-        goal = getattr(current, "_embedded_goal_commands", None)
-        try:
-            if goal is not None and goal.running:
-                await goal.execute("cancel")
-        finally:
-            command_execution = getattr(current, "command_execution", None)
-            abort = getattr(command_execution, "abort", None)
-            if not callable(abort):
-                abort = getattr(current, "abort_bash", None)
-            if callable(abort):
-                abort()
+        await cancel_foreground_goal_command(current)
+
+    dispatch_command, abort_command = bind_session_command_actions(
+        current_session, dispatch_local=dispatch_product_command,
+        cancel_local=cancel_product_command,
+    )
 
     return build_standard_conversation_ui_controller(
         get_operations=get_operations,
-        dispatch_session_command=dispatch_session_command,
+        dispatch_session_command=dispatch_command,
         execute_bash=bind_user_bash_executor(
             current_session, on_record=on_bash_record
         ),

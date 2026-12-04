@@ -36,6 +36,67 @@ SessionCommandDispatcher = Callable[
 ]
 BashExecutor = Callable[[str, bool], Awaitable[None]]
 CommandAbort = Callable[[], None | Awaitable[None]]
+_LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | None]]
+
+
+async def dispatch_current_session_command(
+    get_session: Callable[[], object],
+    execute: Callable[[object, str], Awaitable[HostActionResult]],
+    text: str,
+    *,
+    has_attachments: bool,
+    attachment_error: str,
+    stale_result_error: str,
+) -> HostActionResult:
+    """Bind a local command and its result to the original active Session."""
+    if has_attachments:
+        return HostActionResult(error_message=attachment_error)
+    session = get_session()
+    result = await execute(session, text)
+    if get_session() is not session:
+        return HostActionResult(error_message=stale_result_error)
+    return result
+
+
+def bind_session_command_actions(
+    get_session: Callable[[], object],
+    *,
+    dispatch_local: _LocalCommandDispatcher,
+    cancel_local: Callable[[object], Awaitable[None]],
+) -> tuple[SessionCommandDispatcher, CommandAbort]:
+    """Give local commands priority and keep command cleanup on the captured Session."""
+
+    async def dispatch(intent: object) -> HostActionResult | None:
+        text = getattr(intent, "text", None)
+        has_attachments = bool(getattr(intent, "images", None))
+        if isinstance(text, str):
+            result = await dispatch_local(text, has_attachments)
+            if result is not None:
+                return result
+        if has_attachments:
+            return None
+        session = get_session()
+        list_commands = getattr(session, "list_commands", None)
+        execute = getattr(session, "execute_command_async", None)
+        if not callable(list_commands) or not callable(execute):
+            return None
+        return await dispatch_catalog_session_command(
+            intent, session_commands=list_commands, execute=execute,
+        )
+
+    async def abort() -> None:
+        session = get_session()
+        try:
+            await cancel_local(session)
+        finally:
+            command_execution = getattr(session, "command_execution", None)
+            abort_command = getattr(command_execution, "abort", None)
+            if not callable(abort_command):
+                abort_command = getattr(session, "abort_bash", None)
+            if callable(abort_command):
+                abort_command()
+
+    return dispatch, abort
 
 
 def bind_user_bash_executor(
@@ -326,7 +387,9 @@ __all__ = [
     "ConversationUiController",
     "ImageParts",
     "SessionCommandDispatcher",
+    "bind_session_command_actions",
     "bind_user_bash_executor",
     "build_standard_conversation_ui_controller",
     "dispatch_catalog_session_command",
+    "dispatch_current_session_command",
 ]
