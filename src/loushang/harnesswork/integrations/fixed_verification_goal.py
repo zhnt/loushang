@@ -6,6 +6,7 @@ import json
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, cast
 from uuid import uuid4
@@ -86,6 +87,23 @@ class FixedGoalVerificationDriver(Protocol):
     def content_entry(self, data: bytes, /) -> Mapping[str, object]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class FixedGoalVerificationProfile:
+    """Inputs and existing Work bindings for one Product verifier."""
+
+    requirements: tuple[Requirement, ...]
+    source_name: str
+    tests_name: str
+    inventory: Callable[[Path], dict[str, object]]
+    select_method: Callable[[Path], tuple[str, str]]
+    input_budget_error: str
+    driver: FixedGoalVerificationDriver
+    driver_path: Callable[[], Path]
+    put_input: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]]
+    prepare_python_verification: Callable[..., tuple[WorkOperation, WorkRunSpec]]
+    inspect_verification: Callable[..., VerificationEvidence]
+
+
 class FixedVerificationGoalPolicy(ABC):
     """Bind fixed inputs, original verification Work and its completion evidence.
 
@@ -94,17 +112,7 @@ class FixedVerificationGoalPolicy(ABC):
     """
 
     policy_id: str
-    _requirements: ClassVar[tuple[Requirement, ...]]
-    _source_name: ClassVar[str]
-    _tests_name: ClassVar[str]
-    _inventory: ClassVar[Callable[[Path], dict[str, object]]]
-    _select_method: ClassVar[Callable[[Path], tuple[str, str]]]
-    _input_budget_error: ClassVar[str]
-    _driver: ClassVar[FixedGoalVerificationDriver]
-    _driver_path: ClassVar[Callable[[], Path]]
-    _put_input: ClassVar[Callable[[SessionBlobStore, bytes, str], Mapping[str, object]]]
-    _prepare_python_verification: ClassVar[Callable[..., tuple[WorkOperation, WorkRunSpec]]]
-    _inspect_verification: ClassVar[Callable[..., VerificationEvidence]]
+    _fixed_verification: ClassVar[FixedGoalVerificationProfile]
 
     def __init__(
         self,
@@ -130,37 +138,40 @@ class FixedVerificationGoalPolicy(ABC):
     def capture_initial_metadata(
         cls, root: Path, blobs: SessionBlobStore,
     ) -> Mapping[str, object]:
-        baseline = cls._inventory(root)
-        tests = (root / cls._tests_name).read_bytes()
-        cls._driver.validate_tests(tests)
-        cls._driver.validate_source((root / cls._source_name).read_bytes())
-        method_id, method_path = cls._select_method(root)
+        profile = cls._fixed_verification
+        baseline = profile.inventory(root)
+        tests = (root / profile.tests_name).read_bytes()
+        profile.driver.validate_tests(tests)
+        profile.driver.validate_source((root / profile.source_name).read_bytes())
+        method_id, method_path = profile.select_method(root)
         return {
             "profile": cls.policy_id,
             "baseline": baseline,
-            "tests_ref": cls._put_input(blobs, tests, "fixed-tests.json"),
-            "driver_ref": cls._put_input(blobs, cls._driver_path().read_bytes(), "fixed-driver.py"),
+            "tests_ref": profile.put_input(blobs, tests, "fixed-tests.json"),
+            "driver_ref": profile.put_input(blobs, profile.driver_path().read_bytes(), "fixed-driver.py"),
             "method_id": method_id,
             "method_path": method_path,
-            "method_sha256": cls._driver.digest((root / method_path).read_bytes()),
+            "method_sha256": profile.driver.digest((root / method_path).read_bytes()),
         }
 
     @classmethod
     def check_inventory(
         cls, root: Path, baseline: Mapping[str, object],
     ) -> dict[str, object]:
-        current = cls._inventory(root)
+        profile = cls._fixed_verification
+        current = profile.inventory(root)
         if set(current) != set(baseline):
             raise GoalError("project paths changed outside source contract")
         for name, value in current.items():
-            if name != cls._source_name and value != plain(baseline[name]):
+            if name != profile.source_name and value != plain(baseline[name]):
                 raise GoalError(f"protected project entry changed: {name}")
         return current
 
     def _current_inputs(self, basis: GoalBasis):
+        profile = self._fixed_verification
         meta = basis.goal.metadata
         if (
-            basis.goal.requirements != self._requirements
+            basis.goal.requirements != profile.requirements
             or meta.get("profile") != self.policy_id
         ):
             raise GoalError("requirements need a supported domain acceptance mapping")
@@ -168,15 +179,15 @@ class FixedVerificationGoalPolicy(ABC):
         tests = read_goal_input(self.blobs, meta["tests_ref"])
         code = read_goal_input(self.blobs, meta["driver_ref"])
         if (
-            (self.root / self._tests_name).read_bytes() != tests
-            or self._driver_path().read_bytes() != code
-            or self._driver.digest((self.root / str(meta["method_path"])).read_bytes())
+            (self.root / profile.tests_name).read_bytes() != tests
+            or profile.driver_path().read_bytes() != code
+            or profile.driver.digest((self.root / str(meta["method_path"])).read_bytes())
             != meta["method_sha256"]
         ):
             raise GoalError("fixed tests, driver or Method changed")
-        source = (self.root / self._source_name).read_bytes()
-        self._driver.validate_source(source)
-        self._driver.validate_tests(tests)
+        source = (self.root / profile.source_name).read_bytes()
+        profile.driver.validate_source(source)
+        profile.driver.validate_tests(tests)
         return snapshot, source, tests, code
 
     def confirm_resume(
@@ -238,28 +249,29 @@ class FixedVerificationGoalPolicy(ABC):
     def prepare_verification(self, basis: GoalBasis, snapshot, source, tests, code):
         """Prepare the original fixed verifier; preparation performs no execution."""
         op_id, common = self._operation_inputs(basis, snapshot)
+        profile = self._fixed_verification
         identity = basis.work_identity(op_id)
         bundle = json.dumps(
             {
                 "version": 1,
                 "identity": identity,
-                "source": self._driver.content_entry(source),
-                "tests": self._driver.content_entry(tests),
-                "driver_sha256": self._driver.digest(code),
+                "source": profile.driver.content_entry(source),
+                "tests": profile.driver.content_entry(tests),
+                "driver_sha256": profile.driver.digest(code),
             },
             sort_keys=True,
             separators=(",", ":"),
             allow_nan=False,
         ).encode()
         if len(bundle) > 64 * 1024:
-            return PolicyStop(self._input_budget_error)
-        bundle_ref = self._put_input(self.blobs, bundle, f"{op_id}/input.json")
-        source_ref = self._put_input(self.blobs, source, f"{op_id}/{self._source_name}")
-        operation, spec = self._prepare_python_verification(
+            return PolicyStop(profile.input_budget_error)
+        bundle_ref = profile.put_input(self.blobs, bundle, f"{op_id}/input.json")
+        source_ref = profile.put_input(self.blobs, source, f"{op_id}/{profile.source_name}")
+        operation, spec = profile.prepare_python_verification(
             operation_id=op_id,
             session_id=basis.header.session_id,
             python=str(Path(sys.executable).resolve()),
-            script=str(self._driver_path().resolve()),
+            script=str(profile.driver_path().resolve()),
             stdin=bundle.decode(),
             cwd=str(self.root),
         )
@@ -272,7 +284,7 @@ class FixedVerificationGoalPolicy(ABC):
                 "phase": "verification",
                 "input_ref": bundle_ref,
                 "source_ref": source_ref,
-                "input_sha256": self._driver.digest(bundle),
+                "input_sha256": profile.driver.digest(bundle),
             },
         )
 
@@ -299,7 +311,8 @@ class FixedVerificationGoalPolicy(ABC):
             return None
         if batch.run_receipt is None:
             raise GoalError("verification has no original association")
-        view = self._inspect_verification(
+        profile = self._fixed_verification
+        view = profile.inspect_verification(
             self.log.query(), run_id=batch.run_receipt, blobs=self.blobs
         )
         if view.issues or view.support and any(s.target is None for s in view.support):
@@ -316,15 +329,15 @@ class FixedVerificationGoalPolicy(ABC):
         if view.passed is None:
             raise GoalError("verification command result unknown")
         report_ref, outputs = view.reopen_report_outputs(
-            self.blobs, decode_report=self._driver.strict_json, invalid=GoalError, stdout_only=True,
+            self.blobs, decode_report=profile.driver.strict_json, invalid=GoalError, stdout_only=True,
         )
         output = self.blobs.read_bytes(outputs[0])
         if len(output) > 64 * 1024:
             raise GoalError("verification result exceeds profile")
-        result = self._driver.strict_json(output)
+        result = profile.driver.strict_json(output)
         bundle_bytes = read_goal_input(self.blobs, batch.source["input_ref"])
-        bundle = self._driver.strict_json(bundle_bytes)
-        tests = self._driver.validate_tests(
+        bundle = profile.driver.strict_json(bundle_bytes)
+        tests = profile.driver.validate_tests(
             read_goal_input(self.blobs, basis.goal.metadata["tests_ref"])
         )
         if (
@@ -334,15 +347,15 @@ class FixedVerificationGoalPolicy(ABC):
             or result["version"] != 1
             or result["identity"] != basis.work_identity(batch.operation_id)
             or bundle["identity"] != result["identity"]
-            or result["input_bundle_sha256"] != self._driver.digest(bundle_bytes)
+            or result["input_bundle_sha256"] != profile.driver.digest(bundle_bytes)
             or result["input_bundle_sha256"] != batch.source["input_sha256"]
             or result["source_sha256"]
-            != self._driver.digest(read_goal_input(self.blobs, batch.source["source_ref"]))
-            or result["source_sha256"] != snapshot[self._source_name]["sha256"]
+            != profile.driver.digest(read_goal_input(self.blobs, batch.source["source_ref"]))
+            or result["source_sha256"] != snapshot[profile.source_name]["sha256"]
             or result["tests_sha256"]
-            != self._driver.digest(read_goal_input(self.blobs, basis.goal.metadata["tests_ref"]))
+            != profile.driver.digest(read_goal_input(self.blobs, basis.goal.metadata["tests_ref"]))
             or result["driver_sha256"]
-            != self._driver.digest(read_goal_input(self.blobs, basis.goal.metadata["driver_ref"]))
+            != profile.driver.digest(read_goal_input(self.blobs, basis.goal.metadata["driver_ref"]))
         ):
             raise GoalError("domain result identity/input mismatch")
         rows = result["results"]

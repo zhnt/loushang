@@ -23,6 +23,7 @@ from loushang.harnesswork.goal import (
 )
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.integrations.fixed_verification_goal import (
+    FixedGoalVerificationProfile,
     FixedVerificationGoalPolicy,
     put_goal_input,
     read_goal_input,
@@ -96,17 +97,19 @@ def _select_repair_method(root: Path) -> tuple[str, str]:
 
 class CalculatorPolicy(FixedVerificationGoalPolicy):
     policy_id = POLICY_ID
-    _requirements = REQUIREMENTS
-    _source_name = "calculator.py"
-    _tests_name = "TESTS.json"
-    _inventory = staticmethod(inventory)
-    _select_method = staticmethod(_select_repair_method)
-    _input_budget_error = "input bundle exceeds calculator profile"
-    _driver = driver
-    _driver_path = staticmethod(lambda: Path(driver.__file__))
-    _put_input = staticmethod(put)
-    _prepare_python_verification = staticmethod(prepare_coding_python_verification)
-    _inspect_verification = staticmethod(inspect_verification)
+    _fixed_verification = FixedGoalVerificationProfile(
+        requirements=REQUIREMENTS,
+        source_name="calculator.py",
+        tests_name="TESTS.json",
+        inventory=inventory,
+        select_method=_select_repair_method,
+        input_budget_error="input bundle exceeds calculator profile",
+        driver=driver,
+        driver_path=lambda: Path(driver.__file__),
+        put_input=put,
+        prepare_python_verification=prepare_coding_python_verification,
+        inspect_verification=inspect_verification,
+    )
 
     def prepare_repair(self, basis: GoalBasis, snapshot, previous):
         """Bind the original Method after the caller has checked current failure evidence."""
