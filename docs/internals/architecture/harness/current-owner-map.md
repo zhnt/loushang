@@ -8131,3 +8131,34 @@ has 5,156 lines with in-degree 13 and out-degree 14. Coding totals 46,022
 attributed lines, including 45,016 directory lines and 109 directed internal
 edges. The gap to 15,000 is 31,022 lines. Full P1–P4 acceptance and final
 attribution remain open.
+
+### Hosted catalog admission and candidate ownership
+
+At `65b54124e`, foreground request validation, resolver admission and
+Continuity startup share the
+[AppHost managed catalog policy](../../../../src/loushang/apphost/integrations/_foreground_application.py).
+The policy checks that managed activation agrees with the selected profile,
+requires explicit scopes for a workspace catalog, and reuses the existing
+scope projection for the exact canonical catalog. AppHost also decides when
+to load the workspace catalog before the application opens. Coding supplies
+the Product ID, managed Profile and exact catalog types.
+
+The [canonical transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+now initializes the candidate before handing it to the existing claim and
+close path. The candidate keeps its original record, binding and claim
+types. Existing writable and detached history routes still open through
+the original catalog.
+
+The same 28 non-live Linux cases passed on `ced54aa0d` and `65b54124e`.
+They exercise canonical create, stale source refusal, detached history
+transfer, startup and restart, ambiguous identity rejection, close debt
+and registry cleanup. Direct comparison matched 150 managed catalog
+selection outcomes, and verified the original candidate claim type and
+initial state. Ruff and the diff check passed.
+
+Coding removed 47 lines and added 28 for Product bindings. The existing
+AppHost integration gained 68 net, Harness directory size was unchanged,
+and the four production roots gained 49. No compatibility entry was added.
+Coding Hosted has 5,152 lines with in-degree 1 and out-degree 10. Coding
+totals 46,003 attributed lines, including 44,997 directory lines and 109
+directed internal edges. The gap to the target is 31,003 lines.
