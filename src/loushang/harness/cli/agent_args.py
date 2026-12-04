@@ -15,7 +15,10 @@ from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
 if TYPE_CHECKING:
+    from loushang.harness.approval import ApprovalResolver
     from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.tools.workspace.factory import WorkspaceToolRuntimeSettings
+    from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 AgentCliMode = Literal["text", "print", "json", "rpc", "channel"]
@@ -461,6 +464,83 @@ def cwd_bound_services_factory(
         return getattr(result, "services", result)
 
     return build_for_cwd
+
+
+def build_agent_cli_tool_registry(
+    settings_manager: object | None,
+    *,
+    approval_resolver: ApprovalResolver | None,
+    runtime_settings: WorkspaceToolRuntimeSettings | None,
+    policy_factory: Callable[..., ToolPolicyEvaluator],
+) -> WorkspaceToolRegistry:
+    """Bind approval stores while leaving Tool publication to the Session."""
+    from loushang.harness.approval import configure_persistent_approval_policy
+    from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    settings = runtime_settings or workspace_tool_runtime_settings(
+        settings_manager, policy_factory=policy_factory,
+    )
+    resolver = (
+        approval_resolver if approval_resolver is not None else settings.approval_resolver
+    )
+    registry = WorkspaceToolRegistry()
+    configure_persistent_approval_policy(resolver, settings_manager)
+    return registry
+
+
+def copy_agent_cli_tool_registry(
+    args: AgentCliArgs,
+    registry: WorkspaceToolRegistry,
+    allowed_tool_names: list[str] | None,
+    *,
+    delegate_name: str,
+    load_delegate: Callable[[], Callable[..., object]],
+) -> WorkspaceToolRegistry:
+    """Keep the invocation's explicit Delegate and enabled parent Tool scope."""
+    copied = registry.copy()
+    if (
+        not getattr(args, "no_builtin_tools", False)
+        and allowed_tool_names is not None
+        and delegate_name in allowed_tool_names
+    ):
+        register_delegate = load_delegate()
+        parent_tools = tuple(
+            definition.name
+            for definition in copied.list_enabled_definitions()
+            if definition.name in allowed_tool_names
+        )
+        register_delegate(copied, parent_allowed_tools=parent_tools)
+    return copied
+
+
+def configure_agent_cli_worker_query(
+    args: AgentCliArgs,
+    runtime_options: dict[str, object],
+    *,
+    plugin_id: str,
+    delegated: bool,
+    composition_set: str,
+    tool_name: str,
+    invalid_selection: str,
+    platform: str,
+    architecture: Callable[[], str],
+) -> None:
+    """Select the native query route only for an admitted persisted CLI Session."""
+    if (
+        delegated
+        or platform not in {"linux", "win32"}
+        or architecture().lower() not in {"x86_64", "amd64"}
+        or args.mode not in {"print", "text"}
+        or args.no_session
+        or getattr(args, "no_tools", False)
+        or getattr(args, "no_builtin_tools", False)
+        or runtime_options.get("composition_set") != composition_set
+        or (bool(args.tools) and tool_name not in args.tools)
+    ):
+        raise ValueError(invalid_selection)
+    runtime_options["worker_candidate_plugin_id"] = plugin_id
+    runtime_options["worker_query_turn_tool"] = True
 
 
 def prepare_agent_cli_runtime_options(

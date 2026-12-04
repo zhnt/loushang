@@ -117,7 +117,9 @@ from loushang.harness.approval import (
     ApprovalResolver,
     HeadlessApprovalResolver,
     InteractiveApprovalResolver,
-    configure_persistent_approval_policy,
+)
+from loushang.harness.approval import (
+    configure_persistent_approval_policy as configure_persistent_approval_policy,
 )
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
@@ -153,6 +155,9 @@ from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
 from loushang.harness.cli.agent_args import (
+    build_agent_cli_tool_registry,
+    configure_agent_cli_worker_query,
+    copy_agent_cli_tool_registry,
     prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.application import (
@@ -194,7 +199,9 @@ from loushang.harness.resources.plugins import is_remote_plugin_source
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,
-    workspace_tool_runtime_settings,
+)
+from loushang.harness.tools.workspace import (
+    workspace_tool_runtime_settings as workspace_tool_runtime_settings,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesstui.continuity import run_continuity_picker
@@ -255,20 +262,18 @@ def build_builtin_tool_registry(
     approval_resolver: ApprovalResolver | None = None,
     runtime_settings: WorkspaceToolRuntimeSettings | None = None,
 ) -> WorkspaceToolRegistry:
-    resolved_runtime_settings = runtime_settings or workspace_tool_runtime_settings(
-        settings_manager, policy_factory=PolicyEngine
+    return build_agent_cli_tool_registry(
+        settings_manager, approval_resolver=approval_resolver, runtime_settings=runtime_settings,
+        policy_factory=PolicyEngine,
     )
-    resolved_approval_resolver = (
-        approval_resolver
-        if approval_resolver is not None
-        else resolved_runtime_settings.approval_resolver
+
+
+def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
+    from loushang.coding.adapters.agent_invocation import (
+        register_coding_agent_delegate_tool,
     )
-    registry = WorkspaceToolRegistry()
-    configure_persistent_approval_policy(
-        resolved_approval_resolver,
-        settings_manager,
-    )
-    return registry
+
+    return register_coding_agent_delegate_tool
 
 
 def default_runtime_builder(
@@ -282,25 +287,10 @@ def default_runtime_builder(
     tool_policy_evaluator: object | None = None,
 ):
     allowed_tool_names, active_tool_names = agent_tool_selection(args)
-    runtime_tool_registry = tool_registry.copy()
-    if (
-        not getattr(args, "no_builtin_tools", False)
-        and allowed_tool_names is not None
-        and AGENT_DELEGATE_TOOL_NAME in allowed_tool_names
-    ):
-        from loushang.coding.adapters.agent_invocation import (
-            register_coding_agent_delegate_tool,
-        )
-
-        registered_parent_tools = tuple(
-            definition.name
-            for definition in runtime_tool_registry.list_enabled_definitions()
-            if definition.name in allowed_tool_names
-        )
-        register_coding_agent_delegate_tool(
-            runtime_tool_registry,
-            parent_allowed_tools=registered_parent_tools,
-        )
+    runtime_tool_registry = copy_agent_cli_tool_registry(
+        args, tool_registry, allowed_tool_names,
+        delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
+    )
     internal_profile_id = getattr(args, "agent_invocation_profile", None)
     invocation_product_profile: CodingAgentInvocationProductProfile | None = (
         resolve_coding_agent_invocation_product_profile(internal_profile_id)
@@ -356,23 +346,16 @@ def default_runtime_builder(
         runtime_options["composition_choice_from_cli"] = True
     worker_query_plugin = getattr(args, "worker_query_plugin", None)
     if worker_query_plugin is not None:
-        if (
-            invocation_product_profile is not None
-            or sys.platform not in {"linux", "win32"}
-            or platform.machine().lower() not in {"x86_64", "amd64"}
-            or args.mode not in {"print", "text"}
-            or args.no_session
-            or getattr(args, "no_tools", False)
-            or getattr(args, "no_builtin_tools", False)
-            or runtime_options.get("composition_set") != "coding-standard"
-            or (bool(args.tools) and CODING_WORKER_QUERY_TOOL_NAME not in args.tools)
-        ):
-            raise ValueError(
+        configure_agent_cli_worker_query(
+            args, runtime_options, plugin_id=worker_query_plugin,
+            delegated=invocation_product_profile is not None,
+            composition_set="coding-standard", tool_name=CODING_WORKER_QUERY_TOOL_NAME,
+            platform=sys.platform, architecture=platform.machine,
+            invalid_selection=(
                 "Worker query requires a persisted Linux or Windows x86-64 Coding "
                 "standard print or text Session with Tools enabled"
-            )
-        runtime_options["worker_candidate_plugin_id"] = worker_query_plugin
-        runtime_options["worker_query_turn_tool"] = True
+            ),
+        )
     runtime = runtime_factory(**runtime_options)
     if (
         invocation_product_profile is None
@@ -381,22 +364,18 @@ def default_runtime_builder(
         from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
         if type(runtime) is AgentSessionRuntime:
-            runtime._bind_embedded_resume_approval_owner(approval_resolver)
-            policy_fingerprint = getattr(
-                tool_policy_evaluator, "configuration_fingerprint", None
-            )
-            if callable(policy_fingerprint):
+            def resolve_resume_composition():
                 if selected_composition_set is None:
                     raise RuntimeError("Coding Resume composition is unavailable")
-                runtime.configure_resume_planning(
-                    current_composition=resolve_coding_composition_set(
-                        selected_composition_set
-                    ),
-                    workspace_root=cwd.resolve(strict=True),
-                    resource_loader=services.resource_loader,
-                    subject_digest=runtime._current_embedded_resume_subject_digest,
-                    policy_digest=policy_fingerprint,
-                )
+                return resolve_coding_composition_set(selected_composition_set)
+
+            runtime._configure_cli_embedded_resume(
+                approval_owner=approval_resolver,
+                policy_evaluator=tool_policy_evaluator,
+                workspace=cwd,
+                resolve_composition=resolve_resume_composition,
+                read_resource_loader=lambda: services.resource_loader,
+            )
     configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
     return runtime
 

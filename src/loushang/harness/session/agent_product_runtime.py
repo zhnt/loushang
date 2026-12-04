@@ -415,6 +415,31 @@ class _ConfiguredSessionResumePlanning(
         _PlanningHistoryT, _PlanningCompositionT, PlanningT
     ] | None
 
+    if TYPE_CHECKING:
+        def _bind_embedded_resume_approval_owner(self, owner: InteractiveApprovalResolver) -> None: ...
+        def _current_embedded_resume_subject_digest(self) -> str: ...
+
+    def _configure_cli_embedded_resume(
+        self,
+        *,
+        approval_owner: InteractiveApprovalResolver,
+        policy_evaluator: object,
+        workspace: Path,
+        resolve_composition: Callable[[], _PlanningCompositionT],
+        read_resource_loader: Callable[[], ResourceLoader],
+    ) -> None:
+        """Hold the original Root approval and bind planning when Policy provides a digest."""
+        self._bind_embedded_resume_approval_owner(approval_owner)
+        policy_digest = getattr(policy_evaluator, "configuration_fingerprint", None)
+        if callable(policy_digest):
+            self.configure_resume_planning(
+                current_composition=resolve_composition(),
+                workspace_root=workspace.resolve(strict=True),
+                resource_loader=read_resource_loader(),
+                subject_digest=self._current_embedded_resume_subject_digest,
+                policy_digest=policy_digest,
+            )
+
     def _initialize_application_planning(
         self, slot: _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT],
     ) -> None:
