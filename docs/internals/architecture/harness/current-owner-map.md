@@ -10559,3 +10559,33 @@ both four. Coding totals 42,336 directory lines and 43,342 with the
 previously attributed external source. This is 16,125 below fixed main and
 28,342 above the target. Full P1–P4, native Windows and final attribution
 remain open.
+
+### Root Session Catalog startup and refresh authority
+
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+holds the original Session manager, host boot identity, and manifest limits.
+The fenced Catalog intake, workspace bind, deferred capability, root child
+factory and refresh consume that scope. Workspace binding uses the same
+Session and audit sink. Refresh configures skill discovery from the current
+workspace authority before rechecking the admitted Package selection. Tool
+defaults use the same staged Base that supplies the workspace assembly.
+
+Coding still supplies the Profile, approval and execution policy, exact
+Plugin IDs, and domain constructors. Its forwarded Catalog state and
+limits exited. The duplicate Harness refresh handoff was removed. The
+construction ordering keeps workspace arguments and Package evidence ahead
+of the Session constructor, and rollback releases the prior startup lease.
+
+The same 24 cases passed on the frozen baseline `35e431477` and candidate
+`ff636e6f8`. They covered the legacy route, fenced Base publication and
+refusal, child Tool selection, image conversion, Resume, refresh
+cancellation, publish failure, and current workspace authority. Nineteen
+Coding bootstrap signatures matched. Scoped Ruff and mypy passed.
+
+Coding removed 26 lines and added ten. Harness removed 74 and added 56.
+Total production source decreased by 34 lines, with zero compatibility
+adaptation lines. Coding composition has 4,847 physical lines and Coding
+has 42,320 directory lines with 110 directed internal edges. Including the
+1,006 previously attributed external lines gives 43,326, down 16,141 from
+fixed main and 28,326 above target. Full P1–P4, native Windows and final
+attribution remain open.
