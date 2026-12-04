@@ -9899,3 +9899,42 @@ lines and 110 directed internal edges. With the existing 1,006 lines of
 external attribution, Coding has 44,363 lines. It is 15,104 lines below
 fixed main and 29,363 above target. Full P1–P4 and native Windows acceptance
 remain open.
+
+### SDK Session construction and snapshot handoff
+
+[Harness Session Bootstrap Services](../../../../src/loushang/harness/session/bootstrap_services.py)
+now owns the prepared Extension flag read and the ordinary SDK transition
+from a guarded Product factory to a constructed Session and its startup
+snapshot. A preflight failure releases the original unbound factory. A
+failure during the snapshot retains the original Session for the existing
+explicit cleanup and retry. Coding supplies its service defaults, Session
+constructor and snapshot binding. The original public entry points still
+use the same selected Session and return type.
+
+The same 12 focused non-live Linux cases passed at `451026181` and
+`069c2a565`. They exercise real bound leases, failures before and after
+Session construction, retry of the same owner, cwd-bound services, applied
+extension flags, and the startup snapshot. A direct before-and-after
+comparison found an observable extension-object lookup difference. The
+original read order was restored at `e96a9f02f`, and the affected SDK
+cases and the existing architecture assertion passed after this correction.
+All 16 direct handoff traces and both public signatures then matched.
+Scoped Ruff and mypy passed.
+
+Coding removed 49 lines and added 40. Harness added 43 net, for a net
+system production Python increase of 34 lines. The shared services owner keeps guarded diagnostics and Session cleanup
+custody together for both SDK entry points.
+No compatibility entry was added. Composition has 4,974 physical lines,
+in-degree 13 and out-degree 14. Coding has 43,348 directory lines and
+110 internal edges. Including 1,006 externally attributed lines, Coding
+has 44,354 lines, 15,113 below fixed main and 29,354 above target.
+
+The updated statement-span inventory counts 10,287 physical lines across
+456 Coding sources, including 1,731 in Composition, 1,465 in Hosted,
+1,217 in Package and 1,101 in Adapters. Even removing every counted
+statement span would leave 34,067 attributed lines, including declarations
+and bindings still in use. This is an upper bound on reductions from
+those spans and includes retained Product execution. Further bulk
+reductions require reviewing whole declarations and bindings with their
+production and persisted consumers. Full P1–P4 and native Windows
+acceptance remain open.
