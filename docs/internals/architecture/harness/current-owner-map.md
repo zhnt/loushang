@@ -7923,6 +7923,15 @@ routing cases and four Package repair SDK cases. The Windows CLI tests
 use controlled adapters and provide no native Windows execution evidence.
 Scoped Ruff and mypy passed.
 
+The three POSIX CLI/SDK end-to-end variants passed on both the frozen
+`0629cc46f` baseline and the migrated source. They exercised subprocess
+reopen, retained and tampered backup status, private-data deletion, restore
+confirmation and replay, and archive expiry through the CLI or SDK.
+Each revision used a matching editable installation and an unchanged
+checkout throughout its run. An earlier run crossed the source edit while
+restarting CLI subprocesses and produced two mixed-revision import errors.
+The isolated runs supersede that result.
+
 Coding deleted 29 lines and added 26 for the existing entry points and
 policy inputs. Harness gained 27 net and the four production roots gained
 24. No compatibility entry was added. Coding Package has 14,212 lines
