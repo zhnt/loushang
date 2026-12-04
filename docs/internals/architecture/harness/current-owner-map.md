@@ -9136,3 +9136,32 @@ out-degree five. Coding has 44,181 directory lines and 109 internal
 edges. Its 45,187 attributed lines are 14,280 below fixed main and
 30,187 above the target. Full P1–P4 and native Windows acceptance
 remain open.
+
+### Guarded Plugin management ports for SDK clients
+
+At `0a7e2fabc`, the existing
+[Harness Plugin management integration](../../../../src/loushang/harness/cli/plugin_management.py)
+opens the fenced Product ports through one workspace guard for typed read
+snapshots and for SDK, TUI and RPC Desired State commands. Both routes
+use the original pinned identity when opening the Product owner. A read
+snapshot stays within that guard through query completion. The command
+route still checks the fence before opening and passes the same guard
+down to the canonical command owner for mutation and recovery. CLI
+legacy reads keep their existing separate binding. Coding supplies the
+layout and fence policies, Product port factory, actor profiles and
+errors. Seven public functions or methods and both client initializer
+field declarations matched the baseline by AST comparison.
+
+The same 24 Linux tests passed before and after. They cover read
+snapshots, workspace replacement during and after Product owner open,
+refusal without writing, exact Desired revisions, interruption and
+repair, and shared Desired State across CLI, TUI, SDK and RPC. The
+existing import boundary, scoped Ruff and scoped mypy passed.
+
+Coding removed 23 lines and added 11. Harness removed 31 lines and
+added 40. System production Python decreased three lines, with no
+additional compatibility lines. Plugin Manager has 1,739 lines,
+in-degree five and out-degree five. Coding has 44,169 directory lines
+and 109 internal edges. Its 45,175 attributed lines are 14,292 below
+fixed main and 30,175 above the target. Full P1–P4 and native Windows
+acceptance remain open.
