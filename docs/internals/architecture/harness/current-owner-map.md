@@ -9650,3 +9650,39 @@ counted spans and includes Product execution itself. Further bulk exits
 require a contract-by-contract check of each operation's declarations,
 imports and bindings, including persisted and public consumers. Full
 P1–P4, native Windows acceptance and final attribution remain open.
+
+### Foreground and Continuity application assembly
+
+The [AppHost foreground binding](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+now supplies the same Product registry, profile and application construction
+to the direct foreground entry and the [Continuity attempt](../../../../src/loushang/apphost/integrations/_continuity_preparation.py).
+The attempt creates its original Product factory before admission, loads the
+Session catalog before acquiring the durable lease, and uses the shared binding
+to publish the runtime over that factory. Direct foreground construction
+still loads its catalog before creating the factory. The entry points retain
+their respective cleanup ordering. Continuity continues to open the
+persisted route with fixed foreground Work disabled.
+
+Coding supplies only the registry identifiers, concrete factory and resolver
+selection, managed catalog policy and the original request checks. The three
+former Coding application assembly helpers and the four matching Continuity
+overrides exited. The existing Product and lease owners remain the only
+cleanup authorities.
+
+The Linux comparison covers the frozen baseline `1044ec921` and the
+candidate `31886c5d0`. Both passed the same 63 cases with one platform-specific
+skip, including real foreground create/turn/resume/close, native Writer
+selection, G13 restart, continuity import and the existing G12/G13 architecture
+checks. The retained Continuity comparison fixture matched the same 22
+observations after the fault injection ports followed the original effects to
+AppHost. Those cases cover catalog load and lease acquisition failures,
+resolver and child construction faults, retained cleanup debt, retries and
+caller cancellation. The fixture bytes and expected outcomes remain fixed.
+Ten Coding public declarations match the frozen baseline by source inspection.
+
+Coding removed 93 lines and added 23. AppHost removed 63 and added 85 for a
+system production Python reduction of 48 lines. No new compatibility entry was
+introduced. Hosted has 4,992 physical lines with in-degree one and out-degree
+ten. Coding has 43,641 directory lines, 109 directed edges and 44,647
+attributed lines, 14,820 below fixed main and 29,647 above target. Full
+P1–P4 acceptance, native Windows evidence and final attribution remain open.
