@@ -7164,7 +7164,9 @@ Plugin may defer, including the invocation Profile's LSP restriction.
 The 6,912 paired observations matched eager and deferred selection,
 ordered Catalog requests, and the decision to read historical startup
 evidence, including rejection of malformed historical evidence.
-Scoped Ruff passed.
+All 16 production-entry Linux cases passed on both revisions, including
+eager and deferred mounts, reopen behavior, failed preparation rollback,
+and Worker selection. Scoped Ruff and Harness-side mypy passed.
 
 Coding removed 47 lines and added 21 for Profile inputs and startup
 bindings. Harness gained 48 lines net, bringing the product Python
@@ -7187,10 +7189,34 @@ through the existing composition and request entry points.
 Ninety-six paired approval requests and 32 managed resolver input traces
 matched, including invalid approval inputs, legacy disabled selection, the
 unmanaged publishing route, contribution IDs and cleanup-owner identity.
-Both public signatures matched. Scoped Ruff passed.
+Both public signatures matched. Scoped Ruff passed. The four-file mypy
+check passed at `a040f8ab2` after retaining the lifecycle protocol type
+through the existing nominal check.
 
 Coding removed 58 lines and added four for policy bindings. Harness gained
 56 lines net, adding two lines to product Python. Composition now has 5,286
 lines with in-degree 13 and out-degree 14. Coding totals 47,831 attributable
 lines, including 46,825 in its directory with 109 directed internal edges.
 The remaining gap to the target is 32,831 lines.
+
+### Bounded Resume history preview in the Product runtime
+
+At `dc79cfd35`, [Harness Session runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+owns validation of the snapshot and recent-page byte budgets before
+discovery, supplies the discovered file and authority fingerprint to the
+same readers, and retains both routes under the same read capacity, source
+revalidation and cancellation settlement. Coding still exposes its
+snapshot and recent-page entry points along with the nominal results,
+snapshot limit and existing fallback policy. Its duplicate budget and
+source adapters have exited.
+
+The same 21 Linux tests passed on both revisions. They cover byte-budget
+rejection before discovery, transcript replacement, cancelled waiters and
+runtime close, and fallback above the full-history limit. All three public
+preview signatures matched. Scoped Ruff passed.
+
+Coding removed 37 lines and added seven for reader bindings. Harness
+gained 49 lines net and product Python grew by 19 lines. Coding runtime
+has 438 lines, with in-degree 6 and out-degree 4. Coding totals 47,801
+attributed lines, including 46,795 in its directory with 109 directed
+internal dependency edges. The gap to the target is 32,801 lines.
