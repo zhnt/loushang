@@ -214,6 +214,13 @@ def project_agent_screen_capabilities(
     ))
 
 
+def _apply_screen_startup_labels(app: ScreenConversationApp, startup: ConversationStartupView) -> None:
+    app.state.model_label = startup.model_label
+    app.state.cwd = startup.cwd
+    app.state.branch = startup.branch
+    app.state.session_label = startup.session_label
+
+
 class AgentScreenSessionBinding:
     """Keep startup and live screen observations on one Agent runtime binding."""
 
@@ -242,10 +249,7 @@ class AgentScreenSessionBinding:
         app.state.session_id = session_observability_id(current)
         completion = await load_completion(self._session, startup.cwd)
         if reuse_app:
-            app.state.model_label = startup.model_label
-            app.state.cwd = startup.cwd
-            app.state.branch = startup.branch
-            app.state.session_label = startup.session_label
+            _apply_screen_startup_labels(app, startup)
         return completion
 
     def bind_capability_provider(
@@ -946,10 +950,7 @@ async def refresh_agent_screen_session(
         manager.get_branch(),
         tool_definition_resolver=(tool_resolver if callable(tool_resolver) else None),
     )
-    app.state.model_label = snapshot.model_label
-    app.state.cwd = snapshot.cwd
-    app.state.branch = snapshot.branch
-    app.state.session_label = snapshot.session_label
+    _apply_screen_startup_labels(app, snapshot)
     app.state.session_id = snapshot.session_observability_id
     app.state.permission_profile = permission_profile_id(approval_interaction)
     app.install_resumed_history(history)
