@@ -10,7 +10,6 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
-from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
@@ -641,35 +640,6 @@ class PackageRemovalFailureEvidence(NamedTuple):
     committed_revision: int | None
 
 
-def read_scoped_fenced_plugin_operation(
-    request: PluginOperationExplanationRequestV1,
-    *,
-    layout: LegacyPluginLifecycleLayout,
-    product_id: str,
-    workspace_guard: Callable[[], None] | None,
-    fence_exists: Callable[[], bool],
-    bind_owner: Callable[[Callable[[], None] | None], FencedProductManagementApplication],
-    error: Callable[[str], RuntimeError],
-    repair_command: Callable[[dict[str, object]], str | None],
-) -> PluginOperationExplanationV1:
-    """Read the existing operation and partial handoff under the workspace guard."""
-    with WorkspaceOperationGuard(workspace_guard):
-        if not isinstance(request, PluginOperationExplanationRequestV1):
-            raise TypeError("Plugin operation explanation requires a typed request")
-        if request.product_id != product_id or request.scope_id != layout.scope_id:
-            raise error("plugin_explanation_scope_mismatch")
-        if os.name != "posix":
-            raise error("plugin_explanation_platform_unsupported")
-        if not fence_exists():
-            raise error("plugin_explanation_product_not_fenced")
-        explanation = bind_owner(workspace_guard).explain_plugin_operation(
-            operation_id=request.operation_id,
-            correlation_id=request.correlation_id,
-            partial_handoff_from=bind_owner(None),
-        )
-    return replace(explanation, repair_command=repair_command(explanation.to_dict()))
-
-
 class _FencedProductOperationExplanationQuery(Generic[_SourceLayoutT]):
     """Read the operation through its original workspace and management owner."""
 
@@ -678,23 +648,32 @@ class _FencedProductOperationExplanationQuery(Generic[_SourceLayoutT]):
     workspace_guard: Callable[[], None] | None
     _product_id: ClassVar[str]
     _fence_exists: Callable[[_SourceLayoutT], bool]
-    _bind_owner: Callable[..., FencedProductManagementApplication[_SourceLayoutT]]
+    _bind_owner: Callable[
+        [_SourceLayoutT, Callable[[], None] | None], FencedProductManagementApplication[_SourceLayoutT],
+    ]
     _error: Callable[[str], RuntimeError]
     _repair_command: Callable[[dict[str, object]], str | None]
 
     def explain_plugin_operation(
         self, request: PluginOperationExplanationRequestV1
     ) -> PluginOperationExplanationV1:
-        return read_scoped_fenced_plugin_operation(
-            request,
-            layout=self.layout,
-            product_id=self._product_id,
-            workspace_guard=self.workspace_guard,
-            fence_exists=partial(self._fence_exists, self.layout),
-            bind_owner=partial(self._bind_owner, self.layout),
-            error=self._error,
-            repair_command=self._repair_command,
-        )
+        with WorkspaceOperationGuard(self.workspace_guard):
+            if not isinstance(request, PluginOperationExplanationRequestV1):
+                raise TypeError("Plugin operation explanation requires a typed request")
+            if request.product_id != self._product_id or request.scope_id != self.layout.scope_id:
+                raise self._error("plugin_explanation_scope_mismatch")
+            if os.name != "posix":
+                raise self._error("plugin_explanation_platform_unsupported")
+            if not self._fence_exists(self.layout):
+                raise self._error("plugin_explanation_product_not_fenced")
+            owner = self._bind_owner(self.layout, self.workspace_guard)
+            explanation = owner.explain_plugin_operation(
+                operation_id=request.operation_id,
+                correlation_id=request.correlation_id,
+                partial_handoff_from=self._bind_owner(self.layout, None),
+            )
+        return replace(explanation, repair_command=self._repair_command(explanation.to_dict()))
+
 
 
 _ManagementLayoutContra = TypeVar(

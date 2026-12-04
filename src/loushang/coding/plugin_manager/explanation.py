@@ -44,7 +44,7 @@ class CodingPluginOperationExplanationQuery(
 
     _product_id = CODING_PRODUCT_ID
     _fence_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
-    _bind_owner = _ProductCliOwner
+    _bind_owner = staticmethod(lambda layout, guard: _ProductCliOwner(layout, guard))
     _error = staticmethod(lambda code: CodingPluginOperationExplanationError(code=code))
     _repair_command = staticmethod(_coding_operation_repair_command)
 
