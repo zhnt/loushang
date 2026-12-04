@@ -230,10 +230,19 @@ class ProductBackupTopology:
     def require_writer(
         self,
         product: _ProductSessionOwner,
+        *,
+        kind: str,
+        kind_error: str,
     ) -> None:
+        """Admit a writer against the observed Product topology and its kind."""
         self._require_product(product)
         with product.gc_gate.read_guard():
             self._read_product(product)
+        self.require_kind(kind, error=kind_error)
+
+    def require_kind(self, kind: str, *, error: str) -> None:
+        if kind not in self.supported_kinds():
+            raise ValueError(error)
 
     def read_for_worker(
         self,

@@ -9,6 +9,7 @@ checkpoint can then refuse an earlier topology revision on reopen.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Literal as Literal
 
@@ -36,6 +37,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from .legacy_windows_receipt import _receipt_io as _windows_receipt_io
 
 _ARCH_BACKUP_KIND = "arch_private_data"
+_ARCH_BACKUP_KIND_ERROR = "Coding Arch backup kind is not admitted"
 _WORKER_BACKUP_KIND = "worker_attempt"
 _SUPPORTED_BACKUP_KINDS = (_ARCH_BACKUP_KIND,)
 _FILE_NAME = "coding-backup-types.json"
@@ -94,13 +96,14 @@ def require_coding_arch_backup_writer(
 ) -> None:
     """Bind every current Coding backup writer to the closed Arch kind."""
 
-    _TOPOLOGY.require_writer(product)
-    _require_arch_backup_kind()
+    _TOPOLOGY.require_writer(
+        product, kind=_ARCH_BACKUP_KIND, kind_error=_ARCH_BACKUP_KIND_ERROR,
+    )
 
 
-def _require_arch_backup_kind() -> None:
-    if _ARCH_BACKUP_KIND not in _SUPPORTED_BACKUP_KINDS:
-        raise ValueError("Coding Arch backup kind is not admitted")
+_require_arch_backup_kind = partial(
+    _TOPOLOGY.require_kind, _ARCH_BACKUP_KIND, error=_ARCH_BACKUP_KIND_ERROR,
+)
 
 
 def observe_coding_worker_backup_references_under_gc_guard(

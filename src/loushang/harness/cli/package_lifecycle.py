@@ -442,6 +442,17 @@ class _WindowsPrivateDataCommands(
     ) -> _PrivateDataRecord: ...
 
 
+def private_data_operator_platform(
+    os_name: str, system_platform: str,
+) -> Literal["posix", "windows"] | None:
+    """Select an admitted private-data operator route for the native platform."""
+    if os_name == "nt":
+        return "windows"
+    if os_name == "posix" and system_platform.startswith("linux"):
+        return "posix"
+    return None
+
+
 def run_private_data_operator(
     argv: Sequence[str] | None,
     *,
@@ -498,19 +509,21 @@ def run_private_data_operator(
 
 
 def run_posix_private_data_action(
+    workspace: Path,
+    layout: _LayoutT,
     args: Namespace,
     *,
     product_label: str,
-    open_application: Callable[[], FencedOrdinaryProductApplication],
-    installation_key: Callable[[], PluginInstallationKeyV1],
+    open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
+    installation_key: Callable[[_LayoutT], PluginInstallationKeyV1],
     restore_owner: Callable[
-        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
+        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
     ],
     expiry_owner: Callable[
-        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
+        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
     ],
     deletion_owner: Callable[
-        [PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
+        [_LayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
         PluginPrivateDataDeletionOwnerPort,
     ],
     deletion_journal: Callable[[Path], _DeletionJournalT],
@@ -530,11 +543,11 @@ def run_posix_private_data_action(
 
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
-        open_application(), error=f"{label} Product owner is unsupported",
+        open_application(layout, workspace), error=f"{label} Product owner is unsupported",
     ) as product:
         if args.action == "restore":
-            key = installation_key()
-            owner = restore_owner(product)
+            key = installation_key(layout)
+            owner = restore_owner(layout, product)
             plan = records.read_restore(args.plan_file, installation=key)
             return run_private_data_restore(
                 args, plan,
@@ -544,9 +557,9 @@ def run_posix_private_data_action(
                 refused=records.restore_refused,
             )
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
-            key = installation_key()
+            key = installation_key(layout)
             expiry_plan = records.read_expiry(args.plan_file, installation=key)
-            expiry = expiry_owner(product)
+            expiry = expiry_owner(layout, product)
             return run_private_data_expiry(
                 args, expiry_plan, confirm=expiry.confirm, expire=expiry.expire,
                 read_confirmation=records.read_expiry_confirmation, actor_id=actor_id,
@@ -556,9 +569,9 @@ def run_posix_private_data_action(
         product.assert_root_gc_authority_current()
         confirmations, deletion = bind_private_data_journals(product.state_root, deletion_journal)
         coordinator = PluginPrivateDataDeletionCoordinator(
-            deletion_owner(product, confirmations, deletion), confirmation_authority=confirmations,
+            deletion_owner(layout, product, confirmations, deletion), confirmation_authority=confirmations,
         )
-        key = installation_key()
+        key = installation_key(layout)
         return run_private_data_deletion(
             args, records,
             preview=lambda: coordinator.preview(key),
