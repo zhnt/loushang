@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -75,7 +74,6 @@ from loushang.harness.plugin_authoring.host import (
 )
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
-    _resolve_managed_plugin_runtimes,
 )
 from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution,
@@ -274,21 +272,8 @@ def create_coding_capability_plugin_composition_request(
 ) -> CodingCapabilityPluginCompositionRequest:
     """Create Coding's exact-policy request for selected checked-in Plugins."""
 
-    if not callable(clock):
-        raise TypeError("Coding Capability Plugin Approval clock is invalid")
-    if not plugin_ids or not plugin_ids.issubset(_PLUGIN_IDS):
-        raise ValueError("Coding Capability Plugin selection is invalid")
-    if not isinstance(approval_source, str) or not approval_source:
-        raise ValueError("Coding Capability Plugin Approval source is invalid")
-    if not isinstance(product_policy_revision, str) or not product_policy_revision:
-        raise ValueError("Coding Capability Product policy revision is invalid")
-    if (
-        not isinstance(source_trust_policy_revision, str)
-        or not source_trust_policy_revision
-    ):
-        raise ValueError("Coding Capability Source trust policy revision is invalid")
     return CodingCapabilityPluginCompositionRequest(
-        approval_owner=_CodingDefaultCapabilityPluginApprovalOwner(
+        approval_owner=_CodingDefaultCapabilityPluginApprovalOwner.for_selection(
             clock=clock,
             plugin_ids=plugin_ids,
             approval_source=approval_source,
@@ -380,42 +365,6 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def _resolve_managed_capability_plugins(
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    *,
-    session_id: str,
-    package_materializer: CodingPackageMaterializer,
-    lifecycle: CodingPluginLifecycle | None,
-    session_owner_id: str | None,
-    legacy_disabled_plugin_ids: frozenset[str],
-) -> tuple[
-    PluginRuntimeResolution,
-    Mapping[str, CodingCapabilityPluginConfig],
-    Mapping[str, CodingPluginSessionLease],
-]:
-    """Resolve exact revisions and optionally pin the common lifecycle snapshot."""
-
-    specs = ordered_coding_capability_plugin_specs(configurations)
-    return _resolve_managed_plugin_runtimes(
-        configurations,
-        specs,
-        session_id=session_id,
-        package_materializer=package_materializer,
-        lifecycle=lifecycle,
-        session_owner_id=session_owner_id,
-        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        owner_contributions=lambda spec: (
-            (
-                f"capability.{spec.capability.capability_id}",
-                (spec.provider_contribution_id,),
-            ),
-            (f"tools.{spec.capability.capability_id}", (spec.tool_contribution_id,)),
-        ),
-        errors=_MANAGED_ASSEMBLY_ERRORS,
-        attach_failure=CodingCapabilityPluginCleanupCustodian.retain_acquired,
-    )
-
-
 def prepare_coding_capability_plugin_composition(
     request: CodingCapabilityPluginCompositionRequest,
     *,
@@ -440,18 +389,13 @@ def prepare_coding_capability_plugin_composition(
         session_id=session_id, configurations=configurations,
         materializer=package_materializer, materializer_type=CodingPackageMaterializer,
         lifecycle=lifecycle, lifecycle_type=CodingPluginLifecycle,
+        session_owner_id=session_owner_id,
         base=coding_base_plugin_assembly, base_type=CodingBasePluginAssembly,
         base_plugin_id=_BASE_PLUGIN_ID, plan_seed=coding_product_plan_seed,
         state_root=state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
         source_trust_class=_SOURCE_TRUST_CLASS,
         source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
         legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        resolve=partial(
-            _resolve_managed_capability_plugins, configurations,
-            session_id=session_id, package_materializer=package_materializer,
-            lifecycle=lifecycle, session_owner_id=session_owner_id,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        ),
         cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
         management_state_cleanup=management_state_cleanup,
         state_cleanup=state_cleanup,
@@ -557,6 +501,8 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     configuration_types={
         spec.plugin_id: spec.configuration_type for spec in CODING_CAPABILITY_PLUGIN_SPECS
     },
+    managed_specs=ordered_coding_capability_plugin_specs,
+    managed_errors=_MANAGED_ASSEMBLY_ERRORS,
     make_request=CodingCapabilityPluginCompositionRequest,
     declaration_host=lambda: PluginDeclarationHost,
     admit_definitions=_admit_capability_definitions,

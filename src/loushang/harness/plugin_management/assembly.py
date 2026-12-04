@@ -59,6 +59,7 @@ from loushang.harness.plugin_management.security_acceptance import (
 from loushang.harness.plugin_management.service import PluginManagementService
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.contracts import CapabilityDefinition
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.authority import (
         PluginResolutionAuthority,
@@ -601,6 +602,15 @@ class _ManagedPluginSpec(Protocol):
     def plugin_id(self) -> str: ...
     @property
     def source_root(self) -> Callable[[], Path]: ...
+
+
+class _ManagedCapabilitySpec(_ManagedPluginSpec, Protocol):
+    @property
+    def capability(self) -> CapabilityDefinition: ...
+    @property
+    def provider_contribution_id(self) -> str: ...
+    @property
+    def tool_contribution_id(self) -> str: ...
 
 
 _SpecT = TypeVar("_SpecT", bound=_ManagedPluginSpec)

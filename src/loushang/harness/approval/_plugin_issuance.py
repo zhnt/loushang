@@ -155,6 +155,34 @@ class SessionCapabilityApprovalIssuer:
     _error_prefix: ClassVar[str]
     _ttl_ms: ClassVar[int]
 
+    @classmethod
+    def for_selection(
+        cls,
+        *,
+        clock: Callable[[], int],
+        plugin_ids: frozenset[str],
+        approval_source: str,
+        product_policy_revision: str,
+        source_trust_policy_revision: str,
+    ) -> Self:
+        """Admit the selected approval inputs before issuing any decisions."""
+        if not callable(clock):
+            raise TypeError(f"{cls._label} Plugin Approval clock is invalid")
+        if not plugin_ids or not plugin_ids.issubset(cls._specs):
+            raise ValueError(f"{cls._label} Plugin selection is invalid")
+        for value, label in (
+            (approval_source, "Plugin Approval source"),
+            (product_policy_revision, "Product policy revision"),
+            (source_trust_policy_revision, "Source trust policy revision"),
+        ):
+            if not isinstance(value, str) or not value:
+                raise ValueError(f"{cls._label} {label} is invalid")
+        return cls(
+            clock=clock, plugin_ids=plugin_ids, approval_source=approval_source,
+            product_policy_revision=product_policy_revision,
+            source_trust_policy_revision=source_trust_policy_revision,
+        )
+
     def _read_clock(self) -> int:
         raise NotImplementedError
 

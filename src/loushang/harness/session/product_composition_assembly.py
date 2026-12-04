@@ -163,6 +163,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
     from loushang.harness.plugin_management.assembly import (
+        _ManagedCapabilitySpec,
         _ManagedPluginErrors,
         _ManagedPluginLifecycle,
     )
@@ -3298,6 +3299,8 @@ class CapabilityWorkspacePlanPolicy(
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
     configuration_types: Mapping[str, type[object]]
+    managed_specs: Callable[[Iterable[str]], Sequence[_ManagedCapabilitySpec]]
+    managed_errors: _ManagedPluginErrors
     make_request: Callable[..., _WorkspaceRequestT]
     declaration_host: Callable[[], type[PluginDeclarationHost]]
     admit_definitions: Callable[
@@ -3408,10 +3411,11 @@ class CapabilityWorkspacePlanPolicy(
         request_type: type[_WorkspaceRequestT],
         session_id: str,
         configurations: Mapping[str, _SelectedPluginConfiguration],
-        materializer: object,
+        materializer: PackageMaterializer,
         materializer_type: type[object],
-        lifecycle: object | None,
+        lifecycle: _ManagedPluginLifecycle[_PluginSessionLease] | None,
         lifecycle_type: type[object],
+        session_owner_id: str | None,
         base: _PreparedBasePluginComposition[Any] | None,
         base_type: type[_PreparedBasePluginComposition[Any]],
         base_plugin_id: str,
@@ -3422,20 +3426,16 @@ class CapabilityWorkspacePlanPolicy(
         source_trust_class: str,
         source_trust_policy_revision: str,
         legacy_disabled_plugin_ids: frozenset[str],
-        resolve: Callable[
-            [],
-            tuple[
-                PluginRuntimeResolution,
-                Mapping[str, _SelectedPluginConfiguration],
-                Mapping[str, _PluginSessionLease],
-            ],
-        ],
         cleanup_custodian: type[_PreparationFailureCleanup],
         management_state_cleanup: Callable[[], None] | None,
         state_cleanup: Callable[[], None] | None,
         private_state_cleanup: Callable[[], None] | None,
     ) -> _PreparationT:
         """Admit the published group before taking its lease and cleanup custody."""
+        from loushang.harness.plugin_management.assembly import (
+            _resolve_managed_plugin_runtimes,
+        )
+
         label = f"{self.product_label} Capability Plugin"
         if not isinstance(request, request_type):
             raise TypeError(f"{label} composition request is invalid")
@@ -3475,6 +3475,24 @@ class CapabilityWorkspacePlanPolicy(
             raise TypeError(f"{label}s require a common lifecycle")
         root = Path(state_root).expanduser().resolve()
         scope_id = f"session:{session_id.strip()}"
+
+        def resolve() -> tuple[
+            PluginRuntimeResolution,
+            Mapping[str, _SelectedPluginConfiguration],
+            Mapping[str, _PluginSessionLease],
+        ]:
+            return _resolve_managed_plugin_runtimes(
+                configurations, self.managed_specs(configurations),
+                session_id=session_id, package_materializer=materializer,
+                lifecycle=lifecycle, session_owner_id=session_owner_id,
+                legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+                owner_contributions=lambda spec: (
+                    (f"capability.{spec.capability.capability_id}", (spec.provider_contribution_id,)),
+                    (f"tools.{spec.capability.capability_id}", (spec.tool_contribution_id,)),
+                ),
+                errors=self.managed_errors,
+                attach_failure=cleanup_custodian.retain_acquired,
+            )
 
         return cleanup_custodian.prepare_managed_group(
             root,
