@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -84,26 +85,20 @@ def _absent_windows_target_snapshot(
     return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, None, ())
 
 
-def _capture_windows_target_snapshot(
-    root: Path, *, expected_root: tuple[int, int]
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    return capture_private_windows_tree(
-        root,
-        expected_root=expected_root,
-        io=_native_io,
-        shape=PrivateWindowsTreeShape(
-            root_directory=_ROOT_DIRECTORY,
-            child_names=_SESSION_NAME,
-            invalid_child_message="Windows Coding Arch private-data Session is invalid",
-            max_entries=_MAX_ENTRIES,
-            max_file_bytes=_MAX_FILE_BYTES,
-            max_total_bytes=_MAX_TOTAL_BYTES,
-        ),
-        make_member=CodingArchPrivateDataMemberV1,
-        project_snapshot=lambda identity, members: (
-            CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, identity, members)
-        ),
-    )
+_capture_windows_target_snapshot = partial(
+    capture_private_windows_tree,
+    io=_native_io,
+    shape=PrivateWindowsTreeShape(
+        root_directory=_ROOT_DIRECTORY,
+        child_names=_SESSION_NAME,
+        invalid_child_message="Windows Coding Arch private-data Session is invalid",
+        max_entries=_MAX_ENTRIES,
+        max_file_bytes=_MAX_FILE_BYTES,
+        max_total_bytes=_MAX_TOTAL_BYTES,
+    ),
+    make_member=CodingArchPrivateDataMemberV1,
+    project_snapshot=CodingArchPrivateDataTargetSnapshotV1.for_observed_root,
+)
 
 
 _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(

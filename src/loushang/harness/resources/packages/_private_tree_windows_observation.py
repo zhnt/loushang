@@ -265,7 +265,7 @@ def capture_private_windows_tree(
     make_member: Callable[
         [str, Literal["directory", "file"], MetadataIdentity, str | None], _MemberT
     ],
-    project_snapshot: Callable[[MetadataIdentity, tuple[_MemberT, ...]], _SnapshotT],
+    project_snapshot: Callable[[Path, MetadataIdentity, tuple[_MemberT, ...]], _SnapshotT],
 ) -> _SnapshotT:
     with (
         WindowsPrivateDirectoryAcl() as exact_acl,
@@ -308,6 +308,7 @@ def capture_private_windows_tree(
             ) or metadata_identity(visible) != metadata_identity(before):
                 raise ValueError(f"{io.label} private-data root changed")
             return project_snapshot(
+                root,
                 metadata_identity(before),
                 tuple(sorted(capture.members, key=lambda member: member.relative_path)),
             )
