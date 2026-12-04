@@ -9998,3 +9998,32 @@ in-degree six and out-degree five. Coding has 43,151 directory lines and
 110 internal edges. The existing 1,006 external lines bring Coding's
 attributed total to 44,157, down 15,310 from fixed main and 29,157 above the
 15,000-line target. Full P1–P4 and native Windows acceptance remain open.
+
+### Hosted scope identity and client projection validation
+
+The original [AppHost transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+now chooses the registered workspace or path-bound fingerprint and validates
+AppHost envelopes before projecting the public Session identity. Both
+regular and managed Coding catalogs use this route. Coding supplies the
+existing namespace, path fingerprint binding and Product identity.
+
+The existing [AppHost session projection](../../../../src/loushang/apphost/integrations/_session_projection.py)
+validates the snapshot and event records used for live Session publication
+and detached history display. Coding retains the original public record
+classes, fields, signatures and diagnostic label.
+
+A direct comparison of `ec5e43471` and `b78da9177` matched 25 observations,
+including both scope kinds, registered and unregistered identities,
+public record signatures, and validation failure messages and order.
+The 111 managed non-live Linux cases had identical outcomes by case ID at
+both revisions. Each passed 66 cases. Nine original value probes and all 35
+original custody probes differed from their frozen fixtures at both revisions.
+The cross-process busy-writer and reopen case timed out during both runs
+and passed when run separately on the candidate. Scoped Ruff and mypy passed.
+
+Coding removed 44 lines and added 15, while AppHost added 67. Production
+Python increased by 38 lines. No compatibility entry was added. Hosted
+has 4,919 physical lines, in-degree one and out-degree ten. Coding has
+43,122 directory lines and 110 internal edges. With 1,006 lines attributed
+externally, Coding totals 44,128, down 15,339 from fixed main and 29,128
+above target. Full P1–P4 and native Windows acceptance remain open.
