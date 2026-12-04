@@ -9521,7 +9521,16 @@ validation before Session construction because the editable package origin
 could not be verified in these checkouts. The passing selection includes
 legacy preparation and cleanup, Catalog publication and rollback, tool
 profiles, Hosted construction cleanup retry, and the core import boundary.
-The installed Always On and on-demand LSP routes still need positive evidence.
+
+The shared developer environment's editable installation pointed to a
+different worktree. With separate offline editable installs of the
+`db9f73ab4` baseline and the `df20f757f` candidate, the actual Package
+distribution resolver verified the source root of each installation.
+All four previously inaccessible cases passed on both revisions through
+the managed non-live Linux route. They cover Always On LSP workspace
+binding, on-demand LSP discovery, publication of the three Base and LSP
+owner generations, and rollback after failure staging an LSP tool.
+The original shared environment remained in place.
 
 Across `22e575b06` and `ef7f3ab00`, Coding removed 159 production
 lines and added 90, for a net reduction of 69. Harness removed one and
