@@ -8655,3 +8655,29 @@ has 2,146 lines, in-degree 6 and out-degree 5. Coding has 44,562 directory
 lines and 109 internal edges. Its 45,568 attributed lines are down 13,899
 from fixed main and 30,568 above the target. Native Windows and full P1–P4
 acceptance remain open.
+
+### Goal verification submission and checked inspection reports
+
+At `c6f954390`, the existing
+[HarnessWork verification component](../../../../src/loushang/harnesswork/integrations/verification.py)
+owns standalone command admission, submission and waiting on the original
+Work log. Coding's verification wrapper supplies the existing operation ID
+prefix and evidence Profile. Calculator Goal inspection calls
+[HarnessWork's Session Goal report executor](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+to recheck the admitted inputs before reading and publishing a report.
+Coding supplies the calculator parser, targets and report identity.
+
+The same Linux selection passed 16 and skipped one before and after the
+cutover. It covers command failure and cancellation, bound planning inspection,
+and attaching to the original Session. The host-runtime SDK evidence case
+was skipped under the existing local selector. The standalone constructor,
+run call shape and executor ancestry match the previous entry. Scoped Ruff
+and mypy passed.
+
+Coding removed 67 lines and added 34, including one compatibility
+Profile line for the original standalone wrapper. HarnessWork removed
+one line and added 52. Production source grew by 18 overall.
+Coding Adapters have 2,996 lines, in-degree four and out-degree three.
+Coding has 44,529 directory lines and 109 internal edges. Its 45,535
+attributed lines are 13,932 below fixed main and 30,535 above the target.
+Native Windows and full P1–P4 acceptance remain open.
