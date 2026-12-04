@@ -51,9 +51,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogBasePreparer,
+    PackageProductCatalogBootstrapProjectionPreparer,
     SessionStartupCustody,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -62,7 +62,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.session.bootstrap_services import BootstrapServices
 
 
@@ -113,12 +112,9 @@ class InitialCatalogHandoff(
             details={"reasons": list(error.reasons)},
         )
 
-    def prepare_fenced_projection(
+    def bind_fenced_projection(
         self,
-        runtime: PackageProductRuntimeBindingV1,
-        loader: ResourceLoader,
         *,
-        cwd: Path,
         composition_set: CodingCompositionSetPlan,
         max_files: int,
         max_total_bytes: int,
@@ -126,12 +122,13 @@ class InitialCatalogHandoff(
             [PackageProductSelectedPluginManifestV1, int], CodingBaseProductCompilation
         ],
         configure_capabilities: Callable[
-            [Collection[str], Path], Mapping[str, CodingCapabilityPluginConfig]
+            [Collection[str], Path, PackageProductRuntimeBindingV1],
+            Mapping[str, CodingCapabilityPluginConfig],
         ],
         resume_parents: CodingResumePluginParents | None,
-    ) -> ResourceBundle:
-        return self.prepare_fenced_catalog(
-            runtime, loader, cwd=cwd,
+    ) -> PackageProductCatalogBootstrapProjectionPreparer:
+        return partial(
+            self.prepare_fenced_catalog,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             require_capabilities=resume_parents is not None,
             max_files=max_files,
@@ -144,7 +141,7 @@ class InitialCatalogHandoff(
             configure_capabilities=configure_capabilities,
             prepare_capabilities=partial(
                 _prepare_fenced_capabilities,
-                runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
+                session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
             ),
             private_cleanup_label="Coding Product Arch private-state cleanup",
         )

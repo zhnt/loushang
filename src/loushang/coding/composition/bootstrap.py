@@ -172,7 +172,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
 from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
@@ -180,7 +179,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resource_catalog.session_bootstrap import (
     InitialSessionResourceCatalogBootstrap,
 )
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.materializer import (
     GitPackageMaterializerBackend,
     resolve_session_package_install_root,
@@ -836,40 +834,33 @@ def _create_agent_session(
         ),
     )
 
-    def prepare_package_product_catalog_projection(
-        loader: ResourceLoader,
-        resolved_cwd: Path,
-        product_runtime: PackageProductRuntimeBindingV1,
-    ) -> ResourceBundle:
-        def compile_base(
-            selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
-        ) -> CodingBaseProductCompilation:
-            return compile_coding_base_product_selection(
-                selected,
-                resolved_composition_set,
-                installation_key=selected.snapshot.installation_key,
-                session_id=session_id,
-                host_environment=session_host_environment,
-                evaluated_at=evaluated_at,
-                include_tool_contribution=include_base_tools,
-                include_tool_claim_prompt=include_base_tool_claim,
-                include_skill_contribution=include_base_skills,
-                include_command_contribution=include_base_commands,
-            )
+    def compile_base(
+        selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
+    ) -> CodingBaseProductCompilation:
+        return compile_coding_base_product_selection(
+            selected,
+            resolved_composition_set,
+            installation_key=selected.snapshot.installation_key,
+            session_id=session_id,
+            host_environment=session_host_environment,
+            evaluated_at=evaluated_at,
+            include_tool_contribution=include_base_tools,
+            include_tool_claim_prompt=include_base_tool_claim,
+            include_skill_contribution=include_base_skills,
+            include_command_contribution=include_base_commands,
+        )
 
-        return initial_catalog.prepare_fenced_projection(
-            product_runtime,
-            loader,
-            cwd=resolved_cwd,
+    prepare_package_product_catalog_projection = (
+        initial_catalog.bind_fenced_projection(
             composition_set=resolved_composition_set,
             max_files=_CATALOG_MANIFEST_MAX_FILES,
             max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
             compile_base=compile_base,
-            configure_capabilities=partial(
-                build_capability_configurations, product_runtime=product_runtime,
-            ),
+            configure_capabilities=build_capability_configurations,
             resume_parents=_resume_plugin_parents,
         )
+        if product_base_requested else None
+    )
 
     def _create_session(
         capability_runtime: StagedResourceCompositionCandidate,
@@ -1100,7 +1091,7 @@ def _create_agent_session(
         construct,
         session_manager=session_manager,
         legacy=prepare_initial_resource_catalog_projection,
-        fenced=prepare_package_product_catalog_projection if product_base_requested else None,
+        fenced=prepare_package_product_catalog_projection,
         selected_plugin_packages=selected_plugin_packages,
         record_failure=initial_catalog.record_admission_failure,
         read_failure_custodian=coding_capability_plugin_failure_custodian,

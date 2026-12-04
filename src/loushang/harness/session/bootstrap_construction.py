@@ -2108,13 +2108,13 @@ class SessionStartupCustody(
         self,
         plugin_ids: Collection[str],
         state_root: Path,
+        product_runtime: PackageProductRuntimeBindingV1 | None = None,
         *,
         common: Mapping[str, Callable[[], _ConfigurationT]],
         get_cwd: Callable[[], str],
         configure_private: Callable[[str, Path], _ConfigurationT],
         legacy_private_path: Path,
         product_private_root: Callable[[PackageProductRuntimeBindingV1], Path],
-        product_runtime: PackageProductRuntimeBindingV1 | None = None,
     ) -> dict[str, _ConfigurationT]:
         """Bind requested capability configurations to the roots retained by startup."""
         configurations = {key: build() for key, build in common.items() if key in plugin_ids}
@@ -2158,10 +2158,10 @@ class SessionStartupCustody(
 
     def prepare_fenced_catalog(
         self,
-        runtime: PackageProductRuntimeBindingV1,
         loader: ResourceLoader,
-        *,
         cwd: Path,
+        runtime: PackageProductRuntimeBindingV1,
+        *,
         base_plugin_id: str,
         require_capabilities: bool,
         max_files: int,
@@ -2171,9 +2171,13 @@ class SessionStartupCustody(
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
             tuple[_CatalogBaseT | None, _CatalogDataT | None],
         ],
-        configure_capabilities: Callable[[Collection[str], Path], _ConfigurationT],
+        configure_capabilities: Callable[
+            [Collection[str], Path, PackageProductRuntimeBindingV1],
+            Mapping[str, _StartupConfigurationT],
+        ],
         prepare_capabilities: Callable[
-            [_CatalogBaseT | None, Path, _ConfigurationT, tuple[str, ...]],
+            [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
+             Mapping[str, _StartupConfigurationT], tuple[str, ...]],
             tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
         ],
         private_cleanup_label: str,
@@ -2205,13 +2209,13 @@ class SessionStartupCustody(
         )
         if enabled:
             state_root = self._prepare_capability_roots(enabled, fenced=True)
-            configuration = configure_capabilities(enabled, state_root)
+            configuration = configure_capabilities(enabled, state_root, runtime)
             try:
                 external_ids = (
                     runtime.selected_external_data_plugin_ids() if base is not None else ()
                 )
                 base, self.preparation, builtin = prepare_capabilities(
-                    base, state_root, configuration, external_ids,
+                    runtime, base, state_root, configuration, external_ids,
                 )
             except BaseException as error:
                 if base is None:
