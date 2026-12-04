@@ -10083,3 +10083,29 @@ Coding has 43,081 directory lines and 110 internal edges. The existing
 1,006 externally attributed lines bring the total to 44,087, down 15,380
 from fixed main and 29,087 above target. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Ordinary terminal startup and Continuity binding
+
+The [existing HarnessTUI screen and plain bindings](../../../../src/loushang/harnesstui/conversation/agent_application.py)
+now take the original startup snapshot and retain its Session context.
+The screen binding looks up configured Continuity, opens it only if needed,
+and supplies its reference to the existing screen runner and release scope.
+The plain binding creates the interaction context from the startup snapshot
+and supplies that same snapshot to the original app factory. Initial and
+rebound screen completion use the same fallback when the Product reports
+a lookup failure. Coding supplies the UI, the default Session directory,
+and the original completion diagnostic.
+
+At `cb3a17854` and `25236c58c`, the same 88 Coding non-live Linux cases
+passed. The candidate also passed seven existing HarnessTUI binding cases
+and the TUI and Harness direction check. Five controlled before-and-after
+cases matched the configured Continuity and reference-release order on
+failure, successful completion lookup, fallback, and cancellation.
+Scoped Ruff and mypy passed.
+
+Coding removed 42 lines and added 19. HarnessTUI added 75 net, for a system
+production Python increase of 52 lines. No compatibility entry was added.
+UI has 1,414 physical lines, in-degree three and out-degree seven. Coding
+has 43,058 directory lines and 110 internal edges. The existing 1,006
+externally attributed lines give 44,064 Coding lines, 15,403 below fixed main
+and 29,064 above target. Full P1–P4 and native Windows acceptance remain open.
