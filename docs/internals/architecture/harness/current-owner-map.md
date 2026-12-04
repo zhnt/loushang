@@ -8759,3 +8759,32 @@ adaptation lines. Adapters has 2,919 lines, in-degree four and out-degree
 three. Coding has 44,412 directory lines and 109 internal edges. Its 45,418
 attributed lines are 14,049 below fixed main and 30,418 above the target.
 Full P1–P4 and native Windows acceptance remain open.
+
+### Interactive Goal admission, review and history
+
+At `4907912c6`, the existing
+[HarnessWork Session Goal owner](../../../../src/loushang/harnesswork/integrations/session_goal.py#L1973)
+retains each task's allowance at journal publication and restores it for
+execution. It checks the human review against the current Goal facts,
+rechecks the evidence after a resume, and clears the staged decision when the
+original Work returns or fails. The existing
+[Goal store integration](../../../../src/loushang/harnesswork/integrations/goal_store.py#L397)
+holds and releases the read-only lease on the original Session journal.
+Coding supplies its Method selection, model limits, review evidence policy
+and public adapter. The TUI and Hosted routes still enter that adapter.
+
+The same nine Linux cases passed before and after the cutover. They cover
+stale review refusal, cancellation, record publication with changed
+admission, Hosted approval and rejection, and read-only replay of existing
+records. Ten additional tests passed against frozen Goal contracts and
+retained records. All eight public InteractiveGoal method signatures matched
+by AST comparison. Scoped Ruff passed.
+
+Coding removed 59 lines and added 15. HarnessWork removed 99 lines and added
+152. The system gained nine production Python lines, with zero new
+compatibility lines. The old Coding allowance and review dispatch bodies
+exited. Core Work and Goal journal algorithms continue to use their
+existing implementations. Adapters has 2,875 lines, in-degree four and
+out-degree three. Coding has 44,368 directory lines and 109 internal edges.
+Its 45,374 attributed lines are 14,093 below fixed main and 30,374 above the
+target. Full P1–P4 and native Windows acceptance remain open.
