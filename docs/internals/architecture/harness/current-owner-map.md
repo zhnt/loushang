@@ -8630,3 +8630,28 @@ out-degree 7. Coding has 44,583 directory lines, 109 internal edges and
 45,589 attributed lines. It is down 13,878 from the fixed baseline and
 30,589 above the target. Native Windows and full P1–P4 acceptance remain
 open.
+
+### Live Resume permission confirmation
+
+At `64859d0a8`, the existing
+[Harness Session Resume approval builder](../../../../src/loushang/harness/session/_resume_continuation.py)
+rechecks the original activation target, subject, execution profile and native
+Policy before rebuilding the canonical request and checking the original
+Approval owner. Embedded and Hosted call the same verification. Coding
+continues to supply subject admission, names, and request wording. The two
+public request and recheck signatures and all eleven confirmation fields
+matched the baseline.
+
+The same 69 non-live Linux tests passed before and after the change. They
+exercise Embedded and Hosted confirmation, permission revocation, the
+original first-input route, and Resume continuation. Nineteen controlled
+comparisons matched request payloads, rejection messages, and subject and
+Approval owner call order. Scoped Ruff and mypy passed.
+
+Coding removed 55 lines and added 34. Harness Session removed three lines
+and added 57. The Product-side authority verification body exited, compatibility
+adaptation added zero lines, and system production source gained 33. Resume
+has 2,146 lines, in-degree 6 and out-degree 5. Coding has 44,562 directory
+lines and 109 internal edges. Its 45,568 attributed lines are down 13,899
+from fixed main and 30,568 above the target. Native Windows and full P1–P4
+acceptance remain open.
