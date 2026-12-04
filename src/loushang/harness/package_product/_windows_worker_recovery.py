@@ -213,7 +213,9 @@ class WindowsProductWorkerHistoryJournals(
     intent_records: WindowsProductWorkerIntentRecords[WindowsLaunchIntentMethods]
     observe_backup: ObserveWindowsWorkerBackup
     error_prefix: str
-    load_retirement_proofs: Callable[[], WindowsWorkerRetirementProofs]
+    load_special_retirements: Callable[
+        [], tuple[_WindowsRetirementProof, _WindowsRetirementProof, _WindowsRetirementProof]
+    ]
 
     def accepts_product(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return is_windows_product(
@@ -409,7 +411,11 @@ class WindowsProductWorkerHistoryJournals(
     ) -> tuple[_AttemptT, ...]:
         """Verify completed retirements before treating an attempt as historical."""
         product.assert_root_gc_authority_current()
-        proofs = self.load_retirement_proofs()
+        partial, crash, unlaunched = self.load_special_retirements()
+        proofs = WindowsWorkerRetirementProofs(
+            partial=partial, crash=crash, unlaunched=unlaunched,
+            complete=self.complete_retirement(),
+        )
         current: list[_AttemptT] = []
         for attempt in inventory:
             if attempt.attempt_id == attempt_id:

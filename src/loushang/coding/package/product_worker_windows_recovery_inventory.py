@@ -12,7 +12,6 @@ from typing import Literal as Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
-    WindowsWorkerRetirementProofs,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -58,6 +57,7 @@ from .product_worker_windows_supervisor_journal import (
 if TYPE_CHECKING:
     from loushang.harness.package_product._windows_worker_recovery import (
         _CompleteWindowsRetirement,
+        _WindowsRetirementProof,
     )
 
     from .product_worker_windows_orphan_review import (
@@ -132,7 +132,9 @@ class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
     pass
 
 
-def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
+def _load_special_retirements() -> tuple[
+    _WindowsRetirementProof, _WindowsRetirementProof, _WindowsRetirementProof
+]:
     from . import (
         product_worker_windows_crash_stage_retirement as crash,
     )
@@ -143,12 +145,7 @@ def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
         product_worker_windows_unlaunched_stage_retirement as unlaunched,
     )
 
-    return WindowsWorkerRetirementProofs(
-        partial=partial._operations,
-        crash=crash._operations,
-        unlaunched=unlaunched._operations,
-        complete=_complete_retirement(),
-    )
+    return partial._operations, crash._operations, unlaunched._operations
 
 
 def _complete_retirement() -> _CompleteWindowsRetirement:
@@ -209,7 +206,7 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
     error_prefix="coding_worker",
-    load_retirement_proofs=_load_retirement_proofs,
+    load_special_retirements=_load_special_retirements,
 )
 
 
