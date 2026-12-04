@@ -13,7 +13,16 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from secrets import token_hex
-from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeVar,
+    cast,
+)
 
 from loushang.apphost._ownership import (
     _ClaimedCandidateView,
@@ -46,10 +55,6 @@ from loushang.apphost.contracts import (
 )
 from loushang.apphost.runtime import _BoundProfileView
 from loushang.foundation._owned_tasks import _try_settle_owned_closes
-from loushang.harness.journal._private_operations import (
-    _PrivateJournalOperations,
-    _SelectionSnapshotMethods,
-)
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import (
     _get_close_task,
@@ -71,6 +76,12 @@ from .session_control import (
     _validate_foreground_binding,
 )
 from .session_control import _owns_execution_projection as _owns_execution_projection
+
+if TYPE_CHECKING:
+    from loushang.harness.journal._private_operations import (
+        _PrivateJournalOperations,
+        _SelectionSnapshotMethods,
+    )
 
 BindingT = TypeVar(
     "BindingT", bound=_HostedBinding[_SnapshotProjection, _EventProjection]
@@ -217,7 +228,7 @@ _ProbeBindingT = TypeVar("_ProbeBindingT")
 _ProbeLatchT = TypeVar("_ProbeLatchT")
 _ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
 _ProbeResultT = TypeVar("_ProbeResultT")
-_CanarySnapshotT = TypeVar("_CanarySnapshotT", bound=_SelectionSnapshotMethods)
+_CanarySnapshotT = TypeVar("_CanarySnapshotT", bound="_SelectionSnapshotMethods")
 
 
 async def _run_native_canary_selection(
