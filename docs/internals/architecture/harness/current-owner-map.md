@@ -8170,3 +8170,25 @@ registered orphan recovery before effects. Both V2 recovery variants
 timed out in the independent registered-crash Python subprocess at its
 original 90-second deadline. The two V2 outcomes and full P1–P4 acceptance
 remain open.
+
+### Remaining Package source inventory
+
+Four disjoint filename groups account for 11,711 of Package's 14,205
+physical lines at `65b54124e`. The body count is the union of source
+statement spans inside functions, excluding each function's leading
+docstring. The family counts are a way to locate source for the next
+ownership review. They include declarations and bindings still used by
+current production routes.
+
+| Package files | Files | Physical lines | Body-statement lines | Top-level classes |
+| --- | ---: | ---: | ---: | ---: |
+| Windows Worker (`product_worker_windows*.py`) | 50 | 3,100 | 214 | 71 |
+| Other Worker (`product_worker*.py`, excluding the Windows group) | 56 | 4,071 | 419 | 111 |
+| Private data (`private_data*.py`) | 28 | 2,500 | 271 | 47 |
+| Pre-B (`legacy_*.py`, `pre_b_snapshot.py`, `source_snapshot.py`) | 29 | 2,040 | 211 | 42 |
+
+These groups contain 1,115 body-statement lines, including Product code.
+Migrating body statements alone in these groups would leave the bulk of
+the Package count. Complete-operation batches also need the current
+callers of the corresponding record types, import entries and route
+bindings. The inventory has no reduction credit.
