@@ -6831,3 +6831,35 @@ execution engine. Coding has 47,303 directory lines and 109 internal edges.
 With 1,006 attributed lines outside the directory, the total is 48,309, down
 11,158 from fixed main and 33,309 above the target. Full P1–P4, native platform
 evidence and final attribution review remain open.
+
+### First-B reviewed removal identities and native admission
+
+In `7284f591c` and `e151cebb3`, the [Package Product bootstrap owner](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
+validates the explicit Windows builtin-adoption candidate before resolving any
+roots. It continues to use the original acceptance journal, epoch handoff and
+Desired State replay. The existing review owners derive the persistent removal
+IDs. The [builtin review](../../../../src/loushang/harness/package_product/_legacy_inventory.py)
+uses the original store and review identity. The
+[local review](../../../../src/loushang/harness/package_product/_legacy_local_review.py)
+shares the original first-fence ID across separately reviewed installations.
+The [removal review](../../../../src/loushang/harness/package_product/_legacy_removed_review.py)
+uses that shared identity for the configured base Plugin and the original
+store and review identity for other removals. Coding supplies its prefixes,
+identity domain, base Plugin and nominal review records.
+
+The baseline at `9e7b2b81e` passed 19 Linux cases. The candidate passed five of
+those same cases through the production cutover entries, covering builtin
+review and adoption, persisted base removal, removed-local adoption and
+replay, mixed active and removed local state, and sharing one tombstone across
+two active local reviews. A direct comparison matched 15 operation IDs and
+refusals, eight platform admission observations, seven callable declarations
+and three review record field layouts. Scoped Ruff and mypy passed. The Windows
+first-fence test skipped on Linux in both runs.
+
+Coding removed 57 lines and added 23 for bindings. Harness Package Product
+added 55 lines, for a net increase of 21 production Python lines. The change
+reuses the existing acceptance journal and replay engine and retires the old
+Coding decision and identifier bodies. Coding has 47,269 directory lines and
+109 internal edges. With 1,006 externally attributed lines, Coding totals
+48,275 lines, down 11,192 from fixed main and 33,275 above the target.
+Full P1–P4, native platform evidence and final attribution review remain open.
