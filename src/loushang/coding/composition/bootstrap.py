@@ -768,7 +768,6 @@ def _create_agent_session(
         legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
     )
     coding_base_plugin_assembly = managed.primary if managed is not None else None
-    deferred_lsp_management_state_cleanup = managed.deferred_cleanup if managed is not None else None
 
     initial_catalog = InitialCatalogHandoff(
         services=services,
@@ -818,11 +817,7 @@ def _create_agent_session(
         ),
     )
 
-    selected_plugin_packages = (
-        coding_base_plugin_assembly.selected_package_inputs()
-        if coding_base_plugin_assembly is not None
-        else ()
-    )
+    selected_plugin_packages = initial_catalog.selected_base_packages()
 
     prepare_initial_resource_catalog_projection = initial_catalog.bind_legacy_startup_catalog(
         admission_error=CodingResourceCatalogAdmissionError,
@@ -1000,46 +995,6 @@ def _create_agent_session(
                 **session_arguments,
             )
 
-        def finish_child_session(
-            session: AgentSession, workspace_binding: CapabilityBundleProviderBinding,
-        ) -> None:
-            if "coding.lsp.default" in capability_startup.deferred:
-                initial_catalog.install_deferred_workspace_plugin(
-                    session,
-                    CodingDeferredLspGeneration,
-                    runtime=product_base_runtime,
-                    workspace_binding=workspace_binding,
-                    host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-                    tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                    configure=lambda: lsp_configuration(lsp_discovery.current()),
-                    state_prefix=lambda: (
-                        None
-                        if session_manager.persist
-                        else "loushang-coding-deferred-lsp-"
-                    ),
-                    persistent_root=lambda: (
-                        _coding_capability_plugin_state_root(
-                            session_manager, session_id=session_id
-                        )
-                        / "deferred-lsp"
-                    ),
-                    max_files=_CATALOG_MANIFEST_MAX_FILES,
-                    max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-                    prepare_fenced=lambda runtime, configurations, root: (
-                        prepare_coding_product_capability_plugin_composition(
-                            runtime, session_id=session_id, configurations=configurations,
-                            state_root=root, clock=coding_plugin_clock,
-                        )
-                    ),
-                    prepare_managed=managed.prepare_deferred if managed is not None else None,
-                    management_cleanup=deferred_lsp_management_state_cleanup,
-                    retain_cleanup=partial(setattr, session, "_deferred_lsp_management_cleanup"),
-                    install=partial(
-                        session.install_deferred_lsp_slot,
-                        management_cleanup=deferred_lsp_management_state_cleanup,
-                    ),
-                )
-
         return initial_catalog.construct_catalog_workspace_session(
             bundle=bundle, bind_workspace=bind_workspace,
             builtin=initial_catalog.builtin_preparation,
@@ -1050,7 +1005,29 @@ def _create_agent_session(
             tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
             worker_startup=worker_startup, worker_preparer=worker_preparer,
             make_worker_tool=make_worker_tool, registry=registry,
-            construct=construct_child_session, finish=finish_child_session,
+            construct=construct_child_session,
+            finish=partial(
+                initial_catalog.install_deferred_workspace_plugin,
+                enabled="coding.lsp.default" in capability_startup.deferred,
+                generation=CodingDeferredLspGeneration, runtime=product_base_runtime,
+                host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+                configure=lambda: lsp_configuration(lsp_discovery.current()),
+                persistent=lambda: session_manager.persist, state_directory="deferred-lsp",
+                max_files=_CATALOG_MANIFEST_MAX_FILES, max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
+                prepare_fenced=lambda runtime, configurations, root: (
+                    prepare_coding_product_capability_plugin_composition(
+                        runtime, session_id=session_id, configurations=configurations,
+                        state_root=root, clock=coding_plugin_clock,
+                    )
+                ),
+                managed=managed,
+                retain_cleanup=lambda session, cleanup: setattr(
+                    session, "_deferred_lsp_management_cleanup", cleanup,
+                ),
+                install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
+                    slot, management_cleanup=cleanup,
+                ),
+            ),
         )
 
     def finish_startup(session: AgentSession, audit: CwdBoundServicesAudit) -> None:
@@ -1094,7 +1071,6 @@ def _create_agent_session(
         managed=managed,
         private_label="Coding Arch private-state cleanup",
         deferred_label="Deferred Coding LSP management-state cleanup",
-        base_preparation=coding_base_plugin_assembly,
     ):
         result = construction_binding.construct(
             services=services,

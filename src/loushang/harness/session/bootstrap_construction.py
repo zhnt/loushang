@@ -1115,7 +1115,6 @@ __all__ = [
 if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PreparationFailureCleanup,
-        _PreparedCompositionCleanup,
     )
 
 class _PreparedStartupPlugin(Protocol):
@@ -1720,6 +1719,9 @@ class _CatalogSeedSource(Protocol):
     @property
     def plan_seed(self) -> ProductPluginPlanSeed: ...
 
+    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]: ...
+    def close(self) -> None: ...
+
 
 class _StartupEnablementCompatibility(Protocol):
     def reconcile(self) -> None: ...
@@ -1948,6 +1950,18 @@ class _CatalogPreparation(
 
 
 _CatalogPreparationT = TypeVar("_CatalogPreparationT", bound=_CatalogPreparation)
+_DeferredConfigContra = TypeVar("_DeferredConfigContra", contravariant=True)
+_DeferredPreparationCo = TypeVar("_DeferredPreparationCo", covariant=True)
+
+
+class _ManagedDeferredPluginStartup(Protocol[_DeferredConfigContra, _DeferredPreparationCo]):
+    @property
+    def deferred_cleanup(self) -> _Cleanup | None: ...
+
+    def prepare_deferred(
+        self, configurations: Mapping[str, _DeferredConfigContra], state_root: Path,
+        state_cleanup: _Cleanup | None, /,
+    ) -> _DeferredPreparationCo: ...
 
 
 class _PreparedWorkspaceBase(Protocol[_WorkspaceAssemblyCo]):
@@ -2653,35 +2667,42 @@ class SessionStartupCustody(
 
     def install_deferred_workspace_plugin(
         self,
-        session: AgentProductSession,
-        generation: type[_DeferredGenerationT],
-        *,
-        runtime: PackageProductRuntimeBindingV1 | None,
+        session: _StartupSessionT,
         workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        enabled: bool,
+        generation: type[_DeferredGenerationT],
+        runtime: PackageProductRuntimeBindingV1 | None,
         host_boot_id: str,
         tool_names: tuple[str, ...],
-        state_prefix: Callable[[], str | None],
-        persistent_root: Callable[[], Path],
+        persistent: Callable[[], bool],
+        state_directory: str,
         configure: Callable[[], _ConfigurationT],
         prepare_fenced: Callable[
             [PackageProductRuntimeBindingV1, Mapping[str, _ConfigurationT], Path],
             _CatalogPreparationT,
         ],
-        prepare_managed: Callable[
-            [Mapping[str, _ConfigurationT], Path, _Cleanup | None], _CatalogPreparationT,
-        ] | None,
+        managed: _ManagedDeferredPluginStartup[_ConfigurationT, _CatalogPreparationT] | None,
         max_files: int,
         max_total_bytes: int,
-        management_cleanup: _Cleanup | None,
-        retain_cleanup: Callable[[_Cleanup | None], None],
-        install: Callable[[DeferredCapabilitySlot[_DeferredGenerationT]], None],
+        retain_cleanup: Callable[[_StartupSessionT, _Cleanup | None], None],
+        install: Callable[
+            [_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None],
+            None,
+        ],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
+        if not enabled:
+            return
+        management_cleanup = managed.deferred_cleanup if managed is not None else None
+        roots = self.capability_roots
 
         def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
             custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
             state_root = custody.prepare_roots(
-                state_prefix=state_prefix(), private_prefix=None, persistent_root=persistent_root
+                state_prefix=None if persistent() else f"{roots.temporary_prefix}{state_directory}-",
+                private_prefix=None,
+                persistent_root=lambda: roots.persistent_root() / state_directory,
             )
             try:
                 configuration = configure()
@@ -2702,8 +2723,8 @@ class SessionStartupCustody(
                     if custody.state_root is not None:
                         custody.preparation.state_cleanup = custody.state_cleanup
                 else:
-                    assert prepare_managed is not None
-                    custody.preparation = prepare_managed(
+                    assert managed is not None
+                    custody.preparation = managed.prepare_deferred(
                         configurations, state_root, custody.state_cleanup,
                     )
                 return custody.preparation.bind_workspace(
@@ -2724,8 +2745,8 @@ class SessionStartupCustody(
             assemble=assemble,
             runtime=runtime,
             management_cleanup=management_cleanup,
-            retain_cleanup=retain_cleanup,
-            install=install,
+            retain_cleanup=partial(retain_cleanup, session),
+            install=lambda slot: install(session, slot, management_cleanup),
         )
 
     @contextmanager
@@ -2736,7 +2757,6 @@ class SessionStartupCustody(
         managed: _ManagedStartupCleanup | None,
         private_label: str,
         deferred_label: str,
-        base_preparation: _PreparedCompositionCleanup | None,
     ) -> Iterator[None]:
         """Rollback original startup owners until the Session owns its own cleanup."""
         try:
@@ -2748,7 +2768,7 @@ class SessionStartupCustody(
             failure_custodian = read_failure_custodian(error)
             after = (
                 f"{self.product_label} base Plugin cleanup",
-                base_preparation.close if base_preparation is not None else None,
+                self.base_assembly.close if self.base_assembly is not None else None,
             )
             # A retained failure custodian settles its own leases and roots.
             preparation = self.preparation if failure_custodian is None else failure_custodian
@@ -2771,3 +2791,7 @@ class SessionStartupCustody(
                 ((label, cleanup) for label, cleanup in (before, *steps, after) if cleanup is not None),
             )
             raise
+
+    def selected_base_packages(self) -> tuple[SelectedPluginPackageInput, ...]:
+        """Expose package inputs from the Base preparation retained by this Catalog."""
+        return self.base_assembly.selected_package_inputs() if self.base_assembly is not None else ()
