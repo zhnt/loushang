@@ -10953,3 +10953,37 @@ introduced no persistent format or compatibility entry. Coding Resume has
 lines and 42,991 attributed lines including the previously audited 1,006
 external lines. This is 16,476 below fixed main and 27,991 above target.
 Full P1–P4, native Windows and final ownership review remain open.
+
+### Terminal commands and retained Session cleanup
+
+The plain, screen and Resume terminal surfaces build the same Coding
+controller. The existing HarnessTUI controller binding now dispatches Product
+commands before the Session command catalog, leaves attached inputs on the
+existing route, and rejects a guarded local command result after its source
+Session is replaced. Escape still aborts the turn and clears the queue before
+command cleanup. HarnessTUI releases the shell command on the captured Session
+even if Goal cancellation fails. HarnessWork uses the same retained
+foreground Goal binding for command execution and cancellation. Coding
+supplies the command names, messages, handlers, and workspace Plugin Profile.
+[Conversation controller](../../../../src/loushang/harnesstui/conversation/controller.py)
+[Foreground Goal](../../../../src/loushang/harnesswork/integrations/goal_run.py)
+[Coding terminal binding](../../../../src/loushang/coding/ui/product_binding.py)
+
+The same 57 Linux cases passed on `00870f2f9` and `ca92e5539`. Coverage includes
+success, attachment refusal, workspace and Session changes, retained Goal
+cancellation, shell abort after a cancellation error, and both deferred LSP
+activation paths with interactive input and Escape. The initial shared
+environment rejected two deferred LSP cases at baseline because its editable
+distribution named a different checkout. Matching offline editable
+distributions and isolated dependency paths resolved both failures. The
+exported controller function signatures and names matched. Scoped Ruff and
+mypy passed.
+
+Coding removed 38 lines and added 24. HarnessTUI and HarnessWork added 63
+and seven lines respectively. The core Harness directory did not grow.
+Production source grew by 56 lines, with no additional compatibility entry
+or persistent format. Coding UI has 1,400 lines, in-degree three and
+out-degree seven. Coding has 41,971 directory lines and 42,977 attributed
+lines, including the previously audited 1,006 external lines. This is
+16,490 below fixed main and 27,977 above target. Full P1–P4, native Windows
+and final ownership review remain open.
