@@ -9458,3 +9458,39 @@ out-degree three. Hosted has 5,080 lines with in-degree one and out-degree
 ten. Coding has 43,933 directory lines and 109 internal edges. Its
 44,939 attributed lines are 14,528 below fixed main and 29,939 above
 target. Full P1–P4 and native Windows validation remain open.
+
+### Embedded Worker Resume obligation
+
+The [Harness Session runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+checks the original Root subject before and after reading the selected Worker
+obligation. The [fenced Package application](../../../../src/loushang/harness/package_product/_application_runtime.py)
+keeps workspace admission, owner lookup, the root and GC authority check, and
+construction of the frozen C5 reference under the existing selection lock.
+The Coding runtime and Package entry retain their signatures and supply the
+existing effect-owner type. The later publication check still uses the
+original Worker C5 settlement owner and persisted membership.
+
+On baseline `e8d6ce7c3` and the candidate, the same 46 existing Linux
+cases passed, including lost enrollment and seal acknowledgements, scope
+refusal, publication and no-effect settlement, and rejection of unsealed
+membership. Four direct Root calls added at `184a4707b` also passed on
+both revisions. They compared the original effect-owner payload and the
+ordered checks for success, missing selection, stale Product authority
+and a Root subject that changed during the observation. Scoped Ruff,
+mypy and governed-document checks passed.
+
+At `8fd17de3e`, Coding removed 14 production lines and added two.
+Harness added 32 and removed six. System production Python increased by
+14 lines. The two existing entry points continue forwarding and no new
+compatibility entry was introduced. Package has 13,829 physical lines,
+in-degree twelve and out-degree seven. Coding has 43,921 directory lines
+and 109 internal edges. Its 44,927 attributed lines are 14,540 below fixed
+main and 29,927 above target. P1–P4 and native Windows acceptance remain open.
+
+The remaining Package has 185 Python files. An AST count covers 1,271
+physical lines in its union of function statement spans, including product
+callbacks and forwarding bodies. Composition has 1,797 such lines over
+20 files, including still-executing startup and Session construction.
+This comparison only locates implementation. Package declarations,
+compatibility records and storage bindings still need ownership review
+before their removal can count toward the target.
