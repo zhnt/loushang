@@ -219,6 +219,45 @@ def canonical_transcript_scope_fingerprint(
     return sha256("\0".join(parts).encode()).hexdigest()
 
 
+def canonical_hosted_scope_fingerprint(
+    scope: CanonicalTranscriptScope, *, path_namespace: str, workspace_namespace: str,
+) -> str:
+    """Identify a registered workspace view or its original path-bound scope."""
+    if scope.workspace_id is not None:
+        document = f"{workspace_namespace}\0{scope.scope.value}\0{scope.workspace_id}"
+        return sha256(document.encode()).hexdigest()
+    return canonical_transcript_scope_fingerprint(
+        scope.scope, scope.session_dir, str(scope.cwd), namespace=path_namespace,
+    )
+
+
+def canonical_session_identity_from_envelope(
+    envelope: SessionIdentityEnvelopeV1,
+    *,
+    discovery_scope: SessionDiscoveryScope,
+    scope_fingerprint: str,
+    product_id: str,
+    label: str,
+) -> SessionIdentityV1:
+    """Project a path-free AppHost envelope at the Product service boundary."""
+    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != product_id:
+        raise ValueError(f"{label} hosted Session envelope is invalid")
+    if type(discovery_scope) is not SessionDiscoveryScope:
+        raise TypeError(f"{label} hosted discovery scope is invalid")
+    scope = (
+        SessionScopeV1.CWD
+        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
+        else SessionScopeV1.USER_HOME
+    )
+    return SessionIdentityV1(
+        product_id=envelope.product_id,
+        continuity_id=envelope.continuity_id,
+        session_id=envelope.session_id,
+        scope=scope,
+        scope_fingerprint=scope_fingerprint,
+    )
+
+
 def canonical_create_session_id(request: SessionCreateRequestV1, *, namespace: str) -> str:
     parts = (namespace, request.product_id, request.creator_scope_id, request.operation_id)
     return sha256("\0".join(parts).encode()).hexdigest()

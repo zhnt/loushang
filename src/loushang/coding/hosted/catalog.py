@@ -6,7 +6,6 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 
 from __future__ import annotations
 
-import hashlib
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -36,6 +35,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidateMethods,
     _CanonicalWritableCandidateBinding,
     canonical_discovery_scope,
+    canonical_hosted_scope_fingerprint,
     canonical_transcript_scope_fingerprint,
     open_canonical_transcript_candidate,
     project_canonical_transcript_identity,
@@ -89,6 +89,7 @@ if TYPE_CHECKING:
 
 CODING_HOSTED_COMPATIBILITY_ID = "coding-hosted-v1"
 _METADATA_KEY = "coding.hosted"
+_PATH_SCOPE_NAMESPACE = "coding.hosted.scope/v1"
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
@@ -123,9 +124,10 @@ class CodingHostedScopeV1:
 
     @property
     def fingerprint(self) -> str:
-        if self.workspace_id is not None:
-            return hashlib.sha256(f"coding.workspace.scope/v1\0{self.scope.value}\0{self.workspace_id}".encode()).hexdigest()
-        return _scope_fingerprint(self.scope, self.session_dir, str(self.cwd))
+        return canonical_hosted_scope_fingerprint(
+            self, path_namespace=_PATH_SCOPE_NAMESPACE,
+            workspace_namespace="coding.workspace.scope/v1",
+        )
 
     @property
     def discovery_scope(self) -> SessionDiscoveryScope:
@@ -138,7 +140,7 @@ class CodingHostedScopeV1:
 
 def _scope_fingerprint(scope: SessionScopeV1, root: Path, cwd: str) -> str:
     return canonical_transcript_scope_fingerprint(
-        scope, root, cwd, namespace="coding.hosted.scope/v1",
+        scope, root, cwd, namespace=_PATH_SCOPE_NAMESPACE,
     )
 
 

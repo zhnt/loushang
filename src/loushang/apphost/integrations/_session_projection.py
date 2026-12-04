@@ -34,6 +34,7 @@ from loushang.appserver.method_work import (
 )
 from loushang.appserver.protocol import (
     SessionEventKindV1,
+    SessionEventV1,
     SessionIdentityV1,
     TranscriptRecordKindV1,
     TranscriptRecordV1,
@@ -255,6 +256,33 @@ class _EventProjection(Protocol):
     def interaction_id(self) -> str | None: ...
     @property
     def truncated(self) -> bool: ...
+
+
+def require_hosted_snapshot_projection(snapshot: _SnapshotProjection, *, label: str) -> None:
+    if not isinstance(snapshot.title, str) or not snapshot.title.strip():
+        raise ValueError(f"{label} hosted snapshot title is invalid")
+    if type(snapshot.revision) is not int or snapshot.revision < 0:
+        raise ValueError(f"{label} hosted snapshot revision is invalid")
+    if type(snapshot.running) is not bool:
+        raise TypeError(f"{label} hosted snapshot running state is invalid")
+    if type(snapshot.truncated) is not bool:
+        raise TypeError(f"{label} hosted snapshot omission flag is invalid")
+    if any(type(item) is not TranscriptRecordV1 for item in snapshot.records):
+        raise TypeError(f"{label} hosted snapshot records are invalid")
+
+
+def require_hosted_event_projection(event: _EventProjection, *, label: str) -> None:
+    if type(event.kind) is not SessionEventKindV1:
+        raise TypeError(f"{label} hosted event kind is invalid")
+    if type(event.truncated) is not bool:
+        raise TypeError(f"{label} hosted event omission flag is invalid")
+    SessionEventV1(
+        session_id="projection",
+        cursor=1,
+        kind=event.kind,
+        text=event.text,
+        interaction_id=event.interaction_id,
+    )
 
 
 _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotProjection)

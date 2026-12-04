@@ -10,7 +10,12 @@ from typing import Protocol
 
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
+    canonical_session_identity_from_envelope,
     session_identity_matches_open,
+)
+from loushang.apphost.integrations._session_projection import (
+    require_hosted_event_projection,
+    require_hosted_snapshot_projection,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedBinding,
@@ -24,10 +29,8 @@ from loushang.apphost.integrations.session_control import (
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     SessionEventKindV1,
-    SessionEventV1,
     SessionIdentityV1,
     SessionOpenSpecV1,
-    SessionScopeV1,
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
@@ -51,16 +54,7 @@ class CodingHostedSnapshotProjectionV1:
     user_choice: UserChoicePromptV1 | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.title, str) or not self.title.strip():
-            raise ValueError("Coding hosted snapshot title is invalid")
-        if type(self.revision) is not int or self.revision < 0:
-            raise ValueError("Coding hosted snapshot revision is invalid")
-        if type(self.running) is not bool:
-            raise TypeError("Coding hosted snapshot running state is invalid")
-        if type(self.truncated) is not bool:
-            raise TypeError("Coding hosted snapshot omission flag is invalid")
-        if any(type(item) is not TranscriptRecordV1 for item in self.records):
-            raise TypeError("Coding hosted snapshot records are invalid")
+        require_hosted_snapshot_projection(self, label="Coding")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,17 +67,7 @@ class CodingHostedEventProjectionV1:
     truncated: bool = False
 
     def __post_init__(self) -> None:
-        if type(self.kind) is not SessionEventKindV1:
-            raise TypeError("Coding hosted event kind is invalid")
-        if type(self.truncated) is not bool:
-            raise TypeError("Coding hosted event omission flag is invalid")
-        SessionEventV1(
-            session_id="projection",
-            cursor=1,
-            kind=self.kind,
-            text=self.text,
-            interaction_id=self.interaction_id,
-        )
+        require_hosted_event_projection(self, label="Coding")
 
 
 class CodingHostedSessionBindingV1(
@@ -139,23 +123,9 @@ def coding_hosted_identity_from_envelope(
 ) -> SessionIdentityV1:
     """Project a canonical path-free AppHost envelope into the App Contract."""
 
-    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != (
-        CODING_PRODUCT_ID
-    ):
-        raise ValueError("Coding hosted Session envelope is invalid")
-    if type(discovery_scope) is not SessionDiscoveryScope:
-        raise TypeError("Coding hosted discovery scope is invalid")
-    scope = (
-        SessionScopeV1.CWD
-        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
-        else SessionScopeV1.USER_HOME
-    )
-    return SessionIdentityV1(
-        product_id=envelope.product_id,
-        continuity_id=envelope.continuity_id,
-        session_id=envelope.session_id,
-        scope=scope,
-        scope_fingerprint=scope_fingerprint,
+    return canonical_session_identity_from_envelope(
+        envelope, discovery_scope=discovery_scope, scope_fingerprint=scope_fingerprint,
+        product_id=CODING_PRODUCT_ID, label="Coding",
     )
 
 
