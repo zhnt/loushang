@@ -107,27 +107,12 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     ) -> CodingArchPrivateDataTargetSnapshotV1:
         return _capture_windows_target_snapshot(root, expected_root=expected_root)
 
-    def _domain(self) -> CodingWindowsArchPrivateDataConfirmationOwner:
-        owner = self.confirmations
-        if owner is None:
-            raise ValueError("Windows Coding Arch deletion Product owner is absent")
-        return owner
-
     def _receipt_id(
         self,
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> str:
         return windows_arch_deletion_receipt_id(plan, confirmation)
-
-    def _require_confirmation(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> None:
-        owner = self.confirmations
-        if owner is None or owner.is_confirmed(plan, confirmation) is not True:
-            raise ValueError("Windows Coding Arch deletion confirmation is missing")
 
 
 def windows_arch_deletion_receipt_id(

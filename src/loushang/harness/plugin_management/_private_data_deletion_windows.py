@@ -108,6 +108,14 @@ class WindowsDeletionDomain(Protocol):
     def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None: ...
 
 
+class _WindowsDeletionConfirmations(WindowsDeletionDomain, Protocol):
+    def is_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> bool: ...
+
+
 class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT]):
     __slots__ = ()
     state_root: Path
@@ -135,15 +143,24 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
     def _absent_target(self, root: Path) -> _TargetT:
         raise NotImplementedError
 
-    def _domain(self) -> WindowsDeletionDomain:
+    @property
+    def confirmations(self) -> _WindowsDeletionConfirmations | None:
         raise NotImplementedError
+
+    def _domain(self) -> WindowsDeletionDomain:
+        owner = self.confirmations
+        if owner is None:
+            raise ValueError(f"{self._label} deletion Product owner is absent")
+        return owner
 
     def _require_confirmation(
         self,
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> None:
-        raise NotImplementedError
+        owner = self.confirmations
+        if owner is None or owner.is_confirmed(plan, confirmation) is not True:
+            raise ValueError(f"{self._label} deletion confirmation is missing")
 
     def _receipt_id(
         self,
