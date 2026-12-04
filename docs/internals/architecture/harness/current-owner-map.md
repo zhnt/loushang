@@ -10739,3 +10739,33 @@ Coding Package has 13,622 physical lines, in-degree 12 and out-degree seven.
 Coding has 42,147 directory lines and 43,153 attributed lines with the
 existing external attribution, down 16,314 from fixed main and 28,153 above
 target. Full P1–P4, native Windows and final ownership review remain open.
+
+### Explicit Hosted Product construction and canary rollback custody
+
+AppHost now supplies the same Product factory to catalog registration,
+runtime binding and failure cleanup. The existing lifecycle declares its
+own admission lock, settlement task, generation and rollback state. Coding
+supplies its explicit activation, registration policy, public types and
+stable error codes.
+[AppHost construction and settlement](../../../../src/loushang/apphost/_ownership.py)
+
+The canary binds its rollback control to the journal that admitted the
+attempt. It appends through the same durable journal operation and returns
+the generation from the resulting record. Coding supplies the path, journal
+codec and nominal latch constructor.
+[AppHost Session Product integration](../../../../src/loushang/apphost/integrations/session_product.py)
+
+Both `11e0df2ea` and `a02a64e4c` passed 16 explicit composition cases and six
+selected canary cases on Linux. These cover refusal, cancellation, rollback
+ordering, cleanup retry and persisted generation. A paired probe also
+matched public signatures, construction failure and cancellation cleanup,
+and exact rollback log bytes with fixed operation IDs. Scoped Ruff and
+mypy passed.
+
+Coding removed 58 lines and added 19. AppHost removed eight and added 52.
+Production source grew by five lines. No new compatibility adapter was
+added. Coding Hosted has 4,680 physical lines, in-degree one and out-degree
+ten. Coding has 42,108 directory lines and 43,114 attributed lines with
+the existing external attribution. This is 16,353 below fixed main and
+28,114 above target. Full P1–P4, native Windows and final ownership review
+remain open.
