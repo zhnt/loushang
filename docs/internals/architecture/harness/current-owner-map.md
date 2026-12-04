@@ -10454,3 +10454,38 @@ Composition has 4,872 physical lines. Coding has 42,474 directory lines and
 43,480 including the existing external attribution. The latter is 15,987
 below fixed main and 28,480 above the goal. Full P1–P4, native Windows and
 final attribution remain open.
+
+### LSP Provider configuration and workspace stop
+
+[Harness LSP Provider](../../../../src/loushang/harness/capabilities/language_server_provider.py)
+owns normalization, decoding and encoding for the existing configuration
+record. Its session-control and diagnostics facets borrow the same
+retained runtime. Coding still defines its public values,
+private facet identities, configuration version and admission policy.
+The disposer continues to require the original facet set and one exact
+owner before closing the runtime.
+
+[Workspace process supervision](../../../../src/loushang/harness/workspace/process/language_server_supervision.py)
+checks the requested server and canonical root at its stop entry and
+settles the original process through the same supervisor. Coding supplies
+the error type, workspace and key. The previous Product configuration and
+facet implementations and the separate stop key handoff exited.
+
+The frozen source `da66bbc8d` and the migration passed the same 36
+non-live cases for Provider admission and canonical configuration,
+deferred launch, queries, refusal, shutdown, cancellation, restart and
+diagnostics release. Sixteen Coding Binding and Runtime signatures matched
+by AST comparison. The shared editable environment initially refused four
+first-party Plugin cases at both revisions because its registered source
+was a different checkout. Each frozen revision was then installed offline
+with metadata matching its actual import root. All four then passed on
+each revision through eager and on-demand Tool calls, exact generation
+retirement and retry after injected cleanup failure. Scoped Ruff and mypy
+passed.
+
+Coding removed 57 lines and added nine. Harness added 94 net and total
+production source increased by 46 lines. Compatibility adaptation cost
+zero lines. LSP has 1,956 physical lines. Coding has 42,426 directory lines
+and 43,432 including the existing external attribution, 16,035 below
+fixed main and 28,432 above the target. Full P1–P4, native Windows and
+final attribution remain open.
