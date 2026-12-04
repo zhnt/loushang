@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
@@ -56,15 +57,70 @@ if TYPE_CHECKING:
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 
-class _InstalledForegroundCatalog(
-    SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1, Protocol
-):
+class _ForegroundCatalogScopes(Protocol):
     @property
     def scopes(self) -> Sequence[CanonicalTranscriptScope]: ...
 
 
+class _InstalledForegroundCatalog(
+    _ForegroundCatalogScopes, SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1, Protocol
+):
+    pass
+
+
 _InstalledRequestT = TypeVar("_InstalledRequestT", bound="_ForegroundApplicationInput")
 _ExecutionFactory = Callable[[str], HostedExecutionServiceBindingV1]
+
+
+def _foreground_discovery_scopes(
+    product_id: str, catalog: _ForegroundCatalogScopes,
+) -> tuple[HostedSessionDiscoveryScopeV1, ...]:
+    return tuple(
+        HostedSessionDiscoveryScopeV1(product_id, item.scope, item.fingerprint)
+        for item in catalog.scopes
+    )
+
+
+class _LoadableForegroundWorkspaceCatalog(Protocol):
+    async def load(self) -> None: ...
+
+
+_WorkspaceCatalogT = TypeVar("_WorkspaceCatalogT", bound=_LoadableForegroundWorkspaceCatalog)
+
+
+@dataclass(frozen=True, slots=True)
+class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
+    product_id: str
+    profile_id: str
+    canonical_type: Callable[[], type[_ForegroundCatalogScopes]]
+    workspace_type: Callable[[], type[_WorkspaceCatalogT]]
+
+    def require_selection(
+        self, enabled: bool, sessions: object, profile_id: str,
+        scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
+    ) -> None:
+        if type(enabled) is not bool or (profile_id == self.profile_id) != enabled:
+            raise ValueError("invalid managed selection activation")
+        if not enabled:
+            return
+        canonical_type = self.canonical_type()
+        if self.workspace_catalog(sessions) is not None:
+            if scopes is None:
+                raise ValueError("workspace selection requires explicit scopes")
+            return
+        if type(sessions) is not canonical_type or scopes != _foreground_discovery_scopes(
+            self.product_id, sessions,
+        ):
+            raise ValueError("managed selection requires the exact owned canonical catalog and scopes")
+
+    def workspace_catalog(self, sessions: object) -> _WorkspaceCatalogT | None:
+        workspace_type = self.workspace_type()
+        return sessions if type(sessions) is workspace_type else None
+
+    async def load(self, sessions: object) -> None:
+        catalog = self.workspace_catalog(sessions)
+        if catalog is not None:
+            await catalog.load()
 
 
 def _prepare_installed_foreground_request(
@@ -82,10 +138,7 @@ def _prepare_installed_foreground_request(
 ) -> _InstalledRequestT:
     """Bind installed Product identities and optional capabilities before activation."""
     def current_scopes() -> tuple[HostedSessionDiscoveryScopeV1, ...]:
-        return tuple(
-            HostedSessionDiscoveryScopeV1(product_id, item.scope, item.fingerprint)
-            for item in catalog.scopes
-        )
+        return _foreground_discovery_scopes(product_id, catalog)
 
     admitted_scopes = current_scopes()
     discovery = None if not session_discovery else HostedSessionDiscoveryBindingV1(

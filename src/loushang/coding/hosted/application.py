@@ -33,6 +33,7 @@ from loushang.apphost.application import (
 from loushang.apphost.contracts import _STABLE_ID
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationInput,
+    _ManagedForegroundCatalogPolicy,
     _open_foreground_application,
 )
 from loushang.apphost.integrations.session_control import (
@@ -67,6 +68,7 @@ if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+    from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
@@ -75,6 +77,27 @@ CODING_HOSTED_APPLICATION_PROFILE_ID = "coding.hosted-mux"
 CODING_MANAGED_APPLICATION_PROFILE_ID = "coding.managed-mux"
 CODING_HOSTED_APPLICATION_PROFILE_VERSION = "1"
 CODING_HOSTED_APPLICATION_MAX_CANDIDATES = 256
+
+
+def _managed_catalog_type() -> type[CodingManagedSessionCatalogV1]:
+    from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
+
+    return CodingManagedSessionCatalogV1
+
+
+def _workspace_catalog_type() -> type[CodingWorkspaceCatalog]:
+    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+
+    return CodingWorkspaceCatalog
+
+
+_MANAGED_CATALOG = _ManagedForegroundCatalogPolicy(
+    product_id=CODING_PRODUCT_ID,
+    profile_id=CODING_MANAGED_APPLICATION_PROFILE_ID,
+    canonical_type=_managed_catalog_type,
+    workspace_type=_workspace_catalog_type,
+)
+_require_managed_selection = _MANAGED_CATALOG.require_selection
 
 class CodingForegroundSessionFactoryV1(Protocol):
     """Create one independently owned Coding Session from an opened candidate."""
@@ -244,10 +267,7 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
         )
 
     def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
-        from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-        sessions = self._sessions
-        return sessions if type(sessions) is CodingWorkspaceCatalog else None
+        return _MANAGED_CATALOG.workspace_catalog(self._sessions)
 
     def _exclusive_open(self) -> bool:
         return self._method is not None or self._goal is not None
@@ -354,10 +374,7 @@ async def _create_coding_scoped_work_application(
 async def _load_coding_hosted_sessions(
     request: CodingForegroundHostedApplicationRequestV1,
 ) -> None:
-    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-    if type(request.sessions) is CodingWorkspaceCatalog:
-        await request.sessions.load()
+    await _MANAGED_CATALOG.load(request.sessions)
 
 
 def _coding_hosted_catalog_input(
@@ -400,27 +417,6 @@ def _coding_execution_claimed(binding: object) -> bool:
     from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
     return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
-
-
-def _require_managed_selection(
-    enabled: bool, sessions: object, profile_id: str,
-    scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
-) -> None:
-    if type(enabled) is not bool or (profile_id == CODING_MANAGED_APPLICATION_PROFILE_ID) != enabled:
-        raise ValueError("invalid managed selection activation")
-    if not enabled:
-        return
-    from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
-    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-    if type(sessions) is CodingWorkspaceCatalog:
-        if scopes is None:
-            raise ValueError("workspace selection requires explicit scopes")
-        return
-    if type(sessions) is not CodingManagedSessionCatalogV1 or scopes != tuple(
-        HostedSessionDiscoveryScopeV1("coding", scope.scope, scope.fingerprint) for scope in sessions.scopes
-    ):
-        raise ValueError("managed selection requires the exact owned canonical catalog and scopes")
 
 
 __all__ = [

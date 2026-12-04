@@ -303,24 +303,9 @@ class _Candidate(
         _Record, _CodingHostedCandidateBinding, _Claimed
     ]
 ):
-    def _catalog_error_class(self) -> type[RuntimeError]:
-        return CodingHostedCatalogError
-
-    def _maximum_transcript_bytes(self) -> int:
-        return _MAX_TRANSCRIPT_BYTES
-
-    def _claim_binding(
-        self, reference: SessionCandidateRefV1, binding: _CodingHostedCandidateBinding
-    ) -> _Claimed:
-        return _Claimed(reference, binding)
-
-    def __init__(
-        self, record: _Record, binding: _CodingHostedCandidateBinding
-    ) -> None:
-        self._record = record
-        self._binding = binding
-        self._claimed = False
-        self._closed = False
+    _candidate_error = CodingHostedCatalogError
+    _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
+    _claim_type = _Claimed
 
 
 class _Opened(_CanonicalOpenedCandidate[_CodingHostedCandidateBinding]):

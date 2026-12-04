@@ -1828,15 +1828,30 @@ class _ManagedCanonicalTranscriptCatalogMethods(
 class _CanonicalTranscriptCandidateMethods(
     _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT, ClaimedT]
 ):
+    _candidate_error: type[RuntimeError]
+    _transcript_byte_budget: int
+    _claim_type: Callable[[SessionCandidateRefV1, BindingT], ClaimedT]
     _record: RecordT
     _binding: BindingT
     _claimed: bool
     _closed: bool
 
+    def __init__(self, record: RecordT, binding: BindingT) -> None:
+        self._record = record
+        self._binding = binding
+        self._claimed = False
+        self._closed = False
+
+    def _catalog_error_class(self) -> type[RuntimeError]:
+        return self._candidate_error
+
+    def _maximum_transcript_bytes(self) -> int:
+        return self._transcript_byte_budget
+
     def _claim_binding(
         self, reference: SessionCandidateRefV1, binding: BindingT
     ) -> ClaimedT:
-        raise NotImplementedError
+        return self._claim_type(reference, binding)
 
     @property
     def projection(self) -> SessionIdentityProjectionV1:
