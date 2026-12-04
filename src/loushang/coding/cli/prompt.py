@@ -16,7 +16,6 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
     SessionWorkRuntime,
     SessionWorkTurn,
-    require_session_work_turn,
 )
 
 
@@ -48,7 +47,6 @@ async def run_prompt_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-    read_session_id = partial(session_identity, session)
     first_turn = SessionWorkTurn(
         text=prompt,
         images=images,
@@ -63,22 +61,15 @@ async def run_prompt_command(
         step_facts=step_facts,
     )
 
-    return await run_agent_plain_prompt(
-        runtime=runtime,
-        session=session,
-        prompts=(prompt, *follow_up_messages),
-        renderer=renderer,
-        prepare=lambda: ensure_usable_session_model(session),
-        submit=SessionWorkHostPort.bind_prompt_recording(
-            session, first_turn, session_id=read_session_id,
-            event_log=work_event_log, work_runtime=work_runtime,
-            open_work=lambda log: create_coding_work_runtime(
-                session=session, event_log=log, session_id=read_session_id,
-            ),
+    return await SessionWorkHostPort.run_prompt(
+        partial(
+            run_agent_plain_prompt, runtime=runtime, renderer=renderer,
+            prepare=lambda: ensure_usable_session_model(session), stderr=stderr,
+            verbose=verbose, dispose=dispose,
         ),
-        stderr=stderr,
-        verbose=verbose,
-        dispose=dispose,
+        session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
+        session_id=partial(session_identity, session), event_log=work_event_log,
+        work_runtime=work_runtime, open_work=create_coding_work_runtime,
     )
 
 
@@ -99,23 +90,15 @@ async def run_prompt_plan_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-    read_session_id = partial(session_identity, session)
-    return await run_agent_plain_prompt_plan(
-        runtime=runtime,
-        session=session,
-        turns=turns,
-        renderer=renderer,
-        prepare=lambda: ensure_usable_session_model(session),
-        submit_plan=SessionWorkHostPort.bind_prompt_plan(
-            session_id=read_session_id, work_runtime=work_runtime,
-            open_work=lambda: create_coding_work_runtime(
-                session=session, event_log=work_event_log, session_id=read_session_id,
-            ),
+    return await SessionWorkHostPort.run_prompt_plan(
+        partial(
+            run_agent_plain_prompt_plan, runtime=runtime, renderer=renderer,
+            prepare=lambda: ensure_usable_session_model(session), stderr=stderr,
+            verbose=verbose, dispose=dispose,
         ),
-        turn_text=lambda turn: require_session_work_turn(turn).text,
-        stderr=stderr,
-        verbose=verbose,
-        dispose=dispose,
+        session=session, turns=turns, session_id=partial(session_identity, session),
+        event_log=work_event_log, work_runtime=work_runtime,
+        open_work=create_coding_work_runtime,
     )
 
 

@@ -778,6 +778,16 @@ async def submit_session_turn(
     return await resolved_runtime.submit_turn(turn, session_id=session_id)
 
 
+class _OpenPromptWork(Protocol):
+    def __call__(
+        self,
+        *,
+        session: SessionPromptPort,
+        event_log: EventLogBackend,
+        session_id: SessionIdReader,
+    ) -> SessionWorkRuntime: ...
+
+
 class SessionWorkHostPort:
     """Bind generic host turn arguments to a session Work runtime."""
 
@@ -822,6 +832,57 @@ class SessionWorkHostPort:
         """Submit the complete fixed plan through one lazily selected Work owner."""
         port = cls(lambda: work_runtime or open_work())
         return partial(port.submit_plan, session_id=session_id)
+
+    @classmethod
+    async def run_prompt(
+        cls,
+        host: Callable[..., Awaitable[int]],
+        *,
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        follow_up_messages: Sequence[str],
+        session_id: SessionIdReader,
+        event_log: EventLogBackend | None,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: _OpenPromptWork,
+    ) -> int:
+        """Let the existing host render prompts while Work owns their submission."""
+        return await host(
+            session=session,
+            prompts=(first_turn.text, *follow_up_messages),
+            submit=cls.bind_prompt_recording(
+                session, first_turn, session_id=session_id,
+                event_log=event_log, work_runtime=work_runtime,
+                open_work=lambda log: open_work(
+                    session=session, event_log=log, session_id=session_id,
+                ),
+            ),
+        )
+
+    @classmethod
+    async def run_prompt_plan(
+        cls,
+        host: Callable[..., Awaitable[int]],
+        *,
+        session: SessionPromptPort,
+        turns: Sequence[SessionWorkTurn],
+        session_id: SessionIdReader,
+        event_log: EventLogBackend,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: _OpenPromptWork,
+    ) -> int:
+        """Send all prepared turns through one existing Work plan submission."""
+        return await host(
+            session=session,
+            turns=turns,
+            submit_plan=cls.bind_prompt_plan(
+                session_id=session_id, work_runtime=work_runtime,
+                open_work=lambda: open_work(
+                    session=session, event_log=event_log, session_id=session_id,
+                ),
+            ),
+            turn_text=lambda turn: require_session_work_turn(turn).text,
+        )
 
     @staticmethod
     def bind_prompt_messages(
