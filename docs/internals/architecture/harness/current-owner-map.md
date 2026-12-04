@@ -9976,3 +9976,25 @@ No compatibility entry was added. UI has 1,437 directory lines, Interaction
 edges. With 1,006 existing lines of outside attribution, Coding has 44,249
 lines, 15,218 below fixed main and 29,249 above target. Full P1–P4 and
 native Windows acceptance remain open.
+
+### Resume intent and message Binding wire ownership
+
+[Harness Transcript](../../../../src/loushang/harness/transcript/_resume_records.py)
+now owns the two supported intent and message Binding encodings, validation
+order, byte limits and versioned intent digest. It projects the selected
+legacy ancestry through the existing history scanner and Binding reader.
+Coding keeps the original four public record types, fields, version keys and
+namespace, along with Product-specific owner bindings and error mapping.
+
+At `f32c9422e`, 105 managed non-live Linux cases passed, including 89 cases
+also exercised at `95c69067d` and 16 Worker and Plugin parent cases. The
+before-and-after probe matched all four public record signatures, field and
+slot layouts, serialized records, intent digests, parent context and eight
+rejection observations. Scoped Ruff and mypy passed.
+
+Coding removed 120 lines and added 28. Harness added 163 lines, for a net
+system production Python increase of 71 lines. Resume has 2,054 lines,
+in-degree six and out-degree five. Coding has 43,151 directory lines and
+110 internal edges. The existing 1,006 external lines bring Coding's
+attributed total to 44,157, down 15,310 from fixed main and 29,157 above the
+15,000-line target. Full P1–P4 and native Windows acceptance remain open.
