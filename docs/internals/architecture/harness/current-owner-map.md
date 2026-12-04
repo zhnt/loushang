@@ -8788,3 +8788,41 @@ existing implementations. Adapters has 2,875 lines, in-degree four and
 out-degree three. Coding has 44,368 directory lines and 109 internal edges.
 Its 45,374 attributed lines are 14,093 below fixed main and 30,374 above the
 target. Full P1–P4 and native Windows acceptance remain open.
+
+### Fenced startup Catalog binding
+
+At `f64bd5899`, SDK and Hosted Session construction pass the existing
+[Harness Session projection](../../../../src/loushang/harness/session/bootstrap_construction.py#L2159)
+directly to the normal bootstrap callback. That owner supplies the exact
+fenced runtime to both capability configuration and preparation. It keeps
+the existing order for Base admission, selected manifest capture, capability
+state roots, cleanup and initial Catalog publication. Coding binds the
+Base and data compilers, manifest budgets, configuration and Resume
+participation requirements. Its per-projection dispatcher and runtime
+rebinding closures exited.
+
+The same 17 Linux cases passed before and after the cutover, including
+fenced refusal without legacy fallback, Hosted create and resume, Resume
+startup with the original Header, and the installed Product's deferred LSP
+reopen. Three additional cases passed for owner publication, failure rollback
+and combined LSP and Base publication. The eight public Coding bootstrap
+function signatures matched by AST comparison. Scoped Ruff and mypy passed.
+
+Coding removed 41 lines and added 29. Harness Session removed seven and
+added 11. The system fell eight production Python lines with zero additional
+compatibility lines. Composition has 5,067 lines, in-degree 13 and out-degree
+14. Coding has 44,356 directory lines and 109 internal edges. Its 45,362
+attributed lines are 14,105 below fixed main and 30,362 above the target.
+Full P1–P4 and native Windows acceptance remain open.
+
+The current inventory contains 456 Coding Python files. Statement spans
+inside functions and methods cover 11,068 directory lines, counting each
+physical line once and excluding the leading function docstring. Package
+accounts for 1,297 of its 13,882 lines, Composition 1,813 of 5,067, and
+Hosted 1,596 of 5,146. These spans include Product logic and calls that
+already enter shared owners. Even removing the full 11,068-line span would
+leave a further 19,294 attributed lines to reach the target. To assess that
+cost, review which production adapters, declarations and historical
+formats can exit with each operation and verify the consumers whose
+contracts still apply. The span count omits module initializers and
+provides no estimate of the minimum retained code.
