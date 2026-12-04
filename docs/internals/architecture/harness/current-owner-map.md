@@ -10685,3 +10685,21 @@ in-degree 12 and out-degree seven. Coding has 42,196 directory lines and
 43,202 attributed lines with the earlier external attribution. This is
 16,265 below fixed main and 28,202 above target. Full P1–P4, native Windows
 and final attribution remain open.
+
+### Plugin startup ledger and Session lease custody
+
+[Harness Plugin Management assembly](../../../../src/loushang/harness/plugin_management/assembly.py)
+declares the startup ledger fields and assembles the existing ledgers while
+the original startup authority is held. Coding supplies its layout and
+owner-generation evidence reader. [Harness Session membership](../../../../src/loushang/harness/session/plugin_lifecycle/_membership.py)
+uses the same startup record and releases its process startup lease.
+[The existing Session lease](../../../../src/loushang/harness/session/plugin_lifecycle/_session_lease.py)
+declares the release state and uses the original membership and retirement
+operations. Coding keeps the public types and product-specific admission.
+
+The same 12 managed non-live Linux cases passed before the move at
+`6e838c6b5` and at `548770d7e`. They covered interrupted installation, refusal
+after the startup fence, concurrent Session leases, owner unlock failure,
+startup recovery, and last-lease retirement. Coding removed 47 lines and
+added six. Harness removed 52 and added 62. Production code fell by 31
+lines. No new compatibility adapter was added.
