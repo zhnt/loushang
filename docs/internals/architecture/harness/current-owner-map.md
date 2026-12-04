@@ -6975,3 +6975,30 @@ same compiler and graph. Coding has 47,224 directory lines and 109 internal
 edges. With 1,006 externally attributed lines, Coding totals 48,230, down
 11,237 from fixed main and 33,230 above the target. Full P1–P4, native
 coverage and final ownership review remain open.
+
+### Terminal tool preview projection
+
+In `b129fd530` and `01e5c5c51`, the existing
+[HarnessTUI transcript display owner](../../../../src/loushang/harnesstui/conversation/transcript_display.py)
+projects Tool headings, commands and output for the window. It owns the
+terminal row count, compact marker fallback, and bounded head and tail
+capture. The original record continues to supply full text when expanded.
+It reuses the existing terminal cell implementation and Harness Tool
+output policy. Coding supplies the row limit, rail widths and marker text
+alongside its existing screen presentation Profile.
+
+The same 84 Linux cases passed at base `04c4f6ce4` and candidate
+`b129fd530`, with architecture assertions retained. The existing
+performance probes now patch the display owner and still exercise Coding's
+normal screen. They cover the two-million-character output path and
+100,000 short lines. A direct comparison matched 1,200 projected records
+including narrow windows, Unicode, command expansion, text, and diffs.
+Scoped Ruff and mypy passed.
+
+Coding removed 183 lines and added 34 for bindings and compatibility.
+HarnessTUI added 192 lines net, for a 43-line increase in production Python.
+The old Coding projection and bounded wrapping bodies exited. Coding UI
+has 1,665 lines, in-degree 3 and out-degree 7. Coding has 47,075 directory
+lines and 109 internal edges. With 1,006 externally attributed lines,
+Coding totals 48,081, down 11,386 from fixed main and 33,081 above target.
+Full P1–P4, native coverage and final ownership review remain open.
