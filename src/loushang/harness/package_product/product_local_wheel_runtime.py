@@ -2456,6 +2456,10 @@ class _WorkerProductRuntimeFactorySelection:
         return owner
 
 
+class _IssuedProductRuntimeBinding(Protocol):
+    _binding_issued: bool
+
+
 @dataclass(init=False, repr=False, eq=False)
 class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Transfer a single Session's application owner with its native binding."""
@@ -2492,7 +2496,8 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
                         f"{self._product_label} Product Session owner cleanup also failed"
                     )
                 raise
-            self._binding_issued = True
+            issued: _IssuedProductRuntimeBinding = self
+            issued._binding_issued = True
             return owned
 
     def dispose_unbound_runtime(self) -> None:
