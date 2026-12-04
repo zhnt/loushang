@@ -10055,3 +10055,31 @@ Coding has 43,096 directory lines and 110 internal edges. Including 1,006
 attributed external lines, Coding totals 44,102, down 15,365 from fixed main
 and 29,102 above the target. Full P1–P4 and native Windows acceptance remain
 open.
+
+### Standalone external Resource admission
+
+[Harness Session composition](../../../../src/loushang/harness/session/product_composition_assembly.py)
+now validates standalone selected Package order, uniqueness, composition
+type, Session identity and evaluation time before compiling the captured
+declarations. It passes the normalized Session scope to the existing Product
+context binding. The [Resource Catalog snapshot owner](../../../../src/loushang/harness/resource_catalog/product_snapshot_source.py)
+rechecks the exact captured manifests through the existing Package Product
+currentness check. The preview and live catalog keep their existing shared
+Coding entry. Coding provides the composition type, policy namespace and
+nominal result, and keeps the original public currentness annotation.
+
+The same six managed non-live Linux cases passed at `20b265c59` and
+`19821b7e2`. They exercise installed Skill and Theme Wheels, standalone Skill
+with the base disabled, conflicting Prompt rejection, two admitted Skills and
+preview refusal after workspace replacement. A direct comparison matched 19
+observations, including rejection precedence, normalized scope, compilation
+and capture failures, currentness refusal and public record signatures.
+Scoped Ruff and mypy passed.
+
+Coding removed 22 lines and added seven. Harness added 31 net, for a system
+production Python increase of 16 lines. No compatibility entry was added.
+Composition has 4,959 physical lines, in-degree 13 and out-degree 14.
+Coding has 43,081 directory lines and 110 internal edges. The existing
+1,006 externally attributed lines bring the total to 44,087, down 15,380
+from fixed main and 29,087 above target. Full P1–P4 and native Windows
+acceptance remain open.
