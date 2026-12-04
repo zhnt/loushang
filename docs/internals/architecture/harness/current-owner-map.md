@@ -7195,7 +7195,8 @@ through the existing nominal check.
 The preceding baseline passed 18 behavior tests. Its existing PLC9 inventory
 test failed because the expected `disabled_plugins` file set omits the
 Harness Session startup and Continuity modules already present at that
-baseline. The candidate matrix is still running.
+baseline. The candidate matrix matched the baseline outcomes for all 19
+tests, including the existing inventory mismatch.
 
 Coding removed 58 lines and added four for policy bindings. Harness gained
 56 lines net, adding two lines to product Python. Composition now has 5,286
@@ -7224,3 +7225,18 @@ gained 49 lines net and product Python grew by 19 lines. Coding runtime
 has 438 lines, with in-degree 6 and out-degree 4. Coding totals 47,801
 attributed lines, including 46,795 in its directory with 109 directed
 internal dependency edges. The gap to the target is 32,801 lines.
+
+### Embedded Resume first-input preparation
+
+At `520afa64a`, [Harness Session Runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+loads and checks the original displayed plan, borrows the current Root
+approval owner, then supplies epoch admission, input identifiers and
+timestamp validation to the existing first-input preparation operation.
+Coding supplies the selected Plugin effects, optional Worker owner,
+product policy and terminal attachment projection.
+
+Coding removed 28 lines and added 16 lines of input bindings. Harness
+gained 48 lines, adding 36 lines to product Python. The Coding Resume
+component totals 2,175 lines, with in-degree 6 and out-degree 5. Coding
+totals 47,789 attributable lines, including 46,783 within its directory
+with 109 directed internal edges. The gap to the target is 32,789 lines.
