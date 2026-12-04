@@ -9825,3 +9825,43 @@ No compatibility entry was added. Presentation now has 212 lines and UI
 has 1,474. Coding has 43,470 directory lines, 109 directed internal edges,
 and 44,476 attributed lines. It is 14,991 lines below fixed main and
 29,476 above target. Full P1–P4 and native Windows acceptance remain open.
+
+### Goal Method preparation and admission
+
+[Repository closeout](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+now uses the same protected Method preparation and single-repair-turn
+projection for the Hosted configuration check and for admitted Repository
+Goal Work. The check still follows the existing Hosted environment checks.
+Execution still reads the recorded descriptor before constructing the
+repair prompt. The [Method runtime](../../../../src/loushang/method/runtime.py)
+uses its original selection, compiler and projector for the recorded
+descriptor as the sole selection input.
+
+Interactive Task Work now owns the selected Method identity and compiles
+the repair prompt against the contract's selection. The same canonical turn
+document produces the stored identity. The calculator calls the same
+selected-Method runtime with its existing fixed Method. Coding supplies
+the original prompts, Product domain and policy bindings. The Coding
+repository descriptor loader, interactive identity calculation and three
+copies of the Method request binding exited. No new compatibility entry
+was added.
+
+The same 62 focused, managed non-live Linux Goal cases passed at
+`f7464695e` and `e08641d67`, including real interactive repair, cancel
+and continued Session use, Hosted Repository Goal review and retention
+retry, repository Method Work and the fixed calculator path. The same
+17 Method and architecture cases passed. A type-only correction followed in
+`915fb462e`. A direct comparison matched
+15 observations byte for byte, including stored Method identities,
+plan and step projections, missing or malformed records, rejection of
+wrong or multiple steps, and prompt invocation order. The temporary
+probe was removed. Scoped Ruff and mypy passed.
+
+Coding removed 95 lines and added 18. HarnessWork added 35 net and Method
+added 23 net. Total production Python fell by 19 lines. Adapters has
+2,692 lines and Hosted has 4,948. Adapters now reuses the Coding Method
+domain binding, increasing its out-degree from three to four. Coding
+has 43,393 directory lines and 110 directed internal edges. Including
+1,006 existing externally attributed lines, Coding has 44,399 lines,
+15,068 below fixed main and 29,399 above the target. Full P1–P4 and
+native Windows acceptance remain open.
