@@ -106,40 +106,24 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
         with WindowsProductWorkerHistoryAccess(product).decision_root() as root:
             return journal.current(directory_fd=root)
 
-    def _approve_backend_release(
-        self,
-        *,
-        loushang_wheel: bytes,
-        review_id: str,
-        operation_id: str,
-        expected_generation: int,
-    ) -> _N:
-        review = self._approval_material._inspect_material(
-            self._product, loushang_wheel=loushang_wheel,
-        ).review
-        if review.review_id != review_id:
-            raise ValueError("Windows Worker backend review changed")
-        return self._write_backend_decision(
-            operation_id=operation_id, expected_generation=expected_generation,
-            action="approve", approval=review.approval,
-        )
-
-    def _revoke_backend_release(
-        self, *, operation_id: str, expected_generation: int,
-    ) -> _N:
-        return self._write_backend_decision(
-            operation_id=operation_id, expected_generation=expected_generation,
-            action="revoke", approval=None,
-        )
-
-    def _write_backend_decision(
+    def _change_backend_approval(
         self,
         *,
         operation_id: str,
         expected_generation: int,
-        action: Literal["approve", "revoke"],
-        approval: _NativeApprovalMethods | None,
+        release: tuple[bytes, str] | None,
     ) -> _N:
+        approval = None
+        action: Literal["approve", "revoke"] = "revoke"
+        if release is not None:
+            loushang_wheel, review_id = release
+            review = self._approval_material._inspect_material(
+                self._product, loushang_wheel=loushang_wheel,
+            ).review
+            if review.review_id != review_id:
+                raise ValueError("Windows Worker backend review changed")
+            approval = review.approval
+            action = "approve"
         with WindowsProductWorkerHistoryAccess(self._product).decision_root(
             require_write=True
         ) as root:

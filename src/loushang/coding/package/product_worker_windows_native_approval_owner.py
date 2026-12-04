@@ -45,11 +45,10 @@ class CodingWindowsWorkerNativeApprovalOwner(
     ) -> CodingWorkerNativeApprovalDecisionV1:
         """Recheck the running release and persist an exact operator review."""
 
-        return self._approve_backend_release(
-            loushang_wheel=loushang_wheel,
-            review_id=review_id,
+        return self._change_backend_approval(
             operation_id=operation_id,
             expected_generation=expected_generation,
+            release=(loushang_wheel, review_id),
         )
 
     def revoke(
@@ -57,9 +56,10 @@ class CodingWindowsWorkerNativeApprovalOwner(
     ) -> CodingWorkerNativeApprovalDecisionV1:
         """Fence a prior approval even after its backend material is lost."""
 
-        return self._revoke_backend_release(
+        return self._change_backend_approval(
             operation_id=operation_id,
             expected_generation=expected_generation,
+            release=None,
         )
 
 
