@@ -10898,3 +10898,28 @@ Coding has 42,022 directory lines and 43,028 attributed lines with the
 existing external attribution. This is 16,439 below fixed main and 28,028
 above target. Full P1–P4, native Windows and final ownership review remain
 open.
+
+### CLI Desired replay and Package removal authority
+
+The original Harness workspace CLI binding now owns fenced Desired replay.
+It checks the supplied workspace guard and fence in their existing order,
+opens the original fenced management ports, and replays as the actor
+declared by its normal CLI Profile. Package removal derives its authority
+from the same profile factory. Coding retains the Product identity, actor,
+policy revision, errors and original entry. SDK, TUI and RPC still use
+their own actor profiles.
+[Workspace CLI binding](../../../../src/loushang/harness/cli/plugin_management.py)
+[Coding compatibility entry](../../../../src/loushang/coding/package/management_binding.py)
+
+Six Linux cases passed at both `482095321` and `1a5122baf`. They cover CLI,
+SDK, TUI and RPC recovery, Package removal with an external data resource
+retained, and startup claim cleanup. Five controlled replay traces matched
+the public signature, authority values, guard and port-opening order,
+and failures. Scoped Ruff and mypy passed.
+
+Coding removed 27 lines and added 18. Harness removed 23 and added 34,
+for two additional production lines. No new compatibility adapter was
+added. Coding has 42,013 directory and 43,019 attributed lines with the
+existing external attribution. This is 16,448 below fixed main and 28,019
+above target. Full P1–P4, native Windows and final ownership review remain
+open.
