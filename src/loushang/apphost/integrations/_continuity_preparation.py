@@ -25,8 +25,6 @@ from loushang.foundation._owned_tasks import _join_failure_first
 from .._ownership import _settle_failed_product_construction
 from ..application import (
     HostedApplicationError,
-    HostedApplicationProductOwnerV1,
-    HostedApplicationRequestV1,
 )
 from ..catalog import AppHostCatalogV1
 from ..continuity import (
@@ -39,10 +37,15 @@ from ..continuity import (
     _join_runtime,
     create_hosted_application_continuity_attempt,
 )
-from ..contracts import AppHostCatalogInputV1, SessionIdentityCatalogPortV1
 from ..runtime import AppHostRuntimeV1
+from ._foreground_application import (
+    _ForegroundApplicationBinding,
+    _ForegroundApplicationInput,
+    _ForegroundProductOwner,
+)
 
-ForegroundT = TypeVar("ForegroundT")
+ForegroundT = TypeVar("ForegroundT", bound=_ForegroundApplicationInput)
+_ForegroundCo = TypeVar("_ForegroundCo", bound=_ForegroundApplicationInput, covariant=True)
 _ContinuityRequestT = TypeVar("_ContinuityRequestT")
 _ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
 
@@ -61,7 +64,9 @@ def _create_installed_continuity_attempt(
     ))
 
 
-class _ProductContinuityRequest(Protocol):
+class _ProductContinuityRequest(Protocol[_ForegroundCo]):
+    @property
+    def foreground(self) -> _ForegroundCo: ...
     @property
     def activation(self) -> HostedApplicationContinuityActivationV1: ...
     @property
@@ -76,26 +81,16 @@ class _ProductContinuityRequest(Protocol):
 
 class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT]):
     __slots__ = _CONTINUITY_ATTEMPT_SLOTS
-    _request: _ProductContinuityRequest
-    _product_factory: HostedApplicationProductOwnerV1
+    _request: _ProductContinuityRequest[ForegroundT]
+    _product_factory: _ForegroundProductOwner
+    _foreground_binding: _ForegroundApplicationBinding[ForegroundT]
     _prefix_cleanup_error: ClassVar[str]
-    _construction_cleanup_error: ClassVar[str]
 
-    async def _load_foreground_request(self) -> ForegroundT:
-        raise NotImplementedError
-
-    def _foreground_sessions(
-        self, request: ForegroundT
-    ) -> SessionIdentityCatalogPortV1:
-        raise NotImplementedError
-
-    def _catalog_input(self, request: ForegroundT) -> AppHostCatalogInputV1:
-        raise NotImplementedError
-
-    def _application_request(self, request: ForegroundT) -> HostedApplicationRequestV1:
-        raise NotImplementedError
-
-    def _initialize_product_continuity_state(self) -> None:
+    def _initialize_product_continuity_state(
+        self, request: _ProductContinuityRequest[ForegroundT],
+    ) -> None:
+        self._request = request
+        self._product_factory = self._foreground_binding.make_product_factory(request.foreground)
         self._catalog: AppHostCatalogV1 | None = None
         self._runtime: AppHostRuntimeV1 | None = None
         self._lease: ApplicationContinuityLeaseV1 | None = None
@@ -112,7 +107,9 @@ class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT
         self._settled = False
 
     async def _open_once(self) -> HostedApplicationContinuityRuntimeV1:
-        request = await self._load_foreground_request()
+        request = self._request.foreground
+        binding = self._foreground_binding
+        await binding.load_sessions(request.sessions)
         if self._lease is None:
             try:
                 self._lease = await self._request.store.acquire(
@@ -129,12 +126,15 @@ class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT
             except BaseException:
                 raise HostedApplicationError("hosted_continuity_unavailable") from None
         if self._runtime is None:
-            self._catalog = await AppHostCatalogV1.admit(self._catalog_input(request))
-            self._runtime = AppHostRuntimeV1(
-                self._catalog, self._foreground_sessions(request)
+            self._catalog = await AppHostCatalogV1.admit(
+                binding.catalog_input(request, self._product_factory)
             )
+            self._runtime = AppHostRuntimeV1(self._catalog, request.sessions)
         if self._continuity is None:
-            application = self._application_request(request)
+            # Continuity binds the persisted route without creating new fixed Work.
+            application = binding.application_request(
+                request, self._product_factory, self._runtime, foreground_work=False,
+            )
             self._continuity = create_hosted_application_continuity_attempt(
                 HostedApplicationContinuityRequestV1(
                     activation=self._request.activation,
@@ -168,7 +168,7 @@ class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT
                     self._runtime,
                     self._catalog,
                     self._product_factory,
-                    failure=RuntimeError(self._construction_cleanup_error),
+                    failure=RuntimeError(self._foreground_binding.cleanup_failure),
                     join_owned=_join_failure_first,
                 )
             except BaseException:

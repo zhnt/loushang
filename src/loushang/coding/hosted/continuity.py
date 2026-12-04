@@ -3,17 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import cast
 
-from loushang.apphost import (
-    AppHostCatalogInputV1,
-    AppHostRuntimeV1,
-    SessionIdentityCatalogPortV1,
-)
-from loushang.apphost.application import (
-    HostedApplicationRequestV1,
-    _require_hosted_timeouts,
-)
+from loushang.apphost.application import _require_hosted_timeouts
 from loushang.apphost.continuity import (
     HostedApplicationContinuityActivationV1,
     _require_continuity_identities,
@@ -26,11 +17,8 @@ from loushang.appservice import (
     ApplicationContinuityStoreV1,
 )
 from loushang.coding.hosted.application import (
+    _FOREGROUND_BINDING,
     CodingForegroundHostedApplicationRequestV1,
-    CodingForegroundProductFactoryV1,
-    _coding_hosted_catalog_input,
-    _coding_hosted_request_for_runtime,
-    _load_coding_hosted_sessions,
 )
 
 
@@ -81,45 +69,12 @@ class CodingHostedContinuityAttemptV1(
     )
     _attempt_closed_error = "coding_hosted_continuity_attempt_closed"
     _prefix_cleanup_error = "coding_hosted_continuity_cleanup_incomplete"
-    _construction_cleanup_error = "coding_foreground_cleanup_incomplete"
+    _foreground_binding = _FOREGROUND_BINDING
 
     def __init__(self, request: CodingHostedContinuityRequestV1) -> None:
         if type(request) is not CodingHostedContinuityRequestV1:
             raise TypeError("invalid Coding hosted continuity request")
-        self._request: CodingHostedContinuityRequestV1 = request
-        self._product_factory: CodingForegroundProductFactoryV1 = (
-            CodingForegroundProductFactoryV1(
-                request.foreground.session_factory,
-                session_owner=request.foreground.session_owner,
-            )
-        )
-        self._initialize_product_continuity_state()
-
-    async def _load_foreground_request(
-        self,
-    ) -> CodingForegroundHostedApplicationRequestV1:
-        request = self._request.foreground
-        await _load_coding_hosted_sessions(request)
-        return request
-
-    def _foreground_sessions(
-        self, request: CodingForegroundHostedApplicationRequestV1
-    ) -> SessionIdentityCatalogPortV1:
-        return request.sessions
-
-    def _catalog_input(
-        self, request: CodingForegroundHostedApplicationRequestV1
-    ) -> AppHostCatalogInputV1:
-        return _coding_hosted_catalog_input(request, self._product_factory)
-
-    def _application_request(
-        self, request: CodingForegroundHostedApplicationRequestV1
-    ) -> HostedApplicationRequestV1:
-        return _coding_hosted_request_for_runtime(
-            request,
-            product_factory=self._product_factory,
-            runtime=cast(AppHostRuntimeV1, self._runtime),
-        )
+        self._initialize_product_continuity_state(request)
 
 
 def create_coding_hosted_continuity_attempt(

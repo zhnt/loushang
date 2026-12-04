@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    AppHostCatalogInputV1,
     AppHostRuntimeV1,
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
@@ -27,14 +26,13 @@ from loushang.apphost import (
 )
 from loushang.apphost.application import (
     HostedApplicationActivationV1,
-    HostedApplicationRequestV1,
     HostedApplicationRuntimeV1,
 )
 from loushang.apphost.contracts import _STABLE_ID
 from loushang.apphost.integrations._foreground_application import (
+    _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
     _ManagedForegroundCatalogPolicy,
-    _open_foreground_application,
     _open_scoped_foreground_application,
 )
 from loushang.apphost.integrations.session_control import (
@@ -314,19 +312,7 @@ async def create_coding_foreground_hosted_application(
 
     if type(request) is not CodingForegroundHostedApplicationRequestV1:
         raise TypeError("Coding foreground hosted application request is invalid")
-    return await _open_foreground_application(
-        request,
-        product_label="Coding",
-        load_sessions=partial(_load_coding_hosted_sessions, request),
-        make_product_factory=lambda: CodingForegroundProductFactoryV1(
-            request.session_factory, session_owner=request.session_owner,
-        ),
-        catalog_input=partial(_coding_hosted_catalog_input, request),
-        application_request=lambda factory, runtime: _coding_hosted_request_for_runtime(
-            request, product_factory=factory, runtime=runtime, foreground_work=True,
-        ),
-        cleanup_failure="coding_foreground_cleanup_incomplete",
-    )
+    return await _FOREGROUND_BINDING.open(request)
 
 
 async def _create_coding_scoped_work_application(
@@ -373,32 +359,12 @@ async def _create_coding_scoped_work_application(
     )
 
 
-async def _load_coding_hosted_sessions(
+def _coding_hosted_resolver(
     request: CodingForegroundHostedApplicationRequestV1,
-) -> None:
-    await _MANAGED_CATALOG.load(request.sessions)
-
-
-def _coding_hosted_catalog_input(
-    request: CodingForegroundHostedApplicationRequestV1,
-    product_factory: CodingForegroundProductFactoryV1,
-) -> AppHostCatalogInputV1:
-    return request._foreground_application_catalog(
-        product_id=CODING_PRODUCT_ID,
-        product_factory=product_factory,
-        make_profile=CodingHostedProfileFactoryV1,
-    )
-
-
-def _coding_hosted_request_for_runtime(
-    request: CodingForegroundHostedApplicationRequestV1,
-    *,
-    product_factory: CodingForegroundProductFactoryV1,
     runtime: AppHostRuntimeV1,
-    foreground_work: bool = False,
-) -> HostedApplicationRequestV1:
-    # Continuity binds the persisted Session route without creating new fixed Work.
-    resolver = CodingAppHostHostedSessionResolverV1(
+    foreground_work: bool,
+) -> CodingAppHostHostedSessionResolverV1:
+    return CodingAppHostHostedSessionResolverV1(
         runtime=runtime,
         sessions=request.sessions,
         profile_id=request.profile_id,
@@ -409,10 +375,19 @@ def _coding_hosted_request_for_runtime(
         goal=request.goal if foreground_work else None,
         managed_selection=request.managed_selection,
     )
-    return request._foreground_application_request(
-        product_id=CODING_PRODUCT_ID, runtime=runtime,
-        resolver=resolver, product_owner=product_factory,
-    )
+
+
+_FOREGROUND_BINDING = _ForegroundApplicationBinding(
+    product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
+    load_sessions=_MANAGED_CATALOG.load,
+    make_product_factory=lambda request: CodingForegroundProductFactoryV1(
+        request.session_factory, session_owner=request.session_owner,
+    ),
+    make_profile=CodingHostedProfileFactoryV1,
+    make_resolver=_coding_hosted_resolver,
+    cleanup_failure="coding_foreground_cleanup_incomplete",
+)
 
 
 def _coding_execution_claimed(binding: object) -> bool:

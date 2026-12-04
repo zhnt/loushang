@@ -305,39 +305,63 @@ class _ForegroundApplicationInput:
         )
 
 
-_FactoryT = TypeVar("_FactoryT", bound=HostedApplicationProductOwnerV1)
+class _ForegroundProductOwner(ProductFactoryV1, HostedApplicationProductOwnerV1, Protocol):
+    """Admitted Product factory with its original construction cleanup port."""
 
 
-async def _open_foreground_application(
-    request: _ForegroundApplicationInput,
-    *,
-    product_label: str,
-    load_sessions: Callable[[], Awaitable[None]],
-    make_product_factory: Callable[[], _FactoryT],
-    catalog_input: Callable[[_FactoryT], AppHostCatalogInputV1],
-    application_request: Callable[
-        [_FactoryT, AppHostRuntimeV1], HostedApplicationRequestV1
-    ],
-    cleanup_failure: str,
-) -> HostedApplicationRuntimeV1:
-    if request.managed_mux is not None:
-        raise ValueError(f"managed Mux requires {product_label} application continuity")
-    await load_sessions()
-    product_factory = make_product_factory()
+@dataclass(frozen=True, slots=True)
+class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
+    """Bind the same Product admissions and resolver for both startup routes."""
 
-    def bind(runtime: AppHostRuntimeV1) -> HostedApplicationRuntimeV1:
-        return create_hosted_application_runtime(
-            application_request(product_factory, runtime)
+    product_id: str
+    product_label: str
+    load_sessions: Callable[[SessionIdentityCatalogPortV1], Awaitable[None]]
+    make_product_factory: Callable[[_InstalledRequestT], _ForegroundProductOwner]
+    make_profile: Callable[[str], ProfileFactoryV1]
+    make_resolver: Callable[
+        [_InstalledRequestT, AppHostRuntimeV1, bool], HostedSessionResolverV1
+    ]
+    cleanup_failure: str
+
+    def catalog_input(
+        self, request: _InstalledRequestT, product_factory: _ForegroundProductOwner,
+    ) -> AppHostCatalogInputV1:
+        return request._foreground_application_catalog(
+            product_id=self.product_id,
+            product_factory=product_factory,
+            make_profile=self.make_profile,
         )
 
-    return await _construct_product_apphost(
-        partial(catalog_input, product_factory),
-        request.sessions,
-        product_factory,
-        bind,
-        cleanup_failure=RuntimeError(cleanup_failure),
-        join_owned=_join_failure_first,
-    )
+    def application_request(
+        self, request: _InstalledRequestT, product_factory: _ForegroundProductOwner,
+        runtime: AppHostRuntimeV1, *, foreground_work: bool,
+    ) -> HostedApplicationRequestV1:
+        return request._foreground_application_request(
+            product_id=self.product_id,
+            runtime=runtime,
+            resolver=self.make_resolver(request, runtime, foreground_work),
+            product_owner=product_factory,
+        )
+
+    async def open(self, request: _InstalledRequestT) -> HostedApplicationRuntimeV1:
+        if request.managed_mux is not None:
+            raise ValueError(f"managed Mux requires {self.product_label} application continuity")
+        await self.load_sessions(request.sessions)
+        product_factory = self.make_product_factory(request)
+
+        def bind(runtime: AppHostRuntimeV1) -> HostedApplicationRuntimeV1:
+            return create_hosted_application_runtime(
+                self.application_request(request, product_factory, runtime, foreground_work=True)
+            )
+
+        return await _construct_product_apphost(
+            partial(self.catalog_input, request, product_factory),
+            request.sessions,
+            product_factory,
+            bind,
+            cleanup_failure=RuntimeError(self.cleanup_failure),
+            join_owned=_join_failure_first,
+        )
 
 
 async def _open_scoped_foreground_application(
