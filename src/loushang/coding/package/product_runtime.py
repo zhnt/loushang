@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
+from threading import Lock as Lock
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -44,11 +45,19 @@ from loushang.harness.package_product._plugin_bootstrap import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
 )
+
+# Dataclass-generated public constructors resolve inherited annotations here.
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductRuntimeFactory as PosixLocalWheelProductRuntimeFactory,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     _ApplicationWorkerProductRuntimeFactory,
     _SessionOwnedProductRuntimeFactory,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    WindowsLocalWheelProductRuntimeFactory as WindowsLocalWheelProductRuntimeFactory,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
