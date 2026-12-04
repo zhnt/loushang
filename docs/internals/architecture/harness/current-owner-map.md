@@ -7031,3 +7031,44 @@ exited. Coding UI has 1,605 lines, in-degree 3 and out-degree 7. Coding has
 attributed lines, Coding totals 48,021, down 11,446 from fixed main and
 33,021 above target. Full P1–P4, native coverage and the final ownership
 review remain open.
+
+### CLI runtime admission and embedded Resume
+
+At `9c9eb632d`, the [Harness CLI runtime binding](../../../../src/loushang/harness/cli/agent_args.py)
+constructs and copies the tool registry, applies the narrowed delegation
+allowlist and decides when a persistent print Session can activate the
+Worker query facet. The [Harness Session runtime](../../../../src/loushang/harness/session/agent_product_runtime.py)
+binds the original interactive approval owner and Resume planner. Coding
+provides its composition, tool identity, supported platform and
+composition error, and retains the CLI runtime builder signature.
+
+The same 22 Linux tests passed at `8bac0bc96` and `9c9eb632d`. They cover
+the Worker tool turn, delegate opt-in and restrictions, tool settings and
+the original interactive approval during embedded Resume. Scoped Ruff
+passed. The additional three-file mypy invocation reports 41 diagnostics
+in the Coding CLI file on each revision.
+
+Coding removed 62 lines and added 41 lines for Product bindings and
+compatibility. Harness gained 105 lines. Product Python grew by 84 lines.
+Coding totaled 48,000 attributed lines, including 46,994 in its directory
+with 109 directed internal dependency edges.
+
+### Durable profiled Goal creation
+
+At `9cd3dba46`, the [HarnessWork Session Goal lifetime](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+owns profiled create admission, delegated-owner checks, reuse of durable
+create metadata, capture of planning and hosted allowances on new
+commands, and publication through the original Goal controller. Calculator
+and Repository Goal entries use the same operation. Coding supplies its
+requirements, initial evidence and Profile limits. Interactive task
+creation continues through the Session Goal lifetime's existing task entry.
+
+A direct comparison matched 960 outcomes and publication traces across
+default and explicit limits, command replay, delegated owners, fenced
+owners and failures during metadata capture or journal publication.
+The public create signature matched. Scoped Ruff passed.
+
+Coding removed 41 lines and added 15 for Profile inputs and binding.
+HarnessWork gained 53 lines net. Product Python grew by 27 lines. Coding
+totals 47,974 attributed lines, including 46,968 in its directory with 109
+directed internal dependency edges. The gap to the target is 32,974 lines.
