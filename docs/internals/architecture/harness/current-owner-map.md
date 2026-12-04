@@ -7633,3 +7633,45 @@ Coding totals 46,512 attributed lines, including 45,506 directory lines
 with 109 directed internal edges. The gap to the target is 31,512 lines.
 Full P1–P4 acceptance, remaining native evidence and final attribution
 remain open.
+
+### Read-only Goal inspection and original Work sources
+
+At `599122679`, the original Coding standalone, attached-Session and repository
+Goal inspection routes call the existing
+[HarnessWork Goal store](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+to construct the read-only Journal against the original directory and
+header, replay Work history, and pass the original Blob store to the
+Policy view. The same component now opens the read-only Journal for
+historical Work-source inspection after checking the caller's exact
+reader. It borrows that reader and releases or retains the Journal under
+the existing cleanup contract. The
+[HarnessWork planning integration](../../../../src/loushang/harnesswork/integrations/planning.py)
+opens the planning transcript and builds the detached observation context.
+Repository reads keep the independent transcript reader and retryable
+cleanup error. The calculator trace and repository view retain their
+separate unavailable-evidence rules. Coding supplies the allowed policy
+IDs, limits, assessment, view types and the nominal cleanup errors.
+
+The historical probe also uses the original `goal_journal_path` import
+from the Coding source module. That import was restored at `b2ad9caf2`
+while HarnessWork retained path execution. Four public cold-read
+signatures and four nominal view and error declarations matched the
+baseline. Scoped Ruff and mypy passed.
+
+At `95ba6e816` and `599122679`, the same 15 ordinary tests passed
+and the same existing host-runtime selector skipped one. This exercised
+original Session attachment, transcript reopen after a fresh process,
+repository review and delegated Work evidence, and retained-owner cleanup.
+The native Linux test omitted by that selector passed separately at the
+baseline and at `b2ad9caf2`. The 39 frozen Work-source probes passed
+against the baseline and final revision. The final source also passed
+the eight attached-Session cases and all three real Journal close-failure
+cases, including cancellation.
+
+Coding removed 47 lines and added 33 for a net reduction of 14.
+HarnessWork gained 95 lines and the four production roots gained 81.
+Coding adapters now have 3,029 lines, in-degree 4 and out-degree 3.
+Coding totals 46,498 attributed lines, including 45,492 in the Coding
+directory and 109 directed internal edges. The gap to the target is
+31,498 lines. Full P1–P4 acceptance, remaining native evidence and final
+attribution review remain open.
