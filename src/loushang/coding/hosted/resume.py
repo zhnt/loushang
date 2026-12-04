@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import cast
@@ -10,13 +10,7 @@ from typing import cast
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
-from loushang.apphost.integrations.resource_tools import (
-    HostReferencePolicy,
-)
-from loushang.apphost.integrations.session_control import (
-    _HostedDeferredSession,
-    _HostedResumePreparationInput,
-)
+from loushang.apphost.integrations.session_control import _HostedDeferredSession
 from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.coding.composition.bootstrap import BootstrapServices
@@ -163,15 +157,15 @@ class CodingDeferredHostedSessionV1(
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,
     ) -> CodingResumeInputLookupResultV1:
-        active = self._active
-        if active is not None:
-            return await active.lookup_resume_input(query)
-        observation = self._control.observe_resume_input(
+        return await self._control.lookup_resume_input(
             query,
+            read_active=lambda active, lookup: active.lookup_resume_input(lookup),
             digest=coding_resume_input_record_digest,
             project=project_coding_activation_attempt_path_v2,
+            build_result=lambda input_id, observation: CodingResumeInputLookupResultV1(
+                input_id, *observation,
+            ),
         )
-        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
     async def activate(
         self,
@@ -193,44 +187,33 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        def bind_continuation(
-            admitted: _HostedResumePreparationInput[SessionActivationPlanV1, NativeResumePolicy],
-        ) -> Callable[..., Awaitable[CodingResumePreparedContinuation]]:
-            return partial(
-                prepare_coding_resume_continuation,
-                images=images, input_metadata=input_metadata,
-                services=self._services, model=admitted.model,
-                stream_fn=self._stream_fn, tools=self._tools,
-                output_capture_factory=self._output_capture_factory,
-                approval_resolver=self._approval, no_tools=self._no_tools,
-                allowed_tool_names=self._allowed_tool_names,
-                tool_policy_evaluator=HostReferencePolicy.bind_workspace(
-                    admitted.policy, self._workspace_policy,
-                ),
-                _hosted_workspace=self._hosted_workspace,
-                observe_input_identity=self._control.retain_resume_input,
-                product_owner_selection=self._product_owner_selection,
-            )
-
         def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:
             return CodingRealHostedSessionV1(
                 continuation.session, self.identity, self._approval, workspace=self._workspace,
                 resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
             )
 
-        continuation = await self._control.activate_resume_input(
+        continuation = await self._activate_detached_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
-            read_policy=self._resume_policy, read_plan=self._current_plan,
+            images=images, input_metadata=input_metadata,
+            read_policy=self._resume_policy, workspace_policy=self._workspace_policy,
+            read_plan=self._current_plan,
             prepare_first_input=prepare_first_input,
             prepare_epoch=lambda workspace, require: self._product_owner_selection.prepare_hosted_resume_epoch(
                 workspace, require,
                 hosted_workspace=self._hosted_workspace,
                 read_settings=lambda: self._services.settings_manager,
             ),
-            select_plugins=select_first_input_plugins, read_no_tools=lambda: self._no_tools,
+            select_plugins=select_first_input_plugins,
             read_settings=lambda: self._services.settings_manager,
-            bind_continuation=bind_continuation, bind=bind,
+            prepare_continuation=partial(
+                prepare_coding_resume_continuation, services=self._services,
+                stream_fn=self._stream_fn, output_capture_factory=self._output_capture_factory,
+                _hosted_workspace=self._hosted_workspace,
+                product_owner_selection=self._product_owner_selection,
+            ),
+            bind=bind,
         )
         return _ActivatedHostedResumeV1(
             continuation.session, continuation.attempt_id, continuation.input_record_id,

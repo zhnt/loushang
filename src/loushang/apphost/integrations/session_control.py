@@ -78,6 +78,7 @@ from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
 )
+from loushang.apphost.integrations.resource_tools import HostReferencePolicy
 from loushang.appserver.execution.model import (
     ExecutionGoalStatusV1,
     ExecutionInputV1,
@@ -157,6 +158,7 @@ from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
@@ -2659,6 +2661,8 @@ _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_ResumePlanRead")
 _HostedActivationPlanT = TypeVar("_HostedActivationPlanT", bound="_RecordedActivationPlan")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
+_HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
+_HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
 _HostedWriterInputT = TypeVar(
     "_HostedWriterInputT", bound="ProductTranscriptSession", contravariant=True,
 )
@@ -2696,13 +2700,6 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
     def require_current_source(self) -> None: ...
     async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
     async def close(self) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class _HostedResumePreparationInput(Generic[_HostedResumePlanT, _HostedResumePolicyT]):
-    plan: _HostedResumePlanT
-    policy: _HostedResumePolicyT
-    model: Model
 
 
 class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
@@ -2759,16 +2756,24 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     def retain_resume_input(self, query: _ResumeInputQuery) -> None:
         self._retained_resume_input = query
 
-    def observe_resume_input(
-        self, query: _ResumeInputQuery, *,
+    async def lookup_resume_input(
+        self,
+        query: _HostedResumeQueryT,
+        *,
+        read_active: Callable[[_HostedBindingT, _HostedResumeQueryT], Awaitable[_HostedResumeLookupT]],
         digest: Callable[[AgentTranscriptRecord], str],
         project: _ResumeProjector[_ResumeIntentRead],
-    ) -> _ResumeInputObservation:
-        return observe_detached_resume_input(
+        build_result: Callable[[str, _ResumeInputObservation], _HostedResumeLookupT],
+    ) -> _HostedResumeLookupT:
+        binding = self.resume_binding
+        if binding is not None:
+            return await read_active(binding, query)
+        observation = observe_detached_resume_input(
             lambda: self._source.history.selected_records, query,
             current_session_id=self.session_id, digest=digest,
             project=project, retained=self._retained_resume_input,
         )
+        return build_result(query.input_id, observation)
 
     async def prepare_detached_writer(
         self, require_current: Callable[[], None], *,
@@ -2849,7 +2854,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         read_no_tools: Callable[[], object],
         read_settings: Callable[[], object],
         bind_continuation: Callable[
-            [_HostedResumePreparationInput[_HostedActivationPlanT, _HostedResumePolicyT]],
+            [Model, _HostedResumePolicyT],
             Callable[..., Awaitable[_HostedCommittedResumeT]],
         ],
         bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
@@ -2881,8 +2886,6 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                 )
                 return f"resume-attempt:{token_hex(16)}", request_id, record_id
 
-            admitted = _HostedResumePreparationInput(plan, policy, model)
-
             def select_effect_owners() -> tuple[Path, tuple[object, ...]]:
                 return select_plugins(
                     plan, no_tools=read_no_tools(), history=self._source.history,
@@ -2894,7 +2897,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                 manager_type = self._source.manager_type
                 session_file = self._source.record.path
                 owner_inputs = plan.owner_inputs
-                prepare_continuation = bind_continuation(admitted)
+                prepare_continuation = bind_continuation(model, policy)
                 return await prepare_continuation(
                     manager_type=manager_type, session_file=session_file, plan=plan,
                     current_owner_inputs=owner_inputs, text=text,
@@ -3182,6 +3185,48 @@ class _HostedDeferredSession(
             subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
             input_metadata: Mapping[str, JSONValue] | None = None,
         ) -> _PublishedResumeInput: ...
+
+    async def _activate_detached_input(
+        self,
+        text: str,
+        *,
+        scope: ScopedAppServicePortV1,
+        subject_control: SessionSnapshotRequestV1,
+        subject_digest: str,
+        submission_id: str,
+        images: list[ImagePart] | None,
+        input_metadata: Mapping[str, JSONValue] | None,
+        read_policy: Callable[[], PolicyEvaluator],
+        workspace_policy: PolicyEvaluator | None,
+        read_settings: Callable[[], object],
+        read_plan: Callable[[], Awaitable[_HostedActivationPlanT]],
+        prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
+        prepare_epoch: Callable[[Path, Callable[[], None]], str],
+        select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
+        prepare_continuation: Callable[..., Awaitable[_HostedCommittedResumeT]],
+        bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
+    ) -> _HostedCommittedResumeT:
+        """Carry the original Hosted tool and approval bindings into first-input publication."""
+        def bind_continuation(
+            model: Model, policy: PolicyEvaluator,
+        ) -> Callable[..., Awaitable[_HostedCommittedResumeT]]:
+            return partial(
+                prepare_continuation,
+                images=images, input_metadata=input_metadata, model=model,
+                tools=self._tools, approval_resolver=self._approval, no_tools=self._no_tools,
+                allowed_tool_names=self._allowed_tool_names,
+                tool_policy_evaluator=HostReferencePolicy.bind_workspace(policy, workspace_policy),
+                observe_input_identity=self._control.retain_resume_input,
+            )
+
+        return await self._control.activate_resume_input(
+            text, scope=scope, subject_control=subject_control,
+            subject_digest=subject_digest, submission_id=submission_id,
+            read_policy=read_policy, read_plan=read_plan, prepare_first_input=prepare_first_input,
+            prepare_epoch=prepare_epoch, select_plugins=select_plugins,
+            read_no_tools=lambda: self._no_tools, read_settings=read_settings,
+            bind_continuation=bind_continuation, bind=bind,
+        )
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._control.emit

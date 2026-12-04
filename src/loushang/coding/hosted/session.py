@@ -167,11 +167,7 @@ class CodingRealHostedSessionV1(
         reads, or infer model outcome from durable message presence.
         """
 
-        if self._close_task is not None:
-            raise CodingHostedCatalogError()
-        manager = self._session.session_manager
-        if not isinstance(manager, SessionManager) or manager.header.conversation_id != self.identity.session_id:
-            raise CodingHostedCatalogError()
+        manager = self._require_current_resume_transcript(SessionManager, CodingHostedCatalogError)
         return await manager.lookup_resume_input(query)
 
     @property

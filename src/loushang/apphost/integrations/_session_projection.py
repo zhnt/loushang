@@ -644,6 +644,7 @@ class _HostedApprovalPresentation:
 
 _LiveSessionT = TypeVar("_LiveSessionT", bound="AgentProductSession")
 _LiveEventT = TypeVar("_LiveEventT", bound=_EventProjection)
+_ResumeTranscriptT = TypeVar("_ResumeTranscriptT", bound="ProductTranscriptSession[Any, Any]")
 
 
 class _HostedLivePresentation(
@@ -689,6 +690,16 @@ class _HostedLivePresentation(
 
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
+
+    def _require_current_resume_transcript(
+        self, manager_type: type[_ResumeTranscriptT], unavailable: type[RuntimeError],
+    ) -> _ResumeTranscriptT:
+        if self._close_task is not None:
+            raise unavailable()
+        manager = self._session.session_manager
+        if not isinstance(manager, manager_type) or manager.header.conversation_id != self.identity.session_id:
+            raise unavailable()
+        return manager
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._session.runtime.dispatch_event
