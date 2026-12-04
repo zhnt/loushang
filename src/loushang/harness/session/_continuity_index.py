@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import os
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 
@@ -44,6 +45,7 @@ from loushang.harness.transcript.session_catalog import (
     _PreviewHistory,
     _ResumeHistoryHeader,
     observe_transcript_history,
+    read_transcript_history_or_recent,
 )
 
 if TYPE_CHECKING:
@@ -56,6 +58,18 @@ class _IndexedHistoryHeader(_ResumeHistoryHeader, Protocol):
 
     @property
     def composition(self) -> _CompositionChoice | None: ...
+
+
+class _PreviewSnapshotReader(Protocol):
+    def __call__(self, path: Path, /, *, max_bytes: int) -> _PreviewHistory: ...
+
+
+class _PreviewHistoryRuntime(Protocol):
+    async def preview_resume_history(
+        self, path: str | Path, /, *, max_bytes: int,
+    ) -> _PreviewHistory: ...
+
+    async def preview_resume_recent_page(self, path: str | Path, /) -> _PreviewHistory: ...
 
 
 class _SelectedHistory(_PreviewHistory, Protocol):
@@ -172,6 +186,12 @@ class _IndexedSessionContinuity:
     _requires_messages: ClassVar[bool]
     _stale_target_error: ClassVar[type[RuntimeError]]
     _index_status_diagnostics: ClassVar[Mapping[str, tuple[str, str]]]
+    _preview_history_bytes: ClassVar[int]
+    _preview_recent_type: ClassVar[type[_PreviewHistory]]
+    _preview_runtime_type: Callable[[], type[_PreviewHistoryRuntime]]
+    _read_preview_header: Callable[[Path], _IndexedHistoryHeader]
+    _read_preview_snapshot: _PreviewSnapshotReader
+    _read_preview_recent: Callable[[Path], _PreviewHistory]
 
     def __init__(
         self,
@@ -238,22 +258,27 @@ class _IndexedSessionContinuity:
     async def _preview_history(
         self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
     ) -> tuple[str | None, bool]:
-        raise NotImplementedError
+        """Use the original reader custody and observe the same transcript authority."""
+        runtime = self._runtime
+        max_bytes = self._preview_history_bytes
 
-    async def _preview_transcript_history(
-        self,
-        summary: SessionSummary,
-        rows: list[tuple[str, str]],
-        *,
-        read_header: Callable[[], Awaitable[_IndexedHistoryHeader]],
-        read_history: Callable[[], Awaitable[_PreviewHistory]],
-        recent_page_type: type[_PreviewHistory],
-    ) -> tuple[str | None, bool]:
-        """Present history through the same source check and read-only plan admission."""
+        async def read_history() -> _PreviewHistory:
+            runtime_type = self._preview_runtime_type()
+            if isinstance(runtime, runtime_type):
+                return await read_transcript_history_or_recent(
+                    partial(runtime_type.preview_resume_history, runtime, path, max_bytes=max_bytes),
+                    lambda: runtime_type.preview_resume_recent_page(runtime, path),
+                )
+            return await read_transcript_history_or_recent(
+                partial(settled_io, self._read_preview_snapshot, path, max_bytes=max_bytes),
+                lambda: settled_io(self._read_preview_recent, path),
+            )
+
+        recent_page_type = self._preview_recent_type
         history, observed, changed = await observe_transcript_history(
             session_id=summary.session_id,
             authority_fingerprint=summary.authority_fingerprint,
-            read_header=read_header,
+            read_header=lambda: settled_io(self._read_preview_header, path),
             read_history=read_history,
             recent_page_type=recent_page_type,
         )

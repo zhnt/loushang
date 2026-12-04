@@ -68,7 +68,6 @@ from loushang.harness.continuity.plugin_runtime import (
 from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginPublication as ContinuityPluginPublication,
 )
-from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import (
     RuntimeCapabilityImplementation,
     RuntimeProfileLayer,
@@ -80,15 +79,9 @@ from loushang.harness.session._continuity_index import (
     _PreparedIndexedSession,
     _StagedSessionContinuityActivation,
 )
-from loushang.harness.transcript import (
-    SessionSummary,
-)
-from loushang.harness.transcript.session_catalog import (
-    read_transcript_history_or_recent,
-)
 
 if TYPE_CHECKING:
-    from loushang.coding.resume.history import CodingResumeHistoryPreview
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
 
 CODING_CONTINUITY_PROVIDER_ID = "coding.sessions"
@@ -187,6 +180,11 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
     _requires_messages = _INDEX_REQUIRES_MESSAGES
     _stale_target_error = StaleContinuityTargetError
     _index_status_diagnostics = _INDEX_STATUS_DIAGNOSTICS
+    _preview_history_bytes = 1024 * 1024
+    _preview_recent_type = CodingResumeRecentPage
+    _read_preview_header = staticmethod(lambda path: read_coding_resume_header(path))
+    _read_preview_snapshot = staticmethod(lambda path, *, max_bytes: read_coding_resume_snapshot(path, max_bytes=max_bytes))
+    _read_preview_recent = staticmethod(lambda path: read_coding_resume_recent_page(path))
 
     def __init__(
         self,
@@ -216,35 +214,11 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
             profile_version=1,
         )
 
-    async def _preview_history(
-        self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
-    ) -> tuple[str | None, bool]:
-        runtime = self._runtime
-        max_bytes = 1024 * 1024
+    @staticmethod
+    def _preview_runtime_type() -> type[AgentSessionRuntime]:
+        from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
-        async def read_history() -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-            from loushang.coding.runtime.agent_session_runtime import (
-                AgentSessionRuntime,
-            )
-
-            if isinstance(runtime, AgentSessionRuntime):
-                read_full = partial(
-                    AgentSessionRuntime.preview_resume_history, runtime, path, max_bytes=max_bytes,
-                )
-                return await read_transcript_history_or_recent(
-                    read_full, lambda: AgentSessionRuntime.preview_resume_recent_page(runtime, path),
-                )
-            return await read_transcript_history_or_recent(
-                partial(settled_io, read_coding_resume_snapshot, path, max_bytes=max_bytes),
-                lambda: settled_io(read_coding_resume_recent_page, path),
-            )
-
-        return await self._preview_transcript_history(
-            summary, rows,
-            read_header=lambda: settled_io(read_coding_resume_header, path),
-            read_history=read_history,
-            recent_page_type=CodingResumeRecentPage,
-        )
+        return AgentSessionRuntime
 
 
 @dataclass
