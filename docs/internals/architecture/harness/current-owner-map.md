@@ -7263,8 +7263,9 @@ The 27 existing Tool pack compatibility cases passed, including failed
 staging, retirement and retry on the original owner.
 The tool and SDK matrix passed 21 of 26 cases before the change and 22 of
 the same 26 afterward. All Workspace query cases passed on both revisions.
-The remaining cases exceeded SDK subprocess time limits. A serial rerun
-of the four candidate timeouts is running on the current branch.
+The remaining cases exceeded SDK subprocess time limits. All four
+candidate timeout cases passed when rerun serially on `ffefc86fa` using
+the same non-live Linux route. The complete matrix was not rerun.
 
 Coding removed 162 lines and added 19 for the product bindings. Harness
 gained 228 lines net, bringing the increase in product Python to 85 lines.
