@@ -9234,3 +9234,39 @@ lines. Adapters has 2,819 lines, in-degree four and out-degree three.
 Coding has 44,115 directory lines and 109 internal edges. Its 45,121
 attributed lines are 14,346 below fixed main and 30,121 above the target.
 Full P1–P4 and native Windows acceptance remain open.
+
+### Scoped Hosted application publication
+
+The [AppHost foreground owner](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+opens the original foreground application for Hosted Method and Goal.
+It prepares the admitted Session roots before enabling scoped clients,
+and it uses the original application's publication and shutdown
+transaction. The existing ordinary foreground entry still constructs the
+same app with its original client mode. Coding retains the Method or Goal
+profile, launch facts, admission and application request factory.
+
+[AppHost launch handling](../../../../src/loushang/apphost/integrations/_foreground_launch.py)
+projects the original path-free connection description. It prepares the
+explicit Session roots in the original order for scoped, stdio and local
+routes. The Coding launch types retain their original constructor and
+methods. The existing hosted scope validator and identity formats are
+shared as before.
+
+The same 27 non-live Linux cases passed at baseline `523c28e37` and
+candidate `0929d555e` under the existing host-runtime selector. Existing
+tests covered real scoped Method and Goal execution, overlapping roots,
+launch and discovery selectors, candidate staleness, idempotent create,
+detached Writer transfer and the core import boundary. Three temporary
+probes used the real Hosted Method application entry. Successful
+publication prepared both roots before enabling clients. Partial root
+failure and client publication failure preserved the original exception,
+closed the original application once and fenced further access. Scoped
+Ruff and mypy passed.
+
+Across `de408c9bf` and `0929d555e`, Coding removed 17 lines and added
+12. AppHost removed one line and added 51. System production Python grew
+by 45 lines, with zero additional compatibility lines. Hosted has 5,100
+lines, in-degree one and out-degree ten. Coding has 44,110 directory lines
+and 109 internal edges. Its 45,116 attributed lines are 14,351 below
+fixed main and 30,116 above the target. Full P1–P4 and native Windows
+acceptance remain open.
