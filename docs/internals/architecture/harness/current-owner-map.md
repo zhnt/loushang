@@ -10589,3 +10589,31 @@ has 42,320 directory lines with 110 directed internal edges. Including the
 1,006 previously attributed external lines gives 43,326, down 16,141 from
 fixed main and 28,326 above target. Full P1–P4, native Windows and final
 attribution remain open.
+
+### Windows Worker persisted history and cutover review
+
+[Harness Package Product](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
+runs pre-cutover reads, published-marker reads, and cutover review through
+one persisted-history binding. It acquires the existing runtime-quiescence
+and GC guards, opens the pinned Product state root for each read, and
+rechecks old sources between the two cutover reads. The existing Worker
+record family still decodes the checkpoint, six bases, and marker. Coding
+supplies those nominal types and retains the three read or review entries.
+Its two nested read adapters and their marker selection and cast exited.
+
+The frozen source `35296f751` and the migration passed the same 179 local
+cases. The two existing native Windows cases were skipped. The two added
+controlled cutover cases passed on both revisions. They verify that an
+unchanged checkpoint allows the second pinned read, and a changed
+checkpoint rejects before that read and releases the original guards.
+The old-first persisted reader fixture preserves read order, error shape,
+and authority checks. The three Coding entry signatures matched. Scoped
+Ruff and mypy passed.
+
+Coding removed 20 lines and added 11. Harness removed 78 and added 53.
+Total production source fell by 34 lines, with zero net compatibility
+adaptation. `coding.package` has 13,672 physical lines and retains internal
+in-degree 12 and out-degree 7. Coding has 42,311 directory lines and
+43,317 attributed lines after including the previously audited external
+source. This is 16,150 below fixed main and 28,317 above target. Full
+P1–P4, native Windows and final attribution remain open.
