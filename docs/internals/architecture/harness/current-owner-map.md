@@ -6893,3 +6893,38 @@ validation and handoff execution bodies have exited. Coding has 47,228
 directory lines and 109 internal edges. With 1,006 externally attributed
 lines, Coding totals 48,234, down 11,233 from fixed main and 33,234 above the
 target. Full P1–P4, native platform evidence and final attribution remain open.
+
+### Remaining source at the Linux acceptance checkpoint
+
+The source checkpoint is `972cb4bad`, with fixed main at `5d88cb405`. The
+existing [source accounting script](../../../../scripts/dev/harness_reduction_report.py)
+reports 680,555 lines in the four production source roots, up 5,347 from
+675,208. Harness contributes 431,219 lines, up 11,543. HarnessWork gained
+2,501 Python lines, AppHost gained 2,489, Channel gained 49, and Plugin lost
+231. Coding lost 11,004 directory lines and 229 lines from its earlier
+external attribution. The six external files still match the source
+checkpoint at `25b8c8a4a`, so the existing external subtotal is 1,006.
+The measured Coding total is 48,234, with 33,234 lines to the target.
+
+The 456 Coding Python files contain 13,137 lines within the union of AST
+statement spans in function bodies after omitting leading docstrings.
+Even subtracting every one of those spans would leave 35,097 attributable
+lines with current external attribution fixed. This calculation describes
+the limit of a function-body-only approach. It gives no deletion budget
+for a particular function or record. Package has 14,236 physical lines,
+including 1,491 function-body lines and 3,832 lines in import statements,
+with overlap between those categories. The 108 physical files linked by the
+[historical C07 inventory](c07-worker-current-dispositions.md) account for
+7,294 lines and 647 function-body lines. The four replaced facade files
+retain their historical import names in the existing compatibility table.
+
+Further reduction needs full sets of imports, declarations and bindings
+to exit with their operation. Verify each set from its production callers
+and its serialized, persisted and import consumers. The Package Worker total
+includes the existing nominal records and policies after the shared history and
+recovery owners already took the execution. The fenced and legacy branches
+in [Coding bootstrap](../../../../src/loushang/coding/composition/bootstrap.py)
+remain a comparatively larger execution surface, at 2,107 function-body
+lines across the composition component. Both production branches already
+call [Harness Session construction](../../../../src/loushang/harness/session/bootstrap_construction.py);
+the remaining selection and handoff should be reviewed against that owner.
