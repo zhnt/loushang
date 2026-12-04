@@ -7944,3 +7944,37 @@ The managed and deferred Hosted model recovery cases also passed at
 `0629cc46f` using an editable installation matching the source tree.
 They restore the recorded model before first input and reject unavailable
 selection without consuming the pending submission.
+
+### Hosted Resume source binding and first-input continuation
+
+At `af6f3053d`, the original Hosted Session uses
+[Harness Session continuation](../../../../src/loushang/harness/session/_resume_continuation.py)
+to open the detached Writer with its original source route and Plan inputs,
+and to assemble the first-input continuation from the admitted Plan, source
+history, effect selection and original Writer factory. The existing AppHost
+control still holds the transition lock, validates the client subject and
+completes handoff, including closing the original history before publishing
+the live binding. The
+[fenced Product selection](../../../../src/loushang/harness/package_product/_application_runtime.py)
+now owns the Hosted anchor and historical-origin binding for Resume epoch
+preparation, with its original caller recheck. Coding supplies the Product
+continuation and effect policies, tool and model inputs and live projection.
+
+The six focused non-live Linux cases passed before and after. They exercise
+stable first-input execution with duplicate submission, compatible legacy
+history, and detached discovery, permission interaction and recovery with
+both scopes and controller variants. The two additional managed and
+deferred model restoration cases passed on the final revision. Direct
+comparison matched the Hosted activation signature and 22 traces across
+anchored and unanchored workspaces, including refusal before epoch
+selection, errors in history or effect selection, continuation cancellation,
+and errors during history close and live binding. Both existing Coding
+source budget checks, scoped Ruff and mypy passed.
+
+Coding removed 50 lines and added 30 for the original entries and policy
+inputs. Harness gained 119 net and the four production roots gained 99.
+The batch added zero compatibility entries. Coding Hosted has 5,171
+lines, in-degree 1 and out-degree 10. Coding totals 46,173 attributed lines,
+including 45,167 directory lines with 109 directed internal edges. The gap
+to the target is 31,173 lines. Full P1–P4 acceptance, remaining native
+platform evidence and final attribution remain open.
