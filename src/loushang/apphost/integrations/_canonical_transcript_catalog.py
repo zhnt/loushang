@@ -117,9 +117,6 @@ if TYPE_CHECKING:
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.session.bootstrap_construction import (
-        _AttachedWorkspaceExecutionRoots,
-    )
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.tools.core import ToolDefinition
@@ -577,6 +574,20 @@ _HostedWritableSessionT = TypeVar("_HostedWritableSessionT", bound="AgentProduct
 _HostedPublicationT = TypeVar("_HostedPublicationT")
 
 
+_HostedWritableSessionContra = TypeVar(
+    "_HostedWritableSessionContra", bound="AgentProductSession", contravariant=True,
+)
+_HostedPublicationCo = TypeVar("_HostedPublicationCo", covariant=True)
+
+
+class _ProjectHostedWritable(Protocol[_HostedWritableSessionContra, _HostedPublicationCo]):
+    def __call__(
+        self, session: _HostedWritableSessionContra, identity: SessionIdentityV1,
+        approval: InteractiveApprovalResolver, /, *,
+        workspace: Path, resource_access: HostedResourceAccess, user_choice_enabled: bool,
+    ) -> _HostedPublicationCo: ...
+
+
 class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
     """Retain the original Writer or its completed Session until it transfers."""
 
@@ -614,24 +625,19 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
     async def construct_hosted_session(
         self,
         *,
-        workspace: _AttachedWorkspaceExecutionRoots | None,
-        resource_tools: bool,
+        workspace: _HostedWorkspaceOpening[_HostedWorkspaceT],
         tools: list[ToolDefinition] | None,
         allowed: list[str] | None,
         model: Model | ModelSelection | None,
-        workspace_policy: PolicyEvaluator | None,
-        bind_resources: Callable[[ManagerT], HostedResourceAccess],
-        open_services: Callable[[], BootstrapServices],
+        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
+        services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: Callable[
             [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
         ],
         hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
         build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
-        project: Callable[
-            [_HostedWritableSessionT, InteractiveApprovalResolver, HostedResourceAccess],
-            _HostedPublicationT,
-        ],
+        project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> _HostedPublicationT:
         """Keep the Writer through configuration, construction and publication."""
         from loushang.harness.approval import (
@@ -642,13 +648,15 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
 
         from .resource_tools import bind_hosted_session_tools
 
+        identity = self.record.identity
         async with self.construct_with_writer() as manager:
             approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
-            resources = bind_resources(manager)
+            resources = workspace.bind_resources(manager, identity=identity, bind_workspace=bind_workspace)
             selected_tools, no_tools, allowed_names = bind_hosted_session_tools(
-                resources, tools, workspace=workspace, resource_tools=resource_tools, allowed=allowed,
+                resources, tools, workspace=workspace.attached,
+                resource_tools=workspace.resource_tools, allowed=allowed,
             )
-            services = open_services()
+            services = services_factory(workspace.settings_cwd)
             policy = workspace_tool_runtime_settings(services.settings_manager).policy_engine
             if runtime_factory is None:
                 selected_factory = default_runtime_factory(manager, services)
@@ -658,7 +666,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                     raise TypeError("Package Product runtime factory is required")
             created, selected_model, tool_policy = self.prepare_opening_environment(
                 model, lambda selection: services.model_registry.build_model(selection),
-                policy, workspace_policy,
+                policy, workspace.policy,
                 runtime_factory=selected_factory,
             )
             with hold_runtime_factory(
@@ -671,7 +679,10 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                     tool_policy_evaluator=tool_policy, package_product_runtime_factory=runtime,
                 ))
             await self.prepare_session_publication(session, created=created)
-            return project(session, approval, resources)
+            return project(
+                session, identity, approval, workspace=workspace.cwd,
+                resource_access=resources, user_choice_enabled=workspace.user_choice_enabled,
+            )
 
     def resolve_opening_model(
         self, model: Model | ModelSelection | None, *, created: bool,

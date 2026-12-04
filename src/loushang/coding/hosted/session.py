@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -134,8 +133,10 @@ class CodingRealHostedSessionV1(
         resource_access: HostedResourceAccess | None = None,
         user_choice_enabled: bool = False,
     ) -> None:
-        self._resource_access = resource_access
-        super().__init__(session, identity, approval)
+        super().__init__(
+            session, identity, approval, resource_access=resource_access,
+            resource_transcript=lambda current: current._coding_session_manager,
+        )
         self._goal = HostedSessionGoal(
             session, identity, workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
             closing=lambda: self._close_task is not None,
@@ -177,14 +178,6 @@ class CodingRealHostedSessionV1(
     @property
     def execution_available(self) -> bool:
         return self._goal.execution_available
-
-    def create_resource_access(self) -> HostedResourceAccess:
-        if self._resource_access is None:
-            manager = self._session._coding_session_manager
-            self._resource_access = HostedResourceAccess(
-                self.identity.session_id, manager.session_dir, self.canonical_records, manager._hosted_workspace,
-            )
-        return self._resource_access
 
     def create_execution_work(
         self, text: str, cancel_requested: Callable[[], bool],
@@ -305,24 +298,14 @@ class CodingRealHostedSessionFactoryV1:
                 composition_set=resolve_coding_composition_set(),
             )
 
-        identity = candidate.record.identity
         return await candidate.construct_hosted_session(
-            workspace=workspace.attached, resource_tools=workspace.resource_tools,
-            tools=self._tools, allowed=self._session_allowed_tools, model=self._model,
-            workspace_policy=workspace.policy,
-            bind_resources=partial(
-                workspace.bind_resources, identity=identity,
-                bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
-            ),
-            open_services=lambda: self._services_factory(workspace.settings_cwd),
+            workspace=workspace, tools=self._tools, allowed=self._session_allowed_tools,
+            model=self._model, services_factory=self._services_factory,
+            bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
             runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._default_product_factory_for_session,
             hold_runtime_factory=hold_ordinary_coding_session_factory,
-            build=build,
-            project=lambda session, approval, access: CodingRealHostedSessionV1(
-                session, identity, approval, workspace=workspace.cwd,
-                resource_access=access, user_choice_enabled=workspace.user_choice_enabled,
-            ),
+            build=build, project=CodingRealHostedSessionV1,
         )
 
 

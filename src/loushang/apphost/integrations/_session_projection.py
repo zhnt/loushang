@@ -675,6 +675,14 @@ _LiveEventT = TypeVar("_LiveEventT", bound=_EventProjection)
 _ResumeTranscriptT = TypeVar("_ResumeTranscriptT", bound="ProductTranscriptSession[Any, Any]")
 
 
+class _HostedResourceTranscript(Protocol):
+    @property
+    def session_dir(self) -> Path: ...
+
+    @property
+    def _hosted_workspace(self) -> WorkspaceReferencePaths | None: ...
+
+
 class _HostedLivePresentation(
     _HostedApprovalPresentation, Generic[_LiveSessionT, _SnapshotT, _LiveEventT]
 ):
@@ -692,7 +700,12 @@ class _HostedLivePresentation(
         session: _LiveSessionT,
         identity: SessionIdentityV1,
         approval: InteractiveApprovalResolver,
+        *,
+        resource_access: HostedResourceAccess | None,
+        resource_transcript: Callable[[_LiveSessionT], _HostedResourceTranscript],
     ) -> None:
+        self._resource_access = resource_access
+        self._resource_transcript = resource_transcript
         self._session = session
         self.identity = identity
         self._approval = approval
@@ -715,6 +728,16 @@ class _HostedLivePresentation(
 
         if user_choice_enabled:
             self.enable_user_choice()
+
+    def create_resource_access(self) -> HostedResourceAccess:
+        """Reuse carried access or bind the live Session's original resource identity."""
+        if self._resource_access is None:
+            manager = self._resource_transcript(self._session)
+            self._resource_access = HostedResourceAccess(
+                self.identity.session_id, manager.session_dir,
+                self.canonical_records, manager._hosted_workspace,
+            )
+        return self._resource_access
 
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
