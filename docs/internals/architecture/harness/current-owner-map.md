@@ -8464,3 +8464,31 @@ and no compatibility entry was added. Package has 13,916 lines,
 in-degree 12 and out-degree 7. Coding has 44,647 directory lines,
 109 internal edges and 45,653 attributed lines. This is 13,814 below
 fixed main and 30,653 above the target.
+
+### First-B cutover and reviewed Product adoption
+
+At `2bfd7a154`, the existing
+[Harness Package bootstrap](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
+uses one
+[native snapshot cutover owner](../../../../src/loushang/harness/package_product/_legacy_runtime.py)
+to resolve the epoch layout, prepare roots, require fresh inputs and reopen
+the committed fence. The builtin-only, removed-local and disabled-only
+adoption commands call the same bootstrap directly. It holds the existing
+acceptance epoch through the receipt and releases it before reopening the
+Product application for Desired State replay. Coding supplies the
+review types, accepted choices, platform admission inputs and Product
+identity. Public Coding wrappers retain their existing signatures.
+
+The same seven non-live Linux cases passed on the baseline and on the
+candidate. They cover creating and reopening a persistent fence, refusing
+unreviewed choices, immutable legacy review, interruption after a durable
+acceptance and replay. AST comparison matched all 29 public export names
+and 19 function signatures across the four touched Coding modules.
+Ruff, scoped mypy and a cold CLI import passed. Native Windows and full
+P1–P4 acceptance remain open.
+
+Coding removed 18 lines and added ten. Harness removed 87 and added 73.
+The four production roots lost 22 net and no compatibility entry was
+added. Package has 13,908 lines, in-degree 12 and out-degree 7. Coding
+has 44,639 directory lines, 109 internal edges and 45,645 attributed
+lines. This is 13,822 below fixed main and 30,645 above the target.
