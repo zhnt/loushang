@@ -33,6 +33,7 @@ from .legacy_installation_inventory import (
 from .legacy_operation_evidence import (
     CodingLegacyOperationEvidenceError as CodingLegacyOperationEvidenceError,
 )
+from .legacy_review import shared_coding_legacy_builtin_removal_operation_id
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
 )
@@ -69,6 +70,9 @@ class CodingLegacyRemovedReviewV1(LegacyRemovalReviewRecord):
     _builtin_ids = _BUILTINS
     _removable_builtin_ids = _REMOVABLE_BUILTINS
     _maximum_entries = _MAX_REMOVAL_BINDINGS
+    _fence_shared_builtin_id = "coding.base"
+    _fence_removal_operation = staticmethod(shared_coding_legacy_builtin_removal_operation_id)
+    _removal_operation_prefix = "coding-legacy-local-remove:"
 
 
 def admit_coding_removed_local_snapshot(

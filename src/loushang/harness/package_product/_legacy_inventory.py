@@ -335,6 +335,25 @@ def legacy_operation_digest(*parts: str) -> str:
     return sha256("\0".join(f"{part}" for part in parts).encode()).hexdigest()
 
 
+def legacy_fence_removal_operation_id(
+    first_fence_id: str,
+    plugin_id: str,
+    *,
+    builtin_ids: frozenset[str],
+    prefix: str,
+    domain: str,
+    invalid_identity: str,
+) -> str:
+    """Share a tombstone across independently reviewed installations."""
+    if (
+        not isinstance(first_fence_id, str)
+        or LEGACY_REVIEW_DIGEST.fullmatch(first_fence_id) is None
+        or plugin_id not in builtin_ids
+    ):
+        raise ValueError(invalid_identity)
+    return prefix + legacy_operation_digest(domain, first_fence_id, plugin_id)
+
+
 class LegacyReviewWireSelections(NamedTuple):
     disabled: list[dict[str, Any]]
     intent: list[dict[str, Any]]
@@ -612,6 +631,7 @@ class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
+    _removal_operation_prefix: ClassVar[str]
     desired_journal_digest: str
 
     if TYPE_CHECKING:
@@ -621,6 +641,13 @@ class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
         def removed_builtin_ids(self) -> tuple[str, ...]: ...
         @property
         def review_version(self) -> int: ...
+
+    def removed_builtin_operation_id(self, plugin_id: str) -> str:
+        if plugin_id not in self.removed_builtin_ids:
+            raise ValueError("Builtin removal is not reviewed")
+        return self._removal_operation_prefix + legacy_operation_digest(
+            self.store_id, self.review_id, plugin_id
+        )
 
     @classmethod
     def _from_verified_inventory(

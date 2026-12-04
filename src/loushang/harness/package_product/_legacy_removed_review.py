@@ -25,6 +25,7 @@ from loushang.harness.package_product._legacy_inventory import (
     _LegacyBuiltinIntent,
     _LegacyScopedDisable,
     _LegacySourceT,
+    legacy_operation_digest,
     read_legacy_lock_and_desired,
     valid_legacy_disable_selections,
 )
@@ -222,6 +223,9 @@ class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _maximum_entries: ClassVar[int]
+    _fence_shared_builtin_id: ClassVar[str]
+    _fence_removal_operation: ClassVar[Callable[[str, str], str]]
+    _removal_operation_prefix: ClassVar[str]
     _schema = _REVIEW_SCHEMA
     lockfile_digest: str
     desired_journal_digest: str
@@ -239,6 +243,13 @@ class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
         def operation_journal_digest(self) -> str | None: ...
         @property
         def retained_store_roots(self) -> tuple[str, ...]: ...
+
+    def removed_operation_id(self, plugin_id: str) -> str:
+        if plugin_id == self._fence_shared_builtin_id:
+            return self._fence_removal_operation(self.first_fence_id, plugin_id)
+        return self._removal_operation_prefix + legacy_operation_digest(
+            self.store_id, self.review_id, plugin_id
+        )
 
     @classmethod
     def _from_verified_removals(

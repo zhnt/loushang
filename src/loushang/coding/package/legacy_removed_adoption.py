@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_inventory import legacy_operation_digest
 from loushang.harness.package_product._plugin_bootstrap import (
     ReviewedPluginChoices,
 )
@@ -18,7 +16,6 @@ from .legacy_removed_acceptance import (
 from .legacy_removed_acceptance import (
     accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
 )
-from .legacy_review import shared_coding_legacy_builtin_removal_operation_id
 from .product_runtime import _adopt_coding_reviewed_plugins
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
@@ -51,22 +48,8 @@ def _removed_choices(receipt: CodingLegacyRemovedAcceptanceV1) -> ReviewedPlugin
     return ReviewedPluginChoices.from_review(
         review,
         removed_local_ids=tuple(item.plugin_id for item in review.removed_local),
-        operation_id_for=partial(_removed_operation_id, receipt),
+        operation_id_for=review.removed_operation_id,
     )
-
-
-def _removed_operation_id(
-    receipt: CodingLegacyRemovedAcceptanceV1, plugin_id: str
-) -> str:
-    if plugin_id == "coding.base":
-        # Base first becomes removable in this migration slice. Reuse the
-        # active-local fence identity without changing old local/LSP/Arch IDs.
-        return shared_coding_legacy_builtin_removal_operation_id(
-            receipt.review.first_fence_id, plugin_id
-        )
-    review = receipt.review
-    digest = legacy_operation_digest(review.store_id, review.review_id, plugin_id)
-    return "coding-legacy-local-remove:" + digest
 
 
 __all__ = ["adopt_coding_first_b_removed_local"]

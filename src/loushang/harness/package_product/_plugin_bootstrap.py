@@ -797,8 +797,16 @@ def adopt_reviewed_product_plugins(
     history_label: str,
     removal_label: str = "",
     windows_candidate: bool = False,
+    native_candidate_label: str | None = None,
 ) -> _ReceiptT:
     """Release the acceptance epoch before applying reviewed Product choices."""
+    if native_candidate_label is not None:
+        if type(windows_candidate) is not bool:
+            raise TypeError(f"{native_candidate_label} must be explicit")
+        if os.name == "nt" and not windows_candidate:
+            raise RuntimeError(f"{native_candidate_label} is not admitted")
+        if os.name != "nt" and windows_candidate:
+            raise ValueError(f"{native_candidate_label} requires Windows")
     roots = resolve_roots(lifecycle)
     with hold_accepted_product_adoption(
         open_epoch=partial(open_native_fenced_product_epoch, windows=windows_candidate, **roots),

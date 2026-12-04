@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os as os
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -35,16 +34,11 @@ def adopt_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyAcceptanceV1:
     """Accept the old review once and seed only its builtin Product choices."""
 
-    if type(windows_candidate) is not bool:
-        raise TypeError("Windows builtin migration candidate must be explicit")
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError("Windows builtin migration candidate is not admitted")
-    if os.name != "nt" and windows_candidate:
-        raise ValueError("Windows builtin migration candidate requires Windows")
     return _adopt_coding_reviewed_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         windows_candidate=windows_candidate,
+        native_candidate_label="Windows builtin migration candidate",
         accept_review=accept_coding_first_b_builtin_only,
         removal_label=_REMOVAL_LABEL,
         reviewed_choices=lambda receipt: _reviewed_local_builtin_choices(receipt.review),

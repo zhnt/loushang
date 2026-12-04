@@ -10,7 +10,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
     admit_legacy_builtin_snapshot,
-    legacy_operation_digest,
     legacy_review_scalar_schema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -53,11 +52,7 @@ class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
     _removable_builtin_ids = _BUILTINS
     _builtin_intent_type = CodingLegacyBuiltinIntentV1
 
-    def removed_builtin_operation_id(self, plugin_id: str) -> str:
-        if plugin_id not in self.removed_builtin_ids:
-            raise ValueError("Builtin removal is not reviewed")
-        digest = legacy_operation_digest(self.store_id, self.review_id, plugin_id)
-        return "coding-legacy-builtin-remove:" + digest
+    _removal_operation_prefix = "coding-legacy-builtin-remove:"
 
 
 CodingLegacyBuiltinOnlyReviewV1._schema = legacy_review_scalar_schema(
