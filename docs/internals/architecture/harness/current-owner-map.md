@@ -8409,3 +8409,31 @@ change, and the batch added no compatibility entry. Composition has
 5,101 lines, in-degree 13 and out-degree 14. Coding has 44,689 directory
 lines, 109 internal edges and 45,695 attributed lines. It is down 13,772
 from fixed main and 30,695 above the target.
+
+### Private-data Installation archive binding
+
+At `72fa1fc46`, the existing Coding restore, read-only and expiry owners
+use [Harness Installation roots](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+to bind the POSIX restore archive. That binding selects the Installation
+and archive paths and scopes deletion, restore and confirmation journals
+to the Product state root. Windows backup and restore evidence derive the
+archive parent from the same Installation roots. Coding supplies its
+archive codec, tree observations, stage naming and journal record types.
+The existing offline gates and receipt transitions still hold the
+operation from admission through release.
+
+The same 82 non-live Linux cases passed on the batch baseline and the
+proposed revision. They cover the CLI and SDK backup, deletion, restore,
+confirmation and expiry workflow, workspace replacement refusal, durable
+record and journal replay, 38 POSIX restore and expiry failure-order
+probes, and controlled Windows routes. The same 22 Windows expiry parent
+probes failed on both revisions while trying to patch a removed
+`backup_parent` test hook, before exercising the operation. Windows
+coverage here is controlled evidence from Linux. Scoped Ruff and mypy
+passed.
+
+Coding removed 20 lines and added six. Harness removed one and added 40,
+and the four production roots gained 25 net. No compatibility entry was
+added. Package has 13,944 lines, in-degree 12 and out-degree 7. Coding
+has 44,675 directory lines, 109 internal edges and 45,681 attributed lines.
+This is 13,786 below fixed main and 30,681 above the target.
