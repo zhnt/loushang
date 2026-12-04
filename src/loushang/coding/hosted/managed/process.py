@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import sys
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
-from functools import partial
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from loushang.apphost.managed.bootstrap import (
     ManagedChildApplicationPreparation,
-    ManagedChildBootstrapV1,
     run_managed_child_entry,
 )
-from loushang.apphost.managed.child import ManagedChildApplicationPortV1
+from loushang.apphost.managed.bootstrap import (
+    ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
+)
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
     build_managed_child_launch_request,
@@ -51,41 +49,28 @@ def coding_managed_process_request(
 
 
 def _load_application() -> ManagedChildApplicationPreparation:
-    from loushang.apphost.local_application import import_foreground_continuity
+    from loushang.apphost.local_application import _prepare_managed_local_child
+    from loushang.coding.hosted.managed.bootstrap import (
+        CodingManagedApplicationLaunchV1,
+    )
     from loushang.coding.hosted.managed.local import (
         CodingManagedLocalCommandV1,
-        create_coding_managed_local_launch,
+        CodingManagedLocalLaunchV1,
     )
 
-    def build(
-        invocation: ManagedChildInvocationV1, session_root: Path,
-        bootstrap: ManagedChildBootstrapV1, deadline: float,
-    ) -> Callable[[], ManagedChildApplicationPortV1]:
-        launch = create_coding_managed_local_launch(
-            invocation, session_root=session_root, application_id=APPLICATION_ID,
-            endpoint=ENDPOINT, session_discovery=True,
-            store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
-            managed_mux=bootstrap.managed_mux_binding(application_id=APPLICATION_ID),
-        )
-        if sys.platform == "darwin":
-            from loushang.coding.hosted.macos_service import legacy_application_root
+    return _prepare_managed_local_child(
+        product_id="coding", application_id=APPLICATION_ID, endpoint=ENDPOINT,
+        make_application=CodingManagedApplicationLaunchV1,
+        make_launch=CodingManagedLocalLaunchV1,
+        make_command=CodingManagedLocalCommandV1,
+        legacy_root=_legacy_root,
+    )
 
-            legacy = legacy_application_root(launch.application.host_root, launch.application.application_root)
-            if legacy is not None:
-                asyncio.run(import_foreground_continuity(
-                    legacy, partial(bootstrap.import_foreground_muxes, deadline=deadline),
-                    application_id=APPLICATION_ID, service_id=invocation.service.service_id,
-                    attempt_id=invocation.attempt_id,
-                ))
-                launch = replace(launch, application=replace(
-                    launch.application, application_root=legacy, store_state_root=legacy.parent / "session-stores",
-                ))
-        return partial(
-            CodingManagedLocalCommandV1, launch,
-            output_capture_factory=bootstrap.output_capture_factory(deadline=deadline),
-        )
 
-    return build
+def _legacy_root(home: Path, managed: Path) -> Path | None:
+    from loushang.coding.hosted.macos_service import legacy_application_root
+
+    return legacy_application_root(home, managed)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

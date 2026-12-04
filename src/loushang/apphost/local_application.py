@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 from collections.abc import Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import Field, dataclass, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar
 
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
@@ -38,10 +40,16 @@ from .managed.invocation import (
 from .managed.paths import (
     _overlaps,
     _resolve_managed_invocation_paths,
+    _session_storage_roots,
     require_separate_managed_session_storage,
 )
 
 if TYPE_CHECKING:
+    from .managed.bootstrap import (
+        ManagedChildApplicationPreparation,
+        ManagedChildBootstrapV1,
+    )
+    from .managed.child import ManagedChildApplicationPortV1
     from .managed.output_capture import ManagedOutputCaptureFactory
 
 
@@ -168,12 +176,39 @@ class _LocalLaunchFacts(Protocol):
 
 
 class _ManagedApplicationLaunch(Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+
+    @property
+    def host_root(self) -> Path: ...
+
+    @property
+    def application_root(self) -> Path: ...
+
+    @property
+    def application_id(self) -> str: ...
+
+    @property
+    def session_root(self) -> Path: ...
+
     @property
     def store_state_root(self) -> Path | None: ...
 
 
+class _ManagedLocalLaunch(_LocalLaunchFacts, Protocol):
+    __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+
+    @property
+    def application(self) -> _ManagedApplicationLaunch: ...
+
+    @property
+    def instance_id(self) -> str | None: ...
+
+    @property
+    def managed_mux(self) -> ManagedMuxServiceBindingV1 | None: ...
+
+
 _ManagedApplicationT = TypeVar("_ManagedApplicationT", bound=_ManagedApplicationLaunch)
-_ManagedLocalLaunchT = TypeVar("_ManagedLocalLaunchT", bound=_LocalLaunchFacts)
+_ManagedLocalLaunchT = TypeVar("_ManagedLocalLaunchT", bound=_ManagedLocalLaunch)
 
 
 def _prepare_managed_local_launch(
@@ -240,6 +275,101 @@ def _validate_local_launch(
         instance="0" * 32 if instance is None else instance, key=bytes(32), port=1,
         scopes=launch.scopes, mux_management=mux_management,
     )
+
+
+def _validate_managed_local_launch(
+    launch: _ManagedLocalLaunch,
+    *,
+    application_type: type[_ManagedApplicationLaunch],
+    product_id: str,
+) -> None:
+    mux = launch.managed_mux
+    if mux is not None and (
+        type(mux) is not ManagedMuxServiceBindingV1
+        or mux.application_id != launch.application.application_id
+        or mux.instance_id != launch.instance_id
+    ):
+        raise ValueError("managed Mux binding must match launch identity")
+    application = launch.application
+    if type(application) is not application_type or type(launch.session_discovery) is not bool:
+        raise ValueError("invalid managed connection root")
+    _validate_local_launch(
+        launch,
+        host_root=application.host_root,
+        durable_roots=(
+            application.application_root,
+            *_session_storage_roots(application.session_root),
+        ),
+        application_id=application.application_id,
+        product_id=product_id,
+        root_error="invalid managed connection root",
+        overlap_error="managed connection and Session authority must be separate",
+        admission_state=application.store_state_root,
+        instance=launch.instance_id,
+        mux_management=True,
+    )
+
+
+def _legacy_foreground_application_root(
+    state_root: Path, managed_root: Path, *, application_id: str, marker_name: str,
+) -> Path | None:
+    """Select retained foreground state before adopting its continuity receipts."""
+    if not (state_root / marker_name).exists():
+        return None
+    legacy = state_root / "application"
+    if not (legacy.exists() or legacy.is_symlink()):
+        return None
+    if legacy != legacy.resolve() or not legacy.is_dir():
+        raise ManagedStorageError("unavailable")
+    continuity = managed_root / f"{application_id}.json"
+    if continuity.exists() or continuity.is_symlink():
+        raise ManagedStorageError("conflict")
+    return legacy
+
+
+def _prepare_managed_local_child(
+    *,
+    product_id: str,
+    application_id: str,
+    endpoint: str,
+    make_application: Callable[..., _ManagedApplicationT],
+    make_launch: Callable[..., _ManagedLocalLaunchT],
+    make_command: Callable[..., ManagedChildApplicationPortV1],
+    legacy_root: Callable[[Path, Path], Path | None],
+) -> ManagedChildApplicationPreparation:
+    """Bind the managed launch and capture to the child's admitted bootstrap."""
+
+    def prepare(
+        invocation: ManagedChildInvocationV1,
+        session_root: Path,
+        bootstrap: ManagedChildBootstrapV1,
+        deadline: float,
+    ) -> Callable[[], ManagedChildApplicationPortV1]:
+        launch = _prepare_managed_local_launch(
+            invocation, product_id=product_id, application_id=application_id, endpoint=endpoint,
+            session_root=session_root, session_discovery=True,
+            store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
+            managed_mux=bootstrap.managed_mux_binding(application_id=application_id),
+            make_application=make_application, make_local_launch=make_launch,
+        )
+        if sys.platform == "darwin":
+            legacy = legacy_root(launch.application.host_root, launch.application.application_root)
+            if legacy is not None:
+                asyncio.run(import_foreground_continuity(
+                    legacy, partial(bootstrap.import_foreground_muxes, deadline=deadline),
+                    application_id=application_id, service_id=invocation.service.service_id,
+                    attempt_id=invocation.attempt_id,
+                ))
+                launch = replace(launch, application=replace(
+                    launch.application, application_root=legacy,
+                    store_state_root=legacy.parent / "session-stores",
+                ))
+        return partial(
+            make_command, launch,
+            output_capture_factory=bootstrap.output_capture_factory(deadline=deadline),
+        )
+
+    return prepare
 
 
 class _ApplicationAttempt(Protocol):

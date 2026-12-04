@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from pathlib import Path
 
-from loushang.apphost.managed._files import ManagedStorageError
+from loushang.apphost.local_application import _legacy_foreground_application_root
 from loushang.coding.hosted.managed.service import ServiceControlError
 from loushang.hosting.service_launchd import LaunchdJobError, LaunchdUserJob
 
@@ -24,15 +24,7 @@ def require_legacy_job_stopped(home: Path) -> None:
 
 def legacy_application_root(home: Path, managed_root: Path) -> Path | None:
     # Workspace scope and Session store IDs depend on these absolute paths.
-    state = home / "state/macos-host"
-    if not (state / "host.plist").exists():
-        return None
-    legacy = state / "application"
-    if not (legacy.exists() or legacy.is_symlink()):
-        return None
-    if legacy != legacy.resolve() or not legacy.is_dir():
-        raise ManagedStorageError("unavailable")
-    continuity = managed_root / "coding.default.json"
-    if continuity.exists() or continuity.is_symlink():
-        raise ManagedStorageError("conflict")
-    return legacy
+    return _legacy_foreground_application_root(
+        home / "state/macos-host", managed_root,
+        application_id="coding.default", marker_name="host.plist",
+    )

@@ -14,11 +14,10 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
     _prepare_managed_local_launch,
-    _validate_local_launch,
+    _validate_managed_local_launch,
 )
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
-from loushang.apphost.managed.paths import _session_storage_roots
 from loushang.appserver.local_record import (
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
@@ -45,25 +44,8 @@ class CodingManagedLocalLaunchV1:
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False, kw_only=True)
 
     def __post_init__(self) -> None:
-        if self.managed_mux is not None and (type(self.managed_mux) is not ManagedMuxServiceBindingV1
-                or self.managed_mux.application_id != self.application.application_id
-                or self.managed_mux.instance_id != self.instance_id):
-            raise ValueError("managed Mux binding must match launch identity")
-        if (type(self.application) is not CodingManagedApplicationLaunchV1
-                or type(self.session_discovery) is not bool):
-            raise ValueError("invalid managed connection root")
-        application = self.application
-        _validate_local_launch(
-            self,
-            host_root=application.host_root,
-            durable_roots=(application.application_root, *_session_storage_roots(application.session_root)),
-            application_id=application.application_id,
-            product_id="coding",
-            root_error="invalid managed connection root",
-            overlap_error="managed connection and Session authority must be separate",
-            admission_state=application.store_state_root,
-            instance=self.instance_id,
-            mux_management=True,
+        _validate_managed_local_launch(
+            self, application_type=CodingManagedApplicationLaunchV1, product_id="coding",
         )
 
     @property
