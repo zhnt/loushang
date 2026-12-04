@@ -12,7 +12,16 @@ from dataclasses import dataclass, field
 from functools import partial
 from operator import methodcaller
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 
 from loushang.ai.model import (
     Model,
@@ -123,6 +132,7 @@ from loushang.harness.session.bootstrap_services import (
 )
 from loushang.harness.session.bootstrap_utils import (
     NoToolsMode,
+    initial_workspace_tool_names,
     normalize_no_tools,
     resolve_base_system_prompt,
     resolve_initial_active_tool_names,
@@ -160,6 +170,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
+    from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
     from loushang.harness.multiagent import DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
@@ -173,10 +184,12 @@ if TYPE_CHECKING:
     from loushang.harness.resource_catalog.session_bootstrap import (
         InitialSessionResourceCatalogBootstrap,
     )
+    from loushang.harness.sandbox.runtime import SandboxExecutionRuntime
     from loushang.harness.session.agent_product import (
         AgentProductSession,
         WorkerSymbolQueryToolExecution,
     )
+    from loushang.harness.session.bootstrap_utils import _WorkspaceToolBase
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
@@ -184,6 +197,9 @@ if TYPE_CHECKING:
         ProductPluginSelectionSeed,
         _PreparedCapabilityComposition,
         _WorkerOrdinarySessionBindingMethods,
+    )
+    from loushang.harness.session.resource_refresh_gate import (
+        ResourceCatalogRefreshGatePort,
     )
     from loushang.harness.session.tool_owner_binding import (
         _DeferredSessionCapabilityGeneration,
@@ -1870,6 +1886,26 @@ class CapabilityStartupRoots:
 _CapabilityRequestT = TypeVar("_CapabilityRequestT")
 
 
+class _CatalogSessionArguments(TypedDict):
+    """Session inputs derived from the original Catalog and workspace owners."""
+
+    initial_model_override: Model | None
+    settings_manager: SettingsManager
+    model_registry: ModelRegistry
+    resource_loader: ResourceLoader
+    diagnostics_service: DiagnosticsService
+    allowed_tool_names: list[str] | ToolSelection | None
+    active_tool_names: list[str] | None
+    default_activate_new_tools: bool
+    show_empty_tool_prompt: bool
+    exec_service: ExecService
+    sandbox_runtime: SandboxExecutionRuntime
+    workspace_capability_binding: CapabilityBundleProviderBinding
+    initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap
+    resource_catalog_refresh_bootstrap_factory: Callable[[int], InitialSessionResourceCatalogBootstrap]
+    resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort
+
+
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
@@ -2247,6 +2283,48 @@ class SessionStartupCustody(
             source_policy=policy,
         )
 
+    def session_arguments(
+        self,
+        *,
+        services: BootstrapServices,
+        defaults: DefaultToolProfileSnapshot,
+        model_override: Callable[[], Model | None],
+        product_base: _WorkspaceToolBase | None,
+        registry: WorkspaceToolRegistry | None,
+        allowed: list[str] | ToolSelection | None,
+        requested_active: list[str] | None,
+        initial_active: list[str] | None,
+        no_tools: NoToolsMode | None,
+        runtime: SandboxExecutionRuntime,
+        workspace: CapabilityBundleProviderBinding,
+        bootstrap: InitialSessionResourceCatalogBootstrap,
+        get_cwd: Callable[[], str],
+        get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
+    ) -> _CatalogSessionArguments:
+        """Prepare the Session through the same Catalog that owns its refresh."""
+        base = product_base if product_base is not None else self.base_assembly
+        active = initial_workspace_tool_names(initial_active, base, registry, defaults)
+        return _CatalogSessionArguments(
+            initial_model_override=model_override(),
+            settings_manager=services.settings_manager,
+            model_registry=services.model_registry,
+            resource_loader=services.resource_loader,
+            diagnostics_service=services.diagnostics_service,
+            allowed_tool_names=[] if no_tools == "all" else allowed,
+            active_tool_names=active,
+            default_activate_new_tools=no_tools != "all" and requested_active is None,
+            show_empty_tool_prompt=no_tools == "all",
+            exec_service=runtime.exec_service,
+            sandbox_runtime=runtime,
+            workspace_capability_binding=workspace,
+            initial_resource_catalog_bootstrap=bootstrap,
+            resource_catalog_refresh_bootstrap_factory=partial(
+                self.prepare_resource_catalog_refresh,
+                services=services, get_cwd=get_cwd, get_hosted_workspace=get_hosted_workspace,
+            ),
+            resource_catalog_refresh_lock=services.resource_catalog_refresh_lock,
+        )
+
     def prepare_resource_catalog_refresh(
         self,
         catalog_generation: int,
@@ -2313,8 +2391,7 @@ class SessionStartupCustody(
         if supplied_names.intersection(self.exact_tool_names):
             raise self.admission_failure(("peer_exact_tool_publisher",))
 
-    @contextmanager
-    def hold_catalog_workspace(
+    def construct_catalog_workspace_session(
         self,
         *,
         bundle: ResourceBundle,
@@ -2331,19 +2408,15 @@ class SessionStartupCustody(
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
         make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         registry: WorkspaceToolRegistry | None,
-    ) -> Iterator[tuple[
-        Callable[
-            [
-                Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
-                Callable[[_StartupSessionT], None],
-            ],
-            AgentProductSessionCompletion[_StartupSessionT],
+        construct: Callable[
+            [_RuntimeT, CapabilityBundleProviderBinding, _CapabilityAssemblyT | None,
+             _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
+             _CatalogWorkerT | None, _CatalogWorkerToolT | None,
+             InitialSessionResourceCatalogBootstrap], _StartupSessionT,
         ],
-        _RuntimeT, CapabilityBundleProviderBinding,
-        _CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
-        _CatalogWorkerT | None, _CatalogWorkerToolT | None,
-    ]]:
-        """Stage the workspace Plugin graph and selected Worker for one Session."""
+        finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
+    ) -> AgentProductSessionCompletion[_StartupSessionT]:
+        """Stage and hand off the workspace Plugin graph and selected Worker."""
         runtime_binding = self.catalog_selection.runtime
         cleanup: CleanupStep | None = None
         try:
@@ -2423,31 +2496,24 @@ class SessionStartupCustody(
                         name_conflict=lambda: worker_startup.failure("query_tool_name_conflict"),
                     )
 
-            def construct_session(
-                construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
-                finish: Callable[[_StartupSessionT], None],
-            ) -> AgentProductSessionCompletion[_StartupSessionT]:
-                # Catalog input rollback precedes aborting the unpublished Plugins.
-                session = adapter.construct_session(
-                    product_id=self.product_id,
-                    session_id=self.session_id,
-                    base_resource_bundle=bundle,
-                    construct=construct,
-                )
-                self._constructed_session = session
-
-                def complete() -> None:
-                    finish(session)
-                    if worker_tool is not None:
-                        worker_tool.bind_session(session)
-
-                return AgentProductSessionCompletion(session, complete)
-
-            yield (
-                construct_session, runtime, workspace_binding, capability_plugin_assembly,
-                base_plugin_session_assembly, product_base_session_assembly,
-                worker, worker_tool,
+            # Catalog input rollback precedes aborting the unpublished Plugins.
+            session = adapter.construct_session(
+                product_id=self.product_id,
+                session_id=self.session_id,
+                base_resource_bundle=bundle,
+                construct=partial(
+                    construct, runtime, workspace_binding, capability_plugin_assembly,
+                    base_plugin_session_assembly, product_base_session_assembly, worker, worker_tool,
+                ),
             )
+            self._constructed_session = session
+
+            def complete() -> None:
+                finish(session, workspace_binding)
+                if worker_tool is not None:
+                    worker_tool.bind_session(session)
+
+            return AgentProductSessionCompletion(session, complete)
         except BaseException as error:
             if cleanup is not None:
                 run_cleanup_steps(error, (cleanup,))
