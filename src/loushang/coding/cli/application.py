@@ -216,6 +216,7 @@ from loushang.harnesswork import create_work_event_log
 from loushang.harnesswork.cli import run_cli_work_log_inspection
 from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
+    build_cli_session_work,
     project_prepared_session_work_turns,
 )
 from loushang.method import (
@@ -386,12 +387,8 @@ async def run_cli(
             resolve_work_event_log=lambda args, project_root: create_work_event_log(
                 args.work_log, project_root
             ),
-            build_work_runtime=lambda session, event_log: create_coding_work_runtime(
-                session=session,
-                event_log=event_log,
-                session_id=lambda: session.session_id,
-            ),
-            bind_plain_work_port=SessionWorkHostPort,
+            build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
+            bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
             workflow_path=lambda args: (
                 Path(args.prompt_steps) if args.prompt_steps is not None else None
             ),
@@ -717,8 +714,5 @@ def _package_source_policy_reason(source: str) -> str | None:
     return None
 
 
-def _help_text(extension_flags: Mapping[str, ExtensionFlag] | None = None) -> str:
-    return format_agent_cli_help(
-        help_text(),
-        extension_flags=cast(Mapping[str, object] | None, extension_flags),
-    )
+def _help_text(extension_flags: Mapping[str, object] | None = None) -> str:
+    return format_agent_cli_help(help_text(), extension_flags=extension_flags)

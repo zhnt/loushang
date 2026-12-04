@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.foundation._owned_tasks import _join_for_execution_settlement
@@ -786,6 +786,26 @@ class _OpenPromptWork(Protocol):
         event_log: EventLogBackend,
         session_id: SessionIdReader,
     ) -> SessionWorkRuntime: ...
+
+
+class _RecordedPromptSession(SessionPromptPort, Protocol):
+    @property
+    def session_id(self) -> str: ...
+
+
+def build_cli_session_work(
+    session: object,
+    event_log: object,
+    *,
+    open_work: _OpenPromptWork,
+) -> SessionWorkRuntime:
+    """Bind the host's admitted Session and event log to their original Work profile."""
+    recorded = cast(_RecordedPromptSession, session)
+    return open_work(
+        session=recorded,
+        event_log=cast(EventLogBackend, event_log),
+        session_id=lambda: recorded.session_id,
+    )
 
 
 class SessionWorkHostPort:
