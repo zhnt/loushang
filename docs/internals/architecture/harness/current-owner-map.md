@@ -10521,3 +10521,41 @@ source increased by one line. Compatibility adaptation cost zero lines.
 Coding has 42,391 directory lines and 43,397 including the existing external
 attribution. This is 16,070 below fixed main and 28,397 above the target.
 Full P1–P4, native Windows and final attribution remain open.
+
+### Interactive Goal task publication and workspace evidence
+
+Embedded and Hosted commands still enter through Coding's InteractiveGoal.
+[HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+now runs the complete task publication under the original Session admission.
+It observes the bounded inventory through Harness Workspace, checks current
+authority again, resolves the Method and its identity, builds the allowance
+on the retained transport, and commits the original task contract. The
+snapshot refresh also reads through the same HarnessWork owner during Work
+selection and review. Coding supplies the task profile, prompts, Method turn
+binding and allowance error vocabulary.
+
+[HarnessWork planning](../../../../src/loushang/harnesswork/integrations/planning.py)
+uses the existing Work tool policy to match each requested workspace write
+to the original subject and effects. The Coding tool-policy implementation,
+inventory callback and Method/allowance publication callbacks exited. The
+old workspace-inventory import still resolves.
+
+The five Coding entry signatures matched the baseline `5235a8c75`.
+The frozen baseline and the first migration run passed the same 25
+Embedded and Hosted cases. At `1cfe621da`, the two inventory cases, Hosted
+publication recheck and three current runtime architecture cases passed.
+The inventory close test now intercepts the real HarnessWork operation.
+One overlapping intermediate run hit the 35-second deadline in the
+review-required cold projection case. Both cold-projection variants
+passed on a targeted run at `1cfe621da`, covering preservation of the
+original journals and refusal of stale or corrupt evidence. Scoped Ruff
+and mypy passed.
+
+Coding removed 69 lines and added 14. HarnessWork added 46 net, Harness
+proper had zero net change, and total production source fell by nine.
+The inventory import accounts for three compatibility lines. Coding
+adapters have 2,324 physical lines, with internal in-degree and out-degree
+both four. Coding totals 42,336 directory lines and 43,342 with the
+previously attributed external source. This is 16,125 below fixed main and
+28,342 above the target. Full P1–P4, native Windows and final attribution
+remain open.
