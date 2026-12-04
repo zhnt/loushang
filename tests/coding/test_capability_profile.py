@@ -884,3 +884,49 @@ def test_session_shutdown_cancels_external_side_question_before_factory_disposal
 
     asyncio.run(scenario())
     assert events == ["cancel", "dispose"]
+
+
+@pytest.mark.parametrize("rollback_fails", [False, True])
+def test_direct_session_worker_registration_failure_keeps_original_cleanup_order(
+    tmp_path, monkeypatch, rollback_fails
+):
+    from loushang.harness.capabilities import StagedResourceCompositionCandidate
+    from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
+
+    events = []
+    dispose_side = LegacySideQuestionBinding.dispose
+    dispose_resources = StagedResourceCompositionCandidate.dispose
+
+    def rollback_worker():
+        events.append("rollback worker")
+        if rollback_fails:
+            raise RuntimeError("injected Worker rollback failure")
+
+    def fail_registration(session, *args, **kwargs):
+        events.append("stage worker")
+        session._worker_turn_tool_lease = SimpleNamespace(rollback_registration=rollback_worker)
+        raise RuntimeError("injected Worker registration failure")
+
+    def close_side(binding):
+        events.append("dispose side question")
+        dispose_side(binding)
+
+    def close_resources(candidate):
+        events.append("dispose resources")
+        dispose_resources(candidate)
+
+    monkeypatch.setattr(AgentSession, "_stage_worker_query_tool", fail_registration)
+    monkeypatch.setattr(LegacySideQuestionBinding, "dispose", close_side)
+    monkeypatch.setattr(StagedResourceCompositionCandidate, "dispose", close_resources)
+
+    async def scenario():
+        manager = await SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
+        with pytest.raises(RuntimeError, match="injected Worker registration failure") as error:
+            AgentSession(agent=Agent(initial_state={"system_prompt": "Coding"}), session_manager=manager)
+        assert getattr(error.value, "__notes__", []) == (
+            ["Coding Worker turn Tool admission rollback also failed: injected Worker rollback failure"]
+            if rollback_fails else []
+        )
+
+    asyncio.run(scenario())
+    assert events == ["stage worker", "rollback worker", "dispose side question", "dispose resources"]
