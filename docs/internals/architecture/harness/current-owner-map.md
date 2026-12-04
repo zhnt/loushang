@@ -9165,3 +9165,33 @@ in-degree five and out-degree five. Coding has 44,169 directory lines
 and 109 internal edges. Its 45,175 attributed lines are 14,292 below
 fixed main and 30,175 above the target. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Windows Worker pending C5 recovery admission
+
+At `863d3a169`, the
+[Harness Package Windows receipt owner](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+uses the same Product activation store for pending recovery admission and
+native launch state writes. The
+[Windows activation access owner](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+opens the original read-only journal for presence and opens it again at
+the retained-attempt read site. The existing Session graph preflight
+still checks the base policy first. The original refusal code and
+native handoff are preserved. Coding supplies the journal record type
+and Product failure policy. The old Coding recovery execution callback
+exited; the private compatibility entry forwards to the same owner.
+
+The same 12 Linux tests passed before and after. The native Windows C5
+case skipped on Linux. Eight controlled invocations of the real pending
+Host entry matched signatures, ordered effects and outcomes for absent,
+uncommitted, settled and unsettled state, stale base, invalid generation,
+and both journal read failure sites. The controlled comparison replaced
+the native handoff and performed no native Windows launch. The existing
+import boundary, scoped Ruff and scoped mypy passed.
+
+Coding removed 25 lines and added 11. Harness removed one and added
+20. System production Python increased five lines. The retained private
+compatibility forwarding binding uses three physical lines. Package has
+13,854 lines, in-degree 12 and out-degree seven. Coding has 44,155
+directory lines and 109 internal edges. Its 45,161 attributed lines are
+14,306 below fixed main and 30,161 above the target. Full P1–P4 and
+native Windows acceptance remain open.
