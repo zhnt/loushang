@@ -43,6 +43,9 @@ from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
     open_fenced_product_manifest_reader,
 )
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
+)
 from loushang.harness.package_product.product_worker_candidate import (
     WorkerPackageCandidateV1,
 )
@@ -50,8 +53,17 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,
 )
+from loushang.harness.plugin_management.package_gc_reservation import (
+    PluginPackageGcReservationJournal,  # noqa: F401 (constructor annotation)
+)
 from loushang.harness.resource_catalog.bootstrap_projection import (
     preview_fenced_product_resources,
+)
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,  # noqa: F401 (constructor annotation)
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    PackageProductLocalWheelPolicy,  # noqa: F401 (constructor annotation)
 )
 
 from .epoch_layout import (
