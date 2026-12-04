@@ -50,7 +50,6 @@ from loushang.harness.plugin_management import (
     decode_plugin_enablement_migration_snapshots as decode_plugin_enablement_migration_snapshots,
 )
 from loushang.harness.plugin_management.assembly import (
-    _LegacyPluginManagementLifecycle,
     _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
 )
@@ -238,7 +237,6 @@ def _session_owner_lease_path(
 
 @dataclass(slots=True)
 class CodingPluginLifecycle(
-    _LegacyPluginManagementLifecycle[CodingPluginLifecycleStateLayout, CodingOwnerGenerationEvidenceLedger],
     _PluginSessionLifecycle[
         CodingPluginLifecycleStateLayout,
         CodingOwnerGenerationEvidenceEventV1,

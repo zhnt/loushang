@@ -14,27 +14,21 @@ from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.package_product import _legacy_runtime
 from loushang.harness.plugin_management import (
-    PluginDesiredStateLedger,
     PluginInstallationKeyV1,
     PluginInstanceLeaseFamilyReleaseV1,
     PluginInstanceLeaseFamilyV1,
-    PluginInstanceRuntimeLedger,
-    PluginPackageLifecycleLedger,
     PluginPackageRevisionRefV1,
     PluginRetirementIntentLedger,
-    PluginRetirementSetLedger,
 )
 from loushang.harness.plugin_management.assembly import (
     _complete_settled_host_retirement,
+    _LegacyPluginManagementLifecycle,
     _SettledHostRetirementPolicy,
 )
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeInventorySnapshotV1,
 )
 from loushang.harness.plugin_management.retirement import PluginRetirementIntentV1
-from loushang.harness.plugin_management.security_acceptance import (
-    PluginInstanceSecurityRetirementJournal,
-)
 from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
 from loushang.harness.session._plugin_retirement import (
     OwnerRetirementReportPolicy,
@@ -237,10 +231,6 @@ def _family_release_record(
     )
 
 
-class _StartupLeaseState(Protocol):
-    _owns_process_startup_lease: bool
-
-
 _LeaseLifecycleContra = TypeVar("_LeaseLifecycleContra", contravariant=True)
 _OwnerLeaseContra = TypeVar("_OwnerLeaseContra", contravariant=True)
 _SessionLeaseCo = TypeVar("_SessionLeaseCo", covariant=True)
@@ -261,18 +251,13 @@ class _SessionLeaseFactory(Protocol[_LeaseLifecycleContra, _OwnerLeaseContra, _S
     ) -> _SessionLeaseCo: ...
 
 
-class _PluginSessionLifecycle(Generic[RootsT, EventT, FamilyT, LeaseT]):
-    # All fields remain on the real Product facade; no second lifecycle state.
+class _PluginSessionLifecycle(
+    _LegacyPluginManagementLifecycle[RootsT, _OwnerGenerationEvidenceLedger[EventT, FamilyT]],
+    Generic[RootsT, EventT, FamilyT, LeaseT],
+):
+    """Bind Session membership to the same management ledgers and startup lease."""
+
     __slots__ = ()
-    layout: RootsT
-    startup_id: str
-    desired: PluginDesiredStateLedger
-    instances: PluginInstanceRuntimeLedger
-    retirement_sets: PluginRetirementSetLedger
-    packages: PluginPackageLifecycleLedger
-    security: PluginInstanceSecurityRetirementJournal
-    owner_evidence: _OwnerGenerationEvidenceLedger[EventT, FamilyT]
-    _owns_process_startup_lease: bool
     _membership_policy: _MembershipPolicy
     _owner_lease_type: type[LeaseT]
     _settled_host_policy: _SettledHostRetirementPolicy
@@ -301,10 +286,7 @@ class _PluginSessionLifecycle(Generic[RootsT, EventT, FamilyT, LeaseT]):
         _legacy_runtime._release_process_startup_lease(
             policy.startup_path(self.layout, self.startup_id),
         )
-        # The concrete facade declares the slot; this is a typed view of the
-        # same object, keeping the mixin free of slots or duplicated state.
-        state: _StartupLeaseState = self
-        state._owns_process_startup_lease = False
+        self._owns_process_startup_lease = False
 
     def complete_startup_recovery(self) -> None:
         """Seal Package recovery after the composition root reconciles Instances."""
