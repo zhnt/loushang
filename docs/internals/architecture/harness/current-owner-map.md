@@ -7822,3 +7822,40 @@ in-degree 2 and out-degree 16. Coding totals 46,295 attributed lines,
 including 45,289 directory lines and 109 directed internal edges. The gap
 to the target is 31,295 lines. Full P1–P4, native platform evidence and final
 attribution remain open.
+
+### Root multiagent binding and child Session factory
+
+At `13221756d`, the original Composition startup hook calls
+[Harness Session subagent construction](../../../../src/loushang/harness/session/subagent.py)
+to combine the selected base Tools and selected capability Tools, bind
+the current Session model and workspace lease factory, and install the
+child factory into the existing root input and control owner. The same
+Harness component now validates the child factory's workspace, resolves
+its model and host defaults, and constructs the existing child runtime
+and cleanup owner. Coding's root Session and Goal delegation both keep
+using the original `CodingSubagentFactory` entry. Coding supplies role
+definitions, the exact Tool identities, workspace ceiling, worktree
+policy and runtime constructor.
+
+Fifteen ordinary non-live tests passed at both revisions. They exercise
+root and child Session assembly, read-only Tool limits and refusal,
+existing root queue attachment, isolated worktree leases, and approval
+cleanup on disposal and cancellation. Direct comparison matched two
+callable signatures and five constructor traces, including missing
+directory refusal before host discovery and duplicate or unknown exact
+Tool refusal. Scoped Ruff and mypy passed. The Arch case with an actual
+child and a fenced first-party Plugin also passed on both revisions in
+environments with one editable installation matching the corresponding
+source tree. The default environment refused that case at both revisions
+because its editable metadata named another checkout. The final baseline
+used an offline editable build with a separate environment so no competing
+distribution metadata was visible.
+
+Coding removed 72 lines and added 30 for its existing entry points and
+policy bindings. Harness gained 98 net and the four production roots
+gained 56. The batch added zero compatibility entry points. Composition
+now has 5,242 lines with in-degree 13 and out-degree 14. Session has
+2,091 lines with in-degree 9 and out-degree 10. Coding totals 46,253
+attributed lines, including 45,247 directory lines and 109 directed
+internal edges. The gap to the target is 31,253 lines. Full P1–P4, native
+platform evidence and final attribution remain open.
