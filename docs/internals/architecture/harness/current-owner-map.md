@@ -8492,3 +8492,31 @@ The four production roots lost 22 net and no compatibility entry was
 added. Package has 13,908 lines, in-degree 12 and out-degree 7. Coding
 has 44,639 directory lines, 109 internal edges and 45,645 attributed
 lines. This is 13,822 below fixed main and 30,645 above the target.
+
+### Shared evidence for first-B review and admission
+
+At `a352e1bcf`, the existing
+[Harness Source evidence reader](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
+binds the Source member, Product label, inventory reader and operation
+diagnostics for the builtin-only, removed-local and disabled-only reviews.
+It gives builtin and removal pre-fence admission the same binding.
+The local Skill, Prompt and Theme admission also draws its Source policy
+and snapshot reader from that owner when admitting or reopening a
+selection. Coding supplies the original review and receipt record types
+and Product-specific refusal codes. Each route still performs its own
+validation against the same frozen evidence.
+
+The same 17 non-live Linux cases passed on both revisions. They cover
+pre-fence refusal, verified builtin and removal reviews, interruption and
+durable receipt replay, and reopening a Prompt acceptance after its
+original Source is absent. The 17 exported names and six locally declared
+public function signatures match. Ruff, scoped mypy and a cold CLI import
+passed. The legacy enablement token inventory reports the same two
+Harness paths and one Coding path out of sync on the baseline and on the
+proposed revision.
+
+Coding removed 34 lines and added 14. Harness removed 36 and added 76.
+The four production roots gained 20 net and no compatibility entry was
+added. Package has 13,888 lines, in-degree 12 and out-degree 7. Coding
+has 44,619 directory lines, 109 internal edges and 45,625 attributed lines.
+It is down 13,842 from fixed main and 30,625 above the target.
