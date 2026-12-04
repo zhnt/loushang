@@ -64,12 +64,13 @@ from loushang.apphost.integrations._session_projection import (
     _HostedApprovalPresentation as _HostedApprovalPresentation,
 )
 from loushang.apphost.integrations._session_projection import (
-    _SnapshotProjection as _SnapshotProjection,
-)
-from loushang.apphost.integrations._session_projection import (
+    _HostedDeferredPresentation,
     observe_hosted_goal_batches,
     observe_hosted_work_run,
     uses_automatic_title,
+)
+from loushang.apphost.integrations._session_projection import (
+    _SnapshotProjection as _SnapshotProjection,
 )
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
@@ -2630,6 +2631,9 @@ class _HostedDetachedHistory(_ResumeWriterHistory, Protocol):
     @property
     def source_fingerprint(self) -> str: ...
 
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
 
 class _HostedDetachedDisplay(Protocol):
     @property
@@ -2648,6 +2652,7 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
 
     def require_current_source(self) -> None: ...
     async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
+    async def close(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -3053,3 +3058,134 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         if self._delegate is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         return self._delegate
+
+
+_HostedPlanCo = TypeVar("_HostedPlanCo", bound="_ResumePlanRead", covariant=True)
+
+
+class _HostedDetachedPlanning(Protocol[_HostedPlanCo]):
+    async def current(self) -> _HostedPlanCo: ...
+    async def start(
+        self, *, project_cwd: Callable[[], Path | None],
+        load_workspace_models: Callable[[Path], None],
+    ) -> None: ...
+    async def close(self) -> None: ...
+
+
+class _HostedActiveExecution(Protocol):
+    def create_execution_work(
+        self, text: str, cancel_requested: Callable[[], bool],
+        images: list[ImagePart] | None,
+        input_metadata: Mapping[str, JSONValue] | None,
+    ) -> ExecutionWorkV1: ...
+
+
+class _HostedDeferredSession(
+    _HostedDeferredPresentation[SnapshotT, EventT],
+    Generic[SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT],
+):
+    """Keep detached presentation, planning and the live control in one binding."""
+
+    _source: _HostedDetachedSource[_HostedWriterT]
+    _control: _DeferredSessionControl[_HostedBindingT, _HostedWriterT]
+    _planning: _HostedDetachedPlanning[_HostedResumePlanT]
+    _open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]]
+    _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
+
+    def _start_detached_control(
+        self, *, source: _HostedDetachedSource[_HostedWriterT],
+        settings_manager: SettingsManager, model_catalog: ModelCatalog,
+        initial_model: Model | ModelSelection | None,
+        active_model: Callable[[_HostedBindingT], Model | None],
+        open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
+        read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
+        closed_message: str, invalid_activation: type[RuntimeError],
+    ) -> None:
+        self._open_writer_at_plan = open_writer_at_plan
+        self._read_detached_goal_journals = read_goal_journals
+        self._control = _DeferredSessionControl(
+            source=source, settings_manager=settings_manager, model_catalog=model_catalog,
+            initial_model=initial_model, active_model=active_model, open_writer=self._open_detached_writer,
+            closed_message=closed_message, invalid_activation=invalid_activation,
+        )
+
+    if TYPE_CHECKING:
+        async def activate(
+            self, text: str, *, scope: ScopedAppServicePortV1, subject_control: SessionSnapshotRequestV1,
+            subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
+            input_metadata: Mapping[str, JSONValue] | None = None,
+        ) -> _PublishedResumeInput: ...
+
+    def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
+        return self._control.emit
+
+    @property
+    def control(self) -> SessionControlPort:
+        return cast(SessionControlPort, self._control)
+
+    @property
+    def execution_available(self) -> bool:
+        return self._control.execution_available
+
+    @property
+    def supports_interactive_goal_recovery(self) -> bool:
+        return self._active is None and self.execution_available
+
+    async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
+        return await self._control.observe_goal_recovery(
+            read_journals=self._read_detached_goal_journals,
+        )
+
+    @property
+    def current_model(self) -> Model | None:
+        return self._control.current_model()
+
+    async def set_model(self, selection: ModelSelection) -> None:
+        await self._control.set_model(selection)
+
+    async def set_thinking_level(self, level: str) -> None:
+        await self._control.set_thinking_level(level)
+
+    async def _open_detached_writer(
+        self, require_current: Callable[[], None],
+    ) -> _HostedWriterT:
+        return await self._control.prepare_detached_writer(
+            require_current, read_plan=self._current_plan,
+            open_writer=self._open_writer_at_plan,
+        )
+
+    async def _current_plan(self) -> _HostedResumePlanT:
+        return await self._planning.current()
+
+    def _resource_history_records(self) -> tuple[AgentTranscriptRecord, ...]:
+        self._source.require_current_source()
+        return self._source.history.records
+
+    def create_execution_work(
+        self, text: str, cancel_requested: Callable[[], bool],
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
+    ) -> ExecutionWorkV1:
+        active = self._active
+        if active is not None:
+            return cast(_HostedActiveExecution, active).create_execution_work(
+                text, cancel_requested, images, input_metadata,
+            )
+        return _HostedResumeInputExecutionWork.from_current_subject(
+            text,
+            cancel_requested,
+            activate=self.activate,
+            on_success=self.start_title_if_unnamed,
+            images=images,
+            input_metadata=input_metadata,
+        )
+
+    def _require_snapshot_open(self) -> None:
+        if self._control.closing:
+            raise self._control._invalid_activation()
+
+    async def close(self) -> None:
+        await self._control.close_session(self._close_detached, self._planning.close)
+
+    async def _close_detached(self) -> None:
+        await self._close_detached_presentation(self._source.close)

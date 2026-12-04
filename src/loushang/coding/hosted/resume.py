@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -11,21 +11,15 @@ from typing import TYPE_CHECKING, Unpack, cast
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
-from loushang.apphost.integrations._session_projection import (
-    _HostedDeferredPresentation,
-)
 from loushang.apphost.integrations.resource_tools import (
     HostReferencePolicy,
 )
 from loushang.apphost.integrations.session_control import (
-    _DeferredSessionControl,
-    _HostedResumeInputExecutionWork,
+    _HostedDeferredSession,
     _HostedResumePreparationInput,
 )
-from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
-from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import BootstrapServices
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
@@ -64,13 +58,10 @@ from loushang.coding.runtime.resume_planning import (
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
-from loushang.harness.events import RuntimeEvent
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session import SessionControlPort
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
-from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
@@ -78,8 +69,9 @@ if TYPE_CHECKING:
 
 
 class CodingDeferredHostedSessionV1(
-    _HostedDeferredPresentation[
-        CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
+    _HostedDeferredSession[
+        CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
+        CodingRealHostedSessionV1, SessionManager, SessionActivationPlanV1,
     ]
 ):
     """One AppHost binding from detached history through first activation."""
@@ -87,9 +79,7 @@ class CodingDeferredHostedSessionV1(
     _approval_action = "Resume approval"
     _approval_publish_rollback = False
     _event_type = CodingHostedEventProjectionV1
-
-    def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
-        return self._control.emit
+    _source: CodingHostedResumeSourceV1
 
     def __init__(
         self,
@@ -122,12 +112,16 @@ class CodingDeferredHostedSessionV1(
         self._user_choice_enabled = user_choice_enabled
         self._output_capture_factory = output_capture_factory
         self._product_owner_selection = product_owner_selection
-        self._control = _DeferredSessionControl[CodingRealHostedSessionV1, SessionManager](
+        self._start_detached_control(
             source=source,
             settings_manager=services.settings_manager,
             model_catalog=services.model_registry,
             initial_model=model, active_model=lambda active: active.current_model,
-            open_writer=self._open_detached_writer,
+            open_writer_at_plan=lambda plan: source.manager_type._load_resume_writer(
+                source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+                _factory=source.writer_factory,
+            ),
+            read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
         )
@@ -141,46 +135,8 @@ class CodingDeferredHostedSessionV1(
         )
 
     @property
-    def control(self) -> SessionControlPort:
-        return cast(SessionControlPort, self._control)
-
-    @property
     def _active(self) -> CodingRealHostedSessionV1 | None:
         return self._control.resume_binding
-
-    @property
-    def execution_available(self) -> bool:
-        return self._control.execution_available
-
-    @property
-    def supports_interactive_goal_recovery(self) -> bool:
-        return self._active is None and self.execution_available
-
-    async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
-        return await self._control.observe_goal_recovery(
-            read_journals=read_interactive_goal_recovery,
-        )
-
-    @property
-    def current_model(self) -> Model | None:
-        return self._control.current_model()
-
-    async def set_model(self, selection: ModelSelection) -> None:
-        await self._control.set_model(selection)
-
-    async def set_thinking_level(self, level: str) -> None:
-        await self._control.set_thinking_level(level)
-
-    async def _open_detached_writer(
-        self, require_current: Callable[[], None],
-    ) -> SessionManager:
-        return await self._control.prepare_detached_writer(
-            require_current, read_plan=self._current_plan,
-            open_writer=lambda plan: self._source.manager_type._load_resume_writer(
-                self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-                _factory=self._source.writer_factory,
-            ),
-        )
 
     def _resume_policy(self) -> NativeResumePolicy:
         policy = workspace_tool_runtime_settings(self._services.settings_manager).policy_engine
@@ -197,9 +153,6 @@ class CodingDeferredHostedSessionV1(
             policy_digest=lambda: policy.configuration_fingerprint(),
         )
 
-    async def _current_plan(self) -> SessionActivationPlanV1:
-        return await self._planning.current()
-
     async def start_background_planning(self) -> None:
         await self._planning.start(
             project_cwd=lambda: (
@@ -210,32 +163,8 @@ class CodingDeferredHostedSessionV1(
             load_workspace_models=partial(load_workspace_models, self._services),
         )
 
-    def _resource_history_records(self) -> tuple[AgentTranscriptRecord, ...]:
-        self._source.require_current_source()
-        return self._source.history.records
-
-    def create_execution_work(
-        self, text: str, cancel_requested: Callable[[], bool],
-        images: list[ImagePart] | None = None,
-        input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> ExecutionWorkV1:
-        if self._active is not None:
-            return self._active.create_execution_work(text, cancel_requested, images, input_metadata)
-        return _HostedResumeInputExecutionWork.from_current_subject(
-            text,
-            cancel_requested,
-            activate=self.activate,
-            on_success=self.start_title_if_unnamed,
-            images=images,
-            input_metadata=input_metadata,
-        )
-
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
-
-    def _require_snapshot_open(self) -> None:
-        if self._control.closing:
-            raise CodingHostedCatalogError()
 
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,
@@ -261,7 +190,6 @@ class CodingDeferredHostedSessionV1(
         images: list[ImagePart] | None = None,
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _ActivatedHostedResumeV1:
-
         from loushang.coding.resume.continuation import (
             CodingResumePreparedContinuation,
             prepare_coding_resume_continuation,
@@ -333,12 +261,6 @@ class CodingDeferredHostedSessionV1(
         return _ActivatedHostedResumeV1(
             continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
-
-    async def close(self) -> None:
-        await self._control.close_session(self._close_detached, self._planning.close)
-
-    async def _close_detached(self) -> None:
-        await self._close_detached_presentation(self._source.close)
 
 
 @dataclass(frozen=True, slots=True)
