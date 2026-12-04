@@ -833,9 +833,7 @@ class HostedCandidateConstruction:
         """Choose the admitted construction route before taking a candidate owner."""
         if not self._accepting:
             raise self._error()
-        candidate: _WritableCandidateT | _HostedHistoryCandidate[
-            DisplayT, _ResumeConstructionSourceT
-        ] = require_hosted_construction_candidate(
+        candidate = require_hosted_construction_candidate(
             opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
         )
         if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
