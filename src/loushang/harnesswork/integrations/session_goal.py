@@ -79,7 +79,10 @@ from loushang.harnesswork.goal.tasks import (
     is_host_verification_replay,
 )
 from loushang.harnesswork.integrations.agent_session import (
+    agent_provider_window_is_open,
+    agent_stream_supports_prepared_requests,
     first_agent_invocation_failure,
+    read_agent_stream,
 )
 from loushang.harnesswork.integrations.goal_run import control_observed_goal
 from loushang.harnesswork.integrations.session import (
@@ -107,13 +110,12 @@ from loushang.harnesswork.types import (
 )
 
 if TYPE_CHECKING:
-    from loushang.agent import Agent
-    from loushang.agent.types import StreamFn
     from loushang.harness.extensions.runner import ExtensionRunner
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TaskPolicy, TrustedReviewRecord
+    from loushang.harnesswork.integrations.agent_session import StreamFn
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
@@ -713,7 +715,7 @@ class SessionGoalExecutionProfile:
             for name in (*self.file_tools, self.command_tool)
         ):
             raise GoalError(f"{self.label} does not support replacement tool providers")
-        if ordinary and cast("Agent", session.runtime.agent).state.provider_window is not None:
+        if ordinary and agent_provider_window_is_open(session.runtime.agent):
             raise GoalError("current Session Goal requires an available invocation tool prompt")
         if model_planning and not ordinary:
             session.set_auto_retry_enabled(False)
@@ -725,10 +727,8 @@ class SessionGoalExecutionProfile:
     def ordinary_transport(
         session: AgentProductSession, *, standard_stream: StreamFn,
     ) -> StreamFn:
-        from loushang.agent.model_transport import is_prepared_request_conformant
-
-        delegate = cast("Agent", session.runtime.agent).stream_fn
-        if delegate is not standard_stream and not is_prepared_request_conformant(delegate):
+        delegate = read_agent_stream(session.runtime.agent)
+        if delegate is not standard_stream and not agent_stream_supports_prepared_requests(delegate):
             raise GoalError("current Session planning requires a prepared-request transport")
         return delegate
 
@@ -1375,10 +1375,11 @@ class _SessionGoalLifetime:
         )
 
     def _check_current_transport(self) -> None:
-        if self._ordinary_session:
-            agent = cast("Agent", self._session.runtime.agent)
-            if agent.stream_fn is not self._ordinary_transport:
-                raise GoalError("Session transport changed; current Goal requires its original execution transport")
+        if (
+            self._ordinary_session
+            and read_agent_stream(self._session.runtime.agent) is not self._ordinary_transport
+        ):
+            raise GoalError("Session transport changed; current Goal requires its original execution transport")
 
     @asynccontextmanager
     async def _guard_goal_construction(

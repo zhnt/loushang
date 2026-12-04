@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent.json_codec import serialize_tool_result
 from loushang.agent.types import AgentToolResult
+from loushang.agent.types import StreamFn as StreamFn
 from loushang.foundation.json import (
     JsonValueError,
     require_json_mapping,
@@ -27,6 +28,9 @@ from loushang.harnesswork.integrations.session import (
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.types import DeliveryHint, WorkEventFact, WorkRecordingPolicy
 
+if TYPE_CHECKING:
+    from loushang.agent import Agent
+
 AgentMessageSerializer = Callable[[object], Mapping[str, object]]
 
 
@@ -38,6 +42,20 @@ class AgentWorkFactProjectionContext:
 
 _TRANSCRIPT_MESSAGE_CODEC = create_agent_transcript_message_codec()
 _AGENT_INVOCATION_COMPLETED = "AgentInvocationCompleted"
+
+
+def agent_provider_window_is_open(agent: object) -> bool:
+    return cast("Agent", agent).state.provider_window is not None
+
+
+def read_agent_stream(agent: object) -> StreamFn:
+    return cast("Agent", agent).stream_fn
+
+
+def agent_stream_supports_prepared_requests(stream: StreamFn) -> bool:
+    from loushang.agent.model_transport import is_prepared_request_conformant
+
+    return is_prepared_request_conformant(stream)
 
 
 def first_agent_invocation_failure(
