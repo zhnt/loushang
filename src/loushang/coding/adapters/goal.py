@@ -71,6 +71,7 @@ from loushang.harnesswork.integrations.planning import inspect_profile_goal
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
+    _GoalSessionAssembly,
     _SessionGoalLifetime,
 )
 from loushang.harnesswork.integrations.session_goal import (
@@ -133,13 +134,15 @@ class CodingGoal(_SessionGoalLifetime):
     _goal_unprepared_error = "unprepared Coding Goal operation"
 
     _goal_execution_profile = _GOAL_EXECUTION_PROFILE
-    _goal_work_profile = CODING_WORK_PROFILE
-    _goal_store_factory = GoalJournal
-    _goal_transcript_reader = staticmethod(_open_goal_transcript_reader)
-    _goal_transcript_namespace = "coding-goal"
-    _goal_verification_type = CodingVerificationExecutor
-    _goal_fixed_policy = CalculatorPolicy
-    _goal_planning_policy = staticmethod(_read_planning_policy)
+    _goal_assembly = _GoalSessionAssembly(
+        work_profile=CODING_WORK_PROFILE,
+        store_type=GoalJournal,
+        open_reader=_open_goal_transcript_reader,
+        transcript_namespace="coding-goal",
+        verification_type=CodingVerificationExecutor,
+        fixed_policy=CalculatorPolicy,
+        planning_policy=_read_planning_policy,
+    )
 
     def __init__(self, workspace: Path, data_root: Path):
         super().__init__(workspace, data_root)

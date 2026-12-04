@@ -1267,6 +1267,10 @@ class RepositoryCloseoutPolicy:
 
 
 class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
+    pass
+
+
+class _DelegatedGoalPolicy(_SessionGoalPolicy, Protocol):
     delegation: SessionGoalDelegation
     source_reader: TranscriptSourceReader | None
 
@@ -1306,6 +1310,19 @@ class _GoalSessionRuntime(Protocol):
     async def dispose_session_runtime(self) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _GoalSessionAssembly:
+    """Product bindings used by the original Goal and Work assembly."""
+
+    work_profile: SessionWorkProfile
+    store_type: type[JsonlGoalRecordStore]
+    open_reader: Callable[[Path, str], TranscriptSourceReader]
+    transcript_namespace: str
+    verification_type: type[VerificationExecutor]
+    fixed_policy: Callable[..., _SessionGoalPolicy]
+    planning_policy: Callable[[Any], Callable[..., _SessionGoalPolicy]]
+
+
 class _SessionGoalLifetime:
     """Keep Goal admission, Work commands and retirement with the Session.
 
@@ -1321,13 +1338,7 @@ class _SessionGoalLifetime:
     _goal_verification_operation: ClassVar[str]
     _goal_unprepared_error: ClassVar[str]
     _goal_execution_profile: ClassVar[SessionGoalExecutionProfile]
-    _goal_work_profile: ClassVar[SessionWorkProfile]
-    _goal_store_factory: ClassVar[Callable[[Path, GoalHeader], JsonlGoalRecordStore]]
-    _goal_transcript_reader: ClassVar[Callable[[Path, str], TranscriptSourceReader]]
-    _goal_transcript_namespace: ClassVar[str]
-    _goal_verification_type: ClassVar[type[VerificationExecutor]]
-    _goal_fixed_policy: ClassVar[Callable[..., _SessionGoalPolicy]]
-    _goal_planning_policy: ClassVar[Callable[[Any], Callable[..., _SessionGoalPolicy]]]
+    _goal_assembly: ClassVar[_GoalSessionAssembly]
     _session: AgentProductSession
     workspace: Path
     data_root: Path
@@ -1595,18 +1606,19 @@ class _SessionGoalLifetime:
         additional_tool_policy: PolicyEvaluator | None = None,
     ) -> None:
         """Bind the original Work writer, evidence and operation admission together."""
+        assembly = self._goal_assembly
         profile = self._profile
         use_delegation = getattr(profile, "execution_policy", None) is not None
         header, log = self._open_goal_work_history(
-            policy_id, create=create, profile=self._goal_work_profile,
-            new_store=type(self)._goal_store_factory, planning_tool_policy=planning_tool_policy,
+            policy_id, create=create, profile=assembly.work_profile,
+            new_store=assembly.store_type, planning_tool_policy=planning_tool_policy,
         )
         transcript_source = None
         if transcript_retained_until is not None or use_delegation:
             transcript_source = await self._open_goal_transcript(
                 self._session.session_manager.get_session_file(),
-                open_reader=type(self)._goal_transcript_reader,
-                binding_namespace=self._goal_transcript_namespace,
+                open_reader=assembly.open_reader,
+                binding_namespace=assembly.transcript_namespace,
                 retained_until=transcript_retained_until,
             )
         blobs = SessionBlobStore(self.data_root, self.session_id)
@@ -1617,7 +1629,7 @@ class _SessionGoalLifetime:
                 profile, blobs, self._source_reader, identity.store_identity,
                 approval_resolver, additional_tool_policy,
             )
-        executor = self._goal_verification_type(
+        executor = assembly.verification_type(
             session=cast("_VerificationSession", self._session), blobs=blobs, event_log=log,
             cancel_command=lambda: self._session.settle_command_execution(interrupted=True),
         )
@@ -1627,11 +1639,7 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = (
-            type(self)._goal_planning_policy(profile)
-            if self._model_planning
-            else type(self)._goal_fixed_policy
-        )
+        policy_factory = assembly.planning_policy(profile) if self._model_planning else assembly.fixed_policy
         planning_inputs = (
             dict(
                 allowance=self._allowance, tool_policy=planning_tool_policy,
@@ -1651,8 +1659,9 @@ class _SessionGoalLifetime:
             **planning_inputs,
         )
         if self._delegation is not None:
-            self._policy.delegation = self._delegation
-            self._policy.source_reader = self._source_reader
+            delegated_policy = cast(_DelegatedGoalPolicy, self._policy)
+            delegated_policy.delegation = self._delegation
+            delegated_policy.source_reader = self._source_reader
         self._bind_goal_controller(
             header, next_work=self._policy, acceptance=self._policy, binding=self._goal_binding,
         )
