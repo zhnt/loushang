@@ -9720,3 +9720,34 @@ No compatibility entry was added. Hosted has 4,949 lines, in-degree one and
 out-degree ten. Coding has 43,598 directory lines, 109 directed internal edges
 and 44,604 attributed lines. It is 14,863 below fixed main and 29,604 above the
 target. Full P1–P4 and native Windows acceptance remain open.
+
+### Private-data operator documents across POSIX and Windows
+
+[Harness Package CLI](../../../../src/loushang/harness/cli/package_lifecycle.py)
+uses one operator profile to read the original restore plan, backup expiry plan
+and expiry confirmation. It reuses the bounded JSON input reader and the
+existing record types for decoding, fingerprint and Installation checks.
+The Windows restore confirmation route still verifies the requested backup
+before calling the native client. POSIX still holds the original offline Product
+before reading mutation inputs. Native owners continue to control publication,
+retention, replay and cleanup.
+
+[The Coding private-data entry](../../../../src/loushang/coding/cli/plugin_private_data.py)
+supplies its record types, operator identities and policy revisions. Both native
+routes now take the same profile. The separate Coding decode partials,
+restore target validation body and repeated operation policy arguments exited.
+The installed `main(argv)` signature matches the previous source.
+
+Nine controlled Windows command comparisons against `0af833211` matched the
+CLI result, stdout, stderr, and client call and arguments. The comparisons
+include restore confirmation and readback, wrong backup ID, altered
+fingerprint, duplicate keys, oversized input, expiry confirmation and using
+the separately recorded expiry confirmation. Invalid submissions did not
+reach the fake client's mutation methods. The probe was removed after verification.
+
+At `7f03d6056`, Coding removed 54 lines and added 12. Harness added 88 lines and
+removed 48, for a net system production Python reduction of two. There is no
+new compatibility entry. Coding CLI has 2,906 lines, in-degree two and out-degree
+sixteen. Coding has 43,556 directory lines, 109 internal edges and 44,562
+attributed lines, 14,905 below fixed main and 29,562 above target. Full P1–P4
+and native Windows acceptance remain open.
