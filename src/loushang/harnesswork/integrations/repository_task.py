@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import stat
+from collections.abc import Callable, Mapping
 from os import stat_result
 from pathlib import Path
 from types import MappingProxyType
@@ -31,6 +32,20 @@ def require_accepted_manifest(config: dict[str, object]) -> None:
     version = config.get("version")
     if type(version) is not int or version != 1 or config.get("accepted") is not True:
         raise GoalError("repository task package is not accepted")
+
+
+def read_repository_planning_limits(
+    read_manifest: Callable[[], bytes],
+    *,
+    defaults: Mapping[str, int],
+    closeout_phases: Mapping[str, int],
+    decode_closeout: Callable[[object], Mapping[str, int]],
+) -> dict[str, int]:
+    """Read closeout limits from the checked manifest bytes for both Goal routes."""
+    config = json.loads(read_manifest())
+    if "closeout_budget" not in config:
+        return dict(defaults)
+    return {**defaults, **decode_closeout(config["closeout_budget"]), **closeout_phases}
 
 
 class RepositoryTaskInputs:

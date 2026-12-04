@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import replace
 from functools import partial
 
 from loushang.coding.domain.app import CodingDomainApp
@@ -13,12 +11,6 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
-from loushang.harnesswork.goal import (
-    GoalBasis,
-    GoalError,
-    GoalFacts,
-    PolicyStop,
-)
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     GoalPhaseBudget,
@@ -27,8 +19,12 @@ from loushang.harnesswork.goal.tasks import (
     host_verification_request as _host_request,  # noqa: F401
 )
 from loushang.harnesswork.integrations.planning import (
-    observe_cold_planning_goal,
+    RepositoryBatchPlanningPolicy,
+    RepositoryGoalProfile,
     trusted_planning_material,
+)
+from loushang.harnesswork.integrations.repository_task import (
+    read_repository_planning_limits,
 )
 from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
@@ -70,21 +66,20 @@ _CLOSEOUT_BUDGET = GoalPhaseBudget(
 
 def _repository_limits(task: RepositoryTask):
     """Optional bounded host-closeout policy, frozen with the private task."""
-    config = json.loads(task._read_manifest())
-    if "closeout_budget" not in config:
-        return dict(LIMITS)
-    return {
-        **LIMITS,
-        **require_repository_closeout_budget(
-            config["closeout_budget"],
-            invalid="invalid repository closeout budget",
+    return read_repository_planning_limits(
+        task._read_manifest,
+        defaults=LIMITS,
+        decode_closeout=partial(
+            require_repository_closeout_budget, invalid="invalid repository closeout budget",
         ),
-        "inspect_intents": 1,
-        "repair_intents": 1,
-        "verification_intents": 1,
-        "review_intents": 1,
-        "check_intents": 0,
-    }
+        closeout_phases={
+            "inspect_intents": 1,
+            "repair_intents": 1,
+            "verification_intents": 1,
+            "review_intents": 1,
+            "check_intents": 0,
+        },
+    )
 
 
 REQUIREMENTS = frozenset(f"RC-0{i}" for i in range(1, 7))
@@ -158,7 +153,7 @@ def prompt(operation_id, content):
     )
 
 
-class RepositoryProfile:
+class RepositoryProfile(RepositoryGoalProfile):
     limits = LIMITS
     policy_id = RepositoryTask.policy_id
     system_prompt = (
@@ -167,74 +162,25 @@ class RepositoryProfile:
         "Do not run commands, alter tests to hide failures, change requirements or claim Goal completion."
     )
 
-    def __init__(self, task, execution_policy=None):
+    _read_repository_limits = staticmethod(_repository_limits)
+    _make_repository_tool_policy = staticmethod(PlanningToolPolicy)
+    _write_repository_task = staticmethod(put)
+    _repository_view_type = CodingGoalView
+    _render_repository_view = staticmethod(_view)
+    _open_repository_reader = staticmethod(open_goal_transcript_reader)
+
+    @staticmethod
+    def _repository_read_cleanup_error(owner, error):
+        return RepositorySourceCleanupError(owner, error)
+
+    @staticmethod
+    def _execution_policy_type() -> type:
         from ._goal_execution_context import SessionExecutionPolicy
 
-        if execution_policy is not None and not isinstance(
-            execution_policy, SessionExecutionPolicy
-        ):
-            raise GoalError("invalid repository Session policy")
-        self.execution_policy = execution_policy
-        self.task, self.requirements = task, task.requirements
-        self.limits = _repository_limits(task)
-
-    def tool_policy(self, root):
-        if root != self.task.root:
-            raise GoalError("repository workspace mismatch")
-        return PlanningToolPolicy(
-            root,
-            read_paths={root / n for n in self.task.readable},
-            write_paths={root / n for n in self.task.allowed},
-        )
-
-    def initial_metadata(self, root, blobs):
-        return {
-            "profile": self.policy_id,
-            "task_sha256": self.task.digest,
-            "initial_inventory": self.task.snapshot(),
-            "planning_limits": self.limits,
-            "task_ref": put(blobs, self.task.path.read_bytes(), "repository-task.json"),
-        }
+        return SessionExecutionPolicy
 
     def policy(self, **kwargs):
         return RepositoryPolicy(task=self.task, **kwargs)
-
-    def inspect(
-        self,
-        workspace,
-        directory,
-        history,
-        basis: GoalBasis,
-        facts: GoalFacts,
-        log,
-        blobs,
-    ):
-        if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
-            raise GoalError("repository cold read identity mismatch")
-        state = basis.goal
-
-        def transcript_unavailable(error):
-            return CodingGoalView(
-                state,
-                "unknown",
-                "planning_history_unavailable",
-                facts.unresolved,
-                {"status": "unknown", "reason": str(error)},
-            )
-        def project(policy):
-            assessment = policy.assess_now(basis, facts)
-            return replace(
-                _view(state, assessment, unresolved=facts.unresolved),
-                planning=policy.trace(basis, facts),
-            )
-
-        return observe_cold_planning_goal(
-            self.policy, project, directory=directory, read_workspace=lambda: workspace,
-            history=history, blobs=blobs, event_log=log,
-            session_values={"pending_message_count": 0},
-            transcript_unavailable=transcript_unavailable,
-            source=(open_goal_transcript_reader, RepositorySourceCleanupError),
-        )
 
 
 class RepositorySourceCleanupError(RuntimeError):
@@ -324,7 +270,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
         return material
 
 
-class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
+class RepositoryPolicy(RepositoryBatchPlanningPolicy, BatchPlanningPolicy, RepositoryDomain):
     limits = LIMITS
     _observations = BatchPlanningPolicy._project_observations
     parse_proposal = staticmethod(parse_repository_proposal)
@@ -333,25 +279,6 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
     _planning_call_failure = RepositoryDomain._planning_call_failure
     _observation_runs = RepositoryDomain._observation_runs
     _observed_work = RepositoryDomain._observed_work
-
-    def _planning_remaining(self, basis, batches):
-        remaining = super()._planning_remaining(basis, batches)
-        if "inspect_intents" in self.limits:
-            closeout = _CLOSEOUT_BUDGET.remaining(batches, self.limits)
-            del closeout["planning_intents"]
-            remaining.update(closeout)
-        return remaining
-
-    def _planning(self, basis, snapshot, evidence, routes, rejections):
-        if not self._closeout_admits(basis, "planning"):
-            return PolicyStop("repository_closeout_budget")
-        return super()._planning(basis, snapshot, evidence, routes, rejections)
-
-    async def prepare(self, basis, work_facts):
-        return await self._prepare_repository_command(
-            basis, work_facts,
-            prepare_planning=super().prepare,
-        )
 
 
 class _RepositoryGoal(_RepositoryGoalLifetime, CodingGoal):

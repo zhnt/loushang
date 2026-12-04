@@ -580,6 +580,111 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
         )
 
 
+class RepositoryGoalProfile:
+    """Retain one frozen task and rebuild its original Work authority for reads."""
+
+    policy_id: str
+    _execution_policy_type: Callable[[], type]
+    _read_repository_limits: Callable[..., dict[str, int]]
+    _make_repository_tool_policy: Callable[..., WorkScopeToolPolicy]
+    _write_repository_task: Callable[..., Mapping[str, object]]
+    _repository_view_type: Callable[..., Any]
+    _render_repository_view: Callable[..., Any]
+    _open_repository_reader: Callable[[Path, str], TranscriptSourceReader]
+    _repository_read_cleanup_error: Callable[[TranscriptSourceReader, BaseException], BaseException]
+
+    def policy(self, **kwargs):
+        raise NotImplementedError
+
+    def __init__(self, task, execution_policy=None):
+        execution_policy_type = self._execution_policy_type()
+        if execution_policy is not None and not isinstance(
+            execution_policy, execution_policy_type
+        ):
+            raise GoalError("invalid repository Session policy")
+        self.execution_policy = execution_policy
+        self.task, self.requirements = task, task.requirements
+        self.limits = self._read_repository_limits(task)
+
+    def tool_policy(self, root):
+        if root != self.task.root:
+            raise GoalError("repository workspace mismatch")
+        return self._make_repository_tool_policy(
+            root,
+            read_paths={root / n for n in self.task.readable},
+            write_paths={root / n for n in self.task.allowed},
+        )
+
+    def initial_metadata(self, root, blobs):
+        return {
+            "profile": self.policy_id,
+            "task_sha256": self.task.digest,
+            "initial_inventory": self.task.snapshot(),
+            "planning_limits": self.limits,
+            "task_ref": self._write_repository_task(blobs, self.task.path.read_bytes(), "repository-task.json"),
+        }
+
+    def inspect(
+        self,
+        workspace,
+        directory,
+        history,
+        basis: GoalBasis,
+        facts: GoalFacts,
+        log,
+        blobs,
+    ):
+        if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
+            raise GoalError("repository cold read identity mismatch")
+        state = basis.goal
+
+        def transcript_unavailable(error):
+            return self._repository_view_type(
+                state,
+                "unknown",
+                "planning_history_unavailable",
+                facts.unresolved,
+                {"status": "unknown", "reason": str(error)},
+            )
+        def project(policy):
+            assessment = policy.assess_now(basis, facts)
+            return replace(
+                self._render_repository_view(state, assessment, unresolved=facts.unresolved),
+                planning=policy.trace(basis, facts),
+            )
+
+        return observe_cold_planning_goal(
+            self.policy, project, directory=directory, read_workspace=lambda: workspace,
+            history=history, blobs=blobs, event_log=log,
+            session_values={"pending_message_count": 0},
+            transcript_unavailable=transcript_unavailable,
+            source=(self._open_repository_reader, self._repository_read_cleanup_error),
+        )
+
+
+class RepositoryBatchPlanningPolicy(SessionBatchPlanningPolicy):
+    """Reserve and consume the repository closeout phases before model planning."""
+
+    def _planning_remaining(self, basis, batches):
+        remaining = super()._planning_remaining(basis, batches)
+        if "inspect_intents" in self.limits:
+            closeout = self._repository_phase_budget.remaining(batches, self.limits)
+            del closeout["planning_intents"]
+            remaining.update(closeout)
+        return remaining
+
+    def _planning(self, basis, snapshot, evidence, routes, rejections):
+        if not self._closeout_admits(basis, "planning"):
+            return PolicyStop("repository_closeout_budget")
+        return super()._planning(basis, snapshot, evidence, routes, rejections)
+
+    async def prepare(self, basis, work_facts):
+        return await self._prepare_repository_command(
+            basis, work_facts,
+            prepare_planning=super().prepare,
+        )
+
+
 class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVerificationGoalPolicy):
     """Select model-planned actions over the existing fixed verification Work."""
 
