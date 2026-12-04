@@ -11048,3 +11048,30 @@ in-degree 12 and out-degree seven. Coding has 41,940 directory lines and
 42,946 attributed lines including 1,006 externally attributed lines. This is
 16,521 below fixed main and 27,946 above target. Full P1–P4, native Windows
 and final ownership review remain open.
+
+### Hosted candidate dispatch and Product selection close
+
+The Hosted factory supplies Coding's Session recipes, workspace policy and
+Product selection to the existing AppHost candidate construction owner.
+AppHost now retains the selection, fences new candidates before closing it,
+and retries closure of the same selection after a failure. Its writable path
+calls the canonical candidate directly so Writer transfer and failed Session
+cleanup remain with the original candidate. Its Resume path binds workspace
+services inside the transferred source's existing construction scope.
+The Coding writable dispatch wrapper exited. Custom factory precedence and
+the existing legacy fallback admission are preserved.
+[AppHost construction and lifetime](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding Session recipes](../../../../src/loushang/coding/hosted/session.py)
+
+The baseline and candidate each passed 19 targeted Linux cases covering
+detached history, Resume activation, explicit factory refusal, existing
+workspace settings, retained cleanup after failed construction, and fencing
+across a failed and retried factory close. Public constructor, create and close
+signatures matched. Scoped Ruff and mypy passed.
+
+Coding removed 30 lines and added 25. AppHost removed 13 and added 35, for
+17 additional production lines. Coding Hosted has 4,654 lines, in-degree
+one and out-degree ten. Coding has 41,935 directory lines and 42,941 attributed
+lines including 1,006 external lines. This is 16,526 below fixed main and
+27,941 above target. Full P1–P4, native Windows and final ownership review
+remain open.
