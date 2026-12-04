@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Protocol, TypeVar
+from uuid import uuid4
 
 from loushang.harness.artifacts import (
     SessionBlobHealth,
@@ -26,7 +27,7 @@ from loushang.harnesswork.goal.contracts import GoalBasis, WorkCandidate
 from loushang.harnesswork.goal.records import GoalBatch, GoalError, canonical, plain
 from loushang.harnesswork.ports import WorkExecutionContext
 from loushang.harnesswork.run_projection import project_work_runs
-from loushang.harnesswork.runtime import UnknownWorkRunError
+from loushang.harnesswork.runtime import UnknownWorkRunError, WorkRuntime
 from loushang.harnesswork.types import (
     WorkCancellationOutcome,
     WorkOperation,
@@ -486,3 +487,38 @@ class VerificationExecutor:
         self._evidence.publish_evidence(
             context, blob, role=role, session_id=operation.session_id,
         )
+
+
+class StandaloneVerificationWork(VerificationExecutor):
+    """Submit one verified command to a Work runtime using its original evidence log."""
+
+    _operation_id_prefix: ClassVar[str]
+
+    def __init__(
+        self,
+        *,
+        session: _VerificationSession,
+        blobs: SessionBlobStore,
+        event_log: EventLogBackend,
+    ) -> None:
+        super().__init__(session=session, blobs=blobs, event_log=event_log)
+        self.runtime = WorkRuntime(executor=self, event_log=event_log)
+
+    async def run(
+        self,
+        command: str,
+        *,
+        operation_id: str | None = None,
+        run_id: str | None = None,
+    ) -> WorkRun:
+        if not isinstance(command, str) or not command.strip():
+            raise ValueError("verification command must be non-empty")
+        operation_id = operation_id or f"{self._operation_id_prefix}{uuid4().hex}"
+        operation, spec = self._profile.prepare_command(
+            operation_id=operation_id,
+            session_id=self._session.session_id,
+            command=command,
+            run_id=run_id,
+        )
+        run = await self.runtime.accept(operation, spec=spec)
+        return await self.runtime.wait(run.run_id)

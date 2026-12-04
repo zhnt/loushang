@@ -186,6 +186,21 @@ def prepare_goal_report_work(
     )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CheckedGoalReportWork:
+    """Recheck the accepted input before reading and publishing its Work report."""
+
+    confirm: Callable[[], bool]
+    read_report: Callable[[], Mapping[str, object]]
+    publish: Callable[[WorkOperation, WorkExecutionContext, Mapping[str, object]], None]
+    stale_message: str
+
+    async def execute(self, operation: WorkOperation, context: WorkExecutionContext) -> None:
+        if not self.confirm():
+            raise GoalError(self.stale_message)
+        self.publish(operation, context, self.read_report())
+
+
 async def publish_final_inventory_report(
     work, operation: WorkOperation, context: WorkExecutionContext, *, observe, publish,
 ) -> None:

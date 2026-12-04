@@ -61,26 +61,20 @@ class PlanningWork(_SharedPlanningWork):
         )
 
 
-class InspectionWork:
-    def __init__(self, *, source: bytes, tests: bytes, targets, blobs, confirm):
-        self.source, self.tests, self.targets = source, tests, tuple(targets)
-        self.blobs, self.confirm = blobs, confirm
-
-    async def execute(self, operation, context):
-        if not self.confirm():
-            raise GoalError("inspection inputs changed after admission")
-        tree = driver.validate_source(self.source)
-        cases = driver.validate_tests(self.tests)
-        names = {"subtract" if t == "subtraction" else "clamp" for t in self.targets}
-        report: dict[str, object] = {
-            "source_sha256": driver.digest(self.source),
-            "tests_sha256": driver.digest(self.tests),
-            "targets": self.targets,
-            "functions": {
-                node.name: ast.get_source_segment(self.source.decode(), node)
-                for node in tree.body
-                if isinstance(node, ast.FunctionDef) and node.name in names
-            },
-            "tests": [case for case in cases if case["function"] in names],
-        }
-        publish_report(self.blobs, operation, context, report, role="goal_inspection_report")
+def read_calculator_inspection(
+    source: bytes, tests: bytes, *, targets: tuple[str, ...],
+) -> dict[str, object]:
+    tree = driver.validate_source(source)
+    cases = driver.validate_tests(tests)
+    names = {"subtract" if target == "subtraction" else "clamp" for target in targets}
+    return {
+        "source_sha256": driver.digest(source),
+        "tests_sha256": driver.digest(tests),
+        "targets": targets,
+        "functions": {
+            node.name: ast.get_source_segment(source.decode(), node)
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name in names
+        },
+        "tests": [case for case in cases if case["function"] in names],
+    }
