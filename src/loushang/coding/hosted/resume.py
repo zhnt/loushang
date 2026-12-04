@@ -71,6 +71,8 @@ class CodingDeferredHostedSessionV1(
     _approval_publish_rollback = False
     _event_type = CodingHostedEventProjectionV1
     _source: CodingHostedResumeSourceV1
+    _hosted_workspace: CodingHostedWorkspace | None
+    _load_workspace_models = staticmethod(load_workspace_models)
 
     def __init__(
         self,
@@ -87,26 +89,14 @@ class CodingDeferredHostedSessionV1(
         user_choice_enabled: bool = False,
         resource_tools: bool = False,
     ) -> None:
-        self._source = source
-        self.identity = source.record.identity
-        self._services = services
         self._stream_fn = stream_fn
-        self._hosted_workspace = hosted_workspace
-        self._workspace = hosted_workspace.cwd if hosted_workspace is not None else source.record.scope.cwd
-        self._start_detached_presentation(
-            self.identity, source.record.scope.session_dir,
-            workspace=hosted_workspace,
-            read_history=self._resource_history_records,
-            tools=tools, resource_tools=resource_tools,
-        )
         self._workspace_policy = workspace_policy
         self._user_choice_enabled = user_choice_enabled
         self._output_capture_factory = output_capture_factory
         self._product_owner_selection = product_owner_selection
-        self._start_detached_control(
-            source=source,
-            settings_manager=services.settings_manager,
-            model_catalog=services.model_registry,
+        self._start_detached_session(
+            source=source, services=services, workspace=hosted_workspace,
+            tools=tools, resource_tools=resource_tools,
             initial_model=model, active_model=lambda active: active.current_model,
             open_writer_at_plan=partial(open_detached_resume_writer, source),
             read_goal_journals=read_interactive_goal_recovery,
@@ -139,16 +129,6 @@ class CodingDeferredHostedSessionV1(
             resource_loader=self._services.resource_loader,
             subject_digest=partial(self._control.plan_subject_digest, "coding.hosted.resume-plan/v1"),
             policy_digest=lambda: policy.configuration_fingerprint(),
-        )
-
-    async def start_background_planning(self) -> None:
-        await self._planning.start(
-            project_cwd=lambda: (
-                self._workspace
-                if self._hosted_workspace is None
-                else self._hosted_workspace.project_cwd
-            ),
-            load_workspace_models=partial(load_workspace_models, self._services),
         )
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:

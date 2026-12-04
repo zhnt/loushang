@@ -186,6 +186,7 @@ if TYPE_CHECKING:
     from loushang.agent.types import AgentEvent
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
+        _HostedConstructionWorkspace,
     )
     from loushang.apphost.integrations._fixed_method import _HostedFixedMethodSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
@@ -197,6 +198,8 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
         _ResumeInputObservation,
         _ResumeInputQuery,
@@ -3162,21 +3165,42 @@ class _HostedDeferredSession(
     _open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]]
     _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
 
-    def _start_detached_control(
+    _load_workspace_models: Callable[[BootstrapServices, Path], None]
+
+    def _start_detached_session(
         self, *, source: _HostedDetachedSource[_HostedWriterT],
-        settings_manager: SettingsManager, model_catalog: ModelCatalog,
+        services: BootstrapServices, workspace: _HostedConstructionWorkspace | None,
+        tools: list[ToolDefinition] | None, resource_tools: bool,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
         open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
         read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
     ) -> None:
+        """Bind presentation, approval and control to the same detached source."""
+        self._source = source
+        self.identity = source.record.identity
+        self._services = services
+        self._hosted_workspace = workspace
+        self._workspace = workspace.cwd if workspace is not None else source.record.scope.cwd
+        self._start_detached_presentation(
+            self.identity, source.record.scope.session_dir, workspace=workspace,
+            read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
+        )
         self._open_writer_at_plan = open_writer_at_plan
         self._read_detached_goal_journals = read_goal_journals
         self._control = _DeferredSessionControl(
-            source=source, settings_manager=settings_manager, model_catalog=model_catalog,
+            source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
             initial_model=initial_model, active_model=active_model, open_writer=self._open_detached_writer,
             closed_message=closed_message, invalid_activation=invalid_activation,
+        )
+
+    async def start_background_planning(self) -> None:
+        await self._planning.start(
+            project_cwd=lambda: (
+                self._workspace if self._hosted_workspace is None else self._hosted_workspace.project_cwd
+            ),
+            load_workspace_models=partial(self._load_workspace_models, self._services),
         )
 
     if TYPE_CHECKING:
