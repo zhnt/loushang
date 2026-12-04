@@ -10,8 +10,7 @@ from typing import Protocol, cast, runtime_checkable
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
-    CODING_CLI_MANAGEMENT_ACTOR_ID,
-    CODING_CLI_MANAGEMENT_POLICY_REVISION,
+    _coding_cli_profile,
     build_coding_fenced_product_management_cli_ports,
 )
 from loushang.coding.plugin_manager.enablement_compatibility import (
@@ -25,7 +24,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
-    PluginManagementCliProfile,
     WorkspacePluginManagementCli,
 )
 from loushang.harness.plugin_management import (
@@ -84,24 +82,12 @@ def _bind_legacy_compatibility(
     return None if compatibility is None else compatibility.reconcile
 
 
-def _management_profile(
-    layout: CodingPluginLifecycleStateLayout,
-) -> PluginManagementCliProfile:
-    return PluginManagementCliProfile(
-        product_id=CODING_PRODUCT_ID,
-        installation_scope="workspace",
-        scope_id=layout.scope_id,
-        actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
-        policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
-    )
-
-
 _WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     make_source=lambda layout, workspace, settings: CodingConfiguredPluginSourceProjection(
         settings_manager=settings, scope_id=layout.scope_id, workspace_root=workspace,
     ),
-    make_profile=_management_profile,
+    make_profile=lambda layout: _coding_cli_profile(scope_id=layout.scope_id),
     fenced_product_exists=lambda layout: coding_fenced_product_exists(layout),
     open_fenced=lambda layout, guard: build_coding_fenced_product_management_cli_ports(
         layout, workspace_guard=guard,

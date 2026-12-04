@@ -45,7 +45,7 @@ _ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayout] = FencedPackag
     admit_source=lambda layout, source: admit_coding_external_data_wheel(layout, source=source),
     open_application=lambda layout, workspace: _open_installed_product(layout, workspace=workspace),
     open_management=lambda layout: _ProductCliOwner(layout),
-    removal_authority=lambda scope_id: _coding_cli_desired_authority(scope_id=scope_id),
+    removal_authority=_coding_cli_desired_authority,
     operation_prefix=_PACKAGE_OPERATION_PREFIX,
     runtime_prefix=_PACKAGE_RUNTIME_PREFIX,
     removal_namespace=_REMOVAL_ID_DOMAIN,

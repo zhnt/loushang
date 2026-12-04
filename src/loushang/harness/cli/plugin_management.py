@@ -153,6 +153,15 @@ class PluginManagementCliProfile:
         )
 
 
+    def desired_authority(self) -> PluginDesiredCommandAuthorityV1:
+        return PluginDesiredCommandAuthorityV1(
+            product_id=self.product_id,
+            installation_scope=self.installation_scope,
+            scope_id=self.scope_id,
+            actor_id=self.actor_id,
+            policy_revision=self.policy_revision,
+        )
+
     def bind(
         self,
         ports: PluginManagementApplicationPorts,
@@ -317,6 +326,31 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
         if read_only:
             return bind_plugin_management_cli_read(profile, owner)
         return bind_plugin_management_cli_commands(profile, owner)
+
+    def repair_desired(
+        self,
+        layout: _WorkspaceLayoutT,
+        operation_id: str,
+        *,
+        workspace: Path,
+        correlation_id: str,
+        workspace_guard: Callable[[], None] | None,
+        not_fenced: str,
+        workspace_changed: str,
+    ) -> PluginDesiredRepairResultV1:
+        """Replay a fenced Desired operation with the original CLI authority."""
+        if workspace_guard is not None:
+            workspace_guard()
+        if not self.fenced_product_exists(layout):
+            raise ValueError(not_fenced)
+        require_current = bind_workspace_directory_guard(
+            workspace, workspace_guard=workspace_guard, changed=workspace_changed,
+        )
+        ports = self.open_fenced(layout, require_current)
+        return resume_plugin_desired_operation(
+            ports, self.make_profile(layout).desired_authority(),
+            operation_id=operation_id, correlation_id=correlation_id,
+        )
 
     def _require_workspace(self, workspace: Path, identity: tuple[int, int] | None) -> None:
         assert_workspace_directory_identity(
@@ -587,29 +621,6 @@ def open_workspace_plugin_management_command_client(
     require_fenced(layout)
     identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
     return make_client(root, layout, identity)
-
-
-def repair_fenced_workspace_desired(
-    workspace: Path, operation_id: str, *, correlation_id: str,
-    workspace_guard: Callable[[], None] | None,
-    fenced_exists: Callable[[], bool],
-    open_ports: Callable[[Callable[[], None]], PluginManagementApplicationPorts],
-    authority: Callable[[], PluginDesiredCommandAuthorityV1],
-    not_fenced: str,
-    workspace_changed: str,
-) -> PluginDesiredRepairResultV1:
-    """Replay only the original admitted Desired operation in the same workspace."""
-    if workspace_guard is not None:
-        workspace_guard()
-    if not fenced_exists():
-        raise ValueError(not_fenced)
-    require_current = bind_workspace_directory_guard(
-        workspace, workspace_guard=workspace_guard, changed=workspace_changed,
-    )
-    return resume_plugin_desired_operation(
-        open_ports(require_current), authority(),
-        operation_id=operation_id, correlation_id=correlation_id,
-    )
 
 
 _SAFE_CODE = re.compile(r"[a-z0-9_]{1,96}\Z")

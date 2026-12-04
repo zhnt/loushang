@@ -10,7 +10,7 @@ from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.cli.plugin_management import repair_fenced_workspace_desired
+from loushang.harness.cli.plugin_management import PluginManagementCliProfile
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
 )
@@ -78,13 +78,17 @@ from .product_runtime import (
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"
 CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
 
-_coding_cli_desired_authority = partial(
-    PluginDesiredCommandAuthorityV1,
+_coding_cli_profile = partial(
+    PluginManagementCliProfile,
     product_id=CODING_PRODUCT_ID,
     installation_scope="workspace",
     actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
     policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
 )
+
+
+def _coding_cli_desired_authority(scope_id: str) -> PluginDesiredCommandAuthorityV1:
+    return _coding_cli_profile(scope_id=scope_id).desired_authority()
 
 
 def explain_coding_fenced_package_operation(
@@ -174,13 +178,14 @@ def repair_coding_fenced_cli_desired_operation(
 ) -> PluginDesiredRepairResultV1:
     """Resume only a pending Desired State command issued by this CLI owner."""
 
-    return repair_fenced_workspace_desired(
-        workspace, operation_id, correlation_id=correlation_id, workspace_guard=workspace_guard,
-        fenced_exists=lambda: coding_fenced_product_exists(layout),
-        open_ports=lambda guard: build_coding_fenced_product_management_cli_ports(
-            layout, workspace_guard=guard,
-        ),
-        authority=lambda: _coding_cli_desired_authority(scope_id=layout.scope_id),
+    from loushang.coding.plugin_manager.binding import _WORKSPACE_MANAGEMENT
+
+    return _WORKSPACE_MANAGEMENT.repair_desired(
+        layout,
+        operation_id,
+        workspace=workspace,
+        correlation_id=correlation_id,
+        workspace_guard=workspace_guard,
         not_fenced="coding_product_not_fenced",
         workspace_changed="coding_management_workspace_changed",
     )
