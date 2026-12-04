@@ -34,7 +34,7 @@ async def _execute_goal_command(
         )
 
 
-class HostedGoalCommands(_HostedGoalCommands["InteractiveGoal"]):
+class HostedGoalCommands(_HostedGoalCommands["_InteractiveGoal"]):
     def __init__(self) -> None:
         super().__init__(
             execute=_execute_goal_command, error=GoalError, task_name="coding-hosted-goal-command"
