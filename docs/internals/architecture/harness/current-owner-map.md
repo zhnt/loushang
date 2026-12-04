@@ -8057,3 +8057,48 @@ in-degree 13 and out-degree 14. Coding totals 46,097 attributed lines,
 including 45,091 directory lines and 109 directed internal edges. The gap
 to the 15,000-line target is 31,097 lines. Full P1–P4 acceptance, remaining
 native platform evidence and final attribution remain open.
+
+### Worker operator native release and Product custody
+
+At `e5a279f4d`, the existing
+[Harness Worker candidate operator](../../../../src/loushang/harness/cli/worker_candidate.py)
+applies the Worker and platform flags when it opens the original fenced
+Product. Capture and read-only status keep their original placement before
+the write route. The backend command obtains the original approval owner
+under the selected Product and applies the existing approval and release
+operations. Linux opens the approval owner before every release action.
+Windows opens it only for status, revoke and approval mutation, and invokes
+review and install through their existing owners. Coding supplies the
+operator names, policy, exact approval factories and Product opening hook.
+
+The Windows installed backend now projects its native closure and
+approval generation in the existing
+[Harness backend release custodian](../../../../src/loushang/harness/package_product/_windows_worker_backend_release.py).
+It uses the original Coding record and preserves its serialized fields.
+The factory's keyword contract is explicit at `2d90ac5e8`.
+
+The same seven non-live operator cases passed before and after, with one
+Windows-native test skipped on Linux. Direct comparison matched 108
+release outcomes, approval and read ordering, stale review refusals and
+native closure values. A separate controlled comparison of the Windows
+custody and DTO probes matched 96 observations on the frozen predecessor
+and the final source. Both reproduce the same 67 differences against the
+historical frozen fixtures, including source and Wheel fingerprints.
+These controlled runs provide no native Windows proof.
+Scoped Ruff and mypy passed.
+
+The existing Linux native operator test passed on the final source as a
+separate non-live run. It built a native Wheel, exercised approval and
+installation across CLI processes, queried the installed Worker through
+an existing Session, updated and retired the candidate, verified Package
+GC, and revoked the native approval. The dedicated test used the existing
+native route and completed in 1,077 seconds.
+
+Coding removed 34 lines and added 16 for its remaining call bindings.
+Harness gained 48 net and the four production roots gained 30. The batch
+added zero compatibility entries. Coding Package has 14,205 lines with
+in-degree 12 and out-degree 7. Coding CLI has 2,992 lines with in-degree 2
+and out-degree 16. Coding totals 46,079 attributed lines, including 45,073
+directory lines and 109 internal edges. The gap to the 15,000-line target
+is 31,079. Full P1–P4 acceptance, remaining native platform evidence and
+final attribution remain open.
