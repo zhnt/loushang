@@ -7718,3 +7718,53 @@ lost five. The batch added no compatibility entry points. Hosted now has
 46,460 attributed lines, including 45,454 in the Coding directory with
 109 directed internal edges. The gap to the target is 31,460 lines.
 Full P1–P4 acceptance, native evidence and final attribution remain open.
+
+### LSP handshake and terminal Plugin workspace custody
+
+At `68bb984a8`, the existing
+[Workspace Process LSP client](../../../../src/loushang/harness/workspace/process/language_server.py)
+builds the read-only initialize payload, projects JSON-RPC response errors and
+classifies ContentModified retries. The same connection already owns request
+futures, initialize negotiation, cancellation and graceful exit. Coding
+retains its reported client identity, task names, and original protocol error
+types. The former payload builder and retry predicate have exited Coding.
+
+The same 80 cases passed on detached `b82263098` and on `68bb984a8`. These
+include the normal Provider and launcher routes, rejected initialization,
+timeout and task cancellation, shutdown, and the existing frozen transport
+and supervisor cases. A direct comparison matched six serialized initialize
+payloads, seven response and retry cases, six callable signatures, and three
+lookups of the original serialized error type. Scoped Ruff and mypy passed.
+
+At `b787fc998`, the original Coding conversation controller sends the
+reserved `/plugins` command to
+[Harness CLI Plugin management](../../../../src/loushang/harness/cli/plugin_management.py).
+Harness CLI binds the default preview, list, status, explanation, Desired
+command and Package repair operations to the current Session workspace.
+It checks the same Session and path before work and before publishing a
+result. The existing dispatcher still refuses attachments and command
+collisions and reuses the original query and command effect owners.
+Coding supplies renderers, actor policy through its original command
+ports, the read client factory and optional caller-provided operations.
+
+The same four terminal production cases passed on detached `b82263098`
+and `b787fc998`, including shared Desired state across CLI, TUI, SDK and
+RPC, original terminal actor identity, and repairing an interrupted
+terminal write. Both revisions also passed all 15 existing Plugin-support
+cases and five controlled terminal comparisons. The latter cover active
+workspace and settings selection, correlation IDs, Session and pathname
+changes during execution, Package repair, explicit callbacks, and refusal
+before filesystem access. Scoped Ruff and mypy passed.
+
+| Migration | Coding removed | Coding added | Coding net | Harness net | Production net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LSP protocol | 63 | 6 | −57 | +57 | 0 |
+| Terminal Plugin custody | 80 | 18 | −62 | +107 | +45 |
+| Total | 143 | 24 | −119 | +164 | +45 |
+
+Both batches added zero compatibility entry points. Coding LSP has 2,004
+lines, in-degree 6 and out-degree 1. Coding UI has 1,543 lines, in-degree 3
+and out-degree 7. Coding totals 46,341 attributed lines, including 45,335
+directory lines and 109 directed internal edges. The gap to the target is
+31,341 lines. Full P1–P4, native platform evidence and final attribution
+remain open.
