@@ -8170,8 +8170,11 @@ registered orphan recovery before effects. Both V2 recovery variants
 timed out in the independent registered-crash Python subprocess at its
 original 90-second deadline. A separate run of the previously failing
 `mixed-before-v2` variant passed on the same revision in 266 seconds
-with the original child deadline. The `v2-active` variant and full P1–P4
-acceptance remain open.
+with the original child deadline. The `v2-active` variant passed separately
+on the immutable `10746dd1b` checkout in 237 seconds, with the same
+child deadline. These runs close the three Linux registered-recovery
+gaps from the P1 checkpoint. Native Windows and full P1–P4 acceptance
+remain open.
 
 At `7cf10b7ed`, the existing tests share the same child invocation and
 report its last stdout and stderr on timeout. The command, environment,
