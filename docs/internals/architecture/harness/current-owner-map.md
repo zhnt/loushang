@@ -9105,3 +9105,34 @@ compatibility lines. Hosted has 5,103 lines, in-degree one and out-degree
 10. Coding has 44,195 directory lines and 109 internal edges. Its 45,201
 attributed lines are 14,266 below fixed main and 30,201 above the target.
 Full P1–P4 and native Windows acceptance remain open.
+
+### Local Plugin discovery evidence custody
+
+At `95fa8934d`, the existing
+[Harness Plugin discovery operation](../../../../src/loushang/harness/plugin_management/current_preview.py#L1036)
+compares the current workspace layout with the bound client's layout
+before consulting the Product fence. For an admitted Product it opens
+the existing read-only selected-manifest owner with that client's
+workspace guard and classifies the exact observed revisions. The
+existing fallback reader stays within the same discovery operation and
+uses its row budget. Coding supplies the Product layout and fence,
+legacy source classification, artifact validator, Catalog policy, and
+nominal errors. The public Coding discovery signature stays the same.
+The old Coding fence callback and production fallback callback exited.
+
+The same 268 Linux cases passed before and after. These cover the
+original CLI's read-only discovery, selected wheel evidence, support
+status, changed source, and frozen fallback ordering. Eight additional
+controlled comparisons matched fence and guard order, refuting a changed
+layout, unfenced discovery, invalid input and partial Catalog fallback.
+Four workspace-replacement cases and the existing architecture
+import assertion passed. Scoped Ruff and mypy passed.
+
+Coding removed 20 lines and added six. Harness removed 11 lines and
+added 44. System production Python increased 19 lines, including the
+typed Product owner and layout inputs. No compatibility lines were
+added. Plugin Manager has 1,751 physical lines, in-degree five and
+out-degree five. Coding has 44,181 directory lines and 109 internal
+edges. Its 45,187 attributed lines are 14,280 below fixed main and
+30,187 above the target. Full P1–P4 and native Windows acceptance
+remain open.
