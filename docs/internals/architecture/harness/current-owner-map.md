@@ -8025,3 +8025,35 @@ with in-degree 2 and out-degree 16. Package has 14,213 lines, with in-degree
 45,120 directory lines and 109 directed internal edges. The gap to the
 15,000-line target is 31,126. Full P1–P4 acceptance, remaining native
 platform evidence and final attribution remain open.
+
+### Managed Plugin startup admission and rollback
+
+At `7f6e6c410`, the original Coding Session entry uses
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+to decide whether it needs managed legacy Plugin startup. A fenced Package
+route, a separately supplied Catalog composition, and an empty managed
+selection bypass legacy acquisition. On the managed route, Harness selects
+the durable workspace layout or the temporary Session layout, retains
+startup leases and cleanup shares, reports coded startup failures and
+runs the existing rollback when preparation fails. The Catalog guard reads eager and
+deferred cleanup from the same retained owner. Legacy enablement is
+reconciled by the existing writer while Harness stages the initial Catalog.
+Coding supplies layout factories, Plugin assembly and error policy, and
+the compatibility writer for its deployed records.
+
+The same nine non-live Linux tests passed before and after. Their production
+entries exercise fenced refusal and avoiding legacy materialization, managed
+base and capability failure, startup lease and root disposal, rollback
+during publication, Catalog diagnostics and the LSP Session route. Direct
+comparison matched 156 startup observations, including all combinations of
+the three route exclusions, persistent and temporary selection, configured
+settings, supplied materializer, authority errors and errors during recovery
+or preparation. Scoped Ruff and mypy passed.
+
+Coding removed 77 lines and added 48 for its remaining policy bindings.
+Harness gained 49 net and the four production roots gained 20. The batch
+added zero compatibility entries. Coding Composition has 5,213 lines with
+in-degree 13 and out-degree 14. Coding totals 46,097 attributed lines,
+including 45,091 directory lines and 109 directed internal edges. The gap
+to the 15,000-line target is 31,097 lines. Full P1–P4 acceptance, remaining
+native platform evidence and final attribution remain open.
