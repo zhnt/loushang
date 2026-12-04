@@ -7415,3 +7415,39 @@ Coding totals 47,115 attributable lines, including 46,109 in its directory,
 with 109 directed internal edges. The gap to the target is 32,115 lines.
 Full P1–P4 acceptance, native platform evidence and the final ownership
 review remain open.
+
+### Installed AppHost canary command and selection reports
+
+The installed `loushang apphost canary` route still uses Coding's lazy
+entrypoint and its existing control file, native helper and approval
+policy. At `e0e9eca0e`,
+[Harness CLI](../../../../src/loushang/harness/cli/apphost.py)
+owns the command grammar, workspace admission, runner dispatch, bounded
+text and JSON rendering, and exit status. The
+[existing AppHost Session integration](../../../../src/loushang/apphost/integrations/session_product.py)
+validates the request and report and runs the original selection Command
+through its Journal. The shared AppHost owner projects selection and
+failure reports and hands the admitted run to the same native attempt.
+The Journal preserves the original enable, rollback and run-lock scope.
+Coding supplies the product labels, private path, native profile, attempt
+policy and public nominal request and report types. The old Coding parse,
+report validation and selection-projection bodies have exited.
+
+The same 23 non-live cases passed on the original and migrated sources.
+They include the installed command on native Linux, rollback refusal
+before process creation, close after cancellation, refusal without
+fallback, consecutive durable generations and the cross-process lock.
+The final follow-up kept the Journal types out of ordinary AppHost
+imports. At `b1fbc8b88` the same 23 cases passed again. Direct comparison matched the public signatures and ordered
+V1 record fields, and reopened the original V1 request and report
+pickles with the current Coding classes and report projection.
+Scoped Ruff and mypy passed.
+
+Coding removed 221 lines and added 43 for Product bindings, a net
+reduction of 178. Harness CLI gained 120 lines and AppHost gained 163,
+so the four production roots grew by 105 lines. Coding CLI totals 3,392
+lines, in-degree 2 and out-degree 16. Hosted totals 5,260 lines, in-degree
+1 and out-degree 10. Coding totals 46,937 attributed lines, including
+45,931 directory lines with 109 directed internal edges. The gap to the
+target is 31,937 lines. Native Windows evidence, full P1–P4 acceptance
+and the final ownership review remain open.
