@@ -10867,3 +10867,34 @@ Coding has 42,041 directory lines and 43,047 attributed lines with the
 existing external attribution. This is 16,420 below fixed main and 28,047
 above target. Full P1–P4, native Windows and final ownership review remain
 open.
+
+### Pinned workspace records for Product management clients
+
+Harness Workspace declares the original directory, Product layout and
+filesystem identity fields for the Plugin read and command SDKs, the
+offline POSIX and Windows backup SDKs, and Package Repair. Package Repair
+uses the same workspace check before and after opening its original
+application. Each entry keeps its own admission order and error code.
+Coding keeps its concrete layout annotations, public types and actor policy.
+[Workspace binding](../../../../src/loushang/harness/workspace/paths.py)
+[Package Repair](../../../../src/loushang/harness/package_product/_application_runtime.py)
+
+The fenced management query owns scoped operation explanation, including
+workspace admission, partial handoff observation and the final repair
+hint projection. Coding supplies the error type, fence check, management
+owner factory and hint policy. The intermediate explanation forward exited.
+[Operation explanation](../../../../src/loushang/harness/package_product/_application_runtime.py)
+
+Eleven Linux cases passed at the baseline and after the shared workspace
+change. The final source also passed three targeted cases for explanation,
+workspace replacement and recovery of the original CLI operation. The six
+public client types matched in constructor signatures, resolved annotations,
+field order and available slots. Scoped Ruff and mypy passed.
+
+Coding removed 28 lines and added nine. Harness removed 48 and added 64.
+Production source fell by three lines. No new compatibility adapter was
+added. Coding Package has 13,598 lines and Plugin Manager has 1,683.
+Coding has 42,022 directory lines and 43,028 attributed lines with the
+existing external attribution. This is 16,439 below fixed main and 28,028
+above target. Full P1–P4, native Windows and final ownership review remain
+open.
