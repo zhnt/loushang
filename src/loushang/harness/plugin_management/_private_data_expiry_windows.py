@@ -199,6 +199,11 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
         )
 
 
+class _ExpiryProduct(Protocol):
+    @property
+    def state_root(self) -> Path: ...
+
+
 class WindowsPrivateExpiryTransaction(
     WindowsPrivateExpiryEvidence[_PlanT, _ArchiveT, _SourceT, R],
     ExpiryJournalTransitions[_EventT],
@@ -213,7 +218,8 @@ class WindowsPrivateExpiryTransaction(
     _completed_phrase: ClassVar[str] = "already completed"
     _confirmation_type: type[_ConfirmationT]
     layout: object
-    product: object
+    product: _ExpiryProduct
+    _bind_product: Callable[..., None]
 
     def confirm(
         self, plan: _PlanT, *, actor_id: str, policy_revision: str
@@ -233,7 +239,10 @@ class WindowsPrivateExpiryTransaction(
         require_current_expiry_plan(plan, self._preview_plan, label=self._label)
 
     def _require_preview_binding(self) -> None:
-        raise NotImplementedError
+        self._bind_product(self.layout, self.product)
+        require_windows_expiry_restore_binding(
+            self.restore, layout=self.layout, product=self.product, label=self._label,
+        )
 
     def _preview_plan(
         self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
@@ -415,7 +424,7 @@ class WindowsPrivateExpiryTransaction(
 
     @property
     def _state_root(self) -> Path:
-        raise NotImplementedError
+        return self.product.state_root
 
     @classmethod
     def _decode_event(cls, raw: bytes) -> _EventT:

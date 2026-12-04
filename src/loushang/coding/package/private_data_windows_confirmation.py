@@ -23,10 +23,7 @@ from .legacy_windows_receipt import (
     _receipt_io as _receipt_io,
 )
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-from .private_data_windows_preview import (
-    _ARCH_TARGET_ACCESS,
-    _bind_arch_private_data_product,
-)
+from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"
 _MAX_CONFIRMATION_BYTES = 16 * 1024
@@ -47,9 +44,6 @@ class CodingWindowsArchPrivateDataConfirmationOwner(
     _write_max_bytes = _MAX_RECEIPT_BYTES
     _confirmation_io = _receipt_io
     _targets = _ARCH_TARGET_ACCESS
-
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product, require_state_for="confirmation")
 
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]

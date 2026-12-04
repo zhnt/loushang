@@ -7,7 +7,6 @@ The borrowed Restore transaction supplies the offline scope and state handle.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -23,7 +22,6 @@ from loushang.harness.plugin_management._private_data_expiry import (
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
-    require_windows_expiry_restore_binding,
 )
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
@@ -126,15 +124,8 @@ class CodingWindowsArchBackupExpiryTransaction(
     _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
 
-    @property
-    def _state_root(self) -> Path:
-        return self.product.state_root
+    _bind_product = staticmethod(lambda layout, product: _bind_arch_private_data_product(layout, product))
 
-    def _require_preview_binding(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product)
-        require_windows_expiry_restore_binding(
-            self.restore, layout=self.layout, product=self.product, label=self._label,
-        )
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchBackupExpiryJournal(

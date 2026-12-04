@@ -44,7 +44,10 @@ from ._installation_root_windows import (
     read_windows_private_target,
     require_unchanged_windows_target,
 )
-from ._private_data_journal import _WindowsPrivateEventHistory
+from ._private_data_journal import (
+    _WindowsPrivateEventHistory,
+    _WindowsPrivateEventLifetime,
+)
 from .private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -116,11 +119,12 @@ class _WindowsDeletionConfirmations(WindowsDeletionDomain, Protocol):
     ) -> bool: ...
 
 
-class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT]):
+class WindowsPrivateDeletionTransaction(
+    _WindowsPrivateEventLifetime, _WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT],
+):
     __slots__ = ()
     state_root: Path
     state_fd: int
-    _active: bool
     _event_kind = "deletion"
     _owner_id: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
@@ -168,13 +172,6 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> str:
         raise NotImplementedError
-
-    def _close(self) -> None:
-        object.__setattr__(self, "_active", False)
-
-    def _require_active(self) -> None:
-        if not self._active:
-            raise ValueError(f"{self._label} deletion transaction is closed")
 
     @property
     def _state_root(self) -> Path:

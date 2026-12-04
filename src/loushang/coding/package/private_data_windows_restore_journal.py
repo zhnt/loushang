@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -130,9 +129,7 @@ class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
     state_fd: int
     _active: bool = field(default=True, init=False, repr=False, compare=False)
 
-    @property
-    def _state_root(self) -> Path:
-        return self.product.epoch_runtime.control_root / "product-state"
+    _state_root = WindowsProductRestoreEvidence._read_state_root
 
 
 class _CodingRestoreHistoryPreview(

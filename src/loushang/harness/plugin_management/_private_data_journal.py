@@ -142,6 +142,22 @@ class _NumberedPrivateEvent(_RevisionedRecord, Protocol):
 _EventT = TypeVar("_EventT", bound=_NumberedPrivateEvent)
 
 
+class _WindowsPrivateEventLifetime:
+    """Close an owned history view before releasing its native descriptor."""
+
+    __slots__ = ()
+    _label: ClassVar[str]
+    _event_kind: ClassVar[str]
+    _active: bool
+
+    def _close(self) -> None:
+        object.__setattr__(self, "_active", False)
+
+    def _require_active(self) -> None:
+        if not self._active:
+            raise ValueError(f"{self._label} {self._event_kind} transaction is closed")
+
+
 class _WindowsPrivateEventReader(Generic[_EventT]):
     """Read numbered private events under the caller's lock."""
 

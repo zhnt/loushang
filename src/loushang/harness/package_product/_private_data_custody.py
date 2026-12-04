@@ -1076,6 +1076,9 @@ class WindowsProductDeletionConfirmation(
     root_for = _WindowsProductPrivateData._root_for
     inspect_bound_root = _WindowsProductPrivateData._inspect_bound_root
 
+    def __post_init__(self) -> None:
+        self._targets.require_bound(self.layout, self.product, require_state_for="confirmation")
+
     @property
     def package_root(self) -> Path:
         return self.layout.package_root
@@ -1390,6 +1393,10 @@ class WindowsProductRestoreEvidence(
         )
         return root, self.layout.package_root
 
+    @property
+    def _read_state_root(self) -> Path:
+        return self.product.epoch_runtime.control_root / "product-state"
+
     def _preview_installation(self, key: PluginInstallationKeyV1, backup_id: str) -> _RestorePlanT:
         root = self._root_for(key)
         if not _is_backup_id(backup_id):
@@ -1400,7 +1407,7 @@ class WindowsProductRestoreEvidence(
                 key,
                 backup_id,
                 borrow_state=self.product.epoch_runtime.borrow_existing_product_state_root_descriptor,
-                state_root=self.product.epoch_runtime.control_root / "product-state",
+                state_root=self._read_state_root,
             )
 
 

@@ -53,6 +53,7 @@ from ._private_data_deletion_windows import (
 from ._private_data_expiry import ExpiryPlan, matches_expiry_restore_confirmation
 from ._private_data_journal import (
     _WindowsPrivateEventHistory,
+    _WindowsPrivateEventLifetime,
     _WindowsPrivateEventReader,
 )
 from ._private_data_records import PrivateDataRecordWire, _valid_identity
@@ -245,6 +246,7 @@ class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
 
 class WindowsPrivateRestoreHistory(
     WindowsPrivateRestoreEvidence[_PlanT, _SourceT],
+    _WindowsPrivateEventLifetime,
     _WindowsPrivateEventReader[_EventT],
     Generic[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT],
 ):
@@ -252,7 +254,6 @@ class WindowsPrivateRestoreHistory(
 
     __slots__ = ()
     state_fd: int
-    _active: bool
     _event_kind = "restore"
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
@@ -311,13 +312,6 @@ class WindowsPrivateRestoreHistory(
             label=self._label,
             source_matches=lambda source: source.target_id == plan.source_target_id,
         )
-
-    def _close(self) -> None:
-        object.__setattr__(self, "_active", False)
-
-    def _require_active(self) -> None:
-        if not self._active:
-            raise ValueError(f"{self._label} restore transaction is closed")
 
     def completed_plan_revision_for(self, plan: _PlanT) -> int:
         """Recover the original Product revision bound to one completed restore."""
