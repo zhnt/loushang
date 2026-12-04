@@ -7705,8 +7705,9 @@ tests passed at both revisions through the real local listener, including
 disconnected execution and reopening both Session scopes. The broader
 targeted Hosted run passed 62 cases on the final source and 61 in the
 detached baseline checkout. The workspace continuity case reached its deadline
-after directory loss and rebinding in the detached baseline run and passed on
-the final source. The two model-selection cases failed on both revisions.
+after directory loss and rebinding in the detached baseline group run. It
+passed on the final source and on the detached baseline when run alone.
+The two model-selection cases failed on both revisions.
 Their failures included timeouts and `session_unavailable` on the first
 submission after restoring the model. Model-selection recovery remains open.
 
