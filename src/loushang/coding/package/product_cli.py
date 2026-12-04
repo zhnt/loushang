@@ -40,7 +40,7 @@ _PACKAGE_RUNTIME_PREFIX = "coding-external-cli:"
 _REMOVAL_MAX_ATTEMPTS = 32
 _REMOVAL_ID_DOMAIN = "coding:uninstall:"
 
-_ROUTES = FencedPackageCliRoutes[CodingPluginLifecycleStateLayout](
+_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayout] = FencedPackageCliRoutes(
     product_id=CODING_PRODUCT_ID,
     admit_source=lambda layout, source: admit_coding_external_data_wheel(layout, source=source),
     open_application=lambda layout, workspace: _open_installed_product(layout, workspace=workspace),
