@@ -5,11 +5,12 @@ import re
 import stat
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable, Iterator
+from dataclasses import dataclass
 from functools import partial
 from os import stat_result
 from pathlib import Path
 from types import TracebackType
-from typing import ClassVar, Protocol, TypeVar
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
@@ -325,6 +326,19 @@ class _BoundWorkspaceDirectory:
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             return project(bind(self.workspace, workspace_guard=require_current), request())
+
+
+_WorkspaceProductLayoutT = TypeVar("_WorkspaceProductLayoutT")
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _BoundWorkspaceProductDirectory(_BoundWorkspaceDirectory, Generic[_WorkspaceProductLayoutT]):
+    """The pinned directory and layout shared by Product clients."""
+
+    __slots__ = ()
+    workspace: Path
+    layout: _WorkspaceProductLayoutT
+    workspace_identity: tuple[int, int]
 
 
 class WorkspaceOperationGuard:

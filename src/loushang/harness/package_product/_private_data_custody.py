@@ -119,7 +119,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.workspace.paths import (
-    _BoundWorkspaceDirectory,
+    _BoundWorkspaceProductDirectory,
     assert_workspace_directory_identity,
     is_workspace_directory_identity,
 )
@@ -1646,7 +1646,7 @@ class _WindowsExpirySdkPreview(Protocol[_ExpiryPreviewPlanCo]):
 
 
 class WindowsPrivateDataSdkOperations(
-    _BoundWorkspaceDirectory,
+    _BoundWorkspaceProductDirectory[_SourceLayoutT],
     Generic[
         _SourceLayoutT, _BackupReceiptCo, _SdkRestorePlanT, _RestoreConfirmationT,
         _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _SdkExpiryReceiptT,
@@ -1656,7 +1656,6 @@ class WindowsPrivateDataSdkOperations(
 
     __slots__ = ()
 
-    layout: _SourceLayoutT
     runtime_version: str
     runtime_protocol_epoch: int
     _translate_workspace_os_errors = False
@@ -1959,14 +1958,13 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
 
 
 class PosixPrivateDataSdkOperations(
-    _BoundWorkspaceDirectory,
+    _BoundWorkspaceProductDirectory[_SessionLayoutT],
     Generic[_SessionLayoutT, R, _PosixPlanT, _RestoreConfirmationT, _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _ExpiryReceiptT],
 ):
     """Execute one Installation's SDK commands through the existing POSIX owners."""
 
     __slots__ = ()
 
-    layout: _SessionLayoutT
     _installation_label: ClassVar[str]
     _expiry_policy_revision: ClassVar[str]
     _installation_key_for_scope: Callable[[str], PluginInstallationKeyV1]

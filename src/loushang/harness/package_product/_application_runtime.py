@@ -106,7 +106,7 @@ from loushang.harness.resume_effects import _NativeOwnerT
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
-    assert_workspace_directory_identity,
+    _BoundWorkspaceProductDirectory,
     resolve_workspace_directory_identity,
 )
 
@@ -1592,12 +1592,11 @@ def open_workspace_package_repair_client(
 
 
 @dataclass(frozen=True, slots=True)
-class FencedPackageRepairClient(Generic[_SourceLayoutT, _RepairResultT]):
+class FencedPackageRepairClient(
+    _BoundWorkspaceProductDirectory[_SourceLayoutT], Generic[_SourceLayoutT, _RepairResultT],
+):
     """Admit a workspace and keep its original Package application through repair."""
 
-    workspace: Path
-    layout: _SourceLayoutT
-    workspace_identity: tuple[int, int]
     runtime_version: str
     _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
@@ -1609,6 +1608,10 @@ class FencedPackageRepairClient(Generic[_SourceLayoutT, _RepairResultT]):
 
     def _open_repair_application(self) -> FencedOrdinaryProductApplication[Any]:
         raise NotImplementedError
+
+    @classmethod
+    def _workspace_change_error(cls) -> RuntimeError:
+        return cls._error_type("package_repair_workspace_changed")
 
     async def aperform(
         self, action: PackageRepairActionV1, operation_id: str,
@@ -1623,15 +1626,9 @@ class FencedPackageRepairClient(Generic[_SourceLayoutT, _RepairResultT]):
         ):
             raise self._error_type("package_repair_invalid_operation_id")
 
-        def require_workspace() -> None:
-            assert_workspace_directory_identity(
-                self.workspace, self.workspace_identity,
-                changed=lambda: self._error_type("package_repair_workspace_changed"),
-            )
-
-        require_workspace()
+        self._assert_workspace_identity()
         with closing(self._open_repair_application()) as owner:
-            require_workspace()
+            self._assert_workspace_identity()
             return await _perform_package_repair(
                 owner.runtime_owner.product_owner, action, operation_id,
                 product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,

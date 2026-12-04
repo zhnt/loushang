@@ -77,9 +77,7 @@ class CodingArchPrivateDataBackupClientV1(
         CodingArchPrivateDataBackupExpiryReceiptV1,
     ],
 ):
-    workspace: Path
     layout: CodingPluginLifecycleStateLayout
-    workspace_identity: tuple[int, int]
 
     _installation_label = "Coding Arch"
     _expiry_policy_revision = _EXPIRY_POLICY_REVISION

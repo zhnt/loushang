@@ -80,9 +80,7 @@ class CodingWindowsArchBackupCandidateClientV1(
         CodingArchPrivateDataBackupExpiryReceiptV1,
     ],
 ):
-    workspace: Path
     layout: CodingPluginLifecycleStateLayout
-    workspace_identity: tuple[int, int]
     runtime_version: str
     runtime_protocol_epoch: int
     _label = "Windows Coding Arch"

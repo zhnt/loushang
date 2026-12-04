@@ -53,9 +53,7 @@ def _workspace_changed() -> CodingPluginManagementReadSdkError:
 
 @dataclass(frozen=True, slots=True)
 class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[CodingPluginLifecycleStateLayout]):
-    workspace: Path
     layout: CodingPluginLifecycleStateLayout
-    workspace_identity: tuple[int, int]
 
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"

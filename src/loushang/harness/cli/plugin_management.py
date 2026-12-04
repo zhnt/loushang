@@ -52,7 +52,7 @@ from loushang.harness.plugin_management.read_binding import (
 from loushang.harness.workspace.paths import (
     OpenWorkspaceQuery,
     WorkspaceOperationGuard,
-    _BoundWorkspaceDirectory,
+    _BoundWorkspaceProductDirectory,
     assert_workspace_directory_identity,
     bind_workspace_directory_guard,
     capture_workspace_directory_identity,
@@ -377,11 +377,10 @@ class _WorkspaceManagementScope(Protocol):
 _WorkspaceScopeT = TypeVar("_WorkspaceScopeT", bound=_WorkspaceManagementScope)
 
 
-class _WorkspacePluginManagementClient(_BoundWorkspaceDirectory, Generic[_WorkspaceScopeT]):
+class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_WorkspaceScopeT]):
     """Open the Product ports under the client's original workspace guard."""
 
     __slots__ = ()
-    layout: _WorkspaceScopeT
     _matches_layout: Callable[[Path, _WorkspaceScopeT], bool]
     _open_fenced_ports: Callable[
         [_WorkspaceScopeT, Callable[[], None]], PluginManagementApplicationPorts

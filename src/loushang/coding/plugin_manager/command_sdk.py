@@ -40,9 +40,7 @@ class CodingPluginManagementCommandSdkError(RuntimeError):
 class CodingPluginManagementCommandClientV1(
     WorkspacePluginManagementCommandClient[CodingPluginLifecycleStateLayout],
 ):
-    workspace: Path
     layout: CodingPluginLifecycleStateLayout
-    workspace_identity: tuple[int, int]
     owner_profile: Literal["sdk", "tui"] = "sdk"
 
     _product_id = CODING_PRODUCT_ID
