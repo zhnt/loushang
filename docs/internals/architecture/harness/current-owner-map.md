@@ -9745,6 +9745,12 @@ fingerprint, duplicate keys, oversized input, expiry confirmation and using
 the separately recorded expiry confirmation. Invalid submissions did not
 reach the fake client's mutation methods. The probe was removed after verification.
 
+The same six existing Linux cases passed on the frozen baseline and candidate.
+Five used controlled Windows dispatch. The real POSIX CLI case used the original
+fenced store for deletion preview and confirmation, deletion replay, backup
+verification, restore, confirmation and archive expiry. Scoped Ruff, mypy and
+governed-document checks passed.
+
 At `7f03d6056`, Coding removed 54 lines and added 12. Harness added 88 lines and
 removed 48, for a net system production Python reduction of two. There is no
 new compatibility entry. Coding CLI has 2,906 lines, in-degree two and out-degree
