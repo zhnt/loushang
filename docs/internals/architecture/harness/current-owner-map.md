@@ -8286,7 +8286,10 @@ including the existing exception classes and prior bound pickle
 references. Both revisions reported 41 passes and the same two
 pre-existing fixture differences, limited to the recorded definition
 path of the preparation-intent type in `stage-retry` and `stage-paused`.
-Scoped Ruff and mypy passed.
+Scoped Ruff and mypy passed. The dedicated Linux-native `v2-active`
+case passed at `63edd511c` in 217 seconds, with the original child
+deadline. It exercises physical V2 publication and retirement, then
+reopens and settles a registered crash through the production route.
 
 Coding removed 175 lines and added 56 for its retained policy and
 entry bindings. Harness gained 71 net and the four production roots
