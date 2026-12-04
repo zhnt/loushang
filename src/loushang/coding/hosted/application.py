@@ -150,16 +150,10 @@ class CodingForegroundHostedApplicationRequestV1(_ForegroundApplicationInput):
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        if self.method is not None and (type(self.method) is not CodingHostedMethodV1
-                or self.execution is None or self.execution.select_work_port is None):
-            raise ValueError("hosted Method requires its explicit execution capability")
-        if self.method is None and self.execution is not None and self.execution.select_work_port is not None:
-            raise ValueError("Work capability requires a fixed hosted Method")
-        if self.goal is not None and (type(self.goal) is not HostedGoalSetup or self.method is not None
-                or self.execution is None or self.execution.select_goal_port is None):
-            raise ValueError("hosted Goal requires its exclusive execution capability")
-        if self.goal is None and self.execution is not None and self.execution.select_goal_port is not None:
-            raise ValueError("Goal capability requires fixed hosted Goal configuration")
+        self._require_scoped_work_configuration(
+            method=self.method, method_type=CodingHostedMethodV1,
+            goal=self.goal, goal_type=HostedGoalSetup,
+        )
         _require_managed_selection(self.managed_selection, self.sessions, self.profile_id, self.admitted_scopes)
         if self.managed_selection and self.session_owner is not self.sessions:
             raise ValueError("managed Session catalog must retain its shutdown owner")

@@ -201,6 +201,25 @@ class _ForegroundApplicationInput:
     managed_mux: ManagedMuxServiceBindingV1 | None
     workspaces: HostedWorkspacePort | None
 
+    def _require_scoped_work_configuration(
+        self, *, method: object, method_type: type[object],
+        goal: object, goal_type: type[object],
+    ) -> None:
+        execution = self.execution
+        if method is not None and (
+            type(method) is not method_type or execution is None or execution.select_work_port is None
+        ):
+            raise ValueError("hosted Method requires its explicit execution capability")
+        if method is None and execution is not None and execution.select_work_port is not None:
+            raise ValueError("Work capability requires a fixed hosted Method")
+        if goal is not None and (
+            type(goal) is not goal_type or method is not None
+            or execution is None or execution.select_goal_port is None
+        ):
+            raise ValueError("hosted Goal requires its exclusive execution capability")
+        if goal is None and execution is not None and execution.select_goal_port is not None:
+            raise ValueError("Goal capability requires fixed hosted Goal configuration")
+
     def _require_foreground_application_input(
         self,
         *,
