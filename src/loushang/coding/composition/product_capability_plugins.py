@@ -38,6 +38,7 @@ from loushang.coding.composition.capability_specs import (
 from loushang.coding.composition.capability_specs import (
     ordered_coding_capability_plugin_specs as ordered_coding_capability_plugin_specs,
 )
+from loushang.coding.package.product_revisions import _SELECTED_REVISIONS
 from loushang.coding.package.product_revisions import (
     open_coding_product_builtin_resolution as open_coding_product_builtin_resolution,
 )
@@ -201,13 +202,7 @@ def _prepare_fenced_capabilities(
         external_ids=external_data_plugin_ids, configurations=configurations,
         session_id=session_id, state_root=state_root, clock=clock, resume_parents=resume_parents,
         policy_revision=product_policy_revision,
-        open_capabilities=lambda selected_capability_ids: open_coding_product_capability_resolution(
-            product_runtime, plugin_ids=selected_capability_ids,
-        ),
-        open_builtin=lambda selected_capability_ids: open_coding_product_builtin_resolution(
-            product_runtime, capability_plugin_ids=selected_capability_ids,
-            external_data_plugin_ids=external_data_plugin_ids,
-        ),
+        revisions=_SELECTED_REVISIONS,
         maximum_files=lambda: _MAX_FILES, maximum_bytes=lambda: _MAX_BYTES,
         base_plugin_id="coding.base", resource_policy=_EXTERNAL_DATA_RESOURCES,
         missing_trust=_MISSING_SOURCE_TRUST,

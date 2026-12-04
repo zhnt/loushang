@@ -150,6 +150,7 @@ if TYPE_CHECKING:
     from loushang.harness.config.agent import CapabilityMountMode
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
+        ProductSelectedRevisions,
         ProductSessionSelection,
     )
     from loushang.harness.package_product._worker_product_authority import (
@@ -3616,8 +3617,7 @@ class CapabilityWorkspacePlanPolicy(
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None,
         policy_revision: str,
-        open_capabilities: Callable[[tuple[str, ...]], PluginRuntimeResolution],
-        open_builtin: Callable[[tuple[str, ...]], PluginRuntimeResolution],
+        revisions: ProductSelectedRevisions,
         maximum_files: Callable[[], int],
         maximum_bytes: Callable[[], int],
         base_plugin_id: str,
@@ -3649,7 +3649,10 @@ class CapabilityWorkspacePlanPolicy(
 
         with SelectedProductPreparationScope(
             product_runtime=product_runtime,
-            open_runtime=partial(open_capabilities if base_compilation is None else open_builtin, ordered_ids),
+            open_runtime=partial(
+                revisions.open_composition, product_runtime, ordered_ids,
+                include_base=base_compilation is not None, external_ids=external_ids,
+            ),
             plugin_ids=ordered_ids if base_compilation is None else None,
             maximum_files=maximum_files, maximum_bytes=maximum_bytes,
             label=f"{self.product_label} Product Capability",

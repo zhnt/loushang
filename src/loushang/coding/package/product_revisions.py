@@ -16,8 +16,7 @@ from loushang.coding.composition.dependency_grants import (
 from loushang.harness.package_product._selected_plugin_revisions import (
     ProductSelectedRevisionHandle,
     ProductSelectedRevisionPolicy,
-    open_selected_resolution,
-    select_builtin_and_external_ids,
+    ProductSelectedRevisions,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -51,20 +50,7 @@ def open_coding_product_capability_resolution(
     to a Wheel identical to the installed first-party package.
     """
 
-    return _open_selected_resolution(runtime, _checked_capability_plugin_ids(plugin_ids))
-
-
-def _checked_capability_plugin_ids(plugin_ids: tuple[str, ...]) -> tuple[str, ...]:
-    if (
-        not isinstance(plugin_ids, tuple)
-        or not plugin_ids
-        or len(plugin_ids) != len(set(plugin_ids))
-    ):
-        raise ValueError("Coding Product Capability selection is invalid")
-    specs = ordered_coding_capability_plugin_specs(plugin_ids)
-    if len(specs) != len(plugin_ids):
-        raise ValueError("Coding Product Capability selection is invalid")
-    return tuple(spec.plugin_id for spec in specs)
+    return _SELECTED_REVISIONS.open_composition(runtime, plugin_ids, include_base=False)
 
 
 def open_coding_product_builtin_resolution(
@@ -78,29 +64,9 @@ def open_coding_product_builtin_resolution(
 ) -> PluginRuntimeResolution:
     """Reopen first-party and admitted data-only roots from one Product binding."""
 
-    capability_ids = _checked_capability_plugin_ids(capability_plugin_ids)
-    plugin_ids, external = select_builtin_and_external_ids(
-        runtime,
-        builtin_ids=("coding.base", *capability_ids),
+    return _SELECTED_REVISIONS.open_composition(
+        runtime, capability_plugin_ids, include_base=True,
         external_ids=external_data_plugin_ids,
-        product_label="Coding",
-    )
-    return _open_selected_resolution(
-        runtime, plugin_ids, external_data_plugin_ids=external
-    )
-
-
-def _open_selected_resolution(
-    runtime: PackageProductRuntimeBindingV1,
-    plugin_ids: tuple[str, ...],
-    *,
-    external_data_plugin_ids: frozenset[str] = frozenset(),
-) -> PluginRuntimeResolution:
-    return open_selected_resolution(
-        _revision_policy(),
-        runtime,
-        plugin_ids,
-        external_data_plugin_ids=external_data_plugin_ids,
     )
 
 
@@ -138,3 +104,12 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
         permits_external_owner=permits_external_data_owner,
         external_resource_owners=EXTERNAL_DATA_RESOURCE_OWNERS,
     )
+
+
+_SELECTED_REVISIONS = ProductSelectedRevisions(
+    product_label="Coding",
+    base_plugin_id="coding.base",
+    order_capabilities=ordered_coding_capability_plugin_specs,
+    read_policy=lambda: _revision_policy(),
+)
+_open_selected_resolution = _SELECTED_REVISIONS.open_selected
