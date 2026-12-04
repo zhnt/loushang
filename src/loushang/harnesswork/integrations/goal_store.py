@@ -12,7 +12,7 @@ from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
 
-from loushang.harness.artifacts import SessionBlobStore
+from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.journal import (
     FunctionalJournalHeaderCodec,
     FunctionalJournalRecordCodec,
@@ -234,6 +234,59 @@ _GoalSourceStoreT = TypeVar("_GoalSourceStoreT", bound=JsonlGoalRecordStore)
 _GoalRecoveryT = TypeVar("_GoalRecoveryT")
 
 
+def _cold_goal_store(
+    *,
+    data_root: Path,
+    session_id: str,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], _GoalSourceStoreT],
+    session_directory: Path | None = None,
+) -> tuple[Path, _GoalSourceStoreT]:
+    header = GoalHeader(session_id, session_id, policy_id)
+    directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
+    return directory, new_read_only_store(directory, header)
+
+
+def inspect_cold_goal(
+    *,
+    data_root: Path,
+    session_id: str,
+    goal_id: str,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    reject: Callable[[GoalHeader, GoalHeader, GoalState], _GoalSourceViewT | None],
+    project: Callable[
+        [Path, GoalHistory, GoalBasis, GoalFacts, JsonlEventLogBackend, SessionBlobStore],
+        _GoalSourceViewT,
+    ],
+    session_directory: Path | None = None,
+) -> _GoalSourceViewT:
+    """Read from the original Goal and Work paths under one read-only owner."""
+    directory, store = _cold_goal_store(
+        data_root=data_root, session_id=session_id, policy_id=policy_id,
+        new_read_only_store=new_read_only_store, session_directory=session_directory,
+    )
+    return store.inspect_goal(
+        goal_id, data_root,
+        reject=lambda actual, state: reject(store.header, actual, state),
+        project=lambda history, basis, facts, log, blobs: project(
+            directory, history, basis, facts, log, blobs,
+        ),
+    )
+
+
+def inspect_goal_in_session(
+    *, session, goal_id: str, inspect: Callable[..., _GoalSourceViewT],
+) -> _GoalSourceViewT:
+    """Use the original Session's data and workspace for an independent read."""
+    manager = session.session_manager
+    directory = Path(manager.get_session_dir()).resolve()
+    return inspect(
+        workspace=Path(manager.get_cwd()), data_root=resolve_session_blob_data_root(directory),
+        session_id=session.session_id, goal_id=goal_id, session_directory=directory,
+    )
+
+
 def _goal_work_facts(
     history: GoalHistory,
     entries: Sequence[EventLogEntry],
@@ -453,12 +506,13 @@ def observe_detached_goal_work(
 
 async def _read_cold_goal_work_sources(
     *,
-    store: _GoalSourceStoreT,
+    data_root: Path,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], _GoalSourceStoreT],
     session_id: str,
     goal_id: str,
     reader: TranscriptSourceReader,
     supported_headers: Callable[[], Sequence[GoalHeader]],
-    work_log_path: Callable[[], Path],
     selection_decoder: Callable[[], Callable[..., object]],
     binding_namespace: str,
     view_factory: Callable[..., _GoalSourceViewT],
@@ -467,12 +521,20 @@ async def _read_cold_goal_work_sources(
     ],
 ) -> tuple[_GoalSourceViewT, ...]:
     """Read historical sources and settle this store, borrowing the reader."""
+    if reader.conversation_id != session_id:
+        raise GoalError("Goal source reader conversation mismatch")
+    directory, store = _cold_goal_store(
+        data_root=data_root, session_id=session_id, policy_id=policy_id,
+        new_read_only_store=new_read_only_store, session_directory=data_root.resolve() / "sessions",
+    )
     with _read_cold_goal_history(
         store, supported_headers=supported_headers, cleanup_error_factory=cleanup_error_factory
     ) as history:
         assert history is not None
         history.goal(goal_id)
-        _, entries, runs, _ = _read_goal_work_log(work_log_path(), history, session_id)
+        _, entries, runs, _ = _read_goal_work_log(
+            goal_work_log_path(goal_journal_path(directory, session_id)), history, session_id,
+        )
         by_operation = {run.operation_id: run for run in runs}
         views = []
         for batch in history.batches:

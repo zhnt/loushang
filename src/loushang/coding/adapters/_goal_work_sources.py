@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -13,7 +14,6 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_work_sources,
-    goal_work_log_path,
 )
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptResolution,
@@ -21,7 +21,7 @@ from loushang.harnesswork.integrations.transcript import (
 from loushang.harnesswork.recording import WorkRecording
 
 from ._goal_calculator import POLICY_ID
-from ._goal_store import GoalJournal, goal_journal_path
+from ._goal_store import GoalJournal
 
 
 @dataclass(frozen=True)
@@ -72,25 +72,17 @@ async def read_goal_work_sources(
     GoalWorkSourceCleanupError retains this function's own journal if closing
     that separate owner fails; its owner.close() must be retried before reopening.
     """
-    if reader.conversation_id != session_id:
-        raise GoalError("Goal source reader conversation mismatch")
-    root = data_root.resolve() / "sessions"
-    store = GoalJournal(
-        root, GoalHeader(session_id, session_id, POLICY_ID), read_only=True
-    )
     return await _read_cold_goal_work_sources(
-        store=store,
+        data_root=data_root, policy_id=POLICY_ID,
+        new_read_only_store=partial(GoalJournal, read_only=True),
         session_id=session_id,
         goal_id=goal_id,
         reader=reader,
         supported_headers=lambda: _supported_source_headers(session_id),
-        work_log_path=lambda: goal_work_log_path(goal_journal_path(root, session_id)),
         selection_decoder=_source_selection_decoder,
         binding_namespace="coding-goal",
-        view_factory=lambda *args: GoalWorkSourceView(*args),
-        cleanup_error_factory=lambda owner, read_error, cleanup_error: (
-            GoalWorkSourceCleanupError(owner, read_error, cleanup_error)
-        ),
+        view_factory=GoalWorkSourceView,
+        cleanup_error_factory=GoalWorkSourceCleanupError,
     )
 
 

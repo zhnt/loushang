@@ -30,8 +30,7 @@ from loushang.harnesswork.goal.tasks import (
     host_verification_request as _host_request,  # noqa: F401
 )
 from loushang.harnesswork.integrations.planning import (
-    observe_cold_planning_policy,
-    read_planning_transcript,
+    observe_cold_planning_goal,
     trusted_planning_material,
 )
 from loushang.harnesswork.integrations.session import (
@@ -258,11 +257,9 @@ class RepositoryProfile:
     ):
         if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
             raise GoalError("repository cold read identity mismatch")
-        session_id = basis.header.session_id
         state = basis.goal
-        try:
-            manager = read_planning_transcript(history, directory, session_id, blobs)
-        except (ValueError, OSError, KeyError) as error:
+
+        def transcript_unavailable(error):
             return CodingGoalView(
                 state,
                 "unknown",
@@ -277,11 +274,11 @@ class RepositoryProfile:
                 planning=policy.trace(basis, facts),
             )
 
-        return observe_cold_planning_policy(
-            self.policy, project, workspace=workspace, history=history, blobs=blobs, event_log=log,
-            session=SimpleNamespace(
-                session_id=session_id, session_manager=manager, pending_message_count=0
-            ),
+        return observe_cold_planning_goal(
+            self.policy, project, directory=directory, read_workspace=lambda: workspace,
+            history=history, blobs=blobs, event_log=log,
+            session_values={"pending_message_count": 0},
+            transcript_unavailable=transcript_unavailable,
             source=(open_goal_transcript_reader, RepositorySourceCleanupError),
         )
 

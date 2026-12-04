@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -45,7 +46,6 @@ from loushang.coding.adapters._verification_work import (
 from loushang.foundation.platform_paths import (
     resolve_platform_home as resolve_platform_home,
 )
-from loushang.harness.artifacts import resolve_session_blob_data_root
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
@@ -65,6 +65,10 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 from loushang.harnesswork.integrations.goal_store import (
     goal_work_log_path as _goal_work_log_path,  # noqa: F401
+)
+from loushang.harnesswork.integrations.goal_store import (
+    inspect_cold_goal,
+    inspect_goal_in_session,
 )
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
@@ -370,23 +374,12 @@ def inspect_goal(
 
 def inspect_session_goal(*, session, goal_id: str) -> CodingGoalView:
     """Read Goal history at the original Session authority without advancing."""
-    manager = session.session_manager
-    directory = Path(manager.get_session_dir()).resolve()
-    return _inspect_goal(
-        workspace=Path(manager.get_cwd()), data_root=resolve_session_blob_data_root(directory),
-        session_id=session.session_id, goal_id=goal_id, session_directory=directory,
-    )
+    return inspect_goal_in_session(session=session, goal_id=goal_id, inspect=_inspect_goal)
 
 
 def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, session_directory=None):
     """Cold read without creating a model Session, dispatching or writing events."""
-    header = GoalHeader(
-        session_id, session_id, profile.policy_id if profile is not None else POLICY_ID
-    )
-    directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
-    store = GoalJournal(directory, header, read_only=True)
-
-    def reject(actual, state):
+    def reject(header, actual, state):
         from ._goal_proposal import LIMITS
         from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
 
@@ -402,7 +395,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
         return None
 
-    def project(history, basis, facts, log, blobs):
+    def project(directory, history, basis, facts, log, blobs):
         if profile is not None:
             return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
         policy = CalculatorPolicy(
@@ -421,20 +414,23 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             return view
         try:
             from loushang.harnesswork.integrations.planning import (
-                observe_cold_planning_policy,
-                read_planning_transcript,
+                observe_cold_planning_goal,
             )
 
             from ._goal_planning import ModelPlanningPolicy
 
-            manager = read_planning_transcript(history, directory, session_id, blobs)
-            trace = observe_cold_planning_policy(
-                ModelPlanningPolicy, lambda reader: reader.trace(basis, facts), workspace=workspace.resolve(),
-                session=SimpleNamespace(session_id=session_id, session_manager=manager),
+            trace = observe_cold_planning_goal(
+                ModelPlanningPolicy, lambda reader: reader.trace(basis, facts),
+                directory=directory, read_workspace=workspace.resolve,
                 history=history, blobs=blobs, event_log=log,
             )
         except (ValueError, OSError, KeyError) as error:
             trace = {"status": "unknown", "reason": str(error)}
         return replace(view, planning=trace)
 
-    return store.inspect_goal(goal_id, data_root, reject=reject, project=project)
+    return inspect_cold_goal(
+        data_root=data_root, session_id=session_id, goal_id=goal_id,
+        policy_id=profile.policy_id if profile is not None else POLICY_ID,
+        new_read_only_store=partial(GoalJournal, read_only=True),
+        reject=reject, project=project, session_directory=session_directory,
+    )

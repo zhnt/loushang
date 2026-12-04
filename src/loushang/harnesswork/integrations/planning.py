@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from hashlib import sha256
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any, TypeVar, cast
 from uuid import uuid4
 
@@ -157,6 +157,39 @@ def observe_cold_planning_policy(
             reader.close()
         except BaseException as error:
             raise cleanup_error(reader, error) from error
+
+
+def observe_cold_planning_goal(
+    factory,
+    project: Callable[[Any], _ObservationT],
+    *,
+    directory: Path,
+    read_workspace: Callable[[], Path],
+    history: GoalHistory,
+    blobs: SessionBlobStore,
+    event_log,
+    session_values: Mapping[str, object] | None = None,
+    transcript_unavailable: Callable[[Exception], _ObservationT] | None = None,
+    source: tuple[
+        Callable[[Path, str], TranscriptSourceReader],
+        Callable[[TranscriptSourceReader, BaseException], BaseException],
+    ] | None = None,
+) -> _ObservationT:
+    """Reopen the planning transcript before constructing its detached policy."""
+    session_id = history.header.session_id
+    try:
+        manager = read_planning_transcript(history, directory, session_id, blobs)
+    except (ValueError, OSError, KeyError) as error:
+        if transcript_unavailable is None:
+            raise
+        return transcript_unavailable(error)
+    return observe_cold_planning_policy(
+        factory, project, workspace=read_workspace(), history=history,
+        blobs=blobs, event_log=event_log, source=source,
+        session=SimpleNamespace(
+            session_id=session_id, session_manager=manager, **(session_values or {}),
+        ),
+    )
 
 
 class PlanningWork:
