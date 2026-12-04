@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Literal, Protocol
 
 from loushang.apphost import (
@@ -12,7 +13,6 @@ from loushang.apphost import (
     AppHostShutdownBudgetV1,
     AppHostShutdownReportV1,
     ProductCandidateValidatorV1,
-    ProductRegistrationV1,
     ProfileRegistrationV1,
     SessionIdentityCatalogPortV1,
 )
@@ -161,20 +161,7 @@ class CodingAppHostCompositionV1(
     _rollback_latch_type = CodingAppHostRollbackLatchV1
     _settlement_report_type = CodingAppHostSettlementReportV1
 
-    __slots__ = (
-        "_accepting",
-        "_activation",
-        "_admission_lock",
-        "_control_lock",
-        "_control_mode",
-        "_control_task",
-        "_generation_id",
-        "_product_factory",
-        "_rollback_control",
-        "_rollback_latch",
-        "_runtime",
-        "_shutdown_budget",
-    )
+    __slots__ = ("_activation",)
 
     def __init__(
         self,
@@ -190,9 +177,9 @@ class CodingAppHostCompositionV1(
         if _construction_token is not _CONSTRUCTION_TOKEN:
             raise TypeError("Coding AppHost composition requires its factory")
         self._activation = activation
-        self._generation_id = generation_id
         self._initialize_lifecycle(
-            runtime, product_factory, rollback_control, shutdown_budget
+            runtime, product_factory, rollback_control, shutdown_budget,
+            generation_id=generation_id,
         )
 
     def _composition_error(self, code: str) -> CodingAppHostCompositionError:
@@ -201,10 +188,6 @@ class CodingAppHostCompositionV1(
     @property
     def activation(self) -> CodingAppHostCompositionActivationV1:
         return self._activation
-
-    @property
-    def generation_id(self) -> str:
-        return self._generation_id
 
     async def rollback(self) -> CodingAppHostSettlementReportV1:
         return await self._rollback()
@@ -217,37 +200,27 @@ async def create_coding_apphost_composition(
 
     if type(request) is not CodingAppHostCompositionRequestV1:
         raise TypeError("Coding AppHost composition request is invalid")
-    product_factory = CodingAppHostProductFactoryV1(request.attempt_factory)
-
-    def register(profile_ids: tuple[str, ...]) -> ProductRegistrationV1:
-        return coding_apphost_product_registration(
-            generation_id=request.generation_id,
-            product_version=request.product_version,
-            compatibility_id=request.compatibility_id,
-            supported_profile_ids=profile_ids,
-            admission_source=request.product_admission_source,
-            candidate_validator=request.candidate_validator,
-            product_factory=product_factory,
-        )
-
-    def bind(runtime: AppHostRuntimeV1) -> CodingAppHostCompositionV1:
-        return CodingAppHostCompositionV1(
-            activation=request.activation,
-            generation_id=request.generation_id,
-            runtime=runtime,
-            product_factory=product_factory,
-            rollback_control=request.rollback_control,
-            shutdown_budget=request.shutdown_budget,
-            _construction_token=_CONSTRUCTION_TOKEN,
-        )
-
     return await _construct_explicit_product_host(
         request.generation_id,
         request.profiles,
-        register,
-        request.sessions,
-        product_factory,
-        bind,
+        register=partial(
+            coding_apphost_product_registration,
+            generation_id=request.generation_id,
+            product_version=request.product_version,
+            compatibility_id=request.compatibility_id,
+            admission_source=request.product_admission_source,
+            candidate_validator=request.candidate_validator,
+        ),
+        sessions=request.sessions,
+        product_factory=CodingAppHostProductFactoryV1(request.attempt_factory),
+        bind=partial(
+            CodingAppHostCompositionV1,
+            activation=request.activation,
+            generation_id=request.generation_id,
+            rollback_control=request.rollback_control,
+            shutdown_budget=request.shutdown_budget,
+            _construction_token=_CONSTRUCTION_TOKEN,
+        ),
         cleanup_failure=CodingAppHostCompositionError(
             code="coding_apphost_composition_cleanup_incomplete"
         ),

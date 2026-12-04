@@ -349,26 +349,31 @@ async def _construct_product_apphost(
 async def _construct_explicit_product_host(
     generation_id: str,
     profiles: tuple[ProfileRegistrationV1, ...],
-    register: Callable[[tuple[str, ...]], ProductRegistrationV1],
+    register: Callable[..., ProductRegistrationV1],
     sessions: object,
     product_factory: _ConstructionCloseOwner,
-    bind: Callable[[AppHostRuntimeV1], _ConstructedT],
+    bind: Callable[..., _ConstructedT],
     *,
     cleanup_failure: RuntimeError,
     construction_failure: RuntimeError,
     join_owned: Callable[[asyncio.Task[None]], Awaitable[None]],
 ) -> _ConstructedT:
+    """Register and bind the same Product factory under AppHost construction custody."""
     def catalog_input() -> AppHostCatalogInputV1:
         profile_ids = tuple(profile.descriptor.profile_id for profile in profiles)
+        registration = register(
+            supported_profile_ids=profile_ids,
+            product_factory=product_factory,
+        )
         return AppHostCatalogInputV1(
-            generation_id=generation_id, products=(register(profile_ids),), profiles=profiles,
+            generation_id=generation_id, products=(registration,), profiles=profiles,
         )
 
     return await _construct_product_apphost(
         catalog_input,
         sessions,
         product_factory,
-        bind,
+        lambda runtime: bind(runtime=runtime, product_factory=product_factory),
         cleanup_failure=cleanup_failure,
         construction_failure=construction_failure,
         close_runtime_on_failure=False,
@@ -449,7 +454,6 @@ _SettlementMode = Literal["close", "rollback"]
 _SettlementPhase = Literal["rollback_latch", "apphost_shutdown", "product_cleanup"]
 _LatchT = TypeVar("_LatchT")
 _LatchCo = TypeVar("_LatchCo", covariant=True)
-_EXPLICIT_PRODUCT_LIFECYCLE_SLOTS: tuple[str, ...] = ()
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -460,7 +464,19 @@ class _ProductRollbackControl(Protocol[_LatchCo]):
 class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
     """Admission and ordered settlement for an explicitly composed Product."""
 
-    __slots__ = _EXPLICIT_PRODUCT_LIFECYCLE_SLOTS
+    __slots__ = (
+        "_accepting",
+        "_admission_lock",
+        "_control_lock",
+        "_control_mode",
+        "_control_task",
+        "_generation_id",
+        "_product_factory",
+        "_rollback_control",
+        "_rollback_latch",
+        "_runtime",
+        "_shutdown_budget",
+    )
     _product_id: ClassVar[str]
     _rollback_latch_type: type[_LatchT]
     _settlement_report_type: Callable[..., _ReportT]
@@ -474,7 +490,10 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
         product_factory: _ConstructionCloseOwner,
         rollback_control: _ProductRollbackControl[_LatchT],
         shutdown_budget: AppHostShutdownBudgetV1,
+        *,
+        generation_id: str,
     ) -> None:
+        self._generation_id = generation_id
         self._runtime = runtime
         self._product_factory = product_factory
         self._rollback_control = rollback_control
@@ -489,6 +508,10 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
     @property
     def accepting(self) -> bool:
         return self._accepting
+
+    @property
+    def generation_id(self) -> str:
+        return self._generation_id
 
     async def attach_resume(
         self,
