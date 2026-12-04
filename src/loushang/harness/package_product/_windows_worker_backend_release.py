@@ -56,6 +56,14 @@ from .product_worker_candidate import ProductWorkerNativeClosureFacts
 
 _N = TypeVar("_N", bound=_NativeDecision)
 _N_co = TypeVar("_N_co", bound=_NativeDecision, covariant=True)
+_ClosureCo = TypeVar("_ClosureCo", bound=ProductWorkerNativeClosureFacts, covariant=True)
+
+
+class _NativeClosureFactory(Protocol[_ClosureCo]):
+    def __call__(
+        self, *, native_platform: str, native_profile_catalog_revision: str,
+        containment_launcher_digest: str, containment_profile_digest: str,
+    ) -> _ClosureCo: ...
 
 
 class _ApprovalOwner(Protocol[_N_co]):
@@ -265,7 +273,7 @@ class _WindowsBackendInstalledMethods:
     def native_closure(self) -> ProductWorkerNativeClosureFacts:
         raise NotImplementedError
 
-    def _current_native_closure(self, closure_type: type[_ClosureT]) -> _ClosureT:
+    def _current_native_closure(self, closure_type: _NativeClosureFactory[_ClosureT]) -> _ClosureT:
         """Project the retained backend and approving generation as native facts."""
         approval = self.review.approval
         return closure_type(
