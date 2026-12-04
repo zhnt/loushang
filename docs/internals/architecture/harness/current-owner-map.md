@@ -8826,3 +8826,40 @@ cost, review which production adapters, declarations and historical
 formats can exit with each operation and verify the consumers whose
 contracts still apply. The span count omits module initializers and
 provides no estimate of the minimum retained code.
+
+### Windows Worker retirement proof selection
+
+At `e78ce98a5`, the existing
+[Windows Worker history owner](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py#L405)
+binds the complete-stage retirement reader for both inventory and GC proof.
+Coding supplies the Product readers for partial, crash and unlaunched stages.
+The inventory still opens only the complete-stage reader. GC resolves
+partial, crash and unlaunched readers before opening that same complete-stage
+reader and selecting the proof for each retained attempt. The Product
+currentness checks, lock scope and wrapped proof failures keep their
+original order.
+
+The same Linux selection passed 56 and skipped one before and after the
+cutover. Another 300 baseline comparisons matched proof selection, load
+order, exception chains and results with fault injection. These comparisons
+exercise the Linux contracts through controlled Product ports. Full
+P1–P4 and native Windows acceptance remain open.
+
+Coding removed nine lines and added six. Harness removed two lines and
+added eight. System production Python increased three lines. Compatibility
+adaptation added zero lines. Package has 13,879 lines, in-degree 12 and
+out-degree seven. Coding has 44,353 directory lines and 109 internal
+edges. Its 45,359 attributed lines are 14,108 below fixed main and 30,359
+above the target.
+
+The Windows Worker filename group has 50 Python modules and 3,091 physical
+lines, with 205 lines in function or method statement spans. The other 56
+modules with the `product_worker` prefix contain 3,864 physical lines and
+353 statement-span lines. The two groups contain 1,946 lines occupied by
+imports and 201 by annotated class fields. Imports inside functions can
+overlap the statement count. These are source inventory counts, including
+existing calls into shared owners and Product policies. The leading
+function docstring is excluded. The counts help locate whole-module
+consolidation and record ownership work. A remaining historical import or
+record should be tested at its actual consumer before attributing savings
+to removal.
