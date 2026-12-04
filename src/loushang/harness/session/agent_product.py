@@ -489,7 +489,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
     _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
     _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
-    _describe_deferred_tools: ClassVar[Callable[[], Iterable[dict[str, object]]]] = staticmethod(tuple)
+    @staticmethod
+    def _describe_deferred_tools() -> Iterable[dict[str, object]]:
+        return ()
 
     def _retain_deferred_tool_cleanup(self, cleanup: Callable[[], None] | None) -> None:
         self._deferred_tool_management_cleanup = cleanup
