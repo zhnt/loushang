@@ -1636,13 +1636,13 @@ class WindowsPrivateDataSdkOperations(
     _deletion_owner_id: ClassVar[str]
     _layout_type: type[_SourceLayoutT]
     _resolve_layout: Callable[[Path], _SourceLayoutT]
-    _installation_key_for_scope: ClassVar[Callable[[str], PluginInstallationKeyV1]]
-    _workspace_scope: ClassVar[Callable[[Path], str]]
+    _installation_key_for_scope: Callable[[str], PluginInstallationKeyV1]
+    _workspace_scope: Callable[[Path], str]
     _source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
     _backup_topology: ClassVar[ProductBackupTopology]
     _fenced_product_exists: Callable[[_SourceLayoutT], bool]
     _open_application: Callable[..., FencedOrdinaryProductApplication]
-    _require_backup_kind: ClassVar[Callable[[], None]]
+    _require_backup_kind: Callable[[], None]
     _backup_owner: Callable[
         [_SourceLayoutT, WindowsLocalWheelProductSessionOwner], _WindowsBackupSdkOwner[_BackupReceiptCo],
     ]
@@ -1941,7 +1941,7 @@ class PosixPrivateDataSdkOperations(
     layout: _SessionLayoutT
     _installation_label: ClassVar[str]
     _expiry_policy_revision: ClassVar[str]
-    _installation_key_for_scope: ClassVar[Callable[[str], PluginInstallationKeyV1]]
+    _installation_key_for_scope: Callable[[str], PluginInstallationKeyV1]
     _matches_layout: Callable[[Path, _SessionLayoutT], bool]
     _fenced_product_exists: Callable[[_SessionLayoutT], bool]
     _open_application: Callable[..., FencedOrdinaryProductApplication]
