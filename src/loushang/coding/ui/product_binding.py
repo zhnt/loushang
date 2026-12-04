@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import traceback
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TextIO, cast
@@ -58,10 +57,8 @@ from loushang.harnesstui.conversation.controller import (
     build_standard_conversation_ui_controller,
     dispatch_catalog_session_command,
 )
-from loushang.harnesstui.conversation.intents import (
-    ConversationIntent,
-    DebugIntent,
-)
+from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
+from loushang.harnesstui.conversation.intents import ConversationIntent
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
 _format_coding_plugin_operation_explanation = render_plugin_operation_explanation
@@ -213,37 +210,22 @@ def build_screen_coding_action_host(
     ConversationIntent,
     tuple[ImagePart, ...] | None,
 ]:
-    async def dispatch_intent(intent: ConversationIntent) -> HostActionResult:
-        if not isinstance(intent, DebugIntent) or debug is None:
-            return await controller.dispatch(intent)
-        try:
-            if not intent.enabled:
-                debug.disable()
-                return HostActionResult(status_message="Debug logging disabled.")
-            debug_path = debug.enable(
-                session=debug.current_session(),
-                scopes=intent.scopes,
-            )
-            return HostActionResult(
-                status_message=debug_status_text(
-                    debug_path,
-                    scopes=intent.scopes,
-                    cwd=debug.current_cwd(),
-                )
-            )
-        except Exception as error:
-            message = str(error) or error.__class__.__name__
-            _LOG.problem(
-                "coding_ui_debug_failed",
-                source="tui",
-                message=message,
-                recoverable=True,
-                exc=error,
-            )
-            return HostActionResult(
-                error_message=message,
-                traceback_text=traceback.format_exc() if verbose else None,
-            )
+    dispatch_intent: Callable[[ConversationIntent], Awaitable[HostActionResult]] = controller.dispatch
+    if debug is not None:
+        dispatch_intent = bind_screen_debug_action(
+            controller.dispatch,
+            enable=lambda scopes: debug.enable(session=debug.current_session(), scopes=scopes),
+            disable=debug.disable,
+            enabled_status=lambda path, scopes: debug_status_text(
+                path, scopes=scopes, cwd=debug.current_cwd(),
+            ),
+            disabled_status="Debug logging disabled.",
+            on_error=lambda error, message: _LOG.problem(
+                "coding_ui_debug_failed", source="tui", message=message,
+                recoverable=True, exc=error,
+            ),
+            verbose=verbose,
+        )
 
     return build_standard_presented_conversation_action_host(
         presenter=presenter,
