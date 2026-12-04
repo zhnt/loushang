@@ -19,7 +19,10 @@ from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
     agent_cli_bootstrap_args,
+    agent_tool_selection,
     apply_agent_offline_mode,
+    copy_agent_cli_tool_registry,
+    prepare_agent_cli_runtime_options,
     resolve_agent_cli_model_selection,
     resolve_agent_session_dir,
 )
@@ -49,6 +52,7 @@ from loushang.harness.cli.session_configuration import (
 )
 from loushang.harness.cli.session_resolution import (
     SessionResolutionRuntime,
+    configure_agent_cli_session_discovery,
     resolve_agent_cli_continuity_session,
     resolve_agent_cli_session,
 )
@@ -79,6 +83,8 @@ if TYPE_CHECKING:
         LocalKind,
         LocalSource,
     )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
 ArgsT = TypeVar("ArgsT")
@@ -1362,6 +1368,68 @@ def invoke_cli_builder(
         if _accepts_keyword(builder, name):
             kwargs[name] = value
     return builder(**kwargs)
+
+
+_InvocationProfileT = TypeVar("_InvocationProfileT")
+
+
+def build_agent_cli_runtime(
+    *,
+    args: AgentCliArgs,
+    cwd: Path,
+    session_dir: Path,
+    services: BootstrapServices,
+    tool_registry: WorkspaceToolRegistry,
+    approval_resolver: object | None,
+    tool_policy_evaluator: object | None,
+    delegate_name: str,
+    load_delegate: Callable[[], Callable[..., object]],
+    resolve_invocation: Callable[[str], _InvocationProfileT],
+    invocation_service_options: Callable[[_InvocationProfileT], Mapping[str, object]],
+    create_services: Callable[..., object],
+    build_runtime: Callable[..., RuntimeT],
+    build_delegated_runtime: Callable[..., RuntimeT],
+    select_composition: Callable[[str | None, object], str],
+    configure_worker: Callable[[str, dict[str, object], bool], None],
+    configure_ordinary: Callable[[RuntimeT, str | None], None],
+    enable_multiagent: bool,
+) -> RuntimeT:
+    """Construct the selected CLI runtime before publishing its Session discovery."""
+    allowed, active = agent_tool_selection(args)
+    runtime_registry = copy_agent_cli_tool_registry(
+        args, tool_registry, allowed, delegate_name=delegate_name, load_delegate=load_delegate,
+    )
+    profile_id = getattr(args, "agent_invocation_profile", None)
+    profile = resolve_invocation(profile_id) if profile_id is not None else None
+    resource_args = replace(args, no_context_files=True) if profile is not None else args
+    options = prepare_agent_cli_runtime_options(
+        resource_args, session_dir=session_dir, services=services, create_services=create_services,
+        create_services_options=invocation_service_options(profile) if profile is not None else None,
+        tool_registry=runtime_registry, tool_selection=(allowed, active),
+        approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
+    )
+    options["enable_multiagent"] = enable_multiagent
+    if profile is not None:
+        options["product_profile"] = profile
+    capabilities = getattr(services.settings_manager.get_settings(), "capabilities", {})
+    composition = None
+    if profile is None:
+        requested = getattr(args, "composition_set", None)
+        composition = select_composition(requested, capabilities)
+        options.update(
+            composition_set=composition,
+            composition_set_explicit=getattr(args, "composition_set", None) is not None,
+            composition_choice_from_cli=True,
+        )
+
+    worker_plugin = getattr(args, "worker_query_plugin", None)
+    if worker_plugin is not None:
+        configure_worker(worker_plugin, options, profile is not None)
+    runtime = (build_delegated_runtime if profile is not None else build_runtime)(**options)
+    if profile is None:
+        configure_ordinary(runtime, composition)
+    configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
+    return runtime
 
 
 def invoke_agent_cli_runtime_builder(

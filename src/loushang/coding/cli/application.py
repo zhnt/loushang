@@ -6,7 +6,7 @@ import os
 import platform
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
 from typing import Any, TextIO, cast
@@ -56,7 +56,9 @@ from loushang.coding.composition.continuity import (
     bind_coding_configured_continuity,
 )
 from loushang.coding.composition.invocation_profile import (
-    CodingAgentInvocationProductProfile,
+    CodingAgentInvocationProductProfile as CodingAgentInvocationProductProfile,
+)
+from loushang.coding.composition.invocation_profile import (
     resolve_coding_agent_invocation_product_profile,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
@@ -133,7 +135,6 @@ from loushang.harness.cli import (
     CliSessionContext,
     PreparedAgentCliHostInput,
     agent_cli_output_mode,
-    agent_tool_selection,
     capture_cli_parse,
     distribution_version,
     extract_machine_resource_argv,
@@ -143,17 +144,25 @@ from loushang.harness.cli import (
     run_resource_toggle_operation,
 )
 from loushang.harness.cli import (
+    agent_tool_selection as agent_tool_selection,
+)
+from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
 from loushang.harness.cli.agent_args import (
     build_agent_cli_tool_registry,
     configure_agent_cli_worker_query,
-    copy_agent_cli_tool_registry,
-    prepare_agent_cli_runtime_options,
+)
+from loushang.harness.cli.agent_args import (
+    copy_agent_cli_tool_registry as copy_agent_cli_tool_registry,
+)
+from loushang.harness.cli.agent_args import (
+    prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import prepare_agent_cli_session_input
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
+    build_agent_cli_runtime,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
     run_agent_cli_continuity_bootstrap,
@@ -167,7 +176,7 @@ from loushang.harness.cli.host_operations import (
 )
 from loushang.harness.cli.parser import RootCommandRoute
 from loushang.harness.cli.session_resolution import (
-    configure_agent_cli_session_discovery,
+    configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.observability_runtime import (
@@ -279,98 +288,58 @@ def default_runtime_builder(
     approval_resolver: InteractiveApprovalResolver | None = None,
     tool_policy_evaluator: object | None = None,
 ):
-    allowed_tool_names, active_tool_names = agent_tool_selection(args)
-    runtime_tool_registry = copy_agent_cli_tool_registry(
-        args, tool_registry, allowed_tool_names,
-        delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
-    )
-    internal_profile_id = getattr(args, "agent_invocation_profile", None)
-    invocation_product_profile: CodingAgentInvocationProductProfile | None = (
-        resolve_coding_agent_invocation_product_profile(internal_profile_id)
-        if internal_profile_id is not None
-        else None
-    )
-    resource_profile_args = (
-        replace(args, no_context_files=True)
-        if invocation_product_profile is not None
-        else args
-    )
-    runtime_options = prepare_agent_cli_runtime_options(
-        resource_profile_args,
-        session_dir=session_dir,
-        services=services,
-        create_services=_create_agent_session_services,
-        create_services_options=(
-            {
-                "resource_catalog_source_policy": (
-                    invocation_product_profile.resource_catalog_source_policy
-                )
-            }
-            if invocation_product_profile is not None
-            else None
-        ),
-        tool_registry=runtime_tool_registry,
-        tool_selection=(allowed_tool_names, active_tool_names),
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-    )
-    runtime_options["enable_multiagent"] = True
-    runtime_factory = (
-        _create_agent_invocation_session_runtime
-        if invocation_product_profile is not None
-        else create_agent_session_runtime
-    )
-    if invocation_product_profile is not None:
-        runtime_options["product_profile"] = invocation_product_profile
-    configured_capabilities = getattr(
-        services.settings_manager.get_settings(),
-        "capabilities",
-        {},
-    )
-    selected_composition_set: str | None = None
-    if invocation_product_profile is None:
-        selected_composition_set = resolve_cli_composition_choice(
-            getattr(args, "composition_set", None), configured_capabilities
-        )
-        runtime_options["composition_set"] = selected_composition_set
-        runtime_options["composition_set_explicit"] = (
-            getattr(args, "composition_set", None) is not None
-        )
-        runtime_options["composition_choice_from_cli"] = True
-    worker_query_plugin = getattr(args, "worker_query_plugin", None)
-    if worker_query_plugin is not None:
+    def configure_worker(
+        plugin_id: str, options: dict[str, object], delegated: bool,
+    ) -> None:
         configure_agent_cli_worker_query(
-            args, runtime_options, plugin_id=worker_query_plugin,
-            delegated=invocation_product_profile is not None,
-            composition_set="coding-standard", tool_name=CODING_WORKER_QUERY_TOOL_NAME,
-            platform=sys.platform, architecture=platform.machine,
+            args, options, plugin_id=plugin_id,
+            delegated=delegated, composition_set="coding-standard",
+            tool_name=CODING_WORKER_QUERY_TOOL_NAME, platform=sys.platform,
+            architecture=platform.machine,
             invalid_selection=(
                 "Worker query requires a persisted Linux or Windows x86-64 Coding "
                 "standard print or text Session with Tools enabled"
             ),
         )
-    runtime = runtime_factory(**runtime_options)
-    if (
-        invocation_product_profile is None
-        and type(approval_resolver) is InteractiveApprovalResolver
-    ):
+
+    def configure_ordinary(runtime: object, composition: str | None) -> None:
+        if type(approval_resolver) is not InteractiveApprovalResolver:
+            return
         from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
-        if type(runtime) is AgentSessionRuntime:
-            def resolve_resume_composition():
-                if selected_composition_set is None:
-                    raise RuntimeError("Coding Resume composition is unavailable")
-                return resolve_coding_composition_set(selected_composition_set)
+        if type(runtime) is not AgentSessionRuntime:
+            return
 
-            runtime._configure_cli_embedded_resume(
-                approval_owner=approval_resolver,
-                policy_evaluator=tool_policy_evaluator,
-                workspace=cwd,
-                resolve_composition=resolve_resume_composition,
-                read_resource_loader=lambda: services.resource_loader,
-            )
-    configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
-    return runtime
+        def resolve_resume_composition():
+            if composition is None:
+                raise RuntimeError("Coding Resume composition is unavailable")
+            return resolve_coding_composition_set(composition)
+
+        runtime._configure_cli_embedded_resume(
+            approval_owner=approval_resolver,
+            policy_evaluator=tool_policy_evaluator,
+            workspace=cwd,
+            resolve_composition=resolve_resume_composition,
+            read_resource_loader=lambda: services.resource_loader,
+        )
+
+    return build_agent_cli_runtime(
+        args=args, cwd=cwd, session_dir=session_dir, services=services,
+        tool_registry=tool_registry, approval_resolver=approval_resolver,
+        tool_policy_evaluator=tool_policy_evaluator,
+        delegate_name=AGENT_DELEGATE_TOOL_NAME, load_delegate=_load_cli_delegate_registrar,
+        resolve_invocation=resolve_coding_agent_invocation_product_profile,
+        invocation_service_options=lambda profile: {
+            "resource_catalog_source_policy": profile.resource_catalog_source_policy,
+        },
+        create_services=_create_agent_session_services,
+        build_runtime=create_agent_session_runtime,
+        build_delegated_runtime=_create_agent_invocation_session_runtime,
+        select_composition=resolve_cli_composition_choice,
+        configure_worker=configure_worker,
+        configure_ordinary=configure_ordinary,
+        enable_multiagent=True,
+    )
 
 
 async def run_cli(
