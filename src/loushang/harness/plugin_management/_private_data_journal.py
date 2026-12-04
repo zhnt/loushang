@@ -5,7 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Concatenate,
+    Generic,
+    ParamSpec,
+    Protocol,
+    TypeVar,
+)
 
 from loushang.harness.journal import (
     JournalLoadPolicy,
@@ -15,6 +23,7 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal._path_admission import (
     private_journal_exists,
+    private_journal_path,
     require_private_journal_parent,
 )
 from loushang.harness.journal._record_sequence import (
@@ -35,6 +44,29 @@ if TYPE_CHECKING:
     )
 
 _RecordT = TypeVar("_RecordT")
+_JournalT = TypeVar("_JournalT")
+_JournalContra = TypeVar("_JournalContra", contravariant=True)
+_JournalOptions = ParamSpec("_JournalOptions")
+
+
+class _StateJournalInitializer(Protocol[_JournalContra]):
+    def __call__(self, owner: _JournalContra, /, state_root: Path) -> None: ...
+
+
+def bind_product_state_journal(
+    initialize: Callable[Concatenate[_JournalT, Path, _JournalOptions], None],
+    filename: str,
+    invalid_root: str,
+    /,
+    *args: _JournalOptions.args,
+    **options: _JournalOptions.kwargs,
+) -> _StateJournalInitializer[_JournalT]:
+    """Bind an existing journal constructor to its file under Product state."""
+    def __init__(self: _JournalT, state_root: Path) -> None:
+        path = private_journal_path(state_root, filename, invalid_root=invalid_root)
+        initialize(self, path, *args, **options)
+
+    return __init__
 
 
 class _PrivateDataJournalStorage(Generic[_RecordT]):

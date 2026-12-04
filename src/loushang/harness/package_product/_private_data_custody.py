@@ -999,6 +999,18 @@ class PosixProductRestoreOwner(
 _ExpiryReceiptT = TypeVar("_ExpiryReceiptT")
 
 
+def _require_backup_expiry_acceptance(
+    plan: object, confirmation: object, *,
+    plan_type: type[_ExpiryPlanT],
+    confirmation_type: type[_ConfirmationT],
+    label: str,
+) -> None:
+    if not expiry_acceptance_matches(
+        plan, confirmation, plan_type=plan_type, confirmation_type=confirmation_type,
+    ):
+        raise ValueError(f"{label} backup expiry acceptance is invalid")
+
+
 class PosixProductBackupExpiryOwner(
     _PosixProductRestoreArchive[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
     Generic[
@@ -1013,7 +1025,7 @@ class PosixProductBackupExpiryOwner(
     _journal: Callable[
         [Path], PrivateDataExpiryJournal[_ExpiryPlanT, _ConfirmationT, _RestoreSourceT, _ExpiryEventT],
     ]
-    _require_acceptance: Callable[[_ExpiryPlanT, _ConfirmationT], None]
+    _confirmation_type: type[_ConfirmationT]
     _tombstone_name: Callable[[_ExpiryPlanT, _ConfirmationT], str]
 
     def _preview_archive(self) -> PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]:
@@ -1036,7 +1048,10 @@ class PosixProductBackupExpiryOwner(
 
     def expire(self, plan: _ExpiryPlanT, confirmation: _ConfirmationT) -> _ExpiryReceiptT:
         """Delete one reviewed archive through durable, offline checkpoints."""
-        self._require_acceptance(plan, confirmation)
+        _require_backup_expiry_acceptance(
+            plan, confirmation, plan_type=self._plan_type,
+            confirmation_type=self._confirmation_type, label=self._roots.label,
+        )
         with self._offline():
             state_root = self.product.state_root
             journal = self._journal(state_root)
@@ -1360,11 +1375,10 @@ class WindowsProductBackupExpiryOwner(
 
     def expire(self, plan: _ExpiryPlanT, confirmation: _ConfirmationT) -> _ExpiryReceiptT:
         transaction_type = self._transaction_type
-        if not expiry_acceptance_matches(
+        _require_backup_expiry_acceptance(
             plan, confirmation, plan_type=transaction_type._plan_type,
-            confirmation_type=transaction_type._confirmation_type,
-        ):
-            raise ValueError(f"{transaction_type._label} backup expiry acceptance is invalid")
+            confirmation_type=transaction_type._confirmation_type, label=transaction_type._label,
+        )
         with self._transaction() as active:
             return cast("_ExpiryReceiptT", active.execute_expiry(plan, confirmation))
 

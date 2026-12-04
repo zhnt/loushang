@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
-from loushang.harness.journal._path_admission import private_journal_path
+from loushang.harness.plugin_management._private_data_journal import (
+    bind_product_state_journal,
+)
 from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreEvent,
     PrivateDataRestoreJournal,
@@ -45,19 +46,11 @@ _CODEC = CodingArchPrivateDataRestoreEventV1._bind_journal_codec(
 class CodingArchPrivateDataRestoreJournal(
     PrivateDataRestoreJournal[CodingArchPrivateDataRestoreEventV1]
 ):
-    def __init__(self, state_root: Path) -> None:
-        path = private_journal_path(
-            state_root, _JOURNAL_NAME, invalid_root="Coding Arch restore state root is invalid"
-        )
-        super().__init__(
-            path,
-            event_type=CodingArchPrivateDataRestoreEventV1,
-            identity_for=restore_id_for,
-            codec=_CODEC,
-            label="Coding Arch",
-            max_events=_MAX_EVENTS,
-            max_bytes=_MAX_JOURNAL_BYTES,
-        )
+    __init__ = bind_product_state_journal(
+        PrivateDataRestoreJournal.__init__, _JOURNAL_NAME, "Coding Arch restore state root is invalid",
+        event_type=CodingArchPrivateDataRestoreEventV1, identity_for=restore_id_for,
+        codec=_CODEC, label="Coding Arch", max_events=_MAX_EVENTS, max_bytes=_MAX_JOURNAL_BYTES,
+    )
 
 
 __all__ = [

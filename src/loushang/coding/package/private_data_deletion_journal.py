@@ -8,9 +8,10 @@ must hold Product quiescence around execution.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
-from loushang.harness.journal._path_admission import private_journal_path
+from loushang.harness.plugin_management._private_data_journal import (
+    bind_product_state_journal,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -72,16 +73,11 @@ class CodingArchPrivateDataDeletionJournal(
         CodingArchPrivateDataTargetSnapshotV1, CodingArchPrivateDataDeletionEventV1
     ]
 ):
-    def __init__(self, state_root: Path) -> None:
-        path = private_journal_path(
-            state_root, _JOURNAL_NAME, invalid_root="Coding Arch deletion Product state root is invalid"
-        )
-        super().__init__(
-            path,
-            event_type=CodingArchPrivateDataDeletionEventV1,
-            codec=_CODEC,
-            label="Coding Arch deletion",
-        )
+    __init__ = bind_product_state_journal(
+        PosixProductDeletionJournal.__init__,
+        _JOURNAL_NAME, "Coding Arch deletion Product state root is invalid",
+        event_type=CodingArchPrivateDataDeletionEventV1, codec=_CODEC, label="Coding Arch deletion",
+    )
 
     _posix_owner_id = _OWNER_ID
     _posix_capture = staticmethod(_capture_target_snapshot)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
@@ -21,10 +20,7 @@ from .private_data_backup_expiry_journal import (
     CodingArchPrivateDataBackupExpiryJournal,
     CodingArchPrivateDataBackupExpiryReceiptV1,
 )
-from .private_data_backup_expiry_records import (
-    CodingArchPrivateDataBackupExpiryPlanV1,
-    require_expiry_acceptance,
-)
+from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_backup_expiry_records import _tombstone_name as _tombstone_name
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_restore import _archive_restore
@@ -55,7 +51,7 @@ class CodingArchPrivateDataBackupExpiryOwner(
     _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
     _archive_for = staticmethod(_archive_restore)
     _journal = CodingArchPrivateDataBackupExpiryJournal
-    _require_acceptance = staticmethod(partial(require_expiry_acceptance, label="Coding Arch"))
+    _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
     _tombstone_name = staticmethod(_tombstone_name)
 
 
