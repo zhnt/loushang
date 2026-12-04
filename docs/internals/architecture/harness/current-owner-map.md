@@ -10703,3 +10703,32 @@ after the startup fence, concurrent Session leases, owner unlock failure,
 startup recovery, and last-lease retirement. Coding removed 47 lines and
 added six. Harness removed 52 and added 62. Production code fell by 31
 lines. No new compatibility adapter was added.
+
+### Ordinary Product workspace selection and Session factory custody
+
+Ordinary Session startup and Resume continue through the existing application
+selection lock. [Package Product bootstrap](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
+now invokes the layout resolver with the admitted workspace and historical
+origin, takes the scope from that layout, and uses its bound Source catalogs
+and installed version reader to check or reopen the selected owner. Coding
+binds the resolver, Source policy, version reader and public Product types.
+
+[Package Product runtime](../../../../src/loushang/harness/package_product/product_local_wheel_runtime.py)
+declares the fields for its borrowed and one-use factory paths. The one-use
+path keeps the lock and issued flag in the original factory and releases the
+native binding before closing the selection. The borrowed path leaves
+selection closure with the application. The concrete Coding types retain
+their original constructor signatures, annotations and slotted storage.
+
+Both `548770d7e` and `1fa312b2d` passed the two ordinary entry cases for fresh
+B startup and retry after an interrupted first enable. A paired factory probe
+matched constructor and field metadata, duplicate issue refusal, unbound
+cleanup, missing-release cleanup and borrowed versus transferred release
+order. Scoped Ruff and mypy passed.
+
+Coding removed 18 lines and added ten. Harness removed 12 and added 33,
+for 13 additional production lines. There is no new compatibility adapter.
+Coding Package has 13,622 physical lines, in-degree 12 and out-degree seven.
+Coding has 42,147 directory lines and 43,153 attributed lines with the
+existing external attribution, down 16,314 from fixed main and 28,153 above
+target. Full P1–P4, native Windows and final ownership review remain open.
