@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -373,16 +374,39 @@ class _WorkspaceManagementScope(Protocol):
     def scope_id(self) -> str: ...
 
 
-class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
+_WorkspaceScopeT = TypeVar("_WorkspaceScopeT", bound=_WorkspaceManagementScope)
+
+
+class _WorkspacePluginManagementClient(_BoundWorkspaceDirectory, Generic[_WorkspaceScopeT]):
+    """Open the Product ports under the client's original workspace guard."""
+
+    __slots__ = ()
+    layout: _WorkspaceScopeT
+    _matches_layout: Callable[[Path, _WorkspaceScopeT], bool]
+    _open_fenced_ports: Callable[
+        [_WorkspaceScopeT, Callable[[], None]], PluginManagementApplicationPorts
+    ]
+
+    def _workspace_matches_layout(self) -> bool:
+        return self._matches_layout(self.workspace, self.layout)
+
+    def _admit_fenced_management_ports(self) -> None:
+        """Apply any extra route-specific admission before opening the ports."""
+
+    @contextmanager
+    def _hold_fenced_management_ports(self) -> Iterator[PluginManagementApplicationPorts]:
+        require_current = self._assert_workspace_identity
+        with WorkspaceOperationGuard(require_current):
+            self._admit_fenced_management_ports()
+            yield self._open_fenced_ports(self.layout, require_current)
+
+
+class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_WorkspaceScopeT]):
     """Keep the pinned workspace through the complete management query."""
 
     __slots__ = ()
     _product_id: ClassVar[str]
     _product_label: ClassVar[str]
-    layout: _WorkspaceManagementScope
-
-    def _workspace_matches_layout(self) -> bool:
-        raise NotImplementedError
 
     def __post_init__(self) -> None:
         if not self._workspace_matches_layout() or not is_workspace_directory_identity(
@@ -402,11 +426,6 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
     def scope_id(self) -> str:
         return self.layout.scope_id
 
-    def _open_fenced_read_ports(
-        self, require_current: Callable[[], None],
-    ) -> PluginManagementApplicationPorts:
-        raise NotImplementedError
-
     def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
         raise NotImplementedError
 
@@ -418,8 +437,8 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
             or query.scope_id != self.layout.scope_id
         ):
             raise ValueError("Plugin management read changed workspace scope")
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return self._open_fenced_read_ports(self._assert_workspace_identity).queries.snapshot(query)
+        with self._hold_fenced_management_ports() as ports:
+            return ports.queries.snapshot(query)
 
     def management_snapshot(
         self,
@@ -482,34 +501,22 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
         )
 
 
-_WorkspaceCommandScopeT = TypeVar("_WorkspaceCommandScopeT", bound=_WorkspaceManagementScope)
-
-
 class WorkspacePluginManagementCommandClient(
-    _PluginDesiredCommandClient, _BoundWorkspaceDirectory, Generic[_WorkspaceCommandScopeT],
+    _PluginDesiredCommandClient, _WorkspacePluginManagementClient[_WorkspaceScopeT],
 ):
     """Bind the original Desired State ports under their existing directory guard."""
 
     __slots__ = ()
-    layout: _WorkspaceCommandScopeT
     owner_profile: str
     _installation_scope = "workspace"
     _actor_profiles: ClassVar[Mapping[str, tuple[str, str]]]
 
-    def _workspace_matches_layout(self) -> bool:
-        raise NotImplementedError
-
     @staticmethod
-    def _fence_exists(layout: _WorkspaceCommandScopeT) -> bool:
+    def _fence_exists(layout: _WorkspaceScopeT) -> bool:
         raise NotImplementedError
 
     @classmethod
     def _unfenced_error(cls) -> Exception:
-        raise NotImplementedError
-
-    def _open_fenced_command_ports(
-        self, require_current: Callable[[], None],
-    ) -> PluginManagementApplicationPorts:
         raise NotImplementedError
 
     def __post_init__(self) -> None:
@@ -525,14 +532,16 @@ class WorkspacePluginManagementCommandClient(
         return self.layout.scope_id
 
     @classmethod
-    def _require_fenced(cls, layout: _WorkspaceCommandScopeT) -> None:
+    def _require_fenced(cls, layout: _WorkspaceScopeT) -> None:
         if not cls._fence_exists(layout):
             raise cls._unfenced_error()
 
+    def _admit_fenced_management_ports(self) -> None:
+        self._require_fenced(self.layout)
+
     def _ports(self) -> PluginManagementApplicationPorts:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            self._require_fenced(self.layout)
-            return self._open_fenced_command_ports(self._assert_workspace_identity)
+        with self._hold_fenced_management_ports() as ports:
+            return ports
 
     def _authority(self) -> PluginDesiredCommandAuthorityV1:
         actor_id, policy_revision = self._actor_profiles[self.owner_profile]

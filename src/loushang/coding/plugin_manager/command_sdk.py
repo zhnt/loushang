@@ -7,7 +7,6 @@ replayable operation id for each command.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -28,9 +27,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementCommandClient,
     open_workspace_plugin_management_command_client,
-)
-from loushang.harness.plugin_management.application import (
-    PluginManagementApplicationPorts,
 )
 
 
@@ -56,19 +52,17 @@ class CodingPluginManagementCommandClientV1(
         "tui": ("coding:tui", "coding-plugin-management-tui-v1"),
     }
 
-    def _workspace_matches_layout(self) -> bool:
-        return matches_coding_workspace_layout(self.workspace, self.layout)
+    _matches_layout = staticmethod(matches_coding_workspace_layout)
 
     @staticmethod
     def _fence_exists(layout: CodingPluginLifecycleStateLayout) -> bool:
         return coding_fenced_product_exists(layout)
 
-    def _open_fenced_command_ports(
-        self, require_current: Callable[[], None],
-    ) -> PluginManagementApplicationPorts:
-        return build_coding_fenced_product_management_cli_ports(
-            self.layout, workspace_guard=require_current,
+    _open_fenced_ports = staticmethod(
+        lambda layout, require_current: build_coding_fenced_product_management_cli_ports(
+            layout, workspace_guard=require_current,
         )
+    )
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementCommandSdkError:

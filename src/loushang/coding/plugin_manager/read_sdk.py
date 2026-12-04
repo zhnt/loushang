@@ -6,7 +6,6 @@ does not activate Product state, create a Session, or grant command authority.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,9 +34,6 @@ from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementReadClient,
     open_workspace_plugin_management_read_client,
 )
-from loushang.harness.plugin_management.application import (
-    PluginManagementApplicationPorts,
-)
 from loushang.harness.plugin_management.support_evidence import (
     read_workspace_plugin_support_status,
 )
@@ -56,7 +52,7 @@ def _workspace_changed() -> CodingPluginManagementReadSdkError:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
+class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[CodingPluginLifecycleStateLayout]):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -64,15 +60,13 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
 
-    def _workspace_matches_layout(self) -> bool:
-        return matches_coding_workspace_layout(self.workspace, self.layout)
+    _matches_layout = staticmethod(matches_coding_workspace_layout)
 
-    def _open_fenced_read_ports(
-        self, require_current: Callable[[], None],
-    ) -> PluginManagementApplicationPorts:
-        return build_coding_fenced_product_management_cli_ports(
-            self.layout, workspace_guard=require_current,
+    _open_fenced_ports = staticmethod(
+        lambda layout, require_current: build_coding_fenced_product_management_cli_ports(
+            layout, workspace_guard=require_current,
         )
+    )
 
     def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
         return build_coding_plugin_management_cli_read_binding(
