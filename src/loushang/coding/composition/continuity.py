@@ -238,20 +238,8 @@ async def bind_coding_configured_continuity(
         CodingFencedProductApplicationSelection,
     )
 
-    def read_selection() -> tuple[tuple[str, ...], frozenset[str]]:
-        sources, disabled = _configured_sources(settings_manager, cwd=cwd)
-        if product_route and (sources or disabled):
-            raise CodingContinuityBootstrapError(
-                code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
-            )
-        return sources, disabled
-
-    def resolve_workspace() -> tuple[CodingContinuityStateLayout, LegacyContinuityRegistration | None]:
-        layout = state_layout or resolve_coding_continuity_state_layout(cwd)
-        common = _common_lifecycle_layout(layout)
-        if product_route:
-            return layout, None
-        return layout, LegacyContinuityRegistration(
+    def bind_legacy_registration(common: CodingPluginLifecycleStateLayout) -> LegacyContinuityRegistration:
+        return LegacyContinuityRegistration(
             hold=partial(_hold_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
             release=partial(_release_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
             bind_compatibility=partial(bind_coding_plugin_enablement_compatibility, common, settings_manager),
@@ -259,7 +247,16 @@ async def bind_coding_configured_continuity(
 
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
-        all_sessions=all_sessions, read_selection=read_selection, resolve_workspace=resolve_workspace,
+        all_sessions=all_sessions,
+        read_selection=partial(_configured_sources, settings_manager, cwd=cwd),
+        resolve_workspace=lambda: state_layout or resolve_coding_continuity_state_layout(cwd),
+        plugin_layout=_common_lifecycle_layout,
+        bind_legacy_registration=bind_legacy_registration,
+        fenced_workspace=product_route,
+        legacy_configuration_error=partial(
+            CodingContinuityBootstrapError,
+            code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
+        ),
         current_composition=lambda: get_coding_continuity_composition(runtime),
         has_settings=settings_manager is not None,
         fingerprint=lambda sources, disabled: _bootstrap_request_fingerprint(
@@ -286,15 +283,9 @@ async def bind_coding_configured_continuity(
             direct_host_reference_prefix="coding-continuity-host",
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
-            bind_generation=lambda layout, generation_id: partial(
-                bind_coding_plugin_continuity,
-                runtime,
-                runtime_id=generation_id,
-                cwd=cwd,
-                all_sessions=all_sessions,
-                temporary_root=layout.temporary_root,
-                fallback_cwd=cwd,
-            ),
+            bind_generation=partial(bind_coding_plugin_continuity, runtime),
+            cwd=cwd,
+            all_sessions=all_sessions,
         ),
     )
 

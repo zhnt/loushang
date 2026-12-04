@@ -229,7 +229,11 @@ async def bind_configured_continuity(
     cwd: str | Path,
     all_sessions: bool,
     read_selection: Callable[[], _SourceSelection],
-    resolve_workspace: Callable[[], tuple[_LayoutT, LegacyContinuityRegistration | None]],
+    resolve_workspace: Callable[[], _LayoutT],
+    plugin_layout: Callable[[_LayoutT], _PluginLayoutT],
+    bind_legacy_registration: Callable[[_PluginLayoutT], LegacyContinuityRegistration],
+    fenced_workspace: bool,
+    legacy_configuration_error: Callable[[], Exception],
     current_composition: Callable[[], _CompositionT | None],
     has_settings: bool,
     fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
@@ -241,6 +245,8 @@ async def bind_configured_continuity(
     """Carry one startup registration from selection to its original recovery owner."""
     try:
         sources, disabled = read_selection()
+        if fenced_workspace and (sources or disabled):
+            raise legacy_configuration_error()
     except BaseException as error:
         status._raise_bootstrap_failure(runtime, diagnostics, error, configured_source_count=0)
 
@@ -248,7 +254,9 @@ async def bind_configured_continuity(
     lease = ExitStack()
     installing = False
     try:
-        layout, registration = resolve_workspace()
+        layout = resolve_workspace()
+        common_layout = plugin_layout(layout)
+        registration = None if fenced_workspace else bind_legacy_registration(common_layout)
         existing = current_composition()
         writer = None
         if registration is not None:
@@ -437,9 +445,9 @@ class InstalledContinuityLifecycle:
         direct_host_reference_prefix: str,
         supports_secure_staging: Callable[[], bool],
         cleanup_note: str,
-        bind_generation: Callable[
-            [_InstalledLayoutT, str], _BindInstalledGeneration[_CompositionT]
-        ],
+        bind_generation: Callable[..., Awaitable[_CompositionT]],
+        cwd: str | Path,
+        all_sessions: bool,
     ) -> OpenedContinuityInstallation[_CompositionT]:
         """Open installed owners under startup registration before recovery takes over."""
         generation_id = runtime_id or new_runtime_id()
@@ -475,7 +483,10 @@ class InstalledContinuityLifecycle:
                 prepare_activation=partial(
                     approval.prepare_activation, layout=layout, clock=clock
                 ),
-                bind_generation=bind_generation(layout, generation_id),
+                bind_generation=partial(
+                    bind_generation, runtime_id=generation_id, cwd=cwd,
+                    all_sessions=all_sessions, temporary_root=layout.temporary_root, fallback_cwd=cwd,
+                ),
             )
 
         return open_lifecycle(layout), read_inputs
