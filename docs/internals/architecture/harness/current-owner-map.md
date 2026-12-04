@@ -9615,3 +9615,38 @@ existing entry points add no new compatibility contract. Interaction has
 43,729 directory lines and 109 internal edges. Its 44,735 attributed
 lines are 14,732 below fixed main and 29,735 above the target. Full P1–P4
 and native Windows acceptance remain open.
+
+### Selected native canary and temporary Session custody
+
+At `913aaab09`, [AppHost Session Product integration](../../../../src/loushang/apphost/integrations/session_product.py)
+joins the original selection journal to the existing Worker probe run and
+temporary Resume Session owner. It opens the probe for the admitted
+generation, binds the existing completion and failure reports, and reuses
+the lease, Session and composition settlement path. The former Coding
+`_run_native_canary` orchestration exited. The [installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+supplies its native Worker policy, control journal, composition binding,
+and report contract. The selection journal still covers the whole run.
+
+The same 21 focused Linux tests passed at `20fe6d3cd` and `913aaab09`.
+They cover the real native Hosting backend, missing and disabled control,
+rollback and re-enable, redacted failure, cancellation and exact process
+cleanup, and the existing import boundary. The public coroutine signature and
+the three public error, request and report declarations matched. This used the
+managed non-live test route on Linux.
+
+Coding removed 36 lines and added 18. AppHost removed three and added 40.
+Production Python grew by 19 lines. Harness and HarnessWork sources had
+zero change, and no compatibility entry was added. Hosted has 5,062 lines
+with in-degree one and out-degree ten. The Coding directory has 43,711
+physical lines and 109 directed internal edges. With the existing 1,006
+externally attributed lines, Coding has 44,717 lines, 14,750 below fixed
+main and 29,717 above target.
+
+The same function statement span count now identifies 10,538 lines across
+456 Coding source files, including 1,271 in Package, 1,738 in Composition,
+1,533 in Hosted and 1,145 in Adapters. Subtracting every span would leave
+34,179 attributable lines. This is an upper bound on reductions from the
+counted spans and includes Product execution itself. Further bulk exits
+require a contract-by-contract check of each operation's declarations,
+imports and bindings, including persisted and public consumers. Full
+P1–P4, native Windows acceptance and final attribution remain open.
