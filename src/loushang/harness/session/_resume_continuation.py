@@ -727,17 +727,9 @@ class _FirstResumeContinuation(Protocol[_FirstResumeIntentT, _FirstResumeAttempt
     ) -> Awaitable[_FirstResumeResultT]: ...
 
 
-class _DetachedResumeScope(Protocol):
-    @property
-    def session_dir(self) -> Path: ...
-
-
 class _DetachedResumeRecord(Protocol):
     @property
     def path(self) -> Path: ...
-
-    @property
-    def scope(self) -> _DetachedResumeScope: ...
 
 
 class _DetachedResumeWriter(Protocol):
@@ -753,15 +745,10 @@ class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
     def record(self) -> _DetachedResumeRecord: ...
 
     @property
-    def history(self) -> _DisplayedResumeHistory: ...
-
-    @property
     def manager_type(self) -> type[_DetachedWriterCo]: ...
 
     @property
     def writer_factory(self) -> object: ...
-
-    async def close(self) -> None: ...
 
 
 async def open_detached_resume_writer(
@@ -771,53 +758,6 @@ async def open_detached_resume_writer(
     return await source.manager_type._load_resume_writer(
         source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
         _factory=source.writer_factory,
-    )
-
-
-class _AdmittedDetachedResumeInput(Protocol):
-    @property
-    def plan(self) -> _RecordedActivationPlan: ...
-
-
-_AdmittedDetachedT = TypeVar("_AdmittedDetachedT", bound=_AdmittedDetachedResumeInput)
-
-
-async def activate_detached_resume(
-    text: str, *,
-    source: _DetachedResumeInputSource[_DetachedResumeWriter],
-    activate: Callable[..., Awaitable[_FirstResumeResultT]],
-    prepare_first_input: Callable[..., Awaitable[_FirstResumeResultT]],
-    prepare_epoch: Callable[[Path, Callable[[], None]], str],
-    select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
-    read_settings: Callable[[], object],
-    read_no_tools: Callable[[], object],
-    bind_continuation: Callable[[_AdmittedDetachedT], Callable[..., Awaitable[_FirstResumeResultT]]],
-    bind: Callable[[_FirstResumeResultT], object],
-) -> _FirstResumeResultT:
-    """Join the source and Product inputs within the caller's activation fence."""
-    def select(plan: _RecordedActivationPlan) -> tuple[Path, tuple[object, ...]]:
-        return select_plugins(
-            plan, no_tools=read_no_tools(), history=source.history,
-            session_dir=source.record.scope.session_dir, settings_manager=read_settings(),
-        )
-
-    async def continue_input(admitted: _AdmittedDetachedT, **prepared: object) -> _FirstResumeResultT:
-        plan = admitted.plan
-        manager_type, session_file, owner_inputs = (
-            source.manager_type, source.record.path, plan.owner_inputs
-        )
-        prepare_continuation = bind_continuation(admitted)
-        return await prepare_continuation(
-            manager_type=manager_type, session_file=session_file,
-            plan=plan, current_owner_inputs=owner_inputs, text=text,
-            resume_writer_factory=source.writer_factory,
-            **prepared,
-        )
-
-    return await activate(
-        text, prepare_first_input=prepare_first_input, prepare_epoch=prepare_epoch,
-        select_plugins=select, continue_input=continue_input,
-        close_history=lambda: source.close(), bind=bind,
     )
 
 

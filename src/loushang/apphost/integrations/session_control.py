@@ -191,6 +191,7 @@ if TYPE_CHECKING:
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
+        _RecordedActivationPlan,
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
@@ -2655,6 +2656,7 @@ _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 
 
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_ResumePlanRead")
+_HostedActivationPlanT = TypeVar("_HostedActivationPlanT", bound="_RecordedActivationPlan")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
 _HostedWriterInputT = TypeVar(
@@ -2684,6 +2686,12 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
 
     @property
     def history_binding(self) -> _HostedDetachedDisplay: ...
+
+    @property
+    def manager_type(self) -> type[ProductTranscriptSession]: ...
+
+    @property
+    def writer_factory(self) -> object: ...
 
     def require_current_source(self) -> None: ...
     async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
@@ -2834,12 +2842,16 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         subject_digest: str,
         submission_id: str,
         read_policy: Callable[[], _HostedResumePolicyT],
-        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
+        read_plan: Callable[[], Awaitable[_HostedActivationPlanT]],
         prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
         prepare_epoch: Callable[[Path, Callable[[], None]], str],
-        select_plugins: Callable[[_HostedResumePlanT], tuple[Path, tuple[object, ...]]],
-        continue_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
-        close_history: Callable[[], Awaitable[None]],
+        select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
+        read_no_tools: Callable[[], object],
+        read_settings: Callable[[], object],
+        bind_continuation: Callable[
+            [_HostedResumePreparationInput[_HostedActivationPlanT, _HostedResumePolicyT]],
+            Callable[..., Awaitable[_HostedCommittedResumeT]],
+        ],
         bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
     ) -> _HostedCommittedResumeT:
         """Fence preparation and delivery of the original first-input Session."""
@@ -2870,21 +2882,41 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                 return f"resume-attempt:{token_hex(16)}", request_id, record_id
 
             admitted = _HostedResumePreparationInput(plan, policy, model)
+
+            def select_effect_owners() -> tuple[Path, tuple[object, ...]]:
+                return select_plugins(
+                    plan, no_tools=read_no_tools(), history=self._source.history,
+                    session_dir=self._source.record.scope.session_dir,
+                    settings_manager=read_settings(),
+                )
+
+            async def continue_input(**prepared: object) -> _HostedCommittedResumeT:
+                manager_type = self._source.manager_type
+                session_file = self._source.record.path
+                owner_inputs = plan.owner_inputs
+                prepare_continuation = bind_continuation(admitted)
+                return await prepare_continuation(
+                    manager_type=manager_type, session_file=session_file, plan=plan,
+                    current_owner_inputs=owner_inputs, text=text,
+                    resume_writer_factory=self._source.writer_factory,
+                    **prepared,
+                )
+
             continuation = await prepare_first_input(
                 plan,
                 prepare_epoch=partial(prepare_epoch, workspace, require_subject),
-                select_plugins=partial(select_plugins, plan),
+                select_plugins=select_effect_owners,
                 identify=identify_attempt,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
                 require_current=lambda _: require_current_admission(),
                 created_at=lambda: datetime.now(UTC),
                 identify_record=lambda reference: reference,
-                continue_input=partial(continue_input, admitted),
+                continue_input=continue_input,
             )
             await self.complete_resume_handoff(
                 continuation.session,
-                close_history=close_history,
+                close_history=lambda: self._source.close(),
                 bind=lambda: bind(continuation),
                 text=text,
             )

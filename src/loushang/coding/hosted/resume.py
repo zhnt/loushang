@@ -58,10 +58,7 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session._resume_continuation import (
-    activate_detached_resume,
-    open_detached_resume_writer,
-)
+from loushang.harness.session._resume_continuation import open_detached_resume_writer
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -221,13 +218,10 @@ class CodingDeferredHostedSessionV1(
                 resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
             )
 
-        continuation = await activate_detached_resume(
-            text, source=self._source,
-            activate=partial(
-                self._control.activate_resume_input,
-                scope=scope, subject_control=subject_control, subject_digest=subject_digest,
-                submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
-            ),
+        continuation = await self._control.activate_resume_input(
+            text, scope=scope, subject_control=subject_control,
+            subject_digest=subject_digest, submission_id=submission_id,
+            read_policy=self._resume_policy, read_plan=self._current_plan,
             prepare_first_input=prepare_first_input,
             prepare_epoch=lambda workspace, require: self._product_owner_selection.prepare_hosted_resume_epoch(
                 workspace, require,
