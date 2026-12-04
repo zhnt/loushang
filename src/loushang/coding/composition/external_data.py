@@ -19,6 +19,9 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeBindingV1,
+)
 from loushang.harness.resource_catalog.product_snapshot_source import (
     SelectedResourceCompilation,
 )
@@ -33,6 +36,9 @@ from loushang.harness.session.product_composition_assembly import (
 @compatibility_record
 class CodingExternalDataProductCompilation(SelectedResourceCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...]
+
+    def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
+        super(CodingExternalDataProductCompilation, self).assert_current(runtime)
 
 
 def compile_coding_external_data_product_selection(
