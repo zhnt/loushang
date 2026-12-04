@@ -9,6 +9,7 @@ from functools import partial
 from hashlib import sha256
 from typing import (
     TYPE_CHECKING,
+    ClassVar,
     Generic,
     Literal,
     NamedTuple,
@@ -23,6 +24,8 @@ from loushang.foundation.json import JSONValue, dump_json_value, require_json_ma
 from loushang.harness.conversation import ConversationRecord
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
 from loushang.harness.resume_effects import (
+    NativeResumeIntentEffects,
+    _ResumeEffectOwnerFields,
     is_resume_digest,
     is_resume_effect_code,
     is_resume_identifier,
@@ -403,6 +406,133 @@ def require_resume_binding_fields(
         raise ValueError("RuntimeBinding difference codes must be sorted and unique")
     if not all(is_resume_effect_code(code) for code in difference_codes):
         raise ValueError("RuntimeBinding difference codes must be redacted identifiers")
+
+
+def _require_wire_size(data: bytes, maximum: int, error: str) -> None:
+    if len(data) > maximum:
+        raise ValueError(error)
+
+
+class _LegacyResumeAttemptWire:
+    """V1 intent wire behavior for a concrete Product record."""
+
+    __slots__ = ()
+    _legacy_attempt_limit: ClassVar[int]
+
+    def __post_init__(self) -> None:
+        self._validate_v1_fields()
+        self._require_legacy_attempt_size(self.to_data())
+
+    def _validate_v1_fields(self) -> None:
+        require_legacy_resume_identity(self, kind="intent")
+
+    def _require_legacy_attempt_size(self, document: dict[str, JSONValue]) -> None:
+        _require_wire_size(
+            canonical_binding_bytes(document, name="activation attempt"),
+            self._legacy_attempt_limit,
+            "activation attempt exceeds its byte budget",
+        )
+
+    def to_data(self) -> dict[str, JSONValue]:
+        return encode_attempt_document(self)
+
+
+_EffectOwnerT = TypeVar("_EffectOwnerT", bound=_ResumeEffectOwnerFields)
+
+
+class _VersionedResumeAttemptWire(_LegacyResumeAttemptWire, NativeResumeIntentEffects[_EffectOwnerT]):
+    """Validate the common envelope, then freeze and encode native obligations."""
+
+    __slots__ = ()
+    _versioned_attempt_limit: ClassVar[int]
+    _versioned_attempt_digest_domain: ClassVar[bytes]
+    _versioned_attempt_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        _LegacyResumeAttemptWire._validate_v1_fields(self)
+        self._require_legacy_attempt_size(_LegacyResumeAttemptWire.to_data(self))
+        self._require_frozen_owners()
+        _require_wire_size(
+            self._versioned_attempt_bytes(),
+            self._versioned_attempt_limit,
+            f"{self._versioned_attempt_label} exceeds its 8 KiB byte budget",
+        )
+
+    def to_data(self) -> dict[str, JSONValue]:
+        document = _LegacyResumeAttemptWire.to_data(self)
+        document["version"] = 2
+        document["effectOwners"] = [owner.to_data() for owner in self.effect_owners]
+        return document
+
+    def _versioned_attempt_bytes(self) -> bytes:
+        return canonical_binding_bytes(self.to_data(), name=f"{self._versioned_attempt_label} v2")
+
+    @property
+    def digest(self) -> str:
+        return sha256(self._versioned_attempt_digest_domain + self._versioned_attempt_bytes()).hexdigest()
+
+
+_OriginT = TypeVar("_OriginT", bound=_ResumeCompositionOrigin)
+
+
+class _LegacyRuntimeBindingWire(Generic[_OriginT]):
+    """V1 message metadata for a concrete Product record."""
+
+    __slots__ = ()
+    _origin_type: type[_OriginT]
+    origin_composition: _OriginT | None
+    _legacy_binding_key: ClassVar[str]
+    _legacy_binding_limit: ClassVar[int]
+
+    def __post_init__(self) -> None:
+        self._validate_v1_fields()
+        self._require_legacy_binding_size(self._document())
+
+    def _validate_v1_fields(self) -> None:
+        require_resume_binding_fields(self, origin_type=self._origin_type)
+
+    def _require_legacy_binding_size(self, document: dict[str, JSONValue]) -> None:
+        _require_wire_size(
+            canonical_binding_bytes(document),
+            self._legacy_binding_limit,
+            "RuntimeBinding metadata exceeds its byte budget",
+        )
+
+    def _document(self) -> dict[str, JSONValue]:
+        return encode_resume_binding_document(self, version=1, origin=self.origin_composition)
+
+    def to_message_metadata(self) -> dict[str, JSONValue]:
+        return {self._legacy_binding_key: self._document()}
+
+
+class _VersionedRuntimeBindingWire(_LegacyRuntimeBindingWire[_OriginT]):
+    """Extend the v1 fields with the exact digest of a stored v2 intent."""
+
+    __slots__ = ()
+    intent_digest: str
+    _versioned_binding_key: ClassVar[str]
+    _versioned_binding_limit: ClassVar[int]
+    _versioned_binding_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        _LegacyRuntimeBindingWire._validate_v1_fields(self)
+        self._require_legacy_binding_size(_LegacyRuntimeBindingWire._document(self))
+        if not is_resume_digest(self.intent_digest):
+            raise ValueError("RuntimeBinding v2 requires the exact stored intent digest")
+        _require_wire_size(
+            canonical_binding_bytes(self._document(), name=self._versioned_binding_label),
+            self._versioned_binding_limit,
+            "RuntimeBinding v2 exceeds its 8 KiB byte budget",
+        )
+
+    def _document(self) -> dict[str, JSONValue]:
+        document = _LegacyRuntimeBindingWire._document(self)
+        document["version"] = 2
+        document["intentDigest"] = self.intent_digest
+        return document
+
+    def to_message_metadata(self) -> dict[str, JSONValue]:
+        return {self._versioned_binding_key: self._document()}
 
 
 def _binding_text(document: Mapping[str, object], key: str) -> str:
@@ -866,6 +996,39 @@ def scan_activation_history(
     return _ActivationHistory(
         "pending" if current is not None else "none",
         current, ancestry.hexdigest(), selected_binding, selected_record_id,
+    )
+
+
+def project_legacy_activation_attempt(
+    records: Iterable[AgentTranscriptRecord],
+    *,
+    current_session_id: str,
+    ancestry_domain: bytes,
+    attempt_prefix: str,
+    legacy_attempts: _ResumeAttemptRecords[_IntentT],
+    inspect_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]],
+    digest: Callable[[UserMessage], str],
+    construct: Callable[..., _ResultT],
+) -> _ResultT:
+    """Scan the selected path through the legacy attempt and Binding readers."""
+    if not is_resume_identifier(current_session_id):
+        raise ValueError("activation attempt current Session id is invalid")
+    result = finish_history_scan(scan_activation_history(
+        records,
+        current_session_id=current_session_id,
+        ancestry=SelectedAncestry(ancestry_domain),
+        encode=partial(canonical_binding_bytes, name="activation attempt"),
+        attempt_prefix=attempt_prefix,
+        attempt_readers={legacy_attempts.extension_type: legacy_attempts.validate},
+        read_binding=partial(read_legacy_attempt_binding, inspect_binding=inspect_binding, digest=digest),
+        path_error="activation attempt projection requires a complete path",
+        ancestry_error="activation attempt ancestry does not match history",
+        duplicate_error="activation attempt precedes unresolved intent",
+        track_other_sessions=False,
+    ))
+    attempt = result.attempt
+    return construct(
+        result.status, attempt=attempt, record_id=None if attempt is None else attempt.attempt_id,
     )
 
 

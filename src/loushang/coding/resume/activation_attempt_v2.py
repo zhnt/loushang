@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    _require_v1_budget,
-)
-from loushang.foundation.json import JSONValue
+from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.harness.resume_effects import (
     NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
@@ -22,9 +16,6 @@ from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE = "coding.activation-attempt/v2"
 CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES = 8192
-
-
-_bytes = partial(_records.canonical_binding_bytes, name="Coding Resume intent v2")
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,30 +31,18 @@ class CodingResumeEffectOwnerV1(_ResumeEffectOwnerFields):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingActivationAttemptV2(CodingActivationAttemptV1, NativeResumeIntentEffects[CodingResumeEffectOwnerV1]):
+class CodingActivationAttemptV2(
+    _records._VersionedResumeAttemptWire[CodingResumeEffectOwnerV1],
+    CodingActivationAttemptV1,
+):
     _effect_owner_type = CodingResumeEffectOwnerV1
     _effect_product_id = "coding"
 
     effect_owners: tuple[CodingResumeEffectOwnerV1, ...] = ()
 
-    def __post_init__(self) -> None:
-        CodingActivationAttemptV1._validate_v1_fields(self)
-        _require_v1_budget(CodingActivationAttemptV1.to_data(self))
-        self._require_frozen_owners()
-        if len(_bytes(self.to_data())) > CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES:
-            raise ValueError("Coding Resume intent exceeds its 8 KiB byte budget")
-
-    def to_data(self) -> dict[str, JSONValue]:
-        document = CodingActivationAttemptV1.to_data(self)
-        document["version"] = 2
-        document["effectOwners"] = [owner.to_data() for owner in self.effect_owners]
-        return document
-
-    @property
-    def digest(self) -> str:
-        return hashlib.sha256(
-            b"loushang.coding.activation-attempt/v2\0" + _bytes(self.to_data())
-        ).hexdigest()
+    _versioned_attempt_limit = CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES
+    _versioned_attempt_label = "Coding Resume intent"
+    _versioned_attempt_digest_domain = b"loushang.coding.activation-attempt/v2\0"
 
     def parent_context(
         self, owner: CodingResumeEffectOwnerV1

@@ -29,7 +29,7 @@ _ANCESTRY_DOMAIN = b"loushang.coding.resume-ancestry/v1\0"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingRuntimeBindingV1:
+class CodingRuntimeBindingV1(_records._LegacyRuntimeBindingWire[CodingCompositionProvenanceV1]):
     """Bounded, redacted fact co-committed with the first resumed UserMessage."""
 
     attempt_id: str
@@ -45,22 +45,9 @@ class CodingRuntimeBindingV1:
     payload_digest: str
     difference_codes: tuple[str, ...] = ()
 
-    def __post_init__(self) -> None:
-        self._validate_v1_fields()
-        _require_v1_budget(self._document())
-
-    def _validate_v1_fields(self) -> None:
-        _records.require_resume_binding_fields(
-            self, origin_type=CodingCompositionProvenanceV1,
-        )
-
-    def to_message_metadata(self) -> dict[str, JSONValue]:
-        return {CODING_RUNTIME_BINDING_METADATA_KEY: self._document()}
-
-    def _document(self) -> dict[str, JSONValue]:
-        return _records.encode_resume_binding_document(
-            self, version=CODING_RUNTIME_BINDING_VERSION, origin=self.origin_composition,
-        )
+    _origin_type = CodingCompositionProvenanceV1
+    _legacy_binding_key = CODING_RUNTIME_BINDING_METADATA_KEY
+    _legacy_binding_limit = CODING_RUNTIME_BINDING_MAX_BYTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,14 +169,6 @@ _require_v1_user_payload = _records.require_legacy_resume_user_payload
 _require_decoded_v1_binding = partial(
     _records.require_resume_binding, digest=coding_user_payload_digest
 )
-
-
-_canonical_bytes = _records.canonical_binding_bytes
-
-
-def _require_v1_budget(document: object) -> None:
-    if len(_canonical_bytes(document)) > CODING_RUNTIME_BINDING_MAX_BYTES:
-        raise ValueError("RuntimeBinding metadata exceeds its byte budget")
 
 
 def _require_identifier(value: object, *, name: str) -> None:

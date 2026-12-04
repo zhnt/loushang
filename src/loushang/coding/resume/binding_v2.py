@@ -12,18 +12,17 @@ from datetime import datetime
 from functools import partial
 
 from loushang.ai.types import UserMessage
+from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     _decode_runtime_binding_fields,
-    _require_v1_budget,
     coding_user_payload_digest,
 )
 from loushang.coding.resume.binding import (
     freeze_coding_user_input as freeze_coding_user_input,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import is_resume_digest
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -31,31 +30,16 @@ CODING_RUNTIME_BINDING_V2_METADATA_KEY = "coding.runtimeBindingV2"
 CODING_RUNTIME_BINDING_V2_MAX_BYTES = 8192
 
 
-_encoded = partial(_records.canonical_binding_bytes, name="Coding RuntimeBinding v2")
-
-
 @dataclass(frozen=True, slots=True)
-class CodingRuntimeBindingV2(CodingRuntimeBindingV1):
+class CodingRuntimeBindingV2(
+    _records._VersionedRuntimeBindingWire[CodingCompositionProvenanceV1],
+    CodingRuntimeBindingV1,
+):
     intent_digest: str = ""
 
-    def __post_init__(self) -> None:
-        CodingRuntimeBindingV1._validate_v1_fields(self)
-        _require_v1_budget(CodingRuntimeBindingV1._document(self))
-        if not is_resume_digest(self.intent_digest):
-            raise ValueError(
-                "RuntimeBinding v2 requires the exact stored intent digest"
-            )
-        if len(_encoded(self._document())) > CODING_RUNTIME_BINDING_V2_MAX_BYTES:
-            raise ValueError("RuntimeBinding v2 exceeds its 8 KiB byte budget")
-
-    def _document(self) -> dict[str, JSONValue]:
-        document = CodingRuntimeBindingV1._document(self)
-        document["version"] = 2
-        document["intentDigest"] = self.intent_digest
-        return document
-
-    def to_message_metadata(self) -> dict[str, JSONValue]:
-        return {CODING_RUNTIME_BINDING_V2_METADATA_KEY: self._document()}
+    _versioned_binding_key = CODING_RUNTIME_BINDING_V2_METADATA_KEY
+    _versioned_binding_limit = CODING_RUNTIME_BINDING_V2_MAX_BYTES
+    _versioned_binding_label = "Coding RuntimeBinding v2"
 
 
 def decode_coding_runtime_binding_v2(
