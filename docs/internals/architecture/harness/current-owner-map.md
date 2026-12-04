@@ -10769,3 +10769,35 @@ ten. Coding has 42,108 directory lines and 43,114 attributed lines with
 the existing external attribution. This is 16,353 below fixed main and
 28,114 above target. Full P1–P4, native Windows and final ownership review
 remain open.
+
+### Hosted canonical transcript identity and history maintenance
+
+AppHost's canonical catalog constructs candidate projections for both
+original Hosted and managed shared-store transcripts. It takes the format
+and nominal record type from the Product and derives deletion paths from
+the same naming policy used for creation. The original identity check,
+maintenance owner and catalog lock still govern deletion. Coding retains its
+public deletion entry and the deployed identity and transcript formats.
+[Canonical transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
+The detached source binds the bounded reader in AppHost when refreshing
+history through the original Writer. Initial preview, handoff and refresh
+use the same Coding display constructor. The previous display is still
+closed after publishing the refreshed one.
+[Coding history bindings](../../../../src/loushang/coding/hosted/catalog.py)
+
+The baseline `561dd274e` and `04ca7cfcb` passed the same 56 Linux tests for
+Hosted and Managed Catalogs and Hosted bootstrap. The named deletion case
+passed again at `8e98c112b` after retaining the public method identity. All
+31 paired value observations matched, including public signatures,
+canonical transcript bytes, and errors. The archived probe still expects
+success for two private-hook cases that already fail on the baseline.
+Scoped Ruff and mypy passed.
+
+Coding removed 32 lines and added 11. AppHost removed six and added 34.
+Production source grew by seven lines. The retained public deletion
+forward takes three lines. Coding Hosted has 4,659 physical lines, in-degree
+one and out-degree ten. Coding has 42,087 directory and 43,093 attributed
+lines with the existing external attribution. This is 16,374 below fixed main
+and 28,093 above target. Full P1–P4, native Windows and final ownership review
+remain open.
