@@ -10175,3 +10175,34 @@ and out-degree four. Coding has 42,781 directory lines and 110 internal
 edges. Including 1,006 externally attributed lines, Coding totals 43,787,
 down 15,680 from fixed main and 28,787 above target. Full P1–P4 and native
 Windows acceptance remain open.
+
+### Cold Goal inspection and private Hosted publication
+
+[HarnessWork Session planning](../../../../src/loushang/harnesswork/integrations/planning.py)
+now owns the detached inspection of fixed and planned Goals. It checks the
+original Goal header and planning limits, assesses the existing Work facts,
+and attaches the planning trace from the original store. Coding provides
+the Product profiles and the existing public view. The read introduces no
+new data format.
+
+The [AppHost Session owner](../../../../src/loushang/apphost/integrations/session_control.py)
+now applies private Goal filtering to ordinary and execution snapshots
+and to emitted events. Coding provides the display title and allowlist of
+Repository Goal step identifiers. The shared owner suppresses private
+messages, drafts, plan and Method identifiers, and unknown step identifiers.
+The two public snapshot signatures match the original signatures.
+
+Fourteen direct baseline and candidate observations matched byte for byte.
+They include rejected records, retained plan evidence, profile dispatch and
+public inspection signatures. Scoped Ruff and mypy passed. In the parallel
+non-live Linux runs, each revision passed 11 and skipped one. The baseline
+timed out waiting for the Hosted review callback and the candidate timed
+out waiting for the cold-read subprocess. Both cases passed in a separate
+candidate run.
+
+Coding removed 82 lines and added 24. HarnessWork added 70 net and AppHost
+added 54 net. Production Python increased by 66 lines with no new
+compatibility entries. Coding has 42,723 directory lines and 110 internal
+component edges. The 1,006 previously attributed external lines give
+43,729 total, 15,738 below fixed main and 28,729 above target. Full P1–P4,
+native Windows and the final ownership review remain open.
