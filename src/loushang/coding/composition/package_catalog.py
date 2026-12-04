@@ -6,7 +6,6 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
@@ -61,9 +60,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductPluginPlanSeed,
 )
 
-if TYPE_CHECKING:
-    from loushang.harness.session.bootstrap_services import BootstrapServices
-
 
 @dataclass(slots=True, kw_only=True)
 class InitialCatalogHandoff(
@@ -81,7 +77,6 @@ class InitialCatalogHandoff(
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
 
-    services: BootstrapServices
     disabled_source_policy: CodingResourceCatalogSourcePolicy = field(
         default=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY, init=False
     )

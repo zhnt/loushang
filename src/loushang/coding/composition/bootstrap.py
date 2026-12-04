@@ -210,11 +210,9 @@ from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
-    AgentProductConstructionResult,
     CapabilityStartupRoots,
     CatalogSessionPackageEvidence,
     PackageStartupProfile,
-    _CatalogStartupArguments,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
     configure_session_skill_discovery,
@@ -243,7 +241,6 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     initial_tool_names as initial_tool_names,
 )
-from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_discovery import (
@@ -676,8 +673,6 @@ def _create_agent_session(
         append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
     )
-    session_tool_registry = startup_tools.registry
-    construction_tools = startup_tools.construction_tools
     resolved_package_materializer = package_startup.resolve_materializer(
         lambda: _default_package_materializer(session_manager),
     )
@@ -745,8 +740,7 @@ def _create_agent_session(
         product_label="Coding",
         session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
-        startup_tool_registry=session_tool_registry,
-        startup_tools=construction_tools,
+        startup_tools=startup_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         source_policy=resource_catalog_source_policy,
         managed=managed,
@@ -877,7 +871,7 @@ def _create_agent_session(
         )
 
     create_session = initial_catalog.bind_catalog_workspace_session(
-        services=services, defaults=CODING_SESSION_TOOL_DEFAULTS,
+        defaults=CODING_SESSION_TOOL_DEFAULTS,
         legacy_tools=coding_base_plugin_assembly, allowed_tools=allowed_tool_names,
         requested_active_tools=active_tool_names, has_model_override=model is not None,
         get_cwd=session_manager.get_cwd, get_hosted_workspace=lambda: session_manager._hosted_workspace,
@@ -949,7 +943,7 @@ def _create_agent_session(
                     "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
                 },
                 get_session_dir=session_manager.get_session_dir, get_cwd=session_manager.get_cwd,
-                tool_registry=session_tool_registry, default_model_provider=lambda: session.agent.model,
+                tool_registry=startup_tools.registry, default_model_provider=lambda: session.agent.model,
                 services=services, approval_resolver=approval_resolver, host_environment=session_host_environment,
                 workspace_leases=lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
                 runtime_builder=partial(
@@ -964,46 +958,30 @@ def _create_agent_session(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
         default_system_prompt=coding_kernel_prompt,
     )
-    def construct(
-        catalog_inputs: _CatalogStartupArguments,
-    ) -> AgentProductConstructionResult[AgentSession, ExtensionRunner]:
-        return construction_binding.construct(
-            services=services,
+    result = initial_catalog.construct_startup(
+        partial(
+            construction_binding.construct,
             package_materializer=resolved_package_materializer,
             package_product_runtime_factory=package_product_runtime_factory,
             extension_flag_values=extension_flag_values,
             explicit_system_prompt=system_prompt,
-            append_system_prompt=startup_tools.append_system_prompt,
             model=model,
             use_default_model=use_default_model,
             thinking_level=thinking_level,
-            tools=construction_tools,
-            tool_registry=session_tool_registry,
             allowed_tool_names=allowed_tool_names,
             active_tool_names=active_tool_names,
             no_tools=no_tools,
             stream_fn=stream_fn,
-            convert_to_llm=lambda messages: context_items_to_model_messages(
-                messages,
-                image_placeholder=(
-                    "Image reading is disabled."
-                    if services.settings_manager.get_block_images()
-                    else None
-                ),
-            ),
             agent_factory=agent_factory,
-            restore_history=bool(historical_entries),
             session_factory=create_session,
             set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
                 cast(list[dict[str, object]], scoped_models)
             ),
             finish_startup=finish_startup,
-            **catalog_inputs,
-        )
-
-    result = initial_catalog.construct_startup(
-        construct,
+        ),
         session_manager=session_manager,
+        restore_history=bool(historical_entries),
+        blocked_image_placeholder="Image reading is disabled.",
         legacy=prepare_initial_resource_catalog_projection,
         fenced=prepare_package_product_catalog_projection,
         selected_plugin_packages=selected_plugin_packages,

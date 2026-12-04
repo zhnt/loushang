@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import threading
 import time
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -2214,19 +2214,6 @@ class _CatalogSessionArguments(TypedDict):
 _StartupResultT = TypeVar("_StartupResultT")
 
 
-class _CatalogStartupArguments(TypedDict):
-    session_id: str
-    package_product_workspace: Path
-    cwd: str
-    catalog_authoritative: bool
-    prepare_catalog_bootstrap_projection: CatalogBootstrapProjectionPreparer
-    prepare_package_product_catalog_bootstrap_projection: (
-        PackageProductCatalogBootstrapProjectionPreparer | None
-    )
-    package_product_catalog_failure: tuple[Callable[[BaseException], None], str] | None
-    selected_plugin_packages: Sequence[SelectedPluginPackageInput]
-
-
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
@@ -2241,9 +2228,9 @@ class SessionStartupCustody(
     product_id: str
     product_label: str
     session_id: str
+    services: BootstrapServices = field(repr=False)
     admission_failure: ProductAdmissionFailure
-    startup_tool_registry: WorkspaceToolRegistry | None = field(repr=False)
-    startup_tools: Iterable[object] | None = field(repr=False)
+    startup_tools: RootSessionStartupTools = field(repr=False)
     exact_tool_names: frozenset[str]
     source_policy: _CatalogPolicyT
     disabled_source_policy: _CatalogPolicyT
@@ -2737,10 +2724,10 @@ class SessionStartupCustody(
         """Require an empty Catalog and preserve its exact Tool owners."""
         if self.catalog_adapter is not None:
             raise RuntimeError(error)
-        supplied_names = set(registered_tool_names(self.startup_tool_registry))
+        supplied_names = set(registered_tool_names(self.startup_tools.registry))
         supplied_names.update(
             name
-            for definition in self.startup_tools or ()
+            for definition in self.startup_tools.construction_tools or ()
             if isinstance((name := getattr(definition, "name", None)), str)
         )
         if supplied_names.intersection(self.exact_tool_names):
@@ -2749,7 +2736,6 @@ class SessionStartupCustody(
     def bind_catalog_workspace_session(
         self,
         *,
-        services: BootstrapServices,
         defaults: DefaultToolProfileSnapshot,
         legacy_tools: _WorkspaceToolBase | None,
         allowed_tools: list[str] | ToolSelection | None,
@@ -2801,7 +2787,7 @@ class SessionStartupCustody(
 
             def construct(runtime, workspace, capability, legacy, base, worker, worker_tool, bootstrap):
                 arguments = self.session_arguments(
-                    services=services, defaults=defaults,
+                    services=self.services, defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
                     product_base=product_base, legacy_base=legacy_tools, registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
@@ -3060,9 +3046,11 @@ class SessionStartupCustody(
 
     def construct_startup(
         self,
-        construct: Callable[[_CatalogStartupArguments], _StartupResultT],
+        construct: Callable[..., _StartupResultT],
         *,
         session_manager: _ManagedStartupSession,
+        restore_history: bool,
+        blocked_image_placeholder: str,
         legacy: CatalogBootstrapProjectionPreparer,
         fenced: PackageProductCatalogBootstrapProjectionPreparer | None,
         selected_plugin_packages: Sequence[SelectedPluginPackageInput],
@@ -3072,8 +3060,10 @@ class SessionStartupCustody(
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
+        from loushang.harness.transcript.profile import context_items_to_model_messages
+
         try:
-            inputs = _CatalogStartupArguments(
+            return construct(
                 session_id=self.session_id,
                 package_product_workspace=session_manager.package_product_workspace(),
                 cwd=session_manager.get_cwd(),
@@ -3086,8 +3076,20 @@ class SessionStartupCustody(
                     else None
                 ),
                 selected_plugin_packages=selected_plugin_packages,
+                services=self.services,
+                tools=self.startup_tools.construction_tools,
+                tool_registry=self.startup_tools.registry,
+                append_system_prompt=self.startup_tools.append_system_prompt,
+                restore_history=restore_history,
+                convert_to_llm=lambda messages: context_items_to_model_messages(
+                    messages,
+                    image_placeholder=(
+                        blocked_image_placeholder
+                        if self.services.settings_manager.get_block_images()
+                        else None
+                    ),
+                ),
             )
-            return construct(inputs)
 
         except BaseException as error:
             cleanup = get_session_construction_cleanup(error)
