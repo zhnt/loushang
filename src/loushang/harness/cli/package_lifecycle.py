@@ -73,6 +73,10 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PosixLocalWheelProductSessionOwner,
     )
+    from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
+    from loushang.harness.plugin_management._private_data_records import (
+        PrivateDataRestorePlanWire,
+    )
     from loushang.harness.plugin_management.application import (
         PluginManagementInstallationViewV1,
     )
@@ -343,7 +347,6 @@ class _PrivateDataPlan(_PrivateDataRecord, Protocol):
 
 
 _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
-_ExpiryPlanT = TypeVar("_ExpiryPlanT", bound=_PrivateDataPlan)
 _RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
 _ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
@@ -361,12 +364,8 @@ class _PrivateDataRestoreOutcome(Protocol):
     def restore_id(self) -> str: ...
 
 
-class _PosixPrivateDataRestorePlan(_PrivateDataPlan, Protocol):
-    @property
-    def backup_id(self) -> str: ...
-
-
-_PosixRestorePlanT = TypeVar("_PosixRestorePlanT", bound=_PosixPrivateDataRestorePlan)
+_RestoreWireT = TypeVar("_RestoreWireT", bound="PrivateDataRestorePlanWire")
+_ExpiryWireT = TypeVar("_ExpiryWireT", bound="ExpiryPlan")
 _DeletionJournalT = TypeVar("_DeletionJournalT")
 
 
@@ -505,27 +504,17 @@ def run_posix_private_data_action(
     open_application: Callable[[], FencedOrdinaryProductApplication],
     installation_key: Callable[[], PluginInstallationKeyV1],
     restore_owner: Callable[
-        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_PosixRestorePlanT]
+        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
     ],
-    read_restore: Callable[[str | Path], _PosixRestorePlanT],
-    require_restore: Callable[[_PosixRestorePlanT, PluginInstallationKeyV1], object],
-    restore_refused: str,
     expiry_owner: Callable[
-        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryPlanT, _RecordT]
+        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
     ],
-    read_expiry: Callable[[str | Path], _ExpiryPlanT],
-    require_expiry: Callable[[_ExpiryPlanT, PluginInstallationKeyV1], None],
-    read_expiry_confirmation: Callable[[Path], _RecordT],
-    expiry_refused: str,
-    expiry_policy_revision: str,
     deletion_owner: Callable[
         [PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
         PluginPrivateDataDeletionOwnerPort,
     ],
     deletion_journal: Callable[[Path], _DeletionJournalT],
-    deletion_policy_revision: str,
-    deletion_confirmation_prefix: str,
-    records: PackageOperatorRecordInput,
+    records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
     actor_id: Callable[[], str],
 ) -> dict[str, object]:
     """Execute a submitted mutation under its original POSIX Product fence."""
@@ -546,24 +535,22 @@ def run_posix_private_data_action(
         if args.action == "restore":
             key = installation_key()
             owner = restore_owner(product)
-            plan = read_restore(args.plan_file)
-            require_restore(plan, key)
+            plan = records.read_restore(args.plan_file, installation=key)
             return run_private_data_restore(
                 args, plan,
                 restore=lambda accepted: owner._restore(
                     key, accepted.backup_id, expected_plan=accepted, operator_submission=True,
                 ),
-                refused=restore_refused,
+                refused=records.restore_refused,
             )
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
             key = installation_key()
-            expiry_plan = read_expiry(args.plan_file)
-            require_expiry(expiry_plan, key)
+            expiry_plan = records.read_expiry(args.plan_file, installation=key)
             expiry = expiry_owner(product)
             return run_private_data_expiry(
                 args, expiry_plan, confirm=expiry.confirm, expire=expiry.expire,
-                read_confirmation=read_expiry_confirmation, actor_id=actor_id,
-                policy_revision=expiry_policy_revision, refused=expiry_refused,
+                read_confirmation=records.read_expiry_confirmation, actor_id=actor_id,
+                policy_revision=records.expiry_policy_revision, refused=records.expiry_refused,
             )
 
         product.assert_root_gc_authority_current()
@@ -576,10 +563,10 @@ def run_posix_private_data_action(
             args, records,
             preview=lambda: coordinator.preview(key),
             record=lambda plan, confirmation: confirmations.record_confirmation(
-                plan, confirmation, actor_id=actor_id(), policy_revision=deletion_policy_revision,
+                plan, confirmation, actor_id=actor_id(), policy_revision=records.deletion_policy_revision,
             ),
             delete=coordinator.delete,
-            confirmation_prefix=deletion_confirmation_prefix,
+            confirmation_prefix=records.deletion_confirmation_prefix,
             label=label,
             preview_first=True,
             installation_key=key,
@@ -587,20 +574,12 @@ def run_posix_private_data_action(
 
 
 def run_windows_private_data_action(
-    client: _WindowsPrivateDataCommands[_PrivateDataPlanT, _ExpiryPlanT, _RecordT],
+    client: _WindowsPrivateDataCommands[_RestoreWireT, _ExpiryWireT, _RecordT],
     args: Namespace,
     *,
-    records: PackageOperatorRecordInput,
-    read_restore: Callable[[str | Path], _PrivateDataPlanT],
-    read_confirmation_target: Callable[[Namespace], _PrivateDataPlanT],
-    read_expiry: Callable[[str | Path], _ExpiryPlanT],
-    read_expiry_confirmation: Callable[[Path], _RecordT],
-    restore_refused: str,
-    expiry_refused: str,
+    records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
+    read_confirmation_target: Callable[[Namespace], _RestoreWireT],
     actor_id: str,
-    expiry_policy_revision: str,
-    deletion_policy_revision: str,
-    deletion_confirmation_prefix: str,
     label: str,
 ) -> dict[str, object]:
     """Select the operation after the native client has been admitted."""
@@ -612,16 +591,16 @@ def run_windows_private_data_action(
         )
     if action == "restore":
         return run_private_data_restore(
-            args, read_restore(args.plan_file),
-            restore=client.restore, refused=restore_refused,
+            args, records.read_restore(args.plan_file),
+            restore=client.restore, refused=records.restore_refused,
         )
     if action in {"backup-expiry-confirm", "backup-expire"}:
         return run_private_data_expiry(
-            args, read_expiry(args.plan_file),
+            args, records.read_expiry(args.plan_file),
             confirm=client.backup_expiry_confirm, expire=client.backup_expire,
-            read_confirmation=read_expiry_confirmation,
-            actor_id=lambda: actor_id, policy_revision=expiry_policy_revision,
-            refused=expiry_refused,
+            read_confirmation=records.read_expiry_confirmation,
+            actor_id=lambda: actor_id, policy_revision=records.expiry_policy_revision,
+            refused=records.expiry_refused,
         )
     if action in {"confirm", "delete"}:
         return run_private_data_deletion(
@@ -629,10 +608,10 @@ def run_windows_private_data_action(
             preview=client.deletion_preview,
             record=lambda plan, confirmation: client.deletion_confirm(
                 plan, confirmation, actor_id=actor_id,
-                policy_revision=deletion_policy_revision,
+                policy_revision=records.deletion_policy_revision,
             ),
             delete=client.delete_confirmed,
-            confirmation_prefix=deletion_confirmation_prefix,
+            confirmation_prefix=records.deletion_confirmation_prefix,
             label=label,
             preview_first=False,
         )
@@ -926,6 +905,67 @@ class PackageOperatorRecordInput:
         if fingerprint is not None and document["fingerprint"] != fingerprint(record):
             raise ValueError(f"{label} fingerprint changed")
         return record
+
+
+@dataclass(frozen=True, slots=True)
+class PrivateDataOperatorProfile(
+    PackageOperatorRecordInput, Generic[_RestoreWireT, _ExpiryWireT, _RecordT]
+):
+    """Read the same operator documents through either native Product route."""
+
+    installation_label: str
+    restore_plan_type: type[_RestoreWireT]
+    expiry_plan_type: type[_ExpiryWireT]
+    decode_expiry_confirmation: Callable[[object], _RecordT]
+    deletion_policy_revision: str
+    expiry_policy_revision: str
+    deletion_confirmation_prefix: str
+
+    @property
+    def restore_refused(self) -> str:
+        return f"{self.installation_label} restore plan was not accepted"
+
+    @property
+    def expiry_refused(self) -> str:
+        return f"{self.installation_label} backup expiry plan was not accepted"
+
+    def read_restore(
+        self, path: str | Path, *, installation: PluginInstallationKeyV1 | None = None,
+    ) -> _RestoreWireT:
+        plan = self.read_plan(
+            path, "restorePlan", self.restore_plan_type.from_dict,
+            label=f"{self.installation_label} restore preview",
+        )
+        if installation is not None:
+            self.restore_plan_type._require_binding(
+                plan, key=lambda: installation, invalid=self.restore_refused,
+            )
+        return plan
+
+    def read_windows_restore_confirmation_target(self, args: Namespace) -> _RestoreWireT:
+        if args.plan_file is None:
+            raise ValueError(f"Windows {self.installation_label} restore confirmation needs its plan")
+        return self.restore_plan_type._require_binding(
+            self.read_restore(args.plan_file), backup_id=args.backup_id,
+            invalid=f"Windows {self.installation_label} restore plan is foreign",
+        )
+
+    def read_expiry(
+        self, path: str | Path, *, installation: PluginInstallationKeyV1 | None = None,
+    ) -> _ExpiryWireT:
+        plan = self.read_plan(
+            path, "backupExpiryPlan", self.expiry_plan_type.from_dict,
+            label=f"{self.installation_label} backup expiry preview",
+        )
+        if installation is not None:
+            self.expiry_plan_type.require_installation(plan, installation, label=self.installation_label)
+        return plan
+
+    def read_expiry_confirmation(self, path: Path) -> _RecordT:
+        return self.read(
+            path, "expiryConfirmation", self.decode_expiry_confirmation,
+            label=f"{self.installation_label} backup expiry confirmation",
+        )
 
 
 def run_package_operator_command(
