@@ -21,16 +21,16 @@ from loushang.coding.plugin_manager.lifecycle import (
     _workspace_scope_id,
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._application_runtime import (
+    open_workspace_product_client,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataSdkAccess,
     WindowsPrivateDataSdkOperations,
     require_windows_private_data_sdk_binding,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.workspace.paths import (
-    _BoundWorkspaceDirectory,
-    resolve_workspace_directory_identity,
-)
+from loushang.harness.workspace.paths import _BoundWorkspaceDirectory
 
 from .installation_private_data import coding_arch_workspace_installation_key
 from .private_data_backup_expiry_records import (
@@ -145,15 +145,13 @@ def open_coding_windows_arch_backup_candidate_client(
     runtime_version: str | None = None,
     runtime_protocol_epoch: int = CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
 ) -> CodingWindowsArchBackupCandidateClientV1:
-    root, identity = resolve_workspace_directory_identity(
-        workspace, unavailable=lambda: ValueError("Windows Coding Arch backup workspace is unavailable")
-    )
-    return CodingWindowsArchBackupCandidateClientV1(
-        workspace=root,
-        layout=layout or resolve_coding_plugin_lifecycle_state_layout(root),
-        workspace_identity=identity,
-        runtime_version=runtime_version or version("loushang"),
-        runtime_protocol_epoch=runtime_protocol_epoch,
+    return open_workspace_product_client(
+        workspace, layout=layout,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        make_client=lambda root, resolved_layout, identity: CodingWindowsArchBackupCandidateClientV1(
+            root, resolved_layout, identity, runtime_version or version("loushang"), runtime_protocol_epoch,
+        ),
+        unavailable=lambda: ValueError("Windows Coding Arch backup workspace is unavailable"),
     )
 
 

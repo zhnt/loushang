@@ -1539,7 +1539,20 @@ def hold_fenced_application_product(
             check_completed()
 
 
+_WorkspaceProductClientT = TypeVar("_WorkspaceProductClientT")
 _RepairClientT = TypeVar("_RepairClientT")
+
+
+def open_workspace_product_client(
+    workspace: str | Path, *,
+    resolve_layout: Callable[[Path], _SourceLayoutT],
+    make_client: Callable[[Path, _SourceLayoutT, tuple[int, int]], _WorkspaceProductClientT],
+    unavailable: Callable[[], Exception],
+    layout: _SourceLayoutT | None = None,
+) -> _WorkspaceProductClientT:
+    """Pin the directory before resolving the layout or constructing the offline client."""
+    root, identity = resolve_workspace_directory_identity(workspace, unavailable=unavailable)
+    return make_client(root, layout or resolve_layout(root), identity)
 
 
 def open_workspace_package_repair_client(
@@ -1553,12 +1566,14 @@ def open_workspace_package_repair_client(
     """Bind the offline repair client to an exact POSIX workspace."""
     if os.name != "posix":
         raise error_type("package_repair_posix_only")
-    root, identity = resolve_workspace_directory_identity(
-        workspace, unavailable=lambda: error_type("package_repair_workspace_not_directory"),
-    )
-    return make_client(
-        root, resolve_layout(root), identity,
-        runtime_version if runtime_version is not None else installed_version(),
+    return open_workspace_product_client(
+        workspace,
+        resolve_layout=resolve_layout,
+        make_client=lambda root, layout, identity: make_client(
+            root, layout, identity,
+            runtime_version if runtime_version is not None else installed_version(),
+        ),
+        unavailable=lambda: error_type("package_repair_workspace_not_directory"),
     )
 
 

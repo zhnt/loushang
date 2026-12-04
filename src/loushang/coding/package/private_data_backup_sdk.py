@@ -47,19 +47,19 @@ from loushang.coding.plugin_manager.lifecycle import (
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._application_runtime import (
+    open_workspace_product_client,
+)
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataSdkAccess,
     PosixPrivateDataSdkOperations,
+    require_posix_private_data_sdk_binding,
 )
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.workspace.paths import (
-    _BoundWorkspaceDirectory,
-    is_workspace_directory_identity,
-    resolve_workspace_directory_identity,
-)
+from loushang.harness.workspace.paths import _BoundWorkspaceDirectory
 
 _EXPIRY_POLICY_REVISION = "coding-arch-backup-expiry-sdk:1"
 
@@ -97,10 +97,11 @@ class CodingArchPrivateDataBackupClientV1(
     _expiry_owner = CodingArchPrivateDataBackupExpiryOwner
 
     def __post_init__(self) -> None:
-        if not matches_coding_workspace_layout(
-            self.workspace, self.layout
-        ) or not is_workspace_directory_identity(self.workspace_identity):
-            raise ValueError("Coding Arch backup workspace is invalid")
+        require_posix_private_data_sdk_binding(
+            self.workspace, self.layout, self.workspace_identity,
+            matches_layout=matches_coding_workspace_layout,
+            invalid="Coding Arch backup workspace is invalid",
+        )
 
     @property
     def installation_key(self) -> PluginInstallationKeyV1:
@@ -134,13 +135,11 @@ class CodingArchPrivateDataBackupClientV1(
 def open_coding_arch_private_data_backup_client(
     workspace: str | Path,
 ) -> CodingArchPrivateDataBackupClientV1:
-    root, identity = resolve_workspace_directory_identity(
-        workspace, unavailable=lambda: ValueError("Coding Arch backup workspace is unavailable")
-    )
-    return CodingArchPrivateDataBackupClientV1(
-        workspace=root,
-        layout=resolve_coding_plugin_lifecycle_state_layout(root),
-        workspace_identity=identity,
+    return open_workspace_product_client(
+        workspace,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        make_client=CodingArchPrivateDataBackupClientV1,
+        unavailable=lambda: ValueError("Coding Arch backup workspace is unavailable"),
     )
 
 

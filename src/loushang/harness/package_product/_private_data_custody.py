@@ -115,7 +115,10 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
     inspect_windows_product_private_directory_identity,
 )
-from loushang.harness.workspace.paths import assert_workspace_directory_identity
+from loushang.harness.workspace.paths import (
+    assert_workspace_directory_identity,
+    is_workspace_directory_identity,
+)
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
@@ -553,6 +556,15 @@ def require_private_data_sdk_route(
     assert_workspace()
     if not available():
         raise ValueError(unavailable)
+
+
+def require_posix_private_data_sdk_binding(
+    workspace: Path, layout: _SourceLayoutT, identity: tuple[int, int], *,
+    matches_layout: Callable[[Path, _SourceLayoutT], bool],
+    invalid: str,
+) -> None:
+    if not matches_layout(workspace, layout) or not is_workspace_directory_identity(identity):
+        raise ValueError(invalid)
 
 
 def require_windows_private_data_sdk_binding(
