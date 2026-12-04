@@ -10292,3 +10292,31 @@ Package has 13,738 physical lines and Coding has 42,661 directory lines.
 Including the 1,006 previously attributed external lines, Coding totals
 43,667, down 15,800 from fixed main and 28,667 above the target.
 Full P1–P4 verification, native Windows and final attribution remain open.
+
+### Offline private-data SDK workspace and Product binding
+
+The [Harness Package Product SDK operation owners](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+now validate the original workspace and construct each operation's private
+data access. POSIX retains its read-only reader, fenced writer and local
+operator identity. Windows retains the separate candidate admission and
+its read-only and writable Product paths. Both platforms keep the original
+fence and descriptor checks around each operation. Coding provides the
+Arch Installation policy, nominal client and record types, and Product
+owner bindings. The two Coding-side access builders and constructor
+validation bodies exited.
+
+The same 19 non-live Linux cases passed at the frozen source `08c2fa738`
+and the candidate. They include controlled Windows restore cancellation
+and cleanup, POSIX workspace replacement during Product opening and
+retention reads, absent or incomplete fences, and all three persisted
+backup, deletion, restore and expiry variants. The direct comparisons
+matched 31 public API signatures and field declarations and five
+constructor admission outcomes. Scoped Ruff and mypy passed.
+
+Coding removed 71 lines and added 18. Harness added 38 net, for a
+production source reduction of 15 lines. Package has 13,685 physical
+lines, with in-degree 12 and out-degree seven within Coding. Coding has
+42,608 directory lines and 110 internal edges. Adding the existing 1,006
+externally attributed lines gives 43,614, down 15,853 from fixed main and
+28,614 above the target. Full P1–P4, native Windows and final attribution
+remain open.
