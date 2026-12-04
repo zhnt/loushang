@@ -10206,3 +10206,32 @@ compatibility entries. Coding has 42,723 directory lines and 110 internal
 component edges. The 1,006 previously attributed external lines give
 43,729 total, 15,738 below fixed main and 28,729 above target. Full P1–P4,
 native Windows and the final ownership review remain open.
+
+### Foreground Session publication and scoped capability admission
+
+[AppService Session opening](../../../../src/loushang/appservice/runtime.py)
+now reaches the inherited [AppHost foreground resolver](../../../../src/loushang/apphost/integrations/session_control.py)
+for ordinary, execution, Method and Goal publication. The same resolver
+admits the exact Session, owns the profile lease, seals the managed
+execution projection and settles the original owner if publication fails.
+[AppHost request preparation](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+checks that the requested Method or Goal matches the offered execution
+port. Coding provides the nominal product types, constructors and policy.
+The old Coding publication dispatch and capability pairing checks exited.
+
+The 11 selected non-live Linux cases passed on both `36ff97c13` and
+`2d16f3072`. The comparison covers real create and resume, legacy and
+ambiguous references, cancellation, retained cleanup debt, fixed Method,
+one-shot Goal admission and managed tool policy. Five public signatures
+and seven rejected capability configurations matched in direct probes.
+Scoped Ruff and mypy passed. The G14 architecture route exposed a stale
+assertion requiring a direct Coding import of the continuity file store.
+AppHost already owned that import at the frozen baseline. After removal
+of the obsolete assertion, all four G14 architecture checks passed.
+
+Coding removed 52 lines and added 43. AppHost added 37 net, and the
+production source total increased by 28. No compatibility entry was
+added. Hosted has 4,888 physical lines, in-degree one and out-degree
+ten in Coding. Including the 1,006 previously attributed external lines,
+Coding totals 43,720, down 15,747 from fixed main and 28,720 above target.
+Full P1–P4, native Windows and the final ownership review remain open.
