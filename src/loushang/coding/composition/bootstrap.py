@@ -991,7 +991,7 @@ def _create_agent_session(
             session_arguments = initial_catalog.session_arguments(
                 services=services, defaults=CODING_SESSION_TOOL_DEFAULTS,
                 model_override=lambda: agent.model if model is not None else None,
-                product_base=product_base_compilation,
+                product_base=product_base_compilation, legacy_base=coding_base_plugin_assembly,
                 registry=registry, allowed=allowed_tool_names,
                 requested_active=active_tool_names, initial_active=initial_active_tool_names,
                 no_tools=session_no_tools_mode, runtime=sandbox_runtime,

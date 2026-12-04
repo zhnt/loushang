@@ -172,6 +172,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
+    from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.multiagent import DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
@@ -1891,7 +1892,7 @@ class _CatalogSessionArguments(TypedDict):
 
     initial_model_override: Model | None
     settings_manager: SettingsManager
-    model_registry: ModelRegistry
+    model_registry: ModelCatalog
     resource_loader: ResourceLoader
     diagnostics_service: DiagnosticsService
     allowed_tool_names: list[str] | ToolSelection | None
@@ -2290,6 +2291,7 @@ class SessionStartupCustody(
         defaults: DefaultToolProfileSnapshot,
         model_override: Callable[[], Model | None],
         product_base: _WorkspaceToolBase | None,
+        legacy_base: _WorkspaceToolBase | None,
         registry: WorkspaceToolRegistry | None,
         allowed: list[str] | ToolSelection | None,
         requested_active: list[str] | None,
@@ -2302,7 +2304,7 @@ class SessionStartupCustody(
         get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
     ) -> _CatalogSessionArguments:
         """Prepare the Session through the same Catalog that owns its refresh."""
-        base = product_base if product_base is not None else self.base_assembly
+        base = product_base if product_base is not None else legacy_base
         active = initial_workspace_tool_names(initial_active, base, registry, defaults)
         return _CatalogSessionArguments(
             initial_model_override=model_override(),
