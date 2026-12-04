@@ -37,8 +37,8 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalWritableCandidateBinding,
     canonical_discovery_scope,
     canonical_transcript_scope_fingerprint,
+    open_canonical_transcript_candidate,
     project_canonical_transcript_identity,
-    require_canonical_candidate_binding,
     validate_canonical_transcript_scope,
 )
 from loushang.appserver.protocol import (
@@ -231,15 +231,11 @@ class CodingHostedResumeSourceV1(
     _require_accepting: Callable[[], None] = field(repr=False)
     _closed: bool = False
     _candidate_error = CodingHostedCatalogError
+    _history_type = CodingResumeHistoryPreview
 
     @property
     def history(self) -> CodingResumeHistoryPreview:
-        if self._closed:
-            raise CodingHostedCatalogError()
-        history = getattr(self.history_binding, "resume_history", None)
-        if type(history) is not CodingResumeHistoryPreview:
-            raise CodingHostedCatalogError()
-        return history
+        return super().history
 
     def _source_revision(self, path: Path) -> str:
         return _revision(path)
@@ -337,17 +333,12 @@ class CodingHostedCandidateValidatorV1:
         candidate: ClaimedSessionCandidateV1,
         envelope: SessionIdentityEnvelopeV1,
     ) -> OpenedProductCandidateV1:
-        binding = require_canonical_candidate_binding(
-            candidate,
-            envelope,
-            binding_types=(
-                CodingHostedCandidateBindingV1,
-                CodingHostedHistoryCandidateBindingV1,
-            ),
+        return open_canonical_transcript_candidate(
+            candidate, envelope,
+            binding_types=(CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1),
             compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-            error=CodingHostedCatalogError,
+            error=CodingHostedCatalogError, open_binding=_Opened,
         )
-        return _Opened(cast(_CodingHostedCandidateBinding, binding))
 
 
 class CodingHostedSessionCatalogV1(
@@ -464,8 +455,7 @@ class CodingHostedSessionCatalogV1(
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
-    async def open_candidate(self, reference: SessionCandidateRefV1) -> _Candidate:
-        return await self.open_history_candidate(reference, max_bytes=_MAX_TRANSCRIPT_BYTES)
+    open_candidate = CodingHostedSessionCatalogV1._open_existing_history
 
 
 class CodingHostedResumeCatalogV1:
@@ -550,8 +540,6 @@ def _revision(path: Path) -> str:
         maximum_bytes=lambda: _MAX_TRANSCRIPT_BYTES,
         error=CodingHostedCatalogError,
     )
-
-
 
 
 def _hosted_header_identity(

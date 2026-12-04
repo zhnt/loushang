@@ -32,6 +32,7 @@ from typing import (
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
+    OpenedProductCandidateV1,
     SessionBindingKeyV1,
     SessionCandidateLeaseV1,
     SessionCandidateMode,
@@ -449,6 +450,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     _require_accepting: Callable[[], None]
     _closed: bool
     _candidate_error: ClassVar[type[RuntimeError]]
+    _history_type: type[HistoryT]
 
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
@@ -464,7 +466,12 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
     @property
     def history(self) -> HistoryT:
-        raise NotImplementedError
+        if self._closed:
+            raise self._candidate_error()
+        history = getattr(self.history_binding, "resume_history", None)
+        if type(history) is not self._history_type:
+            raise self._candidate_error()
+        return cast(HistoryT, history)
 
     def require_current_source(self) -> None:
         if self._closed:
@@ -878,14 +885,15 @@ class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
         return None
 
 
-def require_canonical_candidate_binding(
+def open_canonical_transcript_candidate(
     candidate: ClaimedSessionCandidateV1,
     envelope: SessionIdentityEnvelopeV1,
     *,
     binding_types: tuple[type[RecordBindingT], ...],
     compatibility_id: str,
     error: type[RuntimeError],
-) -> RecordBindingT:
+    open_binding: Callable[[RecordBindingT], OpenedProductCandidateV1],
+) -> OpenedProductCandidateV1:
     binding = candidate.opaque_binding
     if type(binding) not in binding_types:
         raise error()
@@ -898,7 +906,7 @@ def require_canonical_candidate_binding(
         or projection.envelope.product_compatibility_id != compatibility_id
     ):
         raise error()
-    return selected
+    return open_binding(selected)
 
 
 class _CanonicalTranscriptCatalogMethods(
@@ -1559,6 +1567,11 @@ class _CanonicalResumeHistoryCatalog(
 
     def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
         raise NotImplementedError
+
+    async def _open_existing_history(self, reference: SessionCandidateRefV1) -> CandidateT:
+        return await self.open_history_candidate(
+            reference, max_bytes=self._maximum_transcript_bytes(),
+        )
 
     async def preview_history_header(
         self, reference: SessionCandidateRefV1,

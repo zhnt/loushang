@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import sys
 from collections.abc import Callable, Mapping
 from functools import partial
@@ -24,15 +23,7 @@ from loushang.apphost.integrations._session_projection import (
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import hosted_tool_selected
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionIdentityV1,
-)
-from loushang.appserver.resume_model import (
-    ResumeInputLookupQueryV1,
-    ResumeInputLookupResultV1,
-)
+from loushang.appserver.protocol import SessionIdentityV1
 from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
@@ -51,7 +42,6 @@ from loushang.coding.hosted.catalog import (
 )
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
@@ -348,15 +338,3 @@ __all__ = [
     "CodingRealHostedSessionFactoryV1",
     "CodingRealHostedSessionV1",
 ]
-
-
-async def _lookup_coding_resume_input(
-    binding: CodingHostedSessionBindingV1, query: ResumeInputLookupQueryV1,
-) -> ResumeInputLookupResultV1:
-    lookup = getattr(binding, "lookup_resume_input", None)
-    if not inspect.iscoroutinefunction(lookup):
-        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-    result = await lookup(CodingResumeInputLookupQueryV1(query.input_id, query.record_digest))
-    if type(result) is not CodingResumeInputLookupResultV1:
-        raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-    return ResumeInputLookupResultV1(result.input_id, result.record_id, result.status)

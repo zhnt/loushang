@@ -6,7 +6,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
@@ -23,8 +23,6 @@ from loushang.apphost.integrations.session_control import (
 )
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
     SessionEventKindV1,
     SessionEventV1,
     SessionIdentityV1,
@@ -122,11 +120,15 @@ class CodingHostedSessionV1(
     ) -> ResumeInputLookupResultV1:
         """Adapt the optional Product observation; scoped service owns reads."""
 
-        from loushang.coding.hosted.session import _lookup_coding_resume_input
+        from loushang.coding.resume.input_lookup import (
+            CodingResumeInputLookupQueryV1,
+            CodingResumeInputLookupResultV1,
+        )
 
-        if self._close_task is not None:
-            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        return await _lookup_coding_resume_input(cast(CodingHostedSessionBindingV1, self._binding), query)
+        return await self._lookup_resume_input(
+            query, make_query=CodingResumeInputLookupQueryV1,
+            result_type=CodingResumeInputLookupResultV1,
+        )
 
 
 def coding_hosted_identity_from_envelope(

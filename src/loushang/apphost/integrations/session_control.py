@@ -120,6 +120,10 @@ from loushang.appserver.protocol import (
     SessionSubmissionModeV1,
     SessionThinkingV1,
 )
+from loushang.appserver.resume_model import (
+    ResumeInputLookupQueryV1,
+    ResumeInputLookupResultV1,
+)
 from loushang.appservice import HostedSessionEventListenerV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
@@ -524,6 +528,24 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             if self._close_task is task:
                 self._settled = True
                 self._close_task = None
+
+    async def _lookup_resume_input(
+        self,
+        query: ResumeInputLookupQueryV1,
+        *,
+        make_query: Callable[[str, str], object],
+        result_type: type[object],
+    ) -> ResumeInputLookupResultV1:
+        """Observe an optional Product lookup for an already scoped caller."""
+        if self._close_task is not None:
+            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+        lookup = getattr(self._binding, "lookup_resume_input", None)
+        if not inspect.iscoroutinefunction(lookup):
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        result = await lookup(make_query(query.input_id, query.record_digest))
+        if type(result) is not result_type:
+            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+        return ResumeInputLookupResultV1(result.input_id, result.record_id, result.status)
 
     @property
     def closed(self) -> bool:
