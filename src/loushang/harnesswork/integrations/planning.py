@@ -10,6 +10,7 @@ from types import MappingProxyType, SimpleNamespace
 from typing import Any, TypeVar, cast
 from uuid import uuid4
 
+from loushang.agent.model_transport import prepared_request_conformant
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
@@ -59,6 +60,39 @@ class PlanningModelAllowance(ModelCallAllowance):
 
     hosted_limits: Mapping[str, object] | None = None
     _budget_snapshot: Callable[[], Mapping[str, int]] | None = None
+
+    _work_limits: Mapping[str, int]
+    _work_retry_attempts: int | None
+    _work_error_type: type[Exception]
+
+    @classmethod
+    def from_stream(cls, delegate, *, total_limit=None, max_output_tokens=None, checkpoint=None):
+        """Bind the existing Session transport without replacing its authority."""
+        from loushang.ai.api import stream as standard_stream
+
+        if delegate is standard_stream:
+            @prepared_request_conformant
+            async def standard_delegate(model, context, options=None):
+                return await delegate(model, context, options)
+
+            transport = standard_delegate
+        else:
+            transport = delegate
+        owner = cls.__new__(cls)
+        owner._initialize(transport, total_limit=total_limit, max_output_tokens=max_output_tokens)
+        owner._checkpoint = checkpoint
+        return owner
+
+    def _initialize(self, delegate, *, total_limit, max_output_tokens):
+        super().__init__(
+            phase_limits={name: self._work_limits[f"{name}_calls"] for name in ("planning", "repair")},
+            provider_attempts=self._work_limits["provider_attempts"],
+            delegate=delegate,
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+            retry_attempts=1 if max_output_tokens is not None else self._work_retry_attempts,
+            error_type=self._work_error_type,
+        )
 
     def bind_hosted_budget(self, limits, snapshot, checkpoint):
         if self.hosted_limits is not None or self.total_calls:
