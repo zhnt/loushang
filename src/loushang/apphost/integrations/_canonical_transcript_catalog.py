@@ -220,15 +220,15 @@ def canonical_transcript_scope_fingerprint(
 
 
 def canonical_hosted_scope_fingerprint(
-    scope: CanonicalTranscriptScope, *, path_namespace: str, workspace_namespace: str,
+    scope: CanonicalTranscriptScope, *,
+    path_fingerprint: Callable[[SessionScopeV1, Path, str], str],
+    workspace_namespace: str,
 ) -> str:
     """Identify a registered workspace view or its original path-bound scope."""
     if scope.workspace_id is not None:
         document = f"{workspace_namespace}\0{scope.scope.value}\0{scope.workspace_id}"
         return sha256(document.encode()).hexdigest()
-    return canonical_transcript_scope_fingerprint(
-        scope.scope, scope.session_dir, str(scope.cwd), namespace=path_namespace,
-    )
+    return path_fingerprint(scope.scope, scope.session_dir, str(scope.cwd))
 
 
 def canonical_session_identity_from_envelope(

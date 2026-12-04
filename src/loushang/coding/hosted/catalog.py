@@ -89,7 +89,6 @@ if TYPE_CHECKING:
 
 CODING_HOSTED_COMPATIBILITY_ID = "coding-hosted-v1"
 _METADATA_KEY = "coding.hosted"
-_PATH_SCOPE_NAMESPACE = "coding.hosted.scope/v1"
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
@@ -125,7 +124,7 @@ class CodingHostedScopeV1:
     @property
     def fingerprint(self) -> str:
         return canonical_hosted_scope_fingerprint(
-            self, path_namespace=_PATH_SCOPE_NAMESPACE,
+            self, path_fingerprint=_scope_fingerprint,
             workspace_namespace="coding.workspace.scope/v1",
         )
 
@@ -140,7 +139,7 @@ class CodingHostedScopeV1:
 
 def _scope_fingerprint(scope: SessionScopeV1, root: Path, cwd: str) -> str:
     return canonical_transcript_scope_fingerprint(
-        scope, root, cwd, namespace=_PATH_SCOPE_NAMESPACE,
+        scope, root, cwd, namespace="coding.hosted.scope/v1",
     )
 
 
