@@ -181,8 +181,13 @@ if TYPE_CHECKING:
     )
     from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.model_catalog import ModelCatalog
-    from loushang.harness.multiagent import AgentTypeRegistry, DelegatedExecutionProfile
+    from loushang.harness.multiagent import (
+        AgentTypeRegistry,
+        DelegatedExecutionProfile,
+        WorkspaceLeasePort,
+    )
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog.bootstrap_projection import (
@@ -212,6 +217,7 @@ if TYPE_CHECKING:
         ConfiguredSessionCompaction,
         ProductCompactionExecutor,
     )
+    from loushang.harness.session.multiagent import SessionSubagentFactory
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
@@ -224,6 +230,11 @@ if TYPE_CHECKING:
     from loushang.harness.session.resource_refresh import ExtensionDeclarationPreflight
     from loushang.harness.session.resource_refresh_gate import (
         ResourceCatalogRefreshGatePort,
+    )
+    from loushang.harness.session.subagent import (
+        ChildSessionRuntime,
+        _BaseToolSelection,
+        _InstallRootMultiagent,
     )
     from loushang.harness.session.tool_owner_binding import (
         PreparedOwnerBindings,
@@ -3043,6 +3054,47 @@ class SessionStartupCustody(
             management_cleanup=management_cleanup,
             retain_cleanup=session._retain_deferred_tool_cleanup,
             install=lambda slot: install(session, slot, management_cleanup),
+        )
+
+    def finish_root_session(
+        self,
+        session: _StartupSessionT,
+        audit: CwdBoundServicesAudit,
+        *,
+        read_base: Callable[[], _BaseToolSelection | None],
+        legacy_base: _BaseToolSelection | None,
+        read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
+        exact_capability_tools: Mapping[str, tuple[str, ...]],
+        get_session_dir: Callable[[], str | Path],
+        get_cwd: Callable[[], str],
+        approval_resolver: InteractiveApprovalResolver | None,
+        host_environment: HostEnvironment,
+        runtime_builder: Callable[..., ChildSessionRuntime],
+        load_subagents: Callable[
+            [], tuple[Callable[..., SessionSubagentFactory], _InstallRootMultiagent[_StartupSessionT],
+                      Callable[[str], WorkspaceLeasePort]],
+        ],
+    ) -> None:
+        """Publish the audit and install the staged root Tool owners in the handoff."""
+        session.cwd_bound_services_audit = audit
+        tools = self.startup_tools
+        if tools.agent_types is None:
+            return
+
+        create_factory, install, workspace_leases = load_subagents()
+        from loushang.harness.session.subagent import install_root_session_subagents
+
+        capability = read_capability(session)
+        install_root_session_subagents(
+            session, agent_types=tools.agent_types, register_tools=tools.register_subagent_tools,
+            base=read_base(), legacy_base=legacy_base,
+            capability_tool_owners=capability.tool_owners if capability is not None else (),
+            exact_capability_tools=exact_capability_tools,
+            get_session_dir=get_session_dir, get_cwd=get_cwd, tool_registry=tools.registry,
+            default_model_provider=lambda: session.agent.model, services=self.services,
+            approval_resolver=approval_resolver, host_environment=host_environment,
+            workspace_leases=workspace_leases, runtime_builder=runtime_builder,
+            create_factory=create_factory, install=install,
         )
 
     def construct_startup(

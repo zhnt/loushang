@@ -920,37 +920,17 @@ def _create_agent_session(
         ),
     )
 
-    def finish_startup(session: AgentSession, audit: CwdBoundServicesAudit) -> None:
-        session.cwd_bound_services_audit = audit
-        if startup_tools.agent_types is not None:
-            from loushang.coding.session.multiagent import (
-                CodingSubagentFactory,
-                install_coding_multiagent_session,
-            )
-            from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
-            from loushang.harness.session.subagent import install_root_session_subagents
+    def load_subagent_bindings():
+        from loushang.coding.session.multiagent import (
+            CodingSubagentFactory,
+            install_coding_multiagent_session,
+        )
+        from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 
-            capability_assembly = session._coding_capability_plugin_assembly
-            install_root_session_subagents(
-                session, agent_types=startup_tools.agent_types,
-                register_tools=startup_tools.register_subagent_tools,
-                base=initial_catalog.base, legacy_base=coding_base_plugin_assembly,
-                capability_tool_owners=capability_assembly.tool_owners if capability_assembly is not None else (),
-                exact_capability_tools={
-                    "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                    "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
-                },
-                get_session_dir=session_manager.get_session_dir, get_cwd=session_manager.get_cwd,
-                tool_registry=startup_tools.registry, default_model_provider=lambda: session.agent.model,
-                services=services, approval_resolver=approval_resolver, host_environment=session_host_environment,
-                workspace_leases=lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
-                runtime_builder=partial(
-                    _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
-                    tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
-                ),
-                create_factory=CodingSubagentFactory, install=install_coding_multiagent_session,
-            )
-
+        return (
+            CodingSubagentFactory, install_coding_multiagent_session,
+            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
+        )
 
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
@@ -975,7 +955,23 @@ def _create_agent_session(
             set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
                 cast(list[dict[str, object]], scoped_models)
             ),
-            finish_startup=finish_startup,
+            finish_startup=partial(
+                initial_catalog.finish_root_session,
+                read_base=lambda: initial_catalog.base, legacy_base=coding_base_plugin_assembly,
+                read_capability=lambda session: session._coding_capability_plugin_assembly,
+                exact_capability_tools={
+                    "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+                    "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
+                },
+                get_session_dir=lambda: session_manager.get_session_dir(),
+                get_cwd=lambda: session_manager.get_cwd(),
+                approval_resolver=approval_resolver, host_environment=session_host_environment,
+                runtime_builder=partial(
+                    _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
+                    tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
+                ),
+                load_subagents=load_subagent_bindings,
+            ),
         ),
         session_manager=session_manager,
         restore_history=bool(historical_entries),

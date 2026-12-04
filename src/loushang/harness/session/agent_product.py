@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         PreparedDeferredCapability,
     )
     from loushang.harness.sandbox import SandboxExecutionRuntime
+    from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
     from loushang.harness.session.product_composition_assembly import (
         _WorkerOrdinarySessionBindingMethods,
     )
@@ -480,6 +481,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     """Bind Product callbacks to the existing standard session runtimes."""
 
     resource_bundle: ResourceBundle | None
+    cwd_bound_services_audit: CwdBoundServicesAudit | None = None
 
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
