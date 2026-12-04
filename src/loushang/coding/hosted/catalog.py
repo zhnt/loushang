@@ -390,6 +390,9 @@ class CodingHostedSessionCatalogV1(
         # Managed catalogs additionally fence workspace/runtime before IO.
         return None
 
+    async def delete_session_history(self, identity: SessionIdentityV1) -> None:
+        await super().delete_session_history(identity)
+
     def _read_history_snapshot(
         self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
     ) -> CodingResumeHistoryPreview:
