@@ -11075,3 +11075,35 @@ one and out-degree ten. Coding has 41,935 directory lines and 42,941 attributed
 lines including 1,006 external lines. This is 16,526 below fixed main and
 27,941 above target. Full P1–P4, native Windows and final ownership review
 remain open.
+
+### Frozen calculator verifier in HarnessWork
+
+HarnessWork's fixed verification integration now owns the complete
+standalone calculator verifier. Coding's calculator profile, planning reply
+decoder and inspection route use the same HarnessWork module directly.
+The verifier's 278 lines moved byte for byte, preserving SHA-256
+`4a17c03e938263f58a6f88528388dce8b51ecedcbe9f20fc3b294bc96ae28be8`.
+Existing Goal blobs and prepared-input digests therefore still match. The old
+module name resolves through the existing Coding SDK alias loader. The old
+physical script still launches the frozen file for persisted Work commands
+invoked with isolated Python. Coding keeps the requirements, prompts, Method
+selection and tool policy.
+[HarnessWork verifier](../../../../src/loushang/harnesswork/integrations/_calculator_verifier.py)
+[Retained script entry](../../../../src/loushang/coding/adapters/_goal_driver.py)
+
+The baseline and candidate each passed 13 targeted Linux tests and skipped
+two host-runtime cases under the existing selector. The comparison included
+isolated Python replay, bounded language refusal and cold Work source
+reopening. Five baseline, owner-path and legacy-path command comparisons
+matched exit status, stdout and stderr byte for byte for a passing source, the
+original failing fixture, a driver digest mismatch, disallowed syntax and malformed
+JSON. The old and new module entry names also matched. Scoped Ruff and mypy
+passed.
+
+Coding removed the 278-line verifier and kept eight lines for the script
+entry and one line for the SDK alias. Coding fell by 269 lines, HarnessWork
+gained 278, and production source grew by nine compatibility lines. Coding
+Adapters has 2,028 lines, in-degree four and out-degree four. Coding has
+41,666 directory lines and 42,672 attributed lines including 1,006 external
+lines. This is 16,795 below fixed main and 27,672 above target. Full P1–P4,
+native Windows and final ownership review remain open.
