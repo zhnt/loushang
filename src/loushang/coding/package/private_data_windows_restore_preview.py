@@ -21,7 +21,7 @@ from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 from .private_data_windows_restore_journal import (
     _CodingWindowsRestoreEvidence,
-    _hold_restore_history,
+    _CodingWindowsRestoreReader,
 )
 
 
@@ -41,8 +41,10 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     def verify_confirmation(
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        with _hold_restore_history(self.layout, self.product) as history:
-            return history.verify_confirmation(plan, confirmation_id)
+        return self._targets.read_history(
+            self.layout, self.product, create=_CodingWindowsRestoreReader,
+            read=lambda history: history.verify_confirmation(plan, confirmation_id),
+        )
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestorePreview"]

@@ -690,6 +690,18 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             finally:
                 history._close()
 
+    def read_history(
+        self,
+        layout: _SessionLayoutT,
+        product: _WindowsPrivateDataProduct,
+        *,
+        create: Callable[[_SessionLayoutT, _WindowsPrivateDataProduct, int], TransactionT],
+        read: Callable[[TransactionT], _SdkResultT],
+    ) -> _SdkResultT:
+        """Complete a read while the same fenced history and descriptor are live."""
+        with self.hold_history(layout, product, create=create) as history:
+            return read(history)
+
     @contextmanager
     def hold_confirmation_target(
         self,

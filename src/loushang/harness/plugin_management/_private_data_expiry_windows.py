@@ -113,6 +113,19 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
     _plan_type: type[_PlanT]
     _archive_type: type[_ArchiveT]
 
+    def _preview_expiry_from_history(
+        self,
+        restore: WindowsPrivateRestoreHistory[Any, Any, Any, _SourceT, Any],
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        confirmation_id: str,
+    ) -> _PlanT:
+        """Use the captured read-only Desired state paired with the restore view."""
+        return self._plan_expiry(
+            restore, key, backup_id, confirmation_id,
+            snapshot=lambda: restore._capture_desired()[0],
+        )
+
     def _plan_expiry(
         self,
         restore: WindowsPrivateRestoreHistory[Any, Any, Any, _SourceT, Any],
