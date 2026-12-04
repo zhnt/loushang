@@ -10617,3 +10617,41 @@ in-degree 12 and out-degree 7. Coding has 42,311 directory lines and
 43,317 attributed lines after including the previously audited external
 source. This is 16,150 below fixed main and 28,317 above target. Full
 P1–P4, native Windows and final attribution remain open.
+
+### Hosted writable publication and interactive Goal attachment
+
+[AppHost writable candidate custody](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+uses one admitted workspace for resource binding, settings, tool policy
+and publication while the original Writer is held. The construction
+continues to publish the selected model and thinking level before the
+live binding is returned. Coding supplies the workspace binder, Session
+constructor and Product runtime selection.
+
+[AppHost live presentation](../../../../src/loushang/apphost/integrations/_session_projection.py)
+binds or reuses the Session's resource access and installs the one Goal
+attachment. [AppHost Goal operations](../../../../src/loushang/apphost/integrations/_goal_commands.py)
+now create, observe and review the attached task directly through its
+existing Goal command lock and HarnessWork owner. Coding retains its
+interactive Goal type, error selection and history reader. The previous
+writable-publication callbacks, live resource cache implementation and
+Goal entry wrappers exited. Close still stops Goal work before disposing
+the original Session.
+
+The frozen baseline `00398bdb6` and candidate `f72b740f3` each passed
+the same 14 cases. These covered canonical create and Resume, resource
+visibility, Hosted publication authority, injected Goal construction
+failure, closing during admission, and releasing and reacquiring the
+original Writer after adapter failure. The shared editable test
+environment initially refused the Plugin dependency at both revisions
+because its registered source differed from the imported checkout. The
+paired offline installations used their actual source roots, and the
+same reconnect case passed. Eight Hosted signature groups matched.
+Scoped Ruff and mypy passed.
+
+Coding removed 98 lines and added 25. AppHost removed 48 and added 124.
+Harness proper and compatibility adapters had no net change. Total
+production source grew by three lines. Coding Hosted has 4,719 physical
+lines, with internal in-degree one and out-degree ten. Coding has 42,238
+directory lines and 43,244 including the 1,006 previously attributed
+external lines. This is 16,223 below fixed main and 28,244 above target.
+Full P1–P4, native Windows and final attribution remain open.
