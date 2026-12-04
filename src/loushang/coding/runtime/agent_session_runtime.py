@@ -48,7 +48,6 @@ from loushang.harness.session.multiagent import compose_multiagent_before_releas
 from loushang.harness.transcript.session_catalog import (
     read_transcript_history_or_recent,
 )
-from loushang.harness.transcript.session_factory import AgentTranscriptSessionFactory
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
@@ -142,29 +141,22 @@ class AgentSessionRuntime(
         enroll_legacy_shared_store: bool = False,
         product_owner_selection: CodingFencedProductApplicationSelection | None = None,
     ) -> None:
-        AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts, enroll_legacy_shared_store)
-        if type(materialize_new_transcript) is not bool:
-            raise TypeError("Coding transcript materialization must be explicit")
-        if materialize_new_transcript and not persist:
-            raise ValueError("Coding Worker transcript materialization requires persistence")
-        AgentTranscriptSessionFactory.require_application_store(
-            owned_transcripts, store_state_root, current_session=current_session,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-        )
-        if product_owner_selection is not None and not isinstance(
-            product_owner_selection, CodingFencedProductApplicationSelection
-        ):
-            raise TypeError("Coding Product owner selection is invalid")
         transcript_type = self._bind_application_transcript(
+            product_label="Coding",
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            owned_transcripts=owned_transcripts,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+            store_state_root=store_state_root,
+            current_session=current_session,
             legacy_manager=SessionManager,
-            create_owned_factory=(
-                lambda: _create_owned_session_factory(
-                    store_state_root=store_state_root,
-                    enroll_legacy_shared_store=enroll_legacy_shared_store,
-                )
-            ) if owned_transcripts else None,
+            create_owned_factory=lambda: _create_owned_session_factory(
+                store_state_root=store_state_root,
+                enroll_legacy_shared_store=enroll_legacy_shared_store,
+            ),
             bind_owned_manager=_bind_owned_session_manager,
             product_selection=product_owner_selection,
+            product_selection_type=CodingFencedProductApplicationSelection,
             start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
         )
         super().__init__(

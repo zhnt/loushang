@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
-from typing import Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.ai.model.selection import ModelSelection
+from loushang.foundation.json import JSONValue
 from loushang.harness.bootstrap import ResourceBootstrapRuntime
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
@@ -20,6 +23,13 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGate,
 )
 from loushang.harness.workspace.exec import ExecService
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.session.agent_product import AgentProductSession
+
 
 SettingsT = TypeVar("SettingsT")
 ModelRegistryT = TypeVar("ModelRegistryT")
@@ -225,6 +235,74 @@ def build_agent_product_session_runtime(
         session_factory=session_factory,
         persist=persist,
         diagnostics_service=diagnostics_service,
+    )
+
+
+_OrdinarySessionT = TypeVar("_OrdinarySessionT", bound="AgentProductSession")
+_FactoryManagerContra = TypeVar("_FactoryManagerContra", contravariant=True)
+
+
+class _OrdinaryFactoryGuard(Protocol[_FactoryManagerContra]):
+    def __call__(
+        self,
+        manager: _FactoryManagerContra,
+        /,
+        *,
+        acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
+    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]: ...
+
+
+def build_ordinary_agent_product_session_runtime(
+    *,
+    session_dir: Path,
+    runtime_factory: Callable[..., RuntimeT],
+    fixed_services: ServicesT,
+    build_session: Callable[
+        [SessionManagerT, ServicesT, object | None, PackageProductRuntimeFactoryPort | None],
+        _OrdinarySessionT,
+    ],
+    session_cwd: Callable[[SessionManagerT], str],
+    services_factory: Callable[[str], ServicesT] | None,
+    diagnostics_service: object,
+    persist: bool,
+    owned_transcripts: bool,
+    platform_home: Callable[[], Path],
+    materialize_new_transcript: bool,
+    new_session_metadata: Callable[[], dict[str, JSONValue]],
+    guard_factory: _OrdinaryFactoryGuard[SessionManagerT],
+    borrow_factory: Callable[
+        [SessionManagerT, ServicesT], PackageProductRuntimeFactoryPort | None
+    ],
+) -> RuntimeT:
+    """Build one runtime with the standard store and guarded construction of each Session."""
+
+    def construct(
+        manager: SessionManagerT, services: ServicesT, start_event: object | None,
+    ) -> _OrdinarySessionT:
+        with guard_factory(manager, acquire=lambda: borrow_factory(manager, services)) as factory:
+            return build_session(manager, services, start_event, factory)
+
+    return build_agent_product_session_runtime(
+        session_dir=session_dir,
+        runtime_factory=partial(
+            runtime_factory,
+            owned_transcripts=owned_transcripts,
+            store_state_root=platform_home() / "state/session-stores" if owned_transcripts else None,
+            enroll_legacy_shared_store=(
+                owned_transcripts
+                and session_dir.expanduser().resolve(strict=False)
+                == (platform_home() / "data/sessions").resolve(strict=False)
+            ),
+            materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_metadata(),
+        ),
+        fixed_services=fixed_services,
+        build_session=construct,
+        session_cwd=session_cwd,
+        services_factory=services_factory,
+        persist=persist,
+        diagnostics_service=diagnostics_service,
+        on_non_persistent_session=lambda session: setattr(session.agent, "session_id", None),
     )
 
 

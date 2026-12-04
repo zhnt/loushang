@@ -200,7 +200,6 @@ from loushang.harness.session import (
     BootstrapServices,
     CreateAgentSessionResult,
     CwdBoundServicesAudit,
-    build_agent_product_session_runtime,
     build_standard_agent_session_result,
     create_standard_agent_bootstrap_services,
     normalize_no_tools,
@@ -242,6 +241,9 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_construction import (
     prepare_services_catalog_preview as prepare_services_catalog_preview,
+)
+from loushang.harness.session.bootstrap_services import (
+    build_ordinary_agent_product_session_runtime,
 )
 from loushang.harness.session.composition_evidence import (
     select_workspace_capability_startup,
@@ -1655,79 +1657,64 @@ def _create_agent_session_runtime(
         windows_candidate=sys.platform == "win32",
     )
     resolved_composition_set = _canonical_coding_composition_set(composition_set)
-    return build_agent_product_session_runtime(
+
+    def construct(
+        session_manager: SessionManager,
+        session_services: BootstrapServices,
+        start_event: object | None,
+        product_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> AgentSession:
+        return _create_agent_session(
+            session_manager=session_manager,
+            model=model,
+            stream_fn=stream_fn,
+            system_prompt=system_prompt,
+            thinking_level=thinking_level,
+            tools=tools,
+            tool_registry=tool_registry,
+            allowed_tool_names=allowed_tool_names,
+            active_tool_names=active_tool_names,
+            no_tools=no_tools,
+            composition_set=resolved_composition_set,
+            composition_set_explicit=composition_set_explicit,
+            composition_choice_from_cli=composition_choice_from_cli,
+            services=session_services,
+            package_product_runtime_factory=product_factory,
+            worker_candidate_plugin_id=worker_candidate_plugin_id,
+            worker_query_turn_tool=worker_query_turn_tool,
+            agent_factory=agent_factory,
+            session_start_event=cast(SessionStartEvent | None, start_event),
+            append_system_prompt=append_system_prompt,
+            approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator,
+            enable_multiagent=enable_multiagent,
+            sandbox_workspace_writable=sandbox_workspace_writable,
+            delegated_execution_profile=delegated_execution_profile,
+            lsp_definitions=fixed_lsp_definitions,
+            lsp_baseline_environment=fixed_lsp_environment,
+            lsp_read_text=lsp_read_text,
+            resource_catalog_source_policy=resource_catalog_source_policy,
+            invocation_product_profile=resolved_invocation_profile,
+        )
+
+    return build_ordinary_agent_product_session_runtime(
         session_dir=Path(session_dir),
-        runtime_factory=partial(
-            AgentSessionRuntime,
-            owned_transcripts=sys.platform == "linux",
-            store_state_root=(
-                resolve_platform_home() / "state/session-stores"
-                if sys.platform == "linux"
-                else None
-            ),
-            enroll_legacy_shared_store=(
-                sys.platform == "linux"
-                and Path(session_dir).expanduser().resolve(strict=False)
-                == (resolve_platform_home() / "data/sessions").resolve(strict=False)
-            ),
-            product_owner_selection=product_owner_selection,
-            materialize_new_transcript=worker_candidate_plugin_id is not None,
-            new_session_header_metadata=composition_header_metadata(
-                resolved_composition_set
-            ),
-        ),
+        runtime_factory=partial(AgentSessionRuntime, product_owner_selection=product_owner_selection),
         fixed_services=fixed_services,
-        build_session=lambda session_manager, session_services, start_event: (
-            _CodingResumeBootstrapAdmission.construct_ordinary(
-                cast(SessionManager, session_manager),
-                acquire_factory=lambda: product_owner_selection.borrow_factory_for_session(
-                    cast(SessionManager, session_manager),
-                    settings_manager=session_services.settings_manager,
-                    include_worker=worker_candidate_plugin_id is not None,
-                ),
-                build=lambda product_factory: _create_agent_session(
-                    session_manager=cast(SessionManager, session_manager),
-                    model=model,
-                    stream_fn=stream_fn,
-                    system_prompt=system_prompt,
-                    thinking_level=thinking_level,
-                    tools=tools,
-                    tool_registry=tool_registry,
-                    allowed_tool_names=allowed_tool_names,
-                    active_tool_names=active_tool_names,
-                    no_tools=no_tools,
-                    composition_set=resolved_composition_set,
-                    composition_set_explicit=composition_set_explicit,
-                    composition_choice_from_cli=composition_choice_from_cli,
-                    services=session_services,
-                    package_product_runtime_factory=product_factory,
-                    worker_candidate_plugin_id=worker_candidate_plugin_id,
-                    worker_query_turn_tool=worker_query_turn_tool,
-                    agent_factory=agent_factory,
-                    session_start_event=cast(SessionStartEvent | None, start_event),
-                    append_system_prompt=append_system_prompt,
-                    approval_resolver=approval_resolver,
-                    tool_policy_evaluator=tool_policy_evaluator,
-                    enable_multiagent=enable_multiagent,
-                    sandbox_workspace_writable=sandbox_workspace_writable,
-                    delegated_execution_profile=delegated_execution_profile,
-                    lsp_definitions=fixed_lsp_definitions,
-                    lsp_baseline_environment=fixed_lsp_environment,
-                    lsp_read_text=lsp_read_text,
-                    resource_catalog_source_policy=resource_catalog_source_policy,
-                    invocation_product_profile=resolved_invocation_profile,
-                ),
-            )
-        ),
-        session_cwd=lambda manager: cast(SessionManager, manager).get_cwd(),
         services_factory=services_factory,
-        persist=persist,
         diagnostics_service=fixed_services.diagnostics_service,
-        on_non_persistent_session=lambda session: setattr(
-            session.agent,
-            "session_id",
-            None,
+        persist=persist,
+        owned_transcripts=sys.platform == "linux",
+        platform_home=resolve_platform_home,
+        materialize_new_transcript=worker_candidate_plugin_id is not None,
+        new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
+        session_cwd=lambda manager: manager.get_cwd(),
+        guard_factory=_CodingResumeBootstrapAdmission.guard_ordinary_factory,
+        borrow_factory=lambda manager, session_services: product_owner_selection.borrow_factory_for_session(
+            manager, settings_manager=session_services.settings_manager,
+            include_worker=worker_candidate_plugin_id is not None,
         ),
+        build_session=construct,
     )
 
 

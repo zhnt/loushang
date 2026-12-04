@@ -896,14 +896,39 @@ class AgentProductSessionRuntime(
     def _bind_application_transcript(
         self,
         *,
+        product_label: str,
+        persist: bool,
+        materialize_new_transcript: bool,
+        owned_transcripts: bool,
+        enroll_legacy_shared_store: bool,
+        store_state_root: Path | None,
+        current_session: SessionT | None,
         legacy_manager: type[TranscriptT],
-        create_owned_factory: Callable[[], AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]] | None,
+        create_owned_factory: Callable[[], AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]],
         bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
         product_selection: _SessionRuntimeSelectionOwner | None,
+        product_selection_type: type[_SessionRuntimeSelectionOwner],
         start_planning: Callable[[], None],
     ) -> type[TranscriptT]:
-        """Bind the owners used by Resume and by this runtime's ordered shutdown."""
-        factory = create_owned_factory() if create_owned_factory is not None else None
+        """Admit transcript and Product owners for this runtime's ordered shutdown."""
+        from loushang.harness.transcript.session_factory import (
+            AgentTranscriptSessionFactory,
+        )
+
+        AgentTranscriptSessionFactory.require_ownership_flags(
+            owned_transcripts, enroll_legacy_shared_store,
+        )
+        if type(materialize_new_transcript) is not bool:
+            raise TypeError(f"{product_label} transcript materialization must be explicit")
+        if materialize_new_transcript and not persist:
+            raise ValueError(f"{product_label} Worker transcript materialization requires persistence")
+        AgentTranscriptSessionFactory.require_application_store(
+            owned_transcripts, store_state_root, current_session=current_session,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+        if product_selection is not None and not isinstance(product_selection, product_selection_type):
+            raise TypeError(f"{product_label} Product owner selection is invalid")
+        factory = create_owned_factory() if owned_transcripts else None
         self._owned_transcript_factory = factory
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()
