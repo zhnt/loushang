@@ -84,6 +84,7 @@ from loushang.harness.package_product.product_runtime import (
     activate_package_product_runtime,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
+    ResourceCatalogAdmissionError,
     _InstalledResourceCompilation,
 )
 from loushang.harness.resources._catalog_input_receipt import (
@@ -2229,7 +2230,7 @@ class SessionStartupCustody(
     product_label: str
     session_id: str
     services: BootstrapServices = field(repr=False)
-    admission_failure: ProductAdmissionFailure
+    admission_failure: type[ResourceCatalogAdmissionError]
     startup_tools: RootSessionStartupTools = field(repr=False)
     exact_tool_names: frozenset[str]
     source_policy: _CatalogPolicyT
@@ -2491,8 +2492,6 @@ class SessionStartupCustody(
         loader: ResourceLoader,
         cwd: Path,
         *,
-        admission_error: type[Exception],
-        record_failure: Callable[[BaseException], None],
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None], _CatalogPreparationT | None
         ] | None,
@@ -2515,15 +2514,21 @@ class SessionStartupCustody(
             return self.prepare_initial_catalog(
                 self.build_adapter(receipt, composition, evaluated_at, clock=clock), cwd=cwd
             )
-        except admission_error as error:
-            record_failure(error)
+        except self.admission_failure as error:
+            self.record_admission_failure(error)
             raise
+
+    def record_admission_failure(self, error: BaseException) -> None:
+        if not isinstance(error, self.admission_failure):
+            return
+        self.services.diagnostics_service.capture_failure(
+            code=error.code, error=str(error), phase="startup", source="bootstrap",
+            session_id=self.session_id, details={"reasons": list(error.reasons)},
+        )
 
     def bind_legacy_startup_catalog(
         self,
         *,
-        admission_error: type[Exception],
-        record_failure: Callable[[BaseException], None],
         default_revision: str,
         make_request: Callable[[frozenset[str], str], _StartupRequestT],
         configure: Callable[[Collection[str], Path], Mapping[str, _StartupConfigurationT]],
@@ -2541,8 +2546,7 @@ class SessionStartupCustody(
             if self.capability_startup.eager else None
         )
         return partial(
-            self.prepare_legacy_catalog, admission_error=admission_error,
-            record_failure=record_failure,
+            self.prepare_legacy_catalog,
             prepare_capabilities=prepare_capabilities, open_compatibility=open_compatibility,
         )
 
@@ -2570,7 +2574,7 @@ class SessionStartupCustody(
         empty_snapshot: bool = False,
         source_policy: _CatalogPolicyT | None = None,
     ) -> InitialResourceCatalogProductAdapter:
-        disabled_skills = self._catalog_disabled_skills()
+        disabled_skills = self.services.settings_manager.get_settings().disabled_skills
         resources = (
             snapshot.product_resource_inputs()
             if snapshot is not None else () if empty_snapshot else None
@@ -2587,9 +2591,6 @@ class SessionStartupCustody(
             clock=clock,
             source_policy=self.source_policy if source_policy is None else source_policy,
         )
-
-    def _catalog_disabled_skills(self) -> Sequence[str]:
-        raise NotImplementedError
 
     def _build_fenced_catalog_adapter(
         self,
@@ -3054,7 +3055,6 @@ class SessionStartupCustody(
         legacy: CatalogBootstrapProjectionPreparer,
         fenced: PackageProductCatalogBootstrapProjectionPreparer | None,
         selected_plugin_packages: Sequence[SelectedPluginPackageInput],
-        record_failure: Callable[[BaseException], None],
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
         private_label: str,
         deferred_label: str,
@@ -3073,7 +3073,7 @@ class SessionStartupCustody(
                 prepare_catalog_bootstrap_projection=legacy,
                 prepare_package_product_catalog_bootstrap_projection=fenced,
                 package_product_catalog_failure=(
-                    (record_failure, f"{self.product_label} Product runtime bootstrap cleanup")
+                    (self.record_admission_failure, f"{self.product_label} Product runtime bootstrap cleanup")
                     if fenced is not None
                     else None
                 ),

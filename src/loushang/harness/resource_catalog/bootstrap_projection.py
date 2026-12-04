@@ -86,6 +86,19 @@ if TYPE_CHECKING:
 _PREFLIGHT_GENERATION = 1
 
 
+class ResourceCatalogAdmissionError(RuntimeError):
+    """A product input was rejected before admission to the Resource Catalog."""
+
+    code = "resource_catalog_unsupported"
+    product_label = "Product"
+
+    def __init__(self, reasons: Sequence[str]) -> None:
+        self.reasons = tuple(sorted(set(reasons)))
+        if not self.reasons:
+            raise ValueError(f"{self.product_label} Resource Catalog rejection needs a reason")
+        super().__init__(f"{self.code}: {', '.join(self.reasons)}")
+
+
 @dataclass(frozen=True, slots=True)
 class ResourceCatalogBootstrapResult:
     """Disposable projection paired with its exact Catalog selection receipt."""

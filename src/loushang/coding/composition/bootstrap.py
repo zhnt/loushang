@@ -785,8 +785,6 @@ def _create_agent_session(
     selected_plugin_packages = initial_catalog.selected_base_packages()
 
     prepare_initial_resource_catalog_projection = initial_catalog.bind_legacy_startup_catalog(
-        admission_error=CodingResourceCatalogAdmissionError,
-        record_failure=initial_catalog.record_admission_failure,
         default_revision=_PRODUCT_POLICY_REVISION,
         make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
             clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
@@ -985,7 +983,6 @@ def _create_agent_session(
         legacy=prepare_initial_resource_catalog_projection,
         fenced=prepare_package_product_catalog_projection,
         selected_plugin_packages=selected_plugin_packages,
-        record_failure=initial_catalog.record_admission_failure,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
         private_label="Coding Arch private-state cleanup",
         deferred_label="Deferred Coding LSP management-state cleanup",

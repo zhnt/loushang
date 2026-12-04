@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -36,7 +36,6 @@ from loushang.coding.resources.catalog import (
     _PACKAGE_COMPILER,
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-    CodingResourceCatalogAdmissionError,
     CodingResourceCatalogSourcePolicy,
     build_coding_initial_resource_catalog_adapter,
     finalize_coding_package_plugin_plan_seed,  # noqa: F401
@@ -91,21 +90,6 @@ class InitialCatalogHandoff(
         CodingBasePluginAssembly, CodingBasePluginSessionPreparation
     ] = field(default=prepare_coding_base_plugin_session, init=False)
     _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
-
-    def _catalog_disabled_skills(self) -> Sequence[str]:
-        return self.services.settings_manager.get_settings().disabled_skills
-
-    def record_admission_failure(self, error: BaseException) -> None:
-        if not isinstance(error, CodingResourceCatalogAdmissionError):
-            return
-        self.services.diagnostics_service.capture_failure(
-            code=error.code,
-            error=str(error),
-            phase="startup",
-            source="bootstrap",
-            session_id=self.session_id,
-            details={"reasons": list(error.reasons)},
-        )
 
     def bind_fenced_projection(
         self,

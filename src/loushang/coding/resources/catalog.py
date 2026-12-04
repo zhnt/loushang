@@ -18,6 +18,9 @@ from loushang.harness.resource_catalog._loader_inputs import (
     project_product_catalog_receipt,
     take_product_catalog_receipt,
 )
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    ResourceCatalogAdmissionError,
+)
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
 )
@@ -145,16 +148,11 @@ class _ResourceCatalogReceiptSource(Protocol):
     ) -> ResourceCatalogInputReceipt: ...
 
 
-class CodingResourceCatalogAdmissionError(RuntimeError):
+class CodingResourceCatalogAdmissionError(ResourceCatalogAdmissionError):
     """Coding cannot faithfully admit an input to its Resource Catalog."""
 
     code = "coding_resource_catalog_unsupported"
-
-    def __init__(self, reasons: Sequence[str]) -> None:
-        self.reasons = tuple(sorted(set(reasons)))
-        if not self.reasons:
-            raise ValueError("Coding Resource Catalog rejection needs a reason")
-        super().__init__(f"{self.code}: {', '.join(self.reasons)}")
+    product_label = _CATALOG_PRODUCT_LABEL
 
 
 _PACKAGE_COMPILER = CatalogPackageCompiler(
