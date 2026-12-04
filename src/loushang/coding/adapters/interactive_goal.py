@@ -3,32 +3,35 @@
 from __future__ import annotations
 
 import json as json
-from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 from loushang.coding.domain.app import CodingDomainApp
-from loushang.harness.policy import ToolPolicySubject
-from loushang.harness.workspace.git import observe_workspace_inventory
-from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
-    GoalTask,
+)
+from loushang.harnesswork.goal.tasks import (
+    GoalTask as GoalTask,
 )
 from loushang.harnesswork.integrations.goal_store import read_session_goal_history
-from loushang.harnesswork.integrations.planning import trusted_planning_material
+from loushang.harnesswork.integrations.planning import (
+    WorkspaceTaskToolPolicy,
+    trusted_planning_material,
+)
 from loushang.harnesswork.integrations.session_goal import (
     InteractiveSessionTaskPolicy,
     InteractiveTaskWork,
     _InteractiveGoalLifetime,
 )
-from loushang.method.runtime import resolve_method_policy
+from loushang.harnesswork.integrations.session_goal import (
+    observe_interactive_task_inventory as workspace_snapshot,
+)
 
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, publish_report
+from ._goal_planning_work import publish_report
 from ._goal_proposal import ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
@@ -38,42 +41,9 @@ from .goal import CodingGoal, _ordinary_goal_transport, _validate_goal_session
 from .harnesswork import _create_coding_turn_executor
 
 
-def workspace_snapshot(root: Path):
-    """Bounded identity, including dirty and new files; never used by progress."""
-    return observe_workspace_inventory(
-        root,
-        max_files=10000,
-        max_bytes=128 * 1024 * 1024,
-        ignored_directories=frozenset({".git", ".venv", "node_modules", "__pycache__"}),
-        error_type=GoalError,
-        submodule_error="interactive Goal snapshot does not support Git submodules",
-        file_limit_error="workspace snapshot exceeds 10000 files",
-        external_link_error="workspace snapshot contains an external link",
-        byte_limit_error="workspace snapshot exceeds 128 MiB",
-    )
-
-
 class _TaskAllowance(PlanningCallAllowance):
     _work_limits = TASK_LIMITS
     _work_retry_attempts = 1
-
-
-class _TaskTools(PlanningToolPolicy):
-    def evaluate(self, subject, /):
-        if self.verification is not None:
-            return super().evaluate(subject)
-        policy = PlanningToolPolicy(
-            self.workspace,
-            write_paths=[
-                Path(p.resolved_path).resolve()
-                for p in subject.paths
-                if p.resolved_path is not None
-            ]
-            if isinstance(subject, ToolPolicySubject)
-            else [],
-        )
-        policy.step = self.step
-        return policy.evaluate(subject)
 
 
 def _prompt(operation_id, content):
@@ -122,12 +92,14 @@ class _Policy(InteractiveSessionTaskPolicy, BatchPlanningPolicy, _Domain):
 
 
 _PROFILE = SimpleNamespace(
-    policy_id=TASK_POLICY, policy=_Policy, tool_policy=_TaskTools
+    policy_id=TASK_POLICY, policy=_Policy, tool_policy=WorkspaceTaskToolPolicy
 )
 
 
 class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
     """One retained current-Session binding, with explicit task creation."""
+
+    _task_allowance_type = _TaskAllowance
 
     @staticmethod
     def require_session_tools(session, workspace: Path) -> None:
@@ -139,29 +111,6 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
         owner = await cls._attach(session=session, profile=_PROFILE, **limits)
         owner._initialize_task_history()
         return owner
-
-    async def create_task(
-        self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
-    ) -> str:
-        def resolve_method() -> str | None:
-            policy = resolve_method_policy(
-                explicit_method=task.method,
-                disabled=False,
-                settings_manager=self._session.settings_manager,
-            )
-            return policy.selected_method if policy.mode != "off" else None
-
-        return await self._create_interactive_task(
-            task,
-            check_current=check_current,
-            resolve_method=resolve_method,
-            new_allowance=lambda: _TaskAllowance.from_stream(
-                self._ordinary_transport,
-                total_limit=task.max_model_calls,
-                max_output_tokens=4096,
-                checkpoint=self._check_current_transport,
-            ),
-        )
 
 
 def read_task_history(session, *, missing_ok: bool = False):

@@ -454,6 +454,26 @@ class WorkScopeToolPolicy:
         return PolicyDecision.allow()
 
 
+class WorkspaceTaskToolPolicy(WorkScopeToolPolicy):
+    """Bind write effects to the submitted paths inside the admitted workspace."""
+
+    def evaluate(self, subject, /):
+        if self.verification is not None:
+            return super().evaluate(subject)
+        policy = WorkScopeToolPolicy(
+            self.workspace,
+            write_paths=[
+                Path(p.resolved_path).resolve()
+                for p in subject.paths
+                if p.resolved_path is not None
+            ]
+            if isinstance(subject, ToolPolicySubject)
+            else [],
+        )
+        policy.step = self.step
+        return policy.evaluate(subject)
+
+
 class _ScopedSessionWork:
     """Retain an admitted model Work configuration until its Session is idle."""
 

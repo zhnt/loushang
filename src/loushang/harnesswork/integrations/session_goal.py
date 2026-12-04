@@ -44,6 +44,7 @@ from loushang.harness.session.execution_scope import (
     ExecutionScopePorts,
     SessionExecutionScope,
 )
+from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
 from loushang.harnesswork.goal import (
@@ -114,6 +115,7 @@ from loushang.harnesswork.types import (
     WorkRunSpec,
     WorkStepSpec,
 )
+from loushang.method.runtime import resolve_method_policy
 
 if TYPE_CHECKING:
     from loushang.harness.extensions.runner import ExtensionRunner
@@ -277,6 +279,21 @@ class InteractiveSessionTaskPolicy(TaskPolicy):
         if not facts.busy and not facts.unresolved:
             await self.refresh()
         return await super().assess(basis, facts)
+
+
+def observe_interactive_task_inventory(root: Path):
+    """Observe a bounded inventory including dirty and untracked files."""
+    return observe_workspace_inventory(
+        root,
+        max_files=10000,
+        max_bytes=128 * 1024 * 1024,
+        ignored_directories=frozenset({".git", ".venv", "node_modules", "__pycache__"}),
+        error_type=GoalError,
+        submodule_error="interactive Goal snapshot does not support Git submodules",
+        file_limit_error="workspace snapshot exceeds 10000 files",
+        external_link_error="workspace snapshot contains an external link",
+        byte_limit_error="workspace snapshot exceeds 128 MiB",
+    )
 
 
 class InteractiveTaskWork:
@@ -2048,6 +2065,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     """Retain one allowance per task and settle review on its original Session."""
 
     _allowances: dict[str, PlanningModelAllowance]
+    _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
 
     @property
     def _task_policy(self) -> _InteractiveTaskPolicy:
@@ -2071,6 +2089,32 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     async def advance(self, goal_id, **command):
         self._select_task_allowance(goal_id)
         return await super().advance(goal_id, **command)
+
+    async def create_task(
+        self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
+    ) -> str:
+        """Create an interactive task in the retained Session."""
+
+        def resolve_method() -> str | None:
+            policy = resolve_method_policy(
+                explicit_method=task.method,
+                disabled=False,
+                settings_manager=self._session.settings_manager,
+            )
+            return policy.selected_method if policy.mode != "off" else None
+
+        return await self._create_interactive_task(
+            task,
+            check_current=check_current,
+            resolve_method=resolve_method,
+            new_allowance=lambda: self._task_allowance_type.from_stream(
+                self._ordinary_transport,
+                total_limit=task.max_model_calls,
+                max_output_tokens=4096,
+                checkpoint=self._check_current_transport,
+            ),
+        )
+
 
     async def _create_interactive_task(
         self, task: GoalTask, *,
