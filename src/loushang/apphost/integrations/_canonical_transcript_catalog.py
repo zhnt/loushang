@@ -466,6 +466,9 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
     @property
     def history(self) -> HistoryT:
+        return self._read_display_history()
+
+    def _read_display_history(self) -> HistoryT:
         if self._closed:
             raise self._candidate_error()
         history = getattr(self.history_binding, "resume_history", None)

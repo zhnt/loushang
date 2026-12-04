@@ -235,7 +235,7 @@ class CodingHostedResumeSourceV1(
 
     @property
     def history(self) -> CodingResumeHistoryPreview:
-        return super().history
+        return self._read_display_history()
 
     def _source_revision(self, path: Path) -> str:
         return _revision(path)
