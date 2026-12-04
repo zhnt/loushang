@@ -10437,6 +10437,16 @@ handoff. Coding supplies the child role registry, Worktree policy, runtime
 builder and Tool names. The Coding completion callback and separate Harness
 root installer were replaced by the single handoff operation. The five
 existing Coding constructor signatures matched the frozen revision.
+The six root startup cases passed on the frozen source and the final source,
+including child Tool selection, cwd services, and Catalog handoff cleanup.
+An intermediate run imported the prior bootstrap module before the old
+installer was removed and hit two lazy import failures. The final source
+passed the same two cases as part of the six-case rerun. The first Resume
+candidate commit and the frozen baseline each passed the same 24 targeted
+non-live Linux cases, including original application factory reuse, denied
+or revoked admission, cancellation, duplicate publication and retained
+cleanup failure. All eight Resume bootstrap cases also passed after
+consolidating the candidate construction body. Scoped Ruff and mypy passed.
 
 Coding removed 53 lines and added 40. Harness added 50 net and the production
 source total increased by 37. Compatibility adaptation cost zero lines.
