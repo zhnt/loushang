@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, Self, TypeVar, cast
+from typing import Generic, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -152,19 +152,6 @@ from ._worker_windows_attempt import (
     windows_product_worker_offline_write,
 )
 
-if TYPE_CHECKING:
-    from ._windows_worker_retirement import (
-        WindowsProductWorkerCrashStageRetirement,
-    )
-from loushang.harness.worker.history._windows_recovery import (
-    _WindowsStageRetirementReceiptMethods,
-)
-
-if TYPE_CHECKING:
-    CrashStageRetirementProfile = WindowsProductWorkerCrashStageRetirement[
-        _WindowsCrashStageReviewMethods,
-        _WindowsStageRetirementReceiptMethods,
-    ]
 
 class _OptInHistory(Protocol):
     def history_read_only(
@@ -1261,6 +1248,15 @@ class WindowsWorkerBackendRelease(Protocol):
     def expectation(self) -> WindowsBackendMaterialExpectationV1: ...
 
 
+class CrashStageRetirementProfile(Protocol):
+    @property
+    def reviews(self) -> WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods]: ...
+
+    def retire_after_offline_review(
+        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> None: ...
+
+
 def _retained_c5_attempt(
     journal: _ActivationHistory, attempt_id: str, *, missing: str
 ) -> _RetainedAttemptFields:
@@ -1838,8 +1834,7 @@ class WindowsProductWorkerCrashRecovery:
         if attempt is None:
             raise ValueError("Windows Worker crash attempt disappeared")
         if attempt.payload_directory_identity is not None:
-            stage_review = self.stage_retirement.review_offline(product, attempt_id=attempt_id)
-            self.stage_retirement.retire(product, expected_review=stage_review)
+            self.stage_retirement.retire_after_offline_review(product, attempt_id=attempt_id)
         return self.settle_c5(product, attempt_id=attempt_id)
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCrashRecovery,
@@ -13,11 +13,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product._windows_worker_recovery import (
-        CrashStageRetirementProfile,
-    )
 
 
 def recover_coding_windows_product_worker_crash_attempt(
@@ -50,10 +45,7 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
         settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,
         evidence_type=evidence.CodingWindowsWorkerCleanupEvidenceAuthority,
         state_store=open_coding_windows_product_worker_activation_state_store,
-        stage_retirement=cast(
-            "CrashStageRetirementProfile",
-            retirement._operations,
-        ),
+        stage_retirement=retirement._operations,
     )
 
 
