@@ -8894,3 +8894,39 @@ lines. UI has 1,492 lines, in-degree three and out-degree seven. Coding has
 44,302 directory lines and 109 internal edges. Its 45,308 attributed lines
 are 14,159 below fixed main and 30,308 above the target. Full P1–P4 and native
 Windows acceptance remain open.
+
+### Hosted Resume first input and lookup
+
+At `1ead11f2b`, the existing
+[AppHost detached Session](../../../../src/loushang/apphost/integrations/session_control.py#L3189)
+binds the selected model, original Hosted approval resolver, tool ceiling and
+workspace policy to the first continuation. It records the admitted input
+identity on the same control that owns the handoff. The
+[AppHost lookup route](../../../../src/loushang/apphost/integrations/session_control.py#L2759)
+dispatches to the admitted historical source or the activated binding. The
+[live presentation owner](../../../../src/loushang/apphost/integrations/_session_projection.py#L694)
+requires the original Session identity and rejects closing bindings before a
+Writer lookup. Coding still supplies Resume admission and plugin selection,
+the concrete continuation and live binding factories, and its record codec.
+
+The 32-case Linux selection exercised stable first-input submission, scope
+refusal, recovery without replay, live and detached lookup, and model
+selection. The candidate's three timeouts passed on focused reruns under the
+original limits, giving passing candidate evidence for all 32 cases. The
+first baseline run passed 30 cases and timed out in both model-selection
+cases. Focused baseline reruns from an archive and then a Git checkout returned
+`session_unavailable` at final submission in both cases. Baseline equivalence
+for those two cases remains unverified. The three Coding activation and
+lookup signatures matched by AST comparison. Scoped Ruff and mypy passed. The same two existing AppHost architecture
+inventory assertions reported identical differences in the frozen baseline
+and candidate. Their test sources and gates keep the existing scope.
+
+Coding removed 41 lines and added 20. AppHost removed 15 and added 71.
+System production Python increased 35 lines and compatibility adaptation
+added zero lines. Hosted has 5,125 lines, in-degree one and out-degree 10.
+Coding has 44,281 directory lines and 109 internal edges. Its 45,287
+attributed lines are 14,180 below fixed main and 30,287 above the target.
+Across tracked Python source under `src/loushang`, the cumulative net
+change from fixed main is an increase of 7,279 lines. This includes all
+production packages and excludes tests and documentation. Full P1–P4 and
+native Windows acceptance remain open.
