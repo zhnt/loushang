@@ -16,6 +16,7 @@ from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
 from .contracts import GoalAssessment, GoalBasis, GoalFacts, PolicyStop
+from .proposal import PlanningAction
 from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
@@ -28,6 +29,45 @@ TASK_LIMITS = {
     "repair_calls": 8,
     "provider_attempts": 1,
 }
+
+
+INTERACTIVE_TASK_ACTION_EVIDENCE = MappingProxyType({
+    "inspect": frozenset({"task_report"}),
+    "execute": frozenset({"task_report"}),
+    "verify": frozenset({"report", "validation"}),
+    "request_review": frozenset(),
+    "stop": frozenset(),
+})
+
+
+def decode_interactive_task_proposal(
+    raw, *, known_evidence, contract, decode, rejection: type[GoalError],
+):
+    """Admit only actions and check IDs in the original interactive task contract."""
+    checks = contract.get("checks", [])
+
+    class TaskAction(PlanningAction):
+        @classmethod
+        def parse(cls, name, targets):
+            if name not in INTERACTIVE_TASK_ACTION_EVIDENCE or not isinstance(targets, list):
+                raise rejection("unknown task action")
+            if name == "verify":
+                if len(targets) != 1 or targets[0] not in [
+                    f"check-{index + 1}" for index in range(len(checks))
+                ]:
+                    raise rejection("verify requires one configured check ID")
+            elif targets:
+                raise rejection("task action requires empty targets")
+            return cls(name, tuple(targets))
+
+        @property
+        def required_requirements(self):
+            return frozenset({"R1"})
+
+    return decode(
+        raw, known_evidence=known_evidence, action_type=TaskAction,
+        requirement_ids={"R1"}, expected_evidence=INTERACTIVE_TASK_ACTION_EVIDENCE,
+    )
 
 
 def review_identity_digest(identity: str) -> str:

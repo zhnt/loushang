@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from loushang.foundation.json import _unique_json_object_hook
@@ -20,6 +21,19 @@ PLANNING_PROPOSAL_V1_FIELDS = {
     "change_reason",
     "evidence_refs",
 }
+
+
+@dataclass(frozen=True)
+class PlanningAction:
+    name: str
+    targets: tuple[str, ...]
+
+    @property
+    def effect(self) -> tuple[str, tuple[str, ...]]:
+        return self.name, self.targets
+
+    def data(self) -> dict[str, object]:
+        return {"action": self.name, "targets": list(self.targets)}
 
 
 class PlanningProposalDecoder(Generic[_ProposalT]):

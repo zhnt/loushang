@@ -17,11 +17,11 @@ from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
     GoalTask,
-    TaskPolicy,
 )
 from loushang.harnesswork.integrations.goal_store import read_session_goal_history
 from loushang.harnesswork.integrations.planning import trusted_planning_material
 from loushang.harnesswork.integrations.session_goal import (
+    InteractiveSessionTaskPolicy,
     InteractiveTaskWork,
     _InteractiveGoalLifetime,
 )
@@ -36,21 +36,13 @@ from loushang.method.runtime import (
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
-from ._goal_proposal import Action, ProposalRejected, parse_proposal
+from ._goal_proposal import ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
     prepare_coding_verification_command,
 )
 from .goal import CodingGoal, _ordinary_goal_transport, _validate_goal_session
 from .harnesswork import _create_coding_turn_executor
-
-ACTION_EVIDENCE = {
-    "inspect": frozenset({"task_report"}),
-    "execute": frozenset({"task_report"}),
-    "verify": frozenset({"report", "validation"}),
-    "request_review": frozenset(),
-    "stop": frozenset(),
-}
 
 
 def workspace_snapshot(root: Path):
@@ -107,6 +99,8 @@ def _prompt(operation_id, content):
 
 class _Domain(InteractiveTaskWork):
     _task_domain = "coding"
+    _decode_task_proposal = staticmethod(parse_proposal)
+    _task_proposal_rejection = ProposalRejected
     _prepare_task_verification = staticmethod(prepare_coding_verification_command)
     _inspect_task_verification = staticmethod(inspect_verification)
     _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
@@ -126,37 +120,6 @@ class _Domain(InteractiveTaskWork):
             )
         )
         return hashlib.sha256(canonical([vars(t) for t in turns]).encode()).hexdigest()
-
-    def task_proposal(self, raw, *, known_evidence, contract):
-        checks = contract.get("checks", [])
-
-        class TaskAction(Action):
-            @classmethod
-            def parse(cls, name, targets):
-                if name not in ACTION_EVIDENCE or not isinstance(targets, list):
-                    raise ProposalRejected("unknown task action")
-                if name == "verify":
-                    if len(targets) != 1 or targets[0] not in [
-                        f"check-{i + 1}" for i in range(len(checks))
-                    ]:
-                        raise ProposalRejected(
-                            "verify requires one configured check ID"
-                        )
-                elif targets:
-                    raise ProposalRejected("task action requires empty targets")
-                return cls(name, tuple(targets))
-
-            @property
-            def required_requirements(self):
-                return frozenset({"R1"})
-
-        return parse_proposal(
-            raw,
-            known_evidence=known_evidence,
-            action_type=TaskAction,
-            requirement_ids={"R1"},
-            expected_evidence=ACTION_EVIDENCE,
-        )
 
     def _prepare_task_turns(self, basis, proposal):
         request = (
@@ -180,17 +143,7 @@ class _Domain(InteractiveTaskWork):
         )
 
 
-class _Policy(TaskPolicy, BatchPlanningPolicy, _Domain):
-    async def prepare(self, basis, facts):
-        await self.refresh()
-        return await super().prepare(basis, facts)
-
-    async def assess(self, basis, facts):
-        if not facts.busy and not facts.unresolved:
-            await self.refresh()
-        return await super().assess(basis, facts)
-
-    action_evidence = {name: sorted(values) for name, values in ACTION_EVIDENCE.items()}
+class _Policy(InteractiveSessionTaskPolicy, BatchPlanningPolicy, _Domain):
     make_prompt = staticmethod(_prompt)
     planning_context = _Domain.planning_context
     bind_planned_action = _Domain.bind_planned_action

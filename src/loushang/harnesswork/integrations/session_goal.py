@@ -70,9 +70,12 @@ from loushang.harnesswork.goal.records import (
     plain,
 )
 from loushang.harnesswork.goal.tasks import (
+    INTERACTIVE_TASK_ACTION_EVIDENCE,
     TASK_LIMITS,
     GoalPhaseBudget,
     GoalTask,
+    TaskPolicy,
+    decode_interactive_task_proposal,
     host_verification_has_capacity,
     host_verification_intent,
     host_verification_request,
@@ -260,10 +263,31 @@ class _InteractiveTaskReportWork:
         return await settle_goal_report_work(self.delegate, operation, context)
 
 
+class InteractiveSessionTaskPolicy(TaskPolicy):
+    """Refresh authoritative Session inventory before selecting or assessing Work."""
+
+    if TYPE_CHECKING:
+        async def refresh(self) -> None: ...
+
+    async def prepare(self, basis, facts):
+        await self.refresh()
+        return await super().prepare(basis, facts)
+
+    async def assess(self, basis, facts):
+        if not facts.busy and not facts.unresolved:
+            await self.refresh()
+        return await super().assess(basis, facts)
+
+
 class InteractiveTaskWork:
     """Build and retain Work for the existing interactive-task contract."""
 
     _task_domain: str
+    _decode_task_proposal: ClassVar[Callable[..., Any]]
+    _task_proposal_rejection: ClassVar[type[GoalError]]
+    action_evidence = {
+        name: sorted(values) for name, values in INTERACTIVE_TASK_ACTION_EVIDENCE.items()
+    }
 
     def __init__(
         self,
@@ -302,6 +326,12 @@ class InteractiveTaskWork:
 
     async def refresh(self):
         self._snapshot = await self._observe_inventory()
+
+    def task_proposal(self, raw, *, known_evidence, contract):
+        return decode_interactive_task_proposal(
+            raw, known_evidence=known_evidence, contract=contract,
+            decode=self._decode_task_proposal, rejection=self._task_proposal_rejection,
+        )
 
     def planning_context(self, basis):
         self.current_contract = self.contract(basis)

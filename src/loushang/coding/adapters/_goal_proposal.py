@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.proposal import (
     PLANNING_PROPOSAL_V1_FIELDS,
+    PlanningAction,
     PlanningProposalDecoder,
     planning_proposal_document,
 )
@@ -41,9 +42,7 @@ class ProposalRejected(GoalError):
 
 
 @dataclass(frozen=True)
-class Action:
-    name: str
-    targets: tuple[str, ...]
+class Action(PlanningAction):
 
     @classmethod
     def parse(cls, name: object, targets: object) -> Action:
@@ -74,10 +73,7 @@ class Action:
         """Comparison only: check focus and verification role aren't new execution."""
         if self.name in {"check", "verify_all"}:
             return "check_all", ()
-        return self.name, self.targets
-
-    def data(self) -> dict[str, object]:
-        return {"action": self.name, "targets": list(self.targets)}
+        return super().effect
 
 
 @dataclass(frozen=True)
