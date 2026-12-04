@@ -13,7 +13,7 @@ from loushang.coding.package.product_worker_windows_backend_release import (
     review_coding_windows_worker_backend_release,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
-    recover_coding_windows_product_worker_crash_attempt,
+    _RECOVER_CRASH,
 )
 from loushang.coding.package.product_worker_windows_installed_backend import (
     install_coding_windows_worker_backend_release,
@@ -83,7 +83,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 _RECOVERY_OPERATOR = partial(
     execute_windows_worker_recovery_action,
-    recover_crash=recover_coding_windows_product_worker_crash_attempt,
+    recover_crash=_RECOVER_CRASH,
     retirement=_NORMAL_STAGE_RETIREMENT,
 )
 

@@ -16,8 +16,8 @@ from loushang.coding.package.product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _current_after_verified_retirements_under_gc_guard,
 )
 
 
@@ -344,7 +344,7 @@ def test_windows_crash_retirement_admission_routes_settled_native_history(
     )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
     assert (
-        _current_after_verified_retirements_under_gc_guard(  # type: ignore[arg-type]
+        _HISTORY_INVENTORY.current_after_retirements(  # type: ignore[arg-type]
             product, (attempt,), attempt_id="b" * 32
         )
         == ()

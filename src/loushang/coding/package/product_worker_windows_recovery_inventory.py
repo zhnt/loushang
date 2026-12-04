@@ -147,6 +147,7 @@ def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
         partial=partial._operations,
         crash=crash._operations,
         unlaunched=unlaunched._operations,
+        complete=_complete_retirement(),
     )
 
 
@@ -212,12 +213,8 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
 )
 
 
-_current_after_verified_retirements_under_gc_guard = _HISTORY_INVENTORY.current_after_retirements
 inspect_coding_windows_product_worker_recovery_inventory = (
     _HISTORY_INVENTORY.inspect_inventory
-)
-_inspect_windows_worker_recovery_inventory_under_gc_guard = (
-    _HISTORY_INVENTORY.inspect_inventory_under_guard
 )
 inspect_coding_windows_product_worker_attempt_references = (
     _HISTORY_INVENTORY.inspect_references

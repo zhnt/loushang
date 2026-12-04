@@ -6764,7 +6764,7 @@ from unittest.mock import patch
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _current_after_verified_retirements_under_gc_guard, inspect_coding_windows_product_worker_offline_recovery
+from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_partial_stage_retirement import retire_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
@@ -6804,11 +6804,11 @@ try:
     attempt = next(item for item in offline.attempts if item.attempt_id == "7" * 32)
     partial_attempt = next(item for item in offline.attempts if item.attempt_id == "8" * 32)
     with product.gc_gate.read_guard():
-        historical = _current_after_verified_retirements_under_gc_guard(
+        historical = _HISTORY_INVENTORY.current_after_retirements(
             product, (attempt, partial_attempt), attempt_id="9" * 32
         )
         try:
-            _current_after_verified_retirements_under_gc_guard(
+            _HISTORY_INVENTORY.current_after_retirements(
                 product, offline.attempts, attempt_id="9" * 32
             )
         except CodingWindowsWorkerRecoveryAdmissionError:
@@ -7193,7 +7193,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 import loushang.coding.package.product_worker_windows_payload as payload_module
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _current_after_verified_retirements_under_gc_guard, _inspect_windows_worker_recovery_inventory_under_gc_guard, inspect_coding_windows_product_worker_offline_recovery
+from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_reserved_review import review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched
 from loushang.coding.package.product_worker_windows_reserved_settlement import settle_coding_windows_product_worker_reserved_no_effect
@@ -7218,9 +7218,9 @@ try:
     retained = after["a" * 32].payload_directory_identity is not None
     with product.gc_gate.guard():
         try:
-            _current_after_verified_retirements_under_gc_guard(
+            _HISTORY_INVENTORY.current_after_retirements(
                 product,
-                _inspect_windows_worker_recovery_inventory_under_gc_guard(product),
+                _HISTORY_INVENTORY.inspect_inventory_under_guard(product),
                 attempt_id="b" * 32,
             )
         except CodingWindowsWorkerRecoveryAdmissionError as error:

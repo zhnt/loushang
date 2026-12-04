@@ -423,29 +423,13 @@ class WindowsProductWorkerHistoryJournals(
         """Verify completed retirements before treating an attempt as historical."""
         product.assert_root_gc_authority_current()
         proofs = self.load_retirement_proofs()
-        complete = self.complete_retirement()
         current: list[_AttemptT] = []
         for attempt in inventory:
             if attempt.attempt_id == attempt_id:
                 current.append(attempt)
                 continue
             try:
-                if (
-                    attempt.launch_request_fingerprint is None
-                    and attempt.native_phase is None
-                    and attempt.supervisor_phase is None
-                ):
-                    proofs.partial.require_completed(product, attempt)
-                elif (
-                    attempt.native_phase == "settled"
-                    and attempt.supervisor_phase in {None, "process_settled"}
-                    and _valid_crash_effect_history(attempt, settled=True)
-                ):
-                    proofs.crash.require_completed(product, attempt)
-                elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
-                    proofs.unlaunched.require_completed(product, attempt)
-                else:
-                    complete.require_completed(product, attempt)
+                proofs.require_completed(product, attempt)
             except (OSError, RuntimeError, ValueError) as exc:
                 raise self.admission.error_type(self.admission.required_code) from exc
         product.assert_root_gc_authority_current()
@@ -727,6 +711,30 @@ class WindowsWorkerRetirementProofs(NamedTuple):
     partial: _WindowsRetirementProof
     crash: _WindowsRetirementProof
     unlaunched: _WindowsRetirementProof
+    complete: _CompleteWindowsRetirement
+
+    def require_completed(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        attempt: WindowsRecoveryAttemptV1,
+    ) -> None:
+        if (
+            attempt.launch_request_fingerprint is None
+            and attempt.native_phase is None
+            and attempt.supervisor_phase is None
+        ):
+            proof = self.partial
+        elif (
+            attempt.native_phase == "settled"
+            and attempt.supervisor_phase in {None, "process_settled"}
+            and _valid_crash_effect_history(attempt, settled=True)
+        ):
+            proof = self.crash
+        elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
+            proof = self.unlaunched
+        else:
+            proof = self.complete
+        proof.require_completed(product, attempt)
 
 
 _FullReviewT = TypeVar(
@@ -1301,6 +1309,20 @@ class WindowsProductWorkerCrashRecovery:
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return not self.histories.accepts_product(product)
+
+    @staticmethod
+    def open_and_recover(
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        product_id: str,
+        open_program: Callable[[], WindowsProductWorkerCrashRecovery],
+        unavailable: str,
+    ) -> _RetainedAttemptFields:
+        """Reject a foreign owner before opening its recovery program."""
+        if not is_windows_product(product, product_id, os.name):
+            raise ValueError(unavailable)
+        return open_program().recover(product, attempt_id=attempt_id)
 
     @contextmanager
     def guard_settled_review(
