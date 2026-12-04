@@ -107,7 +107,7 @@ from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.commands import normalize_command_name
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.diagnostics.types import DiagnosticDraft
+from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
 from loushang.harness.environment import (
     LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
 )
@@ -170,7 +170,10 @@ from loushang.harness.session.plugin_lifecycle._publication import (
     _single_owner_publication,
 )
 from loushang.harness.session.plugin_lifecycle._session_lease import (
-    plugin_management_restart_diagnostic,
+    SessionPluginRestartPolicy,
+)
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    plugin_management_restart_diagnostic as plugin_management_restart_diagnostic,
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
@@ -208,6 +211,13 @@ if TYPE_CHECKING:
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
 RuntimeEventListener = Callable[[RuntimeEvent[object]], Awaitable[None] | None]
+
+
+_PLUGIN_RESTART = SessionPluginRestartPolicy(
+    product_label="Coding", code_prefix="coding", base_plugin_id="coding.base",
+    deferred_label="LSP", base_error=CodingBasePluginAssemblyError,
+    capability_error=CodingCapabilityPluginCompositionError,
+)
 
 
 def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
@@ -657,34 +667,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
 
     def _prepare_resource_refresh(self) -> None:
-        capability_plugins = self._coding_capability_plugin_assembly
-        base_plugin = self._coding_base_plugin_assembly
-        capability_code = "coding_capability_management_restart_required"
-        restart = plugin_management_restart_diagnostic(
-            capability_changes=(
-                capability_plugins.evaluate_management_changes()
-                if capability_plugins is not None
-                else {}
-            ),
-            read_base_change=(
-                base_plugin.evaluate_management_change if base_plugin is not None else None
-            ),
-            base_plugin_id="coding.base",
-            capability_code=capability_code,
-            base_code="coding_base_management_restart_required",
+        _PLUGIN_RESTART.require_management_current(
+            self._coding_capability_plugin_assembly,
+            self._coding_base_plugin_assembly,
+            record=self._record_runtime_diagnostic,
         )
-        if restart is not None:
-            self._record_runtime_diagnostic(restart, source="session", level="error")
-            if restart.code == capability_code:
-                raise CodingCapabilityPluginCompositionError(
-                    "Active Coding Session requires restart after Capability "
-                    "Plugin management change",
-                    code=restart.code,
-                )
-            raise CodingBasePluginAssemblyError(
-                "Active Coding Session requires restart after coding.base change",
-                code=restart.code,
-            )
         super()._prepare_resource_refresh()
 
     def _require_current_runtime_selection(self) -> None:
@@ -700,52 +687,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         error: SelectionError,
         selected: PackageProductSelectedPluginManifestV1 | None,
     ) -> BaseException:
-        if phase == "worker":
-            return ValueError("Coding Worker selection changed before Session preparation")
-        if phase == "desired":
-            return CodingCapabilityPluginCompositionError(
-                "Active Coding Session requires restart after Product Desired State change",
-                code="coding_product_desired_restart_required",
-            )
-        if phase == "base":
-            self._record_runtime_diagnostic(
-                DiagnosticDraft(
-                    code="coding_base_product_restart_required",
-                    message="coding.base Product selection changed; the active Session must restart.",
-                    details={"causeCode": error.code},
-                ),
-                source="session",
-                level="error",
-            )
-            return CodingBasePluginAssemblyError(
-                "Active Coding Session requires restart after Product selection change",
-                code="coding_base_product_restart_required",
-            )
-        if phase == "capability":
-            assert selected is not None
-            self._record_runtime_diagnostic(
-                DiagnosticDraft(
-                    code="coding_capability_product_restart_required",
-                    message=(
-                        f"{selected.manifest.name} Product selection changed; "
-                        "the active Session must restart."
-                    ),
-                    details={"pluginId": selected.manifest.name, "causeCode": error.code},
-                ),
-                source="session",
-                level="error",
-            )
-            message = (
-                "Active Coding Session requires restart after Product Capability selection change"
-            )
-        elif phase == "deferred":
-            message = (
-                "Active Coding Session requires restart after deferred LSP Product selection change"
-            )
-        else:
-            message = "Active Coding Session requires restart after Product selection change"
-        return CodingCapabilityPluginCompositionError(
-            message, code="coding_capability_product_restart_required"
+        return _PLUGIN_RESTART.selection_failure(
+            phase, error, selected, record=self._record_runtime_diagnostic,
         )
 
     def _claim_runtime_owners(self) -> None:
