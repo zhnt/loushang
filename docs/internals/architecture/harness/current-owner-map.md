@@ -8102,3 +8102,32 @@ and out-degree 16. Coding totals 46,079 attributed lines, including 45,073
 directory lines and 109 internal edges. The gap to the 15,000-line target
 is 31,079. Full P1–P4 acceptance, remaining native platform evidence and
 final attribution remain open.
+
+### Capability Plugin authority derivation and Resume admission
+
+At `e7390f528`, the legacy managed and fenced Product paths both use
+[Harness Session's workspace plan policy](../../../../src/loushang/harness/session/product_composition_assembly.py)
+to open the exact Resume parent lookups before resolving definitions and
+to build Provider and Tool owner authorities from the selected capability
+specifications. When Resume parents are supplied, the policy checks those
+parents before reading the approval issuer and resolving definitions.
+Without Resume parents it can use the Product's initial approval recovery
+input. Coding supplies the exact parent type, the first-party capability and
+Tool policies, and the eligibility rule for that initial recovery.
+
+The same eight non-live Linux tests passed on `96579a49a` and
+`e7390f528`. They cover published owner generations, LSP Session startup,
+rollback after Tool staging failure, base revision cleanup and original
+Resume journal reconciliation and refusal. A direct comparison matched
+60 observations across Provider and Tool authority snapshots, selected
+definitions, and approval owner and Resume parent outcomes. It includes an
+invalid Plugin ID, omitted or closed parents and non-default issuers. Ruff,
+scoped mypy and the diff check passed.
+
+Coding removed 71 lines and added 14 for the remaining policy and existing
+Tool authority entry binding. Harness gained 58 net and the four production
+roots gained one. The batch added no compatibility entry. Coding Composition
+has 5,156 lines with in-degree 13 and out-degree 14. Coding totals 46,022
+attributed lines, including 45,016 directory lines and 109 directed internal
+edges. The gap to 15,000 is 31,022 lines. Full P1–P4 acceptance and final
+attribution remain open.
