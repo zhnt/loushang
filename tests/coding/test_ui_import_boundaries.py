@@ -427,14 +427,12 @@ def test_mode_is_only_the_coding_tui_composition_root() -> None:
 
     for token in (
         "build_screen_coding_action_host",
-        "AgentScreenConversationApplicationBinding",
+        "AgentScreenSessionBinding",
         "AgentPlainConversationApplicationBinding",
         "ScreenSurfaceManager",
         "run_action_host_conversation_screen",
         "CODING_SCREEN_RUN_PROFILE",
         "build_plain_coding_tui_app",
-        "run_prepared_screen_conversation",
-        "run_prepared_plain_conversation",
         "TuiLaunchProfile",
         "run_tui_launch_shell",
     ):
@@ -497,8 +495,8 @@ def test_prepared_application_host_owns_only_neutral_run_coordination() -> None:
         "run_prepared_plain_conversation",
     ):
         assert token in shared
-    assert "run_prepared_screen_conversation" in coding
-    assert "run_prepared_plain_conversation" in coding
+    assert "run_prepared_screen_conversation" in agent_binding
+    assert "run_prepared_plain_conversation" in agent_binding
 
 
 def test_plain_prompt_host_owns_only_neutral_turn_lifecycle() -> None:

@@ -23,19 +23,16 @@ from loushang.coding.ui.screen_surfaces import ScreenSurfaceManager
 from loushang.coding.ui.startup import load_coding_tui_startup_view
 from loushang.foundation.observability import get_log, log_context
 from loushang.foundation.platform_paths import resolve_platform_paths
+from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.diagnostics import observability_runtime
 from loushang.harnesstui.conversation.agent_application import (
     AgentPlainConversationApplicationBinding,
-    AgentScreenConversationApplicationBinding,
+    AgentScreenControls,
     AgentScreenSessionBinding,
     current_agent_runtime_session,
     handle_agent_screen_approval,
 )
-from loushang.harnesstui.conversation.application_host import (
-    ActionHostScreenRunner,
-    run_prepared_plain_conversation,
-    run_prepared_screen_conversation,
-)
+from loushang.harnesstui.conversation.application_host import ActionHostScreenRunner
 from loushang.harnesstui.conversation.host import (
     ConversationScreenRunProfile,
     run_action_host_conversation_screen,
@@ -44,7 +41,6 @@ from loushang.harnesstui.conversation.intents import PromptIntent
 from loushang.harnesstui.conversation.run_context import StableEmit
 from loushang.tui import CompletionProvider
 from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
-from loushang.tui.prompt import run_non_interactive_prompt_loop
 
 log = get_log(__name__).bind(component="CodingUiMode")
 
@@ -120,58 +116,47 @@ async def _run_screen_interactive_tui(
             cwd=snapshot.cwd,
             diagnostics_service=getattr(current, "diagnostics_service", None),
         )
-    continuity_reference = composition.hub.reference()
-    try:
-        return await _run_bound_screen_interactive_tui(
-            runtime=runtime,
-            session=session,
-            stdin=stdin,
-            stdout=stdout,
-            stderr=stderr,
-            verbose=verbose,
-            screen_run_profile=screen_run_profile,
-            continuity_reference=continuity_reference,
-            startup_snapshot=snapshot,
-            startup_app=startup_app,
-            prepared_screen_runner=prepared_screen_runner,
-        )
-    finally:
-        continuity_reference.release()
-
-
-async def _run_bound_screen_interactive_tui(
-    *,
-    runtime: Any,
-    session: Any,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    verbose: bool,
-    screen_run_profile: ConversationScreenRunProfile,
-    continuity_reference: Any,
-    startup_snapshot: Any,
-    startup_app: ScreenCodingTuiApp | None = None,
-    prepared_screen_runner: ActionHostScreenRunner | None = None,
-) -> int:
-    snapshot = startup_snapshot
-    app = startup_app or ScreenCodingTuiApp(
-        model_label=snapshot.model_label,
-        cwd=snapshot.cwd,
-        branch=snapshot.branch,
-        session_label=snapshot.session_label,
-        now=time.monotonic,
-    )
     binding = AgentScreenSessionBinding(runtime=runtime, session=session)
-    completion_provider = await binding.prepare_app(
-        app, startup=snapshot, reuse_app=startup_app is not None,
+    return await binding.run(
+        startup=snapshot,
+        startup_app=startup_app,
+        app_type=ScreenCodingTuiApp,
+        acquire_continuity=composition.hub.reference,
+        build_controls=partial(
+            _bind_screen_controls, binding=binding, runtime=runtime, session=session,
+            stderr=stderr, verbose=verbose, cwd=snapshot.cwd,
+        ),
         present=apply_coding_plugin_theme_to_screen,
         load_completion=_load_screen_completion,
+        profile=screen_run_profile,
+        trace=_trace,
+        stdin=stdin,
+        stdout=stdout,
+        now=time.monotonic,
+        screen_runner=prepared_screen_runner or run_action_host_conversation_screen,
+        product_id="coding",
+        clipboard_declared=screen_run_profile is CODING_SCREEN_RUN_PROFILE,
+        resume_command_prefix=("loushang", "--resume"),
+        report_rebind_problem=_report_rebind_problem,
     )
+
+
+def _bind_screen_controls(
+    app: ScreenCodingTuiApp,
+    continuity_reference: StableContinuityReference,
+    *,
+    binding: AgentScreenSessionBinding,
+    runtime: Any,
+    session: Any,
+    stderr: TextIO,
+    verbose: bool,
+    cwd: str,
+) -> AgentScreenControls[ScreenSurfaceManager]:
     controller = build_coding_ui_controller(
         runtime=runtime,
         session=session,
         verbose=verbose,
-        plugin_workspace=snapshot.cwd,
+        plugin_workspace=cwd,
         on_bash_record=app.append_command_execution_record,
     )
 
@@ -204,51 +189,21 @@ async def _run_bound_screen_interactive_tui(
             on_model_changed=sdk_warmup.observe_current,
         )
 
-    def report_rebind_problem(code: str, error: Exception) -> None:
-        log.problem(
-            f"coding_ui_{code}",
-            source="tui",
-            message=str(error) or error.__class__.__name__,
-            recoverable=True,
-            exc=error,
-        )
-
-    prepared = AgentScreenConversationApplicationBinding(
-        session=session,
-        app=app,
+    return AgentScreenControls(
         action_host=action_host,
         build_surface=build_surface,
-        startup=snapshot,
-        interaction_context=log_context(
-            session_id=snapshot.session_observability_id,
-            cwd=snapshot.cwd,
-            mode="tui",
-        ),
-        profile=screen_run_profile,
-        trace=_trace,
-        stdout=stdout,
-        now=time.monotonic,
-        completion_provider=completion_provider,
-        cooperative_large_deltas=True,
-        capability_provider=binding.bind_capability_provider(
-            lambda: controller.get_operations, binding_prefix=("coding", str(id(app))),
-            clipboard_declared=screen_run_profile is CODING_SCREEN_RUN_PROFILE,
-            product_commands_declared=True,
-        ),
-        resume_command_prefix=("loushang", "--resume"),
-        session_provider=binding.current_session,
         get_operations=controller.get_operations,
-        approval_interaction_provider=binding.current_approval,
-        event_source=binding.event_source,
-        runtime=runtime,
-        completion_provider_loader=_load_screen_completion,
-        report_rebind_problem=report_rebind_problem,
-        on_session_rebound=sdk_warmup.observe_current,
-    ).prepare()
-    return await sdk_warmup.run_prepared(
-        prepared, stdin=stdin, stdout=stdout,
-        run=run_prepared_screen_conversation,
-        screen_runner=prepared_screen_runner or run_action_host_conversation_screen,
+        sdk_preparation=sdk_warmup,
+    )
+
+
+def _report_rebind_problem(code: str, error: Exception) -> None:
+    log.problem(
+        f"coding_ui_{code}",
+        source="tui",
+        message=str(error) or error.__class__.__name__,
+        recoverable=True,
+        exc=error,
     )
 
 
@@ -283,7 +238,7 @@ async def _run_plain_tui(
             disable_debug=observability_runtime.disable_session_debug,
         )
 
-    prepared = AgentPlainConversationApplicationBinding(
+    return await AgentPlainConversationApplicationBinding(
         session=session,
         renderer=renderer,
         startup=snapshot,
@@ -294,13 +249,7 @@ async def _run_plain_tui(
         ),
         build_app=build_app,
         trace=_trace,
-    ).prepare()
-    return await run_prepared_plain_conversation(
-        prepared,
-        stdin=stdin,
-        stdout=stdout,
-        prompt_runner=run_non_interactive_prompt_loop,
-    )
+    ).run(stdin=stdin, stdout=stdout)
 
 
 def _trace(name: str, **data: Any) -> None:

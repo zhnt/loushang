@@ -9,7 +9,9 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Generic, Literal, Protocol, TextIO, TypeVar, cast
 
+from loushang.foundation.observability import log_context
 from loushang.harness.approval import ApprovalOutcome
+from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.presentation import RenderableToolDefinition
 from loushang.harness.session import (
@@ -42,10 +44,14 @@ from loushang.harnesstui.conversation.agent_binding import (
     cooperative_agent_screen_event_listener,
 )
 from loushang.harnesstui.conversation.application_host import (
+    ActionHostScreenRunner,
     InstalledConversationHistory,
     PreparedPlainConversationRun,
     PreparedScreenConversationRun,
     PreparedScreenSurfacePort,
+    _ScreenSdkPreparation,
+    run_prepared_plain_conversation,
+    run_prepared_screen_conversation,
 )
 from loushang.harnesstui.conversation.control import (
     ConversationActionHost,
@@ -119,6 +125,7 @@ from loushang.harnesstui.surface.workflow import (
     strip_available_models_heading,
 )
 from loushang.tui import ApprovalChoice
+from loushang.tui.prompt import run_non_interactive_prompt_loop
 from loushang.tui.transcript import DisplayRecord
 
 if TYPE_CHECKING:
@@ -221,6 +228,14 @@ def _apply_screen_startup_labels(app: ScreenConversationApp, startup: Conversati
     app.state.session_label = startup.session_label
 
 
+@dataclass(frozen=True, slots=True)
+class AgentScreenControls(Generic[SurfaceT]):
+    action_host: ConversationActionHost
+    build_surface: Callable[[StatusProvider], SurfaceT]
+    get_operations: SessionOperationResolver
+    sdk_preparation: _ScreenSdkPreparation
+
+
 class AgentScreenSessionBinding:
     """Keep startup and live screen observations on one Agent runtime binding."""
 
@@ -251,6 +266,85 @@ class AgentScreenSessionBinding:
         if reuse_app:
             _apply_screen_startup_labels(app, startup)
         return completion
+
+    async def run(
+        self,
+        *,
+        startup: ConversationStartupView,
+        startup_app: _ScreenAppT | None,
+        app_type: type[_ScreenAppT],
+        acquire_continuity: Callable[[], StableContinuityReference],
+        build_controls: Callable[
+            [_ScreenAppT, StableContinuityReference], AgentScreenControls[SurfaceT]
+        ],
+        present: Callable[[_ScreenAppT, object], None],
+        load_completion: Callable[[object, str], Awaitable[object]],
+        profile: ConversationScreenRunProfile,
+        trace: TraceFn,
+        stdin: TextIO,
+        stdout: TextIO,
+        now: Callable[[], float],
+        screen_runner: ActionHostScreenRunner,
+        product_id: str,
+        clipboard_declared: bool,
+        resume_command_prefix: tuple[str, ...],
+        report_rebind_problem: _AgentScreenRebindProblemReporter,
+    ) -> int:
+        """Own one screen run and release the Continuity reference on every exit."""
+        continuity = acquire_continuity()
+        try:
+            app = startup_app or app_type(
+                model_label=startup.model_label,
+                cwd=startup.cwd,
+                branch=startup.branch,
+                session_label=startup.session_label,
+                now=now,
+            )
+            completion = await self.prepare_app(
+                app, startup=startup, reuse_app=startup_app is not None,
+                present=present, load_completion=load_completion,
+            )
+            controls = build_controls(app, continuity)
+            prepared = AgentScreenConversationApplicationBinding(
+                session=self._session,
+                app=app,
+                action_host=controls.action_host,
+                build_surface=controls.build_surface,
+                startup=startup,
+                interaction_context=log_context(
+                    session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
+                ),
+                profile=profile,
+                trace=trace,
+                stdout=stdout,
+                now=now,
+                completion_provider=completion,
+                cooperative_large_deltas=True,
+                capability_provider=self.bind_capability_provider(
+                    lambda: controls.get_operations,
+                    binding_prefix=(product_id, str(id(app))),
+                    clipboard_declared=clipboard_declared,
+                    product_commands_declared=True,
+                ),
+                resume_command_prefix=resume_command_prefix,
+                session_provider=self.current_session,
+                get_operations=controls.get_operations,
+                approval_interaction_provider=self.current_approval,
+                event_source=self.event_source,
+                runtime=self._runtime,
+                completion_provider_loader=load_completion,
+                report_rebind_problem=report_rebind_problem,
+                on_session_rebound=controls.sdk_preparation.observe_current,
+            ).prepare()
+            return await controls.sdk_preparation.run_prepared(
+                prepared,
+                stdin=stdin,
+                stdout=stdout,
+                run=run_prepared_screen_conversation,
+                screen_runner=screen_runner,
+            )
+        finally:
+            continuity.release()
 
     def bind_capability_provider(
         self,
@@ -997,6 +1091,12 @@ class AgentPlainConversationApplicationBinding:
     interaction_context: InteractionContext
     build_app: PlainAppFactory
     trace: TraceFn
+
+    async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
+        return await run_prepared_plain_conversation(
+            self.prepare(), stdin=stdin, stdout=stdout,
+            prompt_runner=run_non_interactive_prompt_loop,
+        )
 
     def prepare(self) -> PreparedPlainConversationRun:
         event_renderer = build_agent_plain_conversation_projection(
