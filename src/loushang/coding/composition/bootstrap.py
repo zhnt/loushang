@@ -170,7 +170,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
-    guard_unbound_factory,
 )
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resources.packages.materializer import (
@@ -207,9 +206,6 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._cleanup import (
     get_session_construction_cleanup as get_session_construction_cleanup,
 )
-from loushang.harness.session._cleanup import (
-    guard_session_construction_handoff,
-)
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
@@ -230,6 +226,8 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
+    construct_standard_agent_session_result,
+    read_agent_session_extension_flags,
 )
 from loushang.harness.session.composition_evidence import (
     select_workspace_capability_startup,
@@ -1228,12 +1226,9 @@ def create_agent_session_from_services(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    with guard_unbound_factory(package_product_runtime_factory):
-        extension_flag_values = (
-            agent_services.extension_runner.get_flag_values()
-            if agent_services.extension_runner is not None
-            else None
-        )
+    extension_flag_values = read_agent_session_extension_flags(
+        agent_services, factory=package_product_runtime_factory,
+    )
     return create_agent_session_result(
         session_manager=session_manager,
         model=model,
@@ -1296,46 +1291,42 @@ def create_agent_session_result(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    with guard_unbound_factory(package_product_runtime_factory):
-        resolved_services = services or create_services()
-    session = create_agent_session(
-        session_manager=session_manager,
-        model=model,
-        stream_fn=stream_fn,
-        system_prompt=system_prompt,
-        thinking_level=thinking_level,
-        tools=tools,
-        tool_registry=tool_registry,
-        allowed_tool_names=allowed_tool_names,
-        active_tool_names=active_tool_names,
-        no_tools=no_tools,
-        composition_set=composition_set,
-        services=resolved_services,
-        output_capture_factory=output_capture_factory,
-        agent_factory=agent_factory,
-        session_start_event=session_start_event,
-        package_materializer=package_materializer,
-        package_product_runtime_factory=package_product_runtime_factory,
-        worker_candidate_plugin_id=worker_candidate_plugin_id,
-        worker_query_turn_tool=worker_query_turn_tool,
-        resource_catalog_source_policy=resource_catalog_source_policy,
-        append_system_prompt=append_system_prompt,
-        extension_flag_values=extension_flag_values,
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-        enable_multiagent=enable_multiagent,
-        lsp_definitions=lsp_definitions,
-        lsp_baseline_environment=lsp_baseline_environment,
-        lsp_read_text=lsp_read_text,
+    return construct_standard_agent_session_result(
+        factory=package_product_runtime_factory,
+        resolve_services=lambda: services or create_services(),
+        construct=lambda resolved_services: create_agent_session(
+            session_manager=session_manager,
+            model=model,
+            stream_fn=stream_fn,
+            system_prompt=system_prompt,
+            thinking_level=thinking_level,
+            tools=tools,
+            tool_registry=tool_registry,
+            allowed_tool_names=allowed_tool_names,
+            active_tool_names=active_tool_names,
+            no_tools=no_tools,
+            composition_set=composition_set,
+            services=resolved_services,
+            output_capture_factory=output_capture_factory,
+            agent_factory=agent_factory,
+            session_start_event=session_start_event,
+            package_materializer=package_materializer,
+            package_product_runtime_factory=package_product_runtime_factory,
+            worker_candidate_plugin_id=worker_candidate_plugin_id,
+            worker_query_turn_tool=worker_query_turn_tool,
+            resource_catalog_source_policy=resource_catalog_source_policy,
+            append_system_prompt=append_system_prompt,
+            extension_flag_values=extension_flag_values,
+            approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator,
+            enable_multiagent=enable_multiagent,
+            lsp_definitions=lsp_definitions,
+            lsp_baseline_environment=lsp_baseline_environment,
+            lsp_read_text=lsp_read_text,
+        ),
+        read_audit=lambda session: session.cwd_bound_services_audit,
+        build_result=build_standard_agent_session_result,
     )
-    with guard_session_construction_handoff(session):
-        return build_standard_agent_session_result(
-            session,
-            resource_bundle=session.resource_bundle,
-            diagnostics_service=resolved_services.diagnostics_service,
-            session_id=session.session_id,
-            cwd_bound_services_audit=session.cwd_bound_services_audit,
-        )
 
 
 def _default_package_materializer(

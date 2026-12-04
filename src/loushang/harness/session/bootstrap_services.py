@@ -18,6 +18,8 @@ from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticRecord
 from loushang.harness.model_catalog import ModelCatalog
+from loushang.harness.resources.types import ResourceBundle
+from loushang.harness.session._cleanup import guard_session_construction_handoff
 from loushang.harness.session.bootstrap_configuration import ExtensionFlagValues
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGate,
@@ -324,6 +326,45 @@ def build_standard_agent_session_result(
         diagnostics=tuple(diagnostics_service.get_diagnostics(session_id=session_id)),
         cwd_bound_services_audit=cwd_bound_services_audit,
     )
+
+
+def read_agent_session_extension_flags(
+    prepared: AgentSessionServices,
+    *,
+    factory: PackageProductRuntimeFactoryPort | None,
+) -> ExtensionFlagValues | None:
+    """Read the prepared flags before transferring the Package Product factory."""
+    from loushang.harness.package_product.product_runtime import guard_unbound_factory
+
+    with guard_unbound_factory(factory):
+        runner = prepared.extension_runner
+        return runner.get_flag_values() if runner is not None else None
+
+
+def construct_standard_agent_session_result(
+    *,
+    factory: PackageProductRuntimeFactoryPort | None,
+    resolve_services: Callable[[], BootstrapServices],
+    construct: Callable[[BootstrapServices], _OrdinarySessionT],
+    read_audit: Callable[[_OrdinarySessionT], AuditT | None],
+    build_result: Callable[
+        ..., CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]
+    ],
+) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]:
+    """Keep factory and Session custody through the SDK's two handoffs."""
+    from loushang.harness.package_product.product_runtime import guard_unbound_factory
+
+    with guard_unbound_factory(factory):
+        services = resolve_services()
+    session = construct(services)
+    with guard_session_construction_handoff(session):
+        return build_result(
+            session,
+            resource_bundle=session.resource_bundle,
+            diagnostics_service=services.diagnostics_service,
+            session_id=session.session_id,
+            cwd_bound_services_audit=read_audit(session),
+        )
 
 
 __all__ = [
