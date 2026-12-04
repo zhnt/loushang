@@ -36,6 +36,7 @@ from loushang.harness.plugin_management._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
+    PrivateDataBackupExpiryEventWire,
     PrivateDataExpiryJournal,
     _ConfirmationT,
     expiry_acceptance_matches,
@@ -131,6 +132,7 @@ from ._application_runtime import (
     hold_fenced_application_product as hold_private_data_product,
 )
 from ._backup_topology import (
+    BackupRetentionProjection,
     ProductBackupTopology,
     require_private_backup_installation_history,
 )
@@ -857,6 +859,39 @@ class _BackupSnapshotSource(Protocol):
     def snapshot(self) -> PluginBackupRetentionSnapshotV1: ...
 
 
+class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, R]):
+    """Read retained Installation archives only within their exact POSIX epoch."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    epoch_runtime: PackageProductPosixFencedRuntimeOwner
+    _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+    _retention: BackupRetentionProjection
+    _archive_io: PrivatePosixTreeIO
+    _archive_codec: PrivateArchiveCodec[S, R]
+    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+    _expiry_events: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]]
+
+    def __post_init__(self) -> None:
+        label = self._roots.label
+        if os.name != "posix":
+            raise RuntimeError(f"{label} POSIX backup source is unavailable")
+        epoch = self._roots.epoch_for(self.layout)
+        if not isinstance(
+            self.epoch_runtime, PackageProductPosixFencedRuntimeOwner
+        ) or not matches_epoch_layout(self.epoch_runtime, epoch):
+            raise ValueError(f"{label} backup Product authority changed")
+
+    def snapshot(self) -> PluginBackupRetentionSnapshotV1:
+        return self._retention.read_posix(
+            self.epoch_runtime, self.layout,
+            installation_key=self._roots.installation_key,
+            parent_for=partial(self._archive_parent_for, self.layout),
+            read_expiry=self._expiry_events, io=self._archive_io,
+            codec=self._archive_codec, label=self._roots.label,
+        )
+
+
 class _PosixProductRestoreArchive(
     _PosixProductArchiveOwner[_SessionLayoutT],
     Generic[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
@@ -1143,6 +1178,29 @@ class WindowsProductBackup(
     __slots__ = ()
     product: WindowsLocalWheelProductSessionOwner
     _archive_io: WindowsPrivateArchiveIO[_TargetT, R]
+    _require_writer: Callable[[WindowsLocalWheelProductSessionOwner], None]
+    _retention: BackupRetentionProjection
+    _expiry_history: Callable[
+        [Path, int], tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None],
+    ]
+
+    def __post_init__(self) -> None:
+        self._require_writer(self.product)
+        self._targets.require_bound(self.layout, self.product)
+
+    def retain(self, key: PluginInstallationKeyV1) -> R:
+        return self._retain_backup(key)
+
+    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> R:
+        return self._verify_backup(key, backup_id_value)
+
+    def snapshot(self) -> PluginBackupRetentionSnapshotV1:
+        """Project archive bytes and receipt-backed expiry under the Product gate."""
+        return self._retention.read_windows(
+            self.product, self.layout, installation_key=self._targets.roots.installation_key,
+            parent_for=self._backup_parent, archive=self._archive_io,
+            read_expiry=self._expiry_history, label=self._targets.label,
+        )
 
     def _retain_backup(self, key: PluginInstallationKeyV1) -> R:
         targets = self._targets

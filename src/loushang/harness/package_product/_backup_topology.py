@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from loushang.harness.plugin_management._private_data_backup_windows import (
@@ -38,8 +38,6 @@ if TYPE_CHECKING:
     from loushang.harness.resources.packages._private_tree_posix import (
         PrivatePosixTreeIO,
     )
-
-    from ._legacy_runtime import LegacyPluginLifecycleLayout
 
 from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.plugin_management._private_data_records import (
@@ -86,6 +84,15 @@ class WorkerBackupAbsenceFields:
 
 _ObservationT = TypeVar("_ObservationT", bound=WorkerBackupAbsenceFields)
 _RetentionReceiptT = TypeVar("_RetentionReceiptT", bound="PrivateDataBackupReceiptWire")
+
+
+class _BackupRetentionLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+    @property
+    def private_data_base(self) -> Path: ...
+    @property
+    def package_root(self) -> Path: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -346,7 +353,7 @@ class BackupRetentionProjection:
     def read_posix(
         self,
         epoch: PackageProductPosixFencedRuntimeOwner,
-        layout: LegacyPluginLifecycleLayout,
+        layout: _BackupRetentionLayout,
         *,
         installation_key: Callable[[str], PluginInstallationKeyV1],
         parent_for: Callable[[PluginInstallationKeyV1], Path],
@@ -393,7 +400,7 @@ class BackupRetentionProjection:
     def read_windows(
         self,
         product: WindowsLocalWheelProductSessionOwner,
-        layout: LegacyPluginLifecycleLayout,
+        layout: _BackupRetentionLayout,
         *,
         installation_key: Callable[[str], PluginInstallationKeyV1],
         parent_for: Callable[[PluginInstallationKeyV1], Path],

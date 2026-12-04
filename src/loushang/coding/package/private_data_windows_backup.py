@@ -7,6 +7,7 @@ or ordinary Session routing authority. An incomplete stage stays as debt.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import WindowsProductBackup
@@ -16,12 +17,11 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionSnapshotV1,
+from loushang.harness.plugin_management._private_data_expiry import (
+    PrivateDataBackupExpiryEventWire,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .installation_private_data import coding_arch_workspace_installation_key
+from .private_data_backup_expiry_records import _RETENTION
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
@@ -44,6 +44,16 @@ _archive_io = WindowsPrivateArchiveIO(
 )
 
 
+def _read_expiry_history(
+    state_root: Path, fd: int,
+) -> tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None]:
+    from .private_data_windows_backup_expiry_journal import (
+        CodingWindowsArchBackupExpiryTransaction,
+    )
+
+    return CodingWindowsArchBackupExpiryTransaction.read_history(state_root, fd)
+
+
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataBackupOwner(
     WindowsProductBackup[
@@ -57,37 +67,9 @@ class CodingWindowsArchPrivateDataBackupOwner(
     _targets = _ARCH_TARGET_ACCESS
     _archive_io = _archive_io
     _archive_parent_for = staticmethod(backup_parent)
-
-    def __post_init__(self) -> None:
-        require_coding_arch_backup_writer(self.product)
-        self._targets.require_bound(self.layout, self.product)
-
-    def retain(
-        self, key: PluginInstallationKeyV1
-    ) -> CodingArchPrivateDataBackupReceiptV1:
-        return self._retain_backup(key)
-
-    def verify(
-        self, key: PluginInstallationKeyV1, backup_id_value: str
-    ) -> CodingArchPrivateDataBackupReceiptV1:
-        return self._verify_backup(key, backup_id_value)
-
-    def snapshot(self) -> PluginBackupRetentionSnapshotV1:
-        """Project verified archives and receipt-backed expiry conservatively."""
-
-        from .private_data_backup_expiry_records import _RETENTION
-        from .private_data_windows_backup_expiry_journal import (
-            CodingWindowsArchBackupExpiryTransaction,
-        )
-
-        return _RETENTION.read_windows(
-            self.product, self.layout,
-            installation_key=coding_arch_workspace_installation_key,
-            parent_for=self._backup_parent,
-            archive=self._archive_io,
-            read_expiry=CodingWindowsArchBackupExpiryTransaction.read_history,
-            label="Windows Coding Arch",
-        )
+    _require_writer = staticmethod(require_coding_arch_backup_writer)
+    _retention = _RETENTION
+    _expiry_history = staticmethod(_read_expiry_history)
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupOwner"]

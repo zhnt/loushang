@@ -7,9 +7,8 @@ retention from their own receipts.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
-from functools import partial
+from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -17,26 +16,23 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
-from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product._private_data_custody import (
     PosixProductBackupOwner,
+    PosixProductBackupReadSource,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionSnapshotV1,
+from loushang.harness.plugin_management._private_data_expiry import (
+    PrivateDataBackupExpiryEventWire,
 )
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .epoch_layout import resolve_coding_package_epoch_layout
-from .installation_private_data import (
-    _ROOTS,
-    coding_arch_workspace_installation_key,
-)
+from .installation_private_data import _ROOTS
+from .private_data_backup_expiry_records import _RETENTION
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
@@ -55,37 +51,33 @@ _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 _archive_codec = backup_manifest_codec(windows=False)
 
 
+def _read_expiry_events(root: Path) -> tuple[PrivateDataBackupExpiryEventWire, ...]:
+    from .private_data_backup_expiry_journal import (
+        CodingArchPrivateDataBackupExpiryJournal,
+    )
+
+    return CodingArchPrivateDataBackupExpiryJournal(root).events()
+
+
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupReadSource:
+class CodingArchPrivateDataBackupReadSource(
+    PosixProductBackupReadSource[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+    ]
+):
     """Read-only Product projection of verified per-Installation backups."""
 
     layout: CodingPluginLifecycleStateLayout
     epoch_runtime: PackageProductPosixFencedRuntimeOwner
 
-    def __post_init__(self) -> None:
-        if os.name != "posix":
-            raise RuntimeError("Coding Arch POSIX backup source is unavailable")
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        if not isinstance(
-            self.epoch_runtime, PackageProductPosixFencedRuntimeOwner
-        ) or not matches_epoch_layout(self.epoch_runtime, epoch):
-            raise ValueError("Coding Arch backup Product authority changed")
-
-    def snapshot(self) -> PluginBackupRetentionSnapshotV1:
-        from .private_data_backup_expiry_journal import (
-            CodingArchPrivateDataBackupExpiryJournal,
-        )
-        from .private_data_backup_expiry_records import _RETENTION
-
-        return _RETENTION.read_posix(
-            self.epoch_runtime, self.layout,
-            installation_key=coding_arch_workspace_installation_key,
-            parent_for=partial(_backup_parent, self.layout),
-            read_expiry=lambda root: CodingArchPrivateDataBackupExpiryJournal(root).events(),
-            io=_private_io,
-            codec=_archive_codec,
-            label="Coding Arch",
-        )
+    _roots = _ROOTS
+    _retention = _RETENTION
+    _archive_io = _private_io
+    _archive_codec = _archive_codec
+    _archive_parent_for = staticmethod(_backup_parent)
+    _expiry_events = staticmethod(_read_expiry_events)
 
 
 @dataclass(frozen=True, slots=True)
