@@ -8,7 +8,6 @@ from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
     CODING_LSP_CAPABILITY,
     coding_capability_mount_mode,
-    coding_lsp_should_defer,
 )
 from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_IDS
 from loushang.harness.approval._plugin_resume_parents import (
@@ -21,6 +20,9 @@ from loushang.harness.resume_effects import (
     require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
 )
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
+from loushang.harness.session.composition_evidence import (
+    select_workspace_capability_startup,
+)
 
 from .activation_attempt import CodingResumeRecoveryRequired
 from .activation_attempt_v2 import CodingActivationAttemptV2
@@ -40,15 +42,20 @@ def _resume_capability_plugins_required(
         return False
     if plan_set_id == "coding-minimal":
         return False
+    lsp_plugin_id = "coding.lsp.default"
     lsp = coding_capability_mount_mode(settings_manager, CODING_LSP_CAPABILITY)
-    eager_lsp = lsp != "disabled" and not coding_lsp_should_defer(
-        enabled=True,
-        mode=lsp,
-        # Even an empty historical Session gains an activation intent before
-        # bootstrap. Without a startup receipt it follows the legacy route.
+    startup = select_workspace_capability_startup(
+        requested=(lsp_plugin_id,),
+        modes={lsp_plugin_id: lsp},
+        allow_workspace_tools=True,
+        excluded=(),
+        may_defer=(lsp_plugin_id,),
+        legacy_disabled=(),
+        # Activation records an intent before startup, even for empty history.
         has_history=True,
-        startup=history.startup,
+        read_startup=lambda: history.startup,
     )
+    eager_lsp = bool(startup.eager)
     if plan_set_id == "coding-standard":
         return eager_lsp
     if plan_set_id == "coding-architecture":
