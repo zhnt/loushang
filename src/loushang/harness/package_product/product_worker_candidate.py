@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from re import Pattern
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol, Self
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.operations import (
@@ -24,6 +24,9 @@ from loushang.harness.plugin_management.updates import PluginUpdateOperationEven
 from loushang.harness.resources.packages._file_consumption import (
     closing_descriptor,
     read_exact_bounded_file,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.committed_sets import (
     PackageCommittedSetJournal,
@@ -105,6 +108,16 @@ class NativeWorkerReleaseInput:
             )
 
 
+@dataclass(frozen=True, slots=True)
+class _ProductWorkerFactPolicy:
+    max_text: int
+    identifier: Pattern[str]
+    opaque: Pattern[str]
+    digest: Pattern[str]
+    native_profiles: Mapping[str, str]
+    label: str
+
+
 class ProductWorkerOptInFacts:
     __slots__ = ()
     owner_id: str
@@ -116,8 +129,26 @@ class ProductWorkerOptInFacts:
     owner_selection_generation: int
     kill_switch_generation: int
 
+    _fact_policy: ClassVar[_ProductWorkerFactPolicy]
+    _record_schema: ClassVar[RecordSchema]
+
+    def __post_init__(self) -> None:
+        policy = self._fact_policy
+        self._validate_opt_in(
+            max_text=policy.max_text, identifier=policy.identifier,
+            digest=policy.digest, native_profiles=policy.native_profiles,
+            label=policy.label,
+        )
+
     def to_dict(self) -> dict[str, object]:
-        raise NotImplementedError
+        return self._record_schema.encode(self, sort_keys=True)
+
+    @classmethod
+    def _decode_opt_in(cls, value: object) -> Self:
+        schema = cls._record_schema
+        if type(value) is not dict or set(value) != schema.keys:
+            raise ValueError(f"{cls._fact_policy.label} opt-in record is invalid")
+        return schema.decode(cls, value)
 
     def _validate_opt_in(
         self,
@@ -163,8 +194,19 @@ class ProductWorkerNativeClosureFacts:
     containment_launcher_digest: str
     containment_profile_digest: str
 
+    _fact_policy: ClassVar[_ProductWorkerFactPolicy]
+    _record_schema: ClassVar[RecordSchema]
+
+    def __post_init__(self) -> None:
+        policy = self._fact_policy
+        self._validate_native_closure(
+            max_text=policy.max_text, opaque=policy.opaque,
+            digest=policy.digest, native_profiles=policy.native_profiles,
+            label=policy.label,
+        )
+
     def to_dict(self) -> dict[str, object]:
-        raise NotImplementedError
+        return self._record_schema.encode(self)
 
     def _validate_native_closure(
         self,

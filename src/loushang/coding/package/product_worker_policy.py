@@ -9,10 +9,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import partial
-from hashlib import sha256
 
 from loushang.harness.package_product._worker_product_authority import (
     _derive_product_selected_worker_policy,
+    worker_session_discovery_fingerprint,
+    worker_session_scope_id,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -23,6 +24,7 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerNativeClosureFacts,
     ProductWorkerOptInFacts,
+    _ProductWorkerFactPolicy,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
@@ -37,19 +39,22 @@ from loushang.harness.worker.product_activation import (
     _POSIX_QUERY_CONTAINED_PROFILE_ID,
     _WINDOWS_LPAC_PROFILE_ID,
     ProductWorkerActivationPolicyV1,
-    _fingerprint,
 )
 
-_IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
-_OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
-_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_MAX_TEXT = 128
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = _POSIX_QUERY_CONTAINED_PROFILE_ID
 CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
 _NATIVE_PROFILES = {
     "linux-x86_64": CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     "windows-amd64": CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 }
+_FACT_POLICY = _ProductWorkerFactPolicy(
+    max_text=128,
+    identifier=re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z"),
+    opaque=re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z"),
+    digest=re.compile(r"[0-9a-f]{64}\Z"),
+    native_profiles=_NATIVE_PROFILES,
+    label="Coding Worker",
+)
 
 
 class CodingWorkerPolicySelectionError(WorkerOperationError):
@@ -73,29 +78,15 @@ class CodingWorkerOptInV1(ProductWorkerOptInFacts):
     kill_switch_generation: int
     require_worker: bool
 
-    def __post_init__(self) -> None:
-        self._validate_opt_in(
-            max_text=_MAX_TEXT,
-            identifier=_IDENTIFIER,
-            digest=_DIGEST,
-            native_profiles=_NATIVE_PROFILES,
-            label="Coding Worker",
-        )
-
-    def to_dict(self) -> dict[str, object]:
-        return _OPT_IN_ENCODE_SCHEMA.encode(self)
+    _fact_policy = _FACT_POLICY
 
     @classmethod
     def from_dict(cls, value: object) -> CodingWorkerOptInV1:
-        if type(value) is not dict or set(value) != _OPT_IN_SCHEMA.keys:
-            raise ValueError("Coding Worker opt-in record is invalid")
-        return _OPT_IN_SCHEMA.decode(cls, value)
+        return cls._decode_opt_in(value)
 
 
-_OPT_IN_SCHEMA = RecordSchema.for_dataclass(CodingWorkerOptInV1, lambda value: value)
-_OPT_IN_ENCODE_SCHEMA = RecordSchema(
-    _OPT_IN_SCHEMA.text_decoder,
-    tuple(sorted(_OPT_IN_SCHEMA.fields, key=lambda item: item.wire_key)),
+CodingWorkerOptInV1._record_schema = RecordSchema.for_dataclass(
+    CodingWorkerOptInV1, lambda value: value,
 )
 
 
@@ -104,20 +95,10 @@ class CodingWorkerNativeClosureV1(ProductWorkerNativeClosureFacts):
     """Authority-free native facts supplied by a separate Product owner."""
 
 
-    def __post_init__(self) -> None:
-        self._validate_native_closure(
-            max_text=_MAX_TEXT,
-            opaque=_OPAQUE,
-            digest=_DIGEST,
-            native_profiles=_NATIVE_PROFILES,
-            label="Coding Worker",
-        )
-
-    def to_dict(self) -> dict[str, object]:
-        return _NATIVE_CLOSURE_SCHEMA.encode(self)
+    _fact_policy = _FACT_POLICY
 
 
-_NATIVE_CLOSURE_SCHEMA = RecordSchema.for_dataclass(
+CodingWorkerNativeClosureV1._record_schema = RecordSchema.for_dataclass(
     CodingWorkerNativeClosureV1, lambda value: value
 )
 
@@ -125,13 +106,8 @@ _NATIVE_CLOSURE_SCHEMA = RecordSchema.for_dataclass(
 def coding_worker_session_scope_id(session_id: str) -> str:
     """Derive the exact Worker scope carried by a Product Session receipt."""
 
-    if not isinstance(session_id, str) or not session_id:
-        raise ValueError("Coding Worker Session identity is invalid")
-    return (
-        "session."
-        + sha256(
-            b"loushang.coding-worker-session-scope/v1\0" + session_id.encode("utf-8")
-        ).hexdigest()
+    return worker_session_scope_id(
+        session_id, domain=b"loushang.coding-worker-session-scope/v1\0", label="Coding",
     )
 
 
@@ -140,10 +116,8 @@ def coding_product_worker_session_fingerprint(
 ) -> str:
     """Hash exact locator provenance without exposing a machine-local path."""
 
-    if not isinstance(discovery, SessionDiscoveryMetadata):
-        raise TypeError("Coding Worker canary requires Session discovery metadata")
-    return _fingerprint(
-        "loushang.coding-product-worker-session/v1", discovery.to_dict()
+    return worker_session_discovery_fingerprint(
+        discovery, domain="loushang.coding-product-worker-session/v1", label="Coding",
     )
 
 

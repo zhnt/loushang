@@ -125,6 +125,7 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
     _ActivationStateStore,
+    _fingerprint,
 )
 from loushang.hosting.windows_backend_material import (
     WINDOWS_LPAC_PLATFORM_IMPORTS,
@@ -201,6 +202,22 @@ def _issue_selected_worker_receipt(
         active_session=active_session,
     )
     return owner, owner.issue()
+
+
+def worker_session_scope_id(session_id: str, *, domain: bytes, label: str) -> str:
+    """Derive the receipt and history scope for the same Session identity."""
+    if not isinstance(session_id, str) or not session_id:
+        raise ValueError(f"{label} Worker Session identity is invalid")
+    return "session." + sha256(domain + session_id.encode("utf-8")).hexdigest()
+
+
+def worker_session_discovery_fingerprint(
+    discovery: SessionDiscoveryMetadata, *, domain: str, label: str,
+) -> str:
+    """Hash the bounded transcript locator used by the Product witness."""
+    if not isinstance(discovery, SessionDiscoveryMetadata):
+        raise TypeError(f"{label} Worker canary requires Session discovery metadata")
+    return _fingerprint(domain, discovery.to_dict())
 
 
 def _derive_product_selected_worker_policy(
