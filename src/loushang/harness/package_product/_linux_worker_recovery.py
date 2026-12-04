@@ -156,6 +156,72 @@ class RecoveryBindings(Generic[HistoryT]):
         )
 
 
+_RegisteredReviewT = TypeVar("_RegisteredReviewT", bound=RegisteredOrphanReviewMethods)
+_RegisteredAttemptT = TypeVar("_RegisteredAttemptT", bound=_RetainedAttemptFields)
+_RegisteredIntentT = TypeVar("_RegisteredIntentT", bound=RegisteredPayloadRepairIntentMethods)
+
+
+@dataclass(frozen=True, slots=True)
+class PosixRegisteredWorkerRecovery(Generic[_RegisteredReviewT, _RegisteredAttemptT, _RegisteredIntentT]):
+    """Open the selected Product's recovery bindings at the start of each operation."""
+
+    bindings: Callable[[], RecoveryBindings]
+
+    def review(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredReviewT:
+        """Join the exact C5, gate, payload and orphan lease without writes."""
+        return cast(
+            _RegisteredReviewT, review_registered_orphan(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def repair_orphan(
+        self, product: PosixLocalWheelProductSessionOwner, *, expected_review: _RegisteredReviewT,
+    ) -> PackageEpochRuntimeLeaseV1:
+        """Repair the exact orphan lease while leaving payload and C5 for their owners."""
+        return repair_registered_orphan(self.bindings(), product, expected_review=expected_review)
+
+    def read_payload_intent(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredIntentT | None:
+        """Read the durable repair intent, including during partial stage deletion."""
+        return cast(
+            "_RegisteredIntentT | None", read_registered_intent(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def repair_payload(
+        self, product: PosixLocalWheelProductSessionOwner, *, expected_review: _RegisteredReviewT,
+    ) -> _RegisteredIntentT:
+        """Commit the exact repair intent before removing its verified original stage."""
+        return cast(
+            _RegisteredIntentT, repair_registered_payload(self.bindings(), product, expected_review=expected_review),
+        )
+
+    def settle_registered_c5(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Settle a registered attempt with exact no-effect evidence under custody."""
+        return cast(
+            _RegisteredAttemptT, settle_registered_c5(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def settle_crash_c5(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Retire and settle C5 under one offline runtime and GC transaction."""
+        return cast(
+            _RegisteredAttemptT, settle_crash_c5(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+    def recover_no_effect(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+    ) -> _RegisteredAttemptT:
+        """Retry the lease, payload and C5 settlement using their original owners."""
+        return cast(
+            _RegisteredAttemptT, recover_registered_no_effect(self.bindings(), product, attempt_id=attempt_id),
+        )
+
+
 def _read_history_receipt(
     bindings: HistoryProofBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,

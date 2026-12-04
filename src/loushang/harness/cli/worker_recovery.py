@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._linux_worker_recovery import (
+        PosixRegisteredWorkerRecovery,
         PosixWorkerGatedRecovery,
-        RecoveryBindings,
     )
     from loushang.harness.package_product._windows_worker_recovery import (
         WindowsCrashRecoveryCommand,
@@ -125,7 +124,7 @@ def execute_posix_worker_recovery_action(
     args: Namespace,
     *,
     gated_recovery: PosixWorkerGatedRecovery,
-    recovery_bindings: Callable[[], RecoveryBindings],
+    registered_recovery: PosixRegisteredWorkerRecovery,
 ) -> dict[str, object] | None:
     """Keep previews read-only and route mutations through their exact owners."""
     custody = gated_recovery.custody
@@ -206,12 +205,8 @@ def execute_posix_worker_recovery_action(
             }
         }
     if args.action == "settle-crashed-c5":
-        from loushang.harness.package_product._linux_worker_recovery import (
-            settle_crash_c5,
-        )
-
-        c5_settled = settle_crash_c5(
-            recovery_bindings(), product, attempt_id=args.attempt_id
+        c5_settled = registered_recovery.settle_crash_c5(
+            product, attempt_id=args.attempt_id,
         )
         return {
             "crashedC5Settlement": {
@@ -221,12 +216,8 @@ def execute_posix_worker_recovery_action(
             }
         }
     if args.action == "recover-registered-no-effect":
-        from loushang.harness.package_product._linux_worker_recovery import (
-            recover_registered_no_effect,
-        )
-
-        registered_settled = recover_registered_no_effect(
-            recovery_bindings(), product, attempt_id=args.attempt_id
+        registered_settled = registered_recovery.recover_no_effect(
+            product, attempt_id=args.attempt_id,
         )
         return {
             "registeredNoEffectRecovery": {

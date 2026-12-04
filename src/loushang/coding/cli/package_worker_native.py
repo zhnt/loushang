@@ -25,7 +25,7 @@ from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInOwner,
 )
 from loushang.coding.package.product_worker_registered_recovery import (
-    _recovery_bindings,
+    _REGISTERED_RECOVERY,
 )
 from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
@@ -108,7 +108,7 @@ _execute = _CANDIDATE_OPERATOR.bind_product_actions(
     recover=partial(
         execute_posix_worker_recovery_action,
         gated_recovery=_GATED_RECOVERY,
-        recovery_bindings=_recovery_bindings,
+        registered_recovery=_REGISTERED_RECOVERY,
     ),
     release=_release,
     query=query_coding_product_worker,

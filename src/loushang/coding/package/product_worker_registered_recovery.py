@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
+from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._linux_worker_recovery import (
+    PosixRegisteredWorkerRecovery,
     RecoveryBindings,
-    recover_registered_no_effect,
-    repair_registered_orphan,
-    review_registered_orphan,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
@@ -25,6 +20,11 @@ from .product_worker_history_retention import CodingWorkerHistoryRetentionReview
 from .product_worker_payload import CodingWorkerPayloadDebtPlanV1
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
+
+if TYPE_CHECKING:
+    from .product_worker_registered_payload_repair import (
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
 
 
 class CodingWorkerRegisteredRecoveryError(ValueError):
@@ -50,39 +50,6 @@ class CodingWorkerRegisteredOrphanReviewV1(RegisteredOrphanReviewMethods):
     unrecognized_worker_state_names: tuple[str, ...]
     repaired_orphan_lease: PackageEpochRuntimeLeaseV1 | None = None
     repaired_owner_revision: int | None = None
-
-
-def review_coding_product_worker_registered_orphan(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWorkerRegisteredOrphanReviewV1:
-    """Join exact C5, gate, payload, and orphan lease without changing them."""
-    return cast(
-        CodingWorkerRegisteredOrphanReviewV1,
-        review_registered_orphan(_recovery_bindings(), product, attempt_id=attempt_id),
-    )
-
-
-def repair_coding_product_worker_registered_orphan(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    expected_review: CodingWorkerRegisteredOrphanReviewV1,
-) -> PackageEpochRuntimeLeaseV1:
-    """Repair only the dead runtime lease; payload and C5 remain separate."""
-    return repair_registered_orphan(
-        _recovery_bindings(), product, expected_review=expected_review
-    )
-
-
-def recover_coding_product_worker_registered_no_effect(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingProductWorkerRetainedAttemptV1:
-    """Run exact, independently retryable lease, payload, and C5 owners."""
-    return cast(
-        CodingProductWorkerRetainedAttemptV1,
-        recover_registered_no_effect(
-            _recovery_bindings(), product, attempt_id=attempt_id
-        ),
-    )
 
 
 __all__ = [
@@ -122,3 +89,14 @@ def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV
         host_domain=_HOST_DOMAIN,
         cleanup_owner_message="Coding Worker cleanup requires its Linux Product owner",
     )
+
+
+_REGISTERED_RECOVERY: PosixRegisteredWorkerRecovery[
+    CodingWorkerRegisteredOrphanReviewV1,
+    CodingProductWorkerRetainedAttemptV1,
+    CodingWorkerRegisteredPayloadRepairIntentV1,
+] = PosixRegisteredWorkerRecovery(bindings=_recovery_bindings)
+
+review_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.review
+repair_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.repair_orphan
+recover_coding_product_worker_registered_no_effect = _REGISTERED_RECOVERY.recover_no_effect
