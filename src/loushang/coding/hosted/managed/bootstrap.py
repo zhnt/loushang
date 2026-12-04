@@ -86,14 +86,10 @@ def create_coding_managed_attempt(
     if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
                                     or managed_mux.application_id != launch.application_id):
         raise ValueError("managed Mux binding does not match application")
-    from loushang.apphost.managed.workspaces import WorkspaceRegistry
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
-    catalog = CodingWorkspaceCatalog(
-        WorkspaceRegistry(launch.application_root.parent / "workspaces"),
-        launch.session_root,
-        launch.store_state_root or launch.application_root.parent / "session-stores",
-        model=model,
+    catalog = CodingWorkspaceCatalog._for_managed_application(
+        launch.application_root, launch.session_root, launch.store_state_root, model=model,
     )
     return _create_coding_attempt(
         application_root=launch.application_root, application_id=launch.application_id,

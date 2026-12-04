@@ -1938,6 +1938,21 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         self._loaded = False
         self._closed = False
 
+    @classmethod
+    def _for_managed_application(
+        cls, application_root: Path, session_root: Path, store_state_root: Path | None,
+        *, model: Model | ModelSelection | None = None,
+    ) -> Self:
+        """Bind the managed layout to the same workspace catalog and registry."""
+        from ..managed.workspaces import WorkspaceRegistry
+
+        deployment_root = application_root.parent
+        return cls(
+            WorkspaceRegistry(deployment_root / "workspaces"),
+            session_root, store_state_root or deployment_root / "session-stores",
+            model=model,
+        )
+
     def _create_catalog(
         self, path: Path, workspace_id: str | None = None
     ) -> WorkspaceCatalogT:
