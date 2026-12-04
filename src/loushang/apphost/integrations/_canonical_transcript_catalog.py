@@ -16,6 +16,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -348,6 +349,7 @@ class _CanonicalHostedIdentityPolicy:
     metadata_key: str
     create_namespace: str
     filename_prefix: str
+    format_id: str
 
     def create_identity(self, request: SessionCreateRequestV1) -> str:
         return canonical_create_session_id(request, namespace=self.create_namespace)
@@ -526,6 +528,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
         manager: ProductTranscriptSession,
         *,
         read: Callable[..., WriterHistoryT],
+        max_bytes: int,
         bind: Callable[[SessionIdentityV1, WriterHistoryT], BindingT],
     ) -> None:
         from loushang.harness.transcript._resume_continuation import (
@@ -534,7 +537,10 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
         previous = self.history_binding
         history = await read_history_after_writer_update(
-            self.record.path, manager, read=read, current_header=lambda: self.record.header,
+            self.record.path,
+            manager,
+            read=partial(read, max_bytes=max_bytes),
+            current_header=lambda: self.record.header,
             error=self._candidate_error,
         )
         # Storage belongs to the concrete slotted Product record.
@@ -973,7 +979,7 @@ class _CanonicalTranscriptCatalogMethods(
 ):
     _shared_store_views: ClassVar[bool] = False
     _hosted_identity: ClassVar[_CanonicalHostedIdentityPolicy]
-    _make_hosted_record: Callable[..., RecordT]
+    _hosted_record_type: Callable[..., RecordT]
 
     scopes: tuple[CanonicalTranscriptScope, ...]
     _records: dict[SessionCandidateRefV1, RecordT]
@@ -1121,6 +1127,28 @@ class _CanonicalTranscriptCatalogMethods(
     def _new_root_creation(self) -> bool:
         return False
 
+    def _make_hosted_record(
+        self,
+        scope: CanonicalTranscriptScope,
+        path: Path,
+        revision: str,
+        header: ConversationHeader,
+        identity: SessionIdentityV1,
+        compatibility: str,
+        operation: str,
+        *,
+        compatible: bool = True,
+    ) -> RecordT:
+        projection = project_canonical_transcript_identity(
+            scope, identity, revision,
+            product_id=self._hosted_identity.product_id,
+            compatibility_id=compatibility,
+            format_id=self._hosted_identity.format_id,
+        )
+        return self._hosted_record_type(
+            projection, identity, scope, path, operation, header, compatible,
+        )
+
     def _project_catalog_record(
         self,
         scope: CanonicalTranscriptScope,
@@ -1175,9 +1203,7 @@ class _CanonicalTranscriptCatalogMethods(
             None,
         )
 
-    async def _delete_canonical_history(
-        self, identity: SessionIdentityV1, session_path: Callable[[Path, str], Path],
-    ) -> None:
+    async def delete_session_history(self, identity: SessionIdentityV1) -> None:
         from loushang.harness.transcript.lifecycle import delete_agent_transcript_jsonl
 
         async with self._lock:
@@ -1185,7 +1211,9 @@ class _CanonicalTranscriptCatalogMethods(
             scope = self._admitted_scope(identity.scope, identity.scope_fingerprint)
             if scope is None:
                 raise self._catalog_error()
-            path = session_path(scope.session_dir, identity.session_id)
+            path = self._hosted_identity.session_path(
+                scope.session_dir, identity.session_id, error=self._catalog_error_class(),
+            )
             record = await settled_io(self._read_record, scope, path)
             if record is None or record.identity != identity or not self._record_compatible(record):
                 raise self._catalog_error()

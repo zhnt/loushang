@@ -38,7 +38,6 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     canonical_hosted_scope_fingerprint,
     canonical_transcript_scope_fingerprint,
     open_canonical_transcript_candidate,
-    project_canonical_transcript_identity,
     validate_canonical_transcript_scope,
 )
 from loushang.appserver.protocol import (
@@ -99,6 +98,7 @@ _HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
     metadata_key=_METADATA_KEY,
     create_namespace="coding.hosted.create/v1",
     filename_prefix="hosted-",
+    format_id="coding.jsonl",
 )
 
 
@@ -190,22 +190,10 @@ class _Record:
     compatible: bool = True
 
 
-def _coding_hosted_record(
-    scope: CodingHostedScopeV1,
-    path: Path,
-    revision: str,
-    header: ConversationHeader,
-    identity: SessionIdentityV1,
-    compatibility: str,
-    operation: str,
-    *,
-    compatible: bool = True,
-) -> _Record:
-    projection = project_canonical_transcript_identity(
-        scope, identity, revision, product_id=CODING_PRODUCT_ID,
-        compatibility_id=compatibility, format_id="coding.jsonl",
-    )
-    return _Record(projection, identity, scope, path, operation, header, compatible)
+def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
+    from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
+
+    return CodingHostedHistoryBindingV1
 
 
 class CodingHostedCandidateBindingV1(
@@ -243,12 +231,9 @@ class CodingHostedResumeSourceV1(
 
     async def refresh_after_model_change(self, manager: SessionManager) -> None:
         """Refresh the detached view from the original Writer before releasing it."""
-        from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
-
         await self._replace_history_after_writer_update(
-            manager,
-            read=partial(read_coding_resume_snapshot, max_bytes=MAX_CODING_RESUME_HISTORY_BYTES),
-            bind=CodingHostedHistoryBindingV1,
+            manager, read=read_coding_resume_snapshot, max_bytes=_MAX_TRANSCRIPT_BYTES,
+            bind=_hosted_history_display_type(),
         )
 
 
@@ -276,9 +261,7 @@ class CodingHostedHistoryCandidateBindingV1(
         )
 
     def take_binding(self) -> CodingHostedHistoryBindingV1:
-        from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
-
-        return self._take_display(CodingHostedHistoryBindingV1)
+        return self._take_display(_hosted_history_display_type())
 
     def take_resume_source(self) -> CodingHostedResumeSourceV1:
         return self._take_resume_source(self.take_binding, CodingHostedResumeSourceV1)
@@ -338,8 +321,9 @@ class CodingHostedSessionCatalogV1(
     """Canonical create/resume owner over exact injected transcript directories."""
 
     _hosted_identity = _HOSTED_IDENTITY
-    _make_hosted_record = staticmethod(_coding_hosted_record)
+    _hosted_record_type = _Record
     _history_header = staticmethod(inspect_coding_resume_header)
+    _history_display_factory = staticmethod(_hosted_history_display_type)
     _history_candidate_type = _Candidate
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
 
@@ -406,20 +390,12 @@ class CodingHostedSessionCatalogV1(
         # Managed catalogs additionally fence workspace/runtime before IO.
         return None
 
-    async def delete_session_history(self, identity: SessionIdentityV1) -> None:
-        await self._delete_canonical_history(identity, _hosted_session_path)
-
     def _read_history_snapshot(
         self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
     ) -> CodingResumeHistoryPreview:
         return read_coding_resume_snapshot(
             path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
-
-    def _history_display_factory(self) -> type[CodingHostedHistoryBindingV1]:
-        from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
-
-        return CodingHostedHistoryBindingV1
 
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
