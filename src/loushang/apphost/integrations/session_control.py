@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -2653,14 +2655,6 @@ class _HostedResumePreparationInput(Generic[_HostedResumePlanT, _HostedResumePol
     plan: _HostedResumePlanT
     policy: _HostedResumePolicyT
     model: Model
-    workspace: Path
-    require_subject: Callable[[], None]
-    require_current_admission: Callable[[], None]
-    input_ids: Callable[[], tuple[str, str]]
-
-    def identify_attempt(self) -> tuple[str, str, str]:
-        request_id, record_id = self.input_ids()
-        return f"resume-attempt:{token_hex(16)}", request_id, record_id
 
 
 class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
@@ -2801,10 +2795,10 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         submission_id: str,
         read_policy: Callable[[], _HostedResumePolicyT],
         read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
-        prepare: Callable[
-            [_HostedResumePreparationInput[_HostedResumePlanT, _HostedResumePolicyT]],
-            Awaitable[_HostedCommittedResumeT],
-        ],
+        prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
+        prepare_epoch: Callable[[Path, Callable[[], None]], str],
+        select_plugins: Callable[[_HostedResumePlanT], tuple[Path, tuple[object, ...]]],
+        continue_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
         close_history: Callable[[], Awaitable[None]],
         bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
     ) -> _HostedCommittedResumeT:
@@ -2829,10 +2823,25 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                 require_subject()
                 self.require_resume_not_closing()
 
-            continuation = await prepare(_HostedResumePreparationInput(
-                plan, policy, model, workspace, require_subject, require_current_admission,
-                partial(_HostedResumeInputExecutionWork.durable_input_ids, self._identity, submission_id),
-            ))
+            def identify_attempt() -> tuple[str, str, str]:
+                request_id, record_id = _HostedResumeInputExecutionWork.durable_input_ids(
+                    self._identity, submission_id,
+                )
+                return f"resume-attempt:{token_hex(16)}", request_id, record_id
+
+            admitted = _HostedResumePreparationInput(plan, policy, model)
+            continuation = await prepare_first_input(
+                plan,
+                prepare_epoch=partial(prepare_epoch, workspace, require_subject),
+                select_plugins=partial(select_plugins, plan),
+                identify=identify_attempt,
+                subject_digest=subject_digest,
+                clock=lambda: time.time_ns() // 1_000_000,
+                require_current=lambda _: require_current_admission(),
+                created_at=lambda: datetime.now(UTC),
+                identify_record=lambda reference: reference,
+                continue_input=partial(continue_input, admitted),
+            )
             await self.complete_resume_handoff(
                 continuation.session,
                 close_history=close_history,

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent.types import StreamFn
@@ -272,59 +271,45 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        async def prepare(
+        async def continue_input(
             admitted: _HostedResumePreparationInput[SessionActivationPlanV1, NativeResumePolicy],
+            **prepared: Unpack[CodingFirstResumeInput],
         ) -> CodingResumePreparedContinuation:
             plan = admitted.plan
-
-            async def continue_input(**prepared: Unpack[CodingFirstResumeInput]) -> CodingResumePreparedContinuation:
-                return await prepare_coding_resume_continuation(
-                    manager_type=self._source.manager_type,
-                    session_file=self._source.record.path,
-                    plan=plan,
-                    current_owner_inputs=plan.owner_inputs,
-                    text=text,
-                    images=images,
-                    input_metadata=input_metadata,
-                    services=self._services,
-                    model=admitted.model,
-                    stream_fn=self._stream_fn,
-                    tools=self._tools,
-                    output_capture_factory=self._output_capture_factory,
-                    approval_resolver=self._approval,
-                    no_tools=self._no_tools,
-                    allowed_tool_names=self._allowed_tool_names,
-                    tool_policy_evaluator=HostReferencePolicy.bind_workspace(
-                        admitted.policy, self._workspace_policy,
-                    ),
-                    _hosted_workspace=self._hosted_workspace,
-                    observe_input_identity=self._control.retain_resume_input,
-                    product_owner_selection=self._product_owner_selection,
-                    resume_writer_factory=self._source.writer_factory,
-                    **prepared,
-                )
-
-            return await prepare_first_input(
-                plan,
-                prepare_epoch=lambda: self._product_owner_selection.prepare_resume_epoch(
-                    self._hosted_workspace.anchor if self._hosted_workspace is not None else admitted.workspace,
-                    require_current_admission=admitted.require_subject,
-                    settings_manager=self._services.settings_manager,
-                    historical_origin=self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None,
-                    recheck_caller_after_selection=True,
+            return await prepare_coding_resume_continuation(
+                manager_type=self._source.manager_type,
+                session_file=self._source.record.path,
+                plan=plan,
+                current_owner_inputs=plan.owner_inputs,
+                text=text,
+                images=images,
+                input_metadata=input_metadata,
+                services=self._services,
+                model=admitted.model,
+                stream_fn=self._stream_fn,
+                tools=self._tools,
+                output_capture_factory=self._output_capture_factory,
+                approval_resolver=self._approval,
+                no_tools=self._no_tools,
+                allowed_tool_names=self._allowed_tool_names,
+                tool_policy_evaluator=HostReferencePolicy.bind_workspace(
+                    admitted.policy, self._workspace_policy,
                 ),
-                select_plugins=lambda: select_first_input_plugins(
-                    plan, no_tools=self._no_tools, history=self._source.history,
-                    session_dir=self._source.record.scope.session_dir,
-                    settings_manager=self._services.settings_manager,
-                ),
-                identify=admitted.identify_attempt,
-                subject_digest=subject_digest,
-                clock=lambda: time.time_ns() // 1_000_000,
-                require_current=lambda _: admitted.require_current_admission(),
-                created_at=lambda: datetime.now(UTC),
-                identify_record=lambda reference: reference,
-                continue_input=continue_input,
+                _hosted_workspace=self._hosted_workspace,
+                observe_input_identity=self._control.retain_resume_input,
+                product_owner_selection=self._product_owner_selection,
+                resume_writer_factory=self._source.writer_factory,
+                **prepared,
+            )
+
+        def prepare_epoch(workspace: Path, require_subject: Callable[[], None]) -> str:
+            hosted = self._hosted_workspace
+            return self._product_owner_selection.prepare_resume_epoch(
+                hosted.anchor if hosted is not None else workspace,
+                require_current_admission=require_subject,
+                settings_manager=self._services.settings_manager,
+                historical_origin=hosted.legacy_plugin_origin if hosted is not None else None,
+                recheck_caller_after_selection=True,
             )
 
         def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:
@@ -337,7 +322,13 @@ class CodingDeferredHostedSessionV1(
             text,
             scope=scope, subject_control=subject_control, subject_digest=subject_digest,
             submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
-            prepare=prepare, close_history=lambda: self._source.close(), bind=bind,
+            prepare_first_input=prepare_first_input, prepare_epoch=prepare_epoch,
+            select_plugins=lambda plan: select_first_input_plugins(
+                plan, no_tools=self._no_tools, history=self._source.history,
+                session_dir=self._source.record.scope.session_dir,
+                settings_manager=self._services.settings_manager,
+            ),
+            continue_input=continue_input, close_history=lambda: self._source.close(), bind=bind,
         )
         return _ActivatedHostedResumeV1(
             continuation.session, continuation.attempt_id, continuation.input_record_id,
