@@ -934,6 +934,19 @@ class RepositoryCloseoutPolicy:
             read_python=lambda: self.task.config["python"],
         )
 
+    def _repository_repair_turn(self, proposal, evidence):
+        prepared = project_prepared_session_work_turns(
+            self._compile_repository_repair(proposal, evidence),
+            images=None,
+            follow_up_messages=(),
+        )
+        if len(prepared) != 1:
+            raise GoalError("protected repository Method changed")
+        turn = prepared[0]
+        if turn.step_id != "repair" or turn.planned_constraint or turn.audit_policy:
+            raise GoalError("protected repository Method changed")
+        return turn
+
     def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
         action = proposal.action
         if action.name == "stop":
@@ -960,8 +973,6 @@ class RepositoryCloseoutPolicy:
                 source={**common, "phase": "inspect"},
             )
         repair_turn = self._repository_repair_turn(proposal, evidence)
-        if repair_turn is None:
-            raise GoalError("protected repository Method changed")
         operation, spec, original = self._new_repository_turn_executor(
             self.execution_session, turns=(repair_turn,),
         ).prepare_submission(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,6 +23,11 @@ from loushang.harnesswork.goal import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.records import document, plain
+from loushang.harnesswork.integrations.session import (
+    PreparedSessionWorkTurn,
+    SessionTurnExecutor,
+    project_prepared_session_work_turns,
+)
 from loushang.harnesswork.integrations.transcript import (
     CONTRACT_KEY,
     WorkTranscriptSource,
@@ -105,6 +110,10 @@ class FixedGoalVerificationProfile:
     inspect_verification: Callable[..., VerificationEvidence]
 
 
+class _FixedRepairTurn(PreparedSessionWorkTurn, Protocol):
+    plan_mode: str | None
+
+
 class FixedVerificationGoalPolicy(ABC):
     """Bind fixed inputs, original verification Work and its completion evidence.
 
@@ -114,6 +123,7 @@ class FixedVerificationGoalPolicy(ABC):
 
     policy_id: str
     _fixed_verification: ClassVar[FixedGoalVerificationProfile]
+    _create_fixed_repair_executor: Callable[..., SessionTurnExecutor]
 
     def __init__(
         self,
@@ -244,8 +254,40 @@ class FixedVerificationGoalPolicy(ABC):
         }
 
     @abstractmethod
-    def prepare_repair(self, basis: GoalBasis, snapshot, previous) -> WorkCandidate | PolicyStop:
-        """Prepare a Product repair from the original failed verification."""
+    def _compile_fixed_repair(
+        self, basis: GoalBasis, previous,
+    ) -> Sequence[_FixedRepairTurn]:
+        """Compile Product Method turns from the original failed verification."""
+
+    def prepare_repair(self, basis: GoalBasis, snapshot, previous):
+        """Validate and bind the Product Method against current failed verification."""
+        op_id, common = self._operation_inputs(basis, snapshot)
+        prepared = self._compile_fixed_repair(basis, previous)
+        if not prepared or any(
+            t.plan_mode != "fixed" or t.method_id != basis.goal.metadata["method_id"]
+            for t in prepared
+        ):
+            return PolicyStop("unsupported Method or executor")
+        if any(
+            t.metadata.get("planned_constraint") or t.metadata.get("audit_policy")
+            for t in prepared
+        ):
+            return PolicyStop(
+                "Method constraint/audit execution is unsupported by this profile"
+            )
+        turns = project_prepared_session_work_turns(
+            prepared,
+            images=None,
+            follow_up_messages=(),
+        )
+        operation, spec, executor = self._create_fixed_repair_executor(
+            self.execution_session, turns=turns,
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            planned=True, source=self.transcript_source,
+        )
+        self.prepared[op_id] = WorkExecutionBinding(executor, executor)
+        return WorkCandidate(basis, operation, spec, {**common, "phase": "repair"})
 
     def prepare_verification(self, basis: GoalBasis, snapshot, source, tests, code):
         """Prepare the original fixed verifier; preparation performs no execution."""

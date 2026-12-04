@@ -33,11 +33,7 @@ from loushang.harnesswork.integrations.planning import (
     observe_cold_planning_goal,
     trusted_planning_material,
 )
-from loushang.harnesswork.integrations.session import (
-    PreparedSessionWorkTurn,
-    SessionWorkTurn,
-    project_prepared_session_work_turns,
-)
+from loushang.harnesswork.integrations.session import PreparedSessionWorkTurn
 from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
     _RepositoryGoalLifetime,
@@ -84,12 +80,12 @@ _CLOSEOUT_BUDGET = GoalPhaseBudget(
 )
 
 
-def _prepare_repository_repair_turn(
+def _compile_repository_repair_turns(
     task_path: Path,
     workspace: Path,
     make_prompt: Callable[[], str],
-) -> SessionWorkTurn | None:
-    """Compile the protected repository Method and verify its repair shape."""
+) -> Sequence[PreparedSessionWorkTurn]:
+    """Compile the protected Method using the Coding domain."""
     descriptor = MethodDescriptor(
         **json.loads((task_path.parent / "method.json").read_bytes())
     )
@@ -103,15 +99,7 @@ def _prepare_repository_repair_turn(
             make_prompt(), workspace, method_policy=MethodPolicy.explicit(descriptor.id)
         )
     )
-    prepared = project_prepared_session_work_turns(
-        cast(Sequence[PreparedSessionWorkTurn], turns), images=None, follow_up_messages=()
-    )
-    if len(prepared) != 1:
-        return None
-    turn = prepared[0]
-    if turn.step_id != "repair" or turn.planned_constraint or turn.audit_policy:
-        return None
-    return turn
+    return cast(Sequence[PreparedSessionWorkTurn], turns)
 
 
 def _repository_limits(task: RepositoryTask):
@@ -315,8 +303,8 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
 
         return observe_delegation(self, batch, run, reports)
 
-    def _repository_repair_turn(self, proposal, evidence):
-        return _prepare_repository_repair_turn(
+    def _compile_repository_repair(self, proposal, evidence):
+        return _compile_repository_repair_turns(
             self.task.path,
             self.root,
             lambda: "Implement the admitted action.\n"

@@ -17,25 +17,19 @@ from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalBasis,
     GoalError,
-    PolicyStop,
     Requirement,
-    WorkCandidate,
 )
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedGoalVerificationProfile,
     FixedVerificationGoalPolicy,
+    _FixedRepairTurn,
     put_goal_input,
     read_goal_input,
 )
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     GoalEvidenceUnavailable as GoalEvidenceUnavailable,
 )
-from loushang.harnesswork.integrations.session import (
-    PreparedSessionWorkTurn,
-    project_prepared_session_work_turns,
-)
-from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.loader import MethodLoader
 from loushang.method.runtime import (
     MethodDomainProfile,
@@ -111,9 +105,9 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
         inspect_verification=inspect_verification,
     )
 
-    def prepare_repair(self, basis: GoalBasis, snapshot, previous):
-        """Bind the original Method after the caller has checked current failure evidence."""
-        op_id, common = self._operation_inputs(basis, snapshot)
+    _create_fixed_repair_executor = staticmethod(_create_coding_turn_executor)
+
+    def _compile_fixed_repair(self, basis: GoalBasis, previous) -> Sequence[_FixedRepairTurn]:
         request = (
             "Repair calculator.py using these actual current verification failures. "
             "Only calculator.py may change. Preserve exact function signatures. "
@@ -131,7 +125,7 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
                 }
             )
         )
-        prepared = MethodDomainRuntime(
+        turns = MethodDomainRuntime(
             profile=MethodDomainProfile(domain="coding")
         ).prepare_turns(
             MethodDomainRequest(
@@ -140,31 +134,7 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
                 method_policy=MethodPolicy.explicit("goal-calculator-repair"),
             )
         )
-        if not prepared or any(
-            t.plan_mode != "fixed" or t.method_id != basis.goal.metadata["method_id"]
-            for t in prepared
-        ):
-            return PolicyStop("unsupported Method or executor")
-        if any(
-            t.metadata.get("planned_constraint") or t.metadata.get("audit_policy")
-            for t in prepared
-        ):
-            return PolicyStop(
-                "Method constraint/audit execution is unsupported by this profile"
-            )
-        turns = project_prepared_session_work_turns(
-            cast(Sequence[PreparedSessionWorkTurn], prepared),
-            images=None,
-            follow_up_messages=(),
-        )
-        operation, spec, executor = _create_coding_turn_executor(
-            self.execution_session, turns=turns,
-        ).prepare_submission(
-            session_id=basis.header.session_id, operation_id=op_id,
-            planned=True, source=self.transcript_source,
-        )
-        self.prepared[op_id] = WorkExecutionBinding(executor, executor)
-        return WorkCandidate(basis, operation, spec, {**common, "phase": "repair"})
+        return cast(Sequence[_FixedRepairTurn], turns)
 
 
 def initial_metadata(root: Path, blobs: SessionBlobStore) -> Mapping[str, object]:
