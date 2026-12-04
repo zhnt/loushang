@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypeVar
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -606,9 +606,25 @@ class LocalDiscoveryEvidenceError(ValueError):
         return str(self)
 
 
-class _LocalDiscoveryReader(Protocol):
+_LocalDiscoveryLayoutT = TypeVar("_LocalDiscoveryLayoutT")
+_LocalDiscoveryLayoutCo = TypeVar("_LocalDiscoveryLayoutCo", covariant=True)
+
+
+_LocalDiscoveryLayoutContra = TypeVar("_LocalDiscoveryLayoutContra", contravariant=True)
+
+
+class _OpenDiscoveryPreviewOwner(Protocol[_LocalDiscoveryLayoutContra]):
+    def __call__(
+        self, layout: _LocalDiscoveryLayoutContra, /, *, workspace_guard: Callable[[], None],
+    ) -> AbstractContextManager[_PreviewOwner]: ...
+
+
+class _LocalDiscoveryReader(Protocol[_LocalDiscoveryLayoutCo]):
     @property
     def workspace(self) -> Path: ...
+
+    @property
+    def layout(self) -> _LocalDiscoveryLayoutCo: ...
 
     @property
     def scope_id(self) -> str: ...
@@ -638,7 +654,7 @@ class LocalDiscoveryEvidence:
 
     def read_installations(
         self,
-        client: _LocalDiscoveryReader,
+        client: _LocalDiscoveryReader[object],
         *,
         product_id: str,
         read_inert_kinds: _ReadInertKinds,
@@ -881,7 +897,7 @@ class LocalDiscoveryEvidence:
         self.owner_evidence["catalogGeneration"] = catalog.catalog_generation
         self.owner_evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
 
-    def recheck_installations(self, client: _LocalDiscoveryReader) -> None:
+    def recheck_installations(self, client: _LocalDiscoveryReader[object]) -> None:
         rows = self.rows
         diagnostics = self.diagnostics
         completeness = self.completeness
@@ -1018,7 +1034,7 @@ class _LocalDiscoveryCatalogProjection(Protocol):
 
 
 def discover_local_plugins(
-    client: _LocalDiscoveryReader,
+    client: _LocalDiscoveryReader[_LocalDiscoveryLayoutT],
     *,
     product_id: str,
     query: str,
@@ -1026,12 +1042,15 @@ def discover_local_plugins(
     source: LocalSource,
     limit: int,
     max_rows: int,
-    read_product_fence: Callable[[Path], bool],
-    read_inert_kinds: _ReadInertKinds,
+    resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
+    fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
+    open_preview_owner: _OpenDiscoveryPreviewOwner[_LocalDiscoveryLayoutT],
+    legacy_kinds: Mapping[str, str],
+    artifact_kinds: frozenset[str],
+    validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
-    fallback_metadata: Callable[[ResourceCatalogInputReceipt], tuple[list[dict[str, object]], set[str]]],
     catalog_admission_error: type[RuntimeError],
     fallback_authority_error: type[RuntimeError],
 ) -> dict[str, object]:
@@ -1048,9 +1067,21 @@ def discover_local_plugins(
     workspace = client.workspace
     discovery = LocalDiscoveryEvidence()
     try:
-        if read_product_fence(workspace):
+        layout = resolve_layout(workspace)
+        if layout != client.layout:
+            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
+        if fenced_product_exists(layout):
             discovery.read_installations(
-                client, product_id=product_id, read_inert_kinds=read_inert_kinds
+                client, product_id=product_id,
+                read_inert_kinds=partial(
+                    read_fenced_inert_data_kinds,
+                    open_owner=lambda: open_preview_owner(
+                        client.layout, workspace_guard=client.assert_workspace_current,
+                    ),
+                    legacy_kinds=legacy_kinds,
+                    artifact_kinds=artifact_kinds,
+                    validate_artifact=validate_artifact,
+                ),
             )
         else:
             discovery.diagnostics.add("local_discovery_product_not_fenced")
@@ -1078,7 +1109,9 @@ def discover_local_plugins(
         discovery.diagnostics.add("local_discovery_catalog_unavailable")
         if receipt is not None:
             try:
-                rows, diagnostics = fallback_metadata(receipt)
+                rows, diagnostics = read_local_native_fallback_metadata(
+                    receipt, max_rows=max_rows, authority_error=fallback_authority_error,
+                )
             except fallback_authority_error:
                 return blocked_local_plugin_discovery(product_id, "local_discovery_catalog_authority_invalid")
             discovery.rows.extend(rows)

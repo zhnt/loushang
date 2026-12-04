@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 from loushang.coding.package.epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
@@ -29,12 +28,10 @@ from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
 )
 from loushang.harness.plugin_management.current_preview import (
-    LocalDiscoveryEvidenceError,
     LocalKind,
     LocalSource,
     blocked_local_plugin_discovery,
     discover_local_plugins,
-    read_fenced_inert_data_kinds,
     read_local_native_fallback_metadata,
 )
 from loushang.harness.plugin_management.current_preview import (
@@ -75,25 +72,15 @@ def discover_coding_local_plugins(
 ) -> dict[str, object]:
     """Read Product-declared sources and Catalog metadata without startup or repair."""
 
-    def read_product_fence(workspace: Path) -> bool:
-        layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        if layout != client.layout:
-            raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
-        return coding_fenced_product_exists(layout)
-
     return discover_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
         max_rows=_MAX_ROWS,
-        read_product_fence=read_product_fence,
-        read_inert_kinds=partial(
-            read_fenced_inert_data_kinds,
-            open_owner=lambda: CodingFencedProductReadOnlyPreviewOwner.open(
-                client.layout, workspace_guard=client.assert_workspace_current,
-            ),
-            legacy_kinds=_LEGACY_RESOURCE_KINDS,
-            artifact_kinds=frozenset({"skill", "prompt"}),
-            validate_artifact=validate_coding_data_wheel,
-        ),
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        fenced_product_exists=coding_fenced_product_exists,
+        open_preview_owner=CodingFencedProductReadOnlyPreviewOwner.open,
+        legacy_kinds=_LEGACY_RESOURCE_KINDS,
+        artifact_kinds=frozenset({"skill", "prompt"}),
+        validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,
         prepare_receipt=lambda workspace: CodingResourceLoader(
             workspace_root=workspace
@@ -102,7 +89,6 @@ def discover_coding_local_plugins(
             prepare_coding_catalog_projection,
             source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
         ),
-        fallback_metadata=_fallback_native_metadata,
         catalog_admission_error=CodingResourceCatalogAdmissionError,
         fallback_authority_error=_NativeFallbackAuthorityError,
     )
