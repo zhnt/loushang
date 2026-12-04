@@ -16,6 +16,7 @@ from collections.abc import (
     Iterable,
     Iterator,
     Mapping,
+    Sequence,
 )
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
@@ -45,7 +46,13 @@ from loushang.harness.session.execution_scope import (
 )
 from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
-from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState, Requirement
+from loushang.harnesswork.goal import (
+    CommandReceipt,
+    GoalError,
+    GoalHeader,
+    GoalState,
+    Requirement,
+)
 from loushang.harnesswork.goal.contracts import (
     GoalAcceptancePolicy,
     GoalAssessment,
@@ -1654,6 +1661,52 @@ class _SessionGoalLifetime:
 
     def _open_for_commands(self) -> None:
         raise NotImplementedError
+
+    def _create_profile_goal(
+        self,
+        goal_id: str,
+        *,
+        command_id: str,
+        limit: int | None,
+        default_limit: int,
+        default_planning_limit: int,
+        planning_limits: Callable[[], Mapping[str, int]],
+        initial_metadata: Callable[[], Mapping[str, object]],
+        requirements: Callable[[], Sequence[Requirement]],
+    ) -> CommandReceipt:
+        """Validate and publish a Goal using the original durable create request on replay."""
+        self._open_for_commands()
+        profile = self._profile
+        planning_limit = (
+            profile.limits["work_intents"]
+            if self._model_planning and profile
+            else default_planning_limit
+        )
+        if limit is None:
+            limit = planning_limit if self._model_planning else default_limit
+        if self._model_planning and limit != planning_limit:
+            raise GoalError(
+                f"model-planning profile fixes the total Work limit at {planning_limit}"
+            )
+        core = self.controller
+        if self._delegation is not None and any(old != goal_id for old in core.history.goals):
+            raise GoalError("delegated profile requires a fresh owner for a new Goal")
+        prior = core.history.commands.get(command_id)
+        if prior is not None:
+            metadata = json.loads(prior.request)["data"]["metadata"]
+        else:
+            metadata = initial_metadata()
+            if self._model_planning:
+                metadata = {
+                    **metadata,
+                    "profile": core.header.policy_id,
+                    "planning_limits": planning_limits(),
+                }
+            if self._allowance is not None and self._allowance.hosted_limits is not None:
+                metadata = {**metadata, "hosted_execution_limits": dict(self._allowance.hosted_limits)}
+        return core.create(
+            goal_id, requirements(), command_id=command_id, limit=limit, metadata=metadata,
+        )
 
     def _current_execution(self):
         if self._coordinator is None:

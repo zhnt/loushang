@@ -7,7 +7,6 @@ writer-last resource scope without another execution queue.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -302,51 +301,26 @@ class CodingGoal(_SessionGoalLifetime):
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
-        self._open_for_commands()
-        planning_limit = (
-            self._profile.limits["work_intents"]
-            if self._model_planning and self._profile
-            else 20
-        )
-        limit = (
-            (planning_limit if self._model_planning else 6) if limit is None else limit
-        )
-        if self._model_planning and limit != planning_limit:
-            raise GoalError(
-                f"model-planning profile fixes the total Work limit at {planning_limit}"
-            )
-        if self._delegation is not None and any(
-            old != goal_id for old in self.controller.history.goals
-        ):
-            raise GoalError("delegated profile requires a fresh owner for a new Goal")
-        prior = self.controller.history.commands.get(command_id)
-        metadata = (
-            json.loads(prior.request)["data"]["metadata"]
-            if prior is not None
-            else (
-                self._profile.initial_metadata(self.workspace, self._policy.blobs)
-                if self._profile is not None
-                else initial_metadata(self.workspace, self._policy.blobs)
-            )
-        )
-        if self._model_planning and prior is None:
+        def planning_limits():
             from ._goal_proposal import LIMITS
 
-            metadata = {
-                **metadata,
-                "profile": self.controller.header.policy_id,
-                "planning_limits": self._profile.limits
-                if self._profile is not None
-                else LIMITS,
-            }
-        if prior is None and self._allowance is not None and self._allowance.hosted_limits is not None:
-            metadata = {**metadata, "hosted_execution_limits": dict(self._allowance.hosted_limits)}
-        return self.controller.create(
+            return self._profile.limits if self._profile is not None else LIMITS
+
+        def make_metadata():
+            factory = self._profile.initial_metadata if self._profile is not None else initial_metadata
+            return factory(self.workspace, self._policy.blobs)
+
+        return self._create_profile_goal(
             goal_id,
-            (self._profile.requirements if self._profile is not None else REQUIREMENTS),
             command_id=command_id,
             limit=limit,
-            metadata=metadata,
+            default_limit=6,
+            default_planning_limit=20,
+            planning_limits=planning_limits,
+            initial_metadata=make_metadata,
+            requirements=lambda: (
+                self._profile.requirements if self._profile is not None else REQUIREMENTS
+            ),
         )
 
     async def query(self, goal_id: str) -> CodingGoalView:
