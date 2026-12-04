@@ -11019,3 +11019,32 @@ format was added. Coding CLI has 2,881 lines, in-degree two and out-degree
 audited 1,006 external lines. This is 16,512 below fixed main and 27,955
 above target. Full P1–P4, native Windows and final ownership review remain
 open.
+
+### POSIX SDK backup retention and read custody
+
+The POSIX SDK status entry opens the original read-only epoch through the
+Harness archive read source. The source reads the retained archive and
+expiry evidence and rechecks the workspace around the Installation status
+projection. The CLI management forwarding scope exited. The existing Harness
+read custody now admits the Installation layout, acquires the read-only
+epoch, checks the Product state and transfers custody to the reader. Coding
+binds its original Installation roots, archive policy, record types and SDK
+entry signatures.
+[Backup source and read custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+[Coding SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+
+The baseline and candidate each passed 94 targeted Linux cases covering
+partial state, missing read locks, workspace replacement, interrupted deletion
+and frozen topology observations. Three long CLI replay variants were
+deselected for this batch. The baseline also passed the added status assertion
+on a current workspace before replacement. At `7bbc90ec0`, the final targeted
+rerun passed both the status and workspace-replacement case and the interrupted
+deletion case. The Coding SDK factory and read-owner open signatures match.
+Scoped Ruff and mypy passed.
+
+Coding removed 12 lines and added three. Harness removed 48 lines and added
+51, so production source fell by six lines. Package has 13,597 physical lines,
+in-degree 12 and out-degree seven. Coding has 41,940 directory lines and
+42,946 attributed lines including 1,006 externally attributed lines. This is
+16,521 below fixed main and 27,946 above target. Full P1–P4, native Windows
+and final ownership review remain open.
