@@ -9865,3 +9865,37 @@ has 43,393 directory lines and 110 directed internal edges. Including
 1,006 existing externally attributed lines, Coding has 44,399 lines,
 15,068 below fixed main and 29,399 above the target. Full P1–P4 and
 native Windows acceptance remain open.
+
+### Private-data journal state binding and expiry acceptance
+
+[Harness Plugin Management](../../../../src/loushang/harness/plugin_management/_private_data_journal.py)
+now binds the Product state root to the existing POSIX JSONL constructors
+for deletion, restore, restore confirmation and archive expiry. Each
+original Coding journal supplies its filename, decoder, limits and error
+text. The constructors still validate the root before initializing the
+journal and preserve the original reader and writer lock policies. The
+four Coding constructor bodies exited.
+
+[Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+now uses one acceptance check for POSIX and Windows archive expiry. Each
+route supplies its existing plan and confirmation types. The check still
+rejects a mismatched fingerprint before entering either native write scope.
+The Coding expiry acceptance body exited. There is no new compatibility
+entry or persisted format.
+
+Both `4880678a4` and `5d3bd08a7` passed the same 30 managed non-live Linux
+cases. These include the three real POSIX CLI and SDK scenarios, original
+journal reads and malformed record precedence, and controlled Windows
+archive expiry, including failure while borrowing the restore scope.
+The direct comparison matched 25 observations, including all four public
+constructor signatures, positional and named calls, rejected state paths,
+and expiry refusal before reading the Product. The temporary probe was
+removed. Scoped Ruff and mypy passed. This batch has no native Windows run.
+
+Coding removed 70 lines and added 34. Harness added 46 net, for a system
+production Python increase of ten lines. Package has 13,769 physical
+lines, in-degree 12 and out-degree seven. Coding has 43,357 directory
+lines and 110 directed internal edges. With the existing 1,006 lines of
+external attribution, Coding has 44,363 lines. It is 15,104 lines below
+fixed main and 29,363 above target. Full P1–P4 and native Windows acceptance
+remain open.
