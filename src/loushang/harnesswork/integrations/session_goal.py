@@ -285,6 +285,9 @@ class InteractiveTaskWork:
     _task_domain: str
     _decode_task_proposal: ClassVar[Callable[..., Any]]
     _task_proposal_rejection: ClassVar[type[GoalError]]
+    _prepare_task_method: ClassVar[
+        Callable[[str, Path, str | None], Sequence[PreparedSessionWorkTurn]]
+    ]
     action_evidence = {
         name: sorted(values) for name, values in INTERACTIVE_TASK_ACTION_EVIDENCE.items()
     }
@@ -332,6 +335,12 @@ class InteractiveTaskWork:
             raw, known_evidence=known_evidence, contract=contract,
             decode=self._decode_task_proposal, rejection=self._task_proposal_rejection,
         )
+
+    def method_identity(self, name: str | None) -> str | None:
+        if name is None:
+            return None
+        turns = self._prepare_task_method("task contract", self.root, name)
+        return workspace_digest(canonical([vars(turn) for turn in turns]).encode())
 
     def planning_context(self, basis):
         self.current_contract = self.contract(basis)
@@ -394,7 +403,10 @@ class InteractiveTaskWork:
             return self._bind_report(
                 basis, opid, "inspect", "InspectGoalTask", snapshot, {"files": list(snapshot)}
             )
-        turns = self._prepare_task_turns(basis, proposal)
+        prompt = self._task_repair_prompt(basis, proposal)
+        turns = self._prepare_task_method(
+            prompt, self.root, self.contract(basis)["method"],
+        )
         prepared = tuple(
             replace(
                 t,
@@ -891,6 +903,9 @@ class RepositoryCloseoutPolicy:
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
     _repository_domain: ClassVar[str]
+    _prepare_recorded_repository_method: ClassVar[
+        Callable[[Path, Path, Callable[[], str]], Sequence[PreparedSessionWorkTurn]]
+    ]
     pending_review: Mapping[str, object] | None
     pending_verification: dict[str, object] | None
 
@@ -981,6 +996,16 @@ class RepositoryCloseoutPolicy:
             return None
         return turn
 
+    @classmethod
+    def prepare_repair_turn(
+        cls, task_path: Path, workspace: Path, make_prompt: Callable[[], str],
+    ) -> SessionWorkTurn | None:
+        """Use the one protected repair plan for both admission and execution."""
+        turns = cls._prepare_recorded_repository_method(
+            task_path.parent / "method.json", workspace, make_prompt,
+        )
+        return cls.project_repair_turn(turns)
+
     def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
         action = proposal.action
         if action.name == "stop":
@@ -1006,7 +1031,9 @@ class RepositoryCloseoutPolicy:
                 step_id="inspect", binding=WorkExecutionBinding(executor, cancellation=executor),
                 source={**common, "phase": "inspect"},
             )
-        repair_turn = self.project_repair_turn(self._compile_repository_repair(proposal, evidence))
+        repair_turn = self.prepare_repair_turn(
+            self.task.path, self.root, partial(self._repository_repair_prompt, proposal, evidence),
+        )
         if repair_turn is None:
             raise GoalError("protected repository Method changed")
         operation, spec, original = self._new_repository_turn_executor(

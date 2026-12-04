@@ -111,7 +111,8 @@ class FixedGoalVerificationProfile:
 
 
 class _FixedRepairTurn(PreparedSessionWorkTurn, Protocol):
-    plan_mode: str | None
+    @property
+    def plan_mode(self) -> str | None: ...
 
 
 class FixedVerificationGoalPolicy(ABC):

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import cast
 
 from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._verification_work import (
@@ -12,6 +11,7 @@ from loushang.coding.adapters._verification_work import (
     prepare_coding_python_verification,
 )
 from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
+from loushang.coding.domain.app import CodingDomainApp
 from loushang.harness.artifacts import SessionBlobStore
 from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
@@ -31,12 +31,6 @@ from loushang.harnesswork.integrations.fixed_verification_goal import (
     GoalEvidenceUnavailable as GoalEvidenceUnavailable,
 )
 from loushang.method.loader import MethodLoader
-from loushang.method.runtime import (
-    MethodDomainProfile,
-    MethodDomainRequest,
-    MethodDomainRuntime,
-    MethodPolicy,
-)
 
 POLICY_ID = "coding-calculator/v1"
 read = read_goal_input
@@ -125,16 +119,9 @@ class CalculatorPolicy(FixedVerificationGoalPolicy):
                 }
             )
         )
-        turns = MethodDomainRuntime(
-            profile=MethodDomainProfile(domain="coding")
-        ).prepare_turns(
-            MethodDomainRequest(
-                request,
-                self.root,
-                method_policy=MethodPolicy.explicit("goal-calculator-repair"),
-            )
+        return CodingDomainApp().prepare_selected_turns(
+            request, self.root, "goal-calculator-repair",
         )
-        return cast(Sequence[_FixedRepairTurn], turns)
 
 
 def initial_metadata(root: Path, blobs: SessionBlobStore) -> Mapping[str, object]:

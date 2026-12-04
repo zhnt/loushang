@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import json as json
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
+from loushang.coding.domain.app import CodingDomainApp
 from loushang.harness.policy import ToolPolicySubject
 from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
@@ -25,13 +24,7 @@ from loushang.harnesswork.integrations.session_goal import (
     InteractiveTaskWork,
     _InteractiveGoalLifetime,
 )
-from loushang.method.runtime import (
-    MethodDomainProfile,
-    MethodDomainRequest,
-    MethodDomainRuntime,
-    MethodPolicy,
-    resolve_method_policy,
-)
+from loushang.method.runtime import resolve_method_policy
 
 from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
@@ -105,41 +98,20 @@ class _Domain(InteractiveTaskWork):
     _inspect_task_verification = staticmethod(inspect_verification)
     _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
     _publish_task_report = staticmethod(publish_report)
+    _prepare_task_method = staticmethod(CodingDomainApp().prepare_selected_turns)
 
     @staticmethod
     def _workspace_snapshot(root):
         return workspace_snapshot(root)
 
-    def method_identity(self, name):
-        if name is None:
-            return None
-        runtime = MethodDomainRuntime(profile=MethodDomainProfile("coding"))
-        turns = runtime.prepare_turns(
-            MethodDomainRequest(
-                "task contract", self.root, method_policy=MethodPolicy.explicit(name)
-            )
-        )
-        return hashlib.sha256(canonical([vars(t) for t in turns]).encode()).hexdigest()
-
-    def _prepare_task_turns(self, basis, proposal):
-        request = (
+    @staticmethod
+    def _task_repair_prompt(basis, proposal):
+        return (
             "Implement this development goal using the existing file tools. "
             "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
             + basis.goal.requirements[0].text
             + "\nNext action: "
             + proposal.rationale
-        )
-        method = self.contract(basis)["method"]
-        return MethodDomainRuntime(
-            profile=MethodDomainProfile("coding")
-        ).prepare_turns(
-            MethodDomainRequest(
-                request,
-                self.root,
-                method_policy=MethodPolicy.explicit(method)
-                if method
-                else MethodPolicy.off(),
-            )
         )
 
 

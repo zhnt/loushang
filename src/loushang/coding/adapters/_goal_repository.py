@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import partial
-from pathlib import Path
-from types import SimpleNamespace
-from typing import cast
 
+from loushang.coding.domain.app import CodingDomainApp
 from loushang.foundation.platform_paths import (
     resolve_platform_home as resolve_platform_home,
 )
@@ -33,7 +30,6 @@ from loushang.harnesswork.integrations.planning import (
     observe_cold_planning_goal,
     trusted_planning_material,
 )
-from loushang.harnesswork.integrations.session import PreparedSessionWorkTurn
 from loushang.harnesswork.integrations.session_goal import (
     RepositoryCloseoutPolicy,
     _RepositoryGoalLifetime,
@@ -41,14 +37,6 @@ from loushang.harnesswork.integrations.session_goal import (
 from loushang.harnesswork.integrations.verification import (
     validate_repository_check_result,
 )
-from loushang.method.loader import MethodLoader
-from loushang.method.runtime import (
-    MethodDomainProfile,
-    MethodDomainRequest,
-    MethodDomainRuntime,
-    MethodPolicy,
-)
-from loushang.method.types import MethodDescriptor
 
 from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy
@@ -78,28 +66,6 @@ _CLOSEOUT_BUDGET = GoalPhaseBudget(
     },
     blocked_by={"planning": ("repair",), "inspect": ("repair",)},
 )
-
-
-def _compile_repository_repair_turns(
-    task_path: Path,
-    workspace: Path,
-    make_prompt: Callable[[], str],
-) -> Sequence[PreparedSessionWorkTurn]:
-    """Compile the protected Method using the Coding domain."""
-    descriptor = MethodDescriptor(
-        **json.loads((task_path.parent / "method.json").read_bytes())
-    )
-    turns = MethodDomainRuntime(
-        profile=MethodDomainProfile(domain="coding"),
-        method_loader=cast(
-            MethodLoader, SimpleNamespace(discover_methods=lambda cwd: [descriptor])
-        ),
-    ).prepare_turns(
-        MethodDomainRequest(
-            make_prompt(), workspace, method_policy=MethodPolicy.explicit(descriptor.id)
-        )
-    )
-    return cast(Sequence[PreparedSessionWorkTurn], turns)
 
 
 def _repository_limits(task: RepositoryTask):
@@ -291,6 +257,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
     _prepare_repository_verification = staticmethod(prepare_coding_repository_check)
     _new_repository_turn_executor = staticmethod(_create_coding_turn_executor)
     _publish_repository_report = staticmethod(publish_report)
+    _prepare_recorded_repository_method = staticmethod(CodingDomainApp().prepare_recorded_turns)
 
     @staticmethod
     def _repository_delegation_key() -> str:
@@ -303,11 +270,9 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
 
         return observe_delegation(self, batch, run, reports)
 
-    def _compile_repository_repair(self, proposal, evidence):
-        return _compile_repository_repair_turns(
-            self.task.path,
-            self.root,
-            lambda: "Implement the admitted action.\n"
+    def _repository_repair_prompt(self, proposal, evidence):
+        return (
+            "Implement the admitted action.\n"
             + canonical(
                 {
                     "proposal": proposal.data(),
@@ -315,7 +280,7 @@ class RepositoryDomain(RepositoryCloseoutPolicy):
                     "evidence": evidence,
                     **(self.allowance.model_budget() if self.allowance is not None else {}),
                 }
-            ),
+            )
         )
 
     def planning_material(self, snapshot):

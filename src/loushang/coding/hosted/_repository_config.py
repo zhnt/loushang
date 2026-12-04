@@ -9,12 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding.adapters._goal_repository import (
+    RepositoryDomain,
     RepositoryProfile,
-    _compile_repository_repair_turns,
 )
 from loushang.coding.adapters._goal_repository_hosted_task import HostedRepositoryTask
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1, _finite_positive
-from loushang.harnesswork.integrations.session_goal import RepositoryCloseoutPolicy
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,9 +61,9 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
             session_roots=tuple(scope.session_dir for scope in launch.scopes),
             interpreter=sys.executable,
         )
-        turns = _compile_repository_repair_turns(
+        repair_turn = RepositoryDomain.prepare_repair_turn(
             task.path, task.root, lambda: "Validate protected Method"
         )
-        if RepositoryCloseoutPolicy.project_repair_turn(turns) is None:
+        if repair_turn is None:
             raise ValueError("hosted repository requires the single repair Method")
         return RepositoryProfile(task)
