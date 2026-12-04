@@ -34,12 +34,17 @@ from loushang.harnesswork.goal.contracts import (
 )
 from loushang.harnesswork.goal.records import (
     GoalError,
+    GoalHeader,
     GoalHistory,
     canonical,
     plain,
 )
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedVerificationGoalPolicy,
+)
+from loushang.harnesswork.integrations.goal_store import (
+    JsonlGoalRecordStore,
+    inspect_cold_goal,
 )
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
@@ -261,6 +266,59 @@ def observe_cold_planning_trace(
         )
     except (ValueError, OSError, KeyError) as error:
         return {"status": "unknown", "reason": str(error)}
+
+
+def inspect_profile_goal(
+    *,
+    workspace: Path,
+    data_root: Path,
+    session_id: str,
+    goal_id: str,
+    session_directory: Path | None,
+    profile: RepositoryGoalProfile | None,
+    fixed_policy: type[FixedVerificationGoalPolicy],
+    read_planning_contract: Callable[[], tuple[str, Mapping[str, int]]],
+    read_planning_policy: Callable[[], Callable[..., Any]],
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    make_view: Callable[..., _ObservationT],
+    project_assessment: Callable[..., _ObservationT],
+    apply_trace: Callable[[_ObservationT, dict[str, object]], _ObservationT],
+) -> _ObservationT:
+    """Reopen a fixed or model-planned Goal using its original store and Work authorities."""
+
+    def reject(header, actual, state):
+        planning_id, limits = read_planning_contract()
+        if actual != header and actual != GoalHeader(session_id, session_id, planning_id):
+            return make_view(state, "not_checked", "unsupported_policy")
+        if actual.policy_id == planning_id and (
+            plain(state.metadata.get("planning_limits")) != limits
+            or state.limit != limits["work_intents"]
+        ):
+            return make_view(state, "not_checked", "unsupported_planning_limits")
+        return None
+
+    def project(directory, history, basis, facts, log, blobs):
+        if profile is not None:
+            return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
+        assessment = fixed_policy.assess_detached(
+            basis, facts, workspace=workspace, blobs=blobs, event_log=log,
+        )
+        view = project_assessment(basis.goal, assessment, unresolved=facts.unresolved)
+        planning_id, _ = read_planning_contract()
+        if basis.header.policy_id != planning_id:
+            return view
+        trace = observe_cold_planning_trace(
+            read_planning_policy, basis, facts, directory=directory,
+            workspace=workspace, history=history, blobs=blobs, event_log=log,
+        )
+        return apply_trace(view, trace)
+
+    return inspect_cold_goal(
+        data_root=data_root, session_id=session_id, goal_id=goal_id,
+        policy_id=profile.policy_id if profile is not None else fixed_policy.policy_id,
+        new_read_only_store=new_read_only_store, reject=reject, project=project,
+        session_directory=session_directory,
+    )
 
 
 class PlanningWork:

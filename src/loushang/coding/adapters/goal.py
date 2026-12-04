@@ -48,9 +48,9 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
-from loushang.harnesswork.goal import GoalHeader, GoalState
+from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
-from loushang.harnesswork.goal.records import plain
+from loushang.harnesswork.goal.contracts import goal_assessment_validity
 from loushang.harnesswork.goal.records import replay as replay
 from loushang.harnesswork.integrations.goal_store import (
     _open_cold_goal_records as _open_cold_goal_records,
@@ -65,10 +65,9 @@ from loushang.harnesswork.integrations.goal_store import (
     goal_work_log_path as _goal_work_log_path,  # noqa: F401
 )
 from loushang.harnesswork.integrations.goal_store import (
-    inspect_cold_goal,
     inspect_goal_in_session,
 )
-from loushang.harnesswork.integrations.planning import observe_cold_planning_trace
+from loushang.harnesswork.integrations.planning import inspect_profile_goal
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
@@ -94,17 +93,7 @@ class CodingGoalView:
 
 
 def _view(state, assessment, *, unresolved=False, busy=False) -> CodingGoalView:
-    validity = (
-        "unknown"
-        if unresolved or busy
-        else "current"
-        if assessment.status == "satisfied"
-        else assessment.proof.get("validity", "unknown")
-        if assessment.status == "needs_user"
-        else "outdated"
-        if state.status == "completed"
-        else "not_satisfied"
-    )
+    validity = goal_assessment_validity(state, assessment, unresolved=unresolved, busy=busy)
     return CodingGoalView(state, validity, assessment.reason, unresolved)
 
 
@@ -343,42 +332,17 @@ def inspect_session_goal(*, session, goal_id: str) -> CodingGoalView:
 
 def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, session_directory=None):
     """Cold read without creating a model Session, dispatching or writing events."""
-    def reject(header, actual, state):
-        from ._goal_proposal import LIMITS
-        from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
-
-        supported = actual == header or actual == GoalHeader(
-            session_id, session_id, PLANNING_POLICY_ID
-        )
-        if not supported:
-            return CodingGoalView(state, "not_checked", "unsupported_policy")
-        if actual.policy_id == PLANNING_POLICY_ID and (
-            plain(state.metadata.get("planning_limits")) != LIMITS
-            or state.limit != LIMITS["work_intents"]
-        ):
-            return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
-        return None
-
-    def project(directory, history, basis, facts, log, blobs):
-        if profile is not None:
-            return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
-        assessment = CalculatorPolicy.assess_detached(
-            basis, facts, workspace=workspace, blobs=blobs, event_log=log,
-        )
-        view = _view(basis.goal, assessment, unresolved=facts.unresolved)
-        from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
-
-        if basis.header.policy_id != PLANNING_POLICY_ID:
-            return view
-        trace = observe_cold_planning_trace(
-            _read_planning_policy, basis, facts,
-            directory=directory, workspace=workspace, history=history, blobs=blobs, event_log=log,
-        )
-        return replace(view, planning=trace)
-
-    return inspect_cold_goal(
-        data_root=data_root, session_id=session_id, goal_id=goal_id,
-        policy_id=profile.policy_id if profile is not None else POLICY_ID,
-        new_read_only_store=partial(GoalJournal, read_only=True),
-        reject=reject, project=project, session_directory=session_directory,
+    return inspect_profile_goal(
+        workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
+        session_directory=session_directory, profile=profile, fixed_policy=CalculatorPolicy,
+        read_planning_contract=_read_planning_contract, read_planning_policy=_read_planning_policy,
+        new_read_only_store=partial(GoalJournal, read_only=True), make_view=CodingGoalView,
+        project_assessment=_view, apply_trace=lambda view, trace: replace(view, planning=trace),
     )
+
+
+def _read_planning_contract():
+    from ._goal_proposal import LIMITS
+    from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
+
+    return PLANNING_POLICY_ID, LIMITS
