@@ -118,3 +118,102 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
         with pytest.raises(OSError, match=fault):
             client.restore(plan)
     assert events == expected.split()
+
+
+@pytest.mark.parametrize("action", ("restore-confirmation", "expiry-preview"))
+@pytest.mark.parametrize("cancel", (False, True))
+def test_archive_preview_releases_the_original_read_history(action, cancel, monkeypatch, tmp_path):
+    from loushang.coding.package import (
+        private_data_windows_backup_expiry_preview as expiry,
+    )
+    from loushang.coding.package import private_data_windows_restore_preview as restore
+    from loushang.harness.package_product import _private_data_custody as custody
+
+    trace = []
+    result = object()
+    layout = SimpleNamespace(scope_id="workspace:" + "a" * 64)
+    client = object.__new__(clients.CodingWindowsArchBackupCandidateClientV1)
+    for name, value in (("workspace", tmp_path), ("layout", layout)):
+        object.__setattr__(client, name, value)
+
+    @contextmanager
+    def scope(label):
+        trace.append(f"{label}:enter")
+        try:
+            yield 19
+        finally:
+            trace.append(f"{label}:close")
+
+    product = SimpleNamespace(
+        epoch_runtime=SimpleNamespace(
+            borrow_existing_product_state_root_descriptor=lambda: scope("descriptor"),
+        ),
+    )
+
+    @contextmanager
+    def open_product(selected, **options):
+        assert selected is layout
+        with scope("product"):
+            yield product
+            options["check_completed"]()
+
+    def read(self, *args):
+        trace.append("query")
+        if cancel:
+            raise asyncio.CancelledError()
+        return result
+
+    class History:
+        def __init__(self, selected, admitted, descriptor):
+            assert (selected, admitted, descriptor) == (layout, product, 19)
+            trace.append("history:open")
+
+        verify_confirmation = read
+
+        def _close(self):
+            trace.append("history:close")
+
+    def require_bound(self, selected, admitted, *, read_only):
+        assert selected is layout and admitted is product and read_only
+        trace.append("validate")
+
+    def hold_read(self, selected, admitted, *, read_only):
+        assert selected is layout and admitted is product and read_only
+        return scope("read-fence")
+
+    client_type = type(client)
+    monkeypatch.setattr(client_type, "_assert_workspace_identity", lambda _: trace.append("workspace"))
+    monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
+    monkeypatch.setattr(custody, "hold_windows_private_data_read_product", open_product)
+    targets = type(restore._ARCH_TARGET_ACCESS)
+    monkeypatch.setattr(targets, "require_bound", require_bound)
+    monkeypatch.setattr(targets, "hold_read", hold_read)
+    monkeypatch.setattr(restore, "_CodingWindowsRestoreReader", History)
+    monkeypatch.setattr(expiry, "_CodingWindowsRestoreReader", History)
+    monkeypatch.setattr(expiry.CodingWindowsArchPrivateDataBackupExpiryPreview, "_preview_expiry_from_history", read)
+
+    key = client.installation_key
+    backup_id = "b" * 64
+    confirmation_id = "arch-restore-confirm:" + "c" * 64
+    plan = restores.CodingArchPrivateDataRestorePlanV1(
+        key, backup_id, "deletion:original", "present:" + "d" * 64, 1, "absent",
+    )
+    def operation():
+        if action == "restore-confirmation":
+            return client.restore_confirm_verify(plan, confirmation_id)
+        return client.backup_expiry_preview(backup_id, confirmation_id)
+
+    if cancel:
+        with pytest.raises(asyncio.CancelledError):
+            operation()
+    else:
+        assert operation() is result
+
+    expected = [
+        "workspace", "product:enter", "validate", "read-fence:enter",
+        "descriptor:enter", "history:open", "query", "history:close",
+        "descriptor:close", "read-fence:close",
+    ]
+    if not cancel:
+        expected.append("workspace")
+    assert trace == [*expected, "product:close"]
