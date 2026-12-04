@@ -10923,3 +10923,33 @@ added. Coding has 42,013 directory and 43,019 attributed lines with the
 existing external attribution. This is 16,448 below fixed main and 28,019
 above target. Full P1–P4, native Windows and final ownership review remain
 open.
+
+### Explicit Resume permission confirmation
+
+Harness Session now validates the ingress when the caller builds an explicit
+permission expansion request. It checks the Embedded Root, original actor,
+and exclusivity of the Embedded and Hosted subject inputs. It asks the original
+Hosted subject owner to verify its scope. When borrowing a confirmation it
+rechecks the bound attempt, subject, current Policy and execution scope, then
+reconstructs the exact Approval request with the original action ID. Coding
+supplies the Product identifiers, concrete types and error labels. The regular
+Embedded and Hosted first-input routes continue through their own subject
+admission.
+[Harness request and confirmation](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Coding entry](../../../../src/loushang/coding/resume/permission_confirmation.py)
+
+The baseline `164d2285e` passed 55 Linux permission and first-input cases.
+The candidate `819b77c01` passed the same cases, one import-boundary check and
+the separate Hosted AppService first-input case. The comparison matched three
+public signatures and ten V1/V2 request outcomes, including request arguments,
+fingerprints, preserved explicit action IDs, and refused inputs. Automatically
+generated action IDs matched in format. Scoped Ruff and mypy passed.
+
+Coding removed 68 lines and added 40. Harness removed 11 and added 65, for
+26 additional production lines in the source accounting script. Existing
+public entry points forward Product inputs to the shared owner. The batch
+introduced no persistent format or compatibility entry. Coding Resume has
+2,033 lines, in-degree six and out-degree five. Coding has 41,985 directory
+lines and 42,991 attributed lines including the previously audited 1,006
+external lines. This is 16,476 below fixed main and 27,991 above target.
+Full P1–P4, native Windows and final ownership review remain open.
