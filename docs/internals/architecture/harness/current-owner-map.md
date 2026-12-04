@@ -7192,6 +7192,10 @@ unmanaged publishing route, contribution IDs and cleanup-owner identity.
 Both public signatures matched. Scoped Ruff passed. The four-file mypy
 check passed at `a040f8ab2` after retaining the lifecycle protocol type
 through the existing nominal check.
+The preceding baseline passed 18 behavior tests. Its existing PLC9 inventory
+test failed because the expected `disabled_plugins` file set omits the
+Harness Session startup and Continuity modules already present at that
+baseline. The candidate matrix is still running.
 
 Coding removed 58 lines and added four for policy bindings. Harness gained
 56 lines net, adding two lines to product Python. Composition now has 5,286
@@ -7213,7 +7217,7 @@ source adapters have exited.
 The same 21 Linux tests passed on both revisions. They cover byte-budget
 rejection before discovery, transcript replacement, cancelled waiters and
 runtime close, and fallback above the full-history limit. All three public
-preview signatures matched. Scoped Ruff passed.
+preview signatures matched. Scoped Ruff and two-file mypy passed.
 
 Coding removed 37 lines and added seven for reader bindings. Harness
 gained 49 lines net and product Python grew by 19 lines. Coding runtime
