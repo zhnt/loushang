@@ -9,7 +9,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TextIO
+from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
 
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
@@ -105,6 +105,7 @@ if TYPE_CHECKING:
         AgentArgsT,
         AgentCliStatePreparationContext,
     )
+    from loushang.harness.cli.method_listing import MethodListingRequest
     from loushang.harness.scenario.cli import WorkflowCliRunner
 
 
@@ -538,6 +539,65 @@ async def run_standard_cli_operations(
     return await CliOperationSequence(
         compose_cli_operation_stages(stages, insertions)
     ).run(continue_after=frozenset({"export"}) if has_listing else frozenset())
+
+
+_VisibleMethodT = TypeVar("_VisibleMethodT")
+
+
+async def run_agent_cli_session_operations(
+    args: AgentCliArgs,
+    session: object,
+    services: object,
+    settings_manager: object | None,
+    *,
+    cwd: Path,
+    stdout: TextIO,
+    stderr: TextIO,
+    method_listing: MethodListingRequest,
+    discover_methods: Callable[[], Sequence[_VisibleMethodT]],
+    compile_plan: Callable[[_VisibleMethodT], object],
+    plugin_management: PluginManagementCliBinding | None = None,
+    evaluate_install_source: PolicyEvaluator | None = None,
+    on_policy_denied: PolicyDeniedHandler | None = None,
+    format_error: CliErrorFormatter = str,
+) -> int | None:
+    """Run the standard Session operations with Method and Package listings in order."""
+    from loushang.harness.cli.method_listing import run_method_listing_operation
+    from loushang.harness.cli.package_listing import (
+        run_session_package_listing_operation,
+    )
+
+    return await run_standard_cli_operations(
+        session, settings_manager, agent_standard_cli_operation_request(args),
+        stdout=stdout, stderr=stderr,
+        additional_listing_requested=args.list_packages or method_listing.requested,
+        plugin_management=plugin_management,
+        insertions=(
+            CliOperationInsertion(
+                CliOperationStage(
+                    "method_visibility",
+                    lambda: run_method_listing_operation(
+                        method_listing, discover_methods=discover_methods, compile_plan=compile_plan,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_skills",
+            ),
+            CliOperationInsertion(
+                CliOperationStage(
+                    "list_packages",
+                    lambda: run_session_package_listing_operation(
+                        args, session, services, cwd=cwd,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_plugins",
+            ),
+        ),
+        evaluate_install_source=evaluate_install_source,
+        on_policy_denied=on_policy_denied,
+        format_error=format_error,
+    )
 
 
 def run_session_listing_operation(

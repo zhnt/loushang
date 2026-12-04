@@ -7,6 +7,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import partial
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from uuid import uuid4
 
@@ -789,6 +790,38 @@ class SessionWorkHostPort:
     def _runtime(self) -> SessionWorkRuntime:
         runtime = self._runtime_or_factory
         return runtime() if callable(runtime) else runtime
+
+    @classmethod
+    def bind_prompt_recording(
+        cls,
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        *,
+        session_id: SessionIdReader,
+        event_log: EventLogBackend | None,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: Callable[[EventLogBackend], SessionWorkRuntime],
+    ) -> Callable[[str, int, int], Awaitable[None]]:
+        """Select direct or recorded prompt submission before binding message turns."""
+        runtime = None if event_log is None else work_runtime or partial(open_work, event_log)
+        return cls.bind_prompt_messages(
+            session, first_turn, session_id=session_id, work_runtime=runtime,
+        )
+
+    @classmethod
+    def bind_prompt_plan(
+        cls,
+        *,
+        session_id: SessionIdReader,
+        work_runtime: SessionWorkRuntime | None,
+        open_work: Callable[[], SessionWorkRuntime],
+    ) -> Callable[
+        [Sequence[object], SessionTurnHook, SessionTurnHook],
+        Awaitable[None],
+    ]:
+        """Submit the complete fixed plan through one lazily selected Work owner."""
+        port = cls(lambda: work_runtime or open_work())
+        return partial(port.submit_plan, session_id=session_id)
 
     @staticmethod
     def bind_prompt_messages(

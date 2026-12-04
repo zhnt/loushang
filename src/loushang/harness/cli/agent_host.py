@@ -10,7 +10,11 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Generic, TextIO, TypeVar, cast
 
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import (
+    AgentCliArgs,
+    agent_image_auto_resize,
+    resolve_agent_prompt_input,
+)
 from loushang.harness.cli.application import (
     AgentCliApplicationBinding,
     AgentCliApplicationState,
@@ -26,8 +30,10 @@ from loushang.harness.cli.launch import (
     resolve_effective_tui,
 )
 from loushang.harness.cli.turns import (
+    CliDomainPreparedTurn,
     CliKeywordRunner,
     CliPreparedTurn,
+    project_domain_turns_to_cli,
     run_keyword_cli_turns,
 )
 from loushang.harness.host.mode import ModeConfig, ModeName
@@ -270,6 +276,39 @@ def prepare_agent_cli_host_input(
                 prompt_input.follow_up_messages,
             ),
         )
+    )
+
+
+def prepare_agent_cli_session_input(
+    context: CliSessionContext[ArgsT, AgentCliApplicationState[ArgsT], object, object],
+    *,
+    prepare_turns: Callable[[str], Sequence[CliDomainPreparedTurn]],
+    project_plan_turns: Callable[
+        [Sequence[CliDomainPreparedTurn], Sequence[object] | None, tuple[str, ...]],
+        tuple[object, ...],
+    ],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Read and project the prepared Method or ordinary turns of a live CLI Session."""
+    bootstrap = context.bootstrap
+    return prepare_agent_cli_host_input(
+        resolve_input=lambda: resolve_agent_prompt_input(
+            context.args, stdin=bootstrap.stdin, cwd=bootstrap.project_root,
+            auto_resize_images=agent_image_auto_resize(context.state.settings_manager),
+        ),
+        prepare_turns=prepare_turns,
+        project_cli_turns=lambda turns: project_domain_turns_to_cli(
+            cast(Sequence[CliDomainPreparedTurn], turns)
+        ),
+        project_plan_turns=lambda turns, images, follow_up: project_plan_turns(
+            cast(Sequence[CliDomainPreparedTurn], turns),
+            cast(Sequence[object] | None, images),
+            follow_up,
+        ),
+        stderr=bootstrap.stderr,
+        format_error=format_error,
+        format_preparation_error=format_preparation_error,
     )
 
 

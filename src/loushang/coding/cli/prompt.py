@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any, TextIO
 
@@ -49,13 +49,6 @@ async def run_prompt_command(
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
     read_session_id = partial(session_identity, session)
-    turn_work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None = None
-    if work_event_log is not None:
-        turn_work_runtime = work_runtime or partial(
-            create_coding_work_runtime,
-            session=session, event_log=work_event_log, session_id=read_session_id,
-        )
-
     first_turn = SessionWorkTurn(
         text=prompt,
         images=images,
@@ -76,8 +69,12 @@ async def run_prompt_command(
         prompts=(prompt, *follow_up_messages),
         renderer=renderer,
         prepare=lambda: ensure_usable_session_model(session),
-        submit=SessionWorkHostPort.bind_prompt_messages(
-            session, first_turn, session_id=read_session_id, work_runtime=turn_work_runtime,
+        submit=SessionWorkHostPort.bind_prompt_recording(
+            session, first_turn, session_id=read_session_id,
+            event_log=work_event_log, work_runtime=work_runtime,
+            open_work=lambda log: create_coding_work_runtime(
+                session=session, event_log=log, session_id=read_session_id,
+            ),
         ),
         stderr=stderr,
         verbose=verbose,
@@ -103,19 +100,18 @@ async def run_prompt_plan_command(
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
     read_session_id = partial(session_identity, session)
-    work_port = SessionWorkHostPort(
-        lambda: work_runtime or create_coding_work_runtime(
-            session=session, event_log=work_event_log, session_id=read_session_id,
-        )
-    )
-
     return await run_agent_plain_prompt_plan(
         runtime=runtime,
         session=session,
         turns=turns,
         renderer=renderer,
         prepare=lambda: ensure_usable_session_model(session),
-        submit_plan=partial(work_port.submit_plan, session_id=read_session_id),
+        submit_plan=SessionWorkHostPort.bind_prompt_plan(
+            session_id=read_session_id, work_runtime=work_runtime,
+            open_work=lambda: create_coding_work_runtime(
+                session=session, event_log=work_event_log, session_id=read_session_id,
+            ),
+        ),
         turn_text=lambda turn: require_session_work_turn(turn).text,
         stderr=stderr,
         verbose=verbose,

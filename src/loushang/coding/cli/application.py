@@ -69,7 +69,6 @@ from loushang.coding.diagnostics.profile import (
 )
 from loushang.coding.domain import (
     CodingDomainApp,
-    CodingDomainPreparedTurn,
     CodingDomainRequest,
 )
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
@@ -129,27 +128,19 @@ from loushang.harness.cli import (
     AgentCliStatePreparationContext,
     AgentCliStatePreparationPorts,
     CliBootstrapContext,
-    CliOperationInsertion,
-    CliOperationStage,
     CliParseResult,
     CliPhaseResult,
     CliSessionContext,
     PreparedAgentCliHostInput,
     agent_cli_output_mode,
-    agent_image_auto_resize,
-    agent_standard_cli_operation_request,
     agent_tool_selection,
     capture_cli_parse,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
     format_agent_cli_help,
-    prepare_agent_cli_host_input,
-    project_domain_turns_to_cli,
-    resolve_agent_prompt_input,
     run_machine_resource_command,
     run_resource_toggle_operation,
-    run_standard_cli_operations,
 )
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
@@ -160,6 +151,7 @@ from loushang.harness.cli.agent_args import (
     copy_agent_cli_tool_registry,
     prepare_agent_cli_runtime_options,
 )
+from loushang.harness.cli.agent_host import prepare_agent_cli_session_input
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
     cli_options_match_defaults,
@@ -169,9 +161,10 @@ from loushang.harness.cli.application import (
     run_plugin_current_preview,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
-from loushang.harness.cli.method_listing import run_method_listing_operation
-from loushang.harness.cli.package_listing import run_session_package_listing_operation
+from loushang.harness.cli.host_operations import (
+    run_agent_cli_pre_runtime_operations,
+    run_agent_cli_session_operations,
+)
 from loushang.harness.cli.parser import RootCommandRoute
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
@@ -727,52 +720,16 @@ async def _run_coding_cli_operations(
         object,
     ],
 ) -> int | None:
-    args = context.args
-    session = context.session
     bootstrap = context.bootstrap
-    return await run_standard_cli_operations(
-        session,
-        context.state.settings_manager,
-        agent_standard_cli_operation_request(args),
-        stdout=bootstrap.stdout,
-        stderr=bootstrap.stderr,
-        additional_listing_requested=args.list_packages or args.method_listing.requested,
-        plugin_management=context.state.plugin_management,
-        insertions=(
-            CliOperationInsertion(
-                CliOperationStage(
-                    "method_visibility",
-                    lambda: run_method_listing_operation(
-                        args.method_listing,
-                        discover_methods=lambda: _coding_method_loader().discover_methods(
-                            bootstrap.project_root
-                        ),
-                        compile_plan=lambda method: MethodCompiler().compile(
-                            method, context=MethodContext(domain="coding")
-                        ),
-                        stdout=bootstrap.stdout,
-                        stderr=bootstrap.stderr,
-                        format_error=_format_cli_error,
-                    ),
-                ),
-                target_operation_id="list_skills",
-            ),
-            CliOperationInsertion(
-                CliOperationStage(
-                    "list_packages",
-                    lambda: run_session_package_listing_operation(
-                        args,
-                        session,
-                        context.state.services,
-                        cwd=bootstrap.project_root,
-                        stdout=bootstrap.stdout,
-                        stderr=bootstrap.stderr,
-                        format_error=_format_cli_error,
-                    ),
-                ),
-                target_operation_id="list_plugins",
-            ),
+    return await run_agent_cli_session_operations(
+        context.args, context.session, context.state.services, context.state.settings_manager,
+        cwd=bootstrap.project_root, stdout=bootstrap.stdout, stderr=bootstrap.stderr,
+        method_listing=context.args.method_listing,
+        discover_methods=lambda: _coding_method_loader().discover_methods(bootstrap.project_root),
+        compile_plan=lambda method: MethodCompiler().compile(
+            method, context=MethodContext(domain="coding")
         ),
+        plugin_management=context.state.plugin_management,
         evaluate_install_source=_package_source_policy_reason,
         on_policy_denied=partial(_record_package_source_denial, context.state.services),
         format_error=_format_cli_error,
@@ -793,13 +750,8 @@ def _prepare_coding_host_input(
         cwd=bootstrap.project_root,
         method_loader=_coding_method_loader(),
     )
-    return prepare_agent_cli_host_input(
-        resolve_input=lambda: resolve_agent_prompt_input(
-            args,
-            stdin=bootstrap.stdin,
-            cwd=bootstrap.project_root,
-            auto_resize_images=agent_image_auto_resize(context.state.settings_manager),
-        ),
+    return prepare_agent_cli_session_input(
+        context,
         prepare_turns=lambda user_input: domain_app.prepare_turns(
             CodingDomainRequest(
                 user_input=user_input,
@@ -811,17 +763,11 @@ def _prepare_coding_host_input(
                 ),
             )
         ),
-        project_cli_turns=lambda turns: project_domain_turns_to_cli(
-            cast(Sequence[CodingDomainPreparedTurn], turns)
-        ),
         project_plan_turns=lambda turns, images, follow_up_messages: (
             project_prepared_session_work_turns(
-                cast(Sequence[CodingDomainPreparedTurn], turns),
-                images=cast(Sequence[object] | None, images),
-                follow_up_messages=follow_up_messages,
-            ),
+                turns, images=images, follow_up_messages=follow_up_messages,
+            )
         ),
-        stderr=bootstrap.stderr,
         format_error=_format_cli_error,
         format_preparation_error=_format_method_cli_error,
     )
@@ -843,7 +789,7 @@ def _run_work_log_inspect(
     )
 
 
-def _format_method_cli_error(error: ValueError) -> str:
+def _format_method_cli_error(error: BaseException) -> str:
     message = _format_cli_error(error)
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
