@@ -9270,3 +9270,42 @@ lines, in-degree one and out-degree ten. Coding has 44,110 directory lines
 and 109 internal edges. Its 45,116 attributed lines are 14,351 below
 fixed main and 30,116 above the target. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Resource Catalog receipt consumption and projection
+
+At `c8e4afe1b`, the existing [Harness Catalog receipt owner](../../../../src/loushang/harness/resource_catalog/_loader_inputs.py)
+takes the original loader receipt, retains the refusal cause, and resolves
+the evaluation time for the requested operation. It validates the receipt
+before resolving the canonical Product source policy. It uses the existing
+source admission and compiler to bind the adapter. The projection route
+prepares its bootstrap from that same adapter and receipt.
+
+Session service preparation, installed Package preview and local Plugin
+discovery use this path through the
+[Coding binding](../../../../src/loushang/coding/resources/catalog.py).
+The existing Session startup owner also uses the common receipt binding
+when assembling resource inputs and refreshing a graph. Coding supplies
+the source policies, Package compiler configuration and nominal admission
+error. The three Coding entry signatures and the time source used when
+the caller leaves admission time unspecified are preserved.
+
+The selected Linux routes covered initial publication, refresh,
+cancellation and failed-publication rollback, native and installed
+local discovery, and the core import boundary. The baseline passed
+25 of the 27 checks. The candidate passed the same checks after
+`6d2bdfee8` updated the existing bootstrap projection assertion to point
+at its new source and reran that assertion. The two failures shared with
+the baseline concern the obsolete v4 opt-in location and the old named
+refresh consumer. A controlled comparison matched 16 observations,
+including the three public signatures, one receipt take, omission or
+explicit zero of the evaluation time, exact projection inputs, discarded
+partial failures and the order of receipt and policy validation.
+Scoped Ruff and mypy passed.
+
+Coding removed 47 lines and added 26 for a net reduction of 21.
+Harness removed ten lines and added 69. System production Python grew
+by 38 lines, with zero additional compatibility lines. Resources has
+742 physical lines, in-degree five and out-degree five. Coding has
+44,089 directory lines and 109 internal edges. Its 45,095 attributed
+lines are 14,372 below fixed main and 30,095 above the target.
+Full P1–P4 and native Windows acceptance remain open.
