@@ -10235,3 +10235,33 @@ added. Hosted has 4,888 physical lines, in-degree one and out-degree
 ten in Coding. Including the 1,006 previously attributed external lines,
 Coding totals 43,720, down 15,747 from fixed main and 28,720 above target.
 Full P1–P4, native Windows and the final ownership review remain open.
+
+### Catalog-backed Session startup handoff
+
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+now hands the prepared Catalog inputs, tool registry, prompt additions and
+model-context projection directly to the shared Session constructor. The
+same owner checks whether it still owns cleanup if construction raises.
+Both legacy and fenced Catalog preparation use the original settings
+object and the same diagnostic sink. [Harness Catalog projection](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py)
+normalizes admission reasons. Coding retains its concrete error class,
+diagnostic code, placeholder text and Product-specific constructors.
+The Coding construction callback and admission diagnostic writer exited.
+
+At `3f29828bd` and `49a6b8638`, 25 of 26 matched non-live Linux cases
+passed. They cover original Session startup order, injected evidence and
+constructor failures, cleanup, exact tool ownership refusals with
+diagnostics, disabled Skills, image filtering and historical Resume.
+The same LSP staging rollback case stopped on both revisions before the
+injected failure because the shared virtual environment points its
+editable installation at another checkout. That rollback case remains
+unverified. Direct comparisons matched the public signatures, sorted
+reasons and diagnostic payload. Scoped Ruff and mypy passed.
+
+Coding removed 63 lines and added 15. Harness added 17 net, and production
+source declined by 31 lines. No compatibility entry was added. Composition
+has 4,913 physical lines, with in-degree 13 and out-degree 14 within
+Coding. The Coding directory has 42,666 lines and 110 internal edges.
+Including the 1,006 previously attributed lines outside the directory,
+the total is 43,672, down 15,795 from fixed main and 28,672 above target.
+Full P1–P4 verification, native Windows and final attribution remain open.
