@@ -3,21 +3,21 @@
 from __future__ import annotations
 
 import hashlib as hashlib
-import json
-import shlex
-from uuid import uuid4
 
-from loushang.harness.host.types import HostActionResult
-from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.tasks import (
-    GoalTask,
-    changed_review_paths,
-    review_identity_digest,
+from loushang.harnesswork.goal import GoalError, GoalState
+from loushang.harnesswork.integrations.goal_run import (
+    FOREGROUND_GOAL_CONTROLS as CONTROLS,  # noqa: F401
 )
 from loushang.harnesswork.integrations.goal_run import (
     _ForegroundGoalCommands,
-    control_foreground_goal,
-    run_goal,
+    execute_foreground_goal_command,
+    parse_foreground_goal_task,
+)
+from loushang.harnesswork.integrations.goal_run import (
+    is_goal_command as is_goal_command,
+)
+from loushang.harnesswork.integrations.goal_run import (
+    is_goal_control as is_goal_control,
 )
 
 HELP = (
@@ -28,24 +28,16 @@ HELP = (
     "Workspace file tools: read/edit/write; configured checks use original Bash approvals.\n"
     "Run/step/resume authorize model/tool execution under the existing Session permissions."
 )
-CONTROLS = {"status", "pause", "cancel", "review", "abandon", "close"}
-
-
-def is_goal_command(text):
-    return text == "/goal" or text.startswith("/goal ")
-
-
-def is_goal_control(text):
-    if not is_goal_command(text):
-        return False
-    words = text.split()
-    return len(words) == 1 or words[1] in CONTROLS
 
 
 class _SessionCommands(_ForegroundGoalCommands):
+    _help_text = HELP
+    _closed_message = "Goal resources closed; parent Session remains available."
+    _created_message = "Created without running. /goal run starts execution; /goal abandon declines."
+    _rejected_message = "Review rejected; /goal run plans from the recorded feedback."
+
     def __init__(self, session):
         self.session = session
-        self.review_identity = self.review_token = None
         super().__init__()
 
     def status(self):
@@ -78,89 +70,31 @@ class _SessionCommands(_ForegroundGoalCommands):
             "Use /goal review to inspect current evidence and request acceptance."
         )
 
-    async def execute(self, args):
-        if not args or args in {"help", "status", "new"}:
-            return self.status()
-        if args == "close":
-            await self._close_foreground_goal()
-            return "Goal resources closed; parent Session remains available."
-        if args in {"pause", "cancel", "abandon"}:
-            owner, gid = self.require_owner()
-            outcomes, control_error = await control_foreground_goal(
-                owner, gid, args, command_id=lambda: f"control-{uuid4().hex}"
+    def _render_cancellation(self, outcomes: object, control_error: str | None) -> str:
+        return (
+            self.status()
+            + "\nCancellation observations: "
+            + str(outcomes)
+            + (
+                "\nGoal control record unavailable: " + control_error
+                if control_error
+                else ""
             )
-            if args != "pause":
-                return (
-                    self.status()
-                    + "\nCancellation observations: "
-                    + str(outcomes)
-                    + (
-                        "\nGoal control record unavailable: " + control_error
-                        if control_error
-                        else ""
-                    )
-                )
-            return self.status()
-        if args == "review":
-            owner, gid = self.require_owner()
-            identity = await owner.review_basis(gid)
-            self.review_identity = identity
-            digest = review_identity_digest(identity)
-            self.review_token = digest[:16]
-            state = owner.controller.query(gid)
-            snapshot = json.loads(identity)["inventory"]
-            baseline = state.metadata["initial_inventory"]
-            changed = changed_review_paths(set(snapshot) | set(baseline), snapshot, baseline)
-            return (
-                self.status()
-                + "\nCurrent candidate digest: "
-                + digest
-                + "\nChanged files since Goal creation:\n"
-                + "\n".join(changed[:100])
-                + "\nChecks: "
-                + str(list(state.metadata["task_contract"]["checks"]))
-                + f"\nAfter reviewing the actual files, accept with /goal accept {self.review_token}. "
-                "Required configured checks must pass; this token never waives them. "
-                "Or /goal reject TOKEN <specific feedback> to continue planning."
-            )
-        if args.startswith("accept "):
-            owner, gid = self.require_owner()
-            if (
-                args.split() != ["accept", self.review_token]
-                or self.review_identity is None
-            ):
-                raise GoalError(
-                    "use /goal review first; acceptance requires its current token"
-                )
-            await owner.accept(gid, self.review_identity)
-            self.review_identity = self.review_token = None
-            return self.status()
-        if args.startswith("reject "):
-            owner, gid = self.require_owner()
-            parts = args.split(maxsplit=2)
-            if (
-                len(parts) != 3
-                or parts[1] != self.review_token
-                or self.review_identity is None
-            ):
-                raise GoalError("use /goal review, then /goal reject TOKEN REASON")
-            await owner.review(
-                gid, self.review_identity, approved=False, reason=parts[2]
-            )
-            self.review_identity = self.review_token = None
-            return (
-                self.status()
-                + "\nReview rejected; /goal run plans from the recorded feedback."
-            )
-        if args in {"run", "step", "resume"}:
-            return await self._run_foreground(
-                args, steps=1 if args == "step" else 24,
-                resume_id=lambda: f"resume-{uuid4().hex}", run=run_goal,
-            )
-        if args.split()[0] in {"accept", "reject", "run", "step", "resume", *CONTROLS}:
-            raise GoalError(HELP)
-        status = await self._create_foreground_task(lambda: parse_task(args))
-        return status + "\nCreated without running. /goal run starts execution; /goal abandon declines."
+        )
+
+    def _render_review(self, digest: str, changed: list[str], state: GoalState) -> str:
+        return (
+            self.status()
+            + "\nCurrent candidate digest: "
+            + digest
+            + "\nChanged files since Goal creation:\n"
+            + "\n".join(changed)
+            + "\nChecks: "
+            + str(list(state.metadata["task_contract"]["checks"]))
+            + f"\nAfter reviewing the actual files, accept with /goal accept {self.review_token}. "
+            "Required configured checks must pass; this token never waives them. "
+            "Or /goal reject TOKEN <specific feedback> to continue planning."
+        )
 
     def _attachment_inputs(self):
         from loushang.coding.adapters.goal import GoalConstructionError
@@ -168,50 +102,13 @@ class _SessionCommands(_ForegroundGoalCommands):
 
         return lambda: InteractiveGoal.attach(session=self.session), GoalConstructionError
 
-    def require_owner(self):
-        if self.owner is None or self.goal_id is None:
-            raise GoalError("No live Goal in this Session. " + HELP)
-        return self.owner, self.goal_id
-
 
 def parse_task(args):
-    if not args.startswith("new "):
-        return GoalTask(args)
-    tokens = shlex.split(args)[1:]
-    checks, method, calls = [], None, 8
-    while tokens and tokens[0] != "--":
-        if len(tokens) < 2:
-            raise GoalError(HELP)
-        option, value = tokens[:2]
-        tokens = tokens[2:]
-        if option == "--check":
-            checks.append(value)
-        elif option == "--method":
-            method = value
-        elif option == "--calls":
-            calls = int(value)
-        else:
-            raise GoalError(HELP)
-    if not tokens or tokens[0] != "--":
-        raise GoalError(HELP)
-    return GoalTask(" ".join(tokens[1:]), tuple(checks), method, calls)
+    return parse_foreground_goal_task(args, help_text=HELP)
 
 
 async def execute_goal_command(session, text):
-    provider = getattr(session, "list_commands", None)
-    if callable(provider) and any(
-        getattr(c, "name", None) == "goal" for c in provider()
-    ):
-        return HostActionResult(
-            error_message="/goal conflicts with a selected Session command."
-        )
-    service = getattr(session, "_embedded_goal_commands", None)
-    if service is None:
-        service = _SessionCommands(session)
-        session._embedded_goal_commands = service
-    return HostActionResult(
-        status_message=await service.execute(text[len("/goal") :].strip())
-    )
+    return await execute_foreground_goal_command(session, text, create_commands=_SessionCommands)
 
 
 class GoalControlSurface:
