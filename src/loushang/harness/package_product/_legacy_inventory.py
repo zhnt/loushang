@@ -224,6 +224,11 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     open_snapshot: Callable[[], _LegacyFirstSnapshot]
     read_source: Callable[[_LegacyFirstSnapshot, tuple[Path, Path]], _LegacySourceT]
     read_scope_id: Callable[[], str]
+    label: str
+    source_member: str
+    inventory_reader: Callable[[], LegacyInventoryReader]
+    operation_error: type[ValueError]
+    verify_sources: Callable[[object, tuple[str, ...]], object]
 
     def settings_paths(self) -> tuple[Path | None, Path | None]:
         return self.settings.global_settings_path, self.settings.project_settings_path
@@ -238,9 +243,10 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         return global_path, project_path
 
     def disabled_only(
-        self, *, label: str, review_error: type[ValueError],
+        self, *, review_error: type[ValueError],
         review_type: type[_DisabledReviewT],
     ) -> _DisabledReviewT:
+        label = self.label
         paths = self.require_settings_paths(
             self.settings_paths(), invalid=review_error(f"{label} legacy settings paths are unavailable")
         )
@@ -267,12 +273,9 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     def builtin_only(
         self,
         *,
-        label: str,
-        source_member: str,
         review_type: type[_BuiltinReviewT],
-        operation_error: type[ValueError],
-        inventory_reader: Callable[[], LegacyInventoryReader],
     ) -> _BuiltinReviewT:
+        label = self.label
         review_error = review_type._error_type
         paths = self.settings_paths()
         identity = legacy_review_fence_identity(
@@ -284,16 +287,16 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         reader = self.open_snapshot()
         classify_legacy_builtin_snapshot(
             reader.list_members,
-            _builtin_snapshot_members(source_member),
+            _builtin_snapshot_members(self.source_member),
             shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
-            operation_error=operation_error,
+            operation_error=self.operation_error,
             label=label,
         )
         source = self.read_source(reader, verified_paths)
         if source.classification.configured_source_keys:
             raise review_error(f"{label} first-B snapshot has configured Sources")
         self.epoch.assert_current()
-        evidence = inventory_reader().read(reader)
+        evidence = self.inventory_reader().read(reader)
         evidence.inventory.require_builtin_only(
             desired_digest=evidence.desired_journal_digest,
             removable_ids=review_type._removable_builtin_ids,

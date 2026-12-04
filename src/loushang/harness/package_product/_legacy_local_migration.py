@@ -72,6 +72,9 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
+    PackageEpochCutoverSnapshotReceiptV1,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -106,15 +109,23 @@ from ._application_runtime import (
 from ._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
     LEGACY_REVIEW_ID,
+    LegacyBuiltinReviewRecord,
     LegacyInventoryEvidence,
+    LegacyInventoryReader,
+    LegacyReviewPreparation,
     LegacySnapshotReview,
     _BindingHead,
     _LegacyReviewSource,
+    admit_legacy_builtin_snapshot,
     legacy_operation_digest,
     legacy_record_digest,
     legacy_review_scalar_schema,
 )
 from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
+from ._legacy_removed_review import (
+    LegacyRemovalReviewRecord,
+    admit_legacy_removed_snapshot,
+)
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacySourceScope,
@@ -2727,6 +2738,8 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
     record_type: Callable[[bytes, RecordT, str], _LegacySourceEvidenceT]
     error_type: type[ValueError]
     maximum_bytes: int
+    inventory_reader: Callable[[_LayoutT], LegacyInventoryReader]
+    operation_error: type[ValueError]
 
     def snapshot_review(
         self, lifecycle: _LayoutT, epoch: _FencedRuntime, settings: SettingsManager,
@@ -2734,6 +2747,35 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
         return LegacySnapshotReview(
             epoch, settings, partial(self.open_snapshot, lifecycle, epoch),
             self._read_from_snapshot, lambda: lifecycle.scope_id,
+            label=self.projection.label, source_member=self.projection.projection_name,
+            inventory_reader=partial(self.inventory_reader, lifecycle),
+            operation_error=self.operation_error,
+            verify_sources=self.projection.index_configured_local_sources,
+        )
+
+    def admit_builtin(
+        self, lifecycle: _LayoutT, prepared: LegacyReviewPreparation,
+        snapshot: PackageEpochCutoverSnapshotReceiptV1, *,
+        review_type: type[LegacyBuiltinReviewRecord], refusal_code: str,
+    ) -> None:
+        admit_legacy_builtin_snapshot(
+            prepared, snapshot, label=self.projection.label,
+            source_member=self.projection.projection_name,
+            inventory_reader=partial(self.inventory_reader, lifecycle),
+            review_type=review_type, refusal_code=refusal_code,
+        )
+
+    def admit_removed(
+        self, lifecycle: _LayoutT, prepared: LegacyReviewPreparation,
+        snapshot: PackageEpochCutoverSnapshotReceiptV1, *,
+        review_type: type[LegacyRemovalReviewRecord], refusal_code: str,
+    ) -> None:
+        admit_legacy_removed_snapshot(
+            prepared, snapshot, label=self.projection.label,
+            source_member=self.projection.projection_name,
+            inventory_reader=partial(self.inventory_reader, lifecycle),
+            operation_error=self.operation_error,
+            review_type=review_type, refusal_code=refusal_code,
         )
 
     def read(

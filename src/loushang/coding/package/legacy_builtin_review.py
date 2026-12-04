@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import field
-from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
-    admit_legacy_builtin_snapshot,
     legacy_review_scalar_schema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -23,15 +21,13 @@ from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_installation_inventory import (
     _BUILTINS,
     CodingLegacyBuiltinIntentV1,
-    _legacy_inventory_reader,
 )
-from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
 from .legacy_snapshot_member import CodingFencedEpochRuntime
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
+    _source_evidence,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _PROJECTION_NAME
 
 
 class CodingLegacyBuiltinOnlyReviewError(ValueError):
@@ -72,9 +68,8 @@ def admit_coding_builtin_only_snapshot(
 ) -> None:
     """Refuse unsupported old state before the irreversible first fence."""
 
-    admit_legacy_builtin_snapshot(
-        prepared, snapshot, label="Coding", source_member=_PROJECTION_NAME,
-        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+    _source_evidence.admit_builtin(
+        lifecycle, prepared, snapshot,
         review_type=CodingLegacyBuiltinOnlyReviewV1,
         refusal_code="coding_legacy_builtin_snapshot_refused",
     )
@@ -91,10 +86,7 @@ def review_coding_first_b_builtin_only(
     return _legacy_snapshot_review(
         lifecycle, epoch_runtime, settings_manager
     ).builtin_only(
-        label="Coding", source_member=_PROJECTION_NAME,
         review_type=CodingLegacyBuiltinOnlyReviewV1,
-        operation_error=CodingLegacyOperationEvidenceError,
-        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
     )
 
 

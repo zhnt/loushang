@@ -12,20 +12,13 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover im
     PackageEpochCutoverSnapshotReceiptV1,
 )
 
-from .legacy_installation_inventory import (
-    _MAX_REMOVAL_BINDINGS,
-    _legacy_inventory_reader,
-)
-from .legacy_snapshot_member import _snapshot_reader
+from .legacy_installation_inventory import _MAX_REMOVAL_BINDINGS
+from .legacy_source_evidence import _source_evidence
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _source_projection
 
 _DATA_ADMISSION = LegacyDataSnapshotAdmission(
-    source_projection=_source_projection,
+    source_evidence=_source_evidence,
     maximum_bindings=_MAX_REMOVAL_BINDINGS,
-    inventory_reader=_legacy_inventory_reader,
-    open_snapshot=_snapshot_reader,
-    label="Coding",
     refusal_codes={
         "skill": "coding_legacy_skill_snapshot_refused",
         "prompt": "coding_legacy_prompt_snapshot_refused",

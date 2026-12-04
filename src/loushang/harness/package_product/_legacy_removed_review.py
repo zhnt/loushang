@@ -503,34 +503,30 @@ def admit_legacy_removed_snapshot(
 def review_legacy_removed_snapshot(
     review: LegacySnapshotReview[_LegacySourceT],
     *,
-    label: str,
-    source_member: str,
     review_type: type[_RemovalReviewT],
-    operation_error: type[ValueError],
-    inventory_reader: Callable[[], LegacyInventoryReader],
-    verify_sources: Callable[[object, tuple[str, ...]], object],
 ) -> _RemovalReviewT:
     """Read the original removal proof and check all active Source bindings."""
+    label = review.label
     review_error = review_type._error_type
     identity = legacy_review_fence_identity(
         review.epoch, missing=review_error(f"{label} first-B fence is missing")
     )
     snapshot = review.open_snapshot()
     capture = LegacyRemovalSnapshot.after_fence(
-        snapshot, source_member=source_member,
-        review_error=review_error, operation_error=operation_error, label=label,
+        snapshot, source_member=review.source_member,
+        review_error=review_error, operation_error=review.operation_error, label=label,
     )
     paths = review.require_settings_paths(
         review.settings_paths(), invalid=review_error("Old settings paths are unavailable")
     )
     source = review.read_source(snapshot, paths)
-    reader = inventory_reader()
+    reader = review.inventory_reader()
     facts = capture.prove(
         inventory_reader=reader, maximum_bindings=review_type._maximum_entries,
     )
     active = facts.inventory.active_source_identities()
     if active:
-        verify_sources(json.loads(source.projection_bytes), active)
+        review.verify_sources(json.loads(source.projection_bytes), active)
     elif source.classification.configured_source_keys:
         raise review_error("Old removal Source set is unsupported")
     capture.require_supported_disables(
