@@ -8,10 +8,13 @@ from pathlib import Path
 
 from loushang.apphost.managed.bootstrap import (
     ManagedChildApplicationPreparation,
-    run_managed_child_entry,
+    _run_managed_child_process,
 )
 from loushang.apphost.managed.bootstrap import (
     ManagedChildBootstrapV1 as ManagedChildBootstrapV1,
+)
+from loushang.apphost.managed.bootstrap import (
+    run_managed_child_entry as run_managed_child_entry,
 )
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
@@ -75,15 +78,7 @@ def _legacy_root(home: Path, managed: Path) -> Path | None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Dedicated-process entry; never expose untrusted argument/exception text."""
-    try:
-        return run_managed_child_entry(
-            sys.argv[1:] if argv is None else argv,
-            product_id="coding",
-            load_application=_load_application,
-        )
-    except Exception:
-        print("managed_process_failed", file=sys.stderr)
-        return 1
+    return _run_managed_child_process(argv, product_id="coding", load_application=_load_application)
 
 
 if __name__ == "__main__":
