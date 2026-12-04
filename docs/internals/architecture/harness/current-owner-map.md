@@ -9298,8 +9298,8 @@ at its new source and reran that assertion. The two failures shared with
 the baseline concern the obsolete v4 opt-in location and the old named
 refresh consumer. A controlled comparison matched 16 observations,
 including the three public signatures, one receipt take, omission or
-explicit zero of the evaluation time, exact projection inputs, discarded
-partial failures and the order of receipt and policy validation.
+explicit zero of the evaluation time, exact projection inputs, refusal
+of missing or consumed receipts and the order of receipt and policy validation.
 Scoped Ruff and mypy passed.
 
 Coding removed 47 lines and added 26 for a net reduction of 21.
