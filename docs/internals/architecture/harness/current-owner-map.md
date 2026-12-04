@@ -10142,3 +10142,36 @@ four. Coding has 42,854 directory lines and 110 internal edges. The existing
 1,006 externally attributed lines bring the total to 43,860, down 15,607
 from fixed main and 28,860 above target. Full P1–P4 and native Windows
 acceptance remain open.
+
+### Repository Goal profile, frozen budget and cold read
+
+[HarnessWork Session planning](../../../../src/loushang/harnesswork/integrations/planning.py)
+now binds an admitted repository task to its original Work tool policy,
+initial metadata, detached Transcript read and report projection. The cold
+path checks the Product and workspace identity, reads the original Goal
+facts, and uses the existing retained-reader cleanup path. Repository
+closeout uses the original phase budget and the existing shared selector
+before admitting a model planning Work.
+
+The [repository task reader](../../../../src/loushang/harnesswork/integrations/repository_task.py)
+now reads budget overrides from the same checked manifest for local and
+Hosted Goals. Coding supplies the action vocabulary, prompt, phase limits,
+view and cleanup types, and real reader and policy constructors. The trusted
+verification and review operations keep their original Work owners.
+
+The candidate passed all 28 selected managed non-live Linux cases. They
+cover local review, cold read, resume after a provider failure, frozen
+budgets and model inputs, and Hosted verification, review and cleanup
+retry. At `8e75d2582`, 20 of the same cases passed and eight invalid-budget
+cases failed at an obsolete fixture without a checked manifest reader.
+The fixture now uses the original checked reader. All 12 budget cases
+passed using the frozen baseline sources and the corrected fixture.
+Ruff and scoped mypy passed.
+
+Coding removed 107 lines and added 34, while HarnessWork added 120.
+Production Python increased by 47 lines. The existing compatibility
+entry count is unchanged. Adapters has 2,415 physical lines, in-degree four
+and out-degree four. Coding has 42,781 directory lines and 110 internal
+edges. Including 1,006 externally attributed lines, Coding totals 43,787,
+down 15,680 from fixed main and 28,787 above target. Full P1–P4 and native
+Windows acceptance remain open.
