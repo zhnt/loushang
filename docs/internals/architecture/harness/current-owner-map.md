@@ -8547,3 +8547,31 @@ The four production roots gained 32 net and no compatibility entry was
 added. Resume has 2,167 lines, in-degree 6 and out-degree 5. Coding has
 44,611 directory lines, 109 internal edges and 45,617 attributed lines.
 It is down 13,850 from fixed main and 30,617 above the target.
+
+### Catalog startup construction and rollback
+
+At `18c7d775f`, [Coding Session startup](../../../../src/loushang/coding/composition/bootstrap.py)
+hands the legacy and fenced Catalog preparers to the existing
+[Harness Session startup owner](../../../../src/loushang/harness/session/bootstrap_construction.py).
+The owner resolves the Session workspace inside its rollback boundary,
+passes the original selected package inputs to construction, and binds the
+fenced Product failure recorder only when fenced preparation is selected.
+The same owner installs the deferred workspace Plugin using the Package
+runtime held by its Catalog selection. Coding supplies the product policies,
+the concrete Session constructor, and the LSP and Arch configuration.
+
+The same six non-live Linux startup cases passed before and after the
+cutover. They cover fenced startup refusal without legacy fallback, Catalog
+publication, Base owner commit rollback, legacy package materialization,
+LSP admission, and deferred Base tools. All eight public bootstrap
+signatures matched by AST comparison. Scoped Ruff and mypy passed.
+Four additional post-cutover cases passed for installed on-demand LSP,
+Base and LSP preparation failures, and LSP graph rollback on Tool staging failure.
+
+Coding removed 29 lines and added 21. Harness Session removed six and added
+42, for a system-wide gain of 28 production Python lines. Compatibility
+adaptation added zero lines. The Product-side Catalog construction and
+runtime handoff exited. This batch leaves 44,603 Coding directory lines,
+109 internal edges and 45,609 attributed lines. It is down 13,858 from the
+fixed baseline and 30,609 above the target. Native Windows and full P1–P4
+acceptance remain open.
