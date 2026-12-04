@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from secrets import token_hex
-from typing import Any, Generic, Protocol, TypeVar, cast
+from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import (
     _ClaimedCandidateView,
@@ -44,6 +46,10 @@ from loushang.apphost.contracts import (
 )
 from loushang.apphost.runtime import _BoundProfileView
 from loushang.foundation._owned_tasks import _try_settle_owned_closes
+from loushang.harness.journal._private_operations import (
+    _PrivateJournalOperations,
+    _SelectionSnapshotMethods,
+)
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import (
     _get_close_task,
@@ -87,10 +93,156 @@ class _SessionCatalogOwner(Protocol):
     async def close(self) -> None: ...
 
 
+AppHostCanaryOperation = Literal["status", "run", "rollback", "enable"]
+AppHostCanaryState = Literal["unconfigured", "enabled", "disabled", "ready", "failed"]
+_CANARY_STABLE_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
+_CANARY_OPAQUE = re.compile(r"\S{1,128}\Z")
+_CANARY_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeCanaryRequest:
+    """Validated input to an explicit, bounded native canary operation."""
+
+    operation: AppHostCanaryOperation
+    cwd: Path
+    control_path: Path | None
+    timeout_seconds: float
+
+    _canary_label: ClassVar[str]
+
+    @staticmethod
+    def _default_control_path() -> Path:
+        raise NotImplementedError
+
+    def __post_init__(self) -> None:
+        if self.operation not in {"status", "run", "rollback", "enable"}:
+            raise ValueError(f"{self._canary_label} operation is invalid")
+        cwd = Path(self.cwd).expanduser().resolve(strict=False)
+        if self.operation == "run" and not cwd.is_dir():
+            raise ValueError(f"{self._canary_label} cwd is not a directory")
+        control_path = (
+            self._default_control_path()
+            if self.control_path is None
+            else Path(self.control_path).expanduser().absolute()
+        )
+        if not control_path.is_absolute():
+            raise ValueError(f"{self._canary_label} control path must be absolute")
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not 0.1 <= float(self.timeout_seconds) <= 60.0
+        ):
+            raise ValueError(f"{self._canary_label} timeout is invalid")
+        object.__setattr__(self, "cwd", cwd)
+        object.__setattr__(self, "control_path", control_path)
+        object.__setattr__(self, "timeout_seconds", float(self.timeout_seconds))
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeCanaryReport:
+    """Path-free report from a selected and settled native canary."""
+
+    operation: AppHostCanaryOperation
+    state: AppHostCanaryState
+    code: str
+    selection_generation: int
+    receipt_fingerprint: str | None = None
+    attempt_fingerprint: str | None = None
+    hosting_backend_id: str | None = None
+    hosting_transitions: tuple[str, ...] = ()
+    report_version: int = 1
+
+    _canary_label: ClassVar[str]
+    _maximum_transitions: ClassVar[int]
+    _expected_report_version: ClassVar[int]
+
+    def __post_init__(self) -> None:
+        if self.operation not in {"status", "run", "rollback", "enable"}:
+            raise ValueError(f"{self._canary_label} report operation is invalid")
+        if self.state not in {
+            "unconfigured",
+            "enabled",
+            "disabled",
+            "ready",
+            "failed",
+        }:
+            raise ValueError(f"{self._canary_label} report state is invalid")
+        if _CANARY_STABLE_CODE.fullmatch(self.code) is None:
+            raise ValueError(f"{self._canary_label} report code is invalid")
+        if type(self.selection_generation) is not int or self.selection_generation < 0:
+            raise ValueError(f"{self._canary_label} report generation is invalid")
+        for value in (self.receipt_fingerprint, self.attempt_fingerprint):
+            if value is not None and _CANARY_SHA256.fullmatch(value) is None:
+                raise ValueError(f"{self._canary_label} report fingerprint is invalid")
+        if (
+            self.hosting_backend_id is not None
+            and _CANARY_OPAQUE.fullmatch(self.hosting_backend_id) is None
+        ):
+            raise ValueError(f"{self._canary_label} backend is invalid")
+        if (
+            not isinstance(self.hosting_transitions, tuple)
+            or len(self.hosting_transitions) > self._maximum_transitions
+            or any(
+                _CANARY_STABLE_CODE.fullmatch(item) is None
+                for item in self.hosting_transitions
+            )
+        ):
+            raise ValueError(f"{self._canary_label} transitions are invalid")
+        if (
+            type(self.report_version) is not int
+            or self.report_version != self._expected_report_version
+        ):
+            raise ValueError(f"{self._canary_label} report is unsupported")
+
+    @property
+    def succeeded(self) -> bool:
+        return self.state != "failed"
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "attemptFingerprint": self.attempt_fingerprint,
+            "code": self.code,
+            "hostingBackendId": self.hosting_backend_id,
+            "hostingTransitions": list(self.hosting_transitions),
+            "operation": self.operation,
+            "receiptFingerprint": self.receipt_fingerprint,
+            "reportVersion": self.report_version,
+            "selectionGeneration": self.selection_generation,
+            "state": self.state,
+        }
+
+
 _ProbeBindingT = TypeVar("_ProbeBindingT")
 _ProbeLatchT = TypeVar("_ProbeLatchT")
 _ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
 _ProbeResultT = TypeVar("_ProbeResultT")
+_CanarySnapshotT = TypeVar("_CanarySnapshotT", bound=_SelectionSnapshotMethods)
+
+
+async def _run_native_canary_selection(
+    request: _NativeCanaryRequest,
+    journal: _PrivateJournalOperations[Any, _CanarySnapshotT],
+    *,
+    report: Callable[..., _ProbeResultT],
+    code_prefix: str,
+    run_admitted: Callable[[_CanarySnapshotT], Awaitable[_ProbeResultT]],
+) -> _ProbeResultT:
+    """Project the original selection journal's outcomes into a bounded report."""
+    return await journal.execute_selection_command(
+        request.operation,
+        timeout_seconds=request.timeout_seconds,
+        new_operation_id=lambda: token_hex(16),
+        report_selection=lambda operation, snapshot: report(
+            operation=operation, state=snapshot.state, code=code_prefix + snapshot.state,
+            selection_generation=snapshot.selection_generation,
+        ),
+        report_failure=lambda operation, code, selection_generation: report(
+            operation=operation, state="failed", code=code,
+            selection_generation=selection_generation,
+        ),
+        run_admitted=run_admitted,
+    )
 
 
 async def _run_ephemeral_resume(

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import Literal, cast
+from typing import cast
 
 from loushang.apphost import (
     AppHostShutdownBudgetV1,
@@ -16,9 +15,19 @@ from loushang.apphost import (
 )
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
+    _CANARY_STABLE_CODE,
+    _NativeCanaryReport,
+    _NativeCanaryRequest,
     _run_ephemeral_resume,
+    _run_native_canary_selection,
     _StaticOpenedCandidate,
     _StaticSessionCatalog,
+)
+from loushang.apphost.integrations.session_product import (
+    AppHostCanaryOperation as CodingAppHostCanaryOperation,
+)
+from loushang.apphost.integrations.session_product import (
+    AppHostCanaryState as CodingAppHostCanaryState,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._canary_control import (
@@ -56,14 +65,6 @@ CODING_APPHOST_CANARY_TIMEOUT_SECONDS = 10.0
 CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES = 128
 CODING_APPHOST_CANARY_MAX_TRANSITIONS = 32
 
-CodingAppHostCanaryOperation = Literal["status", "run", "rollback", "enable"]
-CodingAppHostCanaryState = Literal[
-    "unconfigured", "enabled", "disabled", "ready", "failed"
-]
-
-_STABLE_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-_OPAQUE = re.compile(r"\S{1,128}\Z")
-_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _PROTOCOL_PREFIX = b"loushang-apphost-canary/v1 "
 _PROFILE_ID = "apphost-canary"
 _COMPATIBILITY_ID = "coding-apphost-canary-v1"
@@ -84,113 +85,38 @@ class CodingAppHostCanaryError(RuntimeError):
     """Stable Product failure hidden behind the bounded canary report."""
 
     def __init__(self, *, code: str) -> None:
-        if _STABLE_CODE.fullmatch(code) is None:
+        if _CANARY_STABLE_CODE.fullmatch(code) is None:
             raise ValueError("Coding AppHost canary error code is invalid")
         self.code = code
         super().__init__(code)
 
 
 @dataclass(frozen=True, slots=True)
-class CodingAppHostCanaryRequestV1:
+class CodingAppHostCanaryRequestV1(_NativeCanaryRequest):
     """Explicit installed operation with Product-selected storage and cwd."""
 
     operation: CodingAppHostCanaryOperation
-    cwd: Path
     control_path: Path | None = None
     timeout_seconds: float = CODING_APPHOST_CANARY_TIMEOUT_SECONDS
 
-    def __post_init__(self) -> None:
-        if self.operation not in {"status", "run", "rollback", "enable"}:
-            raise ValueError("Coding AppHost canary operation is invalid")
-        cwd = Path(self.cwd).expanduser().resolve(strict=False)
-        if self.operation == "run" and not cwd.is_dir():
-            raise ValueError("Coding AppHost canary cwd is not a directory")
-        control_path = (
-            default_coding_apphost_canary_control_path()
-            if self.control_path is None
-            else Path(self.control_path).expanduser().absolute()
-        )
-        if not control_path.is_absolute():
-            raise ValueError("Coding AppHost canary control path must be absolute")
-        if (
-            isinstance(self.timeout_seconds, bool)
-            or not isinstance(self.timeout_seconds, (int, float))
-            or not 0.1 <= float(self.timeout_seconds) <= 60.0
-        ):
-            raise ValueError("Coding AppHost canary timeout is invalid")
-        object.__setattr__(self, "cwd", cwd)
-        object.__setattr__(self, "control_path", control_path)
-        object.__setattr__(self, "timeout_seconds", float(self.timeout_seconds))
+    _canary_label = "Coding AppHost canary"
+
+    @staticmethod
+    def _default_control_path() -> Path:
+        return default_coding_apphost_canary_control_path()
 
 
 @dataclass(frozen=True, slots=True)
-class CodingAppHostCanaryReportV1:
+class CodingAppHostCanaryReportV1(_NativeCanaryReport):
     """Closed, path-free and payload-free operational result."""
 
     operation: CodingAppHostCanaryOperation
     state: CodingAppHostCanaryState
-    code: str
-    selection_generation: int
-    receipt_fingerprint: str | None = None
-    attempt_fingerprint: str | None = None
-    hosting_backend_id: str | None = None
-    hosting_transitions: tuple[str, ...] = ()
     report_version: int = CODING_APPHOST_CANARY_REPORT_VERSION
 
-    def __post_init__(self) -> None:
-        if self.operation not in {"status", "run", "rollback", "enable"}:
-            raise ValueError("Coding AppHost canary report operation is invalid")
-        if self.state not in {
-            "unconfigured",
-            "enabled",
-            "disabled",
-            "ready",
-            "failed",
-        }:
-            raise ValueError("Coding AppHost canary report state is invalid")
-        if _STABLE_CODE.fullmatch(self.code) is None:
-            raise ValueError("Coding AppHost canary report code is invalid")
-        if type(self.selection_generation) is not int or self.selection_generation < 0:
-            raise ValueError("Coding AppHost canary report generation is invalid")
-        for value in (self.receipt_fingerprint, self.attempt_fingerprint):
-            if value is not None and _SHA256.fullmatch(value) is None:
-                raise ValueError("Coding AppHost canary report fingerprint is invalid")
-        if (
-            self.hosting_backend_id is not None
-            and _OPAQUE.fullmatch(self.hosting_backend_id) is None
-        ):
-            raise ValueError("Coding AppHost canary backend is invalid")
-        if (
-            not isinstance(self.hosting_transitions, tuple)
-            or len(self.hosting_transitions) > CODING_APPHOST_CANARY_MAX_TRANSITIONS
-            or any(
-                _STABLE_CODE.fullmatch(item) is None
-                for item in self.hosting_transitions
-            )
-        ):
-            raise ValueError("Coding AppHost canary transitions are invalid")
-        if (
-            type(self.report_version) is not int
-            or self.report_version != CODING_APPHOST_CANARY_REPORT_VERSION
-        ):
-            raise ValueError("Coding AppHost canary report is unsupported")
-
-    @property
-    def succeeded(self) -> bool:
-        return self.state != "failed"
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "attemptFingerprint": self.attempt_fingerprint,
-            "code": self.code,
-            "hostingBackendId": self.hosting_backend_id,
-            "hostingTransitions": list(self.hosting_transitions),
-            "operation": self.operation,
-            "receiptFingerprint": self.receipt_fingerprint,
-            "reportVersion": self.report_version,
-            "selectionGeneration": self.selection_generation,
-            "state": self.state,
-        }
+    _canary_label = "Coding AppHost canary"
+    _maximum_transitions = CODING_APPHOST_CANARY_MAX_TRANSITIONS
+    _expected_report_version = CODING_APPHOST_CANARY_REPORT_VERSION
 
 
 class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanaryStatusV1]):
@@ -252,12 +178,9 @@ async def run_coding_apphost_canary(
     if type(request) is not CodingAppHostCanaryRequestV1:
         raise TypeError("Coding AppHost canary request is invalid")
     journal = CodingAppHostCanaryControlJournal(cast(Path, request.control_path))
-    return await journal.execute_selection_command(
-        request.operation,
-        timeout_seconds=request.timeout_seconds,
-        new_operation_id=lambda: token_hex(16),
-        report_selection=_control_report,
-        report_failure=_control_failure_report,
+    return await _run_native_canary_selection(
+        request, journal, report=CodingAppHostCanaryReportV1,
+        code_prefix="coding_apphost_canary_",
         run_admitted=lambda control: _run_native_canary(
             request, control=control, journal=journal, process_host_factory=process_host_factory,
         ),
@@ -357,31 +280,6 @@ def _worker_policy(
         expected_native_policy_closure_fingerprint=_DIGESTS["native-policy"],
         product_policy_revision=f"g10-control-{selection_generation}",
         kill_switch_generation=max(0, selection_generation - 1),
-    )
-
-
-def _control_report(
-    operation: CodingAppHostCanaryOperation,
-    snapshot: CodingAppHostCanaryControlSnapshotV1,
-) -> CodingAppHostCanaryReportV1:
-    return CodingAppHostCanaryReportV1(
-        operation=operation,
-        state=snapshot.state,
-        code=f"coding_apphost_canary_{snapshot.state}",
-        selection_generation=snapshot.selection_generation,
-    )
-
-
-def _control_failure_report(
-    operation: CodingAppHostCanaryOperation,
-    code: str,
-    selection_generation: int,
-) -> CodingAppHostCanaryReportV1:
-    return CodingAppHostCanaryReportV1(
-        operation=operation,
-        state="failed",
-        code=code,
-        selection_generation=selection_generation,
     )
 
 
