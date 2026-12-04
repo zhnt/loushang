@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.capabilities.consumer_requirements import (
@@ -15,6 +15,8 @@ from loushang.harness.capabilities.contribution_admission import (
 )
 from loushang.harness.resource_catalog._loader_inputs import (
     bind_product_catalog_receipt,
+    project_product_catalog_receipt,
+    take_product_catalog_receipt,
 )
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
@@ -179,21 +181,16 @@ def prepare_coding_initial_resource_catalog_adapter(
 ) -> InitialResourceCatalogProductAdapter:
     """Consume exactly one owner-issued receipt for a Catalog-owned Session."""
 
-    try:
-        receipt = resource_loader._take_initial_resource_catalog_input_receipt()
-    except (AttributeError, RuntimeError) as exc:
-        raise CodingResourceCatalogAdmissionError(("catalog_receipt_unavailable",)) from exc
-    return build_coding_initial_resource_catalog_adapter(
-        receipt,
-        disabled_skills=disabled_skills,
-        product_composition=product_composition,
-        product_selection=product_selection,
-        product_scope_id=product_scope_id,
-        package_admission_now=(
-            int(time.time()) if admission_now is None else admission_now
+    return take_product_catalog_receipt(
+        resource_loader,
+        bind=partial(
+            build_coding_initial_resource_catalog_adapter,
+            disabled_skills=disabled_skills, product_composition=product_composition,
+            product_selection=product_selection, product_scope_id=product_scope_id,
+            clock=clock, source_policy=source_policy,
         ),
-        clock=clock,
-        source_policy=source_policy,
+        reject=CodingResourceCatalogAdmissionError,
+        admission_now=admission_now,
     )
 
 
@@ -213,29 +210,14 @@ def build_coding_initial_resource_catalog_adapter(
 ) -> InitialResourceCatalogProductAdapter:
     """Map one exact loader receipt without reparsing its selected Bundle."""
 
-    product_label = _CATALOG_PRODUCT_LABEL
-    if not isinstance(receipt, ResourceCatalogInputReceipt):
-        raise TypeError(f"{product_label} Resource Catalog requires an input receipt")
-    source_policy = canonical_coding_resource_catalog_source_policy(
-        source_policy
-    )
     return bind_product_catalog_receipt(
         receipt,
-        product_id=_CATALOG_PRODUCT_ID,
-        product_label=product_label,
-        product_scope_id=product_scope_id,
-        default_policy_revision=source_policy.product_policy_revision,
-        product_composition=product_composition,
-        product_snapshot_resources=product_snapshot_resources,
-        product_selection=product_selection,
-        package_admission_now=package_admission_now,
-        clock=clock,
-        include_native_resources=source_policy.include_native_resources,
-        include_package_resources=source_policy.include_package_resources,
-        include_embedded_resources=source_policy.include_embedded_resources,
-        disabled_skills=disabled_skills,
-        reject=CodingResourceCatalogAdmissionError,
-        compile_package=_PACKAGE_COMPILER.compile,
+        product_id=_CATALOG_PRODUCT_ID, product_label=_CATALOG_PRODUCT_LABEL,
+        source_policy=source_policy, canonical_policy=canonical_coding_resource_catalog_source_policy,
+        product_scope_id=product_scope_id, product_composition=product_composition,
+        product_snapshot_resources=product_snapshot_resources, product_selection=product_selection,
+        package_admission_now=package_admission_now, clock=clock, disabled_skills=disabled_skills,
+        reject=CodingResourceCatalogAdmissionError, compile_package=_PACKAGE_COMPILER.compile,
     )
 
 
@@ -253,18 +235,15 @@ def prepare_coding_catalog_projection(
     source_policy: CodingResourceCatalogSourcePolicy = CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 ) -> tuple[InitialResourceCatalogProductAdapter, ResourceCatalogBootstrapResult]:
     """Bind one loader receipt to the Catalog projection used by the caller."""
-    adapter = build_coding_initial_resource_catalog_adapter(
+    return project_product_catalog_receipt(
         receipt,
-        product_scope_id=session_id,
-        disabled_skills=disabled_skills,
-        product_composition=product_composition,
-        product_snapshot_resources=product_snapshot_resources,
-        package_admission_now=int(time.time()) if admission_now is None else admission_now,
-        clock=clock,
-        source_policy=source_policy,
-    )
-    return adapter, adapter.prepare_bootstrap_projection_with_receipt(
-        product_id=product_id, session_id=session_id, cwd=cwd
+        bind=partial(
+            build_coding_initial_resource_catalog_adapter,
+            disabled_skills=disabled_skills, product_composition=product_composition,
+            product_snapshot_resources=product_snapshot_resources, clock=clock,
+            source_policy=source_policy,
+        ),
+        product_id=product_id, session_id=session_id, cwd=cwd, admission_now=admission_now,
     )
 
 

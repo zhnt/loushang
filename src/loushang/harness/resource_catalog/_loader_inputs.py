@@ -7,6 +7,7 @@ import stat
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Protocol, TypeVar
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -14,6 +15,9 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
     ResourceContributionSpec,
+)
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    ResourceCatalogBootstrapResult,
 )
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
@@ -38,21 +42,73 @@ from loushang.harness.resources.plugins.revisions import VerifiedRevisionHandle
 from loushang.harness.resources.plugins.selection import PluginSelection
 
 
+class _CatalogSourcePolicy(Protocol):
+    @property
+    def product_policy_revision(self) -> str: ...
+    @property
+    def include_native_resources(self) -> bool: ...
+    @property
+    def include_package_resources(self) -> bool: ...
+    @property
+    def include_embedded_resources(self) -> bool: ...
+
+
+_SourcePolicyT = TypeVar("_SourcePolicyT", bound=_CatalogSourcePolicy)
+
+
+class _CatalogReceiptSource(Protocol):
+    def _take_initial_resource_catalog_input_receipt(self) -> ResourceCatalogInputReceipt: ...
+
+
+def take_product_catalog_receipt(
+    loader: _CatalogReceiptSource,
+    *,
+    bind: Callable[..., InitialResourceCatalogProductAdapter],
+    reject: Callable[[Sequence[str]], Exception],
+    admission_now: int | None,
+) -> InitialResourceCatalogProductAdapter:
+    """Consume a loader's original receipt and bind it at the observed time."""
+    try:
+        receipt = loader._take_initial_resource_catalog_input_receipt()
+    except (AttributeError, RuntimeError) as error:
+        raise reject(("catalog_receipt_unavailable",)) from error
+    return bind(
+        receipt, package_admission_now=int(time.time()) if admission_now is None else admission_now,
+    )
+
+
+def project_product_catalog_receipt(
+    receipt: ResourceCatalogInputReceipt,
+    *,
+    bind: Callable[..., InitialResourceCatalogProductAdapter],
+    product_id: str,
+    session_id: str,
+    cwd: Path,
+    admission_now: int | None,
+) -> tuple[InitialResourceCatalogProductAdapter, ResourceCatalogBootstrapResult]:
+    """Prepare one adapter and its projection from the same admitted receipt."""
+    adapter = bind(
+        receipt, product_scope_id=session_id,
+        package_admission_now=int(time.time()) if admission_now is None else admission_now,
+    )
+    return adapter, adapter.prepare_bootstrap_projection_with_receipt(
+        product_id=product_id, session_id=session_id, cwd=cwd,
+    )
+
+
 def bind_product_catalog_receipt(
     receipt: ResourceCatalogInputReceipt,
     *,
     product_id: str,
     product_label: str,
     product_scope_id: str | None,
-    default_policy_revision: str,
+    source_policy: _SourcePolicyT,
+    canonical_policy: Callable[[_SourcePolicyT], _SourcePolicyT],
     product_composition: ProductCompositionCompilation | None,
     product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None,
     product_selection: PluginSelection | None,
     package_admission_now: int | None,
     clock: Callable[[], int] | None,
-    include_native_resources: bool,
-    include_package_resources: bool,
-    include_embedded_resources: bool,
     disabled_skills: Sequence[str],
     reject: Callable[[Sequence[str]], Exception],
     compile_package: Callable[
@@ -62,6 +118,9 @@ def bind_product_catalog_receipt(
 ) -> InitialResourceCatalogProductAdapter:
     """Admit source inputs, compile eligible Packages and bind the loader receipt."""
     label = f"{product_label} Resource Catalog"
+    if not isinstance(receipt, ResourceCatalogInputReceipt):
+        raise TypeError(f"{label} requires an input receipt")
+    policy = canonical_policy(source_policy)
     if product_scope_id is not None and (
         not isinstance(product_scope_id, str) or not product_scope_id.strip()
     ):
@@ -84,9 +143,9 @@ def bind_product_catalog_receipt(
         raise ValueError(f"{label} cannot mix Product snapshot and legacy selection")
     if product_snapshot_resources is not None and product_composition is None:
         raise ValueError(f"{label} Product snapshot requires a composition")
-    if product_selection is not None and not include_package_resources:
+    if product_selection is not None and not policy.include_package_resources:
         raise ValueError(f"{label} source policy excludes Product package selection")
-    if product_composition is None and include_package_resources:
+    if product_composition is None and policy.include_package_resources:
         product_composition = compile_package(
             receipt, product_scope_id, resolved_admission_now, product_selection
         )
@@ -105,7 +164,7 @@ def bind_product_catalog_receipt(
     product_policy_revision = (
         product_composition.authority_context.product_policy_revision
         if product_composition is not None
-        else default_policy_revision
+        else policy.product_policy_revision
     )
     if admissions and (
         isinstance(resolved_admission_now, bool)
@@ -123,9 +182,9 @@ def bind_product_catalog_receipt(
             product_snapshot_resources=product_snapshot_resources,
             admissions=admissions,
             resolved_admission_now=resolved_admission_now,
-            include_native_resources=include_native_resources,
-            include_package_resources=include_package_resources,
-            include_embedded_resources=include_embedded_resources,
+            include_native_resources=policy.include_native_resources,
+            include_package_resources=policy.include_package_resources,
+            include_embedded_resources=policy.include_embedded_resources,
             disabled_skills=disabled_skills,
             reject=reject,
         ),
