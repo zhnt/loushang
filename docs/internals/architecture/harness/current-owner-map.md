@@ -7599,3 +7599,37 @@ Coding totals 46,570 attributed lines, including 45,564 in the Coding
 directory with 109 directed internal edges. The gap to the target is
 31,570 lines. Full P1–P4 acceptance, remaining native evidence and
 final attribution review remain open.
+
+### CLI Method input, listing order and prompt Work
+
+At `20b19ad48`, the installed Coding CLI uses
+[Harness Agent host input preparation](../../../../src/loushang/harness/cli/agent_host.py)
+to read the same prompt and attachments, invoke the original Method
+policy and project ordinary and planned turns. The
+[Harness CLI operation sequence](../../../../src/loushang/harness/cli/host_operations.py)
+runs Method visibility before Skill listing and Package listing before
+Plugin listing, with the same export continuation and failure behavior.
+The [existing Session Work host port](../../../../src/loushang/harnesswork/integrations/session.py)
+binds the direct or recorded prompt and submits a fixed plan through the
+original Work runtime. The prior Coding input and ordering bodies have
+exited. Coding still selects the Method profile, factories, policy and
+presentation. The public CLI and Work record shapes stay the same.
+
+The 28 matching Coding tests passed on `4cf834d60` and `20b19ad48`,
+including missing and disabled Method selection, ordinary and fixed
+plans, Package and Method output, a single Work run for a fixed plan,
+and first-turn-only attachments and metadata. The current revision
+also passed 13 existing Harness Host checks. Four public callable
+signatures matched exactly. Scoped Ruff passed.
+
+The scoped mypy comparison removed three original Method preparation
+diagnostics and introduced none. The same 38 other CLI application
+diagnostics remain.
+
+Coding removed 89 lines and added 31, a net reduction of 58. Harness CLI
+gained 99 and HarnessWork gained 33. The four production roots grew by
+74 lines. Coding CLI has 3,081 lines with in-degree 2 and out-degree 16.
+Coding totals 46,512 attributed lines, including 45,506 directory lines
+with 109 directed internal edges. The gap to the target is 31,512 lines.
+Full P1–P4 acceptance, remaining native evidence and final attribution
+remain open.
