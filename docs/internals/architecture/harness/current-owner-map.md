@@ -9788,3 +9788,40 @@ compatibility entry was added. Package has 13,805 physical lines with in-degree
 internal edges. Its 44,538 attributed lines are 14,929 below fixed main and
 29,538 above the target. Full P1–P4 acceptance and native Windows verification
 remain open.
+
+### Terminal model, reasoning and debug actions
+
+The [HarnessTUI model binding](../../../../src/loushang/harnesstui/selection/binding.py)
+now owns the complete optional reasoning transition after terminal model
+selection. It consumes the shared model runtime's applied outcome, calls the
+original model notification, then resolves the explicit reasoning suffix or
+uses the existing palette. Coding supplies its preferences, persistence
+warning, reasoning choices and setter, and keeps the public selection entry.
+The former Coding sequence and its presentation-text success check exited.
+
+[The HarnessTUI debug action](../../../../src/loushang/harnesstui/conversation/debug_action.py)
+now performs the same enable or disable effect for both terminal modes.
+The plain host keeps its callback and formats status during the stable write.
+The screen host presents status immediately and routes failure to its existing
+Product diagnostic callback. The old Coding screen dispatch and error
+handling body exited. Coding retains path and provenance formatting, its
+diagnostic code, and how it obtains the current Session and directory.
+
+The same 38 focused non-live Linux cases passed before and after the changes
+from `2ee398e5c`. These cover model and reasoning selection, persistence,
+screen presentation, plain stable debug writes and import boundaries.
+Five direct model comparisons matched explicit default, model and reasoning
+cancellation, invalid choice and success. Eight direct screen comparisons
+matched the enable, read and format effects, failure and status results,
+and whether a traceback was presented. The temporary probe was removed.
+Three public entry signatures and existing product binding imports matched.
+Scoped Ruff passed.
+
+Across `c16018a31`, `b12bbd1de` and `61b920d25`, Coding removed 90 lines
+and added 28. HarnessTUI removed 20 and added 146, for a net system
+production Python increase of 64 lines. The added shared code carries the
+applied-model outcome and common debug effect and reporting interfaces.
+No compatibility entry was added. Presentation now has 212 lines and UI
+has 1,474. Coding has 43,470 directory lines, 109 directed internal edges,
+and 44,476 attributed lines. It is 14,991 lines below fixed main and
+29,476 above target. Full P1–P4 and native Windows acceptance remain open.
