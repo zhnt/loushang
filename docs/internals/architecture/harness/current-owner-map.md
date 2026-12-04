@@ -8863,3 +8863,34 @@ function docstring is excluded. The counts help locate whole-module
 consolidation and record ownership work. A remaining historical import or
 record should be tested at its actual consumer before attributing savings
 to removal.
+
+### Coding screen and plain terminal runs
+
+At `ff9ab9f37`, the existing
+[Harness TUI Agent screen binding](../../../../src/loushang/harnesstui/conversation/agent_application.py#L270)
+owns the screen startup and prepared run, including the Continuity reference
+held across startup and released after normal or exceptional exit. It uses
+the same Agent session binding for input capabilities, events, approval and
+replacement-session observations. The existing SDK preparation owner still
+runs and clears the screen's prewarm state. The
+[plain Agent binding](../../../../src/loushang/harnesstui/conversation/agent_application.py#L1095)
+prepares and owns the non-interactive prompt loop and event unsubscription.
+Coding supplies its renderer, product controls, commands and themes, and
+selects the configured Continuity composition before borrowing a reference.
+
+The public `run_coding_tui` signature matched by AST comparison. The existing
+tests follow the runner injection point and static ownership checks to the new
+binding. The production route still starts at the same Coding TUI entry.
+The candidate passed 146 existing Linux checks covering behavior, startup,
+resume, profiles and import boundaries. Sixteen focused cases passed in the
+frozen baseline, including the two ownership checks that must read the
+matching revision's sources. The same three Linux tmux PTY cases and five
+SDK warmup cases passed before and after the cutover. Scoped Ruff and mypy
+passed.
+
+Coding removed 98 lines and added 47. Harness TUI added 100 lines, for a
+system production Python increase of 49. Compatibility adaptation added zero
+lines. UI has 1,492 lines, in-degree three and out-degree seven. Coding has
+44,302 directory lines and 109 internal edges. Its 45,308 attributed lines
+are 14,159 below fixed main and 30,308 above the target. Full P1–P4 and native
+Windows acceptance remain open.
