@@ -10,6 +10,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
@@ -667,6 +668,33 @@ def read_scoped_fenced_plugin_operation(
             partial_handoff_from=bind_owner(None),
         )
     return replace(explanation, repair_command=repair_command(explanation.to_dict()))
+
+
+class _FencedProductOperationExplanationQuery(Generic[_SourceLayoutT]):
+    """Read the operation through its original workspace and management owner."""
+
+    __slots__ = ()
+    layout: _SourceLayoutT
+    workspace_guard: Callable[[], None] | None
+    _product_id: ClassVar[str]
+    _fence_exists: Callable[[_SourceLayoutT], bool]
+    _bind_owner: Callable[..., FencedProductManagementApplication[_SourceLayoutT]]
+    _error: Callable[[str], RuntimeError]
+    _repair_command: Callable[[dict[str, object]], str | None]
+
+    def explain_plugin_operation(
+        self, request: PluginOperationExplanationRequestV1
+    ) -> PluginOperationExplanationV1:
+        return read_scoped_fenced_plugin_operation(
+            request,
+            layout=self.layout,
+            product_id=self._product_id,
+            workspace_guard=self.workspace_guard,
+            fence_exists=partial(self._fence_exists, self.layout),
+            bind_owner=partial(self._bind_owner, self.layout),
+            error=self._error,
+            repair_command=self._repair_command,
+        )
 
 
 _ManagementLayoutContra = TypeVar(
@@ -1597,6 +1625,7 @@ class FencedPackageRepairClient(
 ):
     """Admit a workspace and keep its original Package application through repair."""
 
+    layout: _SourceLayoutT
     runtime_version: str
     _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
