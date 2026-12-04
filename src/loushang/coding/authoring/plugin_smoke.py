@@ -7,7 +7,6 @@ import json as json
 import re
 from collections.abc import Sequence
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.cli.application import run_cli
@@ -16,10 +15,7 @@ from loushang.coding.package.pre_b_snapshot import (
     bind_disposable_coding_product_bootstrap as _bind_authoring_product,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.coding.ui.plugin_theme import (
-    apply_coding_plugin_theme_to_screen,
-    parse_coding_plugin_theme_document,
-)
+from loushang.coding.ui.plugin_theme import prove_coding_plugin_theme
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
     OfflineAuthoringModel,
@@ -43,7 +39,6 @@ from loushang.harness.plugin_authoring._offline_smoke import (
 if TYPE_CHECKING:
     from loushang.ai import Model
     from loushang.coding.session.agent_session import AgentSession
-    from loushang.harness.resources.types import ResourceBundle
 
 CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
 
@@ -119,7 +114,7 @@ def smoke_coding_data_wheel(
         offline_model=_OFFLINE_MODEL,
         transcript_type=SessionManager,
         build_session=_build_authoring_session,
-        prove_theme=_prove_theme,
+        prove_theme=prove_coding_plugin_theme,
         after_enable=(
             (lambda settings: settings.set_theme(f"plugin:{resource_name}", scope="project"))
             if kind == "theme" else None
@@ -136,26 +131,6 @@ def _build_authoring_session(
         services=create_services(settings_manager=settings),
         composition_set="coding-standard",
     )
-
-
-def _prove_theme(
-    expected_body: str, settings: SettingsManager, bundle: ResourceBundle,
-) -> None:
-    expected_tokens = parse_coding_plugin_theme_document(expected_body)
-    app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
-    current = SimpleNamespace(
-        settings_manager=settings, resource_bundle=bundle,
-    )
-    apply_coding_plugin_theme_to_screen(app, current)
-    for token, style in expected_tokens.items():
-        resolver = (
-            app.welcome_theme
-            if token.startswith("welcome.")
-            else app.transcript_theme
-        )
-        applied = resolver.resolve(token)
-        if any(applied.get(key) != value for key, value in style.items()):
-            raise RuntimeError(f"Screen did not apply Theme token {token}")
 
 
 __all__ = ["main", "smoke_coding_data_wheel", "smoke_coding_worker_candidate_wheel"]
