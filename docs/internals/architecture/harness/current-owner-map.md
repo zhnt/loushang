@@ -8437,3 +8437,30 @@ and the four production roots gained 25 net. No compatibility entry was
 added. Package has 13,944 lines, in-degree 12 and out-degree 7. Coding
 has 44,675 directory lines, 109 internal edges and 45,681 attributed lines.
 This is 13,786 below fixed main and 30,681 above the target.
+
+### Fenced Package management state and Source binding
+
+At `98e362b9a`, the existing
+[Harness fenced management application](../../../../src/loushang/harness/package_product/_application_runtime.py)
+resolves its epoch and binds the management Source projection through
+one Source Catalog. For writes it passes the original workspace guard
+into Product state recovery and reads Desired and management from the
+returned state owner. The same application controls management reads,
+commands and the retained backup projection. Coding binds the Catalog,
+Product state opener and Arch backup policy. CLI, TUI, SDK and RPC use
+their original ports and actor profiles.
+
+The same seven non-live Linux cases passed on both revisions. They cover
+one Desired State across CLI, TUI, SDK and RPC, actor-bound repair, a
+pending operation preserved by listing, refusal after workspace
+replacement, refusal before repairing the replaced workspace's GC tail,
+and backup retention after source deletion. The Desired State writer
+architecture check passed. The ten Coding exports and the seven locally
+defined exported function signatures match the baseline.
+
+Ruff and scoped mypy passed. Coding removed 31 lines and added three.
+Harness removed 19 and added 25. The four production roots lost 22 net
+and no compatibility entry was added. Package has 13,916 lines,
+in-degree 12 and out-degree 7. Coding has 44,647 directory lines,
+109 internal edges and 45,653 attributed lines. This is 13,814 below
+fixed main and 30,653 above the target.
