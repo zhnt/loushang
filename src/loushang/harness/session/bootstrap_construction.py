@@ -3060,9 +3060,11 @@ class SessionStartupCustody(
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
-        from loushang.harness.transcript.profile import context_items_to_model_messages
-
         try:
+            from loushang.harness.transcript.profile import (
+                context_items_to_model_messages,
+            )
+
             return construct(
                 session_id=self.session_id,
                 package_product_workspace=session_manager.package_product_workspace(),
