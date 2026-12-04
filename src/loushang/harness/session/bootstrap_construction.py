@@ -3082,19 +3082,25 @@ class SessionStartupCustody(
             return
 
         create_factory, install, workspace_leases = load_subagents()
-        from loushang.harness.session.subagent import install_root_session_subagents
-
         capability = read_capability(session)
-        install_root_session_subagents(
-            session, agent_types=tools.agent_types, register_tools=tools.register_subagent_tools,
-            base=read_base(), legacy_base=legacy_base,
-            capability_tool_owners=capability.tool_owners if capability is not None else (),
-            exact_capability_tools=exact_capability_tools,
-            get_session_dir=get_session_dir, get_cwd=get_cwd, tool_registry=tools.registry,
+        base = read_base()
+        selected_capabilities = frozenset(capability.tool_owners if capability is not None else ())
+        selected_base = base if base is not None else legacy_base
+        child_factory = create_factory(
+            session_dir=get_session_dir(), cwd=get_cwd(),
+            tool_registry=tools.registry or WorkspaceToolRegistry(),
             default_model_provider=lambda: session.agent.model, services=self.services,
             approval_resolver=approval_resolver, host_environment=host_environment,
-            workspace_leases=workspace_leases, runtime_builder=runtime_builder,
-            create_factory=create_factory, install=install,
+            selected_exact_tool_names=(
+                *(selected_base.tool_names if selected_base is not None else ()),
+                *(name for plugin, names in exact_capability_tools.items()
+                  if plugin in selected_capabilities for name in names),
+            ),
+            workspace_leases=workspace_leases(get_cwd()), runtime_builder=runtime_builder,
+        )
+        install(
+            session, child_factory=child_factory, agent_types=tools.agent_types,
+            register_tools=tools.register_subagent_tools,
         )
 
     def construct_startup(
