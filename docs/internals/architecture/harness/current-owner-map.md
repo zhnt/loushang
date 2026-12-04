@@ -11107,3 +11107,31 @@ Adapters has 2,028 lines, in-degree four and out-degree four. Coding has
 41,666 directory lines and 42,672 attributed lines including 1,006 external
 lines. This is 16,795 below fixed main and 27,672 above target. Full P1–P4,
 native Windows and final ownership review remain open.
+
+### Fixed calculator inspection evidence
+
+The model-planning Goal's read-only Work calls the existing HarnessWork fixed
+verification integration to validate the admitted source and test bytes and
+project the selected function snippets, cases and digests. The integration
+uses the same frozen verifier as the isolated command. Coding binds the
+profile, operation and report identity. The former Coding module still
+exports the callable for compatibility.
+[Coding production binding](../../../../src/loushang/coding/adapters/_goal_planning.py)
+[HarnessWork fixed verification](../../../../src/loushang/harnesswork/integrations/fixed_verification_goal.py)
+
+The baseline and candidate each passed 11 focused Linux tests through the
+existing Work shell, covering planning admission, cancellation, detached
+reopening, journal cleanup and replay of the frozen command. Seven direct
+comparisons against the baseline implementation matched the report bytes or
+the exception type, message and cause type. Those cases cover each target,
+both targets, an empty selection, an unknown target, source refusal before
+test decoding, and malformed test data. The verifier digest and the
+inspection callable's signature matched. Scoped Ruff and mypy passed.
+
+The old inspection body exited Coding. Coding removed 22 lines and added
+seven, including three for the compatibility import. HarnessWork added 22,
+for seven additional production lines. Coding Adapters has 2,013 lines,
+in-degree four and out-degree four. Coding has 41,651 directory lines and
+42,657 attributed lines including the previously accounted 1,006 external
+lines. This is 16,810 below fixed main and 27,657 above target. Full P1–P4,
+native Windows and final ownership review remain open.
