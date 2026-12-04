@@ -213,7 +213,10 @@ def observe(case, base, monkeypatch):
     else:
         monkeypatch.setattr(cls, "_require_pre_effect_plan", pre_effect)
         monkeypatch.setattr(cls, "_require_recovery_authority", recovery)
-    monkeypatch.setattr(archive_binding, "_backup_parent", lambda layout, k: parent)
+    if hasattr(getattr(code, "_ROOTS", None), "open_posix_restore_archive"):
+        monkeypatch.setattr(type(code._ROOTS), "backup_parent", lambda *a: parent)
+    else:
+        monkeypatch.setattr(archive_binding, "_backup_parent", lambda layout, k: parent)
     monkeypatch.setattr(Journal, "_append", append)
     monkeypatch.setattr(core, "_rename_directory_noreplace", rename)
     monkeypatch.setattr(core, remove_name, remove)

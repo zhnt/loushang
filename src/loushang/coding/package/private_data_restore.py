@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -87,25 +86,16 @@ def _archive_restore(
     state_root: Path,
     desired_snapshot: Callable[[], PluginDesiredStateSnapshotV1],
 ) -> _CodingArchiveRestore:
-    return PosixPrivateDataRestore(
-        private_base=layout.private_data_base,
-        io=_private_io,
-        codec=_archive_codec,
-        backup_parent=partial(_backup_parent, layout),
-        capture_target=partial(
-            _capture_target_snapshot, private_base=layout.private_data_base
-        ),
+    return _ROOTS.open_posix_restore_archive(
+        layout, state_root, desired_snapshot, io=_private_io, codec=_archive_codec,
+        capture_target=_capture_target_snapshot,
         stage_prefix=_RESTORE_STAGE_PREFIX,
         stage_suffix=_RESTORE_STAGE_SUFFIX,
-        desired_snapshot=desired_snapshot,
-        deletion_journal=lambda: CodingArchPrivateDataDeletionJournal(state_root),
-        restore_journal=lambda: CodingArchPrivateDataRestoreJournal(state_root),
-        confirmation_journal=lambda: CodingArchPrivateDataRestoreConfirmationJournal(
-            state_root
-        ),
+        deletion_journal=CodingArchPrivateDataDeletionJournal,
+        restore_journal=CodingArchPrivateDataRestoreJournal,
+        confirmation_journal=CodingArchPrivateDataRestoreConfirmationJournal,
         create_confirmation=CodingArchPrivateDataRestoreConfirmationV1.create,
         identity_for=restore_id_for,
-        resolve_target=partial(coding_arch_installation_private_data_root, layout),
     )
 
 

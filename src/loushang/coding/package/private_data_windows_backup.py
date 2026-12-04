@@ -26,7 +26,6 @@ from .private_data_backup_expiry_records import _RETENTION
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
-    backup_parent,
 )
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_preview import (
@@ -67,7 +66,6 @@ class CodingWindowsArchPrivateDataBackupOwner(
     product: WindowsLocalWheelProductSessionOwner
     _targets = _ARCH_TARGET_ACCESS
     _archive_io = _archive_io
-    _archive_parent_for = staticmethod(backup_parent)
     _require_writer = staticmethod(require_coding_arch_backup_writer)
     _retention = _RETENTION
     _expiry_history = staticmethod(_read_expiry_history)

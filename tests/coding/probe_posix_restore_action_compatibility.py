@@ -251,7 +251,10 @@ def observe(case, patch):
         lambda *a: NS(current_start=lambda: None, events=lambda: ()),
     )
     patch.setattr(archive, "latest_deleted_target_receipt", lambda *a: deletion)
-    patch.setattr(code, "_backup_parent", lambda *a: base / "backups")
+    if hasattr(roots, "open_posix_restore_archive"):
+        patch.setattr(type(roots), "backup_parent", lambda *a: base / "backups")
+    else:
+        patch.setattr(code, "_backup_parent", lambda *a: base / "backups")
     patch.setattr(archive, "read_private_archive", lambda *a, **kw: (receipt, source))
     patch.setattr(code, "_private_io", io)
     patch.setattr(archive, "verify_private_archive", verify_archive)

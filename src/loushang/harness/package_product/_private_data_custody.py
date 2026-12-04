@@ -67,6 +67,7 @@ from loushang.harness.plugin_management.private_data_backup import (
     S,
     _ExpiryPlanT,
     _RestoreConfirmationT,
+    _RestoreDeletionHistory,
     _RestoreEventT,
     _RestoreResultT,
     _RestoreSourceT,
@@ -161,6 +162,10 @@ if TYPE_CHECKING:
     )
     from loushang.harness.plugin_management.package_gc_reservation import (
         PluginPackageGcReservationJournal,
+    )
+    from loushang.harness.plugin_management.private_data_restore_journal import (
+        PrivateDataRestoreConfirmationJournal,
+        PrivateDataRestoreJournal,
     )
 
 
@@ -356,6 +361,38 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
     def backup_parent(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
         installation_id = self.installation_root(layout, key).name
         return layout.package_root / "installation-backups" / installation_id
+
+    def open_posix_restore_archive(
+        self,
+        layout: _SessionLayoutT,
+        state_root: Path,
+        desired_snapshot: Callable[[], PluginDesiredStateSnapshotV1],
+        *,
+        io: PrivatePosixTreeIO,
+        codec: PrivateArchiveCodec[_RestoreSourceT, R],
+        capture_target: Callable[..., _RestoreSourceT],
+        stage_prefix: str,
+        stage_suffix: str,
+        deletion_journal: Callable[[Path], _RestoreDeletionHistory],
+        restore_journal: Callable[[Path], PrivateDataRestoreJournal[_RestoreEventT]],
+        confirmation_journal: Callable[[Path], PrivateDataRestoreConfirmationJournal[_RestoreConfirmationT]],
+        create_confirmation: Callable[..., _RestoreConfirmationT],
+        identity_for: Callable[[PluginInstallationKeyV1, str, str], str],
+    ) -> PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]:
+        """Bind restore, read-only preview and expiry to the same Installation state."""
+        private_base = layout.private_data_base
+        return PosixPrivateDataRestore(
+            private_base=private_base, io=io, codec=codec,
+            backup_parent=partial(self.backup_parent, layout),
+            capture_target=partial(capture_target, private_base=private_base),
+            stage_prefix=stage_prefix, stage_suffix=stage_suffix,
+            desired_snapshot=desired_snapshot,
+            deletion_journal=partial(deletion_journal, state_root),
+            restore_journal=partial(restore_journal, state_root),
+            confirmation_journal=partial(confirmation_journal, state_root),
+            create_confirmation=create_confirmation, identity_for=identity_for,
+            resolve_target=partial(self.installation_root, layout),
+        )
 
     @contextmanager
     def hold_posix_target(
@@ -1167,7 +1204,9 @@ class WindowsProductArchive(_WindowsProductPrivateData[_SessionLayoutT, _TargetT
     """Resolve a retained archive against the original Product layout."""
 
     __slots__ = ()
-    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+
+    def _archive_parent_for(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
+        return self._targets.roots.backup_parent(layout, key)
 
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         return self._archive_parent_for(self.layout, key)
