@@ -11135,3 +11135,31 @@ in-degree four and out-degree four. Coding has 41,651 directory lines and
 42,657 attributed lines including the previously accounted 1,006 external
 lines. This is 16,810 below fixed main and 27,657 above target. Full P1–P4,
 native Windows and final ownership review remain open.
+
+### Explicit native Worker probe protocol
+
+The installed Coding canary still admits a Product selection and opens its
+original AppHost attempt. The Harness Worker attempt now launches the Harness
+child directly and uses the same nonce encoder as the child to check the
+response. Hosting retains process launch, output bounds, exit validation and
+cleanup. Coding still supplies the selection policy, receipt and report types,
+and keeps a nine-line forwarding entry for the historical module.
+[Harness Worker attempt](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+[Harness probe child](../../../../src/loushang/harness/_worker_probe_child.py)
+[Installed canary design](../apphost/installed-explicit-canary-g10.md)
+
+The baseline and candidate each passed 30 focused Linux tests with an offline
+editable install of the task checkout. The installed command exercised native
+POSIX start, exit and close. The other cases covered refusal before launch,
+cancellation and exact cleanup, a waiting rollback, generation changes, and
+retained control history. Both candidate module names matched the baseline
+exit code, stdout and stderr in twelve process comparisons across valid and
+invalid arguments. Scoped Ruff, mypy and governed-document checks passed.
+The Windows native route was not run in this batch.
+
+Coding removed 22 lines and added two. Harness added 32 and removed four,
+for eight additional production lines. Hosted has 4,634 physical lines,
+in-degree one and out-degree ten. Coding has 41,631 directory lines and
+42,637 attributed lines including the previously accounted 1,006 external
+lines. This is 16,830 below fixed main and 27,637 above target. Full P1–P4,
+native Windows and final ownership review remain open.
