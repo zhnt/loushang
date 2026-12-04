@@ -7346,3 +7346,38 @@ Coding totals 47,199 attributed lines, including 46,193 in its directory
 with 109 directed internal edges. The gap to the target is 32,199 lines.
 Full P1–P4 acceptance, native platform evidence and the final attribution
 review remain open.
+
+### Hosted Resume control from detached history to live execution
+
+The canonical AppHost attachment route constructs
+[`CodingDeferredHostedSessionV1`](../../../../src/loushang/coding/hosted/resume.py)
+from the claimed history candidate. At `452d7626d` that binding uses
+[AppHost's existing Session control module](../../../../src/loushang/apphost/integrations/session_control.py)
+to keep the same control identity, model and thinking changes, approval
+dispatch, Goal-history recovery and execution selection through first-input
+activation. AppHost now opens the original Writer against a revalidated
+plan and calls the existing serialized handoff and close operations. The
+control still joins handoff cleanup before closing either the detached
+approval and history or the transferred live Session, then settles the
+existing planning owner. History resources use the same source check.
+Coding still supplies the Product permissions and plan inputs, Writer
+factory, diagnostics and nominal binding types.
+
+The same nine non-live Linux cases passed at the old and new revisions.
+They include managed and detached model selection before first input,
+rejection without consuming the submission, transfer of the original
+Writer owner, interruption before the model call and unopened close.
+Three platform parameter cases are simulated checks of the existing Writer
+boundary. At `ff5ea7c57`, all 13 exposed signatures and 12 resolved
+annotation sets matched the old binding. On that revision, detached model
+reopen and read-only recovery of existing Hosted Goal history passed.
+The recovery case refused any Goal Writer lease during observation.
+Scoped Ruff and mypy passed.
+
+Coding removed 90 lines and added 12 for the Product binding. AppHost
+gained 139 lines net. The four production roots grew by 61 lines. Hosted
+has 5,362 Coding lines, in-degree 1 and out-degree 10. Coding totals
+47,121 attributable lines, including 46,115 in its directory with 109
+directed internal edges. The gap to the target is 32,121 lines. Full
+P1–P4 acceptance, native platform evidence and the final ownership review
+remain open.
