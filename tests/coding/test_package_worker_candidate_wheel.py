@@ -689,6 +689,41 @@ def _run_independent_registered_worker_crash(
     _run_independent_ordinary_worker_turn_crash(workspace_path, transcript_dir_path)
 
 
+def _require_independent_registered_worker_crash(
+    workspace: Path, transcript_dir: Path,
+) -> None:
+    try:
+        child = subprocess.run(
+            (
+                sys.executable,
+                "-c",
+                (
+                    "from tests.coding.test_package_worker_candidate_wheel "
+                    "import _run_independent_registered_worker_crash; "
+                    "import sys; "
+                    "_run_independent_registered_worker_crash(*sys.argv[1:])"
+                ),
+                str(workspace),
+                str(transcript_dir),
+            ),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={
+                **os.environ,
+                "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
+            },
+            timeout=90,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise AssertionError(
+            "Independent registered Worker crash exceeded its 90 second deadline; "
+            f"stdout={error.stdout!r}; stderr={error.stderr!r}"
+        ) from error
+    assert child.returncode == 0, child.stderr
+
+
 def _verify_independent_ordinary_worker_turn_crash_recovery(
     *,
     workspace: Path,
@@ -6790,30 +6825,9 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
     finally:
         before.close()
 
-    child = subprocess.run(
-        (
-            sys.executable,
-            "-c",
-            (
-                "from tests.coding.test_package_worker_candidate_wheel "
-                "import _run_independent_registered_worker_crash; "
-                "import sys; "
-                "_run_independent_registered_worker_crash(*sys.argv[1:])"
-            ),
-            str(workspace),
-            str(tmp_path / "registered-worker-transcripts"),
-        ),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
-        },
-        timeout=90,
-        check=False,
+    _require_independent_registered_worker_crash(
+        workspace, tmp_path / "registered-worker-transcripts",
     )
-    assert child.returncode == 0, child.stderr
 
     reopened = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -7429,30 +7443,9 @@ def test_registered_worker_recovery_reopens_v2_active_history(
     finally:
         prior_owner.close()
 
-    child = subprocess.run(
-        (
-            sys.executable,
-            "-c",
-            (
-                "from tests.coding.test_package_worker_candidate_wheel "
-                "import _run_independent_registered_worker_crash; "
-                "import sys; "
-                "_run_independent_registered_worker_crash(*sys.argv[1:])"
-            ),
-            str(workspace),
-            str(tmp_path / "v2-registered-transcripts"),
-        ),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
-        },
-        timeout=90,
-        check=False,
+    _require_independent_registered_worker_crash(
+        workspace, tmp_path / "v2-registered-transcripts",
     )
-    assert child.returncode == 0, child.stderr
     reopened = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
