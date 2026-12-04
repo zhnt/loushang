@@ -839,9 +839,19 @@ async def prepare_first_resume_input(
 NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
 
 
+class _EmbeddedResumeApprovalSubject(Protocol):
+    def require_current_embedded_resume_subject(
+        self, attempt: _ResumeIntentRead, *, approval_owner: InteractiveApprovalResolver | None = None,
+    ) -> None: ...
+
+
+_HostedApprovalScopeT = TypeVar("_HostedApprovalScopeT")
+_HostedApprovalControlT = TypeVar("_HostedApprovalControlT")
+
+
 @dataclass(frozen=True, slots=True)
-class ResumePermissionRequestBuilder:
-    """Build the exact Approval request from a Product-admitted Resume subject."""
+class ResumePermissionRequestBuilder(Generic[IntentT, _HostedApprovalScopeT, _HostedApprovalControlT]):
+    """Check the original Resume ingress and bind its exact Approval request."""
 
     label: str
     capability: str
@@ -849,20 +859,46 @@ class ResumePermissionRequestBuilder:
     summary: str
     scope_domain: bytes
     request_domain: bytes
+    attempt_type: type[IntentT]
+    attempt_document: Callable[[IntentT], Mapping[str, object]]
+    embedded_label: str
+    embedded_actor: str
+    embedded_owner: str
+    embedded_root_type: Callable[[], type[_EmbeddedResumeApprovalSubject]]
+    hosted_owner: str
+    require_hosted_subject: Callable[[IntentT, _HostedApprovalScopeT | None, _HostedApprovalControlT | None], None]
 
     def request(
         self,
-        attempt_document: Callable[[], Mapping[str, object]],
+        attempt: IntentT,
         *,
         actor_id: str,
         action_id: str | None,
         expansion_codes: tuple[str, ...],
         execution_profile: EffectiveExecutionProfile | None,
         baseline_execution_profile: EffectiveExecutionProfile | None,
-        subject_owner: str | None,
         policy_evaluator: NativeResumePolicy | None,
+        hosted_subject_scope: _HostedApprovalScopeT | None,
+        hosted_subject_control: _HostedApprovalControlT | None,
+        embedded_subject_root: _EmbeddedResumeApprovalSubject | None,
     ) -> ApprovalRequest:
         label = self.label
+        if not isinstance(attempt, self.attempt_type):
+            raise TypeError(f"{label} confirmation requires an activation attempt")
+        subject_owner = None
+        if embedded_subject_root is not None:
+            if type(embedded_subject_root) is not self.embedded_root_type():
+                raise TypeError(f"{self.embedded_label} requires its original native Root")
+            if hosted_subject_scope is not None or hosted_subject_control is not None:
+                raise ValueError(f"{label} subject must have one original ingress")
+            if actor_id != self.embedded_actor:
+                raise PermissionError(f"{self.embedded_label} requires its original Root actor")
+            embedded_subject_root.require_current_embedded_resume_subject(attempt)
+            subject_owner = self.embedded_owner
+        if hosted_subject_scope is not None or hosted_subject_control is not None:
+            self.require_hosted_subject(attempt, hosted_subject_scope, hosted_subject_control)
+            subject_owner = self.hosted_owner
+
         if not valid_resume_effect_codes(expansion_codes, required=True):
             raise ValueError(f"{label} permission expansion codes are invalid")
         if execution_profile is None and baseline_execution_profile is not None:
@@ -875,7 +911,7 @@ class ResumePermissionRequestBuilder:
             if len(expansion_codes) > 16:
                 raise ValueError(f"{label} permission expansion codes exceed their budget")
         arguments: dict[str, object] = {
-            **attempt_document(),
+            **self.attempt_document(attempt),
             "permissionExpansion": list(expansion_codes),
         }
         if subject_owner is not None:
@@ -912,20 +948,27 @@ class ResumePermissionRequestBuilder:
         confirmation: ApprovalConfirmation,
         owner: InteractiveApprovalResolver,
         *,
-        attempt: _ResumeIntentRead,
-        confirmed_attempt: _ResumeIntentRead,
-        require_subject: Callable[[], None],
+        attempt: IntentT,
+        confirmed_attempt: IntentT,
+        actor_id: str,
+        expansion_codes: tuple[str, ...],
+        hosted_subject_scope: _HostedApprovalScopeT | None,
+        hosted_subject_control: _HostedApprovalControlT | None,
+        embedded_subject_root: _EmbeddedResumeApprovalSubject | None,
         current_execution_profile: EffectiveExecutionProfile | None,
         execution_profile: EffectiveExecutionProfile | None,
+        baseline_execution_profile: EffectiveExecutionProfile | None,
         current_policy_evaluator: NativeResumePolicy | None,
         policy_evaluator: NativeResumePolicy | None,
-        make_request: Callable[[str | None], ApprovalRequest],
     ) -> None:
         """Recheck live subject and authority before borrowing the original approval."""
         label = self.label
         if attempt != confirmed_attempt:
             raise PermissionError(f"{label} permission confirmation target changed")
-        require_subject()
+        if embedded_subject_root is not None:
+            embedded_subject_root.require_current_embedded_resume_subject(attempt, approval_owner=owner)
+        if hosted_subject_scope is not None or hosted_subject_control is not None:
+            self.require_hosted_subject(attempt, hosted_subject_scope, hosted_subject_control)
         if (
             current_execution_profile is not None
             and type(current_execution_profile) is not EffectiveExecutionProfile
@@ -944,7 +987,18 @@ class ResumePermissionRequestBuilder:
             != self._policy_fingerprint(policy_evaluator)
         ):
             raise PermissionError(f"{label} current Policy configuration changed")
-        expected = make_request(confirmation.request.action_id)
+        expected = self.request(
+            attempt,
+            actor_id=actor_id,
+            action_id=confirmation.request.action_id,
+            expansion_codes=expansion_codes,
+            execution_profile=execution_profile,
+            baseline_execution_profile=baseline_execution_profile,
+            policy_evaluator=policy_evaluator,
+            hosted_subject_scope=hosted_subject_scope,
+            hosted_subject_control=hosted_subject_control,
+            embedded_subject_root=embedded_subject_root,
+        )
         owner.require_current_confirmation(confirmation, request=expected)
 
     def _policy_fingerprint(self, policy: NativeResumePolicy) -> str:

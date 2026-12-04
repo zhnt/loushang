@@ -30,18 +30,41 @@ if TYPE_CHECKING:
     )
     from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
-_RESUME_APPROVAL_LABEL = "Coding Resume"
-_EMBEDDED_APPROVAL_LABEL = "Coding Embedded Resume"
-_EMBEDDED_ACTOR = "root"
-_EMBEDDED_SUBJECT_OWNER = "coding.embedded-root/v1"
-_HOSTED_SUBJECT_OWNER = "appservice.controller/v1"
-_PERMISSION_APPROVAL = ResumePermissionRequestBuilder(
-    label=_RESUME_APPROVAL_LABEL,
+def _embedded_root_type() -> type[AgentSessionRuntime]:
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+
+    return AgentSessionRuntime
+
+
+def _require_hosted_subject(
+    attempt: CodingActivationAttemptV1,
+    scope: HostedResumeSubjectScope | None,
+    control: HostedResumeSubjectControl | None,
+) -> None:
+    from loushang.coding.resume.subject import (
+        require_current_coding_hosted_resume_subject,
+    )
+
+    require_current_coding_hosted_resume_subject(attempt, scope, control)
+
+
+_PERMISSION_APPROVAL: ResumePermissionRequestBuilder[
+    CodingActivationAttemptV1, HostedResumeSubjectScope, HostedResumeSubjectControl,
+] = ResumePermissionRequestBuilder(
+    label="Coding Resume",
     capability="coding.resume.permission-expansion",
     reason_prefix="Confirm the current permissions for this resumed session: ",
     summary="Use these permissions for this exact Resume candidate",
     scope_domain=b"loushang.coding.resume-execution-scope/v1\0",
     request_domain=b"loushang.coding.resume-permission-confirmation/v1\0",
+    attempt_type=CodingActivationAttemptV1,
+    attempt_document=lambda attempt: attempt.to_data(),
+    embedded_label="Coding Embedded Resume",
+    embedded_actor="root",
+    embedded_owner="coding.embedded-root/v1",
+    embedded_root_type=_embedded_root_type,
+    hosted_owner="appservice.controller/v1",
+    require_hosted_subject=_require_hosted_subject,
 )
 
 
@@ -62,53 +85,18 @@ def coding_resume_permission_request(
     rather than treating configuration or historical receipts as confirmation.
     """
 
-    label = _RESUME_APPROVAL_LABEL
-    if not isinstance(attempt, CodingActivationAttemptV1):
-        raise TypeError(f"{label} confirmation requires an activation attempt")
-    if embedded_subject_root is not None:
-        from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-        if type(embedded_subject_root) is not AgentSessionRuntime:
-            raise TypeError(
-                f"{_EMBEDDED_APPROVAL_LABEL} requires its original native Root"
-            )
-        if hosted_subject_scope is not None or hosted_subject_control is not None:
-            raise ValueError(f"{label} subject must have one original ingress")
-        if actor_id != _EMBEDDED_ACTOR:
-            raise PermissionError(
-                f"{_EMBEDDED_APPROVAL_LABEL} requires its original Root actor"
-            )
-        embedded_subject_root.require_current_embedded_resume_subject(attempt)
-    _require_hosted_subject(
-        attempt, hosted_subject_scope, hosted_subject_control
-    )
-    subject_owner = (
-        _EMBEDDED_SUBJECT_OWNER if embedded_subject_root is not None
-        else _HOSTED_SUBJECT_OWNER if hosted_subject_scope is not None else None
-    )
     return _PERMISSION_APPROVAL.request(
-        attempt.to_data,
+        attempt,
         actor_id=actor_id,
         action_id=action_id,
         expansion_codes=expansion_codes,
         execution_profile=execution_profile,
         baseline_execution_profile=baseline_execution_profile,
-        subject_owner=subject_owner,
         policy_evaluator=policy_evaluator,
+        hosted_subject_scope=hosted_subject_scope,
+        hosted_subject_control=hosted_subject_control,
+        embedded_subject_root=embedded_subject_root,
     )
-
-
-def _require_hosted_subject(
-    attempt: CodingActivationAttemptV1,
-    hosted_subject_scope: HostedResumeSubjectScope | None,
-    hosted_subject_control: HostedResumeSubjectControl | None,
-) -> None:
-    if hosted_subject_scope is not None or hosted_subject_control is not None:
-        from loushang.coding.resume.subject import (
-            require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
-        )
-
-        _require_current_coding_hosted_resume_subject(attempt, hosted_subject_scope, hosted_subject_control)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,34 +120,18 @@ class CodingResumePermissionConfirmation:
         *, current_execution_profile: EffectiveExecutionProfile | None = None,
         current_policy_evaluator: NativeResumePolicy | None = None,
     ) -> None:
-        def require_subject() -> None:
-            if self.embedded_subject_root is not None:
-                self.embedded_subject_root.require_current_embedded_resume_subject(
-                    attempt, approval_owner=self.owner,
-                )
-            _require_hosted_subject(
-                attempt, self.hosted_subject_scope, self.hosted_subject_control,
-            )
-
         _PERMISSION_APPROVAL.require_current_confirmation(
             self.confirmation, self.owner,
             attempt=attempt,
             confirmed_attempt=self.attempt,
-            require_subject=require_subject,
+            actor_id=self.actor_id,
+            expansion_codes=self.expansion_codes,
+            hosted_subject_scope=self.hosted_subject_scope,
+            hosted_subject_control=self.hosted_subject_control,
+            embedded_subject_root=self.embedded_subject_root,
             current_execution_profile=current_execution_profile,
             execution_profile=self.execution_profile,
+            baseline_execution_profile=self.baseline_execution_profile,
             current_policy_evaluator=current_policy_evaluator,
             policy_evaluator=self.policy_evaluator,
-            make_request=lambda action_id: coding_resume_permission_request(
-                attempt,
-                actor_id=self.actor_id,
-                expansion_codes=self.expansion_codes,
-                action_id=action_id,
-                execution_profile=self.execution_profile,
-                baseline_execution_profile=self.baseline_execution_profile,
-                policy_evaluator=self.policy_evaluator,
-                hosted_subject_scope=self.hosted_subject_scope,
-                hosted_subject_control=self.hosted_subject_control,
-                embedded_subject_root=self.embedded_subject_root,
-            ),
         )
