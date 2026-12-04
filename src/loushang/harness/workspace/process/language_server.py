@@ -5,23 +5,80 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from types import MappingProxyType
+from typing import ClassVar
 
 from .json_rpc import ContentLengthJsonRpcProcessTransport
 from .types import ProcessHandle
 
 _MAX_CONFIGURATION_ITEMS = 64
+_CONTENT_MODIFIED_ERROR_CODE = -32801
 DiagnosticPublicationHandler = Callable[[Mapping[str, object]], bool]
 ConnectionClosedHandler = Callable[[], None]
 
 
-class LanguageServerJsonRpcClient(ContentLengthJsonRpcProcessTransport):
-    """Initialize and settle a language server after the caller admits its process."""
+class LanguageServerResponseError(RuntimeError):
+    """A language server returned a JSON-RPC error."""
 
-    @staticmethod
+    def __init__(self, error: object) -> None:
+        super().__init__(f"LSP response error: {error!r}")
+        self.code = error.get("code") if isinstance(error, Mapping) else None
+
+
+class LanguageServerJsonRpcClient(ContentLengthJsonRpcProcessTransport):
+    """Own a read-only LSP connection after the caller admits its process."""
+
+    _client_name: ClassVar[str]
+    _client_version: ClassVar[str]
+    _protocol_label = "LSP"
+    _process_label = "language server"
+    _cancel_request_method = "$/cancelRequest"
+    _response_error_type: ClassVar[type[LanguageServerResponseError]] = LanguageServerResponseError
+    _response_retry_limit = 2
+
+    @classmethod
+    def _is_transient_response_error(cls, error: BaseException) -> bool:
+        return isinstance(error, cls._response_error_type) and (
+            not error.code != _CONTENT_MODIFIED_ERROR_CODE
+        )
+
+    @classmethod
     def _initialization_parameters(
-        root_uri: str, initialization_options: Mapping[str, object]
+        cls, root_uri: str, initialization_options: Mapping[str, object]
     ) -> Mapping[str, object]:
-        raise NotImplementedError
+        return {
+            "processId": None,
+            "clientInfo": {"name": cls._client_name, "version": cls._client_version},
+            "rootUri": root_uri,
+            "workspaceFolders": [{"uri": root_uri, "name": "workspace"}],
+            "capabilities": {
+                "general": {"positionEncodings": ["utf-16"]},
+                "textDocument": {
+                    "synchronization": {
+                        "dynamicRegistration": False,
+                        "didSave": False,
+                    },
+                    "definition": {"dynamicRegistration": False},
+                    "references": {"dynamicRegistration": False},
+                    "hover": {
+                        "dynamicRegistration": False,
+                        "contentFormat": ["markdown", "plaintext"],
+                    },
+                    "implementation": {"dynamicRegistration": False},
+                    "documentSymbol": {
+                        "dynamicRegistration": False,
+                        "hierarchicalDocumentSymbolSupport": True,
+                    },
+                    "publishDiagnostics": {
+                        "relatedInformation": False,
+                        "tagSupport": {"valueSet": [1, 2]},
+                        "versionSupport": True,
+                    },
+                },
+                "workspace": {"configuration": True, "applyEdit": False},
+            },
+            "initializationOptions": dict(initialization_options),
+        }
+
 
     def __init__(
         self,
