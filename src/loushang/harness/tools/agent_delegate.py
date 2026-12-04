@@ -172,6 +172,7 @@ class _CliAgentInvocationAdapter(ABC):
 
     _product_label: str
     _executable_name: str
+    _invocation_profile: str
     _forbidden_tool_names: frozenset[str]
 
     def __init__(
@@ -355,7 +356,6 @@ class _CliAgentInvocationAdapter(ABC):
     def _default_agent_types(self) -> AgentTypeRegistry:
         ...
 
-    @abstractmethod
     def _invocation_command(
         self,
         executable: str,
@@ -364,6 +364,28 @@ class _CliAgentInvocationAdapter(ABC):
         allowed_tools: tuple[str, ...],
         model_ref: str | None,
     ) -> tuple[str, ...]:
+        """Build the isolated one-shot CLI frame for the admitted tool selection."""
+        command = [
+            executable,
+            "--mode",
+            "print",
+            "--no-session",
+            "--agent-invocation-profile",
+            self._invocation_profile,
+            "--no-context-files",
+            "--system-prompt",
+            self._invocation_prompt(spec),
+            "--tools",
+            ",".join(allowed_tools),
+            "--cwd",
+            str(cwd),
+        ]
+        if model_ref is not None:
+            command.extend(("--model", model_ref))
+        return tuple(command)
+
+    @abstractmethod
+    def _invocation_prompt(self, spec: AgentTypeSpec) -> str:
         ...
 
 
