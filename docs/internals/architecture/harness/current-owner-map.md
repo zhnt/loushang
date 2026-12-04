@@ -7261,6 +7261,10 @@ text, execution modes and authorization adapters matched the old
 definitions. Scoped Ruff and four-file mypy passed.
 The 27 existing Tool pack compatibility cases passed, including failed
 staging, retirement and retry on the original owner.
+The tool and SDK matrix passed 21 of 26 cases before the change and 22 of
+the same 26 afterward. All Workspace query cases passed on both revisions.
+The remaining cases exceeded SDK subprocess time limits. A serial rerun
+of the four candidate timeouts is running on the current branch.
 
 Coding removed 162 lines and added 19 for the product bindings. Harness
 gained 228 lines net, bringing the increase in product Python to 85 lines.
@@ -7282,7 +7286,9 @@ Fifty-four paired CLI observations matched exit status, stdout, stderr
 and discovery call order. They cover disabled, missing, admitted and
 rejected servers, unusable directories and invalid arguments, and failed
 configuration reads. Four environment comparisons and the public CLI
-signature matched. Scoped Ruff passed.
+signature matched. The same eight Linux behavior tests passed on both
+revisions, including CLI short circuit, lazy Session startup and the
+environment allowlist. Scoped Ruff and four-file mypy passed.
 
 Coding removed 149 lines and added 31 for product inputs. Harness added
 179 lines, for a net increase of 61 production Python lines. Coding CLI
