@@ -149,7 +149,6 @@ class WrappedToolPreview:
         )
         return compact_absolute_display_paths(name or record.name, cwd=context)
 
-
     def project_command(
         self,
         record: ToolExecutionRecord,
@@ -175,7 +174,6 @@ class WrappedToolPreview:
             tail=True,
         )
 
-
     def project_output(
         self,
         record: ToolExecutionRecord,
@@ -200,7 +198,6 @@ class WrappedToolPreview:
                 tail=prefers_tail_tool_output(projected_name),
             )
         return output
-
 
     def _command_needs_block(
         self,
