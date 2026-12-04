@@ -6948,3 +6948,30 @@ the following coverage.
 The checkpoint advances verification of the accumulated change. It leaves
 full P1–P4 acceptance open alongside the platform runs, the remaining
 responsibility audit and the 15,000-line target.
+
+### Base Plugin Session preparation and workspace binding
+
+At `1ef165686`, [Harness Session's prepared composition](../../../../src/loushang/harness/session/product_composition_assembly.py)
+validates the base selection seed, invokes the existing Agent Session
+composition compiler, binds the original workspace Provider, and projects
+the resulting Session inputs from the same assembly. The legacy managed
+and standalone published Base paths use this operation when preparing their
+Session. The fenced Store route continues through its existing workspace
+owner because it binds an already selected Store compilation. Coding
+retains its Base Plugin identity, nominal preparation and assembly records,
+and the historical callable and imported names.
+
+The same 17 Linux cases passed at base `a4251224f` and candidate
+`1ef165686`. They cover published and managed Base preparation, fenced
+selection, registration and cleanup after failed preparation, staging and
+commit. Eight direct old/new observations matched successful compilation
+and binding, missing or invalid selection, and compiler and Provider
+failure. Both wrapper signatures matched. Scoped Ruff and mypy passed.
+
+Coding removed 15 lines and added 11 for compatibility and binding. Harness
+Session added 30, for 26 additional production Python lines overall. The
+two prior execution bodies exited and both paths continue to reuse the
+same compiler and graph. Coding has 47,224 directory lines and 109 internal
+edges. With 1,006 externally attributed lines, Coding totals 48,230, down
+11,237 from fixed main and 33,230 above the target. Full P1–P4, native
+coverage and final ownership review remain open.
