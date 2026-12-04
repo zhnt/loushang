@@ -7381,3 +7381,37 @@ has 5,362 Coding lines, in-degree 1 and out-degree 10. Coding totals
 directed internal edges. The gap to the target is 32,121 lines. Full
 P1–P4 acceptance, native platform evidence and the final ownership review
 remain open.
+
+### Catalog workspace staging and Session handoff
+
+At `d2de36d25`, Coding's ordinary and Resume Session startup paths call
+[the existing Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+to bind the workspace, stage installed Plugin and Worker owners and construct
+the real Session under the Catalog adapter's publication guard. The complete
+operation returns the Session and a finish callback. That callback retains
+the existing deferred Plugin setup and Worker Tool binding order.
+The startup custody now derives tool activation defaults, the no-tools
+projection and the refresh factory from the same selected owners.
+The previous Coding context-manager consumer and its positional handoff
+have exited. Coding still supplies the Product constructor, named owners,
+tool defaults and workspace limits.
+
+The same 22 non-live Linux cases passed before and after the switch. They
+cover legacy and fenced selection, an absent manifest without fallback,
+retirement on failed startup, partial publication rollback, refreshed
+Catalog generations, explicit allowed and empty Tool sets and Resume using
+the original Header. The final commit, `3beed875d`, matches all 19
+bootstrap function signatures and passed four focused cases for partial
+publication rollback, no-tools startup and lease custody through cancelling
+the construction suffix on both synchronous and running-loop routes.
+Scoped Ruff and mypy passed.
+
+Coding removed 121 lines and added 115 in the constructor binding, including
+the explicit types of its concrete owners. Harness Session gained 68 lines
+and the four production roots grew by 62 lines. The automatic Catalog
+and Plugin executors are reused by the one new handoff operation.
+Coding composition totals 5,280 lines, in-degree 13 and out-degree 14.
+Coding totals 47,115 attributable lines, including 46,109 in its directory,
+with 109 directed internal edges. The gap to the target is 32,115 lines.
+Full P1–P4 acceptance, native platform evidence and the final ownership
+review remain open.
