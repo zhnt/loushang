@@ -6,6 +6,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from loushang.foundation.reasoning import THINKING_LEVELS
 from loushang.harness.session.model_selection import (
     ModelChoiceData,
     get_session_model_identity,
@@ -28,6 +29,7 @@ from loushang.harnesstui.selection.catalog import (
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
 from loushang.harnesstui.selection.runtime import (
     PersistenceWarning,
+    _select_model_outcome,
     available_model_completion_provider,
     format_available_models,
     select_available_model,
@@ -37,7 +39,7 @@ from loushang.harnesstui.surface.view import (
     ScreenSurfacePresentation,
     ScreenSurfaceView,
 )
-from loushang.tui import CompletionProvider
+from loushang.tui import CommandPalette, CommandPaletteItem, CompletionProvider
 
 ApplyModelSelection = Callable[
     [object],
@@ -205,6 +207,53 @@ async def select_session_model(
     )
 
 
+async def select_session_model_with_reasoning(
+    session: object,
+    *,
+    apply_selection: ApplyModelSelection,
+    query: str,
+    choose: ModelInteractionChooser | None,
+    persistence_warning: PersistenceWarning | None,
+    on_model_changed: Callable[[], None] | None,
+    reasoning_choices: Callable[[], tuple[str, ...]],
+    reasoning_description: Callable[[str], str],
+    apply_reasoning: Callable[[str | None], Awaitable[str]],
+) -> str:
+    """Resolve the model and its optional reasoning choice in the same action."""
+    model_query, separator, suffix = query.strip().rpartition(" ")
+    requested_level = suffix if separator and suffix in (*THINKING_LEVELS, "default") else None
+    message, applied = await _select_model_outcome(
+        SessionModelSelectionViewPort(session, apply_selection=apply_selection),
+        query=model_query if requested_level is not None else query,
+        choose=choose,
+        persistence_warning=persistence_warning,
+    )
+    if on_model_changed is not None:
+        on_model_changed()
+    if not applied:
+        return message
+
+    levels = reasoning_choices()
+    if requested_level is not None:
+        level = None if requested_level == "default" else requested_level
+        return f"{message} · {await apply_reasoning(level)}"
+    if choose is None or not levels:
+        return message
+    result = choose(CommandPalette(
+        title="Select Reasoning",
+        items=tuple(
+            CommandPaletteItem(value=level, label=level, description=reasoning_description(level))
+            for level in levels
+        ),
+    ))
+    selected = await result if inspect.isawaitable(result) else result
+    if selected is None:
+        return f"{message} · Reasoning unchanged"
+    if selected not in levels:
+        raise ValueError(f"Unsupported reasoning level: {selected}")
+    return f"{message} · {await apply_reasoning(selected)}"
+
+
 def _model_choices_from_data(
     values: Iterable[ModelChoiceData],
 ) -> list[ModelChoice]:
@@ -236,4 +285,5 @@ __all__ = [
     "model_choices_from_details",
     "model_identity_from_value",
     "select_session_model",
+    "select_session_model_with_reasoning",
 ]
