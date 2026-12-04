@@ -7067,6 +7067,10 @@ A direct comparison matched 960 outcomes and publication traces across
 default and explicit limits, command replay, delegated owners, fenced
 owners and failures during metadata capture or journal publication.
 The public create signature matched. Scoped Ruff passed.
+The same 25 production-entry Linux tests passed on both revisions. They
+cover embedded, current Session, Repository and Hosted Goal behavior,
+replay, and pre-refactor records. The HarnessWork Session Goal module
+passed scoped mypy.
 
 Coding removed 41 lines and added 15 for Profile inputs and binding.
 HarnessWork gained 53 lines net. Product Python grew by 27 lines. Coding
@@ -7098,3 +7102,26 @@ Coding removed 13 lines and added seven binding lines. Harness gained
 lines, with in-degree 12 and out-degree 7. Coding totals 47,968 attributed
 lines, including 46,962 in its directory with 109 directed internal edges.
 The remaining gap is 32,968 lines.
+
+### Hosted workspace transcript catalog routing
+
+At `1275a9224`, the [AppHost workspace transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+owns workspace catalog state, native and managed directory selection,
+scope admission and stable Mux naming. The existing child catalogs keep
+their respective transcript Store and Writer authority. The existing parent
+catalog still owns registration, fencing and retryable close. Coding
+supplies its concrete catalog, scope, runtime workspace and model bindings.
+
+The same 16 Linux tests passed before and after the switch. They cover
+current and legacy workspace roots, unavailable paths, registry release,
+Resume Writer transfer and simulated Windows namespace selection. Thirty-six
+paired observations matched concrete construction inputs, Mux names and
+scope admission, including a failed root lookup. The constructor and
+admission signatures matched. The 13 existing AppHost and runtime
+architecture checks passed, as did scoped Ruff and mypy.
+
+Coding removed 56 lines and added eight for contract imports and bindings.
+AppHost gained 47 lines net, leaving one fewer production Python line
+overall. Hosted totals 5,449 lines, with in-degree 1 and out-degree 10.
+Coding totals 47,920 attributed lines, including 46,914 in its directory
+with 109 directed internal edges. The remaining gap is 32,920 lines.
