@@ -61,7 +61,7 @@ class DelegatedSessions(SessionGoalDelegation):
         approval_resolver,
         additional_tool_policy=None,
     ):
-        super().__init__(
+        self._initialize_goal_family(
             owner=owner, profile=profile, blobs=blobs, reader=reader,
             source_identity=source_identity, create_factory=CodingSubagentFactory,
             approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,

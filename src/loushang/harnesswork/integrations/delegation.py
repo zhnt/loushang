@@ -19,6 +19,7 @@ from loushang.harness.multiagent import (
     AgentRef,
     AgentTypeRegistry,
     AgentTypeSpec,
+    ControlLimits,
     ForkTier,
     HostCaller,
     MultiAgentControl,
@@ -463,15 +464,11 @@ class SessionGoalDelegation:
         )
 
     def __init__(
-        self, *, owner, profile, blobs, reader, source_identity,
-        create_factory: Callable[..., SessionSubagentFactory],
-        approval_resolver: object,
-        additional_tool_policy: PolicyEvaluator | None,
+        self, *, session, work, allowance, blobs, reader, source_identity, selection
     ):
-        self.owner, self.profile = owner, profile
-        self.session, self.work, self.allowance = owner._session, owner._work, owner._allowance
+        self.session, self.work, self.allowance = session, work, allowance
         self.blobs, self.reader, self.source_identity = blobs, reader, source_identity
-        self.selection = profile.execution_policy.choice
+        self.selection = selection
         self.revision = 0
         self.gate = asyncio.Lock()
         self.children = {}
@@ -480,9 +477,34 @@ class SessionGoalDelegation:
         self.closing = False
         self.fenced = False
         self.cleanup_pending = set()
-        self.model = self.model_data(self.session)
+        self.model = self.model_data(session)
 
-        limits = profile.execution_policy.limits
+    def _initialize_goal_family(
+        self, *, owner, profile, blobs, reader, source_identity,
+        create_factory: Callable[..., SessionSubagentFactory],
+        approval_resolver: object,
+        additional_tool_policy: PolicyEvaluator | None,
+    ) -> None:
+        self.owner, self.profile = owner, profile
+        SessionGoalDelegation.__init__(
+            self, session=owner._session, work=owner._work, allowance=owner._allowance,
+            blobs=blobs, reader=reader, source_identity=source_identity,
+            selection=profile.execution_policy.choice,
+        )
+        self._bind_child_family(
+            limits=profile.execution_policy.limits,
+            create_factory=partial(
+                create_factory, session_dir=owner.data_root / "sessions",
+                cwd=owner.workspace, approval_resolver=approval_resolver,
+            ),
+            additional_tool_policy=additional_tool_policy,
+        )
+
+    def _bind_child_family(
+        self, *, limits: ControlLimits,
+        create_factory: Callable[..., SessionSubagentFactory],
+        additional_tool_policy: PolicyEvaluator | None,
+    ) -> None:
         self.additional_tool_policy = additional_tool_policy
         self.control = MultiAgentControl(
             limits=limits,
@@ -498,9 +520,6 @@ class SessionGoalDelegation:
         self.runtime = SessionMultiAgentRuntime(
             control=self.control,
             child_factory=create_factory(
-                session_dir=owner.data_root / "sessions",
-                cwd=owner.workspace,
-                approval_resolver=approval_resolver,
                 tool_registry=WorkspaceToolRegistry(),
                 runtime_builder=self._build,
                 default_model_provider=lambda: self.session.agent.model,
