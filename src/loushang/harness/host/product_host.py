@@ -13,7 +13,7 @@ import asyncio
 import inspect
 import io
 import sys
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import (
@@ -415,7 +415,9 @@ async def run_product_console_entry(
     return await load_runner()(argv)
 
 
-def run_product_console_main(run_entry: _ConsoleRunner, argv: _ConsoleArgv | None) -> int:
+def run_product_console_main(
+    run_entry: Callable[[_ConsoleArgv], Coroutine[Any, Any, int]], argv: _ConsoleArgv | None,
+) -> int:
     """Run the console and translate its process-level interrupt to an exit code."""
     try:
         return asyncio.run(run_entry(sys.argv[1:] if argv is None else argv))
