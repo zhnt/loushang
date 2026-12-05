@@ -85,13 +85,11 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
-    from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
+    from loushang.harness.cli.agent_args import AgentCliOperationArgs
+    from loushang.harness.cli.plugin_preview import _BindPreviewQuery
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
-    )
-    from loushang.harness.package_product._legacy_runtime import (
-        LegacyPluginLifecycleLayout,
     )
     from loushang.harness.plugin_management.current_preview import (
         LocalKind,
@@ -179,11 +177,11 @@ def run_guarded_cli_operation(
 
 
 def run_plugin_current_preview(
+    args: AgentCliOperationArgs,
     *,
-    bind_query: Callable[[], tuple[LegacyPluginLifecycleLayout, _ConfigurablePreviewQuery]],
+    project_root: Path,
+    bind_query: _BindPreviewQuery,
     product_id: str,
-    composition_set: str | None,
-    preview_composition_set: str | None,
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
     workspace_guard: Callable[[], None],
@@ -199,8 +197,10 @@ def run_plugin_current_preview(
     )
 
     def project() -> CliPhaseResult[str]:
-        layout, query = bind_query()
+        query = bind_query(project_root, workspace_guard=workspace_guard)
         configured = query.configured_capabilities()
+        composition_set = args.composition_set
+        preview_composition_set = args.preview_composition_set
         if (
             preview_composition_set is not None
             and composition_set is not None
@@ -214,7 +214,7 @@ def run_plugin_current_preview(
             PluginCurrentPreviewRequestV1(
                 correlation_id="cli:preview-current-plugins",
                 product_id=product_id,
-                scope_id=layout.scope_id,
+                scope_id=query.layout.scope_id,
                 composition_set_id=selected,
             ),
             requested_composition=lambda: describe_composition(selected),
@@ -344,6 +344,9 @@ def run_standalone_plugin_management(
             return 1
     explanation_id = args.explain_plugin_operation
     if repair_id is None and explanation_id is None:
+        if not options_match(args, ("preview_current_plugins", "composition_set", "preview_composition_set")):
+            stderr.write("Error: plugin_preview_operation_conflict\n")
+            return 2
         return preview(
             args, project_root=root, workspace_guard=client.assert_workspace_current,
             stdout=output, stderr=stderr,

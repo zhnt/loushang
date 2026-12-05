@@ -91,13 +91,11 @@ from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
-    CodingCurrentPreviewQuery,
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
@@ -465,7 +463,14 @@ async def run_cli(
             repair_value_error_codes=(
                 "coding_product_not_fenced", "coding_management_workspace_changed",
             ),
-            preview=_run_coding_current_preview_cli,
+            preview=partial(
+                run_plugin_current_preview,
+                bind_query=bind_coding_current_preview_query, product_id=CODING_PRODUCT_ID,
+                choose_composition=resolve_cli_composition_choice,
+                describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
+                coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
+                settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
+            ),
         ),
         root_commands=root_commands, build_launch=build_launch,
     )
@@ -536,40 +541,6 @@ def _coding_state_preparation_ports(
         is_remote_plugin_source=is_remote_plugin_source,
         on_policy_denied=_record_package_source_denial,
         format_error=_format_cli_error,
-    )
-
-
-def _run_coding_current_preview_cli(
-    args: CliArgs,
-    *,
-    project_root: Path,
-    workspace_guard: Callable[[], None],
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(
-        args, parse_args([]), "cwd", "preview_current_plugins",
-        "composition_set", "preview_composition_set",
-    ):
-        stderr.write("Error: plugin_preview_operation_conflict\n")
-        return 2
-
-    def bind_query() -> tuple[CodingPluginLifecycleStateLayout, CodingCurrentPreviewQuery]:
-        query = bind_coding_current_preview_query(project_root, workspace_guard=workspace_guard)
-        return query.layout, query
-
-    return run_plugin_current_preview(
-        bind_query=bind_query,
-        product_id=CODING_PRODUCT_ID,
-        composition_set=args.composition_set,
-        preview_composition_set=args.preview_composition_set,
-        choose_composition=resolve_cli_composition_choice,
-        describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-        workspace_guard=workspace_guard,
-        coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-        settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
-        stdout=stdout,
-        stderr=stderr,
     )
 
 
