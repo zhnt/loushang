@@ -239,33 +239,22 @@ class CodingGoal(_SessionGoalLifetime):
     ) -> CodingGoal:
         from ._goal_planning_limits import PlanningCallAllowance
 
-        execution_profile = cls._goal_execution_profile
-
-        def open_runtime(directory, transport, policy):
-            return create_agent_session_runtime(
-                session_dir=directory,
-                model=model,
-                stream_fn=transport,
-                active_tool_names=list(execution_profile.file_tools),
-                allowed_tool_names=[*execution_profile.file_tools, execution_profile.command_tool],
-                composition_set="coding-standard",
-                enable_multiagent=False,
-                approval_resolver=approval_resolver,
-                tool_policy_evaluator=policy,
-                system_prompt=profile.system_prompt
-                if profile is not None
-                else (
+        def read_system_prompt() -> str:
+            if profile is not None:
+                return profile.system_prompt
+            if model_planning:
+                return (
                     "Pursue the supplied finite Coding Goal. In planning turns, choose "
                     "a next action and revisable route using current evidence; return "
                     "only the required JSON and do not call tools. In Method execution "
                     "turns follow the explicit step, changing only calculator.py. "
                     "Do not modify requirements, tests, Method or permissions. "
                     "Only independent verification can establish Goal completion."
-                    if model_planning
-                    else "You repair a finite integer calculator using the supplied explicit Method. "
-                    "Use read/edit/write file tools only. Change only calculator.py. "
-                    "Do not change tests, Method or project paths. Do not claim Goal completion."
-                ),
+                )
+            return (
+                "You repair a finite integer calculator using the supplied explicit Method. "
+                "Use read/edit/write file tools only. Change only calculator.py. "
+                "Do not change tests, Method or project paths. Do not claim Goal completion."
             )
 
         return await cls._open_owned_goal(
@@ -274,7 +263,12 @@ class CodingGoal(_SessionGoalLifetime):
             transcript_retained_until=transcript_retained_until,
             approval_resolver=approval_resolver, tool_policy=tool_policy_evaluator,
             policy_id=POLICY_ID, new_allowance=PlanningCallAllowance,
-            new_runtime=open_runtime, error_type=GoalConstructionError, profile=profile,
+            new_runtime=partial(
+                create_agent_session_runtime, model=model, composition_set="coding-standard",
+                approval_resolver=approval_resolver,
+            ),
+            read_system_prompt=read_system_prompt,
+            error_type=GoalConstructionError, profile=profile,
         )
 
     def _new_goal_delegation(
