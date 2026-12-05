@@ -314,6 +314,23 @@ Coding 和系统生产 Python 各净减 78 行，Harness 源码净变化为 0。
 Composition 减少 57 行至 4,335 行。Resume 减少 21 行至 1,904 行。
 Coding 归属 38,164 行，较固定基线少 21,303 行，距目标还差 23,164 行。
 
+### Worker 编解码入口与 SDK 懒加载
+
+`9cf5cf252` 将收据、启动门、原生批准和选用日志切到 Harness 编解码函数的
+直接导入，并移除 13 个 Worker 模块里无调用方且未列入显式导出表的旧重导入。
+迁移前后相同 52 项离线回归均通过。13 个模块的显式导出、历史导入、可读签名
+及可 pickle 对象的协议 4/5 往返结果逐项一致。
+[Harness Worker 编解码器](../../../../src/loushang/harness/worker/history/_base_codec.py)
+
+`ac20faa30` 将未知 SDK 名称拦在 Coding 导出表上。已声明名称仍由 Harness 解析。
+19 项懒加载、入口导出及签名检查通过。C54 单向依赖清单中的原编解码导入差异已退出，
+检查仍报告 Windows provisioning、启动门恢复、payload 和恢复清单的依赖差异。
+现有架构门槛保持原口径。以上结果未计入原生 Windows 的整体验收。
+
+Worker 批次净减 23 行，SDK 修复增 3 行，Harness 源码净变化为 0。
+本批 Coding 与系统生产 Python 各净减 20 行。Coding 归属 38,144 行，其中目录内
+37,623 行，目录外 521 行。较固定基线少 21,323 行，距目标还差 23,144 行。
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
