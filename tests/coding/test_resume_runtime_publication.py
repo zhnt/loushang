@@ -431,14 +431,14 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
                 monkeypatch.setattr(manager, "lookup_prebuilt_user_message", observe_input)
             if mode == "receipt_changed":
-                build = session._build_current_coding_composition_receipt
+                build = session._build_resume_composition_receipt
 
-                def changed_receipt():
-                    receipt = build()
+                def changed_receipt(*, prepared_catalog_snapshot=None):
+                    receipt = build(prepared_catalog_snapshot=prepared_catalog_snapshot)
                     receipt["catalogSelectionFingerprint"] = "c" * 64
                     return receipt
 
-                monkeypatch.setattr(session, "_build_current_coding_composition_receipt", changed_receipt)
+                monkeypatch.setattr(session, "_build_resume_composition_receipt", changed_receipt)
             if mode == "publication_cancelled":
                 entered, release = asyncio.Event(), asyncio.Event()
                 lookup = manager.lookup_prebuilt_user_message

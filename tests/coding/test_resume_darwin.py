@@ -83,7 +83,7 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
         try:
             resumed = await resumed_runtime.restore_session(session_file)
             assert resumed.session_id == session_id
-            current_receipt = resumed._build_current_coding_composition_receipt()
+            current_receipt = resumed._build_resume_composition_receipt()
             assert (
                 current_receipt["catalogSelectionFingerprint"]
                 != historical_receipt["catalogSelectionFingerprint"]

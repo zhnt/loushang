@@ -625,10 +625,10 @@ def test_current_composition_receipt_observes_owners_without_reading_or_writing_
                 patch.setattr(manager, "get_entries", forbidden)
                 patch.setattr(manager, "append_custom_entry", forbidden)
                 patch.setattr(session, "prepare_model_call_runtime", forbidden)
-                receipt = session._build_current_coding_composition_receipt()
+                receipt = session._build_resume_composition_receipt()
                 assert receipt == expected
                 receipt["ownerGenerations"].append({"unexpected": "caller mutation"})
-                assert session._build_current_coding_composition_receipt() == expected
+                assert session._build_resume_composition_receipt() == expected
             assert path.read_bytes() == before
             assert manager.resume_runtime_publication_pending
             assert not session.execution_available

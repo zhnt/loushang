@@ -648,15 +648,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _has_session_startup_worker(self) -> bool:
         return self._coding_product_worker_ordinary_binding is not None
 
-    def _build_resume_composition_receipt(
-        self, *, prepared_catalog_snapshot: object | None = None,
-    ) -> dict[str, object]:
-        if prepared_catalog_snapshot is None:
-            return self._build_current_coding_composition_receipt()
-        return self._build_current_coding_composition_receipt(
-            prepared_catalog_snapshot=prepared_catalog_snapshot
-        )
-
     def _require_resume_worker_effect_settlement(
         self, attempt: CodingActivationAttemptV1
     ) -> None:
@@ -667,7 +658,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             attempt, None if binding is None else binding.resume_settlement,
         )
 
-    def _build_current_coding_composition_receipt(
+    def _build_resume_composition_receipt(
         self,
         *,
         prepared_catalog_snapshot: object | None = None,
