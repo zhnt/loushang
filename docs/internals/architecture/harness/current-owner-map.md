@@ -13630,3 +13630,29 @@ added 28, for a system increase of eight lines. Hosted has 4,277 lines and
 Coding has 38,838 directory lines plus 545 attributed elsewhere, for
 39,383 in total. The reduction from fixed main is 20,084 lines, with
 24,383 remaining to reach the target. Full P1–P4 acceptance remains open.
+
+### Restore dependency boundaries before integration
+
+The first PR runs exposed import-boundary and old test attachment failures.
+The shared Approval issuer now receives the Capability facts it checks
+through a narrow type. The enablement projection receives the existing
+settings reconciler through its publication port. Offline authoring owns the
+disposable proof registration and releases the original Session before
+unregistering the adapter. These changes remove the three cycles detected
+by the existing Harness component graph check. Goal work reuses the
+Harness Session transport adapter. Coding binds its Method choice so Goal
+work remains independent of the Method runtime.
+
+AppService's existing snapshot component closes the paired subscriptions
+with its buffer. The client continues to own when the attachment is closed.
+Existing tests follow the moved lease, Hosted runtime selection, AppHost
+and CLI binding paths. Their selectors and the workflow configuration
+retain their scope.
+
+The fixed Foundation boundary passed with all six Linux checks, with 18
+Windows native cases skipped in that targeted run. The architecture
+comparison passed 217 checks, then the two remaining exact AppHost
+inventory checks passed on the updated sources. The modified Python ports
+passed scoped Ruff and mypy. Coding has 38,846 directory lines and 545
+attributed elsewhere, totaling 39,391. This is 20,076 fewer than the fixed
+main baseline and 24,391 above the target.
