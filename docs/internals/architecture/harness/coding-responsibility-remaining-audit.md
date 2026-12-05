@@ -720,6 +720,19 @@ Catalog 失败释放、Hosted Writer 平台分支、Continuity 重试、切换 C
 取消与失败回滚、会话恢复发布和拒绝、并发关闭插件，以及真实 Hosted 会话的启动、
 执行、恢复、关闭和执行结清重试。
 
+### 前台 Goal 与 Method 的租约内交付
+
+`5aec74886` 将前台 Goal 和 Method 的精确绑定检查与交付归入 AppHost 的现有
+`_ForegroundSessionResolver`。Coding 向其提供配置，并在选定路径上延迟加载对应适配器。
+交付继续在原租约上下文内发生，工厂抛错和取消仍走原清理路径。现有普通、托管和限域
+会话走原入口，前台公开签名与持久记录格式无变化。11 个受控迁移前后对照一致，覆盖
+普通与限域交付、拒绝替代绑定、工厂失败和取消时的顺序。
+[AppHost 前台交付所有者](../../../../src/loushang/apphost/integrations/session_control.py)
+
+Coding 净减 12 行，AppHost 净增 14 行，系统生产 Python 净增 2 行，无新增兼容层。
+Coding 归属 38,126 行，其中目录内 37,605 行、目录外 521 行。较固定基线少
+21,341 行，较本地 `main` 少 1,265 行，距目标还差 23,126 行。
+
 ### Goal 提案的动作作用域统一由 HarnessWork 校验
 
 计算器、仓库和交互式 Goal 复用原提案组件的目标作用域校验。该组件统一核验目标
