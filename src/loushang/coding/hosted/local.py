@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
+from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -14,6 +13,7 @@ from loushang.apphost.local import (
 from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
+    _LocalLaunchFields,
     _validate_local_launch,
 )
 from loushang.apphost.local_application import (
@@ -30,15 +30,13 @@ from loushang.coding.hosted.bootstrap import (
 )
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
 
 
-@dataclass(frozen=True, slots=True)
-class CodingLocalLaunchV1:
+@compatibility_record
+class CodingLocalLaunchV1(_LocalLaunchFields):
     application: CodingHostedLaunchV1
-    connection_root: Path = field(repr=False)
-    endpoint: str
-    session_discovery: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         if type(self.session_discovery) is not bool:

@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING, Protocol, cast
 
 from loushang.apphost import (
-    AdmissionGenerationSourceV1,
+    AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
     AppHostRuntimeV1,
-    AppHostShutdownBudgetV1,
-    ProductCandidateValidatorV1,
+    AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
+    ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
     ProductProfileBindingV1,
     ProfileLeaseV1,
     SessionBindingKeyV1,
@@ -25,7 +25,7 @@ from loushang.apphost import (
     ScopedProductRuntimeV1 as ScopedProductRuntimeV1,
 )
 from loushang.apphost.application import (
-    HostedApplicationActivationV1,
+    HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
     HostedApplicationRuntimeV1,
 )
 from loushang.apphost.contracts import _STABLE_ID
@@ -45,12 +45,12 @@ from loushang.apphost.integrations.session_product import (
 )
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
-    HostedSessionDiscoveryBindingV1,
+    HostedSessionDiscoveryBindingV1,  # noqa: F401 (foreground request annotation)
     HostedSessionDiscoveryScopeV1,
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.appservice.ports import HostedWorkspacePort
+from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1
@@ -60,6 +60,7 @@ from loushang.coding.hosted.service_adapter import (
     CodingHostedSessionV1,
     CodingHostedSnapshotProjectionV1,
 )
+from loushang.foundation.dataclass_records import compatibility_record
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
@@ -122,33 +123,17 @@ class CodingHostedSessionOwnerV1(Protocol):
     async def close(self) -> None: ...
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingForegroundHostedApplicationRequestV1(_ForegroundApplicationInput):
     """Complete explicit input for one Coding foreground hosted application."""
 
-    activation: HostedApplicationActivationV1
-    generation_id: str
-    product_version: str
-    compatibility_id: str
-    product_admission_source: AdmissionGenerationSourceV1 = field(repr=False)
-    profile_admission_source: AdmissionGenerationSourceV1 = field(repr=False)
-    candidate_validator: ProductCandidateValidatorV1 = field(repr=False)
-    sessions: SessionIdentityCatalogPortV1 = field(repr=False)
     session_factory: CodingForegroundSessionFactoryV1 = field(repr=False)
-    shutdown_budget: AppHostShutdownBudgetV1
     profile_id: str = CODING_HOSTED_APPLICATION_PROFILE_ID
     profile_version: str = CODING_HOSTED_APPLICATION_PROFILE_VERSION
     operation_id_factory: Callable[[], str] = field(
         default=lambda: token_hex(16),
         repr=False,
     )
-    service_id_factory: Callable[[], str] | None = field(default=None, repr=False)
-    phase_timeout_seconds: float = 10.0
-    service_close_timeout_seconds: float = 10.0
-    discovery: HostedSessionDiscoveryBindingV1 | None = field(default=None, repr=False)
-    admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None
-    execution: HostedExecutionServiceBindingV1 | None = field(default=None, repr=False)
-    workspaces: HostedWorkspacePort | None = field(default=None, repr=False)
     method: CodingHostedMethodV1 | None = field(default=None, repr=False, kw_only=True)
     goal: HostedGoalSetup | None = field(default=None, repr=False, kw_only=True)
     session_owner: CodingHostedSessionOwnerV1 | None = field(default=None, repr=False)

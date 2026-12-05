@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -58,6 +58,7 @@ from ..runtime import AppHostRuntimeV1
 if TYPE_CHECKING:
     from loushang.ai.model import Model, ModelSelection
 
+    from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 
@@ -94,17 +95,6 @@ class _LoadableForegroundWorkspaceCatalog(HostedWorkspacePort, Protocol):
         cls, application_root: Path, session_root: Path, store_state_root: Path | None,
         *, model: Model | ModelSelection | None = None,
     ) -> Self: ...
-
-
-class _ManagedApplicationLaunch(Protocol):
-    @property
-    def application_id(self) -> str: ...
-    @property
-    def application_root(self) -> Path: ...
-    @property
-    def session_root(self) -> Path: ...
-    @property
-    def store_state_root(self) -> Path | None: ...
 
 
 _WorkspaceCatalogT = TypeVar("_WorkspaceCatalogT", bound=_LoadableForegroundWorkspaceCatalog)
@@ -214,6 +204,7 @@ def _prepare_installed_foreground_request(
     )
 
 
+@dataclass(frozen=True)
 class _ForegroundApplicationInput:
     """AppHost input shared by Product-specific foreground requests."""
 
@@ -223,24 +214,26 @@ class _ForegroundApplicationInput:
     generation_id: str
     product_version: str
     compatibility_id: str
+    product_admission_source: AdmissionGenerationSourceV1 = field(repr=False)
+    profile_admission_source: AdmissionGenerationSourceV1 = field(repr=False)
+    candidate_validator: ProductCandidateValidatorV1 = field(repr=False)
+    sessions: SessionIdentityCatalogPortV1 = field(repr=False)
+    session_factory: object = field(repr=False)
+    shutdown_budget: AppHostShutdownBudgetV1
     profile_id: str
     profile_version: str
-    product_admission_source: AdmissionGenerationSourceV1
-    profile_admission_source: AdmissionGenerationSourceV1
-    candidate_validator: ProductCandidateValidatorV1
-    sessions: SessionIdentityCatalogPortV1
-    session_factory: object
-    session_owner: HostedApplicationProductOwnerV1 | None
-    shutdown_budget: AppHostShutdownBudgetV1
-    phase_timeout_seconds: float
-    service_close_timeout_seconds: float
-    operation_id_factory: Callable[[], str]
-    service_id_factory: Callable[[], str] | None
-    admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None
-    discovery: HostedSessionDiscoveryBindingV1 | None
-    execution: HostedExecutionServiceBindingV1 | None
-    managed_mux: ManagedMuxServiceBindingV1 | None
-    workspaces: HostedWorkspacePort | None
+    operation_id_factory: Callable[[], str] = field(repr=False)
+    service_id_factory: Callable[[], str] | None = field(default=None, repr=False)
+    phase_timeout_seconds: float = 10.0
+    service_close_timeout_seconds: float = 10.0
+    discovery: HostedSessionDiscoveryBindingV1 | None = field(default=None, repr=False)
+    admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None = None
+    execution: HostedExecutionServiceBindingV1 | None = field(default=None, repr=False)
+    workspaces: HostedWorkspacePort | None = field(default=None, repr=False)
+
+    if TYPE_CHECKING:
+        session_owner: HostedApplicationProductOwnerV1 | None
+        managed_mux: ManagedMuxServiceBindingV1 | None
 
     def _require_scoped_work_configuration(
         self, *, method: object, method_type: type[object],

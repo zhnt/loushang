@@ -7,7 +7,7 @@ import json
 import os
 import sys
 from collections.abc import Callable, Coroutine
-from dataclasses import Field, dataclass, replace
+from dataclasses import Field, dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -157,6 +157,16 @@ async def run_foreground_named_mux_application(
     await command.run_under_service_manager(
         ready=ready, include_interrupt=True, fence_external_admission=provisioner.fence,
     )
+
+
+@dataclass(frozen=True)
+class _LocalLaunchFields:
+    __slots__ = ()
+
+    application: object
+    connection_root: Path = field(repr=False)
+    endpoint: str
+    session_discovery: bool = field(default=False, kw_only=True)
 
 
 class _LocalLaunchFacts(Protocol):

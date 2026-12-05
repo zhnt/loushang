@@ -6,13 +6,14 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
+    _LocalLaunchFields,
     _prepare_managed_local_launch,
     _validate_managed_local_launch,
 )
@@ -30,15 +31,13 @@ from loushang.coding.hosted.managed.bootstrap import (
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
 
 
-@dataclass(frozen=True, slots=True)
-class CodingManagedLocalLaunchV1:
+@compatibility_record
+class CodingManagedLocalLaunchV1(_LocalLaunchFields):
     application: CodingManagedApplicationLaunchV1
-    connection_root: Path = field(repr=False)
-    endpoint: str
-    session_discovery: bool = field(default=False, kw_only=True)
     app_tunnel: LocalConnectionRecordV1 | None = field(default=None, repr=False, kw_only=True)
     instance_id: str | None = field(default=None, kw_only=True)
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False, kw_only=True)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
 from loushang.apphost.application import _require_hosted_timeouts
 from loushang.apphost.continuity import (
     HostedApplicationContinuityActivationV1,
@@ -12,26 +10,25 @@ from loushang.apphost.continuity import (
 )
 from loushang.apphost.integrations._continuity_preparation import (
     _ProductContinuityAttempt,
+    _ProductContinuityRequest,
 )
 from loushang.appservice import (
-    ApplicationContinuityStoreV1,
+    ApplicationContinuityStoreV1 as ApplicationContinuityStoreV1,
 )
 from loushang.coding.hosted.application import (
     _FOREGROUND_BINDING,
     CodingForegroundHostedApplicationRequestV1,
 )
+from loushang.foundation.dataclass_records import compatibility_record
 
 
-@dataclass(frozen=True, slots=True)
-class CodingHostedContinuityRequestV1:
+@compatibility_record
+class CodingHostedContinuityRequestV1(
+    _ProductContinuityRequest[CodingForegroundHostedApplicationRequestV1]
+):
     """Exact G13 opt-in layered over the unchanged G12 Coding request."""
 
-    activation: HostedApplicationContinuityActivationV1
     foreground: CodingForegroundHostedApplicationRequestV1
-    application_id: str
-    owner_epoch: str
-    store: ApplicationContinuityStoreV1 = field(repr=False)
-    phase_timeout_seconds: float = 10.0
 
     def __post_init__(self) -> None:
         if type(self.activation) is not HostedApplicationContinuityActivationV1:

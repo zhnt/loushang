@@ -9,9 +9,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass, field
 from pathlib import Path
 from secrets import token_hex
-from typing import ClassVar, Generic, Protocol, TypeVar
+from typing import ClassVar, Generic, TypeVar
 
 from loushang.appservice import (
     ApplicationContinuityError,
@@ -43,7 +44,6 @@ from ._foreground_application import (
 )
 
 ForegroundT = TypeVar("ForegroundT", bound=_ForegroundApplicationInput)
-_ForegroundCo = TypeVar("_ForegroundCo", bound=_ForegroundApplicationInput, covariant=True)
 _ContinuityRequestT = TypeVar("_ContinuityRequestT")
 _ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
 
@@ -62,19 +62,16 @@ def _create_installed_continuity_attempt(
     ))
 
 
-class _ProductContinuityRequest(Protocol[_ForegroundCo]):
-    @property
-    def foreground(self) -> _ForegroundCo: ...
-    @property
-    def activation(self) -> HostedApplicationContinuityActivationV1: ...
-    @property
-    def application_id(self) -> str: ...
-    @property
-    def owner_epoch(self) -> str: ...
-    @property
-    def store(self) -> ApplicationContinuityStoreV1: ...
-    @property
-    def phase_timeout_seconds(self) -> float: ...
+@dataclass(frozen=True)
+class _ProductContinuityRequest(Generic[ForegroundT]):
+    __slots__ = ()
+
+    activation: HostedApplicationContinuityActivationV1
+    foreground: ForegroundT
+    application_id: str
+    owner_epoch: str
+    store: ApplicationContinuityStoreV1 = field(repr=False)
+    phase_timeout_seconds: float = 10.0
 
 
 class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT]):
