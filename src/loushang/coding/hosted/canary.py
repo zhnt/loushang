@@ -107,6 +107,7 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
     _code_prefix = "coding_apphost_canary_"
     _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
 
+
 async def run_coding_apphost_canary(
     request: CodingAppHostCanaryRequestV1,
     *,
@@ -159,8 +160,6 @@ async def run_coding_apphost_canary(
         binding_type=CodingAppHostProductBindingV1,
         error=lambda code: CodingAppHostCanaryError(code=code),
     )
-
-
 
 
 __all__ = [
