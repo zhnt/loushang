@@ -27,11 +27,8 @@ from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
 from loushang.harness.continuity import (
-    CallbackPreparedActivationLease,
-    ContinuityActivationPayload,
     ContinuityDeletionRecoveryAuthority,
     ContinuityProviderDescriptor,
-    ContinuityProviderSourceDescriptor,
     ContinuityTarget,
     ExperienceDescriptor,
 )
@@ -106,6 +103,7 @@ _INDEX_STATUS_DIAGNOSTICS = {
     ),
 }
 _MAX_CODING_CONTINUITY_IMPORT_BYTES = 64 * 1024 * 1024
+_CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
 _RUNTIME_BINDING_ATTRIBUTE = "_loushang_coding_continuity"
 
 
@@ -125,7 +123,11 @@ class CodingPreparedSessionOperation(_PreparedIndexedSession, Protocol):
 
 
 class CodingContinuityActivationBridge(_StagedSessionContinuityActivation):
-    """Import portable bytes through Coding's canonical Session lifecycle."""
+    """Bind portable Continuity imports to the Coding runtime profile."""
+
+    _payload_staging = _CONTINUITY_PAYLOAD_STAGING
+    _maximum_import_bytes = _MAX_CODING_CONTINUITY_IMPORT_BYTES
+    _settlement_error_label = "Coding prepared Session"
 
     def __init__(
         self,
@@ -135,29 +137,11 @@ class CodingContinuityActivationBridge(_StagedSessionContinuityActivation):
         fallback_cwd: str | Path | None = None,
         max_bytes: int = _MAX_CODING_CONTINUITY_IMPORT_BYTES,
     ) -> None:
-        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
-            raise TypeError("Coding continuity import limit must be an integer")
-        if not 1 <= max_bytes <= _MAX_CODING_CONTINUITY_IMPORT_BYTES:
-            raise ValueError("Coding continuity import limit is invalid")
         super().__init__(
             runtime,
             temporary_root=temporary_root,
             fallback_cwd=fallback_cwd,
             max_bytes=max_bytes,
-        )
-
-    async def prepare(
-        self,
-        target: ContinuityTarget,
-        payload: ContinuityActivationPayload,
-        source: ContinuityProviderSourceDescriptor,
-    ) -> CallbackPreparedActivationLease:
-        return await self._prepare_staged_session(
-            target,
-            payload,
-            source,
-            staging=_CONTINUITY_PAYLOAD_STAGING,
-            settlement_error_label="Coding prepared Session",
         )
 
 
@@ -234,22 +218,9 @@ async def resolve_coding_continuity_history_source(
 ) -> str | Path:
     """Resolve an admitted native Coding target for history-first Resume."""
 
-    if not isinstance(composition, CodingContinuityComposition):
-        raise TypeError("Coding continuity composition is invalid")
-    if not isinstance(target, ContinuityTarget):
-        raise TypeError("Coding continuity target is invalid")
-    if target.provider_id != CODING_CONTINUITY_PROVIDER_ID:
-        raise RuntimeError(
-            "History-first Resume requires a native Coding session target"
-        )
-    providers = tuple(
-        bound.provider
-        for bound in composition.hub.composition.continuity_providers
-        if bound.provider.descriptor.provider_id == CODING_CONTINUITY_PROVIDER_ID
+    return await CodingContinuityProvider.resolve_bound_history_source(
+        composition, target, composition_type=CodingContinuityComposition,
     )
-    if len(providers) != 1 or type(providers[0]) is not CodingContinuityProvider:
-        raise RuntimeError("Native Coding continuity authority is unavailable")
-    return await providers[0].resolve_history_source(target)
 
 
 @dataclass
@@ -337,7 +308,6 @@ async def bind_coding_plugin_continuity(
     )
 
 
-_CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
 _write_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.write
 _remove_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.remove
 _write_private_continuity_payload_atomic = _CONTINUITY_PAYLOAD_STAGING.write_atomic

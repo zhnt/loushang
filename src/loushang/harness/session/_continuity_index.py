@@ -49,6 +49,9 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.continuity._binding_lifetime import (
+        _ContinuityCompositionLifetime,
+    )
     from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
 
 
@@ -121,6 +124,10 @@ class _IndexedSessionRuntime(Protocol):
 class _StagedSessionContinuityActivation:
     """Hand a provider's private payload to the original Session restore route."""
 
+    _payload_staging: ClassVar[_ContinuityPayloadStaging]
+    _maximum_import_bytes: ClassVar[int]
+    _settlement_error_label: ClassVar[str]
+
     def __init__(
         self,
         runtime: _IndexedSessionRuntime,
@@ -129,6 +136,11 @@ class _StagedSessionContinuityActivation:
         fallback_cwd: str | Path | None,
         max_bytes: int,
     ) -> None:
+        label = self._payload_staging.label
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
+            raise TypeError(f"{label} import limit must be an integer")
+        if not 1 <= max_bytes <= self._maximum_import_bytes:
+            raise ValueError(f"{label} import limit is invalid")
         self._runtime = runtime
         temporary_path = Path(
             temporary_root
@@ -141,15 +153,13 @@ class _StagedSessionContinuityActivation:
         self._fallback_cwd = canonical_session_directory(fallback_cwd)
         self._max_bytes = max_bytes
 
-    async def _prepare_staged_session(
+    async def prepare(
         self,
         target: ContinuityTarget,
         payload: ContinuityActivationPayload,
         source: ContinuityProviderSourceDescriptor,
-        *,
-        staging: _ContinuityPayloadStaging,
-        settlement_error_label: str,
     ) -> CallbackPreparedActivationLease:
+        staging = self._payload_staging
         label = staging.label
         if not isinstance(target, ContinuityTarget):
             raise TypeError(f"{label} activation target is invalid")
@@ -171,7 +181,7 @@ class _StagedSessionContinuityActivation:
                 fallback_cwd=self._fallback_cwd,
                 missing_cwd="fallback" if self._fallback_cwd is not None else "error",
             ),
-            settlement_error_label=settlement_error_label,
+            settlement_error_label=self._settlement_error_label,
         )
 
 
@@ -483,6 +493,31 @@ class _IndexedSessionContinuity:
             query_snapshot=page.query_snapshot,
             diagnostics=tuple(diagnostics),
         )
+
+    @classmethod
+    async def resolve_bound_history_source(
+        cls,
+        composition: _ContinuityCompositionLifetime,
+        target: ContinuityTarget,
+        *,
+        composition_type: type[_ContinuityCompositionLifetime],
+    ) -> str | Path:
+        """Resolve an exact native provider from the admitted bound composition."""
+        label = cls._product_label
+        if not isinstance(composition, composition_type):
+            raise TypeError(f"{label} continuity composition is invalid")
+        if not isinstance(target, ContinuityTarget):
+            raise TypeError(f"{label} continuity target is invalid")
+        if target.provider_id != cls._provider_id:
+            raise RuntimeError(f"History-first Resume requires a native {label} session target")
+        providers = tuple(
+            bound.provider
+            for bound in composition.hub.composition.continuity_providers
+            if bound.provider.descriptor.provider_id == cls._provider_id
+        )
+        if len(providers) != 1 or type(providers[0]) is not cls:
+            raise RuntimeError(f"Native {label} continuity authority is unavailable")
+        return await cast("_IndexedSessionContinuity", providers[0]).resolve_history_source(target)
 
     async def resolve_history_source(
         self,
