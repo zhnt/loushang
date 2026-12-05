@@ -22,6 +22,9 @@ from loushang.coding.package.product_worker_history_commit_v2 import (
     commit_coding_product_worker_v2_owner,
     commit_coding_worker_v2_owner_under_guard,
 )
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.coding.package.product_worker_history_prepared_v2 import (
     CodingWorkerV2PreparationError,
 )
@@ -30,10 +33,6 @@ from loushang.coding.package.product_worker_history_read_v2 import (
 )
 from loushang.coding.package.product_worker_history_retire_v2 import (
     retire_coding_product_worker_v2_history,
-)
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    rollback_coding_worker_v2_preparation,
-    stage_coding_product_worker_v2_preparation,
 )
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
@@ -68,7 +67,7 @@ def test_v2_owner_commit_proves_five_streams_and_retries_exact_owner(
         with pytest.raises(
             CodingWorkerV2PreparationError, match="owner_already_present"
         ):
-            rollback_coding_worker_v2_preparation(rooted)
+            _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
     with _rooted(tmp_path) as rooted:
         assert commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared) == (
             prepared.index
@@ -281,7 +280,7 @@ def test_product_v2_commit_reopens_physical_checkpoint_and_five_v1_streams(
         )
 
     monkeypatch.setattr(history_owner, "review_history_under_guard", review)
-    staged = stage_coding_product_worker_v2_preparation(
+    staged = _PRODUCT_HISTORY_CUTOVER.stage(
         product, first_retained_generations=(1, 1, 1, 1, 1)
     )
     assert staged.index_digest

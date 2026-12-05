@@ -930,23 +930,11 @@ def observe(name, base, patch):
                 CodingWorkerV2DeletionLedger,
             )
             from loushang.coding.package.product_worker_history_preflight_v2 import (
+                _PRODUCT_HISTORY_CUTOVER,
                 CodingWorkerCutoverPreflightError,
             )
             from loushang.coding.package.product_worker_history_prepared_v2 import (
                 CodingWorkerPreparedProductCutoverV2,
-            )
-            from loushang.coding.package.product_worker_history_segments import (
-                CodingWorkerSegmentManifestV1,
-                _head_name,
-                _segment_name,
-                read_coding_worker_segmented_history,
-                seal_coding_worker_active_segment,
-            )
-            from loushang.coding.package.product_worker_history_stage_v2 import (
-                stage_coding_worker_v2_preparation,
-            )
-            from loushang.coding.package.product_worker_history_v2_names import (
-                DELETION_LEDGER_NAME,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
@@ -1008,7 +996,7 @@ def observe(name, base, patch):
                 )
                 assert prepared.no_effect_archive is not None
                 with _rooted(root) as rooted:
-                    stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+                    _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
                     commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
                     if case in {"archive-retired", "archive-missing-ledger"}:
                         for stem in (

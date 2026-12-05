@@ -102,10 +102,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._preparation",
         "loushang.harness.worker.contracts",
     },
-    CODING_ROOT / "package/product_worker_no_effect_closure.py": {
-        "loushang.harness.worker.history._no_effect",
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_registered_payload_repair.py": {"loushang.harness.worker.history._retention", "loushang.harness.worker.journal", "loushang.harness.worker.payload._records", "loushang.harness.worker.payload._storage"},
     CODING_ROOT / "package/product_worker_registered_recovery.py": {
         "loushang.harness.worker.history._retention",
@@ -321,19 +317,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_persisted_bases.py": {
         "loushang.harness.worker.history._windows_persisted",
     },
-    CODING_ROOT / "package/product_worker_gc_references.py": {"loushang.harness.worker.history._retention"},
-    CODING_ROOT / "package/product_worker_history_commit_v2.py": {
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_history_preflight_v2.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._publication",
-    },
-    CODING_ROOT / "package/product_worker_history_retire_v2.py": {
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_history_rotate_v2.py": {
-        "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_opt_in_owner.py": {
         "loushang.harness.worker.contracts",

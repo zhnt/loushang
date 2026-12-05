@@ -22,6 +22,9 @@ from loushang.coding.package.product_worker_history_v2_names import (
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.coding.package.product_worker_history_prepared_v2 import (
     CodingWorkerPreparedProductCutoverV2,
 )
@@ -29,9 +32,6 @@ from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
     read_coding_worker_v2_retained_history,
     verify_coding_worker_v2_precommit_history,
-)
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    stage_coding_worker_v2_preparation,
 )
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
@@ -75,7 +75,7 @@ def _write_sources(
     )
     rooted.sibling("worker-history-checkpoint-owner.json").create_new(anchor.to_bytes())
     if stage:
-        stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
     return prepared
 
 

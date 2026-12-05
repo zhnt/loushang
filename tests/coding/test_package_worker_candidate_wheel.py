@@ -105,6 +105,9 @@ from loushang.coding.package.product_worker_history_checkpoint import (
 from loushang.coding.package.product_worker_history_commit_v2 import (
     commit_coding_product_worker_v2_owner,
 )
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.coding.package.product_worker_history_retention import (
     review_coding_product_worker_history_retention,
 )
@@ -113,9 +116,6 @@ from loushang.coding.package.product_worker_history_retire_v2 import (
 )
 from loushang.coding.package.product_worker_history_rotate_v2 import (
     seal_coding_product_worker_v1_history_for_v2,
-)
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    stage_coding_product_worker_v2_preparation,
 )
 from loushang.coding.package.product_worker_installed_native import (
     _product_native_release_custody,
@@ -6706,7 +6706,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         assert all(
             snapshot.active_generation >= 1 for snapshot in sealed.stream_snapshots
         )
-        staged = stage_coding_product_worker_v2_preparation(
+        staged = _PRODUCT_HISTORY_CUTOVER.stage(
             product, first_retained_generations=cutoffs
         )
         assert staged.checkpoint_digest == sealed.record_digest
@@ -7168,7 +7168,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             return intent
 
         with patch.object(RepairJournal, "read", read_repair_intent_while_gc_waits):
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
         assert gc_writer_thread is not None
@@ -7424,7 +7424,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=prior_gate.attempt_id
             )
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
             commit_coding_product_worker_v2_owner(
@@ -7509,7 +7509,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             )
             assert prior_review.missing_proofs == (), prior_review.missing_proofs
             assert no_effect_review.missing_proofs == (), no_effect_review.missing_proofs
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
             commit_coding_product_worker_v2_owner(
