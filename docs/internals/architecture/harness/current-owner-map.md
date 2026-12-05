@@ -13322,3 +13322,29 @@ with in-degree and out-degree five. Coding has 39,040 directory lines
 and 545 attributed elsewhere, or 39,585 lines. This is 19,882 below
 fixed main and 24,585 above target. The graph retains 110 internal
 edges. Full P1–P4 acceptance and final attribution remain open.
+
+### Required Base Plugin requests for published, managed and selected Store sources
+
+At `4be09fb2b`, the existing Harness Base policy takes the Product composition
+plan directly for all three sources. It selects the exact Base request and
+requires a mandatory data-only Resource before each source proceeds at its
+existing admission step. Coding supplies its plan type, reserved Plugin ID and
+existing error contract. The private Coding type and request validators exited.
+[Harness Base policy](../../../../src/loushang/harness/session/product_composition_assembly.py)
+[Coding Base binding](../../../../src/loushang/coding/composition/base_plugin.py)
+
+The same nine Linux cases passed at `a3dde0bb3` and after the switch. They cover
+published manifest and owner admission, omitted contributions, refusal of an
+unrequested Base, disabled managed state and its historical receipt, and
+selected Store evidence through the fenced Session and diagnostic preview. A
+separate comparison matched eleven refusal observations and all three public
+signatures. It included optional or capability-shaped requests, invalid
+inputs and competing errors. Scoped Ruff and mypy passed.
+
+Coding removed 33 production lines and added 13. Harness removed eight and
+added 31, for a system production increase of three lines. There is no new
+compatibility entry point or persistent record. Composition has 4,508 lines
+with in-degree 12 and out-degree 14. Coding has 39,020 directory lines and
+545 attributed elsewhere, or 39,565 lines. This is 19,902 below fixed main
+and 24,565 above target. The Coding graph retains the same 110 internal
+edges. Full P1–P4 acceptance and final attribution remain open.
