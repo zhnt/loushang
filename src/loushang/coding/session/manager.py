@@ -253,18 +253,15 @@ def _bind_owned_session_manager(
     ],
 ) -> type[SessionManager]:
     """Reference the runtime's factory, with non-mutating disk preview loaders."""
-    transient = _FACTORY._for_read_only_transients()
-
     class ApplicationSessionManager(
         _ApplicationProductTranscriptSession[
             ResolvedRuntimeProfile, RuntimeProfileBinding
         ],
         SessionManager,
     ):
-        _application_factory = factory
-        _transient_factory = transient
+        pass
 
-    return ApplicationSessionManager
+    return ApplicationSessionManager._bind_owned_factories(factory, template=_FACTORY)
 
 
 __all__ = ["SessionManager"]

@@ -905,6 +905,7 @@ class AgentProductSessionRuntime(
     def _bind_application_transcript(
         self,
         *,
+        product_id: str,
         product_label: str,
         persist: bool,
         materialize_new_transcript: bool,
@@ -913,7 +914,7 @@ class AgentProductSessionRuntime(
         store_state_root: Path | None,
         current_session: SessionT | None,
         legacy_manager: type[TranscriptT],
-        create_owned_factory: Callable[[], AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]],
+        transcript_template: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
         bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
         product_selection: _SessionRuntimeSelectionOwner | None,
         product_selection_type: type[_SessionRuntimeSelectionOwner],
@@ -937,7 +938,14 @@ class AgentProductSessionRuntime(
         )
         if product_selection is not None and not isinstance(product_selection, product_selection_type):
             raise TypeError(f"{product_label} Product owner selection is invalid")
-        factory = create_owned_factory() if owned_transcripts else None
+        factory = (
+            transcript_template._for_layout(
+                owned_product_id=product_id,
+                store_state_root=store_state_root,
+                enroll_legacy_shared_store=enroll_legacy_shared_store,
+            )
+            if owned_transcripts else None
+        )
         self._owned_transcript_factory = factory
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()

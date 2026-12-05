@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
@@ -24,12 +25,12 @@ from loushang.coding.resume.history import (
     read_coding_resume_snapshot,
 )
 from loushang.coding.session import AgentSession
-from loushang.coding.session.manager import SessionManager
 from loushang.coding.session.manager import (
-    bind_owned_coding_session_manager as _bind_owned_session_manager,
+    CODING_SESSION_TRANSCRIPT_FACTORY,
+    SessionManager,
 )
 from loushang.coding.session.manager import (
-    create_owned_coding_session_factory as _create_owned_session_factory,
+    bind_owned_coding_session_manager as _bind_owned_session_manager,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
@@ -142,6 +143,7 @@ class AgentSessionRuntime(
         product_owner_selection: CodingFencedProductApplicationSelection | None = None,
     ) -> None:
         transcript_type = self._bind_application_transcript(
+            product_id=CODING_PRODUCT_ID,
             product_label="Coding",
             persist=persist,
             materialize_new_transcript=materialize_new_transcript,
@@ -150,10 +152,7 @@ class AgentSessionRuntime(
             store_state_root=store_state_root,
             current_session=current_session,
             legacy_manager=SessionManager,
-            create_owned_factory=lambda: _create_owned_session_factory(
-                store_state_root=store_state_root,
-                enroll_legacy_shared_store=enroll_legacy_shared_store,
-            ),
+            transcript_template=CODING_SESSION_TRANSCRIPT_FACTORY,
             bind_owned_manager=_bind_owned_session_manager,
             product_selection=product_owner_selection,
             product_selection_type=CodingFencedProductApplicationSelection,

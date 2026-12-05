@@ -941,6 +941,18 @@ class _ApplicationProductTranscriptSession(
     _transient_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
 
     @classmethod
+    def _bind_owned_factories(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Pair the application's Writer factory with its read-only transient binding."""
+        cls._transient_factory = template._for_read_only_transients()
+        cls._application_factory = factory
+        return cls
+
+    @classmethod
     def _factory_for_persistence(
         cls,
         persist: bool,
