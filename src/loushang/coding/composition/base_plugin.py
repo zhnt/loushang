@@ -42,9 +42,6 @@ from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.roots import (
-    SelectedPluginPackageInput as SelectedPluginPackageInput,
-)
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,
 )
@@ -54,20 +51,8 @@ from loushang.harness.resources.plugins.selection import (
 from loushang.harness.resources.plugins.selection import (
     PluginSourceTrustSnapshotV1 as PluginSourceTrustSnapshotV1,
 )
-from loushang.harness.resources.plugins.selection import (
-    build_product_data_selection_plan as build_product_data_selection_plan,
-)
-from loushang.harness.resources.plugins.types import (
-    PluginSourceBinding as PluginSourceBinding,
-)
-from loushang.harness.resources.plugins.types import (
-    PublishedPluginPackage as PublishedPluginPackage,
-)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
-)
-from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PreparedCompositionCleanup as _PreparedCompositionCleanup,
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,
@@ -80,15 +65,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductPluginCompositionAssemblyRequest as ProductPluginCompositionAssemblyRequest,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_compiled_registration_packs as prepare_compiled_registration_packs,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_product_plugin_composition as prepare_product_plugin_composition,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 

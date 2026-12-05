@@ -50,9 +50,6 @@ from loushang.harness.resource_catalog.product_snapshot_source import (
     read_captured_resource_body,
     validate_base_resource_selection,
 )
-from loushang.harness.resource_catalog.product_snapshot_source import (
-    capture_selected_resource_bodies as capture_selected_resource_bodies,
-)
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,
 )
@@ -77,12 +74,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductWorkspaceBaseSession,
     StoreBaseSessionCompilation,
     prepare_product_selected_contribution_candidate,
-)
-from loushang.harness.session.product_composition_assembly import (
-    assemble_agent_data_composition as assemble_agent_data_composition,
-)
-from loushang.harness.session.product_composition_assembly import (
-    selected_data_declarations as selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 

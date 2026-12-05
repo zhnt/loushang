@@ -13,12 +13,6 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.harness.approval._plugin_resume_parents import (
     require_absent_plugin_resume_effects,
 )
-from loushang.harness.approval._plugin_resume_parents import (
-    require_receipt_without_plugin_effects as require_receipt_without_plugin_effects,
-)
-from loushang.harness.resume_effects import (
-    require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
-)
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 from loushang.harness.session.composition_evidence import (
     ResumeCapabilityStartup,

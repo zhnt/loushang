@@ -75,16 +75,7 @@ from loushang.harness.plugin_management.assembly import (
 from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution,
 )
-from loushang.harness.resume_effects import (
-    PLUGIN_RESUME_EFFECT_OWNER_IDS as PLUGIN_RESUME_EFFECT_OWNER_IDS,
-)
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.resume_effects import (
-    bind_native_plugin_resume_parents as bind_native_plugin_resume_parents,
-)
-from loushang.harness.resume_effects import (
-    require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
-)
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PublishedCapabilityComposition,
@@ -97,9 +88,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
 
 _BASE_PLUGIN_ID = "coding.base"

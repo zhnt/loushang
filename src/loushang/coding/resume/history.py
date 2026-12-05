@@ -15,9 +15,6 @@ from loushang.coding.composition.provenance import (
     CodingCompositionProvenanceV1,
     historical_composition_provenance,
 )
-from loushang.coding.composition.provenance import (
-    historical_startup_composition_record as historical_startup_composition_record,
-)
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.resume.activation_projection_v2 import (
     project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
