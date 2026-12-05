@@ -13141,3 +13141,32 @@ directory lines and 545 attributed elsewhere, for 39,647, which is
 19,820 below fixed main and 24,647 above target. The 27 Coding groups
 retain 110 internal edges. Full P1–P4 acceptance and final attribution
 remain open.
+
+### Installed Product opening shared by Session and Package operators
+
+At `a3c28a111`, the existing Harness Package bootstrap reads the deployed
+runtime version and opens the fenced Product using the configured protocol
+epoch. Ordinary Session selection, the interrupted fresh-startup check,
+and the Coding operator binding all call this operation. The isolated
+authoring workspace uses the same version reader when the caller leaves
+the version unspecified. Coding supplies the distribution, concrete
+application factory, and native candidate policy.
+[Harness Package bootstrap](../../../../src/loushang/harness/package_product/_plugin_bootstrap.py)
+[Coding operator binding](../../../../src/loushang/coding/package/product_runtime.py)
+
+The installed-open probe matches the fixed baseline for the ordinary,
+Linux Worker and Windows Worker options, version lookup and opener
+failures, and admission refusal. It checks call order, forwarded options,
+returned owner identity and the public Product open signature. Scoped
+Ruff and mypy passed. Three authoring cases passed on both revisions.
+The baseline Package run passed 44 cases with one skip. The corresponding
+run on the committed implementation is in progress.
+
+Coding removed nine production Python lines and added seven. Harness
+removed 11 and added 24, for a combined increase of 11. The existing
+Coding operator binding now calls the shared owner, and no compatibility
+entry point was added. Package has 12,611 lines, in-degree 12 and
+out-degree seven. Coding has 39,100 directory lines and 545 attributed
+elsewhere, or 39,645 lines. This is 19,822 below the fixed main baseline
+and 24,645 above the target. The graph retains 110 internal edges. Full
+P1–P4 acceptance, native evidence and final attribution remain open.
