@@ -15,6 +15,7 @@ from typing import cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
+    _CanonicalHostedRecord,
     _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
@@ -23,7 +24,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
     _CodingHostedCandidateBinding,
-    _Record,
     _scope_fingerprint,
 )
 from loushang.coding.session.manager import (
@@ -40,7 +40,7 @@ _MAX_STORE_OBSERVATIONS = 8
 
 class CodingManagedSessionCatalogV1(
     _ManagedCanonicalTranscriptCatalogMethods[
-        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
+        _CanonicalHostedRecord, _CanonicalTranscriptCandidate[_CanonicalHostedRecord, _CodingHostedCandidateBinding],
         ResolvedRuntimeProfile, RuntimeProfileBinding,
     ],
     CodingHostedSessionCatalogV1,

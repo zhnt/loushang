@@ -15,7 +15,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -186,6 +186,17 @@ class CanonicalTranscriptRecord(Protocol):
     def header(self) -> ConversationHeader: ...
     @property
     def compatible(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _CanonicalHostedRecord:
+    projection: SessionIdentityProjectionV1
+    identity: SessionIdentityV1
+    scope: CanonicalTranscriptScope
+    path: Path = field(repr=False)
+    operation_id: str
+    header: ConversationHeader
+    compatible: bool = True
 
 
 def canonical_discovery_scope(scope: SessionScopeV1) -> SessionDiscoveryScope:

@@ -19,9 +19,14 @@ from unittest.mock import patch
 
 import pytest
 
-from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
+from loushang.apphost import (
+    SessionCreateIntentV1,
+    SessionCreateRequestV1,
+    SessionIdentityProjectionV1,
+)
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalClaimedCandidate,
+    _CanonicalHostedRecord,
     _CanonicalOpenedCandidate,
     _CanonicalTranscriptCandidate,
 )
@@ -270,7 +275,7 @@ def request_for(scope):
 
 def record_for(scope, *, compatibility="coding-hosted-v1"):
     request = request_for(scope)
-    sid = hosted._create_identity(request)
+    sid = hosted._HOSTED_IDENTITY.create_identity(request)
     metadata = {
         "version": 1,
         "compatibilityId": compatibility,
@@ -286,8 +291,9 @@ def record_for(scope, *, compatibility="coding-hosted-v1"):
         "2026-11-09T00:00:00Z",
         metadata={"cwd": str(scope.cwd), "coding.hosted": metadata},
     )
-    identity, compat, operation = hosted._hosted_header_identity(
-        header, scope=scope.scope, fingerprint=scope.fingerprint
+    identity, compat, operation = hosted._HOSTED_IDENTITY.header_identity(
+        header, scope=scope.scope, fingerprint=scope.fingerprint,
+        error=hosted.CodingHostedCatalogError,
     )
     envelope = hosted.SessionIdentityEnvelopeV1(
         "coding",
@@ -297,13 +303,13 @@ def record_for(scope, *, compatibility="coding-hosted-v1"):
         "coding.jsonl",
         sid,
     )
-    projection = hosted.SessionIdentityProjectionV1(
+    projection = SessionIdentityProjectionV1(
         hosted.SessionCandidateRefV1(scope.source_id, sid, "a" * 64),
         scope.discovery_scope,
         hosted.SessionCandidateMode.CANONICAL,
         envelope,
     )
-    return hosted._Record(
+    return _CanonicalHostedRecord(
         projection,
         identity,
         scope,
@@ -542,7 +548,7 @@ async def canonical(case, scope):
             "full_bytes": freeze(body),
             "metadata": freeze(record.header.metadata),
             "filename": path.name,
-            "create_id": hosted._create_identity(request_for(scope)),
+            "create_id": hosted._HOSTED_IDENTITY.create_identity(request_for(scope)),
             "reference_revision_is_sha256": len(record.projection.reference.revision)
             == 64,
             "pending": len(catalog.pending_sessions),
@@ -608,12 +614,13 @@ async def _observe(case):
         )
         return {
             "identity": freeze(
-                hosted._hosted_header_identity(
-                    header, scope=scope.scope, fingerprint=scope.fingerprint
+                hosted._HOSTED_IDENTITY.header_identity(
+                    header, scope=scope.scope, fingerprint=scope.fingerprint,
+                    error=hosted.CodingHostedCatalogError,
                 )
             ),
             "metadata": freeze(header.metadata),
-            "create_id": hosted._create_identity(request_for(scope)),
+            "create_id": hosted._HOSTED_IDENTITY.create_identity(request_for(scope)),
         }
     if case.startswith("binding-") or case.startswith("candidate-"):
         return await binding_case(case, record)
