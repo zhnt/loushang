@@ -421,14 +421,14 @@ def observe(spec, monkeypatch):
                 )
             elif spec.get("under"):
                 outcome = (
-                    code._read_coding_windows_worker_persisted_bases_under_gc_guard(
+                    code._PERSISTED_HISTORY.read_under_guard(
                         product, spec.get("root", root), require_cutover=require_cutover
                     )
                 )
             elif require_cutover:
-                outcome = code.read_coding_windows_worker_persisted_cutover(product)
+                outcome = code._PERSISTED_HISTORY.read_cutover(product)
             else:
-                outcome = code.read_coding_windows_worker_persisted_bases(product)
+                outcome = code._PERSISTED_HISTORY.read_bases(product)
         except BaseException as caught:
             error = error_data(caught)
     assert trace.fired == [

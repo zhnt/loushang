@@ -3892,8 +3892,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_checkpoint import (
         _HISTORY_COMMANDS,
-        publish_coding_windows_worker_history_checkpoint,
-        read_coding_windows_worker_history_checkpoint,
     )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
@@ -3907,7 +3905,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_history_preparation import (
         CodingWindowsWorkerHistoryPreparationV1,
-        prepare_coding_windows_worker_history,
     )
     from loushang.coding.package.product_worker_windows_history_sources import (
         read_coding_windows_worker_history_semantics,
@@ -3916,14 +3913,8 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_launch_intent_base import (
         CodingWindowsWorkerLaunchIntentSemanticBaseV1,
     )
-    from loushang.coding.package.product_worker_windows_package_references import (
-        review_coding_windows_worker_package_references,
-    )
     from loushang.coding.package.product_worker_windows_persisted_bases import (
         _PERSISTED_HISTORY,
-        _read_coding_windows_worker_persisted_bases_under_gc_guard,
-        read_coding_windows_worker_persisted_bases,
-        read_coding_windows_worker_persisted_cutover,
     )
     from loushang.coding.package.product_worker_windows_provisioning_base import (
         CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
@@ -4193,7 +4184,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         desired_review = CodingWindowsWorkerDesiredReferenceReviewV1.from_semantic_read(
             CodingWindowsWorkerHistoryPreparationV1.create(semantic), semantic
         )
-        package_review = review_coding_windows_worker_package_references(product)
+        package_review = _HISTORY_COMMANDS.review_references(product)
         assert package_review.desired_review_digest == desired_review.review_digest
         assert package_review.history_join_digest == joined.review_digest
         assert package_review.lease_owner_revision == (
@@ -4202,11 +4193,11 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert {
             attempt_id for attempt_id, _ in package_review.worker_backup_observations
         } == {item.attempt_id for item in semantic.offline_recovery.attempts}
-        prepared = prepare_coding_windows_worker_history(product)
+        prepared = _HISTORY_COMMANDS.prepare(product)
         with pytest.raises(ValueError, match="checkpoint is absent"):
-            read_coding_windows_worker_history_checkpoint(product)
-        checkpoint = publish_coding_windows_worker_history_checkpoint(product)
-        assert read_coding_windows_worker_history_checkpoint(product) == checkpoint
+            _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
+        checkpoint = _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
+        assert _HISTORY_COMMANDS.checkpoint_publication(product, publish=False) == checkpoint
         with pytest.raises(ValueError, match="base is absent"):
             _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage = product.state_root / "worker-history-base-opt-in-v1.json.stage"
@@ -4229,11 +4220,11 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert _HISTORY_COMMANDS.history_bases(product, publish=True) == checkpoint
         assert _HISTORY_COMMANDS.history_bases(product, publish=False) == checkpoint
         assert not base_stage.exists()
-        persisted = read_coding_windows_worker_persisted_bases(product)
+        persisted = _PERSISTED_HISTORY.read_bases(product)
         assert persisted.checkpoint == checkpoint
         assert persisted.native_provisioning == joined.native_provisioning
         with pytest.raises(ValueError, match="cutover marker is absent"):
-            read_coding_windows_worker_persisted_cutover(product)
+            _PERSISTED_HISTORY.read_cutover(product)
         marker = CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
             persisted
         )
@@ -4268,8 +4259,8 @@ def _assert_windows_worker_retired_history_allows_gc(
                     product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
                 )
             with pytest.raises(ValueError, match="state owner is unrecognized"):
-                read_coding_windows_worker_persisted_bases(product)
-            assert read_coding_windows_worker_persisted_cutover(product) == (
+                _PERSISTED_HISTORY.read_bases(product)
+            assert _PERSISTED_HISTORY.read_cutover(product) == (
                 marker,
                 persisted,
             )
@@ -4277,12 +4268,12 @@ def _assert_windows_worker_retired_history_allows_gc(
                 with (
                     product.epoch_runtime.borrow_product_state_root_descriptor() as root
                 ):
-                    assert _read_coding_windows_worker_persisted_bases_under_gc_guard(
+                    assert _PERSISTED_HISTORY.read_under_guard(
                         product, root, require_cutover=True
                     ) == (persisted, marker)
             marker_path.write_bytes(b"changed-marker")
             with pytest.raises(ValueError, match="cutover record is invalid"):
-                read_coding_windows_worker_persisted_cutover(product)
+                _PERSISTED_HISTORY.read_cutover(product)
         finally:
             marker_path.unlink()
         checkpoint_stage = (
@@ -4295,7 +4286,7 @@ def _assert_windows_worker_retired_history_allows_gc(
                     product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
                 )
             with pytest.raises(RuntimeError, match="unexpected stage"):
-                read_coding_windows_worker_history_checkpoint(product)
+                _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
         finally:
             checkpoint_stage.unlink()
         assert checkpoint.preparation_digest == prepared.record_digest

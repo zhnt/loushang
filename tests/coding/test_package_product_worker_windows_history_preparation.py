@@ -19,6 +19,7 @@ from loushang.coding.package.product_worker_windows_provisioning_journal import 
 from loushang.coding.package import (
     product_worker_windows_history_preparation as preparation,
 )
+from loushang.coding.package.product_worker_windows_checkpoint import _HISTORY_COMMANDS
 from loushang.coding.package.product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
@@ -229,5 +230,5 @@ def test_windows_worker_preparation_rechecks_before_staged_publication() -> None
         ),
     ):
         with pytest.raises(ValueError, match="source changed"):
-            preparation.prepare_coding_windows_worker_history(FakeProduct())
+            _HISTORY_COMMANDS.prepare(FakeProduct())
     assert writes == []

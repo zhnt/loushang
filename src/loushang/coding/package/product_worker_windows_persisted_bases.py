@@ -13,9 +13,6 @@ from typing import TYPE_CHECKING
 from loushang.harness.package_product._windows_worker_history import (
     WindowsWorkerPersistedHistory,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.history._windows_persisted import (
     _WindowsPersistedBasesMethods,
 )
@@ -78,30 +75,8 @@ _PERSISTED_HISTORY = WindowsWorkerPersistedHistory(
     make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
     cutover_codec=lambda: _persisted_cutover_codec(),
 )
-_read_coding_windows_worker_persisted_bases_under_gc_guard = _PERSISTED_HISTORY.read_under_guard
-
-
-def read_coding_windows_worker_persisted_bases(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> CodingWindowsWorkerPersistedBasesV1:
-    """Validate pre-cutover bases without accepting a cutover marker."""
-
-    return _PERSISTED_HISTORY.read_bases(product)
-
-
-def read_coding_windows_worker_persisted_cutover(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> tuple[
-    CodingWindowsWorkerHistoryCutoverRecordV1,
-    CodingWindowsWorkerPersistedBasesV1,
-]:
-    """Validate a visible marker and bases together, without old journals."""
-
-    return _PERSISTED_HISTORY.read_cutover(product)
 
 
 __all__ = [
     "CodingWindowsWorkerPersistedBasesV1",
-    "read_coding_windows_worker_persisted_bases",
-    "read_coding_windows_worker_persisted_cutover",
 ]
