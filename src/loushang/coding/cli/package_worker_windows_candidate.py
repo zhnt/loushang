@@ -9,14 +9,11 @@ from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_windows_backend_release import (
-    review_coding_windows_worker_backend_release,
-)
 from loushang.coding.package.product_worker_windows_crash_recovery import (
     _RECOVER_CRASH,
 )
 from loushang.coding.package.product_worker_windows_installed_backend import (
-    install_coding_windows_worker_backend_release,
+    CodingWindowsWorkerInstalledBackendV1,
 )
 from loushang.coding.package.product_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
@@ -92,8 +89,7 @@ _release = partial(
     execute_windows_worker_release_action,
     release_input=_RELEASE_INPUT,
     open_approval=lambda product: CodingWindowsWorkerNativeApprovalOwner(product),
-    inspect_release=review_coding_windows_worker_backend_release,
-    install_release=install_coding_windows_worker_backend_release,
+    backend_type=CodingWindowsWorkerInstalledBackendV1,
 )
 
 

@@ -1568,6 +1568,8 @@ class _WindowsWorkerProductReceiptAuthority(
 ):
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
 
+    _backend_type: ClassVar[type[_WindowsBackendInstalledMethods]]
+
     def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
         raise NotImplementedError
 
@@ -1745,11 +1747,6 @@ class _WindowsWorkerProductReceiptAuthority(
             expected_generation=decision.generation,
         )
 
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        raise NotImplementedError
-
     @property
     def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
         return self._product
@@ -1802,7 +1799,7 @@ class _WindowsWorkerProductReceiptAuthority(
                 or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            material = self._read_backend(self._product)
+            material = self._backend_type._read(self._product)
             closure = material.native_closure()
             if (
                 closure.native_profile_catalog_revision
@@ -1900,7 +1897,7 @@ class _WindowsWorkerProductReceiptAuthority(
                 != candidate.executable_digest
             ):
                 raise self._receipt_error(self._error_prefix + "native_request_stale")
-            material = self._read_backend(self._product)
+            material = self._backend_type._read(self._product)
             if worker_request.runtime.package_root.parent != self._product.state_root:
                 raise self._receipt_error(
                     self._error_prefix + "native_payload_root_changed"
@@ -2100,6 +2097,8 @@ class _WindowsWorkerProductOptInAuthority(
 
     _journal_type: type[WindowsOptInRecords[D, P]]
 
+    _backend_type: ClassVar[type[_WindowsBackendInstalledMethods]]
+
     def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
         require_windows_worker_candidate_product(product, product_id=self._product_id)
         product.assert_root_gc_authority_current()
@@ -2108,13 +2107,8 @@ class _WindowsWorkerProductOptInAuthority(
             self._journal_type, product, WORKER_OPT_IN_JOURNAL_NAME
         )
 
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        raise NotImplementedError
-
     def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
-        return self._read_backend(self._product).native_closure()
+        return self._backend_type._read(self._product).native_closure()
 
     def current(self, plugin_id: str) -> D | None:
         with WindowsProductWorkerHistoryAccess(self._product).decision_root() as root:

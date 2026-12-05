@@ -77,6 +77,8 @@ class _BackendReview(Protocol):
     @property
     def review_id(self) -> str: ...
 
+    def to_dict(self) -> dict[str, object]: ...
+
 
 _REQUIRED = frozenset(WINDOWS_LPAC_BACKEND_CODE_MEMBERS)
 
@@ -293,6 +295,13 @@ class _WindowsBackendInstalledMethods:
             containment_launcher_digest=approval.launcher_sha256,
             containment_profile_digest=approval.profile_sha256,
         )
+
+    @classmethod
+    def _review_release(
+        cls, product: WindowsLocalWheelProductSessionOwner, *, loushang_wheel: bytes,
+    ) -> _BackendReview:
+        """Review the same material that installation will recheck."""
+        return cls._material_type._inspect_material(product, loushang_wheel=loushang_wheel).review
 
     @classmethod
     def _install(

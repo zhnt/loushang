@@ -41,7 +41,7 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
         cleanup_type=cleanup.CodingWindowsWorkerCrashCleanupReviewV1,
         cleanup_error=cleanup.CodingWindowsWorkerCrashCleanupReviewError,
         cleanup_error_prefix="coding_worker_crash_cleanup",
-        read_backend=backend.read_coding_windows_worker_installed_backend_release,
+        read_backend=backend.CodingWindowsWorkerInstalledBackendV1._read,
         settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,
         evidence_type=evidence.CodingWindowsWorkerCleanupEvidenceAuthority,
         state_store=open_coding_windows_product_worker_activation_state_store,

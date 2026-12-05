@@ -10,7 +10,7 @@ from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 from .product_worker_opt_in_owner import _CodingWorkerOptInPolicy
 from .product_worker_policy import CodingWorkerOptInV1
 from .product_worker_windows_installed_backend import (
-    read_coding_windows_worker_installed_backend_release,
+    CodingWindowsWorkerInstalledBackendV1,
 )
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 
@@ -22,7 +22,7 @@ class CodingWindowsWorkerProductOptInOwner(
     ]
 ):
     _journal_type = CodingWindowsWorkerOptInJournal
-    _read_backend = staticmethod(read_coding_windows_worker_installed_backend_release)
+    _backend_type = CodingWindowsWorkerInstalledBackendV1
 
 
 __all__ = ["CodingWindowsWorkerProductOptInOwner"]

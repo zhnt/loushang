@@ -62,6 +62,10 @@ if TYPE_CHECKING:
         _LinuxWorkerNativeReleaseCustody,
         _ProductRootedNativeApprovalRecords,
     )
+    from loushang.harness.package_product._windows_worker_backend_release import (
+        _WindowsBackendInstalledMethods,
+    )
+
 
 _CHANGE_ACTIONS = (
     "candidate-install",
@@ -166,14 +170,22 @@ def add_native_worker_review_commands(
 _ReleaseReviewT = TypeVar("_ReleaseReviewT", bound=_NativeReviewMethods)
 
 
+class _ReleaseReviewIdentity(Protocol):
+    @property
+    def review_id(self) -> str: ...
+
+
+_ReviewIdentityT = TypeVar("_ReviewIdentityT", bound=_ReleaseReviewIdentity)
+
+
 def inspect_native_worker_release(
     release_input: NativeWorkerReleaseInput,
     args: Namespace,
-    inspect_release: Callable[[bytes], _ReleaseReviewT],
+    inspect_release: Callable[[bytes], _ReviewIdentityT],
     *,
     require_review_id: bool,
     changed_message: str,
-) -> tuple[bytes, _ReleaseReviewT]:
+) -> tuple[bytes, _ReviewIdentityT]:
     """Capture the Wheel once and validate an operator's exact review reference."""
     wheel = release_input.read(args.wheel)
     review = inspect_release(wheel)
@@ -263,37 +275,13 @@ class _WindowsReleaseApproval(Protocol):
     def revoke(self, *, operation_id: str, expected_generation: int) -> _WorkerCandidateRecord: ...
 
 
-class _InstalledWindowsRelease(Protocol):
-    @property
-    def approval_generation(self) -> int: ...
-
-    def native_closure(self) -> _WorkerCandidateRecord: ...
-
-
-_WindowsReviewCo = TypeVar("_WindowsReviewCo", bound=_NativeReviewMethods, covariant=True)
-
-
-class _WindowsReleaseReviewer(Protocol[_WindowsReviewCo]):
-    def __call__(
-        self, product: WindowsLocalWheelProductSessionOwner, /, *, loushang_wheel: bytes,
-    ) -> _WindowsReviewCo: ...
-
-
-class _WindowsReleaseInstaller(Protocol):
-    def __call__(
-        self, product: WindowsLocalWheelProductSessionOwner, /, *,
-        loushang_wheel: bytes, review_id: str,
-    ) -> _InstalledWindowsRelease: ...
-
-
 def execute_windows_worker_release_action(
     product: WindowsLocalWheelProductSessionOwner,
     args: Namespace,
     *,
     release_input: NativeWorkerReleaseInput,
     open_approval: Callable[[WindowsLocalWheelProductSessionOwner], _WindowsReleaseApproval],
-    inspect_release: _WindowsReleaseReviewer[_ReleaseReviewT],
-    install_release: _WindowsReleaseInstaller,
+    backend_type: type[_WindowsBackendInstalledMethods],
 ) -> dict[str, object]:
     """Drive operator actions through the original Windows approval and installer."""
     action = args.action
@@ -310,7 +298,7 @@ def execute_windows_worker_release_action(
     wheel, review = inspect_native_worker_release(
         release_input,
         args,
-        lambda body: inspect_release(product, loushang_wheel=body),
+        lambda body: backend_type._review_release(product, loushang_wheel=body),
         require_review_id=action != "release-review",
         changed_message="Windows Worker backend review changed",
     )
@@ -323,7 +311,7 @@ def execute_windows_worker_release_action(
                 operation_id=args.operation_id, expected_generation=args.expected_generation,
             )
         )
-    native = install_release(product, loushang_wheel=wheel, review_id=args.review_id)
+    native = backend_type._install(product, loushang_wheel=wheel, review_id=args.review_id)
     return {
         "nativeClosure": native.native_closure().to_dict(),
         "approvalGeneration": native.approval_generation,
