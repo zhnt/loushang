@@ -15,7 +15,7 @@ import pytest
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_gc import main as package_gc_main
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
@@ -69,7 +69,7 @@ def test_product_gc_reclaims_old_revision_after_update_without_touching_selected
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -242,7 +242,7 @@ def test_fenced_coding_product_gc_excludes_live_session_and_deletes_exact_root(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,

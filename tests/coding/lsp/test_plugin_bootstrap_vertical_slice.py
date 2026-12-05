@@ -22,7 +22,7 @@ from loushang.coding.lsp import (
 )
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
@@ -371,7 +371,7 @@ def test_product_selected_deferred_lsp_executes_and_reopens_dormant(
         global_settings_path=tmp_path / "settings.json",
         project_settings_path=project / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         resolve_coding_plugin_lifecycle_state_layout(project),
         settings,
         workspace=project,

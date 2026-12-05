@@ -14,8 +14,7 @@ from loushang.coding.package.legacy_installation_inventory import (
 )
 from loushang.coding.package.legacy_snapshot_member import _snapshot_reader
 from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -46,7 +45,7 @@ def _old_desired_journal(tmp_path: Path, *, enabled: bool):
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     key = PluginInstallationKeyV1(
         product_id="coding",
         installation_scope="workspace",
@@ -108,7 +107,7 @@ def test_first_b_snapshot_preserves_old_desired_enablement(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -143,12 +142,12 @@ def test_first_b_snapshot_reports_missing_old_desired_journal(tmp_path: Path) ->
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,

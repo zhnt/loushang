@@ -22,7 +22,7 @@ from loushang.coding.package.product_worker_history_v2_names import (
 )
 
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
@@ -93,7 +93,7 @@ def test_real_fenced_product_seals_five_streams_without_worker_runtime(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,

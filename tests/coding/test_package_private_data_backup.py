@@ -15,7 +15,7 @@ from loushang.coding.package.installation_private_data import (
 )
 from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
@@ -287,7 +287,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,

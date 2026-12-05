@@ -68,7 +68,7 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.external_worker_wheel import CodingExternalWorkerWheelError
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
@@ -1162,7 +1162,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -8045,7 +8045,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9235,7 +9235,7 @@ def test_worker_payload_gc_scan_keeps_original_product_root_during_swap(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9296,7 +9296,7 @@ def test_worker_package_gc_refuses_unsettled_history_without_payload(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9451,7 +9451,7 @@ def test_worker_package_gc_refuses_compacted_c5_attempt_without_gate(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9549,7 +9549,7 @@ def test_worker_history_review_refuses_swapped_product_state_root(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9647,7 +9647,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -9891,7 +9891,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -10180,7 +10180,7 @@ def test_unmarked_worker_payload_review_is_bounded_and_read_only(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -10315,7 +10315,7 @@ def test_unmarked_worker_payload_repair_resumes_exact_partial_deletion(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,

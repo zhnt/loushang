@@ -18,7 +18,7 @@ from loushang.coding.package.installation_private_data import (
     prepare_coding_product_arch_private_data_root,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
@@ -80,7 +80,7 @@ def test_cli_preview_confirm_delete_uses_fenced_product_and_replays(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
@@ -655,7 +655,7 @@ def test_backup_sdk_status_refuses_partial_epoch_without_writing(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
@@ -693,7 +693,7 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
@@ -781,7 +781,7 @@ def test_private_data_preview_refuses_missing_read_lock_without_creating_it(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
@@ -828,7 +828,7 @@ def test_private_data_preview_refuses_partial_state_without_repair(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
@@ -863,7 +863,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,

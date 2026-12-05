@@ -14,8 +14,7 @@ from loushang.coding.package.legacy_classification import (
     classify_coding_legacy_source_configuration,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    hold_coding_pre_b_snapshot_owner,
-    prepare_coding_package_cutover_roots,
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.package.source_snapshot import (
     hold_coding_pre_b_source_configuration,
@@ -158,7 +157,7 @@ def test_windows_snapshot_preparation_reads_long_source_projection_path(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     manager = SettingsManager(
         global_settings_path=tmp_path / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
@@ -166,7 +165,7 @@ def test_windows_snapshot_preparation_reads_long_source_projection_path(
     parent = tmp_path / ("projection-" + "x" * 90)
     prepare_windows_product_control_root(parent)
 
-    with hold_coding_pre_b_snapshot_owner(
+    with _SNAPSHOT_CUTOVER.hold_snapshot(
         lifecycle, manager, projection_parent=parent
     ) as prepared:
         source = prepared.source_configuration_root / "coding-source-configuration.json"
