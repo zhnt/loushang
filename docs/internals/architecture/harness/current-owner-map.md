@@ -13080,3 +13080,34 @@ out-degree ten. Coding has 39,146 directory lines and 545 attributed
 elsewhere, for 39,691. This is 19,776 below fixed main and 24,691 above
 the target. The 27 Coding groups retain 110 internal edges. Full P1–P4
 acceptance and final attribution remain open.
+
+### Windows Worker backend release owner across operator and Session routes
+
+The Windows operator now gives the existing Harness CLI one installed
+backend owner for both release review and installation. That owner uses the
+same material inspection exercised by installation. The Harness receipt
+and opt-in owners use the same installed-source reader, and the crash
+recovery profile binds its read directly. Coding supplies the concrete
+backend, review, error and approval types. The existing public SDK
+functions and persisted record types remain available.
+[Installed backend owner](../../../../src/loushang/harness/package_product/_windows_worker_backend_release.py)
+[Windows operator](../../../../src/loushang/harness/cli/worker_candidate.py)
+[Coding Product binding](../../../../src/loushang/coding/cli/package_worker_windows_candidate.py)
+
+The same 217 cases passed on the frozen baseline and migrated sources,
+including both newly added CLI cases for exact and stale installation
+review. One native Windows case skipped in both runs. The 67 cases from
+the older archived fixture reported the same existing failures on both
+revisions. Direct comparison against the current baseline matched all
+80 backend custody observations and 16 API and value observations without
+updating that archive. Scoped Ruff and mypy passed. Runtime evidence came
+from controlled Windows ports on Linux.
+
+Commit `046e812bb` removed 21 Coding production Python lines and added
+seven. Harness removed nine net lines, for a system reduction of 23.
+No compatibility adapter was added. Package has 12,613 lines, in-degree
+12 and out-degree seven. CLI has 2,714 lines, in-degree two and out-degree
+16. Coding has 39,132 directory lines and 545 attributed elsewhere, for
+39,677. This is 19,790 below fixed main and 24,677 above target. The graph
+retains 110 internal Coding edges. Full P1–P4 acceptance and final
+attribution remain open.
