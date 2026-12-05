@@ -11405,3 +11405,31 @@ spans total 80 and 26. With 41,611 directory lines and 576 external lines,
 Coding has 42,187 attributed lines, 17,280 below fixed main and 27,187
 above target. The Coding import graph retains 110 internal edges. Full
 P1–P4 and native platform execution remain open.
+
+### Workspace capability startup and language-server configuration
+
+Both ordinary and Resume Session construction now ask Harness Session to
+read one transcript snapshot and use it for workspace capability admission
+and the restore decision. The original workspace and no-tools policy gates
+run before the admitted Plugin preparations. Harness workspace discovery
+binds both LSP phases. Eager preparation uses the definitions captured at
+startup. Deferred preparation rereads the configuration paths and builds
+its configuration when the admitted generation starts. Coding supplies
+Plugin IDs, mount policy, the receipt reader, and the configuration type.
+[Session admission](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[Language-server discovery](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
+
+The baseline `87c544e50` and candidate `662d9701b` each passed the same
+17 focused Linux cases for eager and deferred LSP, tool refusal, startup
+rollback, fenced selection and Resume. Three additional cases passed for
+the existing architecture boundary and deferred LSP close and retry.
+Direct comparisons matched 144 workspace and history selections and four
+LSP configuration traces. Scoped Ruff and mypy passed.
+
+Coding removed 23 lines and added ten. Harness removed one and added 56,
+for 42 additional production lines. The previous Coding decision and
+configuration closures exited without a compatibility adapter. Composition
+now has 4,832 lines, in-degree 13 and out-degree 14. Coding has 41,598 directory
+lines and 576 external lines, for 42,174 attributed lines. That is 17,293 below
+fixed main and 27,174 above target. All 110 internal dependency edges remain.
+Full P1–P4 and native platform execution remain open.
