@@ -1624,8 +1624,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
         session_id: str, host_environment: HostEnvironment,
         revision: PluginInstanceRevisionRef | None,
-        selected: BasePluginContributionSelection, revision_base: Callable[[], str],
-        fingerprint: Callable[[], str],
+        selected: BasePluginContributionSelection, composition: _CompositionSetPlanRecord,
         management_lease: _BaseSessionLease[_BaseChangeT] | None,
         state_cleanup: Callable[[], None] | None,
     ) -> Self:
@@ -1635,11 +1634,12 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             runtime, scope_id=scope_id, revision=revision,
             select_owners=lambda: selected.owner_contributions(host_environment.os_family),
             select_tools=lambda: selected.tool_names(host_environment),
-            policy_revision=revision_base, specialize_revision=selected.policy_revision,
+            policy_revision=lambda: policy.legacy_revision(composition),
+            specialize_revision=selected.policy_revision,
         )
         return cls(
             runtime=runtime, package=seed.packages[0], binding=seed.bindings[0],
-            plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=fingerprint(),
+            plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=composition.fingerprint,
             host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
             management_lease=management_lease, state_cleanup=state_cleanup,
         )
@@ -1651,20 +1651,15 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         policy: ProductBasePluginPolicy,
         session_id: str,
         package_materializer: PackageMaterializer,
-        materializer_type: type[PackageMaterializer],
         host_environment: HostEnvironment | None,
-        detect_host: Callable[[], HostEnvironment],
         selected: BasePluginContributionSelection,
         composition: object,
-        source_root: Callable[[], Path],
-        revision_base: Callable[[], str],
-        fingerprint: Callable[[], str],
     ) -> Self:
         """Publish the checked-in base and transfer its revision to the compiled selection."""
         label = f"{policy.product_label} base"
         plan = policy.require_composition(composition, f"{label} assembly requires a composition-set plan")
-        if not isinstance(package_materializer, materializer_type):
-            raise TypeError(f"{label} assembly requires {materializer_type.__name__}")
+        if not isinstance(package_materializer, policy.legacy_materializer_type):
+            raise TypeError(f"{label} assembly requires {policy.legacy_materializer_type.__name__}")
         if host_environment is not None and not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} host environment is invalid")
         policy.require_boolean_flags(
@@ -1672,14 +1667,14 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             ("Skill selection", selected.skills), ("Command selection", selected.commands),
         )
         normalized = policy.require_session_id(session_id)
-        environment = host_environment or detect_host()
+        environment = host_environment or policy.detect_legacy_host()
         policy.require_requested_base(plan)
         return PluginResolutionAuthority().prepare_from_sources(
-            (PluginSource(path=source_root()),), binding_store=package_materializer,
+            (PluginSource(path=policy.legacy_source_root()),), binding_store=package_materializer,
             adopt=partial(
                 cls.from_published, policy=policy, session_id=normalized,
                 host_environment=environment, revision=None, selected=selected,
-                revision_base=revision_base, fingerprint=fingerprint,
+                composition=plan,
                 management_lease=None, state_cleanup=None,
             ),
         )
@@ -1691,16 +1686,11 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         policy: ProductBasePluginPolicy,
         session_id: str,
         package_materializer: PackageMaterializer,
-        materializer_type: type[PackageMaterializer],
         lifecycle: _ManagedPluginLifecycle[_BaseSessionLease[_BaseChangeT]],
         lifecycle_type: type[object],
         host_environment: HostEnvironment | None,
-        detect_host: Callable[[], HostEnvironment],
         selected: BasePluginContributionSelection,
         composition: object,
-        source_root: Callable[[], Path],
-        revision_base: Callable[[], str],
-        fingerprint: Callable[[], str],
         state_cleanup: Callable[[], None] | None,
         session_owner_id: str | None,
         legacy_disabled: bool,
@@ -1713,7 +1703,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
 
         label = f"Managed {policy.product_label} base"
         plan = policy.require_composition(composition, f"{label} assembly requires a composition set")
-        if not isinstance(package_materializer, materializer_type):
+        if not isinstance(package_materializer, policy.legacy_materializer_type):
             raise TypeError(f"{label} assembly requires a materializer")
         if not isinstance(lifecycle, lifecycle_type):
             raise TypeError(f"{label} assembly requires a lifecycle")
@@ -1726,7 +1716,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         )
         policy.require_requested_base(plan)
         normalized = policy.require_session_id(session_id)
-        environment = host_environment or detect_host()
+        environment = host_environment or policy.detect_legacy_host()
 
         return _prepare_managed_plugin_runtime(
             lifecycle=lifecycle,
@@ -1735,14 +1725,14 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             session_id=normalized,
             session_owner_id=session_owner_id,
             legacy_disabled=legacy_disabled,
-            source_root=source_root,
+            source_root=policy.legacy_source_root,
             owner_contributions=lambda: selected.owner_contributions(
                 environment.os_family if selected.tools else ""
             ),
             finish=lambda runtime, revision, lease: cls.from_published(
                 runtime, policy=policy, session_id=normalized,
                 host_environment=environment, revision=revision, selected=selected,
-                revision_base=revision_base, fingerprint=fingerprint,
+                composition=plan,
                 management_lease=lease, state_cleanup=state_cleanup,
             ),
             errors=errors,
@@ -1798,6 +1788,14 @@ class ProductBasePluginPolicy:
     composition_type: type[_CompositionSetPlanRecord]
     missing_request: Callable[[], Exception]
     invalid_request: Callable[[], Exception]
+    legacy_materializer_type: type[PackageMaterializer]
+    legacy_source_root: Callable[[], Path]
+    detect_legacy_host: Callable[[], HostEnvironment]
+    legacy_revision_namespace: str
+    selected_store_revision_namespace: str
+
+    def legacy_revision(self, composition: _CompositionSetPlanRecord) -> str:
+        return f"{self.legacy_revision_namespace}:{composition.set_id}:{composition.fingerprint}"
 
     def require_composition(self, value: object, message: str) -> _CompositionSetPlanRecord:
         if not isinstance(value, self.composition_type):
@@ -1840,7 +1838,6 @@ class ProductBasePluginPolicy:
         session_id: str,
         host_environment: HostEnvironment,
         contributions: BasePluginContributionSelection,
-        revision_base: Callable[[], str],
         untrusted: Callable[[], Exception],
         mismatch: Callable[[], Exception],
         incomplete: Callable[[], Exception],
@@ -1873,7 +1870,10 @@ class ProductBasePluginPolicy:
             mismatch=mismatch,
         )
         scope_id = f"session:{self.require_session_id(session_id)}"
-        base_revision = revision_base()
+        base_revision = (
+            f"{self.selected_store_revision_namespace}:{plan.set_id}:{plan.fingerprint}:"
+            f"{selected.snapshot.committed_record.committed_set.set_id}"
+        )
         return self.compile_plan(
             reservations, source_trust, selected.snapshot.instance_revision_ref,
             scope_id=scope_id,
