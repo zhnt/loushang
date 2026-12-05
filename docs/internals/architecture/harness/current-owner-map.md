@@ -11756,3 +11756,28 @@ increase of 17 production lines. Composition has 4,699 lines. Coding
 has 41,050 directory lines and 545 externally attributed lines, or 41,595
 total. This is 17,872 below fixed main and 26,595 above target. Full P1–P4
 and native acceptance remain open.
+
+### LSP layered configuration and project override admission
+
+The CLI and Session bootstrap now use Harness Workspace to derive the LSP
+configuration paths from the active settings roots. Discovery uses the
+same component to require a trusted command and refuse a project-provided
+process environment. This applies to both eager startup and on-demand
+reload. Coding supplies the default locations, installed-server presets
+and refusal text. The existing loader still controls merge precedence,
+inheritance of the trusted environment and when executable probes run.
+[Harness LSP discovery](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
+[Coding LSP authoring defaults](../../../../src/loushang/coding/lsp/discovery.py)
+
+Baseline `9d22f4442` and candidate `5a3cd8673` passed the same 22 Linux
+cases covering discovery, CLI, path layout and on-demand startup.
+The 128 direct comparisons matched paths, admission records, Catalog
+fingerprints and executable probe inputs. `1e4160f93` adds the type
+annotation for the unchanged absent-global-config sentinel. Scoped Ruff
+and mypy passed.
+
+Coding removed 24 lines and added 17. Harness gained 28 net lines, for
+21 additional production lines. LSP has 1,922 physical lines. Coding
+has 41,043 directory lines and 545 externally attributed lines, or
+41,588 total. This is 17,879 below fixed main and 26,588 above target.
+Full P1–P4 and native acceptance remain open.
