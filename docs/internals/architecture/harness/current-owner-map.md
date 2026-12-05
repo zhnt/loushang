@@ -13590,3 +13590,15 @@ Coding removed 17 production lines and added four. Harness removed 35 and
 added 34, for a system reduction of 14 lines. Coding has 38,844 directory
 lines and 545 attributed elsewhere, totaling 39,389. This is 20,078 below
 fixed main and 24,389 above the target.
+
+### Native ordinary Worker recovery after single-replay selection
+
+The isolated Linux run at `2fbf7a7ef` exhausted the unchanged
+90-second deadline in the same-boot child after the `session-created`
+marker. The 30-second sample was validating a desired Plugin transition
+while replaying the Plugin Management ledger for the selected manifest.
+The 60-second sample was validating the selected Worker declaration in
+deferred Provider authority preparation. Both samples show work on the
+startup route. The child did not report `runtime-prepared` or exercise
+ordinary crash cleanup. This result leaves P1 native acceptance open.
+[Native installed-Worker test](../../../../tests/coding/test_package_worker_candidate_wheel.py)
