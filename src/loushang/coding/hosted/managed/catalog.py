@@ -15,13 +15,14 @@ from typing import cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
+    _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
-    _Candidate,
+    _CodingHostedCandidateBinding,
     _Record,
     _scope_fingerprint,
 )
@@ -39,7 +40,8 @@ _MAX_STORE_OBSERVATIONS = 8
 
 class CodingManagedSessionCatalogV1(
     _ManagedCanonicalTranscriptCatalogMethods[
-        _Record, _Candidate, ResolvedRuntimeProfile, RuntimeProfileBinding
+        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
+        ResolvedRuntimeProfile, RuntimeProfileBinding,
     ],
     CodingHostedSessionCatalogV1,
 ):

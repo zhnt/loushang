@@ -89,6 +89,7 @@ from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
     AgentTranscriptSessionFactory,
+    _canonical_header,
 )
 from loushang.harness.transcript._canonical_header import (
     _CanonicalTranscriptSourceMethods,
@@ -404,7 +405,6 @@ CandidateT = TypeVar("CandidateT")
 BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
 BindingT = TypeVar("BindingT", bound=_AsyncBinding)
-ClaimedT = TypeVar("ClaimedT")
 HistoryT = TypeVar("HistoryT", bound="_SourcedResumeHistory")
 HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
@@ -427,6 +427,8 @@ class _CanonicalHistoryCandidateBinding(
 ):
     """Hold the detached display and its original Writer until transfer or close."""
 
+    _transcript_byte_budget: ClassVar[int]
+
     def __init__(
         self,
         record: RecordT,
@@ -445,6 +447,9 @@ class _CanonicalHistoryCandidateBinding(
     @property
     def supports_writable_resume(self) -> bool:
         return self._writer_factory.owns_persistent_sessions
+
+    def _maximum_transcript_bytes(self) -> int:
+        return self._transcript_byte_budget
 
     def _take_resume_source(
         self,
@@ -508,7 +513,9 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
             return binding
 
     def _source_revision(self, path: Path) -> str:
-        raise NotImplementedError
+        return _canonical_header.canonical_transcript_revision(
+            path, maximum_bytes=lambda: self._history_read_limit, error=self._candidate_error,
+        )
 
     @property
     def history(self) -> HistoryT:
@@ -971,7 +978,6 @@ def open_canonical_transcript_candidate(
     binding_types: tuple[type[RecordBindingT], ...],
     compatibility_id: str,
     error: type[RuntimeError],
-    open_binding: Callable[[RecordBindingT], OpenedProductCandidateV1],
 ) -> OpenedProductCandidateV1:
     binding = candidate.opaque_binding
     if type(binding) not in binding_types:
@@ -985,7 +991,7 @@ def open_canonical_transcript_candidate(
         or projection.envelope.product_compatibility_id != compatibility_id
     ):
         raise error()
-    return open_binding(selected)
+    return _CanonicalOpenedCandidate(selected)
 
 
 class _CanonicalTranscriptCatalogMethods(
@@ -1105,7 +1111,8 @@ class _CanonicalTranscriptCatalogMethods(
         raise self._catalog_error_class()()
 
     def _validate_open_record(self, record: RecordT) -> None:
-        raise NotImplementedError
+        # The managed catalog adds a workspace/runtime fence on this route.
+        return None
 
     def _display_identity(self, record: RecordT) -> SessionIdentityV1:
         return record.identity
@@ -1658,8 +1665,13 @@ class _CanonicalResumeHistoryCatalog(
     """Open detached history and transfer the original Writer through its Catalog."""
 
     _history_header: Callable[[ConversationHeader], HeaderProjectionT]
-    _history_candidate_type: Callable[[RecordT, RecordBindingT], CandidateT]
+    _candidate_type: Callable[[RecordT, RecordBindingT, type[RuntimeError], int], CandidateT]
     _history_candidate_binding_type: Callable[..., RecordBindingT]
+
+    def _wrap_candidate(self, record: RecordT, binding: RecordBindingT) -> CandidateT:
+        return self._candidate_type(
+            record, binding, self._catalog_error_class(), self._maximum_transcript_bytes(),
+        )
 
     def _read_history_snapshot(
         self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
@@ -1743,7 +1755,7 @@ class _CanonicalResumeHistoryCatalog(
         async with close_unpublished_candidate(binding.close):
             async with self._current_discovered_record(reference) as record:
                 owned = self._owned_factory
-                return self._history_candidate_type(
+                return self._wrap_candidate(
                     record,
                     self._history_candidate_binding_type(
                         record, binding, self._accepting,
@@ -1952,20 +1964,22 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             raise failures[0]
 
 
-class _CanonicalTranscriptCandidateMethods(
-    _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT, ClaimedT]
+class _CanonicalTranscriptCandidate(
+    _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT]
 ):
-    _candidate_error: type[RuntimeError]
-    _transcript_byte_budget: int
-    _claim_type: Callable[[SessionCandidateRefV1, BindingT], ClaimedT]
     _record: RecordT
     _binding: BindingT
     _claimed: bool
     _closed: bool
 
-    def __init__(self, record: RecordT, binding: BindingT) -> None:
+    def __init__(
+        self, record: RecordT, binding: BindingT, error: type[RuntimeError],
+        transcript_byte_budget: int,
+    ) -> None:
         self._record = record
         self._binding = binding
+        self._candidate_error = error
+        self._transcript_byte_budget = transcript_byte_budget
         self._claimed = False
         self._closed = False
 
@@ -1974,11 +1988,6 @@ class _CanonicalTranscriptCandidateMethods(
 
     def _maximum_transcript_bytes(self) -> int:
         return self._transcript_byte_budget
-
-    def _claim_binding(
-        self, reference: SessionCandidateRefV1, binding: BindingT
-    ) -> ClaimedT:
-        return self._claim_type(reference, binding)
 
     @property
     def projection(self) -> SessionIdentityProjectionV1:
@@ -1992,12 +2001,12 @@ class _CanonicalTranscriptCandidateMethods(
         else:
             self._require_source_revision(self._record.path, self.projection.reference.revision)
 
-    async def claim(self) -> ClaimedT:
+    async def claim(self) -> _CanonicalClaimedCandidate[BindingT]:
         await self.verify_current()
         if self._claimed:
             raise self._catalog_error_class()()
         self._claimed = True
-        return self._claim_binding(self.projection.reference, self._binding)
+        return _CanonicalClaimedCandidate(self.projection.reference, self._binding)
 
     async def close(self) -> None:
         self._closed = True

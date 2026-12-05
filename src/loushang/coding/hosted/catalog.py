@@ -26,13 +26,11 @@ from loushang.apphost import (
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
-    _CanonicalClaimedCandidate,
     _CanonicalHistoryCandidateBinding,
     _CanonicalHostedIdentityPolicy,
-    _CanonicalOpenedCandidate,
     _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
-    _CanonicalTranscriptCandidateMethods,
+    _CanonicalTranscriptCandidate,
     _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
     canonical_discovery_scope,
@@ -74,7 +72,6 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
-    _canonical_header,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -215,9 +212,6 @@ class CodingHostedResumeSourceV1(
     def history(self) -> CodingResumeHistoryPreview:
         return self._read_display_history()
 
-    def _source_revision(self, path: Path) -> str:
-        return _revision(path)
-
     async def refresh_after_model_change(self, manager: SessionManager) -> None:
         """Refresh the detached view from the original Writer before releasing it."""
         await self._replace_history_after_writer_update(manager)
@@ -230,6 +224,8 @@ class CodingHostedHistoryCandidateBindingV1(
     ]
 ):
     """Claimed display ownership, without transcript or runtime ownership."""
+
+    _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
 
     def __init__(
         self, record: _Record, binding: CodingHostedSessionBindingV1,
@@ -255,31 +251,10 @@ class CodingHostedHistoryCandidateBindingV1(
     def _catalog_error_class(self) -> type[RuntimeError]:
         return CodingHostedCatalogError
 
-    def _source_revision(self, path: Path) -> str:
-        return _revision(path)
-
 
 _CodingHostedCandidateBinding = (
     CodingHostedCandidateBindingV1 | CodingHostedHistoryCandidateBindingV1
 )
-
-
-class _Claimed(_CanonicalClaimedCandidate[_CodingHostedCandidateBinding]):
-    pass
-
-
-class _Candidate(
-    _CanonicalTranscriptCandidateMethods[
-        _Record, _CodingHostedCandidateBinding, _Claimed
-    ]
-):
-    _candidate_error = CodingHostedCatalogError
-    _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
-    _claim_type = _Claimed
-
-
-class _Opened(_CanonicalOpenedCandidate[_CodingHostedCandidateBinding]):
-    pass
 
 
 class CodingHostedCandidateValidatorV1:
@@ -293,15 +268,15 @@ class CodingHostedCandidateValidatorV1:
             binding_types=(CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1),
             compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
             error=CodingHostedCatalogError,
-            open_binding=lambda binding: _Opened(cast(_CodingHostedCandidateBinding, binding)),
         )
 
 
 class CodingHostedSessionCatalogV1(
     _CanonicalResumeHistoryCatalog[
-        _Record, _Candidate, ResolvedRuntimeProfile, RuntimeProfileBinding,
+        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
+        ResolvedRuntimeProfile, RuntimeProfileBinding,
         CodingResumeHeaderPreview, CodingResumeHistoryPreview,
-        CodingHostedSessionBindingV1, CodingHostedHistoryCandidateBindingV1,
+        CodingHostedSessionBindingV1, _CodingHostedCandidateBinding,
     ]
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
@@ -310,7 +285,7 @@ class CodingHostedSessionCatalogV1(
     _hosted_record_type = _Record
     _history_header = staticmethod(inspect_coding_resume_header)
     _history_display_factory = staticmethod(_hosted_history_display_type)
-    _history_candidate_type = _Candidate
+    _candidate_type = _CanonicalTranscriptCandidate
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
 
     def _catalog_error_class(self) -> type[RuntimeError]:
@@ -336,8 +311,8 @@ class CodingHostedSessionCatalogV1(
         ],
         *,
         created: bool = False,
-    ) -> _Candidate:
-        return _Candidate(
+    ) -> _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding]:
+        return self._wrap_candidate(
             record,
             CodingHostedCandidateBindingV1(record, cast(SessionManager, manager), created=created),
         )
@@ -371,11 +346,6 @@ class CodingHostedSessionCatalogV1(
             ),
         )
 
-    def _validate_open_record(self, record: _Record) -> None:
-        # Legacy v1 compatibility remains the Product validator's decision.
-        # Managed catalogs additionally fence workspace/runtime before IO.
-        return None
-
     _read_history_snapshot = staticmethod(read_coding_resume_snapshot)
 
     async def preview_resume_model_outcome(
@@ -403,16 +373,6 @@ class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
 
 def _create_identity(request: SessionCreateRequestV1) -> str:
     return _HOSTED_IDENTITY.create_identity(request)
-
-
-
-
-def _revision(path: Path) -> str:
-    return _canonical_header.canonical_transcript_revision(
-        path,
-        maximum_bytes=lambda: _MAX_TRANSCRIPT_BYTES,
-        error=CodingHostedCatalogError,
-    )
 
 
 def _hosted_header_identity(
