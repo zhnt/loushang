@@ -30,7 +30,9 @@ from loushang.harness.transcript._attached_discovery import _read_worker_session
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.hosting.contracts import ChildSessionHostingPort
 from loushang.hosting.process_probe import (
-    ProcessHostFactory,
+    ProcessHostFactory as ProcessHostFactory,
+)
+from loushang.hosting.process_probe import (
     ProcessProbe,
     ProcessProbeOutputError,
     ProcessProbeResultError,

@@ -63,6 +63,7 @@ from loushang.harness.runtime._owned_tasks import (
     _UnpublishedProductOwners,
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
+    ProcessHostFactory,
     _BoundProductWorkerAttempt,
     _JoinedWorkerStatus,
     _NativeWorkerProbeAttempt,
@@ -73,7 +74,6 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _require_worker_join_status,
 )
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
-from loushang.hosting.process_probe import ProcessHostFactory
 
 from .session_control import (
     _EventProjection,
