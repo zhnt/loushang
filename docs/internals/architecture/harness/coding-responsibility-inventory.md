@@ -329,7 +329,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_private_data_windows_backup_expiry_journal.py](../../../../src/loushang/coding/package/private_data_windows_backup_expiry_journal.py) | C08 | 427 | M | C08 插件私有数据生命周期 | 2f103b9d42fa | 314 | c81ff731f872 |
 | [package_private_data_windows_backup_expiry_owner.py](../../../../src/loushang/coding/package/private_data_windows_backup_expiry_owner.py) | C08 | 446 | M | C08 插件私有数据生命周期 | da3e5ffd2289 | 81 | 1bfcfe7f6a80 |
 | [package_private_data_windows_backup_expiry_preview.py](../../../../src/loushang/coding/package/private_data_windows_backup_expiry_preview.py) | C08 | 178 | M | C08 插件私有数据生命周期 | 6c62ff896dab | 164 | 47ac46b1ce06 |
-| [package_private_data_windows_backup_expiry_recovery.py](../../../../src/loushang/coding/package/private_data_windows_backup_expiry_recovery.py) | C08 | 164 | M | C08 插件私有数据生命周期 | 7692f6b5e893 | 140 | 00b06e0a9851 |
+| `package_private_data_windows_backup_expiry_recovery.py`（已删除） | C08 | 164 | M | C08 插件私有数据生命周期 | 7692f6b5e893 | 140 | 00b06e0a9851 |
 | [package_private_data_windows_confirmation.py](../../../../src/loushang/coding/package/private_data_windows_confirmation.py) | C08 | 233 | M | C08 插件私有数据生命周期 | 9b8a4c5cd029 | 216 | a622a29f0ae8 |
 | [package_private_data_windows_deletion_journal.py](../../../../src/loushang/coding/package/private_data_windows_deletion_journal.py) | C08 | 652 | M | C08 插件私有数据生命周期 | d05609ed7651 | 337 | b38c2eaf3803 |
 | [package_private_data_windows_deletion_owner.py](../../../../src/loushang/coding/package/private_data_windows_deletion_owner.py) | C08 | 418 | M | C08 插件私有数据生命周期 | effd9ee759e0 | 156 | 8a90257f6c98 |
@@ -354,7 +354,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_cleanup_evidence.py](../../../../src/loushang/coding/package/product_worker_cleanup_evidence.py) | C07 | 252 | M | C07 插件 Worker 执行/持久化/恢复 | 4c30a41c6675 | 44 | 9077da2b9c51 |
 | [package_product_worker_crash_c5_settlement.py](../../../../src/loushang/coding/package/product_worker_crash_c5_settlement.py) | C07 | 327 | M | C07 插件 Worker 执行/持久化/恢复 | 0abac69de136 | 98 | 5249ecdee04b |
 | [package_product_worker_discovery.py](../../../../src/loushang/coding/package/product_worker_discovery.py) | C07 | 251 | M | C07 插件 Worker 执行/持久化/恢复 | b982245e45b4 | 61 | a31dc0f802bb |
-| [package_product_worker_gc_references.py](../../../../src/loushang/coding/package/product_worker_gc_references.py) | C07 | 55 | M | C07 插件 Worker 执行/持久化/恢复 | e325fde0e88f | 25 | 170ccf476f49 |
+| `package_product_worker_gc_references.py`（已删除） | C07 | 55 | M | C07 插件 Worker 执行/持久化/恢复 | e325fde0e88f | 25 | 170ccf476f49 |
 | [package_product_worker_history_checkpoint.py](../../../../src/loushang/coding/package/product_worker_history_checkpoint.py) | C07 | 1,013 | M | C07 插件 Worker 执行/持久化/恢复 | b74b219a6c0e | 239 | d495045836cf |
 | [package_product_worker_history_checkpoint_anchor.py](../../../../src/loushang/coding/package/product_worker_history_checkpoint_anchor.py) | C07 | 186 | M | C07 插件 Worker 执行/持久化/恢复 | c161d36598bf | 66 | 8513a52c3049 |
 | [package_product_worker_history_commit_v2.py](../../../../src/loushang/coding/package/product_worker_history_commit_v2.py) | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 4437860551cc | 105 | 124d62bf26c0 |
@@ -368,7 +368,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_history_retirement_preview.py](../../../../src/loushang/coding/package/product_worker_history_retirement_preview.py) | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 2d346624c4ac | 59 | ee3d689324b3 |
 | [package_product_worker_history_rotate_v2.py](../../../../src/loushang/coding/package/product_worker_history_rotate_v2.py) | C07 | 217 | M | C07 插件 Worker 执行/持久化/恢复 | 72d7cf50fa53 | 51 | ff00f6a65fff |
 | `package_product_worker_history_segments.py` | C07 | 730 | M | C07 插件 Worker 执行/持久化/恢复 | 9d01806c9a77 | 18 | 8b7d1f65b1b2 |
-| [package_product_worker_history_stage_v2.py](../../../../src/loushang/coding/package/product_worker_history_stage_v2.py) | C07 | 489 | M | C07 插件 Worker 执行/持久化/恢复 | 8740267838bb | 158 | 51d15f0683a9 |
+| `package_product_worker_history_stage_v2.py`（已删除） | C07 | 489 | M | C07 插件 Worker 执行/持久化/恢复 | 8740267838bb | 158 | 51d15f0683a9 |
 | [package_product_worker_history_stream_snapshot.py](../../../../src/loushang/coding/package/product_worker_history_stream_snapshot.py) | C07 | 434 | M | C07 插件 Worker 执行/持久化/恢复 | 669d2f96ca85 | 120 | b48985a3c72f |
 | `package_product_worker_history_v2_names.py` | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | 5d504179e35a | 4 | 07827bde40ad |
 | [package_product_worker_installed_native.py](../../../../src/loushang/coding/package/product_worker_installed_native.py) | C07 | 472 | M | C07 插件 Worker 执行/持久化/恢复；A204中性facts基类无新存储，实际领域DTO与policy保Code | aff4fbe827bd | 154 | 2c973ddc952f |
@@ -376,7 +376,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_native_install.py](../../../../src/loushang/coding/package/product_worker_native_install.py) | C07 | 440 | M | C07 插件 Worker 执行/持久化/恢复 | f8df22d51d92 | 74 | 6c1d9e1548fc |
 | [package_product_worker_native_release.py](../../../../src/loushang/coding/package/product_worker_native_release.py) | C07 | 201 | M | C07 插件 Worker 执行/持久化/恢复 | 6de1cf22207c | 77 | 4952bf70b4b7 |
 | [package_product_worker_no_effect_archive_v2.py](../../../../src/loushang/coding/package/product_worker_no_effect_archive_v2.py) | C07 | 262 | M | C07 插件 Worker 执行/持久化/恢复 | b3710a5bd2ef | 74 | c8b82cab8cd8 |
-| [package_product_worker_no_effect_closure.py](../../../../src/loushang/coding/package/product_worker_no_effect_closure.py) | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | b7b1f104aa6c | 31 | bd9fbeede423 |
+| `package_product_worker_no_effect_closure.py`（已删除） | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | b7b1f104aa6c | 31 | bd9fbeede423 |
 | [package_product_worker_operator_query.py](../../../../src/loushang/coding/package/product_worker_operator_query.py) | C07 | 513 | M | C07 插件 Worker 执行/持久化/恢复 | f36fa09c6341 | 342 | f136e4552a6e |
 | [package_product_worker_opt_in.py](../../../../src/loushang/coding/package/product_worker_opt_in.py) | C07 | 910 | M | C07 插件 Worker 执行/持久化/恢复 | 5851cc8774a0 | 182 | 599ae795546c |
 | [package_product_worker_opt_in_base_v2.py](../../../../src/loushang/coding/package/product_worker_opt_in_base_v2.py) | C07 | 247 | M | C07 插件 Worker 执行/持久化/恢复 | dbfc16fd08d8 | 49 | 5c95fcd66653 |
@@ -410,18 +410,18 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_windows_c5_base.py](../../../../src/loushang/coding/package/product_worker_windows_c5_base.py) | C07 | 304 | M | C07 插件 Worker 执行/持久化/恢复 | 04ec1ac725a7 | 80 | 912da0052caf |
 | [package_product_worker_windows_checkpoint.py](../../../../src/loushang/coding/package/product_worker_windows_checkpoint.py) | C07 | 489 | M | C07 插件 Worker 执行/持久化/恢复 | a1a050765f52 | 212 | 126124650844 |
 | [package_product_worker_windows_cleanup_evidence.py](../../../../src/loushang/coding/package/product_worker_windows_cleanup_evidence.py) | C07 | 398 | M | 完整正常／Resume登记／崩溃绑定及只读证据关联归原Harness恢复owner；保原名义review、身份与禁止离线清理政策 | 3989304c1e98 | 96 | 01b6bf1cdc30 |
-| [package_product_worker_windows_crash_c5_settlement.py](../../../../src/loushang/coding/package/product_worker_windows_crash_c5_settlement.py) | C07 | 180 | M | C07 插件 Worker 执行/持久化/恢复 | c96cfa786752 | 28 | 79ff4f646931 |
+| `package_product_worker_windows_crash_c5_settlement.py`（已删除） | C07 | 180 | M | C07 插件 Worker 执行/持久化/恢复 | c96cfa786752 | 28 | 79ff4f646931 |
 | [package_product_worker_windows_crash_cleanup_review.py](../../../../src/loushang/coding/package/product_worker_windows_crash_cleanup_review.py) | C07 | 309 | M | C07 插件 Worker 执行/持久化/恢复 | a07396c100de | 84 | f2ac01e142f4 |
 | [package_product_worker_windows_crash_lease_repair.py](../../../../src/loushang/coding/package/product_worker_windows_crash_lease_repair.py) | C07 | 199 | M | C07 插件 Worker 执行/持久化/恢复 | b9282c6937f1 | 60 | a5034a833a62 |
 | [package_product_worker_windows_crash_native_settlement.py](../../../../src/loushang/coding/package/product_worker_windows_crash_native_settlement.py) | C07 | 203 | M | C07 插件 Worker 执行/持久化/恢复 | 07da1d22d4a2 | 46 | 5643bebe7742 |
 | [package_product_worker_windows_crash_recovery.py](../../../../src/loushang/coding/package/product_worker_windows_crash_recovery.py) | C07 | 154 | M | C07 插件 Worker 执行/持久化/恢复 | ae069003f4ed | 90 | 3eda28b735e3 |
 | [package_product_worker_windows_crash_stage_retirement.py](../../../../src/loushang/coding/package/product_worker_windows_crash_stage_retirement.py) | C07 | 341 | M | C07 插件 Worker 执行/持久化/恢复 | 9a6546d95c6e | 90 | 7bb3c87d3dfe |
 | [package_product_worker_windows_crash_stage_review.py](../../../../src/loushang/coding/package/product_worker_windows_crash_stage_review.py) | C07 | 342 | M | C07 插件 Worker 执行/持久化/恢复 | 0592cc515ea6 | 103 | 86d1b413387f |
-| [package_product_worker_windows_crash_supervisor_settlement.py](../../../../src/loushang/coding/package/product_worker_windows_crash_supervisor_settlement.py) | C07 | 154 | M | C07 插件 Worker 执行/持久化/恢复 | 66083409026f | 38 | 2ee3eb6288e4 |
+| `package_product_worker_windows_crash_supervisor_settlement.py`（已删除） | C07 | 154 | M | C07 插件 Worker 执行/持久化/恢复 | 66083409026f | 38 | 2ee3eb6288e4 |
 | [package_product_worker_windows_desired_references.py](../../../../src/loushang/coding/package/product_worker_windows_desired_references.py) | C07 | 230 | M | C07 插件 Worker 执行/持久化/恢复 | 09cc03483015 | 56 | 64c75941af85 |
 | [package_product_worker_windows_gc_history.py](../../../../src/loushang/coding/package/product_worker_windows_gc_history.py) | C07 | 244 | M | C07 插件 Worker 执行/持久化/恢复 | e4cdf9943c9f | 89 | 6e0802091e6c |
-| [package_product_worker_windows_history_bases.py](../../../../src/loushang/coding/package/product_worker_windows_history_bases.py) | C07 | 184 | M | C07 插件 Worker 执行/持久化/恢复 | 0b731f21adac | 79 | dd2fa178f970 |
-| [package_product_worker_windows_history_cutover_preflight.py](../../../../src/loushang/coding/package/product_worker_windows_history_cutover_preflight.py) | C07 | 76 | M | C07 插件 Worker 执行/持久化/恢复 | d7f6a7932d26 | 48 | 372d8643ac7c |
+| `package_product_worker_windows_history_bases.py`（已删除） | C07 | 184 | M | C07 插件 Worker 执行/持久化/恢复 | 0b731f21adac | 79 | dd2fa178f970 |
+| `package_product_worker_windows_history_cutover_preflight.py`（已删除） | C07 | 76 | M | C07 插件 Worker 执行/持久化/恢复 | d7f6a7932d26 | 48 | 372d8643ac7c |
 | [package_product_worker_windows_history_cutover_record.py](../../../../src/loushang/coding/package/product_worker_windows_history_cutover_record.py) | C07 | 164 | M | C07 插件 Worker 执行/持久化/恢复 | ccdf6e6ab3cb | 80 | e1fee43cc2d1 |
 | [package_product_worker_windows_history_join.py](../../../../src/loushang/coding/package/product_worker_windows_history_join.py) | C07 | 294 | M | C07 插件 Worker 执行/持久化/恢复 | 99612061bff3 | 70 | e7a119c36b2f |
 | [package_product_worker_windows_history_preparation.py](../../../../src/loushang/coding/package/product_worker_windows_history_preparation.py) | C07 | 269 | M | C07 插件 Worker 执行/持久化/恢复 | 1afe77bb78d4 | 111 | 95c9fc74988b |

@@ -12540,3 +12540,29 @@ Package has 13,366 lines with in-degree 12 and out-degree seven. Coding
 has 110 internal edges, 40,277 directory lines and 545 external lines,
 for 40,822 attributed lines. This is 18,645 below fixed main and
 25,822 above target. Full P1–P4 and native acceptance remain open.
+
+### Retired Arch private-data forwarding entries
+
+The Linux deletion preview now has regression coverage through the existing
+Coding SDK and its Harness read lease. The snapshot checks use the existing
+Installation roots and snapshot codec. Windows recovery and archive probes
+call the existing expiry transaction and archive IO. Coding removed the old
+preview class, archive capture function, and expiry recovery forwarding
+module, including its historical root import. The SDK and CLI retain their
+original entries. The target and archive snapshot records retain their
+qualified identities, signatures and fields.
+[Read custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+[Windows expiry recovery](../../../../src/loushang/harness/plugin_management/_private_data_expiry_windows.py)
+
+The 32 cases for the affected entries passed on the baseline and on the
+candidate. Forty focused cases passed on the candidate, including missing
+read locks and the controlled Windows CLI. The broad CLI sweep was stopped
+after the baseline cases. Scoped Ruff passed. A clean process verifies the
+removed imports and symbols and matches the retained record declarations.
+
+Coding and system production source both decreased by 108 physical lines in
+`52ab1f95d`. Harness added zero lines. Package has 13,258 lines with in-degree
+12 and out-degree seven. Coding has 110 internal edges and
+40,169 directory lines and 545 external lines, for 40,714 attributed lines.
+This is 18,753 below fixed main and 25,714 above target. Full P1–P4 acceptance
+and native Windows execution remain open.
