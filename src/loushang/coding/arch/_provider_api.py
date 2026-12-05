@@ -23,9 +23,10 @@ from loushang.harness.capabilities.contracts import (
     CapabilityDefinition,
     CapabilityRequirement,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.import_graph_provider import (
     ImportGraphProviderConfigCodec,
+    ImportGraphProviderConfiguration,
     bind_import_graph_provider_bundle,
     dispose_import_graph_provider_bundle,
 )
@@ -104,7 +105,7 @@ _CONFIG_CODEC = ImportGraphProviderConfigCodec(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPluginConfigV1:
+class CodingArchPluginConfigV1(ImportGraphProviderConfiguration):
     """Canonical Product-owned inputs retained by one Arch reservation."""
 
     workspace_root: Path
@@ -113,10 +114,7 @@ class CodingArchPluginConfigV1:
     private_state_schema_version: int = CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION
     config_version: int = CODING_ARCH_PLUGIN_CONFIG_VERSION
 
-    def __post_init__(self) -> None:
-        workspace_root, private_data_root = _CONFIG_CODEC.normalize(self)
-        object.__setattr__(self, "workspace_root", workspace_root)
-        object.__setattr__(self, "private_data_root", private_data_root)
+    _codec = _CONFIG_CODEC
 
     @classmethod
     def from_runtime_inputs(
@@ -138,19 +136,13 @@ class CodingArchPluginConfigV1:
     def from_mapping(cls, value: object) -> CodingArchPluginConfigV1:
         return _CONFIG_CODEC.decode(value, construct=cls)
 
-    def to_dict(self) -> dict[str, object]:
-        return _CONFIG_CODEC.encode(self)
-
 
 @dataclass(frozen=True, slots=True)
-class CodingArchToolRuntimeCapabilityConsumer:
+class CodingArchToolRuntimeCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation view limited to the Arch Tool-runtime facet."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_ARCH_TOOL_RUNTIME_REQUIREMENT:
-            raise ValueError("Coding Arch Consumer received the wrong facet view")
+    _consumer_requirement = CODING_ARCH_TOOL_RUNTIME_REQUIREMENT
+    _consumer_label = "Coding Arch"
 
     @property
     def runtime(self) -> CodingArchToolRuntimePort:
@@ -161,14 +153,11 @@ class CodingArchToolRuntimeCapabilityConsumer:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchAnalysisCapabilityConsumer:
+class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation view limited to analysis and diagnostics facets."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_ARCH_ANALYSIS_REQUIREMENT:
-            raise ValueError("Coding Arch Consumer received the wrong facet view")
+    _consumer_requirement = CODING_ARCH_ANALYSIS_REQUIREMENT
+    _consumer_label = "Coding Arch"
 
     @property
     def analysis(self) -> object:

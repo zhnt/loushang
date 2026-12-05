@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypeAlias, TypeVar, cast
+from typing import ClassVar, Protocol, TypeAlias, TypeVar, cast
 
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.inspection import (
@@ -119,6 +119,26 @@ class ImportGraphProviderConfigCodec:
             "privateStateSchemaVersion": config.private_state_schema_version,
             "workspaceRoot": str(config.workspace_root),
         }
+
+
+class ImportGraphProviderConfiguration:
+    """Normalize and serialize the Workspace graph's Provider input fields."""
+
+    __slots__ = ()
+    workspace_root: Path
+    private_data_root: Path
+    private_state_quota_bytes: int
+    private_state_schema_version: int
+    config_version: int
+    _codec: ClassVar[ImportGraphProviderConfigCodec]
+
+    def __post_init__(self) -> None:
+        workspace, private_data = self._codec.normalize(self)
+        object.__setattr__(self, "workspace_root", workspace)
+        object.__setattr__(self, "private_data_root", private_data)
+
+    def to_dict(self) -> dict[str, object]:
+        return self._codec.encode(self)
 
 
 _Views: TypeAlias = tuple[tuple[str, type[_OwnedFacetView[WorkspaceImportGraph]]], ...]

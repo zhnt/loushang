@@ -667,15 +667,15 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         raise NotImplementedError
 
 
+@dataclass(slots=True)
 class _ReservedToolPackOwner:
     """Validate and bind one reserved Tool pack using its Product's facts."""
 
-    __slots__ = ()
     admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
     mode: CapabilityMountMode
     scope_id: str
-    _bound: bool
+    _bound: bool = field(default=False, init=False, repr=False)
     _owner_id: ClassVar[str]
     _plugin_id: ClassVar[str]
     _contribution_id: ClassVar[str]

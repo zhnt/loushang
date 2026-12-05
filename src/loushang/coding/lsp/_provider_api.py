@@ -28,7 +28,7 @@ from loushang.harness.capabilities.contracts import (
     CapabilityDefinition,
     CapabilityRequirement,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.language_server_provider import (
     LanguageServerDiagnosticsFacet,
     LanguageServerProviderConfig,
@@ -94,16 +94,11 @@ CODING_LSP_SESSION_REQUIREMENT = CapabilityRequirement(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLspSessionCapabilityConsumer:
+class CodingLspSessionCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation non-owning Product view of the semantic facet."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_LSP_SESSION_REQUIREMENT:
-            raise ValueError(
-                "Coding LSP Session Consumer received the wrong facet view"
-            )
+    _consumer_requirement = CODING_LSP_SESSION_REQUIREMENT
+    _consumer_label = "Coding LSP Session"
 
     @property
     def access(self) -> CodingLspSessionAccess:
@@ -115,14 +110,11 @@ class CodingLspSessionCapabilityConsumer:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingLspToolRuntimeCapabilityConsumer:
+class CodingLspToolRuntimeCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation view limited to the LSP Tool-runtime facet."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_LSP_TOOL_RUNTIME_REQUIREMENT:
-            raise ValueError("Coding LSP Consumer received the wrong facet view")
+    _consumer_requirement = CODING_LSP_TOOL_RUNTIME_REQUIREMENT
+    _consumer_label = "Coding LSP"
 
     @property
     def runtime(self) -> CodingLspToolRuntimePort:

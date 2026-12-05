@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
 from loushang.coding.arch._provider_api import (
@@ -13,14 +13,7 @@ from loushang.coding.arch.tool import (
     INSPECT_IMPORT_GRAPH_TOOL_NAME,
     create_inspect_import_graph_tool_definition,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAdmissionRecord,
-)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
-from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityOwnerAuthorityGate,
-)
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     SessionToolRegistrationPort,
@@ -66,12 +59,6 @@ class CodingArchToolOwner(_ReservedToolPackOwner):
             code="coding_arch_tool_generation_disposal_failed",
         )
     )
-
-    admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
-    mode: CapabilityMountMode
-    scope_id: str
-    _bound: bool = field(default=False, init=False, repr=False)
 
     def _tool_definitions(
         self, facets: CapabilityFacetSet
