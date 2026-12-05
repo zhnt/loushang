@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -78,4 +78,11 @@ class ResumePlanningSlot(
     _baseline_plan = property(lambda self: build_session_activation_plan)
     _resource_plan = property(lambda self: plan_coding_resume_async)
     _domain_plan_inputs = staticmethod(_activation_planner.domain_inputs)
-    _require_current_plan = staticmethod(_activation_planner.require_current_plan)
+
+    def _require_current_plan(
+        self,
+        plan: SessionActivationPlanV1,
+        history: CodingResumeHistoryPreview,
+        owner_inputs: Sequence[ActivationOwnerInputRefV1],
+    ) -> None:
+        _activation_planner.require_current_plan(plan, history, owner_inputs)

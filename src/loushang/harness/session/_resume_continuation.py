@@ -610,7 +610,7 @@ class _PlanInputRef(_ActivationOwnerRef, Protocol):
 
 _PlanHistoryT = TypeVar("_PlanHistoryT", bound=_DisplayedPlanHistory)
 _PlanInputT = TypeVar("_PlanInputT", bound=_PlanInputRef)
-_ActivationPlanT = TypeVar("_ActivationPlanT")
+_ActivationPlanT = TypeVar("_ActivationPlanT", bound=_RecordedActivationPlan)
 _ResumeCompositionT = TypeVar("_ResumeCompositionT", bound=_FingerprintedComposition)
 
 
@@ -680,7 +680,7 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
             inputs=inputs, selections=selections, project_path=self.project_path,
             digest_domain=self.digest_domain, label=self.label, max_bytes=self.max_bytes,
         )
-        return self.plan_type(
+        return cast(Callable[..., _ActivationPlanT], self.plan_type)(
             **identity, composition_comparison=comparison, owner_inputs=inputs, owner_selections=selections,
         )
 
