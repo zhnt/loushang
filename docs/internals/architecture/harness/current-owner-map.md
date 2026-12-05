@@ -12359,3 +12359,35 @@ source grew by 27. LSP has 1,877 lines. Coding has 40,583 directory plus
 545 external lines, for 41,128 attributed lines. This is 18,339 fewer than
 fixed main, with 26,128 still to remove to reach the target. Full P1–P4,
 remaining native platforms and final ownership review remain open.
+
+### Foreground transcript admission and hosted Writer policy
+
+The explicit foreground launch now asks AppHost to validate selection flags,
+issue a generation and select the canonical catalog before any Session opens.
+AppHost uses the existing Harness Transcript ownership flag validator and
+selects detached history for the admitted native Writer route. Coding still
+supplies the platform support decision, Product scope and catalog types, and
+optional runtime factory. The same AppHost owned transcript policy is used
+by explicit and managed scopes. It leaves discovery with the canonical
+header and rejects generic forks that lack a hosted clone identity. Coding
+supplies the original error type.
+[Foreground admission](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+[Owned transcript policy](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding launch](../../../../src/loushang/coding/hosted/bootstrap.py)
+
+The same 34 current Linux cases passed before and after `811abd0ee`.
+They cover platform selection, a real native Writer held by another process,
+retry after close, retained cleanup owners, catalog fencing, old headers,
+detached history with the original Writer factory and both local discovery
+scopes. The public Catalog reflections match byte for byte against
+`2546727c9`. The public launch signature also matches. Scoped Ruff and
+mypy passed. The archived Catalog fixture probes produced 44 failures on
+the unmodified baseline, including older source IDs, methods and custody
+events. These archival expectations remain unresolved.
+
+Coding removed 25 lines and added 10 for the Product bindings. AppHost
+added 48 lines and production source grew by 33. Hosted has 4,475 lines,
+in-degree one and out-degree ten. The Coding graph has 110 edges. Coding
+has 40,568 directory lines and 545 external lines, for 41,113 attributed
+lines. This is 18,354 below fixed main and 26,113 above target. Full P1–P4,
+remaining native platforms and final ownership review remain open.
