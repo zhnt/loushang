@@ -93,7 +93,7 @@ def _parse_options(
 ) -> tuple[CodingHostedLaunchV1, bool, bool, bool]:
     return parse_foreground_stdio_launch(
         argv,
-        prog="loushang-hosted",
+        program="loushang-hosted",
         description="Explicit foreground Coding application over inherited stdio; EOF shuts it down.",
         default_application_id="coding.default",
         help_text={
