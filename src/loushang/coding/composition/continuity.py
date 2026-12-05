@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import os
 import secrets
-import sys as sys
 from collections.abc import Callable
-from contextlib import ExitStack as ExitStack
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -25,22 +23,13 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CODING_PLUGIN_RUNTIME_BOOT_ID as _CODING_PLUGIN_RUNTIME_BOOT_ID,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+    _MANAGEMENT_STARTUP,
     CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    hold_coding_plugin_startup_lease as _hold_process_startup_lease,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    release_coding_plugin_startup_lease as _release_process_startup_lease,
-)
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.continuity import (
-    _RUNTIME_BINDING_ATTRIBUTE,
     CODING_EXPERIENCE_ID,
     CodingContinuityComposition,
     CodingContinuityRuntimePort,
@@ -64,18 +53,9 @@ from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapStatus,
     configured_continuity_request_fingerprint,
 )
-from loushang.harness.continuity.plugin_runtime import (
-    resolve_continuity_plugin_selection as resolve_continuity_plugin_selection,
-)
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
-)
-from loushang.harness.resources.packages._private_directory import (
-    prepare_private_directory as prepare_private_directory,
-)
-from loushang.harness.resources.packages._private_directory import (
-    prepare_private_directory_tree as prepare_private_directory_tree,
 )
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
@@ -89,14 +69,7 @@ from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins imp
     InstalledContinuityApprovalPolicy,
     InstalledContinuityLifecycle,
     InstalledContinuityStateLayout,
-    LegacyContinuityRegistration,
     bind_configured_continuity,
-)
-from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
-    bind_installed_continuity as bind_installed_continuity,
-)
-from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
-    prepare_legacy_continuity_startup as prepare_legacy_continuity_startup,
 )
 
 _PRODUCT_POLICY_REVISION = "coding-continuity-production-1"
@@ -105,7 +78,6 @@ _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
-_CONTINUITY_COMPOSITION_ATTRIBUTE = _RUNTIME_BINDING_ATTRIBUTE
 _BOOTSTRAP_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_status"
 _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
 _CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
@@ -157,13 +129,6 @@ class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     _public_error = CodingContinuityBootstrapError
     _state_error = _STATE_PERMISSIONS_FAILED
     _temporary_error = "coding_continuity_temporary_permissions_failed"
-
-
-_raise_bootstrap_failure = partial(
-    CodingContinuityBootstrapStatus._raise_bootstrap_failure,
-    public_error=CodingContinuityBootstrapError,
-    make_error=lambda code: CodingContinuityBootstrapError(code=code),
-)
 
 
 def _continuity_lifecycle_error(
@@ -238,20 +203,16 @@ async def bind_coding_configured_continuity(
         CodingFencedProductApplicationSelection,
     )
 
-    def bind_legacy_registration(common: CodingPluginLifecycleStateLayout) -> LegacyContinuityRegistration:
-        return LegacyContinuityRegistration(
-            hold=partial(_hold_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-            release=partial(_release_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-            bind_compatibility=partial(bind_coding_plugin_enablement_compatibility, common, settings_manager),
-        )
-
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
         all_sessions=all_sessions,
         read_selection=partial(_configured_sources, settings_manager, cwd=cwd),
         resolve_workspace=lambda: state_layout or resolve_coding_continuity_state_layout(cwd),
         plugin_layout=_common_lifecycle_layout,
-        bind_legacy_registration=bind_legacy_registration,
+        legacy_startup=_MANAGEMENT_STARTUP,
+        bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
+            layout, settings_manager,
+        ),
         fenced_workspace=product_route,
         legacy_configuration_error=partial(
             CodingContinuityBootstrapError,
@@ -266,9 +227,8 @@ async def bind_coding_configured_continuity(
         open_installation=partial(
             InstalledContinuityLifecycle.prepare_configured_installation,
             materializer=materializer,
-            default_materializer=_coding_continuity_materializer,
-            plugin_layout=_common_lifecycle_layout,
-            open_lifecycle=_build_lifecycle,
+            materializer_type=CodingPackageMaterializer,
+            build_lifecycle=build_coding_plugin_lifecycle,
             runtime_id=runtime_id,
             new_runtime_id=_new_runtime_id,
             approval=_INSTALLED_CONTINUITY_APPROVAL,
@@ -328,21 +288,6 @@ def _bootstrap_request_fingerprint(
     )
 
 
-def _coding_continuity_materializer(
-    layout: CodingContinuityStateLayout,
-) -> CodingPackageMaterializer:
-    return _common_lifecycle_layout(layout).open_package_materializer(CodingPackageMaterializer)
-
-
-def _build_lifecycle(layout: CodingContinuityStateLayout) -> InstalledContinuityLifecycle:
-    return InstalledContinuityLifecycle.open(
-        layout.instance_runtime,
-        lambda security: build_coding_plugin_lifecycle(
-            _common_lifecycle_layout(layout), security_acceptances=security
-        ),
-    )
-
-
 def _common_lifecycle_layout(
     layout: CodingContinuityStateLayout,
 ) -> CodingPluginLifecycleStateLayout:
@@ -361,18 +306,6 @@ def _configured_source_trust(
         ),
         policy_revision=_SOURCE_TRUST_POLICY_REVISION,
     )
-
-
-def _prepare_private_directory(root: Path, *, code: str) -> None:
-    CodingContinuityStateLayout.prepare_directory(root, code=code)
-
-
-def _prepare_private_runtime_roots(layout: CodingContinuityStateLayout) -> None:
-    layout.prepare_runtime_roots()
-
-
-def _prepare_private_state_layout(layout: CodingContinuityStateLayout) -> None:
-    layout.prepare_private_state()
 
 
 def _approval_authorization() -> PluginApprovalAuthorizationV1:

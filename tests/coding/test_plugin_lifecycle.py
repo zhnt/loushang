@@ -243,7 +243,7 @@ def test_coding_management_application_holds_pre_fence_registration(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._release_process_startup_lease(
+        plugin_lifecycle_module._MANAGEMENT_STARTUP.release(
             layout, startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
         )
 

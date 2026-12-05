@@ -130,18 +130,6 @@ def _resolve_startup_epoch(
     return resolve_coding_package_epoch_layout(layout)
 
 
-def _hold_process_startup_lease(
-    layout: CodingPluginLifecycleStateLayout, *, startup_id: str
-) -> bool:
-    return _MANAGEMENT_STARTUP.hold(layout, startup_id=startup_id)
-
-
-def _release_process_startup_lease(
-    layout: CodingPluginLifecycleStateLayout, *, startup_id: str
-) -> None:
-    _MANAGEMENT_STARTUP.release(layout, startup_id=startup_id)
-
-
 def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None:
     _legacy_runtime._prepare_tree(
         path,
@@ -153,9 +141,6 @@ def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None
 
 # Public component boundary; the historical function identity remains stable.
 prepare_coding_plugin_private_tree = _prepare_private_tree
-CODING_PLUGIN_RUNTIME_BOOT_ID = _CODING_PLUGIN_RUNTIME_BOOT_ID
-hold_coding_plugin_startup_lease = _hold_process_startup_lease
-release_coding_plugin_startup_lease = _release_process_startup_lease
 
 
 def _owner_retirement_unavailable_error(

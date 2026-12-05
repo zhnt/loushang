@@ -99,6 +99,7 @@ if TYPE_CHECKING:
     from loushang.foundation.platform_paths import PlatformPaths
     from loushang.harness.package_product._legacy_runtime import (
         LegacyPluginLifecycleLayout,
+        LegacyPluginManagementStartup,
     )
 
 
@@ -132,14 +133,14 @@ _InstalledLayoutT = TypeVar("_InstalledLayoutT", bound="InstalledContinuityState
 _SourceSelection = tuple[tuple[str, ...], frozenset[str]]
 
 
-def prepare_legacy_continuity_startup(
+def _prepare_legacy_continuity_startup(
     lease: ExitStack,
+    layout: _PluginLayoutT,
     *,
+    startup: LegacyPluginManagementStartup[_PluginLayoutT],
     existing: _ContinuityCompositionLifetime | None,
     registration_required: bool,
-    hold: Callable[[], bool],
-    release: Callable[[], None],
-    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
+    bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
 ) -> _EnablementCompatibilityWriter | None:
     """Retain a new registration until the existing publication or writer owns it."""
     from loushang.harness.package_product._legacy_runtime import (
@@ -150,41 +151,18 @@ def prepare_legacy_continuity_startup(
         return existing is not None and existing.plugin_publication is not None
 
     rollback = claim_legacy_process_startup(
-        lambda: (registration_required or published()) and hold(), release,
+        lambda: (registration_required or published())
+        and startup.hold(layout, startup_id=startup.default_startup_id),
+        partial(startup.release, layout, startup_id=startup.default_startup_id),
     )
     if rollback is not None and not published():
         lease.callback(rollback)
 
-    writer = bind_compatibility()
+    writer = bind_compatibility(layout)
     if writer is not None:
         lease.pop_all()
         writer.reconcile()
     return writer
-
-
-@dataclass(frozen=True, slots=True)
-class LegacyContinuityRegistration:
-    hold: Callable[[], bool]
-    release: Callable[[], None]
-    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None]
-
-    def reconcile_selection(
-        self,
-        lease: ExitStack,
-        *,
-        existing: _ContinuityCompositionLifetime | None,
-        registration_required: bool,
-        selection: _SourceSelection,
-        read_selection: Callable[[], _SourceSelection],
-    ) -> tuple[_EnablementCompatibilityWriter | None, _SourceSelection]:
-        """Retain startup registration and return selection after any compatibility write."""
-        writer = prepare_legacy_continuity_startup(
-            lease, existing=existing, registration_required=registration_required,
-            hold=self.hold, release=self.release, bind_compatibility=self.bind_compatibility,
-        )
-        if writer is not None:
-            selection = read_selection()
-        return writer, selection
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,7 +209,8 @@ async def bind_configured_continuity(
     read_selection: Callable[[], _SourceSelection],
     resolve_workspace: Callable[[], _LayoutT],
     plugin_layout: Callable[[_LayoutT], _PluginLayoutT],
-    bind_legacy_registration: Callable[[_PluginLayoutT], LegacyContinuityRegistration],
+    legacy_startup: LegacyPluginManagementStartup[_PluginLayoutT],
+    bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
     fenced_workspace: bool,
     legacy_configuration_error: Callable[[], Exception],
     current_composition: Callable[[], _CompositionT | None],
@@ -239,7 +218,7 @@ async def bind_configured_continuity(
     fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
     bind_base: Callable[[], _CompositionT],
     open_installation: Callable[
-        [_LayoutT], OpenedContinuityInstallation[_CompositionT]
+        [_LayoutT, _PluginLayoutT], OpenedContinuityInstallation[_CompositionT]
     ],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
@@ -256,14 +235,16 @@ async def bind_configured_continuity(
     try:
         layout = resolve_workspace()
         common_layout = plugin_layout(layout)
-        registration = None if fenced_workspace else bind_legacy_registration(common_layout)
         existing = current_composition()
         writer = None
-        if registration is not None:
-            writer, (sources, disabled) = registration.reconcile_selection(
-                lease, existing=existing, registration_required=bool(sources) or has_settings,
-                selection=(sources, disabled), read_selection=read_selection,
+        if not fenced_workspace:
+            writer = _prepare_legacy_continuity_startup(
+                lease, common_layout, startup=legacy_startup, existing=existing,
+                registration_required=bool(sources) or has_settings,
+                bind_compatibility=bind_compatibility,
             )
+            if writer is not None:
+                sources, disabled = read_selection()
             source_count = len(sources)
         request_fingerprint = fingerprint(sources, disabled)
         ready = partial(status._record_ready_status, runtime, diagnostics, configured_source_count=source_count)
@@ -282,7 +263,7 @@ async def bind_configured_continuity(
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        lifecycle, read_inputs = open_installation(layout)
+        lifecycle, read_inputs = open_installation(layout, common_layout)
         lease.pop_all()
         return await bind_installed_continuity(selected, lifecycle, read_inputs())
     except BaseException as error:
@@ -424,11 +405,11 @@ class InstalledContinuityLifecycle:
     @staticmethod
     def prepare_configured_installation(
         layout: _InstalledLayoutT,
+        common_layout: _PluginLayoutT,
         *,
         materializer: PackageMaterializer | None,
-        default_materializer: Callable[[_InstalledLayoutT], PackageMaterializer],
-        plugin_layout: Callable[[_InstalledLayoutT], LegacyPluginLifecycleLayout],
-        open_lifecycle: Callable[[_InstalledLayoutT], InstalledContinuityLifecycle],
+        materializer_type: type[PackageMaterializer],
+        build_lifecycle: _BuildContinuityLifecycle[_PluginLayoutT],
         runtime_id: str | None,
         new_runtime_id: Callable[[], str],
         approval: InstalledContinuityApprovalPolicy,
@@ -453,10 +434,10 @@ class InstalledContinuityLifecycle:
         generation_id = runtime_id or new_runtime_id()
         if (
             materializer is not None
-            and not plugin_layout(layout).matches_package_materializer(materializer)
+            and not common_layout.matches_package_materializer(materializer)
         ):
             raise approval.error("package_authority_mismatch", retryable=False)
-        resolved_materializer = materializer or default_materializer(layout)
+        resolved_materializer = materializer or common_layout.open_package_materializer(materializer_type)
         layout.prepare_installation_roots()
 
         def read_inputs() -> InstalledContinuityInputs[_CompositionT]:
@@ -489,7 +470,24 @@ class InstalledContinuityLifecycle:
                 ),
             )
 
-        return open_lifecycle(layout), read_inputs
+        lifecycle = InstalledContinuityLifecycle.open(
+            layout.instance_runtime,
+            lambda security: build_lifecycle(common_layout, security_acceptances=security),
+        )
+        return lifecycle, read_inputs
+
+
+_PluginLayoutContra = TypeVar("_PluginLayoutContra", contravariant=True)
+
+
+class _BuildContinuityLifecycle(Protocol[_PluginLayoutContra]):
+    def __call__(
+        self,
+        layout: _PluginLayoutContra,
+        /,
+        *,
+        security_acceptances: PluginContinuitySecurityRetirementJournal,
+    ) -> _InstalledContinuityLifecycle: ...
 
 
 class _BindInstalledGeneration(Protocol[_CompositionCo]):

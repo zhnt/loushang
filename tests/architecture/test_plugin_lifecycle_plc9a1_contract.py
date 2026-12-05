@@ -297,7 +297,8 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         "await inputs.bind_generation("
     ) < startup.index("record_ready(")
     assert "_close_runtime_after_failure(runtime, error, inputs.cleanup_note)" in startup
-    assert continuity.count("partial(bind_coding_plugin_enablement_compatibility,") == 1
+    assert continuity.count("bind_coding_plugin_enablement_compatibility(") == 1
+    assert "legacy_startup=_MANAGEMENT_STARTUP" in continuity
     assert installed.count("writer.reconcile()") == 1
     assert "writer.reconcile if writer is not None else None" in startup
     assert installed.count("reconcile_compatibility()") == 2
@@ -305,7 +306,7 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     # compatibility still reconciles before any cached composition can return.
     configured = installed.split("async def bind_configured_continuity(", 1)[1]
     assert "await bind_installed_continuity(" in configured
-    assert configured.index("registration.reconcile_selection(") < configured.index(
+    assert configured.index("_prepare_legacy_continuity_startup(") < configured.index(
         "if existing is not None or not sources:"
     )
     compatibility = _source(CODING_COMPATIBILITY)
