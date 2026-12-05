@@ -99,6 +99,7 @@ from .agent_product import AgentProductSession
 from .composition_evidence import (
     CompositionStartupEvidence,
     _CompositionChoice,
+    _FingerprintedComposition,
     composition_receipt_matches,
 )
 
@@ -607,7 +608,7 @@ class _PlanInputRef(_ActivationOwnerRef, Protocol):
 _PlanHistoryT = TypeVar("_PlanHistoryT", bound=_DisplayedPlanHistory)
 _PlanInputT = TypeVar("_PlanInputT", bound=_PlanInputRef)
 _ActivationPlanT = TypeVar("_ActivationPlanT")
-_ResumeCompositionT = TypeVar("_ResumeCompositionT")
+_ResumeCompositionT = TypeVar("_ResumeCompositionT", bound=_FingerprintedComposition)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1045,15 +1046,12 @@ class _ResumeTranscriptLifecycle(Protocol):
     def sync_operation_scope(self) -> AbstractContextManager[None]: ...
 
 
-_ResumeCompositionContra = TypeVar("_ResumeCompositionContra", contravariant=True)
-
-
-class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
+class _ResumeBootstrapWriter(Protocol[IntentCo]):
     @property
     def _lifecycle_session(self) -> _ResumeTranscriptLifecycle: ...
-    def _require_resume_bootstrap_composition(
-        self, attempt_id: str, composition: _ResumeCompositionContra,
-    ) -> IntentCo: ...
+    def _require_committed_resume_plan(
+        self, attempt_id: str,
+    ) -> tuple[IntentCo, _RecordedActivationPlan]: ...
     def require_no_unsettled_resume_activation(self) -> None: ...
     def is_persisted(self) -> bool: ...
 
@@ -1062,11 +1060,13 @@ class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
 class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     """Bind the original Writer and composition through an undelivered bootstrap."""
 
-    manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT]
+    manager: _ResumeBootstrapWriter[IntentT]
     attempt_id: str
     composition: _ResumeCompositionT
     current_admission: Callable[[IntentT], None]
     _bootstrap_label: ClassVar[str]
+    _composition_type: ClassVar[type[_FingerprintedComposition]]
+    _resolve_composition: ClassVar[Callable[[str], _FingerprintedComposition]]
     _plugin_parents_type: ClassVar[type[object]]
     _ordinary_worker_error: ClassVar[type[Exception]]
     _unmaterialized_worker_code: ClassVar[str]
@@ -1074,7 +1074,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def require_startup_inputs(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         admission: ResumeBootstrapAdmission[_ResumeCompositionT, IntentT] | None,
         *,
         plugin_parents: object | None,
@@ -1127,7 +1127,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def guard_ordinary_factory(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         factory: PackageProductRuntimeFactoryPort | None = None,
         *,
         acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
@@ -1146,7 +1146,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def construct_ordinary(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         *,
         acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
@@ -1158,7 +1158,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     async def construct_candidate(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         *,
         attempt_id: str,
         resolve_composition: Callable[[], _ResumeCompositionT],
@@ -1185,14 +1185,21 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         return candidate
 
     def require(
-        self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        self, manager: _ResumeBootstrapWriter[IntentT],
         composition: _ResumeCompositionT,
     ) -> _ResumeCompositionT:
         label = self._bootstrap_label
         if manager is not self.manager or composition != self.composition:
             raise ValueError(f"{label} bootstrap admission belongs to another candidate")
         with manager._lifecycle_session.sync_operation_scope():
-            attempt = manager._require_resume_bootstrap_composition(self.attempt_id, composition)
+            attempt, plan = manager._require_committed_resume_plan(self.attempt_id)
+            if (
+                not isinstance(composition, self._composition_type)
+                or self._resolve_composition(composition.set_id) != composition
+                or composition.set_id != plan.composition_comparison.candidate_set_id
+                or composition.fingerprint != plan.composition_comparison.candidate_fingerprint
+            ):
+                raise ValueError(f"{label} bootstrap composition differs from its Writer Plan")
             if not callable(self.current_admission) or inspect.iscoroutinefunction(self.current_admission):
                 raise TypeError(f"{label} bootstrap admission must be synchronous")
             invoke_current_admission(

@@ -218,26 +218,6 @@ class SessionManager(
             bind_workspace=lambda writer: setattr(writer, "_hosted_workspace", _hosted_workspace),
         )
 
-    def _require_resume_bootstrap_composition(
-        self,
-        attempt_id: str,
-        composition: CodingCompositionSetPlan,
-    ) -> CodingActivationAttemptV1:
-        """Match the current candidate to this Writer's definitely committed Plan."""
-
-        attempt, plan = self._require_committed_resume_plan(attempt_id)
-        if (
-            not isinstance(composition, CodingCompositionSetPlan)
-            or resolve_coding_composition_set(composition.set_id) != composition
-            or composition.set_id != plan.composition_comparison.candidate_set_id
-            or composition.fingerprint
-            != plan.composition_comparison.candidate_fingerprint
-        ):
-            raise ValueError(
-                "Coding Resume bootstrap composition differs from its Writer Plan"
-            )
-        return attempt
-
     @classmethod
     async def new_with_composition(
         cls,

@@ -443,6 +443,8 @@ class _CodingResumeBootstrapAdmission(
 ):
     __slots__ = ()
     _bootstrap_label = "Coding Resume"
+    _composition_type = CodingCompositionSetPlan
+    _resolve_composition = staticmethod(resolve_coding_composition_set)
     _plugin_parents_type = CodingResumePluginParents
     _ordinary_worker_error = CodingWorkerOrdinaryBootstrapError
     _unmaterialized_worker_code = "coding_worker_ordinary_transcript_not_materialized"
