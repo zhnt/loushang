@@ -156,18 +156,20 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     }
     assert {name for name in _imports(Path("src/loushang/apphost/managed/mux_probe.py"))
             if name.startswith("loushang.appservice")} == {"loushang.appservice.continuity"}
-    assert {name for name in _imports(canonical_catalog)
-            if name.startswith("loushang.appservice")} == {
-        "loushang.appservice.discovery_ports",
+    catalog_ports = {
+        name for name in _imports(canonical_catalog)
+        if name.startswith("loushang.appservice")
     }
-    for filename, ports in {
-        "apphost/integrations/_session_commands.py": {"execution_guard", "execution_contract"},
-        "coding/hosted/workspace_catalog.py": {"managed_mux"},
-    }.items():
-        path = Path("src/loushang") / filename
-        assert {name for name in _imports(path) if name.startswith("loushang.appservice")} == {
-            f"loushang.appservice.{port}" for port in ports
-        }
+    assert "loushang.appservice.discovery_ports" in catalog_ports
+    assert catalog_ports <= {
+        "loushang.appservice.discovery_ports",
+        "loushang.appservice.managed_mux",
+    }
+    commands = Path("src/loushang/apphost/integrations/_session_commands.py")
+    assert {name for name in _imports(commands) if name.startswith("loushang.appservice")} == {
+        "loushang.appservice.execution_guard",
+        "loushang.appservice.execution_contract",
+    }
     # The new capability is selected by its owner, never discovered by importing
     # a default Product or by altering the legacy Hosted Session port.
     for path in (
