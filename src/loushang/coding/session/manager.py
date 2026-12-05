@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -20,13 +20,11 @@ from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
 )
-from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
 from loushang.coding.resume.activation_plan import (
-    ActivationOwnerInputRefV1,
     SessionActivationPlanV1,
     _activation_planner,
 )
@@ -146,42 +144,11 @@ class SessionManager(
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
+    _resume_writer_plan_proof = _activation_planner
+    _validate_resume_writer_header = staticmethod(_validate_coding_restored_header)
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         _COMPOSITION_STARTUP.require_input_ready(self, message)
-
-    @classmethod
-    async def _load_resume_writer(
-        cls,
-        session_file: str | Path,
-        *,
-        plan: SessionActivationPlanV1,
-        current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-        required_writer_capabilities: frozenset[str] = frozenset(),
-        _hosted_workspace: CodingHostedWorkspace | None = None,
-        _factory: AgentTranscriptSessionFactory[
-            ResolvedRuntimeProfile,
-            RuntimeProfileBinding,
-        ]
-        | None = None,
-    ) -> Self:
-        """Prepare an isolated current Writer while keeping execution fenced.
-
-        Only an application-owned factory can retain this preparation. Matching
-        Plan inputs prove cache freshness, not live execution authorization.
-        The activation coordinator must still admit owners and publish Runtime.
-        """
-
-        return await cls._load_verified_resume_writer(
-            session_file,
-            plan=plan,
-            plan_proof=_activation_planner,
-            current_owner_inputs=current_owner_inputs,
-            required_writer_capabilities=required_writer_capabilities,
-            factory=_factory,
-            validate_historical_header=_validate_coding_restored_header,
-            hosted_workspace=_hosted_workspace,
-        )
 
     @classmethod
     async def new_with_composition(
