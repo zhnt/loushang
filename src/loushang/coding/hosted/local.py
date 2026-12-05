@@ -12,9 +12,11 @@ from loushang.apphost.local import (
 )
 from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
+    _describe_explicit_local_launch,
+    _explicit_local_scopes,
     _LocalApplicationStartup,
     _LocalLaunchFields,
-    _validate_local_launch,
+    _validate_explicit_local_launch,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
@@ -22,7 +24,6 @@ from loushang.apphost.local_application import (
 from loushang.appserver.local_record import (
     LocalRecordScopeV1,
 )
-from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 from loushang.coding.hosted.bootstrap import (
     CodingHostedLaunchV1,
     create_coding_hosted_attempt,
@@ -39,39 +40,14 @@ class CodingLocalLaunchV1(_LocalLaunchFields):
     application: CodingHostedLaunchV1
 
     def __post_init__(self) -> None:
-        if type(self.session_discovery) is not bool:
-            raise TypeError("invalid discovery activation")
-        if type(self.application) is not CodingHostedLaunchV1:
-            raise ValueError("invalid private connection root")
-        application = self.application
-        _validate_local_launch(
-            self,
-            host_root=application.workspace,
-            durable_roots=(application.application_root, application.cwd_sessions, application.home_sessions),
-            application_id=application.application_id,
-            product_id="coding",
-            root_error="invalid private connection root",
-            overlap_error="connection and durable roots must be separate",
-        )
+        _validate_explicit_local_launch(self, application_type=CodingHostedLaunchV1, product_id="coding")
 
     @property
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]:
-        return tuple(
-            LocalRecordScopeV1(scope.scope, scope.fingerprint)
-            for scope in self.application.scopes
-        )
+        return _explicit_local_scopes(self)
 
     def describe(self) -> dict[str, object]:
-        return {
-            **self.application.describe(
-                profile=(
-                    AppConnectionProfileV1.LOCAL_DISCOVERY
-                    if self.session_discovery
-                    else AppConnectionProfileV1.LOCAL
-                )
-            ),
-            "endpoint": self.endpoint,
-        }
+        return _describe_explicit_local_launch(self)
 
 
 class CodingLocalCommandV1(_LocalApplicationStartup):
