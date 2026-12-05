@@ -1,23 +1,15 @@
-"""Inert, bounded author check for Coding's Skill and Prompt Wheel profiles."""
+"""Coding profile for inert local data Wheel validation."""
 
 from __future__ import annotations
 
-import io
 import re
-import zipfile
-from hashlib import sha256
 from pathlib import Path
-from typing import NoReturn
 
-from loushang.harness.plugin_authoring.input_capture import (
-    VISIBLE_REVISION,
-    capture_authoring_input,
-)
-from loushang.harness.plugin_authoring.resource_item import (
-    ResourceItemDeclarationPayload,
-    read_data_wheel_resource_declaration,
+from loushang.harness.plugin_authoring.data_wheel_validation import (
+    validate_author_data_wheel,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
+    InspectedWheelSourceV1,
     PackageInspectionBudgetV1,
     PackageWheelVerificationError,
     inspect_package_wheel_bytes,
@@ -38,124 +30,31 @@ _BUDGET = PackageInspectionBudgetV1(
 )
 
 
-class _ProfileRefusal(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+
+def _inspect_wheel(body: bytes, filename: str) -> InspectedWheelSourceV1 | str:
+    try:
+        return inspect_package_wheel_bytes(
+            body, wheel_filename=filename, budgets=_BUDGET, max_artifact_bytes=_MAX_WHEEL_BYTES,
+        )
+    except PackageWheelVerificationError as error:
+        return error.code
 
 
 def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
-    """Check exact inert bytes; target Product admission remains separate."""
-
-    source = Path(path).expanduser().absolute()
-    base: dict[str, object] = {
-        "artifactPath": str(source),
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "productUse": "not_checked",
-    }
-    match = _WHEEL_NAME.fullmatch(source.name)
-    if match is None or len(source.name) > 180:
-        return _failure(base, "coding_data_wheel_filename_unsupported")
-    try:
-        body = _read_regular_wheel(source)
-    except (OSError, _ProfileRefusal):
-        return _failure(base, "coding_data_wheel_source_unsafe")
-    digest = sha256(body).hexdigest()
-    base.update(pluginId=match["plugin"], version=match["version"], sha256=digest)
-    try:
-        inspected = inspect_package_wheel_bytes(
-            body,
-            wheel_filename=source.name,
-            budgets=_BUDGET,
-            max_artifact_bytes=_MAX_WHEEL_BYTES,
-        )
-    except PackageWheelVerificationError as exc:
-        return _failure(base, exc.code)
-    if (
-        inspected.distribution != match["plugin"]
-        or inspected.version != match["version"]
-        or inspected.requires_dist
-        or inspected.provides_extra
-    ):
-        return _failure(base, "coding_data_wheel_profile_unsupported")
-    try:
-        with zipfile.ZipFile(io.BytesIO(body)) as archive:
-            files = {item.filename: archive.read(item) for item in archive.infolist()}
-        kind, contribution_id = _check_data_profile(
-            files, match["plugin"], match["version"]
-        )
-    except (ValueError, KeyError, TypeError, zipfile.BadZipFile, UnicodeError):
-        return _failure(base, "coding_data_wheel_profile_unsupported")
-    return {
-        **base,
-        "contributionId": contribution_id,
-        "diagnostics": [],
-        "profile": f"coding-data-{kind}-v1",
-        "resourceKind": kind,
-        "targetInstallCommand": [
-            "loushang",
-            "--install-package",
-            str(source),
-            "--package-scope",
-            "project",
+    """Check the authored Skill or Prompt against Coding's inert profile."""
+    return validate_author_data_wheel(
+        path,
+        wheel_name=_WHEEL_NAME,
+        filename_limit=180,
+        maximum_bytes=_MAX_WHEEL_BYTES,
+        supported_kinds=frozenset({"skill", "prompt"}),
+        error_prefix="coding_data_wheel",
+        profile_name=lambda kind: f"coding-data-{kind}-v1",
+        install_command=lambda source: [
+            "loushang", "--install-package", str(source), "--package-scope", "project",
         ],
-        "valid": True,
-        "validationResult": "passed",
-    }
-
-
-def _read_regular_wheel(path: Path) -> bytes:
-    code = "coding_data_wheel_source_unsafe"
-    return capture_authoring_input(
-        path, maximum_bytes=_MAX_WHEEL_BYTES, checks=VISIBLE_REVISION,
-        invalid_input=code, changed_before_read=code, changed_during_read=code,
-        refusal=_ProfileRefusal,
+        inspect_wheel=_inspect_wheel,
     )
-
-
-def _check_data_profile(
-    files: dict[str, bytes], plugin_id: str, version: str
-) -> tuple[str, str]:
-    root = plugin_id
-    fixed = {f"{root}/plugin.json", f"{root}/declarations/resources.json"}
-    metadata = {
-        f"{root}-{version}.dist-info/{name}" for name in ("WHEEL", "METADATA", "RECORD")
-    }
-    if not fixed | metadata <= files.keys() or len(files) != 6:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-
-    def reject() -> NoReturn:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-
-    reservation, document = read_data_wheel_resource_declaration(
-        files, root=root, plugin_id=plugin_id, version=version, reject=reject,
-    )
-    if len(document.declarations) != 1 or not document.matches_reservations(
-        plugin_id, (reservation,)
-    ):
-        reject()
-    declaration = document.declarations[0]
-    payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
-    kind = payload.resource_kind
-    if kind not in {"skill", "prompt"}:
-        reject()
-    if kind == "skill" and (
-        not payload.locator.startswith("skills/") or len(payload.locator.split("/")) != 2
-    ):
-        reject()
-    expected_body = payload.require_data_wheel_body(root, files.keys() - fixed - metadata, reject=reject)
-    files[expected_body].decode("utf-8")
-    return kind, reservation.contribution_id
-
-
-def _failure(base: dict[str, object], code: str) -> dict[str, object]:
-    return {
-        **base,
-        "diagnostics": [{"code": code}],
-        "valid": False,
-        "validationResult": "failed",
-    }
 
 
 __all__ = ["validate_coding_data_wheel"]

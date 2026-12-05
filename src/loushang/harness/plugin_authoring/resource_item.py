@@ -16,6 +16,8 @@ from loushang.harness.plugin_authoring.reservations import (
     _PluginAuthoringReservationView,
 )
 from loushang.harness.resources.packages._wheel_archive import (
+    _AUTHOR_PLUGIN_ID,
+    _AUTHOR_VERSION,
     require_author_wheel_identity,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
@@ -63,6 +65,35 @@ _MEDIA_TYPE = re.compile(
 
 
 _AUTHOR_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
+
+
+def create_author_resource_source(
+    destination: str | Path,
+    *,
+    plugin_id: str | None,
+    resource_name: str | None,
+    version: str,
+    label: str,
+    render: Callable[[str], tuple[Path, str]],
+) -> tuple[Path, Path, str, str]:
+    """Create a single declared Resource source in a new private directory."""
+    root = Path(destination).expanduser().absolute()
+    resolved_plugin_id = plugin_id if plugin_id is not None else root.name
+    if _AUTHOR_PLUGIN_ID.fullmatch(resolved_plugin_id) is None:
+        raise ValueError(f"{label} Plugin ID must be simple lowercase ASCII")
+    name = resource_name if resource_name is not None else resolved_plugin_id
+    if _AUTHOR_RESOURCE_NAME.fullmatch(name) is None:
+        raise ValueError(f"{label} Resource name must be lowercase kebab-case")
+    if _AUTHOR_VERSION.fullmatch(version) is None:
+        raise ValueError(f"{label} version must be numeric")
+    if root.exists() or root.is_symlink():
+        raise FileExistsError(f"Author source directory already exists: {root}")
+    relative_source, source_body = render(name)
+    source = root.joinpath(*canonical_plugin_relative_path(relative_source.as_posix()).parts)
+    root.mkdir(mode=0o700)
+    source.parent.mkdir(parents=True)
+    source.write_text(source_body, encoding="utf-8")
+    return root, source, resolved_plugin_id, name
 
 
 def require_authored_resource_wheel(
