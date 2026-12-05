@@ -12449,3 +12449,37 @@ has 4,634 lines, with in-degree 12 and out-degree 14. Coding has 110 internal
 edges, 40,502 directory lines and 545 external lines, for 41,047 attributed
 lines. This is 18,420 below fixed main and 26,047 above target. Native
 platform and full P1–P4 acceptance remain open.
+
+### Plugin RPC workspace scope and historical import retirement
+
+The existing Harness RPC routing component now binds the Session workspace
+witness and all five management routes to one scope. Snapshot, preview,
+explanation, Desired State and Package repair use its original directory
+guard. Coding supplies the witness identity and the concrete Product
+factories. The JSONL host uses the canonical Coding profile and the shared
+route implementations.
+[Harness RPC routing](../../../../src/loushang/harness/host/rpc/routing.py)
+[Coding RPC profile](../../../../src/loushang/coding/plugin_manager/rpc_scope.py)
+
+The migration removed the historical import
+`loushang.coding.plugin_management_rpc_scope` and the five Coding method
+forwarders. Current source and tests import
+`loushang.coding.plugin_manager.rpc_scope` directly. A clean Python process
+rejects the retired import before and after resolving the canonical one.
+The canonical scope resolves all five operations to Harness. Its inherited
+return annotations are generic, with the concrete Product types specified
+by the Coding subclass.
+
+The same 19 non-live Linux cases passed before the migration and after
+`2b5f30c21`, covering cross-transport Desired State, pending repair,
+workspace replacement refusal and all five RPC command contracts. A
+separate controlled comparison on the initial route transfer matched 155
+observations over 40 calls, including witness revocation and rebinding.
+Scoped Ruff and mypy passed.
+
+Coding removed 40 lines and added 23. Harness added 55 net lines, and the
+system added 38 lines overall. Coding has 40,485 directory lines and 545
+external lines, for 41,030 attributed lines. This is 18,437 below fixed
+main and 26,030 above target. Plugin Manager has 1,652 lines, with
+in-degree five and out-degree five. Native platform and full P1–P4
+acceptance remain open.
