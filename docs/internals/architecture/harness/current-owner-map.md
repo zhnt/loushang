@@ -12206,3 +12206,34 @@ Hosted has 4,511 lines. Coding has 40,739 directory lines and 545 external
 lines, or 41,284 total. This is 18,183 below fixed main and 26,284 above
 target. The internal Coding graph retains 110 edges. Full P1–P4, native
 platforms and final ownership review remain open.
+
+### Shared Hosted launch record fields
+
+The original AppHost foreground input now declares shared stored request
+fields in constructor order. The continuity attempt uses the existing
+request shape as a shared immutable record. Both local launch entries
+reuse AppHost's common launch fields. Coding retains the original nominal
+classes, Product application types, profile defaults, operation-ID factory
+and admission hooks. The managed foreground launch policy uses the original
+local application launch contract.
+[Foreground request fields](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+[Continuity request fields](../../../../src/loushang/apphost/integrations/_continuity_preparation.py)
+[Local launch fields](../../../../src/loushang/apphost/local_application.py)
+
+The same 13 non-live Linux cases passed before and after `e9d833e6e` and
+`175b83b25`. Four additional managed local checks passed for construction
+without writes, lazy factory selection, exact launch type refusal, and scope
+and endpoint validation. Direct checks matched all four public constructor
+signatures, raw annotations, dataclass fields and order, slots, matching
+arguments, field defaults, and resolved annotation values. The local
+launch repr and protocol-4 pickle bytes matched. Inherited annotations
+change the iteration order of the foreground request's resolved
+`get_type_hints()` keys. Scoped Ruff and mypy passed.
+
+Coding removed 47 lines and added 26 for the original nominal records and
+annotation imports, a net reduction of 21. AppHost gained three net lines
+and production Python fell by 18 overall. Hosted has 4,490 lines. Coding
+has 40,718 directory lines and 545 external lines, for 41,263 total. This
+is 18,204 below fixed main and 26,263 above target. The internal Coding
+graph retains 110 edges. Full P1–P4, native platforms and final ownership
+review remain open.
