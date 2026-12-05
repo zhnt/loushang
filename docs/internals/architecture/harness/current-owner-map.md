@@ -11655,3 +11655,29 @@ contains 41,133, for 41,678 attributed lines in total. This is 17,789
 below fixed main and 26,678 above the target. The 110 internal Coding
 dependency edges and the remaining P1–P4 and native acceptance work carry
 forward.
+
+### Resume Plugin effects from selected startup evidence
+
+Embedded and Hosted first input now use Harness Session to select the
+inert Plugin effect owners under the original Session's state scope. The
+selection uses the existing historical on-demand mount check and reads the
+remaining capability requests from the canonical composition plan. Coding
+supplies the mount policy, historical Plugin ID and Approval state location.
+The original Plugin and Worker journals still settle the attempt before
+input publication.
+[Harness Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
+[Coding first-input binding](../../../../src/loushang/coding/resume/first_input.py)
+
+At `369b41c30` and `845b2b010`, the same 27 focused Linux cases passed.
+They cover Root and Hosted first input, changed admission and epoch,
+cancellation, a lost acknowledgement, and exact Plugin parent settlement.
+The 1,728 paired direct observations matched decisions, reference tuples,
+failure messages and settings and history read order across tool modes and
+composition sets. Scoped Ruff and mypy passed.
+
+Coding removed 42 lines and added 29, including the retained bindings.
+Harness added 62 lines, for 49 additional production lines. Resume has
+2,020 physical lines, in-degree six and out-degree five. Coding has 41,120
+directory lines plus 545 externally attributed lines, or 41,665 in total.
+That is 17,802 below fixed main and 26,665 above target. The import graph
+has 110 directed internal edges. Full P1–P4 and native acceptance remain open.
