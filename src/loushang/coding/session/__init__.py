@@ -1,6 +1,5 @@
 """Public Session values resolved without eager Session construction imports."""
 
-from importlib import import_module as _import_module
 from typing import TYPE_CHECKING
 from typing import Any as _Any
 
@@ -36,13 +35,9 @@ else:
 
 
 def __getattr__(name: str) -> _Any:
-    try:
-        module_name, attribute = _EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(_import_module(module_name), attribute)
-    globals()[name] = value
-    return value
+    from loushang.harness.sdk_surface import resolve_sdk_export
+
+    return resolve_sdk_export(name, _EXPORTS, globals())
 
 
 def __dir__() -> list[str]:
