@@ -670,7 +670,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         """Describe Product commands that execute before registered commands of the same name."""
         return {}
 
-    def list_commands(self) -> list[SessionCommandDescriptor]:
+    def list_commands(self) -> list[object]:
         commands = super().list_commands()
         for name, (descriptor, _) in self._product_session_commands().items():
             if not any(getattr(command, "name", None) == name for command in commands):
