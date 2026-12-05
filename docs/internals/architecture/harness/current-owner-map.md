@@ -11806,7 +11806,7 @@ nodes have no result in this recheck.
 | P1 Worker | Ten controlled admission, start-gate and Resume settlement cases passed. The installed ordinary Worker route, exact orphan recovery and two history V2 variants stayed skipped. |
 | P2 startup and Session | Capability profile, deferred LSP startup and retryable close, and Resume preview disposal passed. Three additional Catalog refresh cases passed for cancellation, publication failure and preflight candidate release. |
 | P3 Hosted | Two managed request refusal cases passed. Two more original cases passed for scope projection, reconnect and Continuity with ordinary and V1 CWD history. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
-| P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. |
+| P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. Four additional Linux cutover cases passed for reviewed local Skill adoption and replay. |
 
 The native AppHost canary evidence applies to its explicit probe entry.
 Ordinary Worker host-runtime and native Windows/macOS acceptance remain
@@ -11830,3 +11830,14 @@ durable acceptance and replay. The supported entry's live callers and
 persisted records determine the deletion budget for those modules.
 [Current cutover entry](../../../../src/loushang/coding/cli/package_cutover.py)
 [Harness reviewed adoption and replay](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
+
+The cutover CLI and six Coding modules for the local adoption entry,
+acceptance, installation, binding catalog, review and Skill admission total
+659 physical lines. That count includes Product inputs and forwarding. The
+four Linux cases exercised the public prepare and adopt flags, rejected a
+wrong review ID, interrupted after acceptance and after installation, and
+replayed the same receipt in a new process after the original Source was
+removed. They also checked that replay preserved the fence bytes and that
+the default command left existing files intact. Removing the old input
+format from this route would change an exercised Product contract.
+[Public cutover regression](../../../../tests/coding/test_package_cutover_cli.py)
