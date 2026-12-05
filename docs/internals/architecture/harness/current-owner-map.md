@@ -12962,3 +12962,36 @@ four and out-degree four. Coding has 39,282 directory lines and 545 more
 attributed outside the directory, for 39,827, which is 19,640 below fixed
 main and 24,827 above target. The 27 Coding groups still have 110 internal
 edges. Full P1–P4 acceptance and the final attribution audit remain open.
+
+### Fenced Package repair operator entry points
+
+The synchronous Coding SDK now delegates to the existing Harness fenced
+repair client for its event-loop boundary and operation lifetime. CLI and
+TUI send the workspace and admitted action directly to the shared operator,
+which opens the existing workspace-bound client after parsing. RPC uses
+the shared asynchronous client binding directly. Coding supplies its
+workspace layout, Product runtime opener, exact result type and SDK
+signatures. The Coding terminal wrapper and its historical private import
+alias have exited.
+[Harness operator](../../../../src/loushang/harness/cli/package_lifecycle.py)
+[Harness fenced repair client](../../../../src/loushang/harness/package_product/_application_runtime.py)
+[Coding SDK binding](../../../../src/loushang/coding/package/product_repair.py)
+
+The same 22 Linux cases passed before and after. Existing recovery cases
+covered interruption after Desired publication, exact-operation rejection,
+start-up recovery, SDK, CLI and RPC settlement, and RPC workspace retargeting.
+The TUI case dispatches through the production controller and verifies the
+same settlement evidence. No new native platform route was tested.
+The documented SDK module path, open function, client and result
+constructors, and synchronous and asynchronous methods matched the
+frozen baseline signatures. The final SDK revision passed all four
+workspace and cleanup cases. Scoped Ruff and mypy passed.
+
+Across `f69fa0c8c` and `d7cab6a33`, Coding removed 57 production
+Python lines and added 20. Harness added 12 net lines, for a system
+reduction of 25. The five-line concrete synchronous SDK method delegates
+to Harness and retains the public signature. Package has 12,673 lines,
+in-degree 12 and out-degree seven. Coding has 39,245 directory lines and
+545 attributed outside the directory, for 39,790, which is 19,677 below
+fixed main and 24,790 above target. There are 110 internal Coding edges.
+Full P1–P4 acceptance and final attribution review remain open.
