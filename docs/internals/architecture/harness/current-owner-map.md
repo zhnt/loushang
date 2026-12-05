@@ -12327,3 +12327,35 @@ out-degree one. Coding has 40,607 directory and 545 external lines, for
 41,152 attributed lines. This is 18,315 below fixed main and 26,152 above
 target. There are 110 internal Coding edges. Full P1–P4, native platforms
 and final ownership review remain open.
+
+### Dormant language-server tools and deferred Session slots
+
+Harness projects dormant Plugin Tool metadata through its existing Tool
+projection. Harness Session owns admission of the deferred slot, including
+uniqueness, declaration identity and retention for cleanup. The dormant
+Tool and workspace status bindings remain idle until demand. Coding
+provides the original Product error messages and capability identity. The
+LSP Provider and deferred publication use the shared capability assembly.
+LSP now imports the Coding root for Product identity, removing its import
+of Composition. LSP in-degree is six and out-degree is one. The Coding
+graph has 110 internal component edges.
+[Session slot owner](../../../../src/loushang/harness/session/agent_product.py)
+[Tool projection](../../../../src/loushang/harness/session/tool_owner_binding.py)
+[Coding LSP publication](../../../../src/loushang/coding/lsp/_deferred_generation.py)
+
+The same 17 non-live Linux cases passed on both sides of `e8643dd06`.
+They cover Provider publication, deferred demand, successful retirement,
+failed Tool staging and rollback, activation input, and an installed
+Workspace path executing LSP Tools. The before and after probes match for
+dormant metadata and status, public signatures, published capabilities and
+facets, slot admission errors, and cleanup retention. Scoped Ruff and mypy
+passed.
+
+Coding removed 51 lines and added 27, including the Product identity,
+policy messages and the existing public entry. The largest removal is in
+the deferred LSP path, which no longer maintains its own dormant Tool
+projection or status binding. Harness added 51 net lines and production
+source grew by 27. LSP has 1,877 lines. Coding has 40,583 directory plus
+545 external lines, for 41,128 attributed lines. This is 18,339 fewer than
+fixed main, with 26,128 still to remove to reach the target. Full P1–P4,
+remaining native platforms and final ownership review remain open.
