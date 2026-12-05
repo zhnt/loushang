@@ -12839,3 +12839,35 @@ Coding groups give 110 internal edges. The Coding directory has 39,513
 physical Python lines plus 545 externally attributed lines, for 40,058.
 That is 19,409 below fixed main and 25,058 above target. Full P1–P4
 acceptance remains open.
+
+### Fenced Package and Plugin management entry points
+
+The Coding CLI, command and read SDKs, Package lifecycle routes, and
+operation explanation bind the existing fenced Product application directly.
+Harness binds its scoped command and query ports under the caller's
+workspace guard. For CLI Desired State recovery it resolves the workspace
+layout, checks the fence, and replays only the original CLI authority.
+Coding still supplies its scope, actor, policy, and backup retention reader.
+[Harness management entry](../../../../src/loushang/harness/cli/plugin_management.py)
+[Coding CLI identity and repair binding](../../../../src/loushang/coding/plugin_manager/binding.py)
+[Fenced Product application](../../../../src/loushang/harness/package_product/_application_runtime.py)
+
+Seven old forwards for management-port construction, operation explanation,
+handoff and Desired evidence, and CLI repair have exited. The existing
+fence callable remains available from both historical module routes for
+stored Python references. CLI options, public SDK client entry points and
+persisted Package and Plugin records still use their existing formats.
+
+The same 13 targeted cases passed before and after on Linux, including
+cross-entry Desired State commands, interrupted repair, workspace
+replacement, read-only operation listing, and backup retention and
+tampering. Ruff, mypy, public entry signature comparison, and a pickle
+round trip for the retained fence callable passed.
+
+Coding removed 187 production lines and added 21. Harness added six net
+lines, with no new compatibility adapter. The system is down 160 lines in
+`1b553333a`. Package has 12,712 lines, in-degree 12 and out-degree seven.
+Coding has 39,347 directory lines plus 545 attributed outside the directory,
+for 39,892, which is 19,575 below fixed main and 24,892 above target. The
+27 Coding groups still have 110 internal import edges. Full P1–P4 acceptance
+remains open.
