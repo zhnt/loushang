@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationOwner,
     _open_installed_product,
@@ -14,9 +17,6 @@ from loushang.coding.package.product_worker_posix_gc_history import (
 )
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_gc import PackageGcOperator
 

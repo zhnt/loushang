@@ -9,6 +9,9 @@ from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.package.legacy_builtin_adoption import (
     adopt_coding_first_b_builtin_only,
 )
@@ -41,9 +44,6 @@ from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     bootstrap_coding_accepted_disabled_only_product_plugins,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverReviewRoute,

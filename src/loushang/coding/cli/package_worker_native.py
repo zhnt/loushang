@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -29,9 +32,6 @@ from loushang.coding.package.product_worker_registered_recovery import (
 )
 from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,

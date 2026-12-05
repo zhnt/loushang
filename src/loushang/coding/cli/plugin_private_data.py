@@ -8,6 +8,9 @@ from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
 
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.package.installation_private_data import (
     _ARCH_PLUGIN_ID as _PLUGIN_ID,
 )
@@ -38,9 +41,6 @@ from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
 )
 from loushang.coding.package.product_runtime import _open_installed_product
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.cli.package_lifecycle import (
     PrivateDataOperatorProfile,
     private_data_operator_platform,
