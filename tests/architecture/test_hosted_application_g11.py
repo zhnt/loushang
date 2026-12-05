@@ -140,7 +140,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_execution_work.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
-        Path("src/loushang/coding/hosted/workspace_catalog.py"),
         # Exact current-subject guard extracted from that same execution owner.
         Path("src/loushang/coding/resume/subject.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
