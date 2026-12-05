@@ -12604,3 +12604,37 @@ Package is 13,186 lines with in-degree 12 and out-degree seven. Hosted is
 edges and 40,018 directory lines plus 545 external lines, for 40,563
 attributed lines. This is 18,904 below fixed main and 25,563 above target.
 Full P1–P4 acceptance and native-platform execution remain open.
+
+### Windows Worker stage retirement command family
+
+The Windows Worker recovery inventory now obtains one retirement proof
+family from the existing Harness retirement commands. The complete,
+partial, crash and settled-unlaunched paths share the same Product
+binding. The crash review and automatic crash recovery use the same crash
+command as the inventory. The original command implementations own
+admission, historical proof checks, pinned handles, deletion and retry.
+Coding supplies the review schemas, receipt type and error policy.
+[Harness recovery inventory](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
+[Harness retirement commands](../../../../src/loushang/harness/package_product/_windows_worker_retirement.py)
+[Coding retirement profile](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py)
+
+The three special retirement forwarding modules and their historical root
+imports have exited. The two special error classes now resolve from the
+remaining retirement module. The archived fixture changes only those
+qualified names. Runtime identity checks confirm the four commands share
+the original receipt type and that both crash consumers reach the same
+command. The original on-disk review and receipt formats remain in use.
+
+The same 114 cases pass before and after the change, including the
+controlled native-IO traces, persisted retirement proof, uncertain delete
+acknowledgement and recovery admission. Four Windows-native cases collect
+and skip on Linux. Scoped Ruff, mypy and the two existing architecture
+checks pass.
+
+Coding removed 123 production lines and added 44. Harness removed seven
+net lines. No new compatibility adapters were added. The system net change
+was minus 86 lines in `27233badb`. Package has 13,107 lines, in-degree 12
+and out-degree seven. Coding has 110 internal edges and 39,939 directory
+lines plus 545 external lines, for 40,484 attributed lines. This is
+18,983 below fixed main and 25,484 above the target. Full P1–P4 acceptance
+remains open.
