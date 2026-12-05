@@ -20,7 +20,11 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginSessionLease,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
-from loushang.coding.resources.tool_pack import coding_workspace_tool_profile
+from loushang.coding.resources.tool_pack import (
+    _WINDOWS_BUILTIN_TOOL_PACK_ID,
+    CODING_BUILTIN_TOOL_PACK,
+    coding_workspace_tool_profile,
+)
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
 )
@@ -129,8 +133,8 @@ class _BaseContributions(BasePluginContributionSelection):
     _command = ("commands.session", "coding.standard")
     _tool_claim = ("resources.prompt", "prompt-standard")
     _skill = ("resources.skill", "skill-standard")
-    _tool = ("tools.workspace", "coding.builtin")
-    _windows_tool = ("tools.workspace", "coding.builtin.windows")
+    _tool = ("tools.workspace", CODING_BUILTIN_TOOL_PACK.name)
+    _windows_tool = ("tools.workspace", _WINDOWS_BUILTIN_TOOL_PACK_ID)
 
     @staticmethod
     def _builtin_tool_names(environment: HostEnvironment) -> tuple[str, ...]:

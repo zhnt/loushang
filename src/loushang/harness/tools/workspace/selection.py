@@ -13,7 +13,8 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 _Name = TypeVar("_Name", bound=str)
 
 
-def _windows_tool_name(name: _Name) -> _Name | Literal["shell"]:
+def windows_workspace_tool_name(name: _Name) -> _Name | Literal["shell"]:
+    """Resolve one workspace tool identity for a Windows target."""
     return "shell" if name == "bash" else name
 
 
@@ -25,7 +26,7 @@ def platform_tool_names(
     seen: set[str] = set()
     for name in names:
         platform_name = (
-            _windows_tool_name(name) if environment.os_family == "windows" else name
+            windows_workspace_tool_name(name) if environment.os_family == "windows" else name
         )
         if platform_name not in seen:
             resolved.append(platform_name)
@@ -41,9 +42,9 @@ def platform_tool_profile(
         return profile
     return replace(
         profile,
-        tool_names=tuple(_windows_tool_name(name) for name in profile.tool_names),
+        tool_names=tuple(windows_workspace_tool_name(name) for name in profile.tool_names),
         builtin_tool_names=tuple(
-            _windows_tool_name(name) for name in profile.builtin_tool_names
+            windows_workspace_tool_name(name) for name in profile.builtin_tool_names
         ),
     )
 

@@ -6,6 +6,10 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Protocol
 
 from loushang.coding.resources.tool_pack import (
+    _WINDOWS_BUILTIN_TOOL_PACK_ID,
+    CODING_BUILTIN_TOOL_PACK,
+)
+from loushang.coding.resources.tool_pack import (
     create_coding_builtin_tool_definitions as create_coding_builtin_tool_definitions,
 )
 from loushang.harness.capabilities.contribution_admission import (
@@ -14,6 +18,7 @@ from loushang.harness.capabilities.contribution_admission import (
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityOwnerAuthorityGate,
 )
+from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     SessionToolRegistrationPort,
@@ -22,6 +27,7 @@ from loushang.harness.session.tool_owner_binding import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import ToolsOptions
+from loushang.harness.tools.workspace.selection import windows_workspace_tool_name
 
 _PLUGIN_ID = "coding.base"
 _REGISTRATION_LABEL = "Coding base"
@@ -33,36 +39,12 @@ _COMMAND_CONTRIBUTION_ID = "coding.standard"
 _COMMAND_OWNER_ID = "commands.session"
 _COMMAND_CATALOG_ID = "harness.session.standard"
 _TOOL_PACK_IDENTITIES = {
-    "coding.builtin": ("bash", "edit", "find", "grep", "ls", "read", "write"),
-    "coding.builtin.windows": (
-        "edit",
-        "find",
-        "grep",
-        "ls",
-        "read",
-        "shell",
-        "write",
-    ),
+    CODING_BUILTIN_TOOL_PACK.name: tuple(sorted(CODING_BUILTIN_TOOL_PACK.tools)),
+    _WINDOWS_BUILTIN_TOOL_PACK_ID: tuple(sorted(
+        windows_workspace_tool_name(name) for name in CODING_BUILTIN_TOOL_PACK.tools
+    )),
 }
-_COMMAND_NAMES = (
-    "branch",
-    "changelog",
-    "clone",
-    "compact",
-    "copy",
-    "delete",
-    "export",
-    "extensions",
-    "fork",
-    "import",
-    "new",
-    "reload",
-    "rename",
-    "resume",
-    "session",
-    "tools",
-    "tree",
-)
+_COMMAND_NAMES = tuple(sorted(command.name for command in STANDARD_SESSION_COMMANDS))
 
 
 class CodingBaseToolRegistrationPort(SessionToolRegistrationPort, Protocol):

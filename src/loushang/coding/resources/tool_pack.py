@@ -111,6 +111,7 @@ CODING_BUILTIN_TOOL_PACK = ToolPackDefinition(
     name=CODING_WORKSPACE_TOOL_PROFILE.pack_id,
     tools=CODING_WORKSPACE_TOOL_PROFILE.builtin_tool_names,
 )
+_WINDOWS_BUILTIN_TOOL_PACK_ID = "coding.builtin.windows"
 
 
 def coding_workspace_tool_profile(
