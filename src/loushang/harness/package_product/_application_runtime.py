@@ -1437,7 +1437,6 @@ _SessionManagerT = TypeVar("_SessionManagerT", bound=_ProductSessionIdentity)
 _ProductSessionFactory = (
     PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
 )
-_OwnedFactoryT = TypeVar("_OwnedFactoryT", bound=PackageProductRuntimeFactoryPort)
 
 
 class OrdinaryProductSessionOwner(Generic[_SessionManagerT]):
@@ -1755,6 +1754,9 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
     _worker_factory: Callable[
         [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
     ] | None = None
+    _session_owned_factory: Callable[
+        [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
+    ]
 
     def __init__(
         self, *, windows_candidate: bool = False, worker_candidates: bool = False,
@@ -1803,7 +1805,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         worker_plugin_id: str | None,
         require_selected_plugin: bool,
         read_settings: Callable[[], _SettingsT | None],
-        select_direct: Callable[[], PackageProductRuntimeFactoryPort | None],
+        windows_candidate: Callable[[], bool],
     ) -> Callable[[], PackageProductRuntimeFactoryPort | None]:
         """Admit the selected route now and acquire its factory after Writer admission."""
         include_worker = cls.require_resume_selection(
@@ -1811,7 +1813,9 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             require_selected_plugin=require_selected_plugin,
         )
         if selection is None:
-            return select_direct
+            return lambda: cls.acquire_direct_factory_for_session(
+                manager, read_settings=read_settings, windows_candidate=windows_candidate(),
+            )
         return lambda: selection.borrow_factory_for_session(
             manager, settings_manager=read_settings(), include_worker=include_worker,
         )
@@ -1877,23 +1881,25 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             )
             return owner.factory_for_session(manager) if owner is not None else None
 
-    def transfer_factory_for_session(
-        self,
+    @classmethod
+    def acquire_direct_factory_for_session(
+        cls,
         manager: _SessionManagerT,
         *,
         read_settings: Callable[[], _SettingsT | None],
-        own_factory: Callable[[_ProductSessionFactory, Self], _OwnedFactoryT],
-    ) -> _OwnedFactoryT | None:
-        """Transfer this one-Session selection alongside its native factory."""
-
+        worker_candidates: bool = False,
+        windows_candidate: bool = False,
+    ) -> PackageProductRuntimeFactoryPort | None:
+        """Open a one-Session selection and transfer ownership with its factory."""
+        selection = cls(worker_candidates=worker_candidates, windows_candidate=windows_candidate)
         with handoff_product_open(
-            self, cleanup_note=f"{self._application_label} Product owner cleanup also failed"
+            selection, cleanup_note=f"{selection._application_label} Product owner cleanup also failed"
         ):
-            factory = self.factory_for_session(manager, settings_manager=read_settings())
+            factory = selection.factory_for_session(manager, settings_manager=read_settings())
             if factory is not None:
                 with guard_unbound_factory(factory):
-                    return own_factory(factory, self)
-        self.close()
+                    return selection._session_owned_factory(factory, selection)
+        selection.close()
         return None
 
     def borrow_factory_for_session(

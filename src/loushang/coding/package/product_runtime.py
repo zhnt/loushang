@@ -241,6 +241,9 @@ class CodingFencedProductApplicationSelection(
     _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
     _session_manager_type = SessionManager
     _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
+    _session_owned_factory = staticmethod(
+        lambda factory, selection: CodingSessionOwnedProductRuntimeFactory(factory, selection),
+    )
 
     def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
         """Freeze the selected Product's original Worker C5 obligation."""

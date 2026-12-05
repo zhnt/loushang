@@ -440,7 +440,9 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
         pytest.fail("unresolved Resume reached Product runtime factory selection")
 
     monkeypatch.setattr(
-        bootstrap, "_select_direct_coding_product_factory", forbidden_factory,
+        bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        forbidden_factory,
     )
 
     async def scenario() -> None:

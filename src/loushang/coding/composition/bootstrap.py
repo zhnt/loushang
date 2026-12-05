@@ -928,24 +928,6 @@ def _create_agent_session(
     return result.session
 
 
-def _select_direct_coding_product_factory(
-    manager: SessionManager,
-    *,
-    services: BootstrapServices | None,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-) -> PackageProductRuntimeFactoryPort | None:
-    selection = CodingFencedProductApplicationSelection(
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-    )
-    return selection.transfer_factory_for_session(
-        manager,
-        read_settings=lambda: None if services is None else services.settings_manager,
-        own_factory=CodingSessionOwnedProductRuntimeFactory,
-    )
-
-
 async def _create_resume_agent_session(
     *, session_manager: SessionManager, attempt_id: str,
     composition_set: CodingCompositionSetPlan,
@@ -984,9 +966,7 @@ async def _create_resume_agent_session(
             worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
             require_selected_plugin=resume_worker_parent is not None,
             read_settings=lambda: None if services is None else services.settings_manager,
-            select_direct=lambda: _select_direct_coding_product_factory(
-                session_manager, services=services, windows_candidate=sys.platform == "win32",
-            ),
+            windows_candidate=lambda: sys.platform == "win32",
         ),
         build=lambda admission, selected_factory: _create_agent_session(
             session_manager=session_manager, composition_set=admission.composition,
@@ -1092,9 +1072,9 @@ def hold_ordinary_coding_session_factory(
     return _CodingResumeBootstrapAdmission.guard_ordinary_factory(
         session_manager, package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id,
-        acquire=lambda: _select_direct_coding_product_factory(
+        acquire=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
             session_manager,
-            services=services,
+            read_settings=lambda: None if services is None else services.settings_manager,
             worker_candidates=worker_candidate_plugin_id is not None,
             windows_candidate=sys.platform == "win32",
         ),

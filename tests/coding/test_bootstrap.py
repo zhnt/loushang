@@ -235,7 +235,9 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
     # Exercise the managed Coding lifecycle on hosts that also support the
     # direct Product route (for example, Linux CI).
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", lambda *args, **kwargs: None
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        lambda *args, **kwargs: None,
     )
     events: list[str] = []
     original_reconcile = (
@@ -298,7 +300,9 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         raise AssertionError("Unmaterialized Worker route selected Product")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", forbidden_selection
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        forbidden_selection,
     )
     with pytest.raises(
         CodingWorkerOrdinaryBootstrapError,
