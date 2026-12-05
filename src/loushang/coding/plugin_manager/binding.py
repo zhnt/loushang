@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
 
@@ -11,7 +12,7 @@ from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
     _coding_cli_profile,
-    build_coding_fenced_product_management_cli_ports,
+    _ProductCliOwner,
 )
 from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility,
@@ -89,9 +90,7 @@ _WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
     ),
     make_profile=lambda layout: _coding_cli_profile(scope_id=layout.scope_id),
     fenced_product_exists=lambda layout: coding_fenced_product_exists(layout),
-    open_fenced=lambda layout, guard: build_coding_fenced_product_management_cli_ports(
-        layout, workspace_guard=guard,
-    ),
+    bind_fenced_owner=_ProductCliOwner,
     open_legacy_read=lambda layout, source: build_coding_plugin_management_application(
         layout, source=source, read_only=True,
     ),
@@ -100,6 +99,13 @@ _WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
     workspace_changed=lambda: CodingPluginManagementCliError(
         "Coding management workspace changed", code="coding_management_workspace_changed",
     ),
+)
+
+repair_coding_plugin_desired_cli = partial(
+    _WORKSPACE_MANAGEMENT.repair_desired,
+    correlation_id="cli:repair-plugin-desired-operation",
+    not_fenced="coding_product_not_fenced",
+    workspace_changed="coding_management_workspace_changed",
 )
 
 

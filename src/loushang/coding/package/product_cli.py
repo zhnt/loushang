@@ -24,7 +24,7 @@ CODING_FENCED_CLI_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayou
     product_id=CODING_PRODUCT_ID,
     admit_source=lambda layout, source: admit_coding_external_data_wheel(layout, source=source),
     open_application=lambda layout, workspace: _open_installed_product(layout, workspace=workspace),
-    open_management=lambda layout: _ProductCliOwner(layout),
+    open_management=_ProductCliOwner,
     removal_authority=_coding_cli_desired_authority,
     operation_prefix=_PACKAGE_OPERATION_PREFIX,
     runtime_prefix=_PACKAGE_RUNTIME_PREFIX,

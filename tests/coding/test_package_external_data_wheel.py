@@ -37,10 +37,7 @@ from loushang.coding.package.external_data_wheel import (
     CodingExternalDataWheelCatalog,
     CodingExternalDataWheelError,
 )
-from loushang.coding.package.management_binding import (
-    build_coding_fenced_product_management_cli_ports,
-    explain_coding_fenced_package_operation,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
@@ -699,9 +696,7 @@ def test_external_data_wheel_capture_reopens_exact_product_binding(
     finally:
         reopened.close()
     Path(binding.source_identity).unlink()
-    projection = build_coding_fenced_product_management_cli_ports(
-        lifecycle
-    ).queries.snapshot(
+    projection = _ProductCliOwner(lifecycle).bind_ports().queries.snapshot(
         PluginManagementQueryV1(
             correlation_id="test:missing-source",
             product_id="coding",
@@ -5216,7 +5211,7 @@ def test_fenced_cli_refuses_external_executable_and_invalid_wheels(
     before_explain = tuple(
         sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*"))
     )
-    explained = explain_coding_fenced_package_operation(layout, failed_operations[0][0])
+    explained = _ProductCliOwner(layout).explain_package_operation(failed_operations[0][0])
     assert explained.status == "observed"
     assert explained.failure_code == failed_operations[0][1]
     assert explained.disposition == "rejected"
@@ -5227,9 +5222,7 @@ def test_fenced_cli_refuses_external_executable_and_invalid_wheels(
             / "product-state"
             / "lifecycle.jsonl"
         ),
-        management_commands=build_coding_fenced_product_management_cli_ports(
-            layout
-        ).commands,
+        management_commands=_ProductCliOwner(layout).bind_ports().commands,
         handoffs=PackageRetentionHandoffJournal(
             resolve_coding_package_epoch_layout(layout).control_root
             / "product-state"
@@ -6308,8 +6301,6 @@ def test_management_command_sdk_refuses_unfenced_workspace_without_writes(
 def test_management_command_sdk_refuses_workspace_replaced_during_owner_binding(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.plugin_manager.command_sdk as command_sdk_module
-
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_command_client(workspace)
     before = client.snapshot(
@@ -6317,20 +6308,18 @@ def test_management_command_sdk_refuses_workspace_replaced_during_owner_binding(
     )
     revision = before["ownerRevisions"]["desiredState"]
     assert before["installations"][0]["desiredState"] == "installed_enabled"
-    build_ports = command_sdk_module.build_coding_fenced_product_management_cli_ports
+    bind_ports = _ProductCliOwner.bind_ports
 
-    def replace_after_binding(
-        layout: CodingPluginLifecycleStateLayout, **kwargs: object
-    ):
-        ports = build_ports(layout, **kwargs)
+    def replace_after_binding(owner: _ProductCliOwner):
+        ports = bind_ports(owner)
         workspace.rename(tmp_path / "original-workspace")
         workspace.mkdir(mode=0o700)
         return ports
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            command_sdk_module,
-            "build_coding_fenced_product_management_cli_ports",
+            _ProductCliOwner,
+            "bind_ports",
             replace_after_binding,
         )
         with pytest.raises(CodingPluginManagementCommandSdkError) as changed:
@@ -6668,20 +6657,15 @@ def test_management_read_sdk_refuses_workspace_replacement_during_product_read(
 def test_management_read_sdk_snapshot_refuses_workspace_replaced_before_owner_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.plugin_manager.read_sdk as read_sdk_module
-
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
     reads: list[str] = []
 
-    def replace_before_owner_open(
-        layout: CodingPluginLifecycleStateLayout, *, workspace_guard=None
-    ):
+    def replace_before_owner_open(owner: _ProductCliOwner):
         original = tmp_path / "original-workspace"
         workspace.rename(original)
         workspace.mkdir(mode=0o700)
-        if workspace_guard is not None:
-            workspace_guard()
+        owner.assert_workspace_current()
 
         class RestoringQueries:
             def snapshot(self, _query: PluginManagementQueryV1) -> object:
@@ -6693,8 +6677,8 @@ def test_management_read_sdk_snapshot_refuses_workspace_replaced_before_owner_op
         return SimpleNamespace(queries=RestoringQueries())
 
     monkeypatch.setattr(
-        read_sdk_module,
-        "build_coding_fenced_product_management_cli_ports",
+        _ProductCliOwner,
+        "bind_ports",
         replace_before_owner_open,
     )
     with pytest.raises(RuntimeError) as changed:
@@ -6971,7 +6955,7 @@ def test_management_sdk_repairs_only_its_own_interrupted_command(
         correlation_id="sdk:foreign:before", plugin_ids=("coding.base",)
     )["ownerRevisions"]["desiredState"]
     foreign = submit_plugin_desired_command(
-        build_coding_fenced_product_management_cli_ports(layout),
+        _ProductCliOwner(layout).bind_ports(),
         PluginDesiredCommandAuthorityV1(
             product_id="coding",
             installation_scope="workspace",

@@ -283,6 +283,10 @@ def _observe_management_workspace(workspace: Path) -> tuple[int, int] | None:
         return None
 
 
+class _FencedManagementOwner(Protocol):
+    def bind_ports(self) -> PluginManagementApplicationPorts: ...
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     """Bind the existing read or command route to one observed workspace."""
@@ -291,8 +295,8 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     make_source: Callable[[_WorkspaceLayoutT, Path, object | None], PluginSourceProjectionSourcePort]
     make_profile: Callable[[_WorkspaceLayoutT], PluginManagementCliProfile]
     fenced_product_exists: Callable[[_WorkspaceLayoutT], bool]
-    open_fenced: Callable[
-        [_WorkspaceLayoutT, Callable[[], None]], PluginManagementApplicationPorts
+    bind_fenced_owner: Callable[
+        [_WorkspaceLayoutT, Callable[[], None]], _FencedManagementOwner
     ]
     open_legacy_read: Callable[
         [_WorkspaceLayoutT, PluginSourceProjectionSourcePort], PluginManagementApplicationPorts
@@ -329,16 +333,16 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
 
     def repair_desired(
         self,
-        layout: _WorkspaceLayoutT,
-        operation_id: str,
-        *,
         workspace: Path,
-        correlation_id: str,
+        operation_id: str,
         workspace_guard: Callable[[], None] | None,
+        *,
+        correlation_id: str,
         not_fenced: str,
         workspace_changed: str,
     ) -> PluginDesiredRepairResultV1:
         """Replay a fenced Desired operation with the original CLI authority."""
+        layout = self.resolve_layout(workspace)
         if workspace_guard is not None:
             workspace_guard()
         if not self.fenced_product_exists(layout):
@@ -346,7 +350,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
         require_current = bind_workspace_directory_guard(
             workspace, workspace_guard=workspace_guard, changed=workspace_changed,
         )
-        ports = self.open_fenced(layout, require_current)
+        ports = self.bind_fenced_owner(layout, require_current).bind_ports()
         return resume_plugin_desired_operation(
             ports, self.make_profile(layout).desired_authority(),
             operation_id=operation_id, correlation_id=correlation_id,
@@ -382,7 +386,9 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
         return self.operations.fenced_product_exists(self.layout)
 
     def open_fenced_ports(self) -> PluginManagementApplicationPorts:
-        return self.operations.open_fenced(self.layout, self._require_current_workspace)
+        return self.operations.bind_fenced_owner(
+            self.layout, self._require_current_workspace,
+        ).bind_ports()
 
     def legacy_state_exists(self) -> bool:
         self._check_observed_workspace()
@@ -416,8 +422,8 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
 
     __slots__ = ()
     _matches_layout: Callable[[Path, _WorkspaceScopeT], bool]
-    _open_fenced_ports: Callable[
-        [_WorkspaceScopeT, Callable[[], None]], PluginManagementApplicationPorts
+    _bind_fenced_owner: Callable[
+        [_WorkspaceScopeT, Callable[[], None]], _FencedManagementOwner
     ]
 
     def _workspace_matches_layout(self) -> bool:
@@ -431,7 +437,7 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             self._admit_fenced_management_ports()
-            yield self._open_fenced_ports(self.layout, require_current)
+            yield self._bind_fenced_owner(self.layout, require_current).bind_ports()
 
 
 class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_WorkspaceScopeT]):

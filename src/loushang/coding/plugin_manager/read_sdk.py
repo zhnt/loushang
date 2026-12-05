@@ -10,9 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.management_binding import (
-    build_coding_fenced_product_management_cli_ports as build_coding_fenced_product_management_cli_ports,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.binding import (
     build_coding_plugin_management_cli_read_binding,
 )
@@ -60,11 +58,7 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
 
     _matches_layout = staticmethod(matches_coding_workspace_layout)
 
-    _open_fenced_ports = staticmethod(
-        lambda layout, require_current: build_coding_fenced_product_management_cli_ports(
-            layout, workspace_guard=require_current,
-        )
-    )
+    _bind_fenced_owner = staticmethod(_ProductCliOwner)
 
     def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
         return build_coding_plugin_management_cli_read_binding(

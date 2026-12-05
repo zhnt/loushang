@@ -14,9 +14,7 @@ from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
-from loushang.coding.package.management_binding import (
-    build_coding_fenced_product_management_cli_ports as build_coding_fenced_product_management_cli_ports,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     matches_coding_workspace_layout,
@@ -56,11 +54,7 @@ class CodingPluginManagementCommandClientV1(
     def _fence_exists(layout: CodingPluginLifecycleStateLayout) -> bool:
         return coding_fenced_product_exists(layout)
 
-    _open_fenced_ports = staticmethod(
-        lambda layout, require_current: build_coding_fenced_product_management_cli_ports(
-            layout, workspace_guard=require_current,
-        )
-    )
+    _bind_fenced_owner = staticmethod(_ProductCliOwner)
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementCommandSdkError:

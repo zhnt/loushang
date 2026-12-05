@@ -73,9 +73,6 @@ from loushang.coding.domain import (
     CodingDomainRequest,
 )
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
-from loushang.coding.package.management_binding import (
-    repair_coding_fenced_cli_desired_operation,
-)
 from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
 )
@@ -88,6 +85,7 @@ from loushang.coding.package.worker_tool_identity import (
 from loushang.coding.plugin_manager.binding import (
     build_coding_plugin_management_cli_binding,
     build_coding_plugin_management_cli_read_binding,
+    repair_coding_plugin_desired_cli,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
@@ -191,9 +189,6 @@ from loushang.harness.host.product_host import (
     stream_is_tty,
 )
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredRepairResultV1,
-)
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.resources.packages import (
     record_package_source_policy_denial,
@@ -475,7 +470,7 @@ async def run_cli(
                 parsed, parse_args([]), "cwd", *fields,
             ),
             explanation_error=CodingPluginOperationExplanationError,
-            repair=_repair_coding_plugin_desired_cli,
+            repair=repair_coding_plugin_desired_cli,
             repair_value_error_codes=(
                 "coding_product_not_fenced", "coding_management_workspace_changed",
             ),
@@ -584,20 +579,6 @@ def _run_coding_current_preview_cli(
         settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         stdout=stdout,
         stderr=stderr,
-    )
-
-
-def _repair_coding_plugin_desired_cli(
-    project_root: Path,
-    operation_id: str,
-    workspace_guard: Callable[[], None],
-) -> PluginDesiredRepairResultV1:
-    return repair_coding_fenced_cli_desired_operation(
-        resolve_coding_plugin_lifecycle_state_layout(project_root),
-        operation_id,
-        workspace=project_root,
-        workspace_guard=workspace_guard,
-        correlation_id="cli:repair-plugin-desired-operation",
     )
 
 

@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
-from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -14,48 +12,9 @@ from loushang.harness.cli.plugin_management import PluginManagementCliProfile
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
 )
-from loushang.harness.plugin_management import (
-    PluginBackupRetentionProjectionSourcePort,
-    PluginManagementApplicationPorts,
-)
-from loushang.harness.plugin_management import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
-from loushang.harness.plugin_management import (
-    PluginManagementCommandApplication as PluginManagementCommandApplication,
-)
-from loushang.harness.plugin_management import (
-    PluginManagementReadModelProjector as PluginManagementReadModelProjector,
-)
-from loushang.harness.plugin_management import (
-    PluginManagementSourceRecordV1 as PluginManagementSourceRecordV1,
-)
+from loushang.harness.plugin_management import PluginBackupRetentionProjectionSourcePort
 from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandAuthorityV1 as PluginDesiredCommandAuthorityV1,
-)
-from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredRepairResultV1,
-)
-from loushang.harness.plugin_management.desired_command import (
-    resume_plugin_desired_operation as resume_plugin_desired_operation,
-)
-from loushang.harness.plugin_management.journal_codecs import (
-    PluginDesiredStateJournalTransition,
-)
-from loushang.harness.plugin_management.operation_explanation import (
-    PluginOperationExplanationV1,
-)
-from loushang.harness.plugin_management.package_operation_explanation import (
-    PackageOperationExplanationV1,
-)
-from loushang.harness.plugin_management.retirement import (
-    PluginRetirementIntentLedger as PluginRetirementIntentLedger,
-)
-from loushang.harness.plugin_management.retirement_sets import (
-    PluginRetirementSetLedger as PluginRetirementSetLedger,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
-    PackageRetentionHandoffReceiptV1,
+    PluginDesiredCommandAuthorityV1,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -64,16 +23,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from .epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
-from .external_data_wheel import (
-    CodingExternalDataWheelError as CodingExternalDataWheelError,
-)
-from .product_runtime import _SOURCE_CATALOGS
-from .product_runtime import (
-    open_coding_package_product_state as open_coding_package_product_state,
-)
+from .product_runtime import _SOURCE_CATALOGS, open_coding_package_product_state
 
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"
 CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
@@ -89,59 +39,6 @@ _coding_cli_profile = partial(
 
 def _coding_cli_desired_authority(scope_id: str) -> PluginDesiredCommandAuthorityV1:
     return _coding_cli_profile(scope_id=scope_id).desired_authority()
-
-
-def explain_coding_fenced_package_operation(
-    layout: CodingPluginLifecycleStateLayout,
-    operation_id: str,
-) -> PackageOperationExplanationV1:
-    """Read an existing A2 operation without activating or repairing Product."""
-
-    return _ProductCliOwner(layout).explain_package_operation(operation_id)
-
-
-def explain_coding_fenced_plugin_operation(
-    layout: CodingPluginLifecycleStateLayout,
-    operation_id: str,
-    *,
-    correlation_id: str,
-    workspace_guard: Callable[[], None] | None = None,
-) -> PluginOperationExplanationV1:
-    """Observe A2, handoff, and A1 within one inert fenced Product lease."""
-
-    return _ProductCliOwner(layout, workspace_guard).explain_plugin_operation(
-        operation_id, correlation_id=correlation_id
-    )
-
-
-def read_coding_fenced_package_handoff(
-    layout: CodingPluginLifecycleStateLayout,
-    operation_id: str,
-) -> PackageRetentionHandoffReceiptV1 | None:
-    """Observe one exact A2 handoff receipt without repairing its owner."""
-
-    return _ProductCliOwner(layout).read_package_handoff(operation_id)
-
-
-def read_coding_fenced_desired_transition(
-    layout: CodingPluginLifecycleStateLayout,
-    operation_id: str,
-) -> PluginDesiredStateJournalTransition | None:
-    """Read one exact Desired commit without repairing management or Product state."""
-
-    return _ProductCliOwner(layout).read_desired_transition(operation_id)
-
-
-def read_coding_fenced_handoff_desired_commit(
-    layout: CodingPluginLifecycleStateLayout,
-    handoff: PackageRetentionHandoffReceiptV1,
-) -> (
-    tuple[int, dict[str, object], Literal["owner_receipt", "verified_transition"]]
-    | None
-):
-    """Prove an exact Desired commit even before handoff settlement is journaled."""
-
-    return _ProductCliOwner(layout).read_handoff_desired_commit(handoff)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,46 +57,8 @@ class _ProductCliOwner(FencedProductManagementApplication[CodingPluginLifecycleS
         return CodingArchPrivateDataBackupReadSource(self.layout, runtime)
 
 
-def build_coding_fenced_product_management_cli_ports(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    workspace_guard: Callable[[], None] | None = None,
-) -> PluginManagementApplicationPorts:
-    return _ProductCliOwner(layout, workspace_guard).bind_ports()
-
-
-def repair_coding_fenced_cli_desired_operation(
-    layout: CodingPluginLifecycleStateLayout,
-    operation_id: str,
-    *,
-    workspace: Path,
-    correlation_id: str,
-    workspace_guard: Callable[[], None] | None = None,
-) -> PluginDesiredRepairResultV1:
-    """Resume only a pending Desired State command issued by this CLI owner."""
-
-    from loushang.coding.plugin_manager.binding import _WORKSPACE_MANAGEMENT
-
-    return _WORKSPACE_MANAGEMENT.repair_desired(
-        layout,
-        operation_id,
-        workspace=workspace,
-        correlation_id=correlation_id,
-        workspace_guard=workspace_guard,
-        not_fenced="coding_product_not_fenced",
-        workspace_changed="coding_management_workspace_changed",
-    )
-
-
 __all__ = [
     "CODING_CLI_MANAGEMENT_ACTOR_ID",
     "CODING_CLI_MANAGEMENT_POLICY_REVISION",
-    "build_coding_fenced_product_management_cli_ports",
     "coding_fenced_product_exists",
-    "explain_coding_fenced_package_operation",
-    "explain_coding_fenced_plugin_operation",
-    "read_coding_fenced_package_handoff",
-    "read_coding_fenced_desired_transition",
-    "read_coding_fenced_handoff_desired_commit",
-    "repair_coding_fenced_cli_desired_operation",
 ]
