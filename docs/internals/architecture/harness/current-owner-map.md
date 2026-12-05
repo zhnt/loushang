@@ -11460,3 +11460,31 @@ Coding has 41,497 directory lines and 576 external lines, for 42,073 attributed
 lines. That is 17,394 below fixed main and 27,073 above target. The 110
 directed internal edges are unchanged. Full P1–P4 and native platform
 execution remain open.
+
+### Model reasoning selection and terminal status projection
+
+Harness Session model selection now reads available reasoning levels,
+resolves the provider effort label, applies the original Session setter, and
+recognizes the optional reasoning suffix in a model command. HarnessTUI's
+existing selection binding builds the reasoning surface and projects the
+current level to the status line. The Coding model command continues to
+supply its model preference persistence operation. The six original Coding
+functions retain their import paths, call signatures, and resolvable hints.
+[Session model selection](../../../../src/loushang/harness/session/model_selection.py)
+[Terminal selection](../../../../src/loushang/harnesstui/selection/binding.py)
+
+The baseline `3338386d0` and candidate `1115a9798` each passed the same 13
+focused cases for screen selection, terminal status, model persistence,
+failure and cancellation. The neutral HarnessTUI boundary, scoped Ruff
+and mypy passed. The 180 query comparisons matched the original parsing.
+The approved-layer inventory retired the two direct Foundation reasoning
+import findings. Its two existing Agent application observability findings
+remain.
+
+Coding removed 98 lines and added 22. Harness added 51 net lines and
+HarnessTUI added 53 net lines, for 28 additional production lines. Coding
+Interaction has 558 lines, in-degree four and out-degree four. Presentation
+has 164 lines, in-degree two and out-degree two. The 110 internal edges
+remain. Coding has 41,421 directory lines and 576 external lines, for
+41,997 attributed lines. That is 17,470 below fixed main and 26,997 above
+target. Full P1–P4 and native platform execution remain open.
