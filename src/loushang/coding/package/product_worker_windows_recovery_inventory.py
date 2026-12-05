@@ -12,7 +12,6 @@ from typing import Literal as Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsAttemptGcObservationFields,
-    WindowsOfflineRecoverySnapshotFields,
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
 )
@@ -34,6 +33,7 @@ from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAttemptV1,
     WindowsWorkerAttemptReferenceFields,
 )
+from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
 from loushang.harness.worker.journal import WorkerAttemptPhase as WorkerAttemptPhase
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
@@ -82,7 +82,7 @@ class CodingWindowsWorkerRecoveryAttemptV1(WindowsRecoveryAttemptV1):
 
 
 @compatibility_record
-class CodingWindowsWorkerOfflineRecoverySnapshotV1(WindowsOfflineRecoverySnapshotFields):
+class CodingWindowsWorkerOfflineRecoverySnapshotV1(_RecoveryFacts):
     """One lease-quiescent, no-effect view for a later recovery decision.
 
     Retained histories and GC/backup observations are checkpoint inputs only.

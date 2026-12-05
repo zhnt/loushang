@@ -71,7 +71,6 @@ from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAttemptV1,
     WindowsWorkerCleanupEvidence,
     _valid_crash_effect_history,
-    _WindowsOfflineRecoveryMethods,
     _WindowsOrphanRuntimeReviewMethods,
     project_windows_recovery_attempts,
     project_windows_worker_attempt_references,
@@ -181,29 +180,6 @@ class _WindowsAttemptReferenceFacts(AttemptReference, Protocol):
 
 
 _ReferenceFactT = TypeVar("_ReferenceFactT", bound=_WindowsAttemptReferenceFacts)
-
-
-@dataclass(frozen=True, init=False, repr=False, eq=False)
-class WindowsOfflineRecoverySnapshotFields(_WindowsOfflineRecoveryMethods):
-    """Snapshot assembled by the Package recovery owner under its read guards."""
-
-    __slots__ = ()
-    store_id: str
-    lease_owner_revision: int
-    attempts: tuple[WindowsRecoveryAttemptV1, ...]
-    opt_in_decisions: tuple[_OptInDecisionMethods, ...]
-    receipt_records: tuple[_ReceiptRecordMethods, ...]
-    supervisor_records: tuple[WorkerAttemptRecordV1, ...]
-    activation_state_owner_present: bool
-    activation_state_revision: int
-    retained_activation_attempts: tuple[_RetainedAttemptFields, ...]
-    native_job_absence: tuple[tuple[str, bool | None], ...]
-    gc_reservation_revision: int
-    gc_revision_refs: frozenset[PluginPackageRevisionRefV1]
-    worker_backup_observations: tuple[_WorkerBackupObservationFacts, ...]
-    activation_state_records: tuple[_StateRecord, ...] = ()
-    launch_intents: tuple[WindowsLaunchIntentMethods, ...] = ()
-    native_provisioning_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] = ()
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
