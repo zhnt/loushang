@@ -9,10 +9,7 @@ from loushang.harness.plugin_authoring.data_wheel_validation import (
     validate_author_data_wheel,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
-    InspectedWheelSourceV1,
     PackageInspectionBudgetV1,
-    PackageWheelVerificationError,
-    inspect_package_wheel_bytes,
 )
 
 _WHEEL_NAME = re.compile(
@@ -29,17 +26,6 @@ _BUDGET = PackageInspectionBudgetV1(
     max_wall_time_ms=5000,
 )
 
-
-
-def _inspect_wheel(body: bytes, filename: str) -> InspectedWheelSourceV1 | str:
-    try:
-        return inspect_package_wheel_bytes(
-            body, wheel_filename=filename, budgets=_BUDGET, max_artifact_bytes=_MAX_WHEEL_BYTES,
-        )
-    except PackageWheelVerificationError as error:
-        return error.code
-
-
 def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
     """Check the authored Skill or Prompt against Coding's inert profile."""
     return validate_author_data_wheel(
@@ -53,7 +39,7 @@ def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
         install_command=lambda source: [
             "loushang", "--install-package", str(source), "--package-scope", "project",
         ],
-        inspect_wheel=_inspect_wheel,
+        inspection_budget=_BUDGET,
     )
 
 

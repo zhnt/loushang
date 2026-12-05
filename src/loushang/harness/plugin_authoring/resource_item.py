@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
@@ -18,6 +18,8 @@ from loushang.harness.plugin_authoring.reservations import (
 from loushang.harness.resources.packages._wheel_archive import (
     _AUTHOR_PLUGIN_ID,
     _AUTHOR_VERSION,
+    distribution_wheel_headers,
+    pack_distribution_wheel,
     require_author_wheel_identity,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
@@ -545,11 +547,31 @@ def _is_data_wheel_resource_reservation(reservation: PluginContributionReservati
     )
 
 
+def pack_authored_resource_wheel(
+    artifacts: Iterable[tuple[str, bytes]],
+    *,
+    plugin_id: str,
+    version: str,
+    body_path: str,
+    body: bytes,
+    tree_limit: tuple[int, str],
+    artifact_limit: tuple[int, str],
+) -> bytes:
+    """Package the compiled Plugin artifacts and its declared Resource body."""
+    files = {f"{plugin_id}/{path}": content for path, content in artifacts}
+    files[f"{plugin_id}/{body_path}"] = body
+    return pack_distribution_wheel(
+        files, distribution=plugin_id, version=version,
+        wheel_metadata=distribution_wheel_headers(),
+        tree_limit=tree_limit, artifact_limit=artifact_limit,
+    )
+
+
 def read_data_wheel_resource_declaration(
     files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
     reject: Callable[[], NoReturn],
 ) -> tuple[PluginContributionReservation, PluginDeclarationDocument]:
-    """Read the sole inert resource reservation and its declaration from captured bytes."""
+    """Read the inert resource declaration and match it to the manifest reservation."""
     from loushang.harness.resources.plugins.declarations import (
         PluginDeclarationDocumentCodec,
     )
@@ -570,6 +592,8 @@ def read_data_wheel_resource_declaration(
     document = PluginDeclarationDocumentCodec.decode_bytes(
         files[f"{root}/declarations/resources.json"]
     )
+    if not document.matches_reservations(plugin_id, (reservation,)):
+        reject()
     return reservation, document
 
 

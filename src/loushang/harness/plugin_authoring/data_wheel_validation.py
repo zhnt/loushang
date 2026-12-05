@@ -8,27 +8,19 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from re import Pattern
-from typing import NoReturn, Protocol
+from typing import NoReturn
+
+from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
+    PackageInspectionBudgetV1,
+    PackageWheelVerificationError,
+    inspect_package_wheel_bytes,
+)
 
 from .input_capture import VISIBLE_REVISION, capture_authoring_input
 from .resource_item import (
     ResourceItemDeclarationPayload,
     read_data_wheel_resource_declaration,
 )
-
-
-class _WheelMetadata(Protocol):
-    @property
-    def distribution(self) -> str: ...
-
-    @property
-    def version(self) -> str: ...
-
-    @property
-    def requires_dist(self) -> tuple[str, ...]: ...
-
-    @property
-    def provides_extra(self) -> tuple[str, ...]: ...
 
 
 class _ProfileRefusal(ValueError):
@@ -47,7 +39,7 @@ def validate_author_data_wheel(
     error_prefix: str,
     profile_name: Callable[[str], str],
     install_command: Callable[[Path], list[str]],
-    inspect_wheel: Callable[[bytes, str], _WheelMetadata | str],
+    inspection_budget: PackageInspectionBudgetV1,
 ) -> dict[str, object]:
     """Check captured Wheel bytes against an authoring profile for Markdown Resources."""
 
@@ -72,9 +64,13 @@ def validate_author_data_wheel(
         return _failure(base, f"{error_prefix}_source_unsafe")
     digest = sha256(body).hexdigest()
     base.update(pluginId=match["plugin"], version=match["version"], sha256=digest)
-    inspected = inspect_wheel(body, source.name)
-    if isinstance(inspected, str):
-        return _failure(base, inspected)
+    try:
+        inspected = inspect_package_wheel_bytes(
+            body, wheel_filename=source.name, budgets=inspection_budget,
+            max_artifact_bytes=maximum_bytes,
+        )
+    except PackageWheelVerificationError as error:
+        return _failure(base, error.code)
     if (
         inspected.distribution != match["plugin"]
         or inspected.version != match["version"]
@@ -121,9 +117,7 @@ def _check_data_profile(
     reservation, document = read_data_wheel_resource_declaration(
         files, root=root, plugin_id=plugin_id, version=version, reject=reject,
     )
-    if len(document.declarations) != 1 or not document.matches_reservations(
-        plugin_id, (reservation,)
-    ):
+    if len(document.declarations) != 1:
         reject()
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))

@@ -452,12 +452,10 @@ def _admit_external_data_only_candidate(
     if not fixed_paths | metadata_paths <= files.keys():
         reject()
     try:
-        reservation, document = read_data_wheel_resource_declaration(
+        _, document = read_data_wheel_resource_declaration(
             files, root=root, plugin_id=binding.plugin_id, version=tree.version,
             reject=reject,
         )
-        if not document.matches_reservations(binding.plugin_id, (reservation,)):
-            reject()
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
         if legacy and payload.resource_kind != legacy_kinds.get(

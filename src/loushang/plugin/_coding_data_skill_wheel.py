@@ -9,12 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from loushang.harness.plugin_authoring.resource_item import (
+    pack_authored_resource_wheel,
     require_author_markdown_document,
     require_authored_resource_wheel,
 )
 from loushang.harness.resources.packages._wheel_archive import (
-    distribution_wheel_headers,
-    pack_distribution_wheel,
     write_new_wheel,
 )
 from loushang.harness.resources.theme_document import parse_theme_document_v1
@@ -71,12 +70,10 @@ def _build_resource_wheel(
         version=version,
         contributions=(resource_spec,),
     )
-    files = {f"{plugin_id}/{item.path}": item.content for item in compiled.artifacts}
-    files[f"{plugin_id}/{body_path}"] = body
     label = f"Coding data {resource_spec.resource_kind.title()}"
-    return pack_distribution_wheel(
-        files, distribution=plugin_id, version=version,
-        wheel_metadata=distribution_wheel_headers(),
+    return pack_authored_resource_wheel(
+        ((item.path, item.content) for item in compiled.artifacts),
+        plugin_id=plugin_id, version=version, body_path=body_path, body=body,
         tree_limit=(_MAX_TREE_BYTES, f"{label} extracted tree exceeds 1 MiB"),
         artifact_limit=(_MAX_WHEEL_BYTES, f"{label} wheel exceeds 2 MiB"),
     )
