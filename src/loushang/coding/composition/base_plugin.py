@@ -131,9 +131,10 @@ class _BaseContributions(BasePluginContributionSelection):
     _skill = ("resources.skill", "skill-standard")
     _tool = ("tools.workspace", "coding.builtin")
     _windows_tool = ("tools.workspace", "coding.builtin.windows")
-    _builtin_tool_names = staticmethod(
-        lambda environment: coding_workspace_tool_profile(environment).builtin_tool_names
-    )
+
+    @staticmethod
+    def _builtin_tool_names(environment: HostEnvironment) -> tuple[str, ...]:
+        return coding_workspace_tool_profile(environment).builtin_tool_names
 
 
 class CodingBasePluginAssemblyError(RuntimeError):

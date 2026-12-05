@@ -1552,7 +1552,7 @@ class _BaseSessionLease(Protocol[_BaseChangeT]):
 
 
 @dataclass(frozen=True, slots=True)
-class BasePluginContributionSelection:
+class BasePluginContributionSelection(ABC):
     """Project selected base contributions into the installed owner plan."""
 
     tools: bool
@@ -1565,7 +1565,10 @@ class BasePluginContributionSelection:
     _skill: ClassVar[tuple[str, str]]
     _tool: ClassVar[tuple[str, str]]
     _windows_tool: ClassVar[tuple[str, str]]
-    _builtin_tool_names: ClassVar[Callable[[HostEnvironment], Collection[str]]]
+
+    @staticmethod
+    @abstractmethod
+    def _builtin_tool_names(environment: HostEnvironment) -> Collection[str]: ...
 
     def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
         tool = self._windows_tool if os_family == "windows" else self._tool
