@@ -12593,7 +12593,9 @@ after. The two Worker skips matched the baseline. The extended run had 332
 passing cases and two archived publication mismatches. Both mismatches
 reproduced with the same output on fixed pre-change source because the fixture
 names the older preparation-intent module. The existing ownership checks,
-scoped Ruff and the removed-import inspection passed.
+scoped Ruff and the removed-import inspection passed. After restoring
+the helper imports used by the archived history proof and recovery probes,
+all twelve affected archival cases passed.
 
 Coding and system production source both decreased by 151 physical lines
 across `80b1a50c1` and `100072657`. Harness and AppHost added zero lines.
