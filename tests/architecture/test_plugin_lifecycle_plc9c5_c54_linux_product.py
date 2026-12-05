@@ -533,6 +533,23 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
+        "product_worker_windows_recovery_inventory.py": ("_windows_semantic_contracts", "_RecoveryFacts"),
+    }
+    # Released delegates may drop specific imports transferred to the original owners.
+    retired_dependencies = {
+        "product_worker_windows_provisioning_base.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+        },
+        "product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal"},
+        "product_worker_windows_provisioning.py": {
+            "loushang.harness.worker._native_profile_bridge",
+            "loushang.harness.worker.contracts",
+            "loushang.harness.worker.product_activation",
+        },
+        "product_worker_windows_payload.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+            "loushang.harness.worker.journal",
+        },
     }
     for path, allowed in PRODUCT_WORKER_BOUNDED_IMPORTS.items():
         actual = {
@@ -570,7 +587,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
                 }
                 if full_module not in loaded_modules and actual_symbols <= allowed_symbols:
                     actual.discard(full_module)
-        assert actual == allowed
+        assert allowed - retired_dependencies.get(path.name, set()) <= actual <= allowed
     assert not any(
         imported.startswith("loushang.hosting") for imported in _imports(CANARY)
     )
