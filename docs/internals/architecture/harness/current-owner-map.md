@@ -12419,3 +12419,33 @@ has 110 edges. The Coding total is 41,091 attributed lines, including
 40,546 directory lines and 545 external lines. This is 18,376 below fixed
 main and 26,091 above target. Native platform and full P1–P4 acceptance
 remain open.
+
+### One admitted Package selection for Catalog startup
+
+Ordinary and resumed Session startup use the same Harness Package selection
+for managed legacy preparation and the fenced Store projection. The
+selection retains the exact admitted base Plugin ID, supplied materializer,
+supplied Catalog and legacy disable evidence. Session startup decides whether
+to prepare a managed lifecycle or bind the fenced projection. When it
+captures the Store manifest, the same owner supplies that manifest's
+installation key to the existing compiler. Coding supplies the compilation
+and Capability profile ports. The separate Coding fenced route binder,
+repeated route flags and installation-key forwarding function have exited.
+[Harness Session startup](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[Coding startup ports](../../../../src/loushang/coding/composition/bootstrap.py)
+
+The same ten non-live Linux cases passed before and after `f5e9d258c`.
+They cover legacy argument and evidence order, constructor and evidence
+failure cleanup, the shared native lease for base and Capability Plugins,
+historical Session reopen with the same selected revision, removed or
+disabled base, external data admission with a disabled base, and strict
+Hosted rejection. The existing durable fence architecture assertion
+also passed. All eight public signature declarations in Coding bootstrap
+match the baseline. Scoped Ruff and mypy passed.
+
+Coding removed 85 lines and added 41, for a net reduction of 44. Harness
+added 46 net lines and production source grew by two overall. Composition
+has 4,634 lines, with in-degree 12 and out-degree 14. Coding has 110 internal
+edges, 40,502 directory lines and 545 external lines, for 41,047 attributed
+lines. This is 18,420 below fixed main and 26,047 above target. Native
+platform and full P1–P4 acceptance remain open.
