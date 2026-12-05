@@ -1195,7 +1195,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
             attempt, plan = manager._require_committed_resume_plan(self.attempt_id)
             if (
                 not isinstance(composition, self._composition_type)
-                or self._resolve_composition(composition.set_id) != composition
+                or type(self)._resolve_composition(composition.set_id) != composition
                 or composition.set_id != plan.composition_comparison.candidate_set_id
                 or composition.fingerprint != plan.composition_comparison.candidate_fingerprint
             ):
