@@ -95,6 +95,21 @@ HarnessTUI 测试回放器。测试源码增加 25 行，Coding 的 38,368 行�
 [共享回放器](../../../../src/loushang/harnesstui/testing/screen_loop_playback.py)
 [子代理审批场景](../../../../tests/coding/tui_support/scenarios/multiagent.py)
 
+### 私有转发入口退役
+
+`5e1390b16` 退出八个私有入口。Continuity 的暂存、清理和平台探测使用同一个
+Harness 暂存 owner，原公开能力探测沿用。原生 Resume 的父证据和 Writer 协议由
+生产入口已绑定的 `ResumeWriterAdmission` 校验。插件原生资源发现由原 Harness
+只读读取器处理，沿用 Coding 的行数限额及产品错误类型。既有测试和冻结探针转而
+观察实际参与生产调用链的代码。
+
+本批 Coding 和系统物理 Python 均净减 43 行，Harness 生产源码持平，
+测试源码净减 1 行。Coding 目录为 37,804 行，加目录外 521 行，共 38,325 行。
+较固定基线减 21,142 行，距 15,000 行目标还差 23,325 行。
+前后逐项核对 336 个相同用例，均为 335 项通过、1 项跳过。覆盖暂存文件和
+描述符释放、取消与清理重试、Writer 打开前拒绝、首条输入提交、发现目录换位
+与公开 CLI 查询。Ruff 和定向 mypy 通过。
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
