@@ -21,9 +21,9 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateValidatorV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeCatalogV1,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
+    _NativeResumeCatalog,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.jsonl_file import (
@@ -130,9 +130,8 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
     async def scenario() -> None:
         scope = _scope(tmp_path)
         scope.session_dir.mkdir(mode=0o700)
-        catalog = CodingHostedSessionCatalogV1((scope,), owned_transcripts=True)
-        routed = CodingHostedResumeCatalogV1(catalog)
-        created = await routed.create_candidate(_intent(scope))
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
         created_claim = await created.claim()
         assert type(created_claim.opaque_binding) is CodingHostedCandidateBindingV1
         manager = created_claim.opaque_binding.take_manager()
@@ -145,13 +144,13 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         await created_claim.close()
         await created.close()
 
-        rows = await routed.list_identities((scope.discovery_scope,), limit=256)
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=256)
 
         async def reject_writable_open(*args, **kwargs):
             raise AssertionError("Hosted Resume opened a Writer during history display")
 
         monkeypatch.setattr(catalog, "_open", reject_writable_open)
-        candidate = await routed.open_candidate(rows[0].reference)
+        candidate = await catalog.open_candidate(rows[0].reference)
         claimed = await candidate.claim()
         opaque = claimed.opaque_binding
         assert type(opaque) is CodingHostedHistoryCandidateBindingV1
@@ -186,6 +185,7 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         await source.close()
         with pytest.raises(CodingHostedCatalogError):
             source.require_current_source()
+        await catalog.close()
 
     asyncio.run(scenario())
 

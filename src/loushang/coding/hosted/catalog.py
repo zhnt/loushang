@@ -51,10 +51,7 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedSessionBindingV1,
-    coding_hosted_identity_from_envelope,
-)
+from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.resume.history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHeaderPreview,
@@ -76,7 +73,6 @@ from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.transcript import (
-    AgentTranscriptLifecycleSession,
     AgentTranscriptSessionFactory,
     _canonical_header,
 )
@@ -92,7 +88,6 @@ _METADATA_KEY = "coding.hosted"
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
-_coding_hosted_identity_from_envelope = coding_hosted_identity_from_envelope
 _HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
     product_id=CODING_PRODUCT_ID,
     compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
@@ -381,9 +376,6 @@ class CodingHostedSessionCatalogV1(
         # Managed catalogs additionally fence workspace/runtime before IO.
         return None
 
-    async def delete_session_history(self, identity: SessionIdentityV1) -> None:
-        await super().delete_session_history(identity)
-
     _read_history_snapshot = staticmethod(read_coding_resume_snapshot)
 
     async def preview_resume_model_outcome(
@@ -407,76 +399,6 @@ class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
     open_candidate = CodingHostedSessionCatalogV1._open_existing_history
-
-
-class CodingHostedResumeCatalogV1:
-    """Route only AppHost resume opens through the detached history owner.
-
-    AppHost create uses ``create_candidate`` directly, so its original writable
-    construction path remains unchanged. Existing-session attachment calls
-    ``open_candidate`` and receives a history candidate that can transfer the
-    exact source and original Writer factory to the one Product binding.
-    """
-
-    def __init__(
-        self,
-        catalog: CodingHostedSessionCatalogV1,
-        *,
-        max_bytes: int = _MAX_TRANSCRIPT_BYTES,
-    ) -> None:
-        if type(catalog) is not CodingHostedSessionCatalogV1:
-            raise TypeError("Coding Hosted Resume catalog is invalid")
-        if type(max_bytes) is not int or not 1 <= max_bytes <= _MAX_TRANSCRIPT_BYTES:
-            raise ValueError("Coding Hosted Resume history budget is invalid")
-        self._catalog = catalog
-        self._max_bytes = max_bytes
-
-    @property
-    def scopes(self) -> tuple[CodingHostedScopeV1, ...]:
-        return cast(tuple[CodingHostedScopeV1, ...], self._catalog.scopes)
-
-    @property
-    def pending_sessions(
-        self,
-    ) -> tuple[AgentTranscriptLifecycleSession[RuntimeProfileBinding], ...]:
-        return self._catalog.pending_sessions
-
-    @property
-    def _owned_factory(
-        self,
-    ) -> AgentTranscriptSessionFactory[
-        ResolvedRuntimeProfile,
-        RuntimeProfileBinding,
-    ] | None:
-        return self._catalog._owned_factory
-
-    async def list_identities(
-        self,
-        scopes: tuple[SessionDiscoveryScope, ...],
-        *,
-        limit: int,
-    ) -> tuple[SessionIdentityProjectionV1, ...]:
-        return await self._catalog.list_identities(scopes, limit=limit)
-
-    async def open_candidate(self, reference: SessionCandidateRefV1) -> _Candidate:
-        return await self._catalog.open_history_candidate(
-            reference,
-            max_bytes=self._max_bytes,
-        )
-
-    async def find_created_candidate(
-        self, request: SessionCreateRequestV1,
-    ) -> _Candidate | None:
-        return await self._catalog.find_created_candidate(request)
-
-    async def create_candidate(self, intent: SessionCreateIntentV1) -> _Candidate:
-        return await self._catalog.create_candidate(intent)
-
-    def fence(self) -> None:
-        self._catalog.fence()
-
-    async def close(self) -> None:
-        await self._catalog.close()
 
 
 def _create_identity(request: SessionCreateRequestV1) -> str:
@@ -508,7 +430,6 @@ __all__ = [
     "CodingHostedCandidateValidatorV1",
     "CodingHostedCatalogError",
     "CodingHostedHistoryCandidateBindingV1",
-    "CodingHostedResumeCatalogV1",
     "CodingHostedResumeSourceV1",
     "CodingHostedScopeV1",
     "CodingHostedSessionCatalogV1",
