@@ -11595,3 +11595,31 @@ Coding has 41,223 directory lines and 576 external lines, for 41,799
 attributed lines. That is 17,668 below fixed main and 26,799 above target.
 The 110 internal dependency edges remain. Full P1–P4 and the remaining
 native platform routes remain open.
+
+### Inert composition plan validation and CLI preview
+
+Harness Session composition evidence now normalizes and projects both the
+Plugin request and the composition plan. It validates the complete chain,
+order, unique Plugin and capability requests, and the inherited version.
+The same canonical document supplies the fingerprint and requested-plan
+view used by the CLI preview. Coding retains the three set choices, Plugin
+and capability identities, digest domain, prompt revision, and nominal
+records. Stored Session headers and startup receipts use their existing
+format and fingerprints.
+[Session composition evidence](../../../../src/loushang/harness/session/composition_evidence.py)
+
+At baseline `6212ee0cf`, all 22 selected Linux cases passed. The candidate
+`fbc05b7a4` passed the same 22 cases and two existing architecture checks.
+The cases include current preview, settings drift refusal, Session creation,
+historical receipt reading, and Resume choice refusal. Direct comparison
+matched 414 constructor observations and all three canonical fingerprints,
+preview projections and previous record pickle loads. The two nominal
+constructor signatures, field metadata and slots matched. Ruff and mypy passed.
+
+Coding removed 106 lines and added 16. Harness gained 151 net lines, for
+61 additional production lines. Composition has 4,750 lines, in-degree 13
+and out-degree 14. CLI has 2,826 lines, in-degree two and out-degree sixteen.
+Coding has 41,133 directory lines and 576 external lines, for 41,709
+attributed lines. That is 17,758 below fixed main and 26,709 above target.
+The 110 internal dependency edges remain. Full P1–P4 and remaining native
+platform routes remain open.
