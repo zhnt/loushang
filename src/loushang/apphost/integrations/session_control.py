@@ -2652,7 +2652,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         self,
         cancel_requested: Callable[[], bool],
         *,
-        activate: Callable[[], Awaitable[_PublishedResumeInput]],
+        activate: Callable[[], Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
     ) -> None:
         super().__init__(cancel_requested)
@@ -2666,7 +2666,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         text: str,
         cancel_requested: Callable[[], bool],
         *,
-        activate: Callable[..., Awaitable[_PublishedResumeInput]],
+        activate: Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
@@ -2764,8 +2764,12 @@ _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPlan")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
-_HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
-_HostedResumeResultT = TypeVar("_HostedResumeResultT", bound="_PublishedResumeInput")
+_HostedCommittedResumeT = TypeVar(
+    "_HostedCommittedResumeT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
+)
+_HostedResumeResultT = TypeVar(
+    "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
+)
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 _HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
 _HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
@@ -3319,7 +3323,7 @@ class _HostedDeferredSession(
             self, text: str, *, scope: ScopedAppServicePortV1, subject_control: SessionSnapshotRequestV1,
             subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
             input_metadata: Mapping[str, JSONValue] | None = None,
-        ) -> _PublishedResumeInput: ...
+        ) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
 
     def _resume_policy(self) -> NativeResumePolicy:
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings

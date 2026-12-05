@@ -75,6 +75,7 @@ if TYPE_CHECKING:
         _DisplayedResumeHistory,
         _PublishedResumeInput,
         _ResumeCleanupSession,
+        _ResumeContinuationSession,
     )
     from loushang.harness.transcript._resume_continuation import (
         _ResumeIntentRead,
@@ -129,7 +130,7 @@ class _OwnedResumePreparation(Protocol[SessionT]):
     @property
     def consumed(self) -> bool: ...
     @property
-    def continuation(self) -> _PublishedResumeInput: ...
+    def continuation(self) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
 
 
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
