@@ -196,6 +196,21 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             enroll_legacy_shared_store=enroll_legacy_shared_store,
         )
 
+    def _for_owned_catalog(
+        self,
+        product_id: str,
+        *,
+        store_state_root: Path | None,
+        store_root_observed: Event | None,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Open an independent Writer factory with this Catalog's file layout."""
+        return self._for_layout(
+            owned_product_id=product_id,
+            session_file_factory=self._session_file_factory,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+        )
+
     def _for_read_only_transients(
         self,
     ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:

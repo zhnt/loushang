@@ -9,7 +9,6 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -64,7 +63,6 @@ from loushang.coding.resume.model_outcome import (
 from loushang.coding.session.manager import (
     CODING_SESSION_TRANSCRIPT_FACTORY,
     SessionManager,
-    create_owned_coding_session_factory,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
@@ -338,12 +336,7 @@ class CodingHostedSessionCatalogV1(
             legacy_factory=_HOSTED_FACTORY,
             legacy_type=_HostedTranscript,
             owned_type=_OwnedHostedTranscript,
-            make_owned_factory=partial(
-                create_owned_coding_session_factory,
-                session_file_factory=_session_path,
-                store_state_root=store_state_root,
-                store_root_observed=store_root_observed,
-            ),
+            store_root_observed=store_root_observed,
         )
 
     _read_history_snapshot = staticmethod(read_coding_resume_snapshot)

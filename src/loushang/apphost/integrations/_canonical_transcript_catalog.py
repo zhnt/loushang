@@ -1054,7 +1054,7 @@ class _CanonicalTranscriptCatalogMethods(
         legacy_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
         legacy_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
         owned_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
-        make_owned_factory: Callable[[], AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]],
+        store_root_observed: threading.Event | None,
     ) -> None:
         AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
         AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
@@ -1070,7 +1070,11 @@ class _CanonicalTranscriptCatalogMethods(
         self._records = {}
         self._lock = asyncio.Lock()
         self._owned_factory = (
-            make_owned_factory() if owned_transcripts else None
+            legacy_factory._for_owned_catalog(
+                self._hosted_identity.product_id,
+                store_state_root=store_state_root,
+                store_root_observed=store_root_observed,
+            ) if owned_transcripts else None
         )
         self._pending_sessions = {}
         self._closing = False
