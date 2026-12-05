@@ -11488,3 +11488,28 @@ has 164 lines, in-degree two and out-degree two. The 110 internal edges
 remain. Coding has 41,421 directory lines and 576 external lines, for
 41,997 attributed lines. That is 17,470 below fixed main and 26,997 above
 target. Full P1–P4 and native platform execution remain open.
+
+### Terminal settings usage and status line
+
+The existing Harness Session inspector now exposes cumulative branch token
+usage independently of its full Session report. The HarnessTUI screen
+surface binding connects that inspection route to the settings page and
+uses the original context-only read for the status line. One settings
+snapshot resolves one active Session, including when the runtime rebinds
+during the read. Older structural adapters retain their inspector-based
+totals. Coding supplies its settings content, and its private inspector
+lookup and second Session resolution exited.
+[Session inspection projection](../../../../src/loushang/harness/session/inspection_projection.py)
+[Screen surface binding](../../../../src/loushang/harnesstui/conversation/agent_surfaces.py)
+
+At baseline `c25b7f661`, 26 focused Linux cases passed. The candidate
+`7ec15945d` passed 29 cases, including the same 26, a rebind-during-read
+regression, a direct totals comparison with the original Session report,
+and the existing HarnessTUI neutrality boundary. Scoped Ruff and mypy passed.
+
+Coding removed 16 lines and added two. Harness gained 34 and HarnessTUI
+gained 14, for 34 additional production lines. Coding UI has 1,285 lines,
+in-degree three and out-degree seven. Coding has 41,407 directory lines
+and 576 external lines for 41,983 attributed lines. That is 17,484 below
+fixed main and 26,983 above target. The 110 internal dependency edges
+remain. Full P1–P4 and native platform execution remain open.
