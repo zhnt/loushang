@@ -158,3 +158,44 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 | [已登记 orphan 恢复](../../../../src/loushang/coding/package/product_worker_registered_recovery.py) 和 [Windows 崩溃恢复](../../../../src/loushang/coding/package/product_worker_windows_crash_recovery.py) | POSIX 复用 RecoveryBindings；Windows 将同一 attempt 转交 WindowsProductWorkerCrashRecovery，沿现有 cleanup、lease、native 和 stage owners 恢复 | 34 行和 25 行的绑定函数保留产品类型、域与入口诊断 |
 
 本轮在 Linux 运行原有 canary、Supervisor 分段、V2 历史读取与退休、普通 Worker CLI 和 P4 turn 定向回归，49 passed、29 skipped。实际执行了跨进程修复空 pre-marker stage。28 个 Windows AMD64 canary 用例和 1 个需要 host runtime 的原生操作员查询被跳过，原生证据仍待单列取得。上述链路已接管的代码不重复计入本轮迁移；后续优先核对普通与恢复 Session 的生产装配。
+
+## 当前生产入口与剩余源码规模（2026-12-05）
+
+计量切点为 `785f7c270`。职责、失败路径与存量契约复核沿用本地方法
+`0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`。此次重算 Git 跟踪的
+Python 物理行。函数体列为语句源位置的并集，去掉函数首条文档字符串。导入与
+函数体的合计按并集计算，两列的重叠另计。行数用于比较下一批工作的规模。
+
+| 组件 | 文件 | 物理行 | 函数体语句跨度 | 导入跨度 | 两者重叠 | 两者以外 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Package | 168 | 12,611 | 973 | 3,421 | 72 | 8,289 |
+| Composition | 20 | 4,542 | 1,438 | 941 | 18 | 2,181 |
+| Hosted | 48 | 4,283 | 1,083 | 1,035 | 52 | 2,217 |
+| CLI | 27 | 2,714 | 909 | 782 | 65 | 1,088 |
+| Adapters | 25 | 1,967 | 494 | 448 | 18 | 1,043 |
+| Session | 5 | 1,829 | 626 | 411 | 8 | 800 |
+| Plugin Manager | 16 | 1,609 | 287 | 397 | 7 | 932 |
+| Coding 目录合计 | 439 | 39,071 | 7,880 | 9,539 | 296 | 21,948 |
+
+Package 的 Windows Worker 文件有 42 个、2,784 物理行、159 行函数体跨度。
+其余 Worker 文件有 52 个、3,600 物理行、286 行函数体跨度，包括历史访问、
+装配输入和工具身份三个私有模块。两族合计 445 行函数体跨度和 180 个顶层类。
+下一批应按生产链路连同剩余声明和兼容入口一起估价。
+
+| 生产链路 | 当前持有执行状态及失败恢复的组件 | Coding 仍提供的输入 |
+| --- | --- | --- |
+| [普通或恢复 Session 选择 Worker](../../../../src/loushang/coding/package/product_worker_ordinary_bootstrap.py) | [Harness Session 装配](../../../../src/loushang/harness/session/product_composition_assembly.py) 关联 Product、Transcript 和 Provider。异步准备交接到现有 Worker Host，退出时由同一组所有者释放 | Product 准入、候选平台、时限、类型和 Profile |
+| [操作员单次 Worker 查询](../../../../src/loushang/coding/package/product_worker_operator_query.py) | [Harness Session 查询](../../../../src/loushang/harness/session/_worker_operator_query.py) 持有收据、启动、查询和失败结清作用域 | symbol 规则、facet、错误和时限 |
+| [POSIX 已登记 orphan](../../../../src/loushang/coding/package/product_worker_registered_recovery.py) 与 [Windows 崩溃恢复](../../../../src/loushang/coding/package/product_worker_windows_crash_recovery.py) | [Harness POSIX 恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) 与 [Harness Windows 恢复](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py) 读回相同 attempt 并结清原资源 | 产品记录、账本选择、错误码以及公开入口 |
+
+历史访问的两个私有 Coding 名称仍用于已验过的历史 pickle 查找。实际访问类型由
+[Harness Package Product](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+持有。回归测试转向规范入口可以简化后续测试接线，旧 pickle 路径仍有兼容成本，
+需随支持范围单独处置。
+
+把所有导入和函数体跨度都从目录计量中扣除的假设仍留下 21,948 行。加上目录外
+545 行，结果为 22,493 行，距 15,000 尚差 7,493 行。这个试算只限定纯函数体与
+导入调整能改变的规模，两者以外仍有可复用的声明，也有必须保留的产品和兼容代码。
+Package 的总大小本身小于当前全局差额 24,616 行，因此后续收敛同时需要核对
+Composition、Hosted、CLI 和公开声明。当前目标、完整 P1–P4 验收和原生平台
+证据仍按原口径保留。
