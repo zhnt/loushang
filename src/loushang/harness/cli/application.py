@@ -13,7 +13,16 @@ from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
 from re import Pattern
-from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Protocol,
+    TextIO,
+    TypeAlias,
+    TypeVar,
+    cast,
+)
 
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
@@ -87,6 +96,9 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.current_preview import (
         LocalKind,
         LocalSource,
+    )
+    from loushang.harness.session.agent_product_runtime import (
+        _ConfiguredSessionResumePlanning,
     )
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -1416,6 +1428,7 @@ def invoke_cli_builder(
 
 
 _InvocationProfileT = TypeVar("_InvocationProfileT")
+_ResumeCompositionT = TypeVar("_ResumeCompositionT")
 
 
 def build_agent_cli_runtime(
@@ -1436,7 +1449,9 @@ def build_agent_cli_runtime(
     build_delegated_runtime: Callable[..., RuntimeT],
     select_composition: Callable[[str | None, object], str],
     configure_worker: Callable[[str, dict[str, object], bool], None],
-    configure_ordinary: Callable[[RuntimeT, str | None], None],
+    load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
+    resolve_resume_composition: Callable[[str], _ResumeCompositionT],
+    missing_resume_composition: str,
     enable_multiagent: bool,
 ) -> RuntimeT:
     """Construct the selected CLI runtime before publishing its Session discovery."""
@@ -1472,7 +1487,23 @@ def build_agent_cli_runtime(
         configure_worker(worker_plugin, options, profile is not None)
     runtime = (build_delegated_runtime if profile is not None else build_runtime)(**options)
     if profile is None:
-        configure_ordinary(runtime, composition)
+        from loushang.harness.approval import InteractiveApprovalResolver
+
+        if type(approval_resolver) is InteractiveApprovalResolver and type(runtime) is load_resume_runtime():
+
+            def resolve_current_composition() -> _ResumeCompositionT:
+                if composition is None:
+                    raise RuntimeError(missing_resume_composition)
+                return resolve_resume_composition(composition)
+
+            resume_runtime = cast(
+                "_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]", runtime,
+            )
+            resume_runtime._configure_cli_embedded_resume(
+                approval_owner=approval_resolver, policy_evaluator=tool_policy_evaluator,
+                workspace=cwd, resolve_composition=resolve_current_composition,
+                read_resource_loader=lambda: services.resource_loader,
+            )
     configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
     return runtime
 

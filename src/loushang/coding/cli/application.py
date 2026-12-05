@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import TYPE_CHECKING, Any, TextIO, cast
 
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
@@ -272,6 +272,16 @@ def _load_cli_delegate_registrar() -> Callable[..., WorkspaceToolRegistry]:
     return register_coding_agent_delegate_tool
 
 
+if TYPE_CHECKING:
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+
+
+def _load_cli_resume_runtime() -> type[AgentSessionRuntime]:
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
+
+    return AgentSessionRuntime
+
+
 def default_runtime_builder(
     *,
     args: CliArgs,
@@ -296,27 +306,6 @@ def default_runtime_builder(
             ),
         )
 
-    def configure_ordinary(runtime: object, composition: str | None) -> None:
-        if type(approval_resolver) is not InteractiveApprovalResolver:
-            return
-        from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-        if type(runtime) is not AgentSessionRuntime:
-            return
-
-        def resolve_resume_composition():
-            if composition is None:
-                raise RuntimeError("Coding Resume composition is unavailable")
-            return resolve_coding_composition_set(composition)
-
-        runtime._configure_cli_embedded_resume(
-            approval_owner=approval_resolver,
-            policy_evaluator=tool_policy_evaluator,
-            workspace=cwd,
-            resolve_composition=resolve_resume_composition,
-            read_resource_loader=lambda: services.resource_loader,
-        )
-
     return build_agent_cli_runtime(
         args=args, cwd=cwd, session_dir=session_dir, services=services,
         tool_registry=tool_registry, approval_resolver=approval_resolver,
@@ -331,7 +320,9 @@ def default_runtime_builder(
         build_delegated_runtime=_create_agent_invocation_session_runtime,
         select_composition=resolve_cli_composition_choice,
         configure_worker=configure_worker,
-        configure_ordinary=configure_ordinary,
+        load_resume_runtime=_load_cli_resume_runtime,
+        resolve_resume_composition=resolve_coding_composition_set,
+        missing_resume_composition="Coding Resume composition is unavailable",
         enable_multiagent=True,
     )
 
