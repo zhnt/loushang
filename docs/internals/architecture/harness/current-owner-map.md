@@ -13462,3 +13462,20 @@ out-degree five. Coding has 38,935 directory lines and 545 attributed
 elsewhere, or 39,480 lines. This is 19,987 below fixed main and 24,480 above
 target. Coding retains the same 110 internal dependency edges. Full P1–P4
 acceptance and final attribution remain open.
+
+### Isolated retry of ordinary Worker crash recovery
+
+The isolated Linux native retry at `1c181b639` completed the same-boot
+independent crash and reclaim. The subsequent prior-boot child reported
+`runtime-prepared` and exceeded the original 90-second limit before it
+reported the Worker Tool result. The two failures therefore cover different
+points of the ordinary Session path. The successful standalone recovery
+cases from the first run remain recorded with their original source. The
+ordinary installed-Worker case still has an unresolved failure.
+
+At `7ea0d0ebb`, the existing native test captures Python stacks at
+30-second intervals in its independent ordinary Worker child. The parent
+retains the original 90-second deadline, expected crash exit, transcript
+result assertion, and native cleanup assertions. A further isolated run is
+using this diagnostic. Linux P1 acceptance remains open.
+[Installed Worker test and subprocess diagnostics](../../../../tests/coding/test_package_worker_candidate_wheel.py)
