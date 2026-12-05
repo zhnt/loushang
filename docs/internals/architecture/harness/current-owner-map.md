@@ -11781,3 +11781,52 @@ Coding removed 24 lines and added 17. Harness gained 28 net lines, for
 has 41,043 directory lines and 545 externally attributed lines, or
 41,588 total. This is 17,879 below fixed main and 26,588 above target.
 Full P1–P4 and native acceptance remain open.
+
+### Incremental Linux recheck and remaining source budget
+
+The production source for this recheck is `77740273a`. The prior Linux
+checkpoint at `972cb4bad` measured 48,234 attributed Coding lines. Since
+then Coding has lost 6,185 directory lines and 461 externally attributed
+lines. The repository accounting script reports 437,165 Harness lines and
+684,334 lines across the four production roots. These are increases of
+5,946 and 3,779 respectively from the earlier checkpoint, and 17,489 and
+9,126 from fixed main `5d88cb405`. The current import graph has 110
+directed internal Coding edges.
+[Source accounting script](../../../../scripts/dev/harness_reduction_report.py)
+
+The archived JUnit entries supplied 166 exact node IDs for the original
+matrix. An interrupted combined run left no report. Recheck batches retain
+their own reports and use the original non-live and host-runtime selectors.
+The 57 completed nodes matched the earlier outcomes exactly, with 53
+passes and four original host-runtime skips. The remaining 109 archived
+nodes have no result in this recheck.
+
+| Area | Current evidence |
+| --- | --- |
+| P1 Worker | Ten controlled admission, start-gate and Resume settlement cases passed. The installed ordinary Worker route, exact orphan recovery and two history V2 variants stayed skipped. |
+| P2 startup and Session | Capability profile, deferred LSP startup and retryable close, and Resume preview disposal passed. Three additional Catalog refresh cases passed for cancellation, publication failure and preflight candidate release. |
+| P3 Hosted | Two managed request refusal cases passed. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
+| P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. |
+
+The native AppHost canary evidence applies to its explicit probe entry.
+Ordinary Worker host-runtime and native Windows/macOS acceptance remain
+open, as do the full P1–P4 requirements.
+
+The 41,043 Coding directory lines contain 8,685 lines within the union of
+function-body spans after omitting leading docstrings. This syntactic count
+includes Product logic and forwarding. Even removing all of those spans
+would leave 32,903 attributed lines. Reaching the target also requires
+whole sets of declarations, imports and compatibility bindings to exit.
+Package, Hosted, Plugin Manager and Adapters total 21,911 lines. Removing
+those four directories in full would still leave 19,677 attributed lines.
+Composition and Session contribute another 6,621 lines. A reduction confined
+to these six directories could retain only 1,944 lines across them at the
+target. Each proposed exit still requires ownership and consumer evidence.
+
+The existing `loushang-package-cutover` entry still reaches the POSIX
+reviewed local adoption and replay owner. Package modules starting with
+`legacy_` contain 1,706 lines, including current Product bindings for
+durable acceptance and replay. The supported entry's live callers and
+persisted records determine the deletion budget for those modules.
+[Current cutover entry](../../../../src/loushang/coding/cli/package_cutover.py)
+[Harness reviewed adoption and replay](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
