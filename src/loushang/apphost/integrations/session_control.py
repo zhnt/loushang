@@ -193,7 +193,6 @@ if TYPE_CHECKING:
     from loushang.agent.types import AgentEvent, StreamFn
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
-        _HostedConstructionWorkspace,
     )
     from loushang.apphost.integrations._fixed_method import _HostedFixedMethodSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
@@ -224,6 +223,7 @@ if TYPE_CHECKING:
         AgentTranscriptRecord,
     )
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+    from loushang.harness.workspace.hosted import HostedWorkspace
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
@@ -3246,7 +3246,7 @@ class _HostedDeferredSession(
 
     def _start_detached_session(
         self, *, source: _HostedDetachedSource[_HostedWriterT],
-        services: BootstrapServices, workspace: _HostedConstructionWorkspace | None,
+        services: BootstrapServices, workspace: HostedWorkspace | None,
         tools: list[ToolDefinition] | None, resource_tools: bool,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
