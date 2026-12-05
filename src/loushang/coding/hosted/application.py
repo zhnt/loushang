@@ -174,7 +174,7 @@ class CodingHostedProfileFactoryV1(_ForegroundProfileFactory):
     _execution_claimed = staticmethod(_coding_execution_claimed)
 
     def __init__(self, profile_id: str = CODING_HOSTED_APPLICATION_PROFILE_ID) -> None:
-        super().__init__(profile_id)
+        self._profile_id = self._validated_profile_id(profile_id)
 
 
 class _LeasedCodingHostedBinding(

@@ -474,10 +474,11 @@ class _ForegroundProfileFactory:
     _invalid_binding_code: ClassVar[str]
     _execution_claimed: Callable[[object], bool]
 
-    def __init__(self, profile_id: str) -> None:
+    @classmethod
+    def _validated_profile_id(cls, profile_id: str) -> str:
         if not isinstance(profile_id, str) or _STABLE_ID.fullmatch(profile_id) is None:
-            raise ValueError(f"{self._product_label} hosted profile identity is invalid")
-        self._profile_id = profile_id
+            raise ValueError(f"{cls._product_label} hosted profile identity is invalid")
+        return profile_id
 
     async def bind_profile(self, runtime: ProductProfileBindingV1) -> ProfileLeaseV1:
         return _BorrowedProfileLease.from_foreground(
