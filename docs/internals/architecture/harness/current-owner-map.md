@@ -11281,3 +11281,33 @@ lines. The reduction from fixed main is 16,842 against a remaining gap of
 27,625. The four production roots together have grown from 675,208 to
 683,730 lines since fixed main. Full P1–P4, native platforms and final
 attribution remain open.
+
+### Inert Worker Wheel compilation and shared data-author validation
+
+The public Plugin SDK and author CLI still enter through their Coding
+recipes. Harness Plugin Authoring now checks exact dependency pins, verifies
+the executable format and compiles the Worker manifest, reservation and
+declaration into the existing deterministic Wheel writer. Coding supplies
+the platform and tag policy, query ABI, exact pin count and size budgets.
+Skill, Prompt and Theme builders share the Harness author Path and Wheel
+identity checks, with the original Markdown and Theme validators.
+[Worker Wheel authoring](../../../../src/loushang/harness/plugin_authoring/worker_wheel.py)
+[Resource author validation](../../../../src/loushang/harness/plugin_authoring/resource_item.py)
+
+The baseline and candidate each passed 14 SDK and author CLI tests. The
+candidate passed another 18 Linux cases covering the installed-disabled
+Worker path, explicit selection, dependency and declaration rejection,
+and the author SDK import boundary. Thirty-nine direct comparisons with
+the previous source matched, including nine byte-identical Wheels and
+validation exception types, messages and causes. Windows-format Wheels
+were authored offline on Linux. Scoped Ruff and mypy passed.
+
+The two attributed Plugin recipes removed 155 lines and added 32. Harness
+added 184, for 61 additional production lines. The public entry points keep
+their original signatures and module paths. The four attributed author
+recipe files now total 598 lines, and the existing mixed CLI and SDK spans
+remain 259 and 26 respectively. With 41,619 directory lines and 883 external
+lines, Coding has 42,502 attributed lines. That is 16,965 below fixed main
+and 27,502 above target. Package remains at 13,597 physical lines and Coding
+retains 110 directed internal edges. Full P1–P4 and native platform execution
+remain open.
