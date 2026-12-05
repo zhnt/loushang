@@ -86,6 +86,9 @@ _EXPORTS = {
 }
 
 def __getattr__(name: str) -> _Any:
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from KeyError(name)
+
     from loushang.harness.sdk_surface import resolve_sdk_export
 
     return resolve_sdk_export(name, _EXPORTS, globals())
