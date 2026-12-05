@@ -13348,3 +13348,26 @@ with in-degree 12 and out-degree 14. Coding has 39,020 directory lines and
 545 attributed elsewhere, or 39,565 lines. This is 19,902 below fixed main
 and 24,565 above target. The Coding graph retains the same 110 internal
 edges. Full P1–P4 acceptance and final attribution remain open.
+
+### Linux native Worker verification on the current startup owners
+
+The existing Linux installed-Worker route at `e395443fe` ran seven
+host-runtime cases. Six passed. These cover pinned Product disable and
+update fencing, the first Hosted installed-Worker Session, pre-effect
+registration crash recovery, and active V2 history recovery with and
+without a pre-V2 history cutover during setup.
+
+The ordinary public installed-Worker case completed its initial Session and
+history/checkpoint phases. The independent crash-recovery child then reached
+`session-created` and exceeded the existing 90-second deadline before
+`runtime-prepared`. The interval includes preparation of the candidate Session
+Graph, Worker preflight and startup evidence. The test did not reach its
+ordinary crash, reclaim and prior-boot checks. This failure has not yet been
+attributed to a specific change or wait. The earlier native success on
+`bdf53f3d1` remains evidence for that source revision.
+
+A single-case rerun is executing at `1c181b639` using the same non-live
+selector, native configuration and deadline. Linux P1 acceptance remains
+open.
+[Installed Worker test and stage markers](../../../../tests/coding/test_package_worker_candidate_wheel.py)
+[Session readiness and startup publication](../../../../src/loushang/harness/session/_resume_continuation.py)
