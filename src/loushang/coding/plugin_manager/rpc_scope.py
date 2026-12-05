@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from loushang.coding.package.product_repair_rpc import (
     CodingPackageRepairRpcClientV1,
     bind_coding_package_repair_rpc_client,
@@ -42,7 +44,10 @@ class CodingPluginRpcSessionScope(
         super().__init__(
             witness_attribute="coding_product_workspace_witness",
             witness_type=CodingProductWorkspaceWitnessV1,
-            unavailable=_unavailable,
+            unavailable=partial(
+                CodingPluginManagementReadSdkError, "Coding RPC Session workspace changed",
+                code="coding_management_workspace_changed",
+            ),
             open_management=open_coding_plugin_management_read_client,
             open_desired=bind_coding_plugin_desired_rpc_client,
             open_package_repair=bind_coding_package_repair_rpc_client,
@@ -50,12 +55,20 @@ class CodingPluginRpcSessionScope(
             open_explanation=bind_coding_plugin_operation_explanation_query,
         )
 
+    def bind_management(self, cwd: str) -> CodingPluginManagementReadClientV1:
+        return super().bind_management(cwd)
 
-def _unavailable() -> CodingPluginManagementReadSdkError:
-    return CodingPluginManagementReadSdkError(
-        "Coding RPC Session workspace changed",
-        code="coding_management_workspace_changed",
-    )
+    def bind_desired(self, cwd: str) -> CodingPluginDesiredRpcClientV1:
+        return super().bind_desired(cwd)
+
+    def bind_package_repair(self, cwd: str) -> CodingPackageRepairRpcClientV1:
+        return super().bind_package_repair(cwd)
+
+    def bind_preview(self, cwd: str) -> CodingCurrentPreviewQuery:
+        return super().bind_preview(cwd)
+
+    def bind_explanation(self, cwd: str) -> CodingPluginOperationExplanationQuery:
+        return super().bind_explanation(cwd)
 
 
 __all__ = ["CodingPluginRpcSessionScope"]
