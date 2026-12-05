@@ -11377,3 +11377,31 @@ have 487 lines, the mixed CLI has 78 and the mixed SDK has 26. With 41,611
 directory lines and 591 external lines, Coding has 42,202 attributed lines.
 That is 17,265 below fixed main and 27,202 above target. Coding retains 110
 directed internal edges. Full P1–P4 and native platform execution remain open.
+
+### Data Wheel publication and declaration matching
+
+Harness Plugin Authoring now packages the compiled Skill, Prompt and Theme
+artifacts with their Resource body and runs the bounded Wheel inspector for
+the author CLI and Coding local discovery. Author verification and Package
+Product install use the same declaration-to-reservation match. The original
+profiles still supply the accepted Resource kinds, byte budgets and install
+scope. The author CLI reports the digest of the bytes passed to the existing
+exclusive-create writer. Its public SDK entry points retain their signatures.
+[Author validation](../../../../src/loushang/harness/plugin_authoring/data_wheel_validation.py)
+[Package Product admission](../../../../src/loushang/harness/package_product/product_local_wheel_runtime.py)
+
+The baseline and candidate each passed 16 focused Linux cases covering
+author verification, installation, refusal, quarantine cleanup and update
+recovery. A further six cases at the final source revision passed for the
+public Skill, Prompt, Theme and Worker commands and the two existing
+architecture boundaries. Thirty-six direct build comparisons and eight
+validation report comparisons matched. Scoped Ruff and mypy passed.
+Windows-format Worker authoring ran offline on Linux.
+
+The two Coding recipe files fell by 17 lines. The mixed public CLI added
+two binding lines and Harness added 28 net lines. Production Python grew by
+13 lines. The four Coding recipe files total 470 lines and the CLI and SDK
+spans total 80 and 26. With 41,611 directory lines and 576 external lines,
+Coding has 42,187 attributed lines, 17,280 below fixed main and 27,187
+above target. The Coding import graph retains 110 internal edges. Full
+P1–P4 and native platform execution remain open.
