@@ -12391,3 +12391,31 @@ in-degree one and out-degree ten. The Coding graph has 110 edges. Coding
 has 40,568 directory lines and 545 external lines, for 41,113 attributed
 lines. This is 18,354 below fixed main and 26,113 above target. Full P1–P4,
 remaining native platforms and final ownership review remain open.
+
+### Base Plugin contribution selection
+
+The existing Harness Session composition compiler now projects the selected
+base contributions for checked-in publication, exact managed replay and
+fenced Store selection. One projection determines owner ordering, the
+platform-specific Tool pack, the sorted Tool names, and the persisted
+contribution revision suffix. Coding supplies the contribution identifiers,
+the Tool profile and the four selection flags. Public prepare and compile
+entries retain their original signatures.
+[Harness base selection](../../../../src/loushang/harness/session/product_composition_assembly.py)
+[Coding base profile](../../../../src/loushang/coding/composition/base_plugin.py)
+
+The same 16 non-live Linux cases passed on `ba5f94bb5` and `9ddec37c3`.
+They cover publication, managed disable and replay, selected Store state,
+Session reopen, refusal of changed storage and cleanup after failed
+publication. After the typed port correction in `bde34b344`, eleven
+focused cases passed again. Scoped Ruff and mypy passed. The before and
+final probe output matches for all 16 flag combinations on three simulated
+host environments and four entry signatures.
+
+Coding removed 34 lines and added 12 for the Product binding. Harness
+added 25 net lines, for a system increase of three. Composition has 4,678
+lines, with in-degree 12 and out-degree 14. The internal Coding graph
+has 110 edges. The Coding total is 41,091 attributed lines, including
+40,546 directory lines and 545 external lines. This is 18,376 below fixed
+main and 26,091 above target. Native platform and full P1–P4 acceptance
+remain open.
