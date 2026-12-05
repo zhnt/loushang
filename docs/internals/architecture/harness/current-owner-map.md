@@ -12078,3 +12078,35 @@ has 40,947 directory lines and 545 externally attributed lines, or
 41,492 total. This is 17,975 below fixed main and 26,492 above target.
 The graph retains 110 internal Coding edges. Full P1–P4, the remaining
 native platform routes and the final ownership review remain open.
+
+### Native canary attempt and receipt assembly
+
+The installed Coding canary supplies its request and report types, control
+journal factory, Product composition and profile. AppHost's existing canary
+selection owner validates the request, opens the control journal, and
+allocates a Worker probe run only while the selection admits it. The
+attempt factory binds the exact opened ephemeral Session. Harness Worker
+uses the configured Product and that Session's identity to create the
+probe policy and receipt. The Session catalog and receipt take the locator
+revision from the same probe configuration. The shared Worker owner keeps
+process probe settlement and reporting, using the original Hosting adapter.
+[Installed Coding entry](../../../../src/loushang/coding/hosted/canary.py)
+[AppHost native canary selection](../../../../src/loushang/apphost/integrations/session_product.py)
+[Harness Worker probe](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+
+The same 26 non-live Linux canary and composition cases passed at
+`6e806102b` and after the handoff in `4a9a49704` and `53a48a3f4`.
+Nine existing G10 implementation and design checks also passed on the
+candidate. This included the installed CLI with the native POSIX backend,
+disabled selection, rollback, cancellation cleanup, and isolation from
+user Session roots. Six pairs of fixed probe policies and receipt
+fingerprints matched. Scoped Ruff and mypy passed. This is native Linux
+evidence for the canary entry.
+
+Coding removed 90 lines and added eight for the shared attempt and run
+binding, for 82 net fewer. Harness gained 62 and AppHost gained 31,
+for 11 more production lines overall. Hosted has 4,549 lines, and Coding
+has 40,865 directory lines plus 545 externally attributed lines for
+41,410 total. This is 18,057 below fixed main and 26,410 above target.
+The graph retains 110 internal Coding edges. Full P1–P4, remaining
+native platforms and the final ownership review remain open.
