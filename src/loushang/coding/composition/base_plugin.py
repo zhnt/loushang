@@ -29,9 +29,6 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority as OwnerContributionAuthority,
-)
-from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
 from loushang.harness.capabilities.provider_binding import (
@@ -42,14 +39,8 @@ from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation as PluginContributionReservation,
-)
 from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
-)
-from loushang.harness.resources.plugins.selection import (
-    PluginSourceTrustSnapshotV1 as PluginSourceTrustSnapshotV1,
 )
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,

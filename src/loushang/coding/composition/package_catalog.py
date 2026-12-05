@@ -35,10 +35,6 @@ from loushang.coding.resources.catalog import (
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogSourcePolicy,
     build_coding_initial_resource_catalog_adapter,
-    finalize_coding_package_plugin_plan_seed,  # noqa: F401
-)
-from loushang.coding.resources.catalog import (
-    prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
 from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogBasePreparer,
