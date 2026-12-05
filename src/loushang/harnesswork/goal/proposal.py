@@ -36,6 +36,25 @@ class PlanningAction:
         return {"action": self.name, "targets": list(self.targets)}
 
 
+_ActionT = TypeVar("_ActionT", bound=PlanningAction)
+
+
+@dataclass(frozen=True)
+class PlanningProposal(Generic[_ActionT]):
+    """Validated model choice carried by the live and replayed Goal report."""
+
+    action: _ActionT
+    requirement_ids: tuple[str, ...]
+    rationale: str
+    expected_evidence: tuple[str, ...]
+    remaining_route: tuple[_ActionT, ...]
+    change_reason: str
+    evidence_refs: tuple[str, ...]
+
+    def data(self) -> dict[str, object]:
+        return planning_proposal_document(self)
+
+
 class PlanningProposalDecoder(Generic[_ProposalT]):
     """Decode bounded model-owned fields using the profile's action and evidence contracts."""
 
