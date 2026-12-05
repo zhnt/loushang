@@ -895,6 +895,30 @@ class CompositionStartupEvidence:
             raise ValueError(f"{self.label} composition set must be a canonical plan")
         return canonical
 
+    def prepare_workspace_startup_choice(
+        self,
+        transcript: ProductTranscriptSession,
+        read_requested: Callable[[], _ChoiceT],
+        *,
+        explicit: bool,
+        resolve: Callable[[str], _ChoiceT],
+        services: _ServicesT | None,
+        load_services: Callable[[], _ServicesT],
+        configure_workspace: Callable[[_ServicesT], None],
+        infer_current: Callable[[_ServicesT], str] | None,
+        settings_changed: str,
+        bind: Callable[[_ChoiceT], _ChoiceT],
+        require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
+    ) -> tuple[_ChoiceT, _ServicesT]:
+        """Prepare workspace-bound services before admitting and pinning the choice."""
+        services = services or load_services()
+        configure_workspace(services)
+        return self.prepare_startup_choice(
+            transcript, read_requested(), explicit=explicit, resolve=resolve,
+            services=services, load_services=load_services, infer_current=infer_current,
+            settings_changed=settings_changed, bind=bind, require_resume=require_resume,
+        )
+
     def prepare_startup_choice(
         self,
         transcript: ProductTranscriptSession,

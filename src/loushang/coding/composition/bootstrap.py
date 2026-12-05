@@ -512,17 +512,15 @@ def _create_agent_session(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
-    services = services or create_services()
-
-    configure_session_skill_discovery(
-        services, session_manager.get_cwd, session_manager._hosted_workspace,
-    )
-    resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
-        session_manager, _canonical_coding_composition_set(composition_set),
+    resolved_composition_set, services = _COMPOSITION_STARTUP.prepare_workspace_startup_choice(
+        session_manager, lambda: _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
         resolve=resolve_coding_composition_set,
         services=services,
         load_services=create_services,
+        configure_workspace=lambda current: configure_session_skill_discovery(
+            current, session_manager.get_cwd, session_manager._hosted_workspace,
+        ),
         infer_current=(
             lambda current: infer_coding_composition_set(
                 current.settings_manager.get_settings().capabilities
@@ -538,7 +536,6 @@ def _create_agent_session(
             if _resume_bootstrap_admission is not None else None
         ),
     )
-    services = resolved_services
     resolved_invocation_profile = (
         canonical_coding_agent_invocation_product_profile(invocation_product_profile)
         if invocation_product_profile is not None
