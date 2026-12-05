@@ -210,6 +210,22 @@ Coding 目录 37,774 行，目录外归属 521 行，共 38,295 行。相对固�
 [Harness 启动请求](../../../../src/loushang/harness/worker/payload/_selected_payload.py)
 [Windows 请求交接](../../../../src/loushang/harness/package_product/_worker_windows_attempt.py)
 
+### 普通启动和恢复的同入口基线
+
+在 `d60d2b35a` 上通过 19 项既有离线场景。普通 Session 的恢复预检、基础插件
+和 LSP 准备失败回滚、Catalog 与 owner generation 恢复、未交付的 Package
+工厂释放、SDK 服务装配、错误的 composition set 拒绝，以及现行 Plan 下恢复并
+保留原 Header 均有结果。此批无生产代码变动。
+
+入口复核确认普通路径先经 Harness Writer 准入和 Package 工厂保护，再进入
+`InitialCatalogHandoff.construct_startup`。恢复路径由 Harness
+`construct_candidate` 在装配前后复核已提交 Plan，失败时由同一 Harness
+清理未交付的候选。两个入口共享 Catalog 生效与撤销。Coding 向这条链路提供
+composition set、可启用插件、资源策略和产品 Session 类型。
+[普通和恢复入口](../../../../src/loushang/coding/composition/bootstrap.py)
+[恢复候选](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Catalog 交接](../../../../src/loushang/harness/session/bootstrap_construction.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
