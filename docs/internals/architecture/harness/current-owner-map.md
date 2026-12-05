@@ -13231,3 +13231,34 @@ Coding has 39,071 directory lines and 545 attributed elsewhere, or 39,616
 attributed lines. The reduction from fixed main is 19,851, leaving 24,616
 above target. The import graph retains 110 edges. Full P1–P4 acceptance
 and final attribution remain open.
+
+### CLI Runtime admission for embedded Resume
+
+At `9be5c3422`, the Harness CLI Runtime coordinator selects the ordinary
+Runtime, checks the original interactive Approval owner and the concrete
+Runtime type, then calls the existing Session Resume configuration before
+publishing discovery. The Runtime keeps lazy composition and Resource
+inputs as before. Delegated Runtime creation bypasses this admission.
+Coding supplies the concrete Runtime loader, composition resolver and
+Product error text. The former Coding coordinator exited.
+[CLI Runtime coordinator](../../../../src/loushang/harness/cli/application.py)
+[Session Resume configuration](../../../../src/loushang/harness/session/agent_product_runtime.py)
+[Coding CLI profile](../../../../src/loushang/coding/cli/application.py)
+
+Thirteen targeted Linux cases had identical pass results at the frozen
+baseline and in an isolated candidate import run. The loaded modules were
+compared byte for byte against the candidate commit. These cases include
+original Approval identity, owner and Root replacement, refusal after
+view revocation, and delegated Runtime resource options. The separate
+checkout passed the dormant Worker imports and cold entry checks. Its
+historical CLI identity check reached the original subprocess timeout in
+the grouped run and passed on the isolated rerun with the same timeout.
+Scoped Ruff and mypy passed.
+
+Coding removed 23 production lines and added 14. Harness removed three
+and added 34, for a combined production increase of 22. No compatibility
+entry point was added. CLI has 2,705 lines, in-degree two and out-degree
+16. Coding totals 39,062 lines in the directory and 545 attributed
+elsewhere, or 39,607 lines. The difference from fixed main is 19,860,
+leaving 24,607 above target. The import graph retains 110 edges. Full
+P1–P4 acceptance and final attribution remain open.
