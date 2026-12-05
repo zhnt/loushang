@@ -116,6 +116,10 @@ if TYPE_CHECKING:
         SelectionFailure,
     )
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.transcript.session_factory import (
+        AgentTranscriptSessionFactory,
+    )
+    from loushang.harness.workspace.hosted import HostedWorkspace
 
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
@@ -883,6 +887,12 @@ class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
     def writer_factory(self) -> object: ...
 
 
+class _ResumeWriterOptions(TypedDict, total=False):
+    required_writer_capabilities: frozenset[str]
+    _factory: AgentTranscriptSessionFactory[Any, Any]
+    _hosted_workspace: HostedWorkspace
+
+
 async def _open_resume_writer(
     manager_type: type[_WriterT],
     session_file: str | Path,
@@ -893,12 +903,12 @@ async def _open_resume_writer(
     required_capabilities: frozenset[str] | None = None,
     hosted_workspace: object | None = None,
 ) -> _WriterT:
-    options: dict[str, object] = {}
+    options: _ResumeWriterOptions = {}
     if required_capabilities is not None:
         options["required_writer_capabilities"] = required_capabilities
-    options["_factory"] = writer_factory
+    options["_factory"] = cast("AgentTranscriptSessionFactory[Any, Any]", writer_factory)
     if hosted_workspace is not None:
-        options["_hosted_workspace"] = hosted_workspace
+        options["_hosted_workspace"] = cast("HostedWorkspace", hosted_workspace)
     return await manager_type._load_resume_writer(
         session_file, plan=plan, current_owner_inputs=current_owner_inputs, **options,
     )
