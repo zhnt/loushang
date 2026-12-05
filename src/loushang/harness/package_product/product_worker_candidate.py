@@ -118,16 +118,17 @@ class _ProductWorkerFactPolicy:
     label: str
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerOptInFacts:
     __slots__ = ()
-    owner_id: str
     plugin_id: str
     contribution_id: str
+    owner_id: str
     artifact_digest: str
     native_platform: str
-    require_worker: bool
     owner_selection_generation: int
     kill_switch_generation: int
+    require_worker: bool
 
     _fact_policy: ClassVar[_ProductWorkerFactPolicy]
     _record_schema: ClassVar[RecordSchema]

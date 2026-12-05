@@ -7,7 +7,6 @@ activation receipt, reserve a native profile, or publish a Capability owner.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.package_product._worker_product_authority import (
@@ -65,18 +64,9 @@ class CodingWorkerNativeClosureReadError(RuntimeError):
     """The Product-bound native closure is unavailable or changed."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerOptInV1(ProductWorkerOptInFacts):
     """An exact per-install decision input; this record grants no authority."""
-
-    plugin_id: str
-    contribution_id: str
-    owner_id: str
-    artifact_digest: str
-    native_platform: str
-    owner_selection_generation: int
-    kill_switch_generation: int
-    require_worker: bool
 
     _fact_policy = _FACT_POLICY
 

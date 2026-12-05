@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixRegisteredWorkerRecovery,
     RecoveryBindings,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochRuntimeLeaseV1,
+    PackageEpochRuntimeLeaseV1 as PackageEpochRuntimeLeaseV1,
 )
 from loushang.harness.worker.history._retention import RegisteredOrphanReviewMethods
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.journal import (
+    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
+)
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_history_retention import CodingWorkerHistoryRetentionReviewV1
@@ -33,23 +35,13 @@ class CodingWorkerRegisteredRecoveryError(ValueError):
         self.code = code
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerRegisteredOrphanReviewV1(RegisteredOrphanReviewMethods):
     _product_id = "coding"
-    attempt_id: str
     gate_record: CodingWorkerStartGateRecordV1 | None
     activation_attempt: CodingProductWorkerRetainedAttemptV1 | None
-    supervisor_attempt: WorkerAttemptRecordV1 | None
     receipt_record: CodingWorkerReceiptRecordV1 | None
-    orphan_lease: PackageEpochRuntimeLeaseV1 | None
     payload_plan: CodingWorkerPayloadDebtPlanV1 | None
-    host_identity: str
-    current_boot_identity: str
-    runtime_epoch: int
-    store_root_identity: str
-    unrecognized_worker_state_names: tuple[str, ...]
-    repaired_orphan_lease: PackageEpochRuntimeLeaseV1 | None = None
-    repaired_owner_revision: int | None = None
 
 
 __all__ = [

@@ -503,9 +503,10 @@ class GatedRecoveryReviewMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class OrphanGatedRecoveryReviewMethods:
     __slots__ = ()
-    _product_id: str
+    _product_id: ClassVar[str]
     gated_review: GatedRecoveryReviewMethods
     receipt_record: _ReceiptRecordMethods | None
     orphan_lease: PackageEpochRuntimeLeaseV1 | None

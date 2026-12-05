@@ -7,8 +7,6 @@ changes attempt state or grants payload-deletion authority.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixWorkerGatedRecovery,
 )
@@ -53,16 +51,13 @@ class CodingWorkerGatedRecoveryReviewV1(GatedRecoveryReviewMethods):
     group_status: GatedGroupStatus
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOrphanRuntimeReviewV1(OrphanGatedRecoveryReviewMethods):
     """Pre-quiescence join for one crashed Product Worker runtime lease."""
 
     gated_review: CodingWorkerGatedRecoveryReviewV1
     receipt_record: CodingWorkerReceiptRecordV1 | None
-    orphan_lease: PackageEpochRuntimeLeaseV1 | None
     payload_plan: CodingWorkerPayloadDebtPlanV1 | None
-    current_runtime_epoch: int
-    current_store_root_identity: str
     _product_id = "coding"
 
 

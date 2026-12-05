@@ -438,9 +438,10 @@ class RetentionReviewMethods(Generic[ReferenceT]):
         return tuple(missing)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class RegisteredOrphanReviewMethods:
     __slots__ = ()
-    _product_id: str
+    _product_id: ClassVar[str]
     attempt_id: str
     gate_record: _StartGateRecordMethods | None
     activation_attempt: _RetainedAttemptFields | None
