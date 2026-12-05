@@ -2091,7 +2091,10 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     _allowances: dict[str, PlanningModelAllowance]
     _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
-    _select_task_method: ClassVar[Callable[[str | None, object], str | None]]
+
+    @staticmethod
+    def _select_task_method(explicit: str | None, settings_manager: object) -> str | None:
+        raise NotImplementedError
 
     @property
     def _task_policy(self) -> _InteractiveTaskPolicy:
