@@ -14,7 +14,6 @@ from loushang.harness.package_product._legacy_local_review import (
     LegacyLocalReviewRecord,
     LegacyLocalReviews,
 )
-from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
@@ -46,7 +45,7 @@ from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _PROJECTION_NAME, _source_projection
 
 if TYPE_CHECKING:
-    from .legacy_builtin_review import CodingLegacyBuiltinOnlyReviewV1
+    pass
 
 
 def shared_coding_legacy_builtin_removal_operation_id(
@@ -91,15 +90,6 @@ CodingLegacyLocalAdoptionReviewV1._schema = legacy_review_scalar_schema(
     "configured_plugin_source_scope",
     "review_id",
 )
-
-
-def _reviewed_local_builtin_choices(
-    review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
-) -> ReviewedPluginChoices:
-    return ReviewedPluginChoices.from_review(
-        review,
-        operation_id_for=review.removed_builtin_operation_id,
-    )
 
 
 _LOCAL_REVIEWS = LegacyLocalReviews(

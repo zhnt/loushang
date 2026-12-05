@@ -1765,7 +1765,6 @@ class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
     source_admission: _LegacySourceAdmission[_LayoutT]
     source_catalog: type[_LegacyLocalSourceCatalog[Any, Any, _LocalReceiptT]]
     install_policy: _LegacyLocalInstallPolicy
-    reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
     open_manifests: Callable[[_LayoutT], _FencedProductManifestCustody]
     policy_revision: str
@@ -1921,7 +1920,7 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
             if acceptance.review.desired_state == "installed_enabled" else None
         )
         with closing(open_application()) as application:
-            choices = self.product.reviewed_choices(acceptance)
+            choices = ReviewedPluginChoices.from_review(acceptance.review)
             replay_reviewed_product_plugins(
                 application.runtime_owner.product_owner,
                 choices=choices,
@@ -1956,7 +1955,7 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
                 plugin_id=self.plugin_id,
                 source_trust_class=self.product.install_policy.source_trust(resource_kind),
                 install_policy=self.product.install_policy,
-                choices=self.product.reviewed_choices(accepted),
+                choices=ReviewedPluginChoices.from_review(accepted.review),
                 bootstrap_policy=self.product.bootstrap_policy,
                 handoff_error=self.product.handoff_error,
             )

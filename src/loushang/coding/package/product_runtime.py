@@ -425,7 +425,6 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_disabled_only,
-        reviewed_choices=lambda receipt: frozenset(receipt.review.reviewed_disabled_ids()),
     )
 
 

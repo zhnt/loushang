@@ -30,7 +30,6 @@ from .legacy_data_trust import (
 from .legacy_local_acceptance import (
     _acceptance,
 )
-from .legacy_review import _reviewed_local_builtin_choices
 from .legacy_skill_cutover_admission import _DATA_ADMISSION
 from .legacy_source_consumption import _consumption_protocol
 from .product_runtime import (
@@ -63,7 +62,6 @@ _LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
     source_admission=_DATA_ADMISSION,
     source_catalog=CodingLegacyLocalBindingCatalog,
     install_policy=_INSTALL_POLICY,
-    reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(accepted.review),
     bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     open_manifests=partial(
         open_fenced_product_settlement_reader,
