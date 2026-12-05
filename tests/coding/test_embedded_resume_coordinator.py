@@ -13,10 +13,10 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.package.product_worker_resume import (
-    prepare_coding_worker_resume_effect_owner,
+from loushang.coding.resume.activation_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
 )
-from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.embedded import (
     EmbeddedResumeApprovalInteraction,
@@ -27,6 +27,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+from loushang.harness.worker.product_activation import (
+    ProductWorkerActivationCoordinator,
+)
 from loushang.harnesstui.conversation.control import ConversationTextAction
 
 pytestmark = pytest.mark.skipif(
@@ -160,7 +163,8 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
             monkeypatch.setattr(
                 root,
                 "embedded_resume_worker_effect_owner",
-                lambda _workspace: prepare_coding_worker_resume_effect_owner(
+                lambda _workspace: ProductWorkerActivationCoordinator.resume_effect_owner(
+                    owner_type=CodingResumeEffectOwnerV1,
                     product_id="coding",
                     product_scope_id="workspace:test",
                 ),
@@ -306,7 +310,8 @@ def test_embedded_worker_obligation_uses_original_product_and_rechecks_root(
 
     if state == "current":
         result = runtime.embedded_resume_worker_effect_owner(workspace)
-        expected = prepare_coding_worker_resume_effect_owner(
+        expected = ProductWorkerActivationCoordinator.resume_effect_owner(
+            owner_type=CodingResumeEffectOwnerV1,
             product_id="coding", product_scope_id="workspace.test"
         )
         assert type(result) is type(expected)

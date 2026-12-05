@@ -27,6 +27,7 @@ from loushang.harness.resume_effects import (
 )
 from loushang.harness.resume_effects import (
     WORKER_RESUME_PHASES,
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _NativeOwnerT,
     resume_effect_membership_digest,
@@ -3428,27 +3429,27 @@ class _WorkerResumeSettlementMethods:
         )
 
     @staticmethod
-    def _require_resume_obligation(
-        owners: tuple[_NativeOwnerT, ...],
+    def require_intent_settlement(
+        intent: NativeResumeIntentEffects[_NativeOwnerT] | None,
         settlement: _WorkerResumeSettlementMethods | None,
         *,
-        parent: Callable[[_NativeOwnerT], ResumeEffectParentContextV1] | None,
         require_unique: bool,
         unsupported: Callable[[], Exception],
         failure: Callable[[str], Exception],
     ) -> None:
         """Prove the frozen Worker obligation before consulting its C5 owner."""
-        worker = tuple(
-            owner for owner in owners if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
+        worker = () if intent is None else tuple(
+            owner for owner in intent.effect_owners
+            if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
         )
         if not worker and settlement is None:
             return
         if (
             settlement is None
-            or parent is None
+            or intent is None
             or not worker
             or (require_unique and len(worker) != 1)
-            or parent(worker[-1]) != settlement._context
+            or intent.parent_context(worker[-1]) != settlement._context
         ):
             raise unsupported()
         settlement._require_current_settlement(failure=failure)
