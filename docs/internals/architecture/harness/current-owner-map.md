@@ -12298,3 +12298,32 @@ and out-degree 16. Coding has 40,633 directory lines plus 545 external lines,
 or 41,178 total. This is 18,289 below fixed main and 26,178 above target.
 There are 110 internal Coding edges. Full P1–P4, remaining native platforms
 and final ownership review remain open.
+
+### Workspace language-server session assembly and retirement
+
+The Workspace language-server component now owns the Session graph it
+assembles, including the resolved workspace, diagnostics, original
+Supervisor and semantic query Tool adapter. Stop uses the original
+Supervisor's definition and workspace checks. Context exit and Provider
+runtime closure both dispose through that same Supervisor. Coding retains
+its server definitions, error policy, Tool shape, result types and
+original binding and runtime entries.
+[Workspace session owner](../../../../src/loushang/harness/workspace/process/language_server_supervision.py)
+[Coding binding](../../../../src/loushang/coding/lsp/binding.py)
+[Coding runtime binding](../../../../src/loushang/coding/lsp/runtime.py)
+
+The same 43 non-live Linux cases passed before and after `de6759b93`.
+They cover a real Workspace process launcher, Provider publication and
+rejection, queries and diagnostics, concurrent startup and retirement,
+cancellation, deferred Plugin shutdown retry and historical eager or
+dormant Session reopen. Direct comparison matched both public constructors,
+method signatures, resolved annotations and runtime slots. Scoped Ruff and
+mypy passed.
+
+Coding removed 39 lines and added 13 for the original nominal binding and
+Product stop policy, for 26 net fewer. Harness added 44 net lines and
+production Python grew by 18. LSP has 1,896 lines, with in-degree six and
+out-degree one. Coding has 40,607 directory and 545 external lines, for
+41,152 attributed lines. This is 18,315 below fixed main and 26,152 above
+target. There are 110 internal Coding edges. Full P1–P4, native platforms
+and final ownership review remain open.
