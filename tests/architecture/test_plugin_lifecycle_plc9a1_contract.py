@@ -285,7 +285,7 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
     assert "session_plugin_lifecycle_layout(session_manager)" in bootstrap
-    assert "resolve_coding_plugin_lifecycle_state_layout(" in managed
+    assert "resolve=resolve_coding_plugin_lifecycle_state_layout" in managed
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
     assert "await bind_configured_continuity(" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity

@@ -1629,11 +1629,29 @@ class _ManagedStartupSession(Protocol):
 
 
 _LayoutT = TypeVar("_LayoutT", bound=_ManagedStartupLayout)
+_LayoutCo = TypeVar("_LayoutCo", bound=_ManagedStartupLayout, covariant=True)
 _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
 _PrimaryT = TypeVar("_PrimaryT")
 _Cleanup = Callable[[], None]
 _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
+
+
+class _ResolvePersistentPluginLayout(Protocol[_LayoutCo]):
+    def __call__(
+        self, workspace: Path, *, historical_origin: Path | None,
+    ) -> _LayoutCo: ...
+
+
+def resolve_session_plugin_lifecycle_layout(
+    session: _ManagedStartupSession, *,
+    resolve: _ResolvePersistentPluginLayout[_LayoutT],
+) -> _LayoutT:
+    """Resolve the same durable Plugin namespace for startup and compatibility readers."""
+    return resolve(
+        session.package_product_workspace(),
+        historical_origin=session.legacy_plugin_workspace(),
+    )
 
 _ManagedRequestT = TypeVar("_ManagedRequestT")
 _ManagedConfigT = TypeVar("_ManagedConfigT")
@@ -1732,7 +1750,7 @@ def prepare_managed_plugin_startup(
     services: BootstrapServices,
     package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
     capability_startup: WorkspaceCapabilityStartup,
-    resolve_persistent_layout: Callable[..., _LayoutT],
+    resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
     materializer_type: type[_MaterializerT],
@@ -1782,9 +1800,8 @@ def prepare_managed_plugin_startup(
     try:
         cwd = session_manager.get_cwd()
         if ephemeral is None:
-            layout = resolve_persistent_layout(
-                session_manager.package_product_workspace(),
-                historical_origin=session_manager.legacy_plugin_workspace(),
+            layout = resolve_session_plugin_lifecycle_layout(
+                session_manager, resolve=resolve_persistent_layout,
             )
         else:
             layout = resolve_ephemeral_layout(ephemeral.name, cwd=cwd)
