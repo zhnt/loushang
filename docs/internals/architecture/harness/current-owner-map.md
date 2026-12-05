@@ -13291,3 +13291,34 @@ in-degree nine and out-degree ten. Coding has 39,053 directory lines and
 545 attributed elsewhere, or 39,598 lines. This is 19,869 below fixed main
 and 24,598 above target. The graph retains 110 internal edges. Full P1–P4
 acceptance and final attribution remain open.
+
+### Base Tool and Command pack identity sources
+
+At `624e8fe26`, the Base Tool owner derives the admitted identities from
+the same Coding Workspace profile used to compile and stage the pack.
+Workspace's existing Windows tool-name mapping now serves both the
+profile and the admission list. The Base Command owner derives its
+identities from the same standard Session catalog it registers. The
+retained Base manifests still supply the exact declared identities that
+admission compares against these catalogs. The duplicate Coding Tool and
+Command identity lists exited.
+[Base owner binding](../../../../src/loushang/coding/composition/base_owners.py)
+[Workspace selection](../../../../src/loushang/harness/tools/workspace/selection.py)
+[Session Command catalog](../../../../src/loushang/harness/session/commands/catalog.py)
+
+The same 14 cases passed at `92612d080` and on the candidate. They cover
+the shipped declaration, all four base owners, controlled Windows Tool
+staging, suppressed Tool and prompt contributions, refusal of a hidden
+base, and actual Product Session registration and startup handoff. A
+separate probe matched all three pack identity lists against the
+unchanged declaration and matched the Linux, macOS, Windows and other
+platform selections. Scoped Ruff and mypy passed. Platform selection
+and registration evidence was collected on Linux.
+
+Coding removed 32 production lines and added 19. Harness removed four
+and added five, for a system production reduction of 12. Composition has
+4,528 lines with in-degree 12 and out-degree 14. Resources has 741 lines
+with in-degree and out-degree five. Coding has 39,040 directory lines
+and 545 attributed elsewhere, or 39,585 lines. This is 19,882 below
+fixed main and 24,585 above target. The graph retains 110 internal
+edges. Full P1–P4 acceptance and final attribution remain open.
