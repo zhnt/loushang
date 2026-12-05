@@ -135,4 +135,3 @@ def _doctor_ready(snapshot: _CatalogSnapshot) -> bool:
     return snapshot.admitted_count > 0 and not any(
         record.state == "rejected" for record in snapshot.records
     )
-

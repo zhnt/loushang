@@ -375,4 +375,3 @@ def _diagnostic_characters(diagnostic: LanguageServerDiagnostic[_RangeT]) -> int
         + sum(len(tag) for tag in diagnostic.tags)
         + 64
     )
-
