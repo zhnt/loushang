@@ -11,7 +11,6 @@ NAMES = {
     "plugin_management_explanation": "explanation",
     "plugin_management_preview": "preview",
     "plugin_management_read_sdk": "read_sdk",
-    "plugin_management_rpc_scope": "rpc_scope",
     "plugin_management_ui": "ui",
     "plugin_operation_guidance": "operation_guidance",
     "plugin_support_status": "support_status",

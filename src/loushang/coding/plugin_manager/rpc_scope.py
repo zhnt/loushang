@@ -55,20 +55,4 @@ class CodingPluginRpcSessionScope(
             open_explanation=bind_coding_plugin_operation_explanation_query,
         )
 
-    def bind_management(self, cwd: str) -> CodingPluginManagementReadClientV1:
-        return super().bind_management(cwd)
-
-    def bind_desired(self, cwd: str) -> CodingPluginDesiredRpcClientV1:
-        return super().bind_desired(cwd)
-
-    def bind_package_repair(self, cwd: str) -> CodingPackageRepairRpcClientV1:
-        return super().bind_package_repair(cwd)
-
-    def bind_preview(self, cwd: str) -> CodingCurrentPreviewQuery:
-        return super().bind_preview(cwd)
-
-    def bind_explanation(self, cwd: str) -> CodingPluginOperationExplanationQuery:
-        return super().bind_explanation(cwd)
-
-
 __all__ = ["CodingPluginRpcSessionScope"]
