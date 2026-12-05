@@ -34,7 +34,6 @@ from loushang.coding.prompt import (
 )
 from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
-    _owner_binding_covers,
     build_coding_initial_resource_catalog_adapter,
     complete_coding_package_plugin_selection_seed,
 )
@@ -140,10 +139,10 @@ def test_configured_owner_binding_must_exact_match_product_boundary() -> None:
     )
 
     def covers(candidate: OwnerContributionPolicy) -> bool:
-        return _owner_binding_covers(
-            ProductContributionOwnerBinding(OwnerContributionAuthority(candidate)),
+        return candidate.covers_direct_session(
             owner_id="resources.skill",
             contribution_kind="resource_item",
+            product_id="coding",
             trust_classes={"configured"},
             collection_ids={"loushang.resource.skill"},
         )

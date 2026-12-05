@@ -5,27 +5,21 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionKind,
+from loushang.harness.resource_catalog._loader_inputs import (
+    ProductCatalogReceiptBinding,
 )
 from loushang.harness.resource_catalog._loader_inputs import (
-    bind_product_catalog_receipt,
-    project_product_catalog_receipt,
-    take_product_catalog_receipt,
+    _CatalogReceiptSource as _ResourceCatalogReceiptSource,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogAdmissionError,
 )
 from loushang.harness.resource_catalog.product_inputs import (
     InitialResourceCatalogProductAdapter,
-)
-from loushang.harness.resource_catalog.product_snapshot_source import (
-    ProductSelectedResourceInput,
 )
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
@@ -37,7 +31,6 @@ from loushang.harness.session.product_composition_assembly import (
     CatalogContributionOwnerPolicy,
     CatalogPackageCompiler,
     ProductCompositionAssemblyRequest,  # noqa: F401 (historical module import)
-    ProductContributionOwnerBinding,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
     _complete_catalog_plugin_selection_seed,  # noqa: F401 (historical module import)
@@ -45,13 +38,6 @@ from loushang.harness.session.product_composition_assembly import (
     _prepare_catalog_plugin_plan_seed,  # noqa: F401 (historical module import)
     assemble_product_composition,  # noqa: F401 (historical module import)
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from loushang.harness.resource_catalog.bootstrap_projection import (
-        ResourceCatalogBootstrapResult,
-    )
 
 _CATALOG_PRODUCT_ID = "coding"
 _CATALOG_PRODUCT_LABEL = "Coding"
@@ -142,12 +128,6 @@ def canonical_coding_resource_catalog_source_policy(
     return canonical
 
 
-class _ResourceCatalogReceiptSource(Protocol):
-    def _take_initial_resource_catalog_input_receipt(
-        self,
-    ) -> ResourceCatalogInputReceipt: ...
-
-
 class CodingResourceCatalogAdmissionError(ResourceCatalogAdmissionError):
     """Coding cannot faithfully admit an input to its Resource Catalog."""
 
@@ -161,6 +141,15 @@ _PACKAGE_COMPILER = CatalogPackageCompiler(
     trust_policy_revision=_CODING_PACKAGE_TRUST_POLICY_REVISION,
     product_label=_CATALOG_PRODUCT_LABEL,
     reject=CodingResourceCatalogAdmissionError,
+)
+
+
+_CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
+    product_id=_CATALOG_PRODUCT_ID,
+    product_label=_CATALOG_PRODUCT_LABEL,
+    canonical_policy=canonical_coding_resource_catalog_source_policy,
+    reject=CodingResourceCatalogAdmissionError,
+    compile_package=_PACKAGE_COMPILER.compile,
 )
 
 
@@ -179,70 +168,20 @@ def prepare_coding_initial_resource_catalog_adapter(
 ) -> InitialResourceCatalogProductAdapter:
     """Consume exactly one owner-issued receipt for a Catalog-owned Session."""
 
-    return take_product_catalog_receipt(
-        resource_loader,
-        bind=partial(
-            build_coding_initial_resource_catalog_adapter,
-            disabled_skills=disabled_skills, product_composition=product_composition,
-            product_selection=product_selection, product_scope_id=product_scope_id,
-            clock=clock, source_policy=source_policy,
-        ),
-        reject=CodingResourceCatalogAdmissionError,
-        admission_now=admission_now,
+    return _CATALOG_RECEIPTS.take(
+        resource_loader, product_scope_id=product_scope_id, disabled_skills=disabled_skills,
+        product_composition=product_composition, product_selection=product_selection,
+        admission_now=admission_now, clock=clock, source_policy=source_policy,
     )
 
 
-def build_coding_initial_resource_catalog_adapter(
-    receipt: ResourceCatalogInputReceipt,
-    *,
-    product_scope_id: str | None = None,
-    disabled_skills: Sequence[str] = (),
-    product_composition: ProductCompositionCompilation | None = None,
-    product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None = None,
-    product_selection: PluginSelection | None = None,
-    package_admission_now: int | None = None,
-    clock: Callable[[], int] | None = None,
-    source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-) -> InitialResourceCatalogProductAdapter:
-    """Map one exact loader receipt without reparsing its selected Bundle."""
-
-    return bind_product_catalog_receipt(
-        receipt,
-        product_id=_CATALOG_PRODUCT_ID, product_label=_CATALOG_PRODUCT_LABEL,
-        source_policy=source_policy, canonical_policy=canonical_coding_resource_catalog_source_policy,
-        product_scope_id=product_scope_id, product_composition=product_composition,
-        product_snapshot_resources=product_snapshot_resources, product_selection=product_selection,
-        package_admission_now=package_admission_now, clock=clock, disabled_skills=disabled_skills,
-        reject=CodingResourceCatalogAdmissionError, compile_package=_PACKAGE_COMPILER.compile,
-    )
-
-
-def prepare_coding_catalog_projection(
-    receipt: ResourceCatalogInputReceipt,
-    *,
-    cwd: Path,
-    session_id: str,
-    admission_now: int | None,
-    product_id: str = _CATALOG_PRODUCT_ID,
-    disabled_skills: Sequence[str] = (),
-    product_composition: ProductCompositionCompilation | None = None,
-    product_snapshot_resources: tuple[ProductSelectedResourceInput, ...] | None = None,
-    clock: Callable[[], int] | None = None,
-    source_policy: CodingResourceCatalogSourcePolicy = CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-) -> tuple[InitialResourceCatalogProductAdapter, ResourceCatalogBootstrapResult]:
-    """Bind one loader receipt to the Catalog projection used by the caller."""
-    return project_product_catalog_receipt(
-        receipt,
-        bind=partial(
-            build_coding_initial_resource_catalog_adapter,
-            disabled_skills=disabled_skills, product_composition=product_composition,
-            product_snapshot_resources=product_snapshot_resources, clock=clock,
-            source_policy=source_policy,
-        ),
-        product_id=product_id, session_id=session_id, cwd=cwd, admission_now=admission_now,
-    )
+build_coding_initial_resource_catalog_adapter = partial(
+    _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+)
+prepare_coding_catalog_projection = partial(
+    _CATALOG_RECEIPTS.project,
+    product_id=_CATALOG_PRODUCT_ID, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+)
 
 
 def prepare_coding_package_plugin_plan_seed(
@@ -276,23 +215,6 @@ def complete_coding_package_plugin_selection_seed(
 ) -> ProductPluginSelectionSeed:
     """Attach exact contribution owners to one already-finalized selection."""
     return _PACKAGE_COMPILER.complete(seed, selection=selection)
-
-
-def _owner_binding_covers(
-    binding: ProductContributionOwnerBinding,
-    *,
-    owner_id: str,
-    contribution_kind: OwnerContributionKind,
-    trust_classes: set[str],
-    collection_ids: set[str],
-) -> bool:
-    return binding.authority.policy.covers_direct_session(
-        owner_id=owner_id,
-        contribution_kind=contribution_kind,
-        product_id=_CATALOG_PRODUCT_ID,
-        trust_classes=trust_classes,
-        collection_ids=collection_ids,
-    )
 
 
 __all__ = [
