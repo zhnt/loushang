@@ -9,18 +9,30 @@ import sys as sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from importlib.metadata import version as version
-from pathlib import Path
 from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import (
+    _PRIVATE_TREE_POLICY,
+    _lifecycle_error,
+)
+from loushang.coding.package.epoch_layout import (
+    CodingPluginLifecycleError as CodingPluginLifecycleError,
+)
+from loushang.coding.package.epoch_layout import (
     CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
+)
+from loushang.coding.package.epoch_layout import (
+    _prepare_private_tree as _prepare_private_tree,
 )
 from loushang.coding.package.epoch_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
 from loushang.coding.package.epoch_layout import (
     matches_coding_workspace_layout as matches_coding_workspace_layout,
+)
+from loushang.coding.package.epoch_layout import (
+    prepare_coding_plugin_private_tree as prepare_coding_plugin_private_tree,
 )
 from loushang.coding.package.epoch_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
@@ -98,22 +110,10 @@ _LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
 _MEMBERSHIP_INSTALLATION_SCOPE: Literal["workspace"] = "workspace"
 
 
-class CodingPluginLifecycleError(RuntimeError):
-    """Stable Product failure at the common management boundary."""
-
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-def _lifecycle_error(message: str, code: str) -> CodingPluginLifecycleError:
-    return CodingPluginLifecycleError(message, code=code)
-
-
 _STARTUP_POLICY = _legacy_runtime._LegacyStartupPolicy(
-    product_label="Coding",
-    error_code_prefix="coding_plugin",
-    make_error=_lifecycle_error,
+    product_label=_PRIVATE_TREE_POLICY.product_label,
+    error_code_prefix=_PRIVATE_TREE_POLICY.error_code_prefix,
+    make_error=_PRIVATE_TREE_POLICY.make_error,
     registration_identity=lambda startup_id: (
         "coding:" + hashlib.sha256(startup_id.encode("utf-8")).hexdigest()
     ),
@@ -136,19 +136,6 @@ def _resolve_startup_epoch(
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
     return resolve_coding_package_epoch_layout(layout)
-
-
-def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None:
-    _legacy_runtime._prepare_tree(
-        path,
-        private_base=private_base,
-        label=label,
-        policy=_STARTUP_POLICY,
-    )
-
-
-# Public component boundary; the historical function identity remains stable.
-prepare_coding_plugin_private_tree = _prepare_private_tree
 
 
 def _owner_retirement_unavailable_error(

@@ -1204,10 +1204,29 @@ def matches_epoch_layout(runtime: _FencedRuntime, epoch: _LegacyEpoch) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class _LegacyStartupPolicy:
+class LegacyPrivateTreePolicy:
+    """Prepare a Product-private directory with the original permission failures."""
+
     product_label: str
     error_code_prefix: str
     make_error: Callable[[str, str], RuntimeError]
+
+    def prepare_tree(self, path: Path, *, private_base: Path, label: str) -> None:
+        code = f"{self.error_code_prefix}_state_permissions_failed"
+        prepare_private_directory_tree(
+            path,
+            private_base=private_base,
+            outside_base_error=lambda: self.make_error(
+                f"{self.product_label} Plugin {label} root is outside its private base", code,
+            ),
+            private_error=lambda: self.make_error(
+                f"{self.product_label} Plugin state root is not private", code,
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _LegacyStartupPolicy(LegacyPrivateTreePolicy):
     registration_identity: Callable[[str], str]
 
 
@@ -1215,37 +1234,18 @@ _PROCESS_STARTUP_LEASES_LOCK = threading.Lock()
 _PROCESS_STARTUP_LEASES: dict[Path, AbstractContextManager[None]] = {}
 
 
-def _prepare_tree(
-    path: Path, *, private_base: Path, label: str, policy: _LegacyStartupPolicy
-) -> None:
-    prepare_private_directory_tree(
-        path,
-        private_base=private_base,
-        outside_base_error=lambda: policy.make_error(
-            f"{policy.product_label} Plugin {label} root is outside its private base",
-            f"{policy.error_code_prefix}_state_permissions_failed",
-        ),
-        private_error=lambda: policy.make_error(
-            f"{policy.product_label} Plugin state root is not private",
-            f"{policy.error_code_prefix}_state_permissions_failed",
-        ),
-    )
-
-
 def prepare_private_state_layout(
     layout: _LegacyStateRoots, *, policy: _LegacyStartupPolicy
 ) -> None:
-    _prepare_tree(
+    policy.prepare_tree(
         layout.root,
         private_base=layout.private_state_base,
         label="state",
-        policy=policy,
     )
-    _prepare_tree(
+    policy.prepare_tree(
         layout.package_root,
         private_base=layout.private_data_base,
         label="data",
-        policy=policy,
     )
     with journal_file_lock(layout.coordination_lock, "exclusive"):
         pass
@@ -1406,17 +1406,15 @@ def _legacy_process_startup_scope(
         )
 
         epoch = resolve_epoch()
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.authority_root,
             private_base=layout.private_data_base,
             label="data",
-            policy=policy,
         )
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.control_root,
             private_base=layout.private_state_base,
             label="state",
-            policy=policy,
         )
         try:
             registration = register_package_product_legacy_runtime(
@@ -1440,11 +1438,10 @@ def _legacy_process_startup_scope(
         )
 
         epoch = resolve_epoch()
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.control_root.parent,
             private_base=layout.private_state_base,
             label="state",
-            policy=policy,
         )
         try:
             prepare_windows_product_control_root(epoch.control_root)

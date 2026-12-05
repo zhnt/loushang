@@ -9,12 +9,39 @@ from loushang.harness.package_product._legacy_runtime import (
     LegacyLifecyclePreBMembers,
     LegacyPackagePreBStoreMembers,
     LegacyPluginLifecycleLayout,
+    LegacyPrivateTreePolicy,
     LegacyProductEpochLayout,
     legacy_product_fence_exists,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+
+
+class CodingPluginLifecycleError(RuntimeError):
+    """Stable Product failure at the common management boundary."""
+
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _lifecycle_error(message: str, code: str) -> CodingPluginLifecycleError:
+    return CodingPluginLifecycleError(message, code=code)
+
+
+_PRIVATE_TREE_POLICY = LegacyPrivateTreePolicy(
+    product_label="Coding",
+    error_code_prefix="coding_plugin",
+    make_error=_lifecycle_error,
+)
+
+
+def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None:
+    _PRIVATE_TREE_POLICY.prepare_tree(path, private_base=private_base, label=label)
+
+
+prepare_coding_plugin_private_tree = _prepare_private_tree
 
 
 @compatibility_record
@@ -64,6 +91,9 @@ def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
 
 # Existing imports and pickle records identify these as Plugin lifecycle values.
 for _layout_export in (
+    CodingPluginLifecycleError,
+    _lifecycle_error,
+    _prepare_private_tree,
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
     resolve_coding_plugin_lifecycle_state_layout,
