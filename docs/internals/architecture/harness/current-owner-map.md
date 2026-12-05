@@ -11871,3 +11871,45 @@ production lines. There is no added compatibility adapter or parallel
 verification path. Coding has 41,025 directory lines and 545 external
 lines, or 41,570 attributed lines. This is 17,897 below fixed main and
 26,570 above the target. Full P1–P4 and native acceptance remain open.
+
+### Remaining source outside imports and function statements
+
+At production source `bdf53f3d1`, the 456 Coding Python files have 41,025
+physical lines. AST import spans cover 9,907 lines. Function-body statement
+spans cover 8,471 lines after omitting leading docstrings. These spans
+count each covered line once within a file and overlap on 311 lines.
+They use statement starts and ends, so a gap between two statements
+can remain outside the count. The table uses this counting rule for all
+six components.
+
+| Component | Files | Physical | Function statements | Imports | Both | Outside both |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Package | 185 | 13,597 | 1,088 | 3,725 | 83 | 8,867 |
+| Composition | 20 | 4,701 | 1,513 | 970 | 18 | 2,236 |
+| Hosted | 48 | 4,632 | 1,231 | 1,062 | 55 | 2,394 |
+| Adapters | 25 | 2,013 | 522 | 448 | 18 | 1,061 |
+| Session | 5 | 1,902 | 675 | 419 | 8 | 816 |
+| Plugin Manager | 16 | 1,669 | 294 | 399 | 7 | 983 |
+
+Even the hypothetical removal of every counted import and function statement
+would leave 22,958 directory lines. Adding 545 externally attributed lines
+would leave 23,503, still 8,503 above the target. Those remaining lines
+include declarations, signatures, comments and whitespace. The calculation
+does not establish a retention minimum. It identifies the limits of a
+migration confined to execution bodies and imports.
+
+The POSIX Worker review family offers a bounded check of declaration costs.
+The registered orphan review and the gated orphan review redeclare ten and
+three fields respectively with the same annotations, defaults and relative
+order as their existing Harness bases. Four other registered fields and
+three gated fields use Coding-specific types. The eight opt-in fields have
+matching annotations and defaults, with different declaration order.
+The public review value probe observes nominal identity, constructor
+metadata, and pickle round trips. Retain the inspected types and field order
+while evaluating reuse of the existing compatible-record helper. A broader
+record consolidation needs the same evidence for each family before
+counting any source as removable.
+[Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
+[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+[Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
