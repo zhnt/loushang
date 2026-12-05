@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from loushang.coding.composition.capabilities import (
-    CODING_ARCH_CAPABILITY,
     CODING_LSP_CAPABILITY,
     coding_capability_mount_mode,
 )
 from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_IDS
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.harness.approval._plugin_resume_parents import (
     require_absent_plugin_resume_effects,
 )
@@ -21,12 +21,20 @@ from loushang.harness.resume_effects import (
 )
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 from loushang.harness.session.composition_evidence import (
-    select_workspace_capability_startup,
+    ResumeCapabilityStartup,
 )
 
 from .activation_attempt import CodingResumeRecoveryRequired
 from .activation_attempt_v2 import CodingActivationAttemptV2
 from .history import CodingResumeHistoryPreview
+
+_RESUME_STARTUP = ResumeCapabilityStartup(
+    historical_plugins={"coding.lsp.default": CODING_LSP_CAPABILITY},
+    resolve_composition=resolve_coding_composition_set,
+    minimal_set_id="coding-minimal",
+    read_mode=lambda settings, capability: coding_capability_mount_mode(settings, capability),
+    unsupported_composition="Coding Resume composition set is unsupported",
+)
 
 
 def _resume_capability_plugins_required(
@@ -36,34 +44,13 @@ def _resume_capability_plugins_required(
     no_tools: NoToolsMode | bool | None,
     history: CodingResumeHistoryPreview,
 ) -> bool:
-    """Select owners for this activation, not all enabled capabilities."""
-    mode = normalize_no_tools(no_tools)
-    if mode == "all":
-        return False
-    if plan_set_id == "coding-minimal":
-        return False
-    lsp_plugin_id = "coding.lsp.default"
-    lsp = coding_capability_mount_mode(settings_manager, CODING_LSP_CAPABILITY)
-    startup = select_workspace_capability_startup(
-        requested=(lsp_plugin_id,),
-        modes={lsp_plugin_id: lsp},
-        allow_workspace_tools=True,
-        excluded=(),
-        may_defer=(lsp_plugin_id,),
-        legacy_disabled=(),
-        # Activation records an intent before startup, even for empty history.
-        has_history=True,
+    """Select owners for this activation using the displayed startup evidence."""
+    return _RESUME_STARTUP.requires_effects(
+        plan_set_id, settings_manager,
+        tools_disabled=normalize_no_tools(no_tools) == "all",
         read_startup=lambda: history.startup,
     )
-    eager_lsp = bool(startup.eager)
-    if plan_set_id == "coding-standard":
-        return eager_lsp
-    if plan_set_id == "coding-architecture":
-        arch = coding_capability_mount_mode(
-            settings_manager, CODING_ARCH_CAPABILITY
-        )
-        return eager_lsp or arch != "disabled"
-    raise ValueError("Coding Resume composition set is unsupported")
+
 
 def _require_no_capability_plugin_effects(
     attempt: CodingActivationAttemptV2,

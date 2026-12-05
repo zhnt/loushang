@@ -22,6 +22,9 @@ from loushang.harness.resume_effects import (
     native_resume_effect_owner_ids as native_resume_effect_owner_ids,
 )
 from loushang.harness.session._resume_continuation import prepare_first_resume_input
+from loushang.harness.session.composition_evidence import (
+    select_resume_startup_effect_owners,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
@@ -91,18 +94,15 @@ def select_first_input_plugins(
         prepare_coding_resume_plugin_effect_owners,
     )
 
-    plugins_enabled = resume_capability_plugins_required(
-        plan_set_id=plan.composition_comparison.candidate_set_id,
-        settings_manager=settings_manager,
-        no_tools=no_tools,
-        history=history,
+    return select_resume_startup_effect_owners(
+        session_dir, plan.session_id,
+        requires_effects=partial(
+            resume_capability_plugins_required,
+            plan_set_id=plan.composition_comparison.candidate_set_id,
+            settings_manager=settings_manager, no_tools=no_tools, history=history,
+        ),
+        relative_state_path=coding_session_plugin_state_relative_path,
+        bind_owners=lambda session_id, state_root: prepare_coding_resume_plugin_effect_owners(
+            session_id=session_id, state_root=state_root,
+        ),
     )
-    state_root = session_dir / coding_session_plugin_state_relative_path(plan.session_id)
-    owners = (
-        prepare_coding_resume_plugin_effect_owners(
-            session_id=plan.session_id, state_root=state_root
-        )
-        if plugins_enabled
-        else ()
-    )
-    return state_root, owners

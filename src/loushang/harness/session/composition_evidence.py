@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
+from pathlib import Path
 from re import fullmatch
 from typing import (
     TYPE_CHECKING,
@@ -556,6 +557,67 @@ def select_workspace_capability_startup(
     return WorkspaceCapabilityStartup(
         eager, deferred, tuple((plugin, plugin in eager) for plugin in modes),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeCapabilityStartup:
+    """Apply the current mount policy to the startup facts displayed by Resume."""
+
+    historical_plugins: Mapping[str, str]
+    resolve_composition: Callable[[str], _CompositionSetPlanRecord]
+    minimal_set_id: str
+    read_mode: Callable[[object | None, str], CapabilityMountMode]
+    unsupported_composition: str
+
+    def requires_effects(
+        self,
+        plan_set_id: str,
+        settings_manager: object | None,
+        *,
+        tools_disabled: bool,
+        read_startup: Callable[[], Mapping[str, object] | None],
+    ) -> bool:
+        if tools_disabled or plan_set_id == self.minimal_set_id:
+            return False
+        historical = select_workspace_capability_startup(
+            requested=self.historical_plugins.keys(),
+            modes={
+                plugin: self.read_mode(settings_manager, capability)
+                for plugin, capability in self.historical_plugins.items()
+            },
+            allow_workspace_tools=True, excluded=(),
+            may_defer=self.historical_plugins.keys(), legacy_disabled=(),
+            # First input records an activation intent before Session startup.
+            has_history=True, read_startup=read_startup,
+        )
+        try:
+            plan = self.resolve_composition(plan_set_id)
+        except (TypeError, ValueError):
+            raise ValueError(self.unsupported_composition) from None
+        current = tuple(
+            self.read_mode(settings_manager, request.capability_id)
+            for request in plan.plugin_requests
+            if request.capability_id is not None
+            and request.plugin_id not in self.historical_plugins
+        )
+        return bool(historical.eager) or any(mode != "disabled" for mode in current)
+
+
+_StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT")
+
+
+def select_resume_startup_effect_owners(
+    session_dir: Path,
+    session_id: str,
+    *,
+    requires_effects: Callable[[], bool],
+    relative_state_path: Callable[[str], Path],
+    bind_owners: Callable[[str, Path], tuple[_StartupEffectOwnerT, ...]],
+) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
+    """Select inert obligations for the original Session's Plugin state scope."""
+    enabled = requires_effects()
+    state_root = session_dir / relative_state_path(session_id)
+    return state_root, bind_owners(session_id, state_root) if enabled else ()
 
 
 def composition_manifest_revision_evidence(
