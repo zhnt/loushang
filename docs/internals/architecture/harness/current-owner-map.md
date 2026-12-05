@@ -11797,16 +11797,17 @@ directed internal Coding edges.
 The archived JUnit entries supplied 166 exact node IDs for the original
 matrix. An interrupted combined run left no report. Recheck batches retain
 their own reports and use the original non-live and host-runtime selectors.
-The 109 completed nodes matched the earlier outcomes exactly, with 105
-passes and four original host-runtime skips. The remaining 57 archived
-nodes have no result in this recheck.
+All 166 archived nodes were reconciled by test identity and outcome. The
+production, Worker and contract reports match the earlier 162 passes and
+four host-runtime skips. The three supplemental reports contain another
+ten passes.
 
 | Area | Current evidence |
 | --- | --- |
 | P1 Worker | Ten controlled admission, start-gate and Resume settlement cases passed. The installed ordinary Worker route, exact orphan recovery and two history V2 variants stayed skipped. |
 | P2 startup and Session | Capability profile, deferred LSP startup and retryable close, and Resume preview disposal passed. Three additional Catalog refresh cases passed for cancellation, publication failure and preflight candidate release. |
-| P3 Hosted | All 20 managed application cases passed, covering ordinary, V1 CWD and V1 HOME sessions, exact scope and owner admission, reconnect, Continuity and failed construction cleanup. All 16 hosted Method and all 17 hosted Goal cases passed. The Goal cases verified bounded stop, detach with fresh authority checks on query, recording failure, failed preparation retirement and retry of the original owner after failed close. The first repository Goal case passed through real Session tools, verification and review. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
-| P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. Four additional Linux cutover cases passed for reviewed local Skill adoption and replay. |
+| P3 Hosted | All 20 managed application, 16 hosted Method, 17 hosted Goal and 35 hosted repository Goal cases passed. These include V1 CWD and V1 HOME reconnect, Continuity, real Session tools with verification and review, bounded stop, failed preparation retirement, cancellation, cross-await revocation, and retry of the original owner without repeating the operation. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
+| P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. All 23 Workflow, Prompt, Channel, Package repair SDK and public SDK cases passed. Four additional Linux cutover cases passed for reviewed local Skill adoption and replay. |
 
 The native AppHost canary evidence applies to its explicit probe entry.
 Ordinary Worker host-runtime and native Windows/macOS acceptance remain
