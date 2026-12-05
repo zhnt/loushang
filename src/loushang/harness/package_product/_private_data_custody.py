@@ -1444,7 +1444,7 @@ class PosixPrivateDataReadCustody(
     desired_state: PluginDesiredStateLedger
 
     if TYPE_CHECKING:
-        _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+        _roots: ClassVar[PrivateDataInstallationRoots[Any]]
         _backup_io: PrivatePosixTreeIO
         _backup_codec: PrivateArchiveCodec[_RestoreSourceT, R]
         _deletion_history: Callable[[Path], _PosixDeletionPreview]
@@ -1456,11 +1456,11 @@ class PosixPrivateDataReadCustody(
         _expiry_plan_type: type[_ExpiryPlanT]
 
     @classmethod
-    def _acquire_read_authority(
-        cls, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
-        *, roots: PrivateDataInstallationRoots[_SessionLayoutT],
+    def open(
+        cls, *, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
     ) -> Self:
         """Transfer the original read-only epoch once the reader is current."""
+        roots = cls._roots
         label = roots.label
         assert_private_read_workspace(workspace, workspace_identity, label=label)
         if layout != roots.layout_for_workspace(workspace):
