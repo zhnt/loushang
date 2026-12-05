@@ -1299,6 +1299,7 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
         self._query_type = query_type
         self._observe_outcome = observe_outcome
         self._query: _QueryT | None = None
+        self._recovery: _ResumeOutcome | None = None
         self._app = app
         self._events = events
         self._records = agent_session_history_records(
@@ -1359,20 +1360,22 @@ class ResumeHistoryActions(Generic[_PreparedT, _HistoryT, _QueryT]):
 
     async def _observe_recovery(self) -> str:
         """Refresh the displayed branch through its original read entry."""
-        query = self._query
-        if query is None:
+        self._recovery = None
+        if self._query is None:
             return RESUME_RECOVERY_REQUIRED
         try:
             refreshed = await self._runtime.preview_resume_history(self._target)
             if self._history is None:
                 raise ValueError("Resume recovery history target changed")
             require_resume_history_extension(self._history, refreshed)
-            outcome = self._observe_outcome(refreshed, query)
-            if outcome.input_record_id is not None:
+            self._recovery = self._observe_outcome(refreshed, self._query)
+            if self._recovery.input_record_id is not None:
                 self._records = agent_session_history_records(refreshed.selected_records)
         except Exception:
             return "Unable to verify the saved input. Recovery is required before another input."
-        return resume_recovery_message(outcome.status, saved_input=outcome.input_record_id is not None)
+        return resume_recovery_message(
+            self._recovery.status, saved_input=self._recovery.input_record_id is not None,
+        )
 
     def _error(self, message: str) -> None:
         self._presenter.present(
