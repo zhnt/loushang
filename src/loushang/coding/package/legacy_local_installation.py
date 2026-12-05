@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
-from typing import Self
 
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_settlement_reader,
 )
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
-    _LegacyLocalInstallationResult,
+    _LegacyLocalEnablementReceipt,
     _LegacyLocalInstallPolicy,
+    _LegacyLocalInstallReceipt,
 )
 from loushang.harness.plugin_management.records import (
-    PluginPackageRevisionRefV1,
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 
 from ..control.settings_store import open_coding_workspace_settings
@@ -76,37 +78,14 @@ _LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingLegacyLocalInstallReceiptV1:
-    acceptance_id: str
-    operation_id: str
-    desired_command_id: str
-    plugin_id: str
-    package_revision: PluginPackageRevisionRefV1
-
-    @classmethod
-    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
-        return cls(
-            result.acceptance_id, result.install_operation_id, result.install_command_id,
-            plugin_id, result.package_revision,
-        )
+@compatibility_record
+class CodingLegacyLocalInstallReceiptV1(_LegacyLocalInstallReceipt):
+    pass
 
 
-@dataclass(frozen=True, slots=True)
-class CodingLegacyLocalEnablementReceiptV1:
-    acceptance_id: str
-    install_operation_id: str
-    install_command_id: str
-    enable_operation_id: str
-    plugin_id: str
-    package_revision: PluginPackageRevisionRefV1
-
-    @classmethod
-    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
-        return cls(
-            result.acceptance_id, result.install_operation_id, result.install_command_id,
-            result.enable_operation_id, plugin_id, result.package_revision,
-        )
+@compatibility_record
+class CodingLegacyLocalEnablementReceiptV1(_LegacyLocalEnablementReceipt):
+    pass
 
 
 __all__ = [

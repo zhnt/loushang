@@ -51,18 +51,13 @@ def adopt_coding_legacy_local_data_review(
 ) -> CodingLegacyLocalDataAdoptionV1:
     """Finish one type-selected, reviewed local data Resource adoption."""
 
-    acceptance, installation, enablement = _PRODUCT_REPLAY.adopt_local(
+    return _PRODUCT_REPLAY.adopt_local(
         lifecycle, workspace=workspace, plugin_id=plugin_id,
         accepted_review_id=accepted_review_id, runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
-    )
-    return CodingLegacyLocalSkillAdoptionV1(
-        acceptance=acceptance,
-        installation=CodingLegacyLocalInstallReceiptV1._from_replay(installation, plugin_id),
-        enablement=(
-            None if enablement is None
-            else CodingLegacyLocalEnablementReceiptV1._from_replay(enablement, plugin_id)
-        ),
+        install_receipt=CodingLegacyLocalInstallReceiptV1,
+        enablement_receipt=CodingLegacyLocalEnablementReceiptV1,
+        adoption_result=CodingLegacyLocalSkillAdoptionV1,
     )
 
 

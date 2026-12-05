@@ -1592,6 +1592,9 @@ def match_legacy_replay_source(
 
 
 _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
+_AdoptionResultT = TypeVar("_AdoptionResultT")
+_InstallReceiptT = TypeVar("_InstallReceiptT", bound="_LegacyLocalInstallReceipt")
+_EnablementReceiptT = TypeVar("_EnablementReceiptT", bound="_LegacyLocalEnablementReceipt")
 
 
 _ReplayRoute = tuple[
@@ -1624,8 +1627,13 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         runtime_version: str,
         runtime_protocol_epoch: int,
         resource_kind: _LegacyResourceKind,
-    ) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
-        """Replay prerequisite removals and settle the reviewed local adoption."""
+        install_receipt: type[_InstallReceiptT],
+        enablement_receipt: type[_EnablementReceiptT],
+        adoption_result: Callable[
+            [_LocalReceiptT, _InstallReceiptT, _EnablementReceiptT | None], _AdoptionResultT
+        ],
+    ) -> _AdoptionResultT:
+        """Settle the reviewed local adoption before projecting its receipts."""
         require_legacy_local_resource_kind(resource_kind)
         binding = self.local_adoptions.bind(layout, workspace, plugin_id)
         self.replay(
@@ -1633,9 +1641,14 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             workspace=workspace, before_local_adoption=True,
             runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         )
-        return binding.adopt(
+        acceptance, installation, enablement = binding.adopt(
             accepted_review_id=accepted_review_id, runtime_version=runtime_version,
             runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
+        )
+        return adoption_result(
+            acceptance,
+            install_receipt._from_replay(installation, plugin_id),
+            None if enablement is None else enablement_receipt._from_replay(enablement, plugin_id),
         )
 
     def replay(
@@ -1955,6 +1968,43 @@ class _LegacyLocalInstallationResult(NamedTuple):
     install_command_id: str
     enable_operation_id: str
     package_revision: PluginPackageRevisionRefV1
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _LegacyLocalInstallReceipt:
+    __slots__ = ()
+
+    acceptance_id: str
+    operation_id: str
+    desired_command_id: str
+    plugin_id: str
+    package_revision: PluginPackageRevisionRefV1
+
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cast(Callable[..., Self], cls)(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            plugin_id, result.package_revision,
+        )
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _LegacyLocalEnablementReceipt:
+    __slots__ = ()
+
+    acceptance_id: str
+    install_operation_id: str
+    install_command_id: str
+    enable_operation_id: str
+    plugin_id: str
+    package_revision: PluginPackageRevisionRefV1
+
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cast(Callable[..., Self], cls)(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            result.enable_operation_id, plugin_id, result.package_revision,
+        )
 
 
 @dataclass(frozen=True, slots=True)
