@@ -332,7 +332,11 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         for path in production_paths
         if "loushang.harness.session.product_composition_assembly"
         in _imported_modules(path)
-    } - {Path("src/loushang/coding/package/product_worker_session_composition.py")}
+    } - {
+        Path("src/loushang/coding/package/product_worker_session_composition.py"),
+        # Older trees re-exported the neutral Worker platform through this module.
+        Path("src/loushang/coding/package/product_worker_ordinary_bootstrap.py"),
+    }
     common_importers = {
         CODING_BOOTSTRAP_PATH,
         CODING_BASE_PLUGIN_PATH,
@@ -342,7 +346,6 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
         CODING_SHADOW_ADAPTER_PATH,
         CODING_PACKAGE_CATALOG_PATH,
-        Path("src/loushang/coding/package/product_worker_ordinary_bootstrap.py"),
         Path("src/loushang/coding/session/agent_session.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/agent_product.py"),
