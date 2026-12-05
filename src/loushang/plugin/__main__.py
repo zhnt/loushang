@@ -14,13 +14,14 @@ from loushang.harness.plugin_authoring.cli import (
 )
 from loushang.plugin._coding_data_scaffold import create_coding_data_scaffold
 from loushang.plugin._coding_data_skill_wheel import (
-    write_coding_data_prompt_wheel,
-    write_coding_data_skill_wheel,
-    write_coding_data_theme_wheel,
+    build_coding_data_prompt_wheel,
+    build_coding_data_skill_wheel,
+    build_coding_data_theme_wheel,
 )
 from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
 from loushang.plugin._coding_local_worker_wheel import (
-    write_coding_local_worker_candidate_wheel,
+    build_coding_local_worker_candidate_wheel,
+    coding_local_worker_candidate_wheel_filename,
 )
 from loushang.plugin._conformance import (
     PluginExecutionConformanceError,
@@ -39,7 +40,7 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
             build_help="build one Coding data Skill wheel",
             description="Build one data Skill wheel; Product install and Session use are separate checks.",
             default_name=lambda source: source.parent.name,
-            write=write_coding_data_skill_wheel,
+            build=build_coding_data_skill_wheel,
         ),
         DataWheelCommand(
             kind="prompt",
@@ -48,7 +49,7 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
             build_help="build one Coding data Prompt wheel",
             description="Build one data Prompt wheel; Product install and Session use are separate checks.",
             default_name=lambda source: source.stem,
-            write=write_coding_data_prompt_wheel,
+            build=build_coding_data_prompt_wheel,
         ),
         DataWheelCommand(
             kind="theme",
@@ -57,7 +58,7 @@ _DATA_AUTHOR_CLI = DataWheelAuthorCli(
             build_help="build one Coding Screen Theme candidate wheel; Product rollout remains gated",
             description="Build one Coding Screen Theme candidate wheel; Product rollout remains gated.",
             default_name=lambda source: source.stem,
-            write=write_coding_data_theme_wheel,
+            build=build_coding_data_theme_wheel,
             validate=False,
         ),
     ),
@@ -139,7 +140,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
             parser, args, default_tag=_WORKER_TAGS.__getitem__,
-            write=write_coding_local_worker_candidate_wheel,
+            build=build_coding_local_worker_candidate_wheel,
+            filename=coding_local_worker_candidate_wheel_filename,
             profile_id="coding-local-worker-candidate-v1",
         )
     try:
