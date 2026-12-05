@@ -414,7 +414,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
-        registrations = prepare_catalog_owner_bindings(
+        prepare_registrations = partial(
+            prepare_catalog_owner_bindings,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
             legacy_base=coding_base_plugin_assembly,
             legacy_session=coding_base_plugin_session_assembly,
@@ -497,7 +498,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,
-            registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
+            prepare_registrations=prepare_registrations, worker=worker, worker_tool=coding_worker_turn_tool,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 

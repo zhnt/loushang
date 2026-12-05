@@ -1213,9 +1213,11 @@ class _PreparedStartupPlugin(Protocol):
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedStartupPlugin)
 
 
+@contextmanager
 def hold_session_construction_resources(
     profile: ResolvedRuntimeProfile,
     *,
+    prepare_registrations: Callable[[], PreparedOwnerBindings],
     candidate: StagedResourceCompositionCandidate | None,
     side_question: LegacySideQuestionBinding | None,
     resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
@@ -1223,57 +1225,58 @@ def hold_session_construction_resources(
     capability: _PublishedCapabilityComposition | None,
     base: _PreparedStartupPlugin | None,
     product_label: str,
-) -> AbstractContextManager[
-    tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
+) -> Iterator[
+    tuple[
+        StagedResourceCompositionCandidate,
+        Callable[[], LegacySideQuestionBinding],
+        PreparedOwnerBindings,
+    ]
 ]:
-    """Retain only locally prepared bindings until direct Session construction succeeds."""
-    resolution = (
-        resolve_profile()
-        if resolve_profile is not None and (candidate is None or side_question is None)
-        else None
-    )
-    runtime = prepare_session_resource_candidate(
-        profile, candidate=candidate, resolution=resolution,
-    )
+    """Retain prepared bindings from registration through direct Session construction."""
+    runtime: StagedResourceCompositionCandidate | None = None
     owned_side_question = None
-
-    def bind_side_question() -> LegacySideQuestionBinding:
-        nonlocal owned_side_question
-        if side_question is not None:
-            return side_question
-        owned_side_question = (
-            resolution.bind_side_question()
-            if resolution is not None
-            else bind_legacy_side_question(runtime.profile)
+    try:
+        registrations = prepare_registrations()
+        resolution = (
+            resolve_profile()
+            if resolve_profile is not None and (candidate is None or side_question is None)
+            else None
         )
-        return owned_side_question
+        prepared = prepare_session_resource_candidate(
+            profile, candidate=candidate, resolution=resolution,
+        )
+        runtime = prepared
 
-    @contextmanager
-    def hold() -> Iterator[
-        tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
-    ]:
-        try:
-            yield runtime, bind_side_question
-        except BaseException as error:
-            lease = worker_tool_lease()
-            abort = capability.abort_unpublished if capability is not None else None
-            close = base.close if base is not None else None
-            steps: list[CleanupStep] = []
-            if lease is not None:
-                rollback = cast("Callable[[], None]", lease.rollback_registration)
-                steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
-            if abort is not None:
-                steps.append((f"{product_label} Capability Plugin evidence cleanup", abort))
-            if close is not None:
-                steps.append((f"{product_label} base Plugin evidence cleanup", close))
-            if owned_side_question is not None:
-                steps.append(("direct Session side-question cleanup", owned_side_question.dispose))
-            if candidate is None:
-                steps.append(("direct Session capability cleanup", runtime.dispose))
-            run_cleanup_steps(error, steps)
-            raise
+        def bind_side_question() -> LegacySideQuestionBinding:
+            nonlocal owned_side_question
+            if side_question is not None:
+                return side_question
+            owned_side_question = (
+                resolution.bind_side_question()
+                if resolution is not None
+                else bind_legacy_side_question(prepared.profile)
+            )
+            return owned_side_question
 
-    return hold()
+        yield prepared, bind_side_question, registrations
+    except BaseException as error:
+        lease = worker_tool_lease()
+        abort = capability.abort_unpublished if capability is not None else None
+        close = base.close if base is not None else None
+        steps: list[CleanupStep] = []
+        if lease is not None:
+            rollback = cast("Callable[[], None]", lease.rollback_registration)
+            steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
+        if abort is not None:
+            steps.append((f"{product_label} Capability Plugin evidence cleanup", abort))
+        if close is not None:
+            steps.append((f"{product_label} base Plugin evidence cleanup", close))
+        if owned_side_question is not None:
+            steps.append(("direct Session side-question cleanup", owned_side_question.dispose))
+        if candidate is None and runtime is not None:
+            steps.append(("direct Session capability cleanup", runtime.dispose))
+        run_cleanup_steps(error, steps)
+        raise
 
 
 class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
@@ -1322,7 +1325,7 @@ def initialize_prepared_agent_session(
     product_base: _PreparedSessionInputs | None,
     capabilities: _PublishedCapabilityComposition | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
-    registrations: PreparedOwnerBindings,
+    prepare_registrations: Callable[[], PreparedOwnerBindings],
     worker: _WorkerOrdinarySessionBindingMethods | None,
     worker_tool: _WorkerQueryTool | None,
     product_id: str,
@@ -1335,6 +1338,7 @@ def initialize_prepared_agent_session(
 
     with hold_session_construction_resources(
         profile,
+        prepare_registrations=prepare_registrations,
         candidate=candidate,
         side_question=side_question,
         resolve_profile=resolve_profile,
@@ -1342,7 +1346,7 @@ def initialize_prepared_agent_session(
         capability=capabilities,
         base=base_preparation,
         product_label=product_label,
-    ) as (runtime, bind_side_question):
+    ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
             defaults, base_tools, active=active, activate_new=activate_new,
         )

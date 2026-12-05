@@ -4567,7 +4567,7 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     coding_session = Path(
         "src/loushang/coding/session/agent_session.py"
     ).read_text(encoding="utf-8")
-    assert "registrations = prepare_catalog_owner_bindings(" in coding_session
+    assert "prepare_registrations = partial(\n            prepare_catalog_owner_bindings," in coding_session
     assert "build_legacy_base=build_coding_base_plugin_owners" in coding_session
     session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
         encoding="utf-8"
