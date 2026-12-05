@@ -47,6 +47,9 @@ from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionFactoryV1,
 )
+from loushang.coding.package.product_runtime import (
+    CodingFencedProductApplicationSelection,
+)
 from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
@@ -618,11 +621,11 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
@@ -1109,11 +1112,11 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(

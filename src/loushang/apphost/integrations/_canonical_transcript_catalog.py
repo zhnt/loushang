@@ -113,6 +113,7 @@ if TYPE_CHECKING:
     from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.capabilities.tools import ToolSelection
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
@@ -573,6 +574,12 @@ class _HostedWritableSessionInputs(TypedDict, Generic[ManagerT]):
 _HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
 
 
+class _SelectHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
+    def __call__(
+        self, manager: _HostedFactoryManagerT, /, *, settings_manager: SettingsManager,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
 class _HoldHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
     def __call__(
         self, manager: _HostedFactoryManagerT, /, *, services: BootstrapServices,
@@ -641,9 +648,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
-        default_runtime_factory: Callable[
-            [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
-        ],
+        default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
         hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
         build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
         project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
@@ -668,7 +673,9 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             services = services_factory(workspace.settings_cwd)
             policy = workspace_tool_runtime_settings(services.settings_manager).policy_engine
             if runtime_factory is None:
-                selected_factory = default_runtime_factory(manager, services)
+                selected_factory = default_runtime_factory(
+                    manager, settings_manager=services.settings_manager,
+                )
             else:
                 selected_factory = runtime_factory(manager)
                 if selected_factory is None:
@@ -875,9 +882,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
-        default_runtime_factory: Callable[
-            [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
-        ],
+        default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
         hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
         build_resume: Callable[
             [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT], Callable[[], BootstrapServices]],

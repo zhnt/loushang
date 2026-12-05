@@ -210,13 +210,6 @@ class CodingRealHostedSessionFactoryV1:
             CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
         )
 
-    def _default_product_factory_for_session(
-        self, manager: SessionManager, services: BootstrapServices
-    ) -> PackageProductRuntimeFactoryPort | None:
-        return self._construction.runtime_selection.factory_for_session(
-            manager, settings_manager=services.settings_manager
-        )
-
     async def close(self) -> None:
         self._construction.close()
 
@@ -239,7 +232,7 @@ class CodingRealHostedSessionFactoryV1:
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
             tools=self._tools, model=self._model, services_factory=self._services_factory,
             runtime_factory=self._package_product_runtime_factory_for_session,
-            default_runtime_factory=self._default_product_factory_for_session,
+            default_runtime_factory=self._construction.runtime_selection.factory_for_session,
             hold_runtime_factory=hold_ordinary_coding_session_factory,
             build_resume=self._bind_resume, build_writable=self._build_writable,
             project_writable=CodingRealHostedSessionV1,

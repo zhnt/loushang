@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.local_application import import_foreground_continuity
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.registry import ManagedMuxReservationV1
 from loushang.appservice import (
@@ -21,13 +22,17 @@ from loushang.appservice import (
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.coding.hosted import macos_service
 from loushang.coding.hosted.foreground import NamedMuxProvisioner
-from loushang.coding.hosted.managed.bootstrap import import_foreground_continuity
 from loushang.coding.hosted.managed.service import ServiceControlError
 from tests.apphost.test_managed_mux_recovery import owners as _owners
 from tests.apphost.test_managed_mux_recovery import recovery, successor
 from tests.appservice.test_continuity_runtime import _Resolver
 
 owners = _owners
+
+
+@pytest.fixture(name="tmp_path")
+def private_workspace(standalone_workspace):
+    return standalone_workspace
 
 
 def test_fresh_home_does_not_query_launchd(tmp_path, monkeypatch):

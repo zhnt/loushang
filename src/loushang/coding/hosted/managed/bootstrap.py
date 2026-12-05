@@ -6,10 +6,7 @@ returned application attempt retains admission before its explicit open.
 
 from __future__ import annotations
 
-import asyncio as asyncio
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from hashlib import sha256 as sha256
 from pathlib import Path
 from secrets import token_hex
 
@@ -18,29 +15,15 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._foreground_launch import (
     validate_managed_application_launch,
 )
-from loushang.apphost.local_application import (
-    _prepare_explicit_managed_local_launch,
-)
-from loushang.apphost.local_application import (
-    import_foreground_continuity as _import_foreground_continuity,
-)
-from loushang.apphost.managed._files import ManagedStorageError as ManagedStorageError
-from loushang.apphost.managed.invocation import ManagedChildInvocationV1
-from loushang.appservice.continuity import ApplicationContinuityRecordV1
-from loushang.appservice.continuity_file import (
-    JsonFileApplicationContinuityStoreV1 as JsonFileApplicationContinuityStoreV1,
-)
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import (
     _MANAGED_CATALOG,
     CODING_MANAGED_APPLICATION_PROFILE_ID,
 )
 from loushang.coding.hosted.bootstrap import (
-    CodingHostedLaunchV1,
     _create_coding_attempt,
 )
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-from loushang.coding.hosted.local import CodingLocalLaunchV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -61,16 +44,6 @@ class CodingManagedApplicationLaunchV1:
             self.application_id, self.host_root, self.application_root, self.session_root,
             self.store_state_root,
         )
-
-
-async def import_foreground_continuity(
-    root: Path, import_record: Callable[[ApplicationContinuityRecordV1], ApplicationContinuityRecordV1], *,
-    application_id: str, service_id: str, attempt_id: str,
-) -> None:
-    """Transfer receipts under the same lease used by the Coding application."""
-    await _import_foreground_continuity(
-        root, import_record, application_id=application_id, service_id=service_id, attempt_id=attempt_id,
-    )
 
 
 def create_coding_managed_attempt(
@@ -101,22 +74,4 @@ def create_coding_managed_attempt(
     )
 
 
-def create_coding_managed_launch(
-    invocation: ManagedChildInvocationV1, *, application_id: str, endpoint: str,
-    cwd_sessions: Path, home_sessions: Path, session_discovery: bool = False,
-) -> CodingLocalLaunchV1:
-    """Bind Coding to exactly the invocation workspace and managed layout.
-
-    Session roots remain explicit and pass the existing G16 disjoint-root
-    checks. They are not decoded from the neutral message or inferred from cwd;
-    the canonical shared default catalog must be admitted separately before
-    managed CLI activation. No factory or model selection comes from this value.
-    """
-    return _prepare_explicit_managed_local_launch(
-        invocation, product_id="coding", application_id=application_id, endpoint=endpoint,
-        cwd_sessions=cwd_sessions, home_sessions=home_sessions, session_discovery=session_discovery,
-        make_application=CodingHostedLaunchV1, make_local_launch=CodingLocalLaunchV1,
-    )
-
-
-__all__ = ["CodingManagedApplicationLaunchV1", "create_coding_managed_attempt", "create_coding_managed_launch"]
+__all__ = ["CodingManagedApplicationLaunchV1", "create_coding_managed_attempt"]
