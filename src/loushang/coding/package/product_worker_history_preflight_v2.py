@@ -40,11 +40,6 @@ class CodingWorkerV2SealError(WorkerOperationError):
     pass
 
 
-# Keep original exception references importable from their pickle modules.
-CodingWorkerV2OwnerCommitError.__module__ = "loushang.coding.package.product_worker_history_commit_v2"
-CodingWorkerV2RetirementError.__module__ = "loushang.coding.package.product_worker_history_retire_v2"
-CodingWorkerV2SealError.__module__ = "loushang.coding.package.product_worker_history_rotate_v2"
-
 _PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCommands[
     CodingWorkerHistoryRetentionReviewV1, CodingWorkerPreparedProductCutoverV2,
     CodingWorkerV2PreparationIntent, CodingWorkerProductCutoverIndexV2,
@@ -59,12 +54,3 @@ _PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCommands[
     seal_error_type=CodingWorkerV2SealError,
     publication=HistoryPublication(_HISTORY_READER),
 )
-
-
-prepare_coding_product_worker_history_cutover_v2 = _PRODUCT_HISTORY_CUTOVER.prepare
-
-
-__all__ = [
-    "CodingWorkerCutoverPreflightError",
-    "prepare_coding_product_worker_history_cutover_v2",
-]

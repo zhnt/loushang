@@ -16,14 +16,8 @@ from loushang.coding.package.product_worker_history_v2_names import (
     semantic_base_name,
 )
 
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_worker_v2_owner_under_guard,
-)
 from loushang.coding.package.product_worker_history_preflight_v2 import (
     _PRODUCT_HISTORY_CUTOVER,
-)
-from loushang.coding.package.product_worker_history_retire_v2 import (
-    retire_coding_worker_v2_history_under_guard,
 )
 from loushang.harness.journal._rooted_io import RootedFile
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
@@ -53,7 +47,7 @@ def observe_publication(case, root, patch):
             if case != "commit-missing-lock":
                 _locks(rooted)
             if case.startswith("retire-"):
-                commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                 if case == "retire-bad-ledger":
                     rooted.sibling(DELETION_LEDGER_NAME).create_new(b"{}")
     elif case == "rollback-changed":
@@ -119,11 +113,11 @@ def observe_publication(case, root, patch):
                 elif case.startswith("rollback-"):
                     result = _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
                 elif case.startswith("commit-"):
-                    result = commit_coding_worker_v2_owner_under_guard(
+                    result = _PRODUCT_HISTORY_CUTOVER.commit_under_guard(
                         rooted, prepared=prepared
                     )
                 else:
-                    result = retire_coding_worker_v2_history_under_guard(rooted)
+                    result = _PRODUCT_HISTORY_CUTOVER.retire_under_guard(rooted)
             value = (
                 result
                 if isinstance(result, bool)

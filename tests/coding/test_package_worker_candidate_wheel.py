@@ -102,20 +102,11 @@ from loushang.coding.package.product_worker_history_checkpoint import (
     repair_coding_product_worker_history_checkpoint_append,
     rollback_coding_product_worker_history_checkpoint_tail,
 )
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_product_worker_v2_owner,
-)
 from loushang.coding.package.product_worker_history_preflight_v2 import (
     _PRODUCT_HISTORY_CUTOVER,
 )
 from loushang.coding.package.product_worker_history_retention import (
     review_coding_product_worker_history_retention,
-)
-from loushang.coding.package.product_worker_history_retire_v2 import (
-    retire_coding_product_worker_v2_history,
-)
-from loushang.coding.package.product_worker_history_rotate_v2 import (
-    seal_coding_product_worker_v1_history_for_v2,
 )
 from loushang.coding.package.product_worker_installed_native import (
     _product_native_release_custody,
@@ -6697,7 +6688,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
                 product
             ) == (checkpoint, repaired, fresh, anchored)
         gc.prepare()
-        cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+        cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
         assert cutoffs == (1, 1, 1, 1, 1)
         sealed = publish_coding_product_worker_history_checkpoint(
             product, attempt_id=attempt_id
@@ -6710,20 +6701,20 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             product, first_retained_generations=cutoffs
         )
         assert staged.checkpoint_digest == sealed.record_digest
-        committed = commit_coding_product_worker_v2_owner(
+        committed = _PRODUCT_HISTORY_CUTOVER.commit_owner(
             product, first_retained_generations=cutoffs
         )
         assert committed.checkpoint_digest == sealed.record_digest
         gc.prepare()
-        assert retire_coding_product_worker_v2_history(product)
-        assert not retire_coding_product_worker_v2_history(product)
+        assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
+        assert not _PRODUCT_HISTORY_CUTOVER.retire_history(product)
         with product.gc_gate.read_guard():
             assert read_coding_product_worker_history_checkpoints_under_gc_guard(
                 product
             ) == (checkpoint, repaired, fresh, anchored, sealed)
         gc.prepare()
         assert (
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
             == committed
@@ -7134,7 +7125,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         publish_coding_product_worker_history_checkpoint(
             product, attempt_id=gate.attempt_id
         )
-        cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+        cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
         publish_coding_product_worker_history_checkpoint(
             product, attempt_id=gate.attempt_id
         )
@@ -7175,10 +7166,10 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         gc_writer_thread.join(timeout=2)
         assert gc_writer_finished.is_set()
         assert not gc_writer_errors
-        commit_coding_product_worker_v2_owner(
+        _PRODUCT_HISTORY_CUTOVER.commit_owner(
             product, first_retained_generations=cutoffs
         )
-        assert retire_coding_product_worker_v2_history(product)
+        assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
         assert not (product.state_root / "worker-start-gates.g00000000.jsonl").exists()
         archive_path = product.state_root / "worker-history-v2-no-effect-archive.json"
         archive_bytes = archive_path.read_bytes()
@@ -7420,17 +7411,17 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             product, attempt_id=prior_gate.attempt_id
         )
         if prior_cutover:
-            cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+            cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=prior_gate.attempt_id
             )
             _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
-            assert retire_coding_product_worker_v2_history(product)
+            assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
             gc.prepare()
         after_revoke = opt_in_owner.current(_PLUGIN)
         assert after_revoke is not None
@@ -7496,7 +7487,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=gate.attempt_id
             )
-            cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+            cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
             assert cutoffs[-1] > 0
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=gate.attempt_id
@@ -7512,10 +7503,10 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
-            assert retire_coding_product_worker_v2_history(product)
+            assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
             gc.prepare()
     finally:
         reopened.close()

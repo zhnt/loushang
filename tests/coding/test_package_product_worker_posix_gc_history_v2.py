@@ -10,12 +10,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_worker_v2_owner_under_guard,
+from loushang.coding.package.product_worker_history_segments import (
+    _head_name,
+    _segment_name,
 )
+from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
+
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
+)
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
@@ -23,11 +28,6 @@ from loushang.coding.package.product_worker_history_read_v2 import (
 from loushang.coding.package.product_worker_history_retention import (
     _history_proof_bindings,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
 from loushang.coding.package.product_worker_posix_gc_history import (
     CodingPosixWorkerGcHistoryAuthority,
 )
@@ -49,7 +49,7 @@ def test_v2_gc_requires_five_streams_before_old_attempt_closure(
     with _rooted(tmp_path) as rooted:
         prepared = _write_sources(rooted)
         _locks(rooted)
-        commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
     root_fd = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
     try:
         require_committed_v2_history(
@@ -92,7 +92,7 @@ def test_v2_gc_accepts_exact_deletion_debt_but_refuses_unlogged_loss(
     with _rooted(tmp_path) as rooted:
         prepared = _write_sources(rooted)
         _locks(rooted)
-        commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+        _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
     with _rooted(tmp_path) as rooted:
         stem = "worker-supervisor"
         rooted.sibling(_segment_name(stem, 0)).unlink()

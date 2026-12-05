@@ -736,11 +736,19 @@ def observe(name, base, patch):
             completed_path.write_bytes(canonical_json_bytes(raw) + b"\n")
 
     if program == "v2-reopen":
+        from loushang.coding.package.product_worker_history_segments import (
+            CodingWorkerSegmentManifestV1,
+            _head_name,
+            _segment_name,
+            read_coding_worker_segmented_history,
+            seal_coding_worker_active_segment,
+        )
+        from loushang.coding.package.product_worker_history_v2_names import (
+            DELETION_LEDGER_NAME,
+        )
+
         from loushang.coding.package.product_worker_history_checkpoint import (
             publish_coding_product_worker_history_checkpoint,
-        )
-        from loushang.coding.package.product_worker_history_commit_v2 import (
-            commit_coding_worker_v2_owner_under_guard,
         )
         from loushang.coding.package.product_worker_history_deletion_v2 import (
             CodingWorkerV2DeletionLedger,
@@ -818,7 +826,7 @@ def observe(name, base, patch):
             assert prepared.no_effect_archive is not None
             with _rooted(root) as rooted:
                 _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
-                commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                 if case == "retired":
                     for stem in (
                         "worker-opt-in",

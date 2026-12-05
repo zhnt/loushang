@@ -9,12 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from loushang.coding.package import product_worker_history_preflight_v2 as preflight
 from loushang.coding.package.product_worker_history_segments import (
     CodingWorkerHistorySegmentError,
     initialize_coding_worker_active_head,
 )
+
+from loushang.coding.package import product_worker_history_preflight_v2 as preflight
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     capture_coding_worker_history_streams_under_gc_guard,
@@ -154,7 +154,7 @@ def test_product_preflight_refuses_open_closure_before_preparing(
         preflight.CodingWorkerCutoverPreflightError,
         match="coding_worker_v2_product_closure_unproven",
     ):
-        preflight.prepare_coding_product_worker_history_cutover_v2(
+        preflight._PRODUCT_HISTORY_CUTOVER.prepare(
             product, first_retained_generations=(1, 1, 1, 1, 1)
         )
     assert calls == [
@@ -180,7 +180,7 @@ def test_product_preflight_refuses_open_closure_before_preparing(
             ),
         ),
     )
-    prepared = preflight.prepare_coding_product_worker_history_cutover_v2(
+    prepared = preflight._PRODUCT_HISTORY_CUTOVER.prepare(
         product, first_retained_generations=(1, 1, 1, 1, 1)
     )
     assert prepared.index.checkpoint_digest == checkpoint.record_digest

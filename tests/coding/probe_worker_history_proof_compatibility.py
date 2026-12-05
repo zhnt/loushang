@@ -410,6 +410,7 @@ def observe(name, base, patch):
                 _head_bytes,
                 _head_name,
             )
+
             from loushang.coding.package.product_worker_opt_in import (
                 CodingWorkerOptInDecisionV1,
             )
@@ -544,9 +545,6 @@ def observe(name, base, patch):
     (root / "coding-backup-types.json").chmod(0o600)
 
     if program == "v2":
-        from loushang.coding.package.product_worker_history_deletion_v2 import (
-            CodingWorkerV2DeletionLedger,
-        )
         from loushang.coding.package.product_worker_history_segments import (
             _head_name,
             _segment_name,
@@ -554,6 +552,10 @@ def observe(name, base, patch):
         from loushang.coding.package.product_worker_history_v2_names import (
             DELETION_LEDGER_NAME,
             PRODUCT_OWNER_INDEX_NAME,
+        )
+
+        from loushang.coding.package.product_worker_history_deletion_v2 import (
+            CodingWorkerV2DeletionLedger,
         )
 
         with _rooted(root) as rooted:
@@ -920,11 +922,14 @@ def observe(name, base, patch):
                 )
 
         if case.startswith("archive-"):
+            from loushang.coding.package.product_worker_history_segments import (
+                CodingWorkerSegmentManifestV1,
+                read_coding_worker_segmented_history,
+                seal_coding_worker_active_segment,
+            )
+
             from loushang.coding.package.product_worker_history_checkpoint import (
                 publish_coding_product_worker_history_checkpoint,
-            )
-            from loushang.coding.package.product_worker_history_commit_v2 import (
-                commit_coding_worker_v2_owner_under_guard,
             )
             from loushang.coding.package.product_worker_history_deletion_v2 import (
                 CodingWorkerV2DeletionLedger,
@@ -997,7 +1002,7 @@ def observe(name, base, patch):
                 assert prepared.no_effect_archive is not None
                 with _rooted(root) as rooted:
                     _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
-                    commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                    _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                     if case in {"archive-retired", "archive-missing-ledger"}:
                         for stem in (
                             "worker-opt-in",
