@@ -1210,7 +1210,7 @@ class WindowsProductBackup(
             read_expiry=self._expiry_history, label=self._targets.label,
         )
 
-    def _retain_backup(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
+    def retain(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         source_root = self._root_for(key)
@@ -1225,16 +1225,16 @@ class WindowsProductBackup(
                 package_root=self.layout.package_root,
             )
 
-    def _verify_backup(self, key: PluginInstallationKeyV1, backup_id: str) -> _RetainedArchiveReceiptT:
+    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         self._root_for(key)
         label = targets.roots.label
-        if not _is_backup_id(backup_id):
+        if not _is_backup_id(backup_id_value):
             raise ValueError(f"{label} backup ID is invalid")
         with offline, WindowsPrivateDirectoryAcl() as acl:
             require_private_backup_installation_history(self.product, key, label=label)
-            return self._archive_io.verify_retained(self._backup_parent(key), backup_id, key, acl)
+            return self._archive_io.verify_retained(self._backup_parent(key), backup_id_value, key, acl)
 
 
 _BorrowedRestoreT = TypeVar("_BorrowedRestoreT")
