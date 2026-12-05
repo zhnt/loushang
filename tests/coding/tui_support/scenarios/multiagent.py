@@ -7,6 +7,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -1876,6 +1877,20 @@ def _child_approval_playback() -> object:
         input_chunks.put_nowait("run child approval\r")
         approval_keys = ("s", "y", "\x1b")
 
+        class ApprovalPlaybackOutput(StringIO):
+            pending_key: str | None = None
+            flushed_position = 0
+
+            def flush(self) -> None:
+                position = self.tell()
+                if position > self.flushed_position and self.pending_key is not None:
+                    input_chunks.put_nowait(self.pending_key)
+                    self.pending_key = None
+                self.flushed_position = position
+                super().flush()
+
+        output = ApprovalPlaybackOutput()
+
         async def read_input_chunk(_stdin: TextIO) -> str:
             return await input_chunks.get()
 
@@ -1897,7 +1912,7 @@ def _child_approval_playback() -> object:
         def present(payload: dict[str, object]) -> None:
             approval_payloads.append(dict(payload))
             _open_approval_payload(manager, payload)
-            input_chunks.put_nowait(approval_keys[len(approval_payloads) - 1])
+            output.pending_key = approval_keys[len(approval_payloads) - 1]
 
         resolver.set_request_presenter(
             present,
@@ -1998,6 +2013,7 @@ def _child_approval_playback() -> object:
             handle_prompt=run_prompt,
             handle_surface_intent=manager.handle_surface_intent,
             input_chunk_reader=read_input_chunk,
+            output=output,
         )
 
         assert result.exit_code == 0, result.text

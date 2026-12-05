@@ -345,11 +345,12 @@ class ConversationScreenLoopPlayback(Generic[ScreenAppT]):
         is_local_command: LocalCommandPredicate | None = None,
         terminal_mode_factory: TerminalModeFactory | None = None,
         input_chunk_reader: InputChunkReader | None = None,
+        output: StringIO | None = None,
     ) -> ConversationScreenLoopPlaybackResult[ScreenAppT]:
         if chunks and input_chunk_reader is not None:
             raise ValueError("playback accepts either timed chunks or an input reader")
         scripted_chunks = tuple(_coerce_chunk(chunk) for chunk in chunks)
-        stdout = StringIO()
+        stdout = StringIO() if output is None else output
         stdin = StringIO("")
         if scripted_chunks:
             input_chunk_reader = TimedInputChunkReader(scripted_chunks)
