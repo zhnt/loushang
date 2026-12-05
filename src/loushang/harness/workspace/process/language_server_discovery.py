@@ -63,6 +63,34 @@ class _DiscoverSessionDefinitions(Protocol[_DefinitionT]):
     ) -> tuple[_DefinitionT, ...]: ...
 
 
+def language_server_config_paths(
+    settings_manager: object | None,
+    *,
+    default_project: Callable[[], Path],
+) -> tuple[ConfigPath, ConfigPath]:
+    """Read the active settings roots before opening any server declarations."""
+    global_base = getattr(settings_manager, "global_base_dir", None)
+    project_base = getattr(settings_manager, "project_base_dir", None)
+    global_config = Path(global_base) / "lsp.json" if global_base is not None else False
+    project_config = Path(project_base) / "lsp.json" if project_base is not None else default_project()
+    return global_config, project_config
+
+
+def reject_untrusted_project_server(
+    definition: LanguageServerDefinition,
+    trusted: LanguageServerDefinition | None,
+    *,
+    command_rejection: str,
+    environment_rejection: str,
+) -> str | None:
+    """Require command authority from a user declaration or built-in default."""
+    if trusted is None or definition.command != trusted.command:
+        return command_rejection
+    if definition.environment:
+        return environment_rejection
+    return None
+
+
 _BASELINE_ENVIRONMENT_NAMES = frozenset(
     {
         "CONDA_PREFIX",

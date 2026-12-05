@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.lsp.model import LspServerDefinition
@@ -20,6 +21,8 @@ from loushang.harness.workspace.process.language_server_discovery import (
 from loushang.harness.workspace.process.language_server_discovery import (
     default_language_server_environment,
     discover_language_server_catalog,
+    language_server_config_paths,
+    reject_untrusted_project_server,
 )
 
 
@@ -60,17 +63,10 @@ def coding_lsp_config_paths(
 ) -> tuple[ConfigPath, ConfigPath]:
     """Resolve Product config beside the active generic settings layers."""
 
-    global_base = getattr(settings_manager, "global_base_dir", None)
-    project_base = getattr(settings_manager, "project_base_dir", None)
-    global_path: ConfigPath = (
-        Path(global_base) / "lsp.json" if global_base is not None else False
+    return language_server_config_paths(
+        settings_manager,
+        default_project=partial(default_project_lsp_config_path, workspace_root),
     )
-    project_path: ConfigPath = (
-        Path(project_base) / "lsp.json"
-        if project_base is not None
-        else default_project_lsp_config_path(workspace_root)
-    )
-    return global_path, project_path
 
 
 def default_lsp_environment(
@@ -166,20 +162,17 @@ def discover_lsp_catalog(
     ))
 
 
-def _project_rejection(
-    definition: LspServerDefinition, trusted: LspServerDefinition | None,
-) -> str | None:
-    if trusted is None or definition.command != trusted.command:
-        return (
-            "project config cannot introduce or alter a process command; "
-            "add the complete command to user-level Coding lsp.json first"
-        )
-    if definition.environment:
-        return (
-            "project config cannot set process environment overrides; "
-            "configure them in user-level Coding lsp.json"
-        )
-    return None
+_project_rejection = partial(
+    reject_untrusted_project_server,
+    command_rejection=(
+        "project config cannot introduce or alter a process command; "
+        "add the complete command to user-level Coding lsp.json first"
+    ),
+    environment_rejection=(
+        "project config cannot set process environment overrides; "
+        "configure them in user-level Coding lsp.json"
+    ),
+)
 
 
 __all__ = [
