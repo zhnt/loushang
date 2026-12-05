@@ -11348,3 +11348,32 @@ modules account for 487 lines, and mixed CLI and SDK spans account for
 give 42,383 total, 17,084 below fixed main and 27,383 above target. Coding
 retains 110 directed internal edges. Full P1–P4 and native platform execution
 remain open.
+
+### Public Plugin Wheel author commands
+
+The public `loushang-plugin` console now binds Skill, Prompt, Theme and
+Worker author commands to Harness Plugin Authoring. The shared command owner
+registers arguments, calls the original scaffold and Wheel builders with
+captured bytes, hashes the published artifact, and emits the validation
+report. Coding supplies command help, default Resource names and Worker tags,
+and the install and validation command settings.
+[Product console bindings](../../../../src/loushang/plugin/__main__.py)
+[Harness author CLI](../../../../src/loushang/harness/plugin_authoring/cli.py)
+
+The baseline and candidate each passed 14 focused Linux cases covering
+public SDK authoring, native-format Worker artifacts and Theme screen
+consumption. Five final checks passed for standalone validation, SDK
+exports and the author SDK dependency boundary. Twenty-three direct
+comparisons matched console help, argument errors, full scaffold and build
+routes, refusal to replace artifacts and standalone validation. Successful
+flows matched exit status, stdout, stderr, file mode and artifact bytes.
+Scoped Ruff and mypy passed. Windows-format authoring used offline bytes on
+Linux.
+
+The Coding portion of the mixed public CLI removed 245 lines and added 64.
+Harness added 232, for 51 additional production lines. The other Product
+entry points use their existing paths. The four attributed author recipes
+have 487 lines, the mixed CLI has 78 and the mixed SDK has 26. With 41,611
+directory lines and 591 external lines, Coding has 42,202 attributed lines.
+That is 17,265 below fixed main and 27,202 above target. Coding retains 110
+directed internal edges. Full P1–P4 and native platform execution remain open.
