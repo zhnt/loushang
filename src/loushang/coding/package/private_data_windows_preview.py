@@ -10,18 +10,12 @@ verification still need admission before this observation can authorize deletion
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataTargetAccess,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_windows import (
     SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
     SIMPLE_WINDOWS_FILE_ATTRIBUTES,
@@ -63,22 +57,6 @@ _native_io = PrivateWindowsTreeIO(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataReadPreview:
-    """Observe one exact Installation without creating or deleting its data."""
-
-    layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
-
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product)
-
-    def snapshot_for(
-        self, key: PluginInstallationKeyV1
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        return _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
-
-
 def _absent_windows_target_snapshot(
     root: Path,
 ) -> CodingArchPrivateDataTargetSnapshotV1:
@@ -109,6 +87,3 @@ _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
     absent=_absent_windows_target_snapshot,
 )
 _bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
-
-
-__all__ = ["CodingWindowsArchPrivateDataReadPreview"]

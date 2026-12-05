@@ -673,9 +673,10 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
         product: WindowsLocalWheelProductSessionOwner,
         key: PluginInstallationKeyV1,
     ) -> _TargetT:
+        offline = self.hold_read(layout, product)
         root = self.roots.installation_root(layout, key)
         state_root = self.roots.windows_state_root(layout)
-        with windows_private_data_read_fence(product, label=self.label):
+        with offline:
             return self.read_target(
                 layout, key, root, state_root=lambda: state_root,
                 changed=f"{self.label} private-data root changed",
@@ -1078,7 +1079,6 @@ class WindowsProductDeletionConfirmation(
 
     def _plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         self._require_key(key)
-        self._targets.require_bound(self.layout, self.product)
         target = self._targets.preview(self.layout, self.product, key)
         return PluginPrivateDataDeletionPlanV1(key, self._confirmation_owner_id, target.target_id)
 

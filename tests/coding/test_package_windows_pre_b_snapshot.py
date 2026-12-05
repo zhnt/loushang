@@ -17,6 +17,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from struct import pack_into
@@ -127,7 +128,7 @@ from loushang.coding.package.private_data_windows_deletion_owner import (
     CodingWindowsArchPrivateDataDeletionOwner,
 )
 from loushang.coding.package.private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _ARCH_TARGET_ACCESS,
 )
 from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
@@ -1187,10 +1188,10 @@ def test_windows_arch_private_data_uses_product_selected_native_acl(
         windows_candidate=True,
     )
     try:
-        preview = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, owner.runtime_owner.product_owner
+        target = _ARCH_TARGET_ACCESS.preview(
+            lifecycle, owner.runtime_owner.product_owner, arch_key,
         )
-        assert preview.snapshot_for(arch_key).target_id.startswith("absent:")
+        assert target.target_id.startswith("absent:")
         assert not (lifecycle.package_root / "installation-private-data").exists()
         factory = owner.factory_for_session(manager)
         binding = factory.create(
@@ -1429,9 +1430,7 @@ def test_windows_arch_private_data_confirmation_accepts_absent_target(
         assert not coding_arch_installation_private_data_root(lifecycle, key).exists()
         product = owner.runtime_owner.product_owner
         journal = CodingWindowsArchPrivateDataDeletionJournal(lifecycle, product)
-        target = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, product
-        ).snapshot_for(key)
+        target = _ARCH_TARGET_ACCESS.preview(lifecycle, product, key)
         with journal.transaction() as transaction:
             with pytest.raises(ValueError, match="requires Product removal"):
                 transaction.record_start(plan, confirmation, target)
@@ -2112,9 +2111,9 @@ def test_windows_arch_private_data_reopens_same_installation_in_new_process(
             )
             first_cache = _write_native_arch_cache(first_root, workspace)
             with pytest.raises(ValueError, match="runtime is active"):
-                CodingWindowsArchPrivateDataReadPreview(
-                    lifecycle, owner.runtime_owner.product_owner
-                ).snapshot_for(arch_key)
+                _ARCH_TARGET_ACCESS.preview(
+                    lifecycle, owner.runtime_owner.product_owner, arch_key,
+                )
             assert (
                 CodingWindowsArchPrivateDataBackupOwner(
                     lifecycle, owner.runtime_owner.product_owner
@@ -2200,10 +2199,10 @@ finally:
         windows_candidate=True,
     )
     try:
-        preview = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, reopened_owner.runtime_owner.product_owner
+        preview = partial(
+            _ARCH_TARGET_ACCESS.preview, lifecycle, reopened_owner.runtime_owner.product_owner, arch_key,
         )
-        snapshot = preview.snapshot_for(arch_key)
+        snapshot = preview()
         assert snapshot.target_id.startswith("present:")
         assert {member.relative_path for member in snapshot.members} == {
             "sessions",
@@ -2367,13 +2366,13 @@ finally:
             stream.write(b"hidden private data")
         try:
             with pytest.raises(ValueError, match="named stream"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             os.remove(named_stream)
         directory_stream = _create_native_directory_stream(first_root.parent)
         try:
             with pytest.raises(ValueError, match="directory has a named stream"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             os.remove(directory_stream)
         kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)
@@ -2388,12 +2387,12 @@ finally:
         assert set_attributes(str(first_cache), original_attributes | 0x00000002)
         try:
             with pytest.raises(ValueError, match="attributes are unsupported"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             assert set_attributes(str(first_cache), original_attributes)
         _grant_windows_world_read(first_cache)
         with pytest.raises(OSError):
-            preview.snapshot_for(arch_key)
+            preview()
         assert backup.verify(arch_key, retained.backup_id) == retained
         assert backup.snapshot().records[0].status == "retained"
         archived_file = (
