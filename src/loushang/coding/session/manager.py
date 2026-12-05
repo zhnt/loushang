@@ -241,12 +241,9 @@ class SessionManager(
         admits retry, Runtime publication or model execution.
         """
 
-        if not isinstance(query, CodingResumeInputLookupQueryV1):
-            raise TypeError("Coding Resume lookup query is invalid")
-        observation = await self._lookup_resume_input_observation(
-            input_id=query.input_id, expected_digest=query.record_digest, max_records=65536,
+        return await self._lookup_resume_input(
+            query, query_type=CodingResumeInputLookupQueryV1, result=CodingResumeInputLookupResultV1,
         )
-        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
     @classmethod
     def _session_factory(

@@ -54,6 +54,55 @@ if TYPE_CHECKING:
         _ResumePendingInput,
         _ResumeProjection,
     )
+    from loushang.harness.transcript.session_catalog import _ResumeHistoryHeader
+
+
+_MAX_RESUME_OBSERVATION_RECORDS = 65536
+
+
+class _ResumeInputQuery(Protocol):
+    @property
+    def input_id(self) -> str: ...
+
+    @property
+    def record_digest(self) -> str: ...
+
+
+class _ResumeOutcomeHistory(Protocol):
+    @property
+    def header_preview(self) -> _ResumeHistoryHeader: ...
+
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+    @property
+    def selected_records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+    @property
+    def binding_status(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class _ResumeInputLookupQueryFields:
+    __slots__ = ()
+
+    input_id: str
+    record_digest: str
+
+    def __post_init__(self) -> None:
+        if not is_resume_identifier(self.input_id):
+            raise ValueError("Resume lookup input id is invalid")
+        if not is_resume_digest(self.record_digest):
+            raise ValueError("Resume lookup record digest is invalid")
+
+
+@dataclass(frozen=True)
+class _ResumeInputLookupResultFields:
+    __slots__ = ()
+
+    input_id: str
+    record_id: str | None
+    status: Literal["committed", "not_committed_verified", "unknown", "conflict"]
 
 
 def make_resume_record(
@@ -1218,13 +1267,24 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT, _ProjectionT]):
         return None if history.status == "unknown_version" else matches
 
     def observe_legacy_model_outcome(
-        self, path: Sequence[AgentTranscriptRecord], *, session_id: str, product_id: str,
-        input_id: str, expected_digest: str, digest: Callable[[AgentTranscriptRecord], str],
+        self, history: _ResumeOutcomeHistory, query: _ResumeInputQuery, *,
+        history_type: type[_ResumeOutcomeHistory], query_type: type[_ResumeInputQuery],
+        product_id: str, digest: Callable[[AgentTranscriptRecord], str],
         observation: Callable[[str, str | None, str | None, tuple[str, ...], ResumeModelOutcomeStatus], _ResultT],
     ) -> _ResultT:
         """Correlate the exact V1 input and its first main invocation on the same path."""
+        if type(history) is not history_type or type(query) is not query_type:
+            raise TypeError(f"invalid {self.product_label} Resume outcome observation input")
+        if (
+            len(history.records) > _MAX_RESUME_OBSERVATION_RECORDS
+            or history.binding_status in ("invalid", "unknown_version")
+        ):
+            return observation(query.input_id, None, None, (), "unknown")
+        path = history.selected_records
+        session_id = history.header_preview.header.conversation_id
+        input_id = query.input_id
         selected = find_legacy_bound_input(
-            path, current_session_id=session_id, input_id=input_id, expected_digest=expected_digest,
+            path, current_session_id=session_id, input_id=input_id, expected_digest=query.record_digest,
             digest=digest, inspect_binding=self.inspect_legacy_binding, payload_digest=self.payload_digest,
         )
         if isinstance(selected, str):

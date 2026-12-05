@@ -37,11 +37,13 @@ from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.workspace.hosted import HostedWorkspace
 
 from ._resume_records import (
+    _MAX_RESUME_OBSERVATION_RECORDS,
     _HistoricalBinding,
     _ResumeRecordCodec,
     _RuntimeBinding,
     select_input_record,
 )
+from ._resume_records import _ResumeInputQuery as _ResumeInputQuery
 from .committer import CommitResult, PrebuiltUserMessageLookupResult
 from .interaction import require_model_history_compatibility
 from .product_session import BindingInputT, ProductBindingT, ProductTranscriptSession
@@ -197,9 +199,13 @@ class _ResumeProjector(Protocol[IntentCo]):
     ) -> _ResumeProjection[IntentCo]: ...
 
 
+_ResumeInputLookupStatus = Literal["committed", "not_committed_verified", "unknown", "conflict"]
+_LookupResultT = TypeVar("_LookupResultT")
+
+
 class _ResumeInputObservation(NamedTuple):
     record_id: str | None
-    status: Literal["committed", "not_committed_verified", "unknown", "conflict"]
+    status: _ResumeInputLookupStatus
 
 
 def lookup_detached_resume_input(
@@ -231,14 +237,6 @@ def lookup_detached_resume_input(
     if isinstance(selected, str):
         return _ResumeInputObservation(None, selected)
     return _ResumeInputObservation(selected.record_id, "committed")
-
-
-class _ResumeInputQuery(Protocol):
-    @property
-    def input_id(self) -> str: ...
-
-    @property
-    def record_digest(self) -> str: ...
 
 
 def observe_detached_resume_input(
@@ -931,12 +929,24 @@ class _ResumeContinuationTranscript(
         self._require_committed_resume_input(attempt_id, record_id)
         return attempt
 
+    async def _lookup_resume_input(
+        self, query: _ResumeInputQuery, *, query_type: type[_ResumeInputQuery],
+        result: Callable[[str, str | None, _ResumeInputLookupStatus], _LookupResultT],
+    ) -> _LookupResultT:
+        """Observe a Product lookup against the current Transcript authority."""
+        if not isinstance(query, query_type):
+            raise TypeError(f"{self._resume_label} lookup query is invalid")
+        observed = await self._lookup_resume_input_observation(
+            input_id=query.input_id, expected_digest=query.record_digest,
+        )
+        return result(query.input_id, *observed)
+
     async def _lookup_resume_input_observation(
-        self, *, input_id: str, expected_digest: str, max_records: int
+        self, *, input_id: str, expected_digest: str,
     ) -> _ResumeInputObservation:
         """Find exact selected or staged evidence and ask the original Writer."""
         unknown = _ResumeInputObservation(None, "unknown")
-        if not self.persist or len(self._transcript.records) > max_records:
+        if not self.persist or len(self._transcript.records) > _MAX_RESUME_OBSERVATION_RECORDS:
             return unknown
         session_id = self.get_header().conversation_id
         try:

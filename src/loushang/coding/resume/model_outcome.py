@@ -53,12 +53,8 @@ def observe_coding_resume_model_outcome(
     Content, provider responses and failure details do not leave this projection.
     """
 
-    if type(history) is not CodingResumeHistoryPreview or type(query) is not CodingResumeInputLookupQueryV1:
-        raise TypeError("invalid Coding Resume outcome observation input")
-    if len(history.records) > 65536 or history.binding_status in ("invalid", "unknown_version"):
-        return CodingResumeModelOutcomeObservationV1(query.input_id)
     return _RESUME_RECORDS.observe_legacy_model_outcome(
-        history.selected_records, session_id=history.header_preview.header.conversation_id,
-        product_id="coding", input_id=query.input_id, expected_digest=query.record_digest,
+        history, query, history_type=CodingResumeHistoryPreview,
+        query_type=CodingResumeInputLookupQueryV1, product_id="coding",
         digest=coding_resume_input_record_digest, observation=CodingResumeModelOutcomeObservationV1,
     )
