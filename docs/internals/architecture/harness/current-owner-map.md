@@ -13262,3 +13262,32 @@ entry point was added. CLI has 2,705 lines, in-degree two and out-degree
 elsewhere, or 39,607 lines. The difference from fixed main is 19,860,
 leaving 24,607 above target. The import graph retains 110 edges. Full
 P1–P4 acceptance and final attribution remain open.
+
+### One receipt hook for Session startup and Resume
+
+At `e2328093e`, the Harness Session startup, Worker preflight and Resume
+publication paths all use the existing receipt hook directly. Coding binds
+the selected plan, catalog snapshot and current owners through that hook to
+the shared composition evidence reader. The extra private Coding receipt
+method was removed. The existing stale-receipt injection now patches the
+hook called by publication.
+[Harness Session receipt calls](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Shared composition evidence reader](../../../../src/loushang/harness/session/composition_evidence.py)
+[Coding receipt binding](../../../../src/loushang/coding/session/agent_session.py)
+
+Four Linux cases matched at `72bd2097a` and on the candidate. They cover
+detached receipt reads without reading or writing history, concurrent
+startup publication, committed evidence and rejection when the receipt
+changes. Seven additional startup cases passed at `72bd2097a`. The
+remaining on-demand LSP activation initially rejected the editable
+installation from the original checkout. It passed in the candidate
+worktree with offline editable metadata for that worktree. Scoped Ruff
+and mypy passed. The Darwin test now calls the same receipt hook and awaits
+native execution.
+
+Coding removed ten production lines and added one. Harness and the other
+production roots have no delta for this batch. Session has 1,820 lines,
+in-degree nine and out-degree ten. Coding has 39,053 directory lines and
+545 attributed elsewhere, or 39,598 lines. This is 19,869 below fixed main
+and 24,598 above target. The graph retains 110 internal edges. Full P1–P4
+acceptance and final attribution remain open.
