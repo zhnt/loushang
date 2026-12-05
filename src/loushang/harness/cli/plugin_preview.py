@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from argparse import ArgumentParser
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -90,6 +91,27 @@ def render_plugin_preview(preview: dict[str, object]) -> str:
     if gaps:
         parts.append("evidence gaps: " + ", ".join(gaps))
     return " | ".join(parts)
+
+
+def run_plugin_support_status_command(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    default_composition: str,
+    read_status: Callable[[Path, str], dict[str, object]],
+) -> int:
+    """Read one workspace's existing Plugin evidence and emit the operator result."""
+    parser = ArgumentParser(prog=program, description=description)
+    parser.add_argument("--workspace", required=True)
+    parser.add_argument("--composition-set", default=default_composition)
+    args = parser.parse_args(argv)
+    try:
+        document = read_status(Path(args.workspace), args.composition_set)
+    except (OSError, RuntimeError, ValueError) as exc:
+        parser.exit(1, f"Error: {getattr(exc, 'code', 'plugin_support_unavailable')}\n")
+    print(json.dumps(document, ensure_ascii=False, sort_keys=True))
+    return 0
 
 
 def render_plugin_support_status(document: dict[str, object]) -> str:
