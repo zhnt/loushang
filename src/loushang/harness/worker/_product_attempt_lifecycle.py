@@ -151,6 +151,56 @@ _CandidateKeyT = TypeVar("_CandidateKeyT", bound=_WorkerProductKey)
 _ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
+_NATIVE_PROBE_DIGESTS = {
+    name: sha256(f"loushang-apphost-canary:{name}".encode("ascii")).hexdigest()
+    for name in (
+        "plugin",
+        "reservation",
+        "declaration",
+        "configuration",
+        "locator",
+        "native-policy",
+    )
+}
+
+
+def _native_probe_policy(
+    *,
+    product_id: str,
+    session_id: str,
+    selection_generation: int,
+) -> ProductWorkerActivationPolicyV1:
+    return ProductWorkerActivationPolicyV1(
+        product_id=product_id,
+        product_runtime_id=f"g10-runtime-{session_id}",
+        product_scope_id=f"g10.session.{session_id}",
+        session_id=session_id,
+        session_route="selected",
+        selected_locator_fingerprint=_NATIVE_PROBE_DIGESTS["locator"],
+        selected_locator_revision=_NATIVE_PROBE_DIGESTS["locator"],
+        plugin_id="apphost-canary",
+        plugin_revision_digest=_NATIVE_PROBE_DIGESTS["plugin"],
+        contribution_id="native-probe",
+        reservation_fingerprint=_NATIVE_PROBE_DIGESTS["reservation"],
+        declaration_fingerprint=_NATIVE_PROBE_DIGESTS["declaration"],
+        worker_configuration_fingerprint=_NATIVE_PROBE_DIGESTS["configuration"],
+        declared_required=True,
+        effective_required=True,
+        enabled=True,
+        allowed_product_ids=(product_id,),
+        allowed_contribution_ids=("native-probe",),
+        requested_owner="hosting",
+        owner_selection_generation=selection_generation,
+        no_fallback=True,
+        native_profile_id="native-canary-v1",
+        native_profile_catalog_revision="g10-native-catalog-v1",
+        allowed_native_profile_ids=("native-canary-v1",),
+        expected_native_policy_closure_fingerprint=_NATIVE_PROBE_DIGESTS["native-policy"],
+        product_policy_revision=f"g10-control-{selection_generation}",
+        kill_switch_generation=max(0, selection_generation - 1),
+    )
+
+
 _ProbeStatusT = TypeVar("_ProbeStatusT", bound=_WorkerReadinessStatus)
 
 
@@ -272,24 +322,31 @@ class _ProbeReceiptBinding(Protocol):
 class _NativeWorkerProbeRun(Generic[_ProbeAttemptT, _ProbeReportT]):
     """Retain the admitted native attempt and report its settled evidence."""
 
-    __slots__ = ("_attempt", "_cwd", "_probe", "_selection_generation", "_timeout_seconds")
-
-    _attempt_type: type[_ProbeAttemptT]
-    _report: Callable[..., _ProbeReportT]
+    __slots__ = (
+        "_attempt", "_attempt_type", "_cwd", "_probe", "_product_id", "_report",
+        "_selection_generation", "_timeout_seconds",
+    )
+    locator_revision = _NATIVE_PROBE_DIGESTS["locator"]
 
     def __init__(
         self,
         *,
+        product_id: str,
         selection_generation: int,
         cwd: Path,
         timeout_seconds: float,
         process_host_factory: ProcessHostFactory,
+        attempt_type: type[_ProbeAttemptT],
+        report: Callable[..., _ProbeReportT],
         max_output_bytes: int,
         max_transitions: int,
     ) -> None:
         self._probe = ProcessProbe(
             process_host_factory, max_output_bytes=max_output_bytes, max_transitions=max_transitions,
         )
+        self._attempt_type = attempt_type
+        self._product_id = product_id
+        self._report = report
         self._selection_generation = selection_generation
         self._cwd = cwd
         self._timeout_seconds = timeout_seconds
@@ -303,12 +360,15 @@ class _NativeWorkerProbeRun(Generic[_ProbeAttemptT, _ProbeReportT]):
         self,
         *,
         admit_candidate: Callable[[], bool],
-        policy: Callable[[], ProductWorkerActivationPolicyV1],
+        session_id: str,
     ) -> _ProbeAttemptT:
         if self._attempt is not None or not admit_candidate():
             raise self._error("attempt_invalid")
         attempt = self._attempt_type(
-            policy=policy,
+            policy=lambda: _native_probe_policy(
+                product_id=self._product_id, session_id=session_id,
+                selection_generation=self._selection_generation,
+            ),
             selection_generation=self._selection_generation,
             cwd=self._cwd,
             timeout_seconds=self._timeout_seconds,

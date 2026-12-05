@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
-from typing import cast
 
 from loushang.apphost import (
     AppHostShutdownBudgetV1,
     ProfileRegistrationV1,
-    SessionBindingKeyV1,
 )
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
     _CANARY_STABLE_CODE,
+    _NativeCanaryAttempts,
     _NativeCanaryReport,
     _NativeCanaryRequest,
     _run_native_canary_selection,
-    _StaticOpenedCandidate,
     _StaticSessionCatalog,
 )
 from loushang.apphost.integrations.session_product import (
@@ -48,12 +45,9 @@ from loushang.coding.hosted.composition import (
 )
 from loushang.coding.hosted.product import (
     CodingAppHostProductBindingV1,
-    CodingAppHostWorkerAttemptV1,
 )
-from loushang.harness.worker import ProductWorkerActivationPolicyV1
 from loushang.harness.worker._product_attempt_lifecycle import (
     _NativeWorkerProbeAttempt,
-    _NativeWorkerProbeRun,
 )
 from loushang.hosting import create_process_host
 from loushang.hosting.process_probe import ProcessHostFactory
@@ -65,17 +59,6 @@ CODING_APPHOST_CANARY_MAX_TRANSITIONS = 32
 
 _PROFILE_ID = "apphost-canary"
 _COMPATIBILITY_ID = "coding-apphost-canary-v1"
-_DIGESTS = {
-    name: sha256(f"loushang-apphost-canary:{name}".encode("ascii")).hexdigest()
-    for name in (
-        "plugin",
-        "reservation",
-        "declaration",
-        "configuration",
-        "locator",
-        "native-policy",
-    )
-}
 
 
 class CodingAppHostCanaryError(RuntimeError):
@@ -124,25 +107,6 @@ class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanarySt
     _code_prefix = "coding_apphost_canary_"
     _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
 
-class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostCanaryReportV1]):
-    __slots__ = ()
-    _attempt_type = _NativeCanaryAttempt
-    _report = staticmethod(CodingAppHostCanaryReportV1)
-
-    def create_attempt(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        opaque_session_binding: object,
-    ) -> CodingAppHostWorkerAttemptV1:
-        return self.bind_attempt(
-            admit_candidate=lambda: isinstance(opaque_session_binding, _StaticOpenedCandidate),
-            policy=lambda: _worker_policy(
-                binding_key=binding_key, selection_generation=self._selection_generation,
-            ),
-        )
-
-
 async def run_coding_apphost_canary(
     request: CodingAppHostCanaryRequestV1,
     *,
@@ -150,22 +114,8 @@ async def run_coding_apphost_canary(
 ) -> CodingAppHostCanaryReportV1:
     """Execute one explicit control operation or settled native canary run."""
 
-    if type(request) is not CodingAppHostCanaryRequestV1:
-        raise TypeError("Coding AppHost canary request is invalid")
-    journal = CodingAppHostCanaryControlJournal(cast(Path, request.control_path))
-
-    def open_attempts(selection_generation: int) -> _AttemptFactory:
-        return _AttemptFactory(
-            selection_generation=selection_generation,
-            cwd=request.cwd,
-            timeout_seconds=request.timeout_seconds,
-            process_host_factory=process_host_factory,
-            max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
-            max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
-        )
-
     async def compose(
-        attempts: _AttemptFactory,
+        attempts: _NativeCanaryAttempts[_NativeCanaryAttempt, CodingAppHostCanaryReportV1],
         rollback_control: CodingAppHostRollbackControlV1,
         generation_id: str,
         sessions: _StaticSessionCatalog,
@@ -190,16 +140,19 @@ async def run_coding_apphost_canary(
 
     return await _run_native_canary_selection(
         request,
-        journal,
+        request_type=CodingAppHostCanaryRequestV1,
+        open_journal=CodingAppHostCanaryControlJournal,
         report=CodingAppHostCanaryReportV1,
         code_prefix="coding_apphost_canary_",
-        open_attempts=open_attempts,
+        attempt_type=_NativeCanaryAttempt,
+        process_host_factory=process_host_factory,
+        max_output_bytes=CODING_APPHOST_CANARY_MAX_PROTOCOL_BYTES,
+        max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
         make_rollback_latch=CodingAppHostRollbackLatchV1,
         compose=compose,
         product_id=CODING_PRODUCT_ID,
         compatibility_id=_COMPATIBILITY_ID,
         provider_id="g10-ephemeral",
-        locator_revision=_DIGESTS["locator"],
         generation_prefix="g10-",
         profile_id=_PROFILE_ID,
         profile_version="1.0",
@@ -208,40 +161,6 @@ async def run_coding_apphost_canary(
     )
 
 
-def _worker_policy(
-    *,
-    binding_key: SessionBindingKeyV1,
-    selection_generation: int,
-) -> ProductWorkerActivationPolicyV1:
-    return ProductWorkerActivationPolicyV1(
-        product_id=CODING_PRODUCT_ID,
-        product_runtime_id=f"g10-runtime-{binding_key.session_id}",
-        product_scope_id=f"g10.session.{binding_key.session_id}",
-        session_id=binding_key.session_id,
-        session_route="selected",
-        selected_locator_fingerprint=_DIGESTS["locator"],
-        selected_locator_revision=_DIGESTS["locator"],
-        plugin_id="apphost-canary",
-        plugin_revision_digest=_DIGESTS["plugin"],
-        contribution_id="native-probe",
-        reservation_fingerprint=_DIGESTS["reservation"],
-        declaration_fingerprint=_DIGESTS["declaration"],
-        worker_configuration_fingerprint=_DIGESTS["configuration"],
-        declared_required=True,
-        effective_required=True,
-        enabled=True,
-        allowed_product_ids=(CODING_PRODUCT_ID,),
-        allowed_contribution_ids=("native-probe",),
-        requested_owner="hosting",
-        owner_selection_generation=selection_generation,
-        no_fallback=True,
-        native_profile_id="native-canary-v1",
-        native_profile_catalog_revision="g10-native-catalog-v1",
-        allowed_native_profile_ids=("native-canary-v1",),
-        expected_native_policy_closure_fingerprint=_DIGESTS["native-policy"],
-        product_policy_revision=f"g10-control-{selection_generation}",
-        kill_switch_generation=max(0, selection_generation - 1),
-    )
 
 
 __all__ = [

@@ -65,6 +65,7 @@ from loushang.harness.runtime._owned_tasks import (
 from loushang.harness.worker._product_attempt_lifecycle import (
     _BoundProductWorkerAttempt,
     _JoinedWorkerStatus,
+    _NativeWorkerProbeAttempt,
     _NativeWorkerProbeRun,
     _ProbeReceiptBinding,
     _ProductWorkerRuntimeJoin,
@@ -72,6 +73,7 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _require_worker_join_status,
 )
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
+from loushang.hosting.process_probe import ProcessHostFactory
 
 from .session_control import (
     _EventProjection,
@@ -233,7 +235,7 @@ _ProbeLatchT = TypeVar("_ProbeLatchT")
 _ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
 _ProbeResultT = TypeVar("_ProbeResultT")
 _CanarySnapshotT = TypeVar("_CanarySnapshotT", bound="_SelectionSnapshotMethods")
-_CanaryRunT = TypeVar("_CanaryRunT", bound=_NativeWorkerProbeRun[Any, Any])
+_CanaryAttemptT = TypeVar("_CanaryAttemptT", bound=_NativeWorkerProbeAttempt[Any])
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,17 +253,33 @@ class _NativeCanaryRollbackControl(Generic[_ProbeLatchT, _CanarySnapshotT]):
         )
 
 
+class _NativeCanaryAttempts(_NativeWorkerProbeRun[_CanaryAttemptT, _ProbeResultT]):
+    __slots__ = ()
+
+    def create_attempt(
+        self, *, binding_key: SessionBindingKeyV1, opaque_session_binding: object,
+    ) -> _CanaryAttemptT:
+        return self.bind_attempt(
+            admit_candidate=lambda: isinstance(opaque_session_binding, _StaticOpenedCandidate),
+            session_id=binding_key.session_id,
+        )
+
+
 async def _run_native_canary_selection(
     request: _NativeCanaryRequest,
-    journal: _PrivateJournalOperations[Any, _CanarySnapshotT],
     *,
+    request_type: type[_NativeCanaryRequest],
+    open_journal: Callable[[Path], _PrivateJournalOperations[Any, _CanarySnapshotT]],
     report: Callable[..., _ProbeResultT],
     code_prefix: str,
-    open_attempts: Callable[[int], _CanaryRunT],
+    attempt_type: type[_CanaryAttemptT],
+    process_host_factory: ProcessHostFactory,
+    max_output_bytes: int,
+    max_transitions: int,
     make_rollback_latch: Callable[..., _ProbeLatchT],
     compose: Callable[
         [
-            _CanaryRunT, _ProductRollbackControl[_ProbeLatchT], str,
+            _NativeCanaryAttempts[_CanaryAttemptT, _ProbeResultT], _ProductRollbackControl[_ProbeLatchT], str,
             _StaticSessionCatalog, _InstalledAdmissionSource, ProfileRegistrationV1,
         ],
         Awaitable[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT]],
@@ -269,7 +287,6 @@ async def _run_native_canary_selection(
     product_id: str,
     compatibility_id: str,
     provider_id: str,
-    locator_revision: str,
     generation_prefix: str,
     profile_id: str,
     profile_version: str,
@@ -278,15 +295,29 @@ async def _run_native_canary_selection(
 ) -> _ProbeResultT:
     """Run the selected probe under its original control journal and Session owner."""
 
+    if type(request) is not request_type:
+        raise TypeError(f"{request_type._canary_label} request is invalid")
+    journal = open_journal(cast(Path, request.control_path))
+
     async def run_admitted(snapshot: _CanarySnapshotT) -> _ProbeResultT:
-        attempts = open_attempts(snapshot.selection_generation)
+        attempts = _NativeCanaryAttempts(
+            product_id=product_id,
+            selection_generation=snapshot.selection_generation,
+            cwd=request.cwd,
+            timeout_seconds=request.timeout_seconds,
+            process_host_factory=process_host_factory,
+            attempt_type=attempt_type,
+            report=report,
+            max_output_bytes=max_output_bytes,
+            max_transitions=max_transitions,
+        )
         rollback = _NativeCanaryRollbackControl(journal, make_rollback_latch)
         return await _run_ephemeral_resume(
             partial(compose, attempts, rollback),
             product_id=product_id,
             compatibility_id=compatibility_id,
             provider_id=provider_id,
-            locator_revision=locator_revision,
+            locator_revision=attempts.locator_revision,
             generation_prefix=generation_prefix,
             profile_id=profile_id,
             profile_version=profile_version,
