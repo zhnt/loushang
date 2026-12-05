@@ -12929,3 +12929,36 @@ edges. Coding has 39,328 directory lines and 545 attributed outside it,
 for 39,873 lines. This is 19,594 below fixed main and 24,873 above target.
 Full P1–P4 acceptance, native platform evidence, and the final attribution
 audit remain open.
+
+### Goal planning response evidence
+
+The calculator, repository and interactive Session planning policies now
+construct the existing HarnessWork PlanningWork directly. It captures the
+reply from the original Session, writes its bytes, and publishes the report
+through the existing evidence codec. Live and cold replay use the same
+configured response proof and provider-attempt limit. Coding supplies the
+parser, error vocabulary, artifact writer and evidence codec. Its planning
+executor subclass, live replay method and two proof wrappers have exited.
+The previous private helper call signatures remain available through bound
+methods and a configured constructor.
+[HarnessWork capture and replay](../../../../src/loushang/harnesswork/integrations/planning.py)
+[Coding planning profile](../../../../src/loushang/coding/adapters/_goal_planning_shared.py)
+
+The primary Linux suite matched case by case, with 82 passes and one
+host-runtime verifier skip on each revision. It covered planning admission
+and cancellation, rejected and interrupted replies, retained original
+response proof, and repository retry and historical replay.
+The same five interactive Goal cases passed on Linux before and after,
+covering actual tool execution, review, cancellation and parent Session
+retention. Scoped Ruff and mypy passed. Two existing architecture checks passed.
+The core runtime import check still reports eight violations on both the
+frozen baseline and migrated source. All new imports target the standard
+library or allowed Harness and HarnessWork layers.
+
+In `1f8af516a`, Coding removed 61 production Python lines and added 15,
+including the retained helper bindings. HarnessWork added 52 net lines.
+The system gained six lines. Adapters now has 1,967 lines with in-degree
+four and out-degree four. Coding has 39,282 directory lines and 545 more
+attributed outside the directory, for 39,827, which is 19,640 below fixed
+main and 24,827 above target. The 27 Coding groups still have 110 internal
+edges. Full P1–P4 acceptance and the final attribution audit remain open.
