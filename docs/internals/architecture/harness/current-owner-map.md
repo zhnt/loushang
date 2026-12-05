@@ -13510,3 +13510,24 @@ out-degree five. Coding has 38,857 directory lines and 545 attributed
 elsewhere, or 39,402 lines. This is 20,065 below fixed main and 24,402 above
 target. The Coding graph retains the same 110 internal edges. Full P1–P4
 acceptance and final attribution remain open.
+
+### Existing Resource Catalog architecture checks after ownership convergence
+
+At `fc29e0d14`, the existing RCP2/RCP5 checks recognize the current
+Catalog receipt, fenced preview, Session construction and Tool owner
+importers. The refresh assertion recognizes the typed Skill Discovery
+consumer and tracks refresh preparation through its current Harness
+Session owner. The allowed positions for the transitional v4 opt-in now
+also accommodate its absence from Session. The prior typed status consumer
+and refresh wiring remain accepted by the corresponding assertions. The
+check catalog, test selection and workflow triggers retain their previous
+scope.
+
+The two original architecture files passed all 18 cases after the
+alignment, including the six cases reported in the receipt-binding
+baseline. The 53 non-architecture cases from that receipt-binding
+comparison passed on both production revisions. This change affects only
+the test expectation paths, and the latest candidate still has 39,402
+attributed Coding lines. Full P1–P4 acceptance remains open.
+[Existing RCP2 checks](../../../../tests/architecture/test_resource_catalog_rcp2_components.py)
+[Existing RCP5 checks](../../../../tests/architecture/test_resource_catalog_rcp5_contract.py)
