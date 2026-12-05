@@ -22,6 +22,7 @@ from loushang.apphost.integrations._continuity_preparation import (
     _create_installed_continuity_attempt,
 )
 from loushang.apphost.integrations._foreground_application import (
+    _prepare_foreground_transcript_catalog,
     _prepare_installed_foreground_request,
 )
 from loushang.apphost.integrations._foreground_launch import (
@@ -115,20 +116,13 @@ def create_coding_hosted_attempt(
     ) = None,
 ) -> CodingHostedContinuityAttemptV1:
     """Bind real Coding/G13 once; test seams never enter command-line input."""
-    if type(session_discovery) is not bool:
-        raise TypeError("invalid discovery activation")
-    if type(owned_transcripts) is not bool:
-        raise TypeError("invalid owned transcript activation")
-    # Keep Product execution negotiation cross-platform while retaining the
-    # existing native Writer support boundary used by Embedded Coding.
-    owned_transcripts = owned_transcripts and sys.platform == "linux"
-    generation = token_hex(16)
-    catalog_type = (
-        _NativeResumeCatalog
-        if owned_transcripts and package_product_runtime_factory_for_session is None
-        else CodingHostedSessionCatalogV1
+    catalog, owned_transcripts, generation = _prepare_foreground_transcript_catalog(
+        read_scopes=lambda: launch.scopes, discovery=session_discovery,
+        owned_transcripts=owned_transcripts, native_writer=sys.platform == "linux",
+        custom_runtime_factory=package_product_runtime_factory_for_session is not None,
+        catalog=CodingHostedSessionCatalogV1, detached_catalog=_NativeResumeCatalog,
+        issue_generation=partial(token_hex, 16),
     )
-    catalog = catalog_type(launch.scopes, owned_transcripts=owned_transcripts)
     return _create_coding_attempt(
         application_root=launch.application_root, application_id=launch.application_id,
         catalog=catalog, generation=generation, model=model, stream_fn=stream_fn, tools=tools,

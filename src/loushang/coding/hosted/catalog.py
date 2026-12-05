@@ -34,6 +34,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidateMethods,
     _CanonicalWritableCandidateBinding,
+    _HostedOwnedTranscript,
     canonical_discovery_scope,
     canonical_hosted_scope_fingerprint,
     canonical_transcript_scope_fingerprint,
@@ -165,18 +166,8 @@ class _HostedTranscript(SessionManager):
         return _HOSTED_FACTORY
 
 
-class _OwnedHostedTranscript(SessionManager):
-    """Explicit managed candidate; never route an instance to legacy storage."""
-
-    async def publish_index_summary(self) -> None:
-        # The aggregate index is optional, and does not yet borrow owned IO.
-        # Hosted discovery reads canonical headers instead of this cache.
-        return None
-
-    async def fork(self, leaf_id: str) -> _OwnedHostedTranscript:
-        # Hosted continuity/create identities require their own clone intent.
-        # Ordinary factory fork does not issue that identity envelope.
-        raise CodingHostedCatalogError()
+class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
+    _hosted_catalog_error = CodingHostedCatalogError
 
 
 @dataclass(frozen=True, slots=True)

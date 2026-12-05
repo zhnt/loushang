@@ -1749,6 +1749,21 @@ class _CanonicalResumeHistoryCatalog(
                 )
 
 
+class _HostedOwnedTranscript:
+    """Use AppHost's identity and catalog for owned transcript operations."""
+
+    __slots__ = ()
+    _hosted_catalog_error: ClassVar[type[RuntimeError]]
+
+    async def publish_index_summary(self) -> None:
+        # Hosted discovery reads canonical headers and does not need the cache.
+        return None
+
+    async def fork(self, leaf_id: str) -> Self:
+        # The generic transcript fork cannot issue the hosted clone identity.
+        raise self._hosted_catalog_error()
+
+
 class _ManagedCanonicalTranscriptCatalogMethods(
     _TranscriptStoreCatalogObservations,
     _CanonicalTranscriptCatalogMethods[

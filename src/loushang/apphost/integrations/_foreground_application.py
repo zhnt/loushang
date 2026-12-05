@@ -76,6 +76,39 @@ class _InstalledForegroundCatalog(
 
 _InstalledRequestT = TypeVar("_InstalledRequestT", bound="_ForegroundApplicationInput")
 _ExecutionFactory = Callable[[str], HostedExecutionServiceBindingV1]
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
+_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
+_ForegroundCatalogT = TypeVar("_ForegroundCatalogT")
+_ForegroundScopeT = TypeVar("_ForegroundScopeT", bound="CanonicalTranscriptScope")
+
+
+class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
+    def __call__(
+        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
+    ) -> _ForegroundCatalogCo: ...
+
+
+def _prepare_foreground_transcript_catalog(
+    *,
+    read_scopes: Callable[[], tuple[_ForegroundScopeT, ...]],
+    discovery: bool,
+    owned_transcripts: bool,
+    native_writer: bool,
+    custom_runtime_factory: bool,
+    catalog: _ForegroundTranscriptCatalogFactory[_ForegroundScopeT, _ForegroundCatalogT],
+    detached_catalog: _ForegroundTranscriptCatalogFactory[_ForegroundScopeT, _ForegroundCatalogT],
+    issue_generation: Callable[[], str],
+) -> tuple[_ForegroundCatalogT, bool, str]:
+    """Select the original catalog and Writer route before creating any Session."""
+    from loushang.harness.transcript import AgentTranscriptSessionFactory
+
+    if type(discovery) is not bool:
+        raise TypeError("invalid discovery activation")
+    AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
+    owned = owned_transcripts and native_writer
+    generation = issue_generation()
+    make_catalog = detached_catalog if owned and not custom_runtime_factory else catalog
+    return make_catalog(read_scopes(), owned_transcripts=owned), owned, generation
 
 
 def _foreground_discovery_scopes(
