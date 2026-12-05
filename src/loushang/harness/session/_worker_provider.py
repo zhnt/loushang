@@ -331,7 +331,10 @@ class _PreparedWorkerProviderMethods(
     """Operations on the caller's existing prepared value, without extra state."""
 
     __slots__ = ()
+    binding: CapabilityBundleProviderBinding
     facet: CapabilityWorkerReadOnlyFacetProxy
+    receipt_fingerprint: str
+    worker_admission_fingerprint: str
     _release: _WorkerAttemptRelease
     _commit: Callable[[], None] | None
     _provider_error_type: ClassVar[type[RuntimeError]]
@@ -460,7 +463,7 @@ class _PreparedWorkerProviderMethods(
 
         async def prepare(
             inputs: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
-        ) -> Self:
+        ) -> PreparedSessionWorkerCapabilityComponent:
             if type(graph_generation) is not int or graph_generation < 1:
                 raise TypeError(policy.invalid_generation)
             if require_recovered is not None or inputs.base_policy_binding is not None:
