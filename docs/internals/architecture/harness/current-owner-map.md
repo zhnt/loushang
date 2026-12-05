@@ -11681,3 +11681,29 @@ Harness added 62 lines, for 49 additional production lines. Resume has
 directory lines plus 545 externally attributed lines, or 41,665 in total.
 That is 17,802 below fixed main and 26,665 above target. The import graph
 has 110 directed internal edges. Full P1–P4 and native acceptance remain open.
+
+### Canonical composition headers and current startup receipts
+
+Harness Session now owns canonical choice admission and the composition
+header published by direct Session creation, ordinary Runtime creation and
+the Hosted Catalog. The same evidence component resolves pinned plans and
+checks current startup receipts against their fingerprints. Coding retains
+its canonical plan registry, wire identifiers and existing entry points.
+The historical reader still decodes retired set IDs without consulting the
+current registry.
+[Harness Session evidence](../../../../src/loushang/harness/session/composition_evidence.py)
+[Coding provenance binding](../../../../src/loushang/coding/composition/provenance.py)
+
+Baseline `5f2d2aabd` and candidate `7f7a79cd9` passed the same 17 focused
+Linux cases. These cover header persistence, fork, historical reads,
+concurrent preparation, refusal of forged plans and refusal before input
+when startup evidence belongs to a different composition. A further 165
+paired observations matched the four entry signatures, canonical object
+identity, serialized evidence, exception text and exception causes.
+Scoped Ruff and mypy passed.
+
+Coding removed 36 lines and added 13 including its existing bindings.
+Harness gained 54 lines, for 31 additional production lines. Composition
+now has 4,727 lines. Coding has 41,097 directory and 545 externally
+attributed lines, for 41,642 total. This is 17,825 below fixed main and
+26,642 above target. Full P1–P4 and native acceptance remain open.
