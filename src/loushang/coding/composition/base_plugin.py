@@ -6,7 +6,7 @@ from collections.abc import Callable
 from collections.abc import Set as Set
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_owners import (
     CodingBaseCommandOwner,
@@ -66,6 +66,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup as _PreparedCompositionCleanup,
 )
 from loushang.harness.session.product_composition_assembly import (
+    BasePluginContributionSelection,
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
     ProductPluginCompositionPreparation,
@@ -123,40 +124,16 @@ def _owner_bindings(
     return _BASE_PLUGIN.bind_owners(owner_ids)
 
 
-class _BaseContributions(NamedTuple):
-    """The Coding Base contributions selected for one Session."""
-
-    tools: bool
-    tool_claim_prompt: bool
-    skills: bool
-    commands: bool
-
-    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
-        tool = "coding.builtin.windows" if os_family == "windows" else "coding.builtin"
-        return tuple(
-            (owner_id, (contribution_id,))
-            for owner_id, contribution_id, include in (
-                ("commands.session", "coding.standard", self.commands),
-                ("resources.prompt", "prompt-standard", self.tool_claim_prompt),
-                ("resources.skill", "skill-standard", self.skills),
-                ("tools.workspace", tool, self.tools),
-            )
-            if include
-        )
-
-    def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None:
-        if not self.tools:
-            return None
-        return tuple(sorted(coding_workspace_tool_profile(environment).builtin_tool_names))
-
-    def policy_revision(self, base: str) -> str:
-        if all(self):
-            return base
-        return (
-            f"{base}:contributions="
-            f"t{int(self.tools)}p{int(self.tool_claim_prompt)}"
-            f"s{int(self.skills)}c{int(self.commands)}"
-        )
+class _BaseContributions(BasePluginContributionSelection):
+    __slots__ = ()
+    _command = ("commands.session", "coding.standard")
+    _tool_claim = ("resources.prompt", "prompt-standard")
+    _skill = ("resources.skill", "skill-standard")
+    _tool = ("tools.workspace", "coding.builtin")
+    _windows_tool = ("tools.workspace", "coding.builtin.windows")
+    _builtin_tool_names = staticmethod(
+        lambda environment: coding_workspace_tool_profile(environment).builtin_tool_names
+    )
 
 
 class CodingBasePluginAssemblyError(RuntimeError):

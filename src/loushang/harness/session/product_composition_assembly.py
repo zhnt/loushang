@@ -1551,22 +1551,44 @@ class _BaseSessionLease(Protocol[_BaseChangeT]):
     def evaluate_management_change(self) -> _BaseChangeT: ...
 
 
-class _BasePluginContributions(Protocol):
-    @property
-    def tools(self) -> bool: ...
+@dataclass(frozen=True, slots=True)
+class BasePluginContributionSelection:
+    """Project selected base contributions into the installed owner plan."""
 
-    @property
-    def tool_claim_prompt(self) -> bool: ...
+    tools: bool
+    tool_claim_prompt: bool
+    skills: bool
+    commands: bool
 
-    @property
-    def skills(self) -> bool: ...
+    _command: ClassVar[tuple[str, str]]
+    _tool_claim: ClassVar[tuple[str, str]]
+    _skill: ClassVar[tuple[str, str]]
+    _tool: ClassVar[tuple[str, str]]
+    _windows_tool: ClassVar[tuple[str, str]]
+    _builtin_tool_names: ClassVar[Callable[[HostEnvironment], Collection[str]]]
 
-    @property
-    def commands(self) -> bool: ...
+    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        tool = self._windows_tool if os_family == "windows" else self._tool
+        return tuple(
+            (owner_id, (contribution_id,))
+            for (owner_id, contribution_id), include in (
+                (self._command, self.commands), (self._tool_claim, self.tool_claim_prompt),
+                (self._skill, self.skills), (tool, self.tools),
+            )
+            if include
+        )
 
-    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]: ...
-    def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None: ...
-    def policy_revision(self, base: str) -> str: ...
+    def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None:
+        return tuple(sorted(self._builtin_tool_names(environment))) if self.tools else None
+
+    def policy_revision(self, base: str) -> str:
+        if all((self.tools, self.tool_claim_prompt, self.skills, self.commands)):
+            return base
+        return (
+            f"{base}:contributions="
+            f"t{int(self.tools)}p{int(self.tool_claim_prompt)}"
+            f"s{int(self.skills)}c{int(self.commands)}"
+        )
 
 
 @dataclass
@@ -1605,7 +1627,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
         session_id: str, host_environment: HostEnvironment,
         revision: PluginInstanceRevisionRef | None,
-        selected: _BasePluginContributions, revision_base: Callable[[], str],
+        selected: BasePluginContributionSelection, revision_base: Callable[[], str],
         fingerprint: Callable[[], str],
         management_lease: _BaseSessionLease[_BaseChangeT] | None,
         state_cleanup: Callable[[], None] | None,
@@ -1635,7 +1657,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         materializer_type: type[PackageMaterializer],
         host_environment: HostEnvironment | None,
         detect_host: Callable[[], HostEnvironment],
-        selected: _BasePluginContributions,
+        selected: BasePluginContributionSelection,
         require_requested_base: Callable[[], None],
         source_root: Callable[[], Path],
         revision_base: Callable[[], str],
@@ -1676,7 +1698,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         lifecycle_type: type[object],
         host_environment: HostEnvironment | None,
         detect_host: Callable[[], HostEnvironment],
-        selected: _BasePluginContributions,
+        selected: BasePluginContributionSelection,
         require_requested_base: Callable[[], None],
         source_root: Callable[[], Path],
         revision_base: Callable[[], str],
@@ -1798,7 +1820,7 @@ class ProductBasePluginPolicy:
         installation_key: PluginInstallationKeyV1,
         session_id: str,
         host_environment: HostEnvironment,
-        contributions: _BasePluginContributions,
+        contributions: BasePluginContributionSelection,
         revision_base: Callable[[], str],
         untrusted: Callable[[], Exception],
         mismatch: Callable[[], Exception],
