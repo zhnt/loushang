@@ -199,3 +199,38 @@ Package 的 Windows Worker 文件有 42 个、2,784 物理行、159 行函数体
 Package 的总大小本身小于当前全局差额 24,616 行，因此后续收敛同时需要核对
 Composition、Hosted、CLI 和公开声明。当前目标、完整 P1–P4 验收和原生平台
 证据仍按原口径保留。
+
+## 普通 Worker 的当前链路与查询契约
+
+在 `0c41477e5` 复核普通和恢复 Session 的 Worker 路径。公开会话入口把选用的
+插件交给 Harness Session。Session 借用 Package Product 的收据签发能力，读取
+原 Transcript 启动记录并复核选用的清单，在图准备阶段才启动原生 Worker。
+Worker Provider 保管尝试释放，恢复时通过原 C5 owner 复核同一冻结父义务。
+操作员查询在 Harness Session 的单次调用作用域内执行并释放。
+[Session 装配](../../../../src/loushang/harness/session/product_composition_assembly.py)
+[原生准备](../../../../src/loushang/harness/worker/_ordinary_prepare.py)
+[Provider 保管](../../../../src/loushang/harness/session/_worker_provider.py)
+
+原来由 Coding 同时提供 symbol 文法并执行类型和全串匹配。现在由现有
+Worker 查询契约执行检查。Coding 持有原文法与公开函数，Session 查询、操作员
+查询和回合工具使用同一合约。26 组输入的返回值、返回对象、异常类型及文案
+与父提交一致，公开函数签名一致。前后相同的 16 项 Linux 用例均通过，
+覆盖 Package 事务、回合工具、未落盘 Session 拒绝、原效果所有者匹配与
+恢复重放。Ruff 和两文件定向 mypy 通过。此次采用非宿主回归，独立原生
+Linux 证据仍记在 `e5c023330`，Windows 原生尚未验证。
+[Worker 查询契约](../../../../src/loushang/harness/worker/facet_owner.py)
+
+按上一节同一计量方式复算 94 个文件。函数体包含领域转换、共享调用和
+兼容转发，其总数是审查范围。其余行包括类和字段、Profile、公开函数签名、
+文档与布局。
+
+| Package Worker 范围 | 文件 | 物理行 | 函数体 | 导入 | 重叠 | 两者以外 | 顶层类 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `product_worker_windows_*` | 42 | 2,517 | 118 | 720 | 22 | 1,701 | 70 |
+| 其他 Worker 与三个相邻私有模块 | 52 | 3,473 | 270 | 979 | 37 | 2,261 | 110 |
+| 合计 | 94 | 5,990 | 388 | 1,699 | 59 | 3,962 | 180 |
+
+本批 Coding 净减 2 行，Harness 净增 6 行，系统生产 Python 净增 4 行，
+无新增兼容入口。Coding 归属 38,083 行，其中目录内 37,562 行、目录外
+521 行。较固定基线少 21,384 行，较本地 `main` 少 1,308 行，
+距目标还差 23,083 行。P1 原生与整体验收保持开放。
