@@ -497,15 +497,18 @@ class _CanonicalHistoryCandidateBinding(
             self._binding = None
 
 
-class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
+@dataclass(slots=True)
+class _CanonicalResumeSource(
+    Generic[RecordT, BindingT, HistoryT, ManagerT, BindingInputT, ProductBindingT],
+):
     """Retain the detached view across a verified update by its original Writer."""
-
-    __slots__ = ()
 
     record: RecordT
     history_binding: BindingT
-    _require_accepting: Callable[[], None]
-    _closed: bool
+    manager_type: type[ManagerT]
+    writer_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
+    _require_accepting: Callable[[], None] = field(repr=False)
+    _closed: bool = False
     _candidate_error: ClassVar[type[RuntimeError]]
     _history_type: type[HistoryT]
     _history_read_limit: ClassVar[int]
@@ -530,9 +533,6 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
     @property
     def history(self) -> HistoryT:
-        return self._read_display_history()
-
-    def _read_display_history(self) -> HistoryT:
         if self._closed:
             raise self._candidate_error()
         history = getattr(self.history_binding, "resume_history", None)
@@ -549,10 +549,8 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
         ):
             raise self._candidate_error()
 
-    async def _replace_history_after_writer_update(
-        self,
-        manager: ProductTranscriptSession,
-    ) -> None:
+    async def refresh_after_model_change(self, manager: ManagerT) -> None:
+        """Refresh the detached view from the original Writer before releasing it."""
         from loushang.harness.transcript._resume_continuation import (
             read_history_after_writer_update,
         )
@@ -566,13 +564,12 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
             current_header=lambda: self.record.header,
             error=self._candidate_error,
         )
-        # Storage belongs to the concrete slotted Product record.
-        self.history_binding = bind(self.record.identity, history)  # type: ignore[misc]
+        self.history_binding = bind(self.record.identity, history)
         await previous.close()
 
     async def close(self) -> None:
         if not self._closed:
-            self._closed = True  # type: ignore[misc]
+            self._closed = True
             await self.history_binding.close()
 
 

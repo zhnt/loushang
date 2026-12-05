@@ -174,34 +174,20 @@ class CodingHostedCandidateBindingV1(
     _candidate_error = CodingHostedCatalogError
 
 
-@dataclass(slots=True)
 class CodingHostedResumeSourceV1(
-    _CanonicalResumeSource[_CanonicalHostedRecord, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview],
+    _CanonicalResumeSource[
+        _CanonicalHostedRecord, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview,
+        SessionManager, ResolvedRuntimeProfile, RuntimeProfileBinding,
+    ],
 ):
     """Transferred read view plus the original catalog's Resume Writer owner."""
 
-    record: _CanonicalHostedRecord
-    history_binding: CodingHostedHistoryBindingV1
-    manager_type: type[SessionManager]
-    writer_factory: AgentTranscriptSessionFactory[
-        ResolvedRuntimeProfile,
-        RuntimeProfileBinding,
-    ]
-    _require_accepting: Callable[[], None] = field(repr=False)
-    _closed: bool = False
+    __slots__ = ()
     _candidate_error = CodingHostedCatalogError
     _history_type = CodingResumeHistoryPreview
     _history_read_limit = _MAX_TRANSCRIPT_BYTES
     _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
     _history_display_factory = staticmethod(_hosted_history_display_type)
-
-    @property
-    def history(self) -> CodingResumeHistoryPreview:
-        return self._read_display_history()
-
-    async def refresh_after_model_change(self, manager: SessionManager) -> None:
-        """Refresh the detached view from the original Writer before releasing it."""
-        await self._replace_history_after_writer_update(manager)
 
 
 class CodingHostedHistoryCandidateBindingV1(
