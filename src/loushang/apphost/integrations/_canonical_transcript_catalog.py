@@ -510,9 +510,13 @@ class _CanonicalResumeSource(
     _require_accepting: Callable[[], None] = field(repr=False)
     _closed: bool = False
     _candidate_error: ClassVar[type[RuntimeError]]
-    _history_type: type[HistoryT]
+    _history_type: ClassVar[type]
     _history_read_limit: ClassVar[int]
-    _history_snapshot_reader: Callable[..., HistoryT]
+
+    def _history_snapshot_reader(
+        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
+    ) -> HistoryT:
+        raise NotImplementedError
 
     def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
         raise NotImplementedError
