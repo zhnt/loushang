@@ -12806,3 +12806,36 @@ out. Both degree pairs match the baseline with all import classes included.
 Coding now has 39,551 directory lines plus 545
 externally attributed lines, for 40,096 attributed lines. This is 19,371
 below fixed main and 25,096 above target. Full P1–P4 acceptance remains open.
+
+### Hosted Transcript candidate transfer
+
+Ordinary and managed directories now construct the same AppHost candidate
+for writable and detached history opens. AppHost owns claim, borrowed
+open, and the existing cleanup transitions. Both detached source checks
+use the Harness canonical revision reader. Coding supplies the exact
+Product binding types, error type, byte budget, and compatibility identity.
+Its private candidate, claim, borrowed-open types and revision wrapper
+have exited. Public Product binding types, transcript identity formats,
+and historical module routes are preserved.
+[AppHost candidate and history transfer](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding catalog binding](../../../../src/loushang/coding/hosted/catalog.py)
+
+All 58 ordinary, owned, and managed catalog regressions passed before
+and after. Across the 132 selected checks, the final outcome is 87 passed
+and the same 45 pre-existing failures in the archived probes and G11
+inventory. The two probe expectations affected by intentional private
+class moves were checked again against the original value fixtures.
+A separate direct comparison matched 31 value observations and six ordered
+ownership traces at the current baseline. Trace comparison used the existing
+source normalization and paired the created IDs for the equivalent
+temporary workspace inputs. Scoped Ruff and mypy passed. Runtime evidence
+is from Linux.
+
+Coding removed 51 production lines and added 13. AppHost added nine net
+lines. Harness production and compatibility adapter cost were net zero.
+The system is down 29 lines in `e2fb34b73`. Hosted has 4,306 lines and
+degrees one in and ten out. All Python import classes collapsed to the 27
+Coding groups give 110 internal edges. The Coding directory has 39,513
+physical Python lines plus 545 externally attributed lines, for 40,058.
+That is 19,409 below fixed main and 25,058 above target. Full P1–P4
+acceptance remains open.
