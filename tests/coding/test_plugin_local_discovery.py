@@ -20,6 +20,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.plugin_management.current_preview import (
+    read_local_native_fallback_metadata,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -272,7 +275,10 @@ def test_native_fallback_refuses_root_replacement_before_open(
     monkeypatch.setattr(os, "open", swap_at_open)
     try:
         with pytest.raises(discovery._NativeFallbackAuthorityError):
-            discovery._fallback_native_metadata(receipt)
+            read_local_native_fallback_metadata(
+                receipt, max_rows=discovery._MAX_ROWS,
+                authority_error=discovery._NativeFallbackAuthorityError,
+            )
     finally:
         monkeypatch.setattr(os, "open", original_open)
         if workspace.is_symlink():

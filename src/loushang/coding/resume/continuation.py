@@ -54,9 +54,6 @@ from loushang.coding.resume.activation_attempt import (
     prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
     prepare_coding_activation_attempt_v2_record as prepare_coding_activation_attempt_v2_record,
 )
 from loushang.coding.resume.activation_plan import (
@@ -99,9 +96,6 @@ from loushang.harness.approval.plugin_execution import (
 )
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resume_effects import (
-    ResumeEffectParentContextV1,
-)
 from loushang.harness.resume_effects import (
     select_native_resume_parents as select_native_resume_parents,
 )
@@ -147,22 +141,6 @@ _WRITER_ADMISSION = ResumeWriterAdmission(
     writer_type=SessionManager, plan_type=SessionActivationPlanV1,
     plugin_parents=CodingResumePluginParents, required_capabilities=_RESUME_WRITER_CAPABILITIES,
 )
-
-
-def _prepare_v2_plugin_parents(
-    attempt: CodingActivationAttemptV2,
-    *,
-    worker_candidate_plugin_id: str | None,
-) -> tuple[CodingResumePluginParents | None, ResumeEffectParentContextV1 | None]:
-    return _WRITER_ADMISSION.native_parents(attempt, worker_candidate_plugin_id)
-
-
-def _require_v2_native_writer_protocols(
-    manager_type: type[SessionManager],
-) -> None:
-    """Negotiate all accepted v2 writers without opening any durable source."""
-
-    _WRITER_ADMISSION.require_native_writers(manager_type)
 
 
 async def prepare_coding_resume_continuation(
