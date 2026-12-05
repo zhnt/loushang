@@ -434,10 +434,8 @@ _FRESH_INPUTS = FreshProductInputs(
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
-    state_roots=lambda layout: (
-        (layout.root, partial(resolve_coding_lifecycle_pre_b_members, layout)),
-        (layout.package_root, partial(resolve_coding_package_pre_b_store_members, layout)),
-    ),
+    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
+    observe_store=resolve_coding_package_pre_b_store_members,
     snapshot_reader=partial(_snapshot_reader, fresh=True),
     namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
 )

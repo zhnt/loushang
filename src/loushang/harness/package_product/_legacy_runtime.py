@@ -1020,8 +1020,6 @@ class LegacyProductSnapshotCutover(
 
     inputs: FreshProductInputs[_SnapshotLifecycleT]
     resolve_epoch: Callable[[_SnapshotLifecycleT], _SnapshotEpochT]
-    observe_store: Callable[[_SnapshotLifecycleT], LegacyPackagePreBStoreMembers]
-    observe_lifecycle: Callable[[_SnapshotLifecycleT], LegacyLifecyclePreBMembers]
     bind_classification: Callable[[LegacyWorkspaceFacts], _SnapshotEvidenceT]
     bind_preparation: Callable[[_PreBSnapshotOwner, Path, _SnapshotEvidenceT], _SnapshotPreparationT]
     bind_result: Callable[[_CutoverAttempt, _PreBSnapshotOwner], _CutoverResultT]
@@ -1113,8 +1111,8 @@ class LegacyProductSnapshotCutover(
                 projection_label=f"{label} Source projection",
             ) as pointer_root,
         ):
-            store = self.observe_store(lifecycle)
-            observed_lifecycle = self.observe_lifecycle(lifecycle)
+            store = self.inputs.observe_store(lifecycle)
+            observed_lifecycle = self.inputs.observe_lifecycle(lifecycle)
             document = json.loads(read_legacy_product_projection(source_root, name=projection_name))
             selection = projection.classify(document)
             lifecycle_domains, store_domains = observed_lifecycle.domain_members(), store.domain_members()

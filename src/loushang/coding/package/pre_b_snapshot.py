@@ -61,8 +61,6 @@ class CodingPackagePreBCutover:
 _SNAPSHOT_CUTOVER = LegacyProductSnapshotCutover(
     inputs=_FRESH_INPUTS,
     resolve_epoch=resolve_coding_package_epoch_layout,
-    observe_store=resolve_coding_package_pre_b_store_members,
-    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
     bind_classification=_bind_legacy_workspace_classification,
     bind_preparation=CodingPreBSnapshotPreparation,
     bind_result=CodingPackagePreBCutover,

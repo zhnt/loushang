@@ -11,7 +11,7 @@ import os
 import re
 import secrets
 import stat
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -128,12 +128,15 @@ from ._legacy_removed_review import (
 )
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacyLifecyclePreBMembers,
+    LegacyPackagePreBStoreMembers,
     LegacySourceScope,
     LegacySourceSelection,
     _FencedRuntime,
     _LegacyEpoch,
     _LegacyFirstSnapshot,
     _LegacyPreBMembers,
+    _LegacyStateRoots,
     handoff_product_open,
     legacy_product_state_has_inputs,
     matches_epoch_layout,
@@ -2298,7 +2301,7 @@ def _valid_snapshot_package_source(value: object) -> bool:
     )
 
 
-_FreshLayoutT = TypeVar("_FreshLayoutT")
+_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_LegacyStateRoots)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2308,11 +2311,19 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
     projection: _LegacySourceProjection
     layout_type: type[_FreshLayoutT]
     settings_paths: Callable[[Path], tuple[Path, Path]]
-    state_roots: Callable[
-        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], _LegacyPreBMembers]]]
-    ]
+    observe_lifecycle: Callable[[_FreshLayoutT], LegacyLifecyclePreBMembers]
+    observe_store: Callable[[_FreshLayoutT], LegacyPackagePreBStoreMembers]
     snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
     namespace_domain: bytes
+
+    def state_roots(
+        self, lifecycle: _FreshLayoutT,
+    ) -> tuple[tuple[Path, Callable[[], _LegacyPreBMembers]], ...]:
+        """Bind each deployed root to the same inventory used for its snapshot."""
+        return (
+            (lifecycle.root, partial(self.observe_lifecycle, lifecycle)),
+            (lifecycle.package_root, partial(self.observe_store, lifecycle)),
+        )
 
     def namespace_id(self, store_id: str) -> str:
         return sha256(self.namespace_domain + store_id.encode()).hexdigest()
