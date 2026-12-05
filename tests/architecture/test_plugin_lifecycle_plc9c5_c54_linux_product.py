@@ -646,14 +646,16 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     )
     for token in ("discovery.resumable", "discovery.conflicts", "locator.conversation_id"):
         assert token in locator
-    assert "discovery.to_dict()" in fingerprint
+    assert "worker_session_discovery_fingerprint(" in fingerprint
+    shared_fingerprint = _function_source(
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        "worker_session_discovery_fingerprint",
+    )
+    assert "discovery.to_dict()" in shared_fingerprint
     assert "return self._receipt" in entrypoint
     assert "CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in entrypoint
-    status = _class_method_source(
-        CANARY,
-        "CodingProductWorkerCanaryStatusV1",
-        "to_dict",
-    )
+    assert "class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus)" in _read(CANARY)
+    status = _class_method_source(CANARY_LIFECYCLE, "_WorkerReadinessStatus", "to_dict")
     for forbidden in ("path", "cwd", "sessionFile", "environment", "handle"):
         assert forbidden not in status
 
