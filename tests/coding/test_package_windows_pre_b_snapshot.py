@@ -193,9 +193,6 @@ from loushang.coding.package.product_worker_windows_crash_recovery import (
     _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
-from loushang.coding.package.product_worker_windows_crash_stage_review import (
-    review_coding_windows_product_worker_crash_stage,
-)
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
 )
@@ -222,10 +219,6 @@ from loushang.coding.package.product_worker_windows_opt_in_journal import (
 )
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
-)
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    repair_coding_windows_product_worker_clean_exit_orphan_runtime,
-    review_coding_windows_product_worker_orphan_runtime,
 )
 from loushang.coding.package.product_worker_windows_partial_stage_review import (
     review_coding_windows_product_worker_partial_stage,
@@ -260,8 +253,8 @@ from loushang.coding.package.product_worker_windows_stage_retirement import (
     retire_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_stage_review import (
+    _STAGE_REVIEWS,
     CodingWindowsWorkerStageReviewError,
-    review_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
@@ -3397,7 +3390,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                     product, attempt_id=attempt_id
                 )
         assert (
-            review_coding_windows_product_worker_orphan_runtime(
+            _HISTORY_INVENTORY.review_orphan(
                 product, attempt_id=attempt_id
             ).attempt.supervisor_phase
             != "process_settled"
@@ -3453,7 +3446,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 assert "windows_worker_candidate_recovery_unavailable" in (
                     capsys.readouterr().err
                 )
-                after_supervisor = review_coding_windows_product_worker_orphan_runtime(
+                after_supervisor = _HISTORY_INVENTORY.review_orphan(
                     product, attempt_id=attempt_id
                 )
                 assert after_supervisor.attempt is not None
@@ -3472,7 +3465,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 assert "windows_worker_candidate_recovery_unavailable" in (
                     capsys.readouterr().err
                 )
-                before_c5 = review_coding_windows_product_worker_orphan_runtime(
+                before_c5 = _HISTORY_INVENTORY.review_orphan(
                     product, attempt_id=attempt_id
                 )
                 assert before_c5.attempt is not None
@@ -3519,7 +3512,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 product, expected_review=lease_review
             )
             assert repaired == first.orphan_review.orphan_leases[0]
-            stage_review = review_coding_windows_product_worker_crash_stage(
+            stage_review = _CRASH_STAGE.review_offline(
                 product, attempt_id=attempt_id
             )
             retired = _CRASH_STAGE.retire(
@@ -3943,7 +3936,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert live_stage.value.code == "plugin_package_gc_worker_payload_unsettled"
 
         if partial_attempt_id is None:
-            review = review_coding_windows_product_worker_complete_stage(
+            review = _STAGE_REVIEWS.review_complete(
                 product, attempt_id="9" * 32
             )
             retire_coding_windows_product_worker_complete_stage(
@@ -4454,7 +4447,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             product, expected_review=lease_review
         )
         assert repaired == first.orphan_review.orphan_leases[0]
-        stage_review = review_coding_windows_product_worker_crash_stage(
+        stage_review = _CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
         retired = _CRASH_STAGE.retire(
@@ -5593,7 +5586,7 @@ finally:
                             (item.attempt_id, item.phase) for item in provisioning
                         ) == ((attempt_id, "settled"),)
                         orphan_review = (
-                            review_coding_windows_product_worker_orphan_runtime(
+                            _HISTORY_INVENTORY.review_orphan(
                                 worker_product, attempt_id=attempt_id
                             )
                         )
@@ -5672,7 +5665,7 @@ finally:
                         )
                         == ()
                     )
-                    absent_orphan = review_coding_windows_product_worker_orphan_runtime(
+                    absent_orphan = _HISTORY_INVENTORY.review_orphan(
                         worker_product, attempt_id="9" * 32
                     )
                     assert absent_orphan.attempt is None
@@ -6007,7 +6000,7 @@ finally:
                             assert supervisor.status.state == "healthy"
                             await native_profile.verify_current()
                             live_job = (
-                                review_coding_windows_product_worker_orphan_runtime(
+                                _HISTORY_INVENTORY.review_orphan(
                                     worker_product, attempt_id="7" * 32
                                 )
                             )
@@ -6225,7 +6218,7 @@ finally:
                     }
                     assert set(recovery) == {"5" * 32, "7" * 32, "8" * 32}
                     stage_retention_expected = True
-                    orphan_review = review_coding_windows_product_worker_orphan_runtime(
+                    orphan_review = _HISTORY_INVENTORY.review_orphan(
                         worker_product, attempt_id="7" * 32
                     )
                     assert orphan_review.attempt == recovery["7" * 32]
@@ -6238,7 +6231,7 @@ finally:
                     assert orphan_review.missing_proofs == ("orphan_lease_absent",)
                     assert not orphan_review.clean_exit_repair_candidate
                     with pytest.raises(ValueError, match="unproven"):
-                        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+                        _HISTORY_INVENTORY.repair_clean_exit_orphan(
                             worker_product, expected_review=orphan_review
                         )
                     assert recovery["5" * 32].native_phase == "reserved"
@@ -6284,7 +6277,7 @@ finally:
                         CodingWindowsWorkerStageReviewError,
                         match="coding_worker_stage_review_runtime_active",
                     ):
-                        review_coding_windows_product_worker_complete_stage(
+                        _STAGE_REVIEWS.review_complete(
                             worker_product, attempt_id="7" * 32
                         )
                     with pytest.raises(WorkerBindingError, match="selection changed"):
@@ -6406,10 +6399,7 @@ from dataclasses import replace
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    repair_coding_windows_product_worker_clean_exit_orphan_runtime,
-    review_coding_windows_product_worker_orphan_runtime,
-)
+from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
@@ -6437,7 +6427,7 @@ try:
         capture_output=True, text=True, timeout=30, check=False,
     )
     assert crashed.returncode == 0, crashed.stderr
-    review = review_coding_windows_product_worker_orphan_runtime(
+    review = _HISTORY_INVENTORY.review_orphan(
         product, attempt_id="7" * 32
     )
     assert review.native_job_absent is True
@@ -6445,7 +6435,7 @@ try:
     assert len(review.orphan_leases) == 1
     assert review.attempt is not None
     try:
-        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+        _HISTORY_INVENTORY.repair_clean_exit_orphan(
             product, expected_review=replace(review, native_job_absent=False)
         )
     except ValueError:
@@ -6461,7 +6451,7 @@ try:
     )
     assert stale.clean_exit_repair_candidate
     try:
-        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+        _HISTORY_INVENTORY.repair_clean_exit_orphan(
             product, expected_review=stale
         )
     except ValueError as error:
@@ -6469,7 +6459,7 @@ try:
     else:
         raise AssertionError("Stale Supervisor revision was accepted")
     assert registry.review_orphans(store_id=registry.store_id) == review.orphan_leases
-    repaired = repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+    repaired = _HISTORY_INVENTORY.repair_clean_exit_orphan(
         product, expected_review=review
     )
     assert repaired == review.orphan_leases[0]
@@ -6532,7 +6522,7 @@ from loushang.coding.package.product_worker_windows_receipt import read_coding_w
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
 from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6589,7 +6579,7 @@ try:
             assert error.code == "coding_worker_crash_cleanup_history_unverified"
         else:
             raise AssertionError("Incomplete Worker crash cleanup was accepted")
-    reviewed = review_coding_windows_product_worker_complete_stage(
+    reviewed = _STAGE_REVIEWS.review_complete(
         owner.runtime_owner.product_owner, attempt_id="7" * 32
     )
     partial = review_coding_windows_product_worker_partial_stage(
@@ -6615,7 +6605,7 @@ try:
             raise AssertionError("Unverified reservation was accepted")
     for incomplete in ("5" * 32, "8" * 32):
         try:
-            review_coding_windows_product_worker_complete_stage(
+            _STAGE_REVIEWS.review_complete(
                 owner.runtime_owner.product_owner, attempt_id=incomplete
             )
         except CodingWindowsWorkerStageReviewError as error:
@@ -6745,7 +6735,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 
 workspace = Path(sys.argv[1])
@@ -6756,7 +6746,7 @@ owner = open_coding_fenced_product_application_owner(
 )
 try:
     product = owner.runtime_owner.product_owner
-    review = review_coding_windows_product_worker_complete_stage(product, attempt_id="7" * 32)
+    review = _STAGE_REVIEWS.review_complete(product, attempt_id="7" * 32)
     first = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     repeated = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     partial_review = review_coding_windows_product_worker_partial_stage(product, attempt_id="8" * 32)
@@ -6905,7 +6895,7 @@ from loushang.coding.package.product_worker_windows_payload import bind_coding_w
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -6931,7 +6921,7 @@ try:
         assert before.attempts[0].payload_directory_identity is None
         assert before.attempts[0].supervisor_phase == "process_settled"
     else:
-        review = review_coding_windows_product_worker_complete_stage(product, attempt_id="7" * 32)
+        review = _STAGE_REVIEWS.review_complete(product, attempt_id="7" * 32)
         retired = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
         assert retired == retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     print("rotation:old-stage-retired", file=sys.stderr, flush=True)
@@ -7086,7 +7076,7 @@ from loushang.coding.package.product_worker_windows_launch_intent import commit_
 from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
@@ -7101,7 +7091,7 @@ runtime = None
 factory = None
 try:
     product = owner.runtime_owner.product_owner
-    review = review_coding_windows_product_worker_complete_stage(product, attempt_id="9" * 32)
+    review = _STAGE_REVIEWS.review_complete(product, attempt_id="9" * 32)
     retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     factory = product.factory_for_session(
         session_id="session:windows-worker-reservation", cwd=workspace,

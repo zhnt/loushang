@@ -283,7 +283,7 @@ def test_orphan_join_retains_read_order_and_native_error(
             raise native_error
         return True
 
-    history = replace(orphan._HISTORY_INVENTORY, receipt=journal)
+    history = replace(recovery._HISTORY_INVENTORY, receipt=journal)
     monkeypatch.setattr(
         type(history),
         "inspect_inventory_under_guard",

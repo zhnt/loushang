@@ -6,12 +6,6 @@ repair, native cleanup, payload retirement, or another Worker launch.
 
 from __future__ import annotations
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochRuntimeLeaseV1,
-)
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsOrphanRuntimeReviewMethods,
@@ -19,7 +13,6 @@ from loushang.harness.worker.history._windows_recovery import (
 
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
 )
 
@@ -33,27 +26,6 @@ class CodingWindowsWorkerOrphanRuntimeReviewV1(_WindowsOrphanRuntimeReviewMethod
     native_job_absent: bool | None = None
 
 
-def review_coding_windows_product_worker_orphan_runtime(
-    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
-    """Join strict persisted facts without creating or settling Worker state."""
-    return _HISTORY_INVENTORY.review_orphan(product, attempt_id=attempt_id)
-
-
-def repair_coding_windows_product_worker_clean_exit_orphan_runtime(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    expected_review: CodingWindowsWorkerOrphanRuntimeReviewV1,
-) -> PackageEpochRuntimeLeaseV1:
-    """Repair only a fully settled Worker whose Product runtime died later."""
-
-    return _HISTORY_INVENTORY.repair_clean_exit_orphan(
-        product, expected_review=expected_review
-    )
-
-
 __all__ = [
     "CodingWindowsWorkerOrphanRuntimeReviewV1",
-    "repair_coding_windows_product_worker_clean_exit_orphan_runtime",
-    "review_coding_windows_product_worker_orphan_runtime",
 ]

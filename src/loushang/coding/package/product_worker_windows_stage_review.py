@@ -15,9 +15,6 @@ from loushang.foundation.windows_private_acl import (
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerStageReviews,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_stage_review_wire import (
@@ -42,18 +39,9 @@ class CodingWindowsWorkerStageReviewV1(_WindowsCompleteStageReviewMethods):
     _record_error_code = "coding_worker_stage_review_record_invalid"
 
 
-def review_coding_windows_product_worker_complete_stage(
-    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWindowsWorkerStageReviewV1:
-    """Review one retained, cleanly stopped stage under offline Product locks."""
-
-    return _STAGE_REVIEWS.review_complete(product, attempt_id=attempt_id)
-
-
 __all__ = [
     "CodingWindowsWorkerStageReviewError",
     "CodingWindowsWorkerStageReviewV1",
-    "review_coding_windows_product_worker_complete_stage",
 ]
 
 
