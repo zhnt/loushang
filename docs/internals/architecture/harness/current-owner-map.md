@@ -11513,3 +11513,29 @@ in-degree three and out-degree seven. Coding has 41,407 directory lines
 and 576 external lines for 41,983 attributed lines. That is 17,484 below
 fixed main and 26,983 above target. The 110 internal dependency edges
 remain. Full P1–P4 and native platform execution remain open.
+
+### Hosted and local Mux terminal presentation
+
+The existing HarnessTUI Mux shell now binds both foreground subprocess
+presentation and borrowed local or managed connections. The foreground
+binding uses the selected Mux id, execution and discovery ports, the
+standard transcript theme and the existing twenty-second shell close
+budget. The borrowed connection keeps shell-only exit behavior. AppHost
+retains the original process, startup deadline, and settlement owner.
+Coding supplies workspace scopes and launch policy. Its two shell factories
+and its local terminal runner closure exited.
+[Mux Shell binding](../../../../src/loushang/harnesstui/mux/shell.py)
+[Local terminal entry](../../../../src/loushang/harnesstui/mux/terminal.py)
+
+The baseline `d05b1ede9` and candidate `f7e81859c` each passed the same
+32 focused cases covering admission, late response fencing, cancellation,
+and cleanup retries. The installed Linux foreground console passed a real
+terminal run that reached readiness and ended its application through
+`/exit`. The HarnessTUI neutrality boundary, scoped Ruff and mypy passed.
+
+Coding removed 57 lines and added 12. HarnessTUI added 61 net lines, for
+16 additional production lines. Coding CLI has 2,834 lines, in-degree two
+and out-degree sixteen. Coding has 41,362 directory lines and 576 external
+lines, for 41,938 attributed lines. That is 17,529 below fixed main and
+26,938 above target. All 110 internal edges remain. Full P1–P4 and the
+remaining native platform routes remain open.
