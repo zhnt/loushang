@@ -59,7 +59,7 @@ from .product_worker_windows_payload_inventory import (
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
+    CodingWindowsProductWorkerSupervisorJournal,
 )
 
 if TYPE_CHECKING:
@@ -167,7 +167,7 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     opt_in=CodingWindowsWorkerOptInJournal,
     receipt=CodingWindowsWorkerReceiptJournal,
     activation=CodingWindowsWorkerActivationStateJournal,
-    supervisor=open_coding_windows_product_worker_supervisor_journal,
+    supervisor=CodingWindowsProductWorkerSupervisorJournal,
     retained_type=CodingProductWorkerRetainedAttemptV1,
     orphan_review_type=_orphan_review_type,
     product_id="coding",
