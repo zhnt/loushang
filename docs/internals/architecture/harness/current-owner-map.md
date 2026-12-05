@@ -12176,3 +12176,33 @@ additional production lines overall. Coding has 40,766 directory lines
 plus 545 external lines, or 41,311 total. This is 18,156 below fixed main
 and 26,311 above target. The internal Coding graph retains 110 edges.
 Full P1–P4, native platforms and the final ownership review remain open.
+
+### Foreground launch configuration and scoped application publication
+
+The existing AppHost startup component now selects the installed request's
+workspace catalog and shutdown owner, checks managed launch and Mux binding
+before constructing the canonical catalog, and validates managed Product
+ownership and the foreground resolver before publication. Goal and Method
+run through one scoped startup operation that constructs the catalog,
+allocates the generation, opens the application and publishes client scopes
+through the existing Session-root preparation callback. Coding supplies its
+catalog and request types, Profile and execution selectors, model and tools.
+[AppHost foreground preparation](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+[AppHost resolver](../../../../src/loushang/apphost/integrations/session_control.py)
+[Coding product launch binding](../../../../src/loushang/coding/hosted/application.py)
+
+The same 12 non-live Linux nodes passed before and after `4d1f05e27`.
+They cover unopened startup and close, native Writer policy selection,
+managed Profile, scope and owner refusals, refusal before admission or store
+acquisition, real scoped Method and Goal execution, and retirement retry
+after preparation failure. The Darwin and Windows cases simulate bootstrap
+selection on Linux. The five affected public call or constructor
+declarations match the baseline. Scoped Ruff and mypy passed.
+
+Coding removed 65 lines and added 38 for Product bindings, for 27 net fewer.
+AppHost added 102 net lines, including the typed launch and catalog inputs,
+and production Python grew by 75. Harness proper has no source in this batch.
+Hosted has 4,511 lines. Coding has 40,739 directory lines and 545 external
+lines, or 41,284 total. This is 18,183 below fixed main and 26,284 above
+target. The internal Coding graph retains 110 edges. Full P1–P4, native
+platforms and final ownership review remain open.
