@@ -11311,3 +11311,40 @@ lines, Coding has 42,502 attributed lines. That is 16,965 below fixed main
 and 27,502 above target. Package remains at 13,597 physical lines and Coding
 retains 110 directed internal edges. Full P1–P4 and native platform execution
 remain open.
+
+### Data Wheel verification and author source creation
+
+The public Plugin CLI and Coding local discovery share the existing author
+validator entry. Harness Plugin Authoring now owns bounded source capture,
+digest, Wheel shape checks and Resource declaration verification. It reuses
+the Resource Item codec and the existing bounded Wheel inspector. Coding
+supplies the filename and budget policy, Markdown Resource kinds and the
+installation command. Harness also creates the new scaffold directory and
+writes its declared Resource file. The Product recipe supplies the template
+and build and smoke commands.
+[Author Wheel validation](../../../../src/loushang/harness/plugin_authoring/data_wheel_validation.py)
+[Resource authoring](../../../../src/loushang/harness/plugin_authoring/resource_item.py)
+
+The baseline and candidate each passed 21 focused SDK, CLI and local
+discovery cases. The Theme scaffold passed a further Linux test through
+Product admission, selection and screen consumption. Thirty-four direct
+comparisons matched JSON reports, scaffold bytes and modes, invalid inputs,
+and refusal to replace an existing directory. Scoped Ruff and mypy passed.
+
+The existing Package boundary check found prior imports of a generic
+dataclass decorator from the Package kernel. The decorator now lives in
+Foundation. The original kernel lookup exports the same callable. The LSP,
+base Product assembly and Worker history use the neutral entry directly.
+The existing boundary check passed after the switch. Thirteen LSP and
+composition cases passed, and 19 record classes retained their nominal
+module, signature, annotations and slots.
+[Generic record helper](../../../../src/loushang/foundation/dataclass_records.py)
+
+The author recipes fell by 111 externally attributed lines and Coding
+directory source fell by eight. Harness gained 169 and Foundation gained
+22, for 72 additional production lines. The four attributed author recipe
+modules account for 487 lines, and mixed CLI and SDK spans account for
+259 and 26. The 41,611 directory lines and 772 externally attributed lines
+give 42,383 total, 17,084 below fixed main and 27,383 above target. Coding
+retains 110 directed internal edges. Full P1–P4 and native platform execution
+remain open.
