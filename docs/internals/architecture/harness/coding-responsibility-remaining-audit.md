@@ -127,6 +127,23 @@ HarnessWork 和 AppHost 到 Coding 的静态反向导入均为 0。
 | Plugin Manager | 1,527 | 4 | 5 |
 | 根组件 | 209 | 8 | 3 |
 
+### Hosted Catalog 的身份探针
+
+`b24ff03dc` 移除 Hosted Catalog 中只供探针调用的两个私有转发。普通和受管 Catalog
+继续调用 AppHost 的原身份策略。探针直接验证该策略的创建 ID 和历史 Header，
+继续使用同一个 Coding 错误类型。迁移前的实际函数与撤出后的调用比较了 44 组
+输入，包括工作区与用户范围、创建操作变更、缺失元数据和篡改身份，观察完全一致。
+
+常规 Catalog 回归 15 项均通过。把原历史探针一起执行时，前后 81 项分别都是
+37 项通过、44 项失败，失败用例和首个断言信息一致。差异包括历史 source ID
+与当前范围指纹、类型反射和保管轨迹。原冻结期望沿用，Hosted 整体验收仍待核实。
+Ruff 和定向 mypy 通过。
+
+Coding 和系统生产 Python 各净减 14 行，接收方生产源码持平，测试源码净减 12 行。
+Coding 目录为 37,790 行，目录外归属 521 行，共 38,311 行。较固定基线减
+21,156 行，距 15,000 行还有 23,311 行。
+[AppHost 身份策略](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
