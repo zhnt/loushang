@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
 from loushang.ai.types import UserMessage
+from loushang.harness.host.product_host import read_host_session_id
 from loushang.harness.runtime import (
     FileCopy,
     SessionOperationFailure,
@@ -497,17 +498,7 @@ def invoke_session_factory(
 
 
 def session_id_from_session(session: object | None) -> str | None:
-    if session is None:
-        return None
-    session_id = getattr(session, "session_id", None)
-    if isinstance(session_id, str) and session_id:
-        return session_id
-    manager = getattr(session, "session_manager", None)
-    get_header = getattr(manager, "get_header", None)
-    if not callable(get_header):
-        return None
-    value = getattr(get_header(), "conversation_id", None)
-    return value if isinstance(value, str) else None
+    return read_host_session_id(session)
 
 
 def session_file_from_manager(manager: object | None) -> str | None:

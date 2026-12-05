@@ -10,7 +10,6 @@ from loushang.harnesstui.conversation.agent_binding import (
     run_agent_plain_prompt,
     run_agent_plain_prompt_plan,
 )
-from loushang.harnesstui.conversation.plain_prompt_host import session_identity
 from loushang.harnesswork import EventLogBackend
 from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
@@ -68,7 +67,7 @@ async def run_prompt_command(
             verbose=verbose, dispose=dispose,
         ),
         session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
-        session_id=partial(session_identity, session), event_log=work_event_log,
+        event_log=work_event_log,
         work_runtime=work_runtime, open_work=create_coding_work_runtime,
     )
 
@@ -96,7 +95,7 @@ async def run_prompt_plan_command(
             prepare=lambda: ensure_usable_session_model(session), stderr=stderr,
             verbose=verbose, dispose=dispose,
         ),
-        session=session, turns=turns, session_id=partial(session_identity, session),
+        session=session, turns=turns,
         event_log=work_event_log, work_runtime=work_runtime,
         open_work=create_coding_work_runtime,
     )
