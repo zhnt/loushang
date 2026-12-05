@@ -13431,3 +13431,34 @@ and import spans. Across the whole Coding directory, 3,409 of the 21,920
 lines outside these spans are in such classes. Ownership and retirement decisions for these declarations depend on their
 production consumers and their public and stored contracts.
 Full P1–P4 acceptance and final attribution remain open.
+
+### Shared Resume history and activation Plan record schemas
+
+At `0a1688370`, Harness Session owns the common fields of the selected
+history snapshot, bounded tail page, activation Plan and its two kinds of
+owner reference. The reference identity and generation checks now run in the
+same Session component that bounds the references and verifies the Plan for
+a Writer. The original Coding record types remain the compatibility entry
+points and specialize the Product history, binding, intent and Composition
+comparison fields.
+[Harness Session record schemas](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Coding history bindings](../../../../src/loushang/coding/resume/history.py)
+[Coding Plan bindings](../../../../src/loushang/coding/resume/activation_plan.py)
+
+Forty-four Linux cases passed at `9d265e892` and on the candidate. They
+cover historical Header and source reads, selected ancestry and Plan
+fingerprints, stale inputs, independent planning cancellation, and the
+read-only view before Writer acquisition. The same five deterministic
+record samples matched nominal type names, constructor signatures, field
+annotations, positional matching and pickle bytes. Six invalid references
+produced the same original errors. Scoped Ruff and mypy passed.
+
+Coding removed 54 production lines and added 16. Harness added 84, for a
+system increase of 46 lines. The added shared records keep the wire-neutral
+fields and validation together with the original reader and planner. The
+specialized Coding declarations preserve the already used concrete record
+types and their signatures. Resume has 1,962 lines with in-degree six and
+out-degree five. Coding has 38,935 directory lines and 545 attributed
+elsewhere, or 39,480 lines. This is 19,987 below fixed main and 24,480 above
+target. Coding retains the same 110 internal dependency edges. Full P1–P4
+acceptance and final attribution remain open.
