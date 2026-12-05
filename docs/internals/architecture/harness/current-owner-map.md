@@ -13398,3 +13398,36 @@ added 31, for a system production reduction of three lines. Adapters has
 directory lines and 545 attributed elsewhere, or 39,547 lines. This is 19,920
 below fixed main and 24,547 above target. The Coding graph retains the same
 110 internal edges. Full P1–P4 acceptance and final attribution remain open.
+
+### Standalone Plugin preview admission and workspace projection
+
+At `fc49bb7a1`, the Harness CLI management dispatcher checks the standalone
+preview options beside the discovery, explanation and repair checks. Its
+preview operation binds the original workspace query, selects the Composition,
+and publishes a guarded read-only document. Coding supplies the query factory,
+Composition rules and existing error contract. Its private CLI preview
+coordinator exited.
+[Harness CLI dispatch and preview](../../../../src/loushang/harness/cli/application.py)
+[Coding CLI product binding](../../../../src/loushang/coding/cli/application.py)
+
+Sixteen Linux cases passed on both revisions. They cover combined-write
+refusal, workspace replacement before and after client binding, the unfenced
+read-only route, a fenced Session and its preview, default and explicit
+Composition selection, and settings drift before output. The three P3 cases
+now enter through the public CLI dispatch. Scoped Ruff and mypy passed.
+
+Coding removed 37 production lines and added eight. Harness removed ten and
+added 28, for a system production reduction of 11 lines. There is no new
+compatibility entry point or stored state. CLI has 2,676 lines with in-degree
+two and out-degree 16. Coding has 38,973 directory lines and 545 attributed
+elsewhere, or 39,518 lines. This is 19,949 below fixed main and 24,518 above
+target. The Coding graph retains the same 110 internal edges.
+
+The remaining Package inventory has 12,611 physical lines. AST source spans
+include 973 lines of function statements and 3,421 lines of imports, with
+72 lines of overlap. Among the remaining 8,289 lines, 1,712 occur in 181
+top-level classes with dataclass or record decorators, excluding function
+and import spans. Across the whole Coding directory, 3,409 of the 21,920
+lines outside these spans are in such classes. Ownership and retirement decisions for these declarations depend on their
+production consumers and their public and stored contracts.
+Full P1–P4 acceptance and final attribution remain open.
