@@ -216,7 +216,7 @@ class FrozenRepositoryTaskInputs(RepositoryTaskInputs):
                 raise GoalError("invalid requirement text")
 
     def _require_closeout_budget(self, budget: object) -> None:
-        self._decode_hosted_closeout_budget(budget)
+        type(self)._decode_hosted_closeout_budget(budget)
 
     def require_hosted_environment(
         self, *, workspace: Path, data_root: Path, application_root: Path,
