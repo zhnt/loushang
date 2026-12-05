@@ -6,12 +6,11 @@ from collections.abc import Sequence
 from functools import partial
 
 from loushang.coding.package.epoch_layout import (
+    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.product_preview import (
-    CodingFencedProductReadOnlyPreviewOwner,
-)
 from loushang.coding.package.product_runtime import (
+    _SOURCE_CATALOGS,
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
@@ -24,6 +23,7 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
+from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
 from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInOwner,
 )
@@ -40,6 +40,9 @@ from loushang.harness.cli.worker_candidate import (
 )
 from loushang.harness.cli.worker_recovery import (
     execute_posix_worker_recovery_action,
+)
+from loushang.harness.package_product._application_runtime import (
+    open_fenced_product_worker_reader,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -89,8 +92,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 _observe_candidate_status = partial(
     _CANDIDATE_OPERATOR.observe_candidate_status,
-    open_read=lambda layout: CodingFencedProductReadOnlyPreviewOwner.open(
-        layout, worker_candidates=True,
+    open_read=partial(
+        open_fenced_product_worker_reader,
+        layout_type=CodingPluginLifecycleStateLayout,
+        source_catalogs=_SOURCE_CATALOGS,
+        journal=CodingWorkerOptInJournal,
     ),
 )
 

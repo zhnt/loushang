@@ -18,19 +18,12 @@ from loushang.harness.worker.contracts import (
     WorkerOperationError,
 )
 
-from .product_worker_capability import (
-    CodingProductWorkerCapabilityAuthority,
-)
 from .product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
     CodingWorkerQueryCapabilityConsumer,
     validate_coding_worker_query_symbol,
 )
 from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
-from .product_worker_session_composition import (
-    _WORKER_SESSION_COMPOSITION,
-    prepare_coding_product_worker_session_inputs,
-)
 
 _QUERY_PRODUCT_ID = "coding"
 _QUERY_ERROR_PREFIX = "coding_worker_query"
@@ -51,6 +44,14 @@ async def query_coding_product_worker(
     symbol: str,
 ) -> str:
     """Consume one bounded query from an installed Worker in a real Product Session."""
+
+    from .product_worker_capability import (
+        CodingProductWorkerCapabilityAuthority,
+    )
+    from .product_worker_session_composition import (
+        _WORKER_SESSION_COMPOSITION,
+        prepare_coding_product_worker_session_inputs,
+    )
 
     return await _query_selected_worker_once(
         product=product,

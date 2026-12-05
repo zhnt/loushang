@@ -1152,6 +1152,21 @@ class FencedProductManifestPreview(
             policy=self.policy, gc_gate=self.gc_gate,
         )
 
+class _SelectedWorkerEvidence(NamedTuple):
+    candidate: WorkerPackageCandidateV1
+    artifact_digest: str
+    native_platform: str
+
+
+@dataclass(slots=True)
+class _WorkerManifestReader(
+    FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT],
+):
+    _preview_label: str = field(kw_only=True)
+    _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]] = field(kw_only=True, repr=False)
+    _candidate_evidence_type = _SelectedWorkerEvidence
+
+
 _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=_FencedProductManifestCustody)
 
 
@@ -1213,6 +1228,26 @@ def open_fenced_product_settlement_reader(
         source_catalogs=source_catalogs,
         include_worker_candidates=False,
         preview_type=partial(_SettlementManifestReader, _preview_label=source_catalogs.product_label),
+    )
+
+
+def open_fenced_product_worker_reader(
+    lifecycle: _SourceLayoutT,
+    *,
+    layout_type: type[_SourceLayoutT],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+    journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]],
+) -> FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT]:
+    """Hold selected Worker and opt-in evidence under the same read-only epoch."""
+    return open_fenced_product_manifest_reader(
+        lifecycle,
+        layout_type=layout_type,
+        workspace_guard=None,
+        source_catalogs=source_catalogs,
+        include_worker_candidates=True,
+        preview_type=partial(
+            _WorkerManifestReader, _preview_label=source_catalogs.product_label, _opt_in_journal=journal,
+        ),
     )
 
 
