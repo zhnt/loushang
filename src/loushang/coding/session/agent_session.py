@@ -10,6 +10,7 @@ from loushang.ai.model import Model
 from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
+    CodingArchToolRegistrationSlot,
 )
 from loushang.coding.compaction.adapter import (
     coding_single_call_capacity_pressure,
@@ -18,10 +19,12 @@ from loushang.coding.compaction.adapter import (
 from loushang.coding.compaction.adapter import (
     execute_coding_compaction as _execute_coding_compaction,
 )
+from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
     CodingBasePluginSessionAssembly,
+    build_coding_base_plugin_owners,
 )
 from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
@@ -32,9 +35,6 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
-)
-from loushang.coding.composition.owner_binding import (
-    prepare_owner_bindings,
 )
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
@@ -54,6 +54,7 @@ from loushang.coding.lsp._deferred_generation import (
 )
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
+    CodingLspToolRegistrationSlot,
 )
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_SESSION_REQUIREMENT,
@@ -183,6 +184,7 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.tool_owner_binding import (
+    prepare_catalog_owner_bindings,
     select_prepared_capability_tool_owner,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -412,16 +414,20 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
-        registrations = prepare_owner_bindings(
+        registrations = prepare_catalog_owner_bindings(
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            base_assembly=coding_base_plugin_assembly,
-            base_session_assembly=coding_base_plugin_session_assembly,
+            legacy_base=coding_base_plugin_assembly,
+            legacy_session=coding_base_plugin_session_assembly,
+            capabilities=capability_plugin_assembly,
             product_base=product_base,
-            capability_assembly=capability_plugin_assembly,
-            lsp_tool_owner=lsp_tool_owner,
-            arch_tool_owner=arch_tool_owner,
-            settings_manager=settings_manager,
-            diagnostics_service=diagnostics_service,
+            build_legacy_base=build_coding_base_plugin_owners,
+            base_slot=CodingBaseToolRegistrationSlot,
+            capability_packs=(
+                (lsp_tool_owner, CodingLspToolRegistrationSlot),
+                (arch_tool_owner, CodingArchToolRegistrationSlot),
+            ),
+            settings=settings_manager,
+            diagnostics=diagnostics_service,
             clock=coding_plugin_clock,
             product_label="Coding",
         )

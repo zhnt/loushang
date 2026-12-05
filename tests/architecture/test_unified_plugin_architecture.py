@@ -4564,10 +4564,11 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     assert "peer_exact_tool_publisher" in catalog_bootstrap
     assert set(command_stage_calls) == {command_owner}
     assert set(standard_command_catalog_calls) == {command_owner}
-    owner_binding = Path(
-        "src/loushang/coding/composition/owner_binding.py"
+    coding_session = Path(
+        "src/loushang/coding/session/agent_session.py"
     ).read_text(encoding="utf-8")
-    assert "build_coding_base_plugin_owners(" in owner_binding
+    assert "registrations = prepare_catalog_owner_bindings(" in coding_session
+    assert "build_legacy_base=build_coding_base_plugin_owners" in coding_session
     session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
         encoding="utf-8"
     )
