@@ -11989,3 +11989,30 @@ directory lines and 545 external lines, or 41,547 attributed lines.
 It is 17,920 below fixed main and 26,547 above target. The native Linux
 evidence above is for the preceding production source. Full P1–P4 and
 Windows/macOS acceptance remain open.
+
+### Workspace execution, sandbox and file-operation declarations
+
+The effective workspace selection, sandbox scope and file-operation admission
+owners in Harness now define the shared fields on their existing classes.
+The three Coding records keep their Product names and constructor
+annotations through the existing compatible-record helper. Coding provides
+the Git workspace root policy and its diagnostics. Session assembly uses
+the original workspace authority, sandbox binder and file-operation owner.
+[Authority owner](../../../../src/loushang/harness/authorization/execution_profile.py)
+[Sandbox owner](../../../../src/loushang/harness/sandbox/authorization.py)
+[File-operation owner](../../../../src/loushang/harness/workspace/operations.py)
+
+The 21 focused Linux nodes matched the baseline. They cover Session setup
+with an approval resolver, always-on LSP in the workspace sandbox,
+actor-bound child approval, live permission selection, read-only scope,
+and file admission. The three original types matched constructor signatures,
+resolved annotations, field order, slots and matching arguments. The
+read-only sandbox value matched its original state and protocol-4 pickle.
+Scoped Ruff and mypy passed.
+
+Commit `56a7e6313` removed 28 Coding lines and added 13, for 15 net fewer.
+Harness gained three lines, and production source declined by 12. The
+13 added Coding lines preserve the existing records and runtime annotation
+imports. The Coding directory now has 40,987 lines. With 545 externally
+attributed lines, Coding has 41,532 lines, down 17,935 from the fixed
+baseline and 26,532 above target. Full P1–P4 and native acceptance remain open.
