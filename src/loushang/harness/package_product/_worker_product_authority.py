@@ -616,6 +616,19 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     ) -> PayloadT:
         raise NotImplementedError("the existing payload owner is required")
 
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        payload = self.current_selected_payload(receipt)
+        candidate = verify_product_selected_worker_candidate(
+            selected,
+            contribution_id=receipt.policy.contribution_id,
+            native_platform=self._provider_native_platform,
+        )
+        return payload, candidate
+
     def prepare_provider_candidate(
         self,
         *,
@@ -631,13 +644,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             if self.current_witness(receipt) != receipt.authority_witness:
                 raise failure("receipt_stale")
             selected = self.current_selected_manifest(receipt)
-            payload = self.current_selected_payload(receipt)
+            payload, candidate = self._provider_payload_and_candidate(receipt, selected)
             native_platform = type(self)._provider_native_platform
-            candidate = verify_product_selected_worker_candidate(
-                selected,
-                contribution_id=receipt.policy.contribution_id,
-                native_platform=native_platform,
-            )
             trust = selected.source_trust_snapshot
             snapshot = selected.snapshot
             policy = receipt.policy
@@ -1502,21 +1510,38 @@ class _PosixWorkerProductReceiptAuthority(
         with self._product.gc_gate.guard():
             material = self.current_native_launch_material(receipt)
             selected = self.current_selected_manifest(receipt)
-            candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
-            if (
-                body is None
-                or material.closure.native_platform != "linux-x86_64"
-                or self._selected_worker_payload_is_stale(
-                    receipt, selected, candidate, body
-                )
-                or (self.current_witness(receipt) != receipt.authority_witness)
-            ):
-                raise self._receipt_error(self._error_prefix + "selected_payload_stale")
-            return self._make_payload(
-                configuration=configuration,
-                body=body,
-                digest=candidate.executable_digest,
+            payload, _ = self._checked_selected_payload(receipt, selected, material)
+            return payload
+
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        # Provider preparation retains the GC write guard and has just captured
+        # the manifest. Native material and the final payload still recheck it.
+        material = self.current_native_launch_material(receipt)
+        return self._checked_selected_payload(receipt, selected, material)
+
+    def _checked_selected_payload(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+        material: MaterialT,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
+        if (
+            body is None
+            or material.closure.native_platform != "linux-x86_64"
+            or self._selected_worker_payload_is_stale(
+                receipt, selected, candidate, body
             )
+            or self.current_witness(receipt) != receipt.authority_witness
+        ):
+            raise self._receipt_error(self._error_prefix + "selected_payload_stale")
+        return self._make_payload(
+            configuration=configuration, body=body, digest=candidate.executable_digest
+        ), candidate
 
     def current_runtime_binding(
         self, receipt: ProductWorkerActivationReceiptV1
