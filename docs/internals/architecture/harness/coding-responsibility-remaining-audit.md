@@ -240,6 +240,12 @@ Writer 准入规则。
 [会话 Runtime 所有者](../../../../src/loushang/harness/session/agent_product_runtime.py)
 [Transcript 工厂绑定](../../../../src/loushang/harness/transcript/product_session.py)
 
+普通 Runtime 的 16 项及 Resume 与 Transcript 的 72 项基线均通过。候选上的
+88 项用例标识和结果逐项一致，覆盖新建与重开、只读预览、存量入库、独占 Writer
+拒绝、所有者撤回、未交付清理及关闭重试。两组基线各自在收集时载入原模块，运行
+后段与候选提交重叠。候选整轮使用同一份提交后的生产代码。定向 Ruff、mypy 与
+文档检查通过。
+
 Coding 净减 4 行，Harness 增 20 行，系统生产 Python 净增 16 行。Coding 归属
 38,094 行，其中目录内 37,573 行、目录外 521 行。较固定基线少 21,373 行，
 较本地 `main` 少 1,297 行，距目标还差 23,094 行。
