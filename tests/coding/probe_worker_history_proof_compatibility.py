@@ -924,8 +924,13 @@ def observe(name, base, patch):
         if case.startswith("archive-"):
             from loushang.coding.package.product_worker_history_segments import (
                 CodingWorkerSegmentManifestV1,
+                _head_name,
+                _segment_name,
                 read_coding_worker_segmented_history,
                 seal_coding_worker_active_segment,
+            )
+            from loushang.coding.package.product_worker_history_v2_names import (
+                DELETION_LEDGER_NAME,
             )
 
             from loushang.coding.package.product_worker_history_checkpoint import (
