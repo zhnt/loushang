@@ -165,8 +165,13 @@ class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
         build: _BuildSessionConfiguration[_DefinitionT, _ConfigurationT],
         *,
         eager: bool,
+        enabled: bool = True,
+        reader_override: object | None = None,
+        workspace_reader_error: str = "Language servers read only through harness.workspace",
     ) -> tuple[Callable[[], _ConfigurationT], Callable[[], _ConfigurationT]]:
         """Freeze initial definitions and let each deferred generation reread them."""
+        if enabled and reader_override is not None:
+            raise ValueError(workspace_reader_error)
         initial_definitions = self.startup(eager=eager)
 
         def configure(definitions: tuple[_DefinitionT, ...]) -> _ConfigurationT:

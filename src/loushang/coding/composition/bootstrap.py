@@ -604,11 +604,10 @@ def _create_agent_session(
         worker_selected=worker_candidate_plugin_id is not None,
         changed=CodingResourceCatalogAdmissionError,
     )
-    if "coding.lsp.default" in capability_startup.enabled and lsp_read_text is not None:
-        raise ValueError("Coding LSP reads only through harness.workspace")
-
     initial_lsp_configuration, deferred_lsp_configuration = lsp_discovery.bind_configurations(
         CodingLspPluginConfigV1.from_runtime_inputs, eager="coding.lsp.default" in capability_startup.eager,
+        enabled="coding.lsp.default" in capability_startup.enabled, reader_override=lsp_read_text,
+        workspace_reader_error="Coding LSP reads only through harness.workspace",
     )
 
     def load_subagent_profile():
