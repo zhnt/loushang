@@ -11,6 +11,7 @@ import pytest
 
 import loushang.plugin as plugin_sdk
 from loushang.harness.capabilities.contracts import CapabilityRequirement
+from loushang.harness.plugin_authoring.resource_item import pack_authored_resource_wheel
 from loushang.harness.resources.plugins._strict_json import StrictPluginJsonCodec
 from loushang.harness.resources.plugins.declarations import (
     PluginDeclarationDocument,
@@ -39,7 +40,6 @@ from loushang.plugin import (
     write_package_tree,
 )
 from loushang.plugin.__main__ import main as plugin_cli_main
-from loushang.plugin._coding_data_skill_wheel import _build_resource_wheel
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _AUTHOR_GUIDE = Path(
@@ -416,14 +416,21 @@ def test_coding_data_wheel_cli_rejects_non_wheel_and_unsupported_kind(
     assert rejected["valid"] is False
     assert rejected["diagnostics"][0]["code"] == "coding_data_wheel_profile_unsupported"
 
-    misplaced = _build_resource_wheel(
-        plugin_id="reviewpack",
+    compiled = package(
+        id="reviewpack",
         version="2",
-        resource_spec=resource.skill(
-            contribution_id="review-skill", locator="other/review"
+        contributions=(
+            resource.skill(contribution_id="review-skill", locator="other/review"),
         ),
+    )
+    misplaced = pack_authored_resource_wheel(
+        ((item.path, item.content) for item in compiled.artifacts),
+        plugin_id=compiled.plugin_id,
+        version=compiled.version,
         body_path="other/review/SKILL.md",
         body=b"# Review\n",
+        tree_limit=(1024 * 1024, "Test wheel tree is too large"),
+        artifact_limit=(2 * 1024 * 1024, "Test wheel is too large"),
     )
     misplaced_path = tmp_path / "reviewpack-2-py3-none-any.whl"
     misplaced_path.write_bytes(misplaced)
