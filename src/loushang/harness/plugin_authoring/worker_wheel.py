@@ -51,7 +51,7 @@ def prepare_worker_candidate_wheel(
     *, plugin_id: str, version: str, contribution_id: str, owner_id: str,
     native_platform: WorkerNativeExecutablePlatform, wheel_tag: str, executable: bytes,
     label: str, filename_limit: int,
-    require_tag: Callable[[WorkerNativeExecutablePlatform, str], None],
+    platform_tags: Mapping[WorkerNativeExecutablePlatform, tuple[str, Callable[[str], object]]],
     build: Callable[..., bytes],
     dependency: str | None = None, dependencies: tuple[str, ...] = (),
 ) -> tuple[str, bytes]:
@@ -60,7 +60,15 @@ def prepare_worker_candidate_wheel(
         plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
         label=label, filename_limit=filename_limit,
     )
-    require_tag(native_platform, wheel_tag)
+    tag_policy = next(
+        (policy for platform, policy in platform_tags.items() if native_platform == platform),
+        None,
+    )
+    if tag_policy is None:
+        raise ValueError(f"{label} native platform is unsupported")
+    platform_label, accept_tag = tag_policy
+    if not accept_tag(wheel_tag):
+        raise ValueError(f"{label} {platform_label} Wheel tag is unsupported")
     return filename, build(
         plugin_id=plugin_id, version=version, contribution_id=contribution_id, owner_id=owner_id,
         native_platform=native_platform, wheel_tag=wheel_tag, executable=executable,

@@ -39,23 +39,13 @@ def coding_local_worker_candidate_wheel_filename(
     )
 
 
-def _require_coding_worker_wheel_tag(
-    native_platform: WorkerNativeExecutablePlatform, wheel_tag: str,
-) -> None:
-    if native_platform == "linux-x86_64":
-        if _LINUX_TAG.fullmatch(wheel_tag) is None:
-            raise ValueError("Coding Worker Linux Wheel tag is unsupported")
-    elif native_platform == "windows-amd64":
-        if wheel_tag != _WINDOWS_TAG:
-            raise ValueError("Coding Worker Windows Wheel tag is unsupported")
-    else:
-        raise ValueError("Coding Worker native platform is unsupported")
-
-
 _prepare_coding_local_worker_candidate_wheel = partial(
     prepare_worker_candidate_wheel,
     label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
-    require_tag=_require_coding_worker_wheel_tag,
+    platform_tags={
+        "linux-x86_64": ("Linux", _LINUX_TAG.fullmatch),
+        "windows-amd64": ("Windows", lambda tag: tag == _WINDOWS_TAG),
+    },
     build=partial(
         build_local_worker_candidate_wheel, max_pins=3,
         entrypoint="worker/bin/query-worker", protocol="capability.query", protocol_version=1,
