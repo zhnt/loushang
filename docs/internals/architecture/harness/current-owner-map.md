@@ -12730,3 +12730,46 @@ was added. Package has 12,853 lines, in-degree 12 and out-degree seven.
 Coding has 110 internal edges and 39,685 directory lines plus 545 external
 lines, for 40,230 attributed lines. This is 19,237 below fixed main and
 25,230 above target. Full P1–P4 acceptance remains open.
+
+### Hosted Session default Product runtime selection
+
+AppHost now calls the admitted Product runtime selector directly for a
+writable Hosted Session. The existing Writer construction owner supplies
+the settings from the opened workspace services, before resolving the model
+and publishing the Session. Explicit factories use the same existing
+admission and failure paths. Coding keeps the Session type, runtime profile
+and its selected Product policy.
+[AppHost candidate construction](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding Hosted binding](../../../../src/loushang/coding/hosted/session.py)
+
+The legacy managed child fixture now uses the existing AppHost launch
+admission directly. The macOS continuity fixture uses the existing
+AppHost receipt-import operation. The two Coding forwarding entries have
+exited, including the former `create_coding_managed_launch` export.
+The historical `loushang.coding.managed_bootstrap` module alias still
+resolves for the retained managed launch type and attempt constructor.
+Existing wire formats, stores and receipt formats continue to use their
+original owners.
+[AppHost launch and receipt import](../../../../src/loushang/apphost/local_application.py)
+
+The same 27 regression cases passed at `dc20f3d35` and `f7c7b0c0b`.
+They cover the writable Session, invalid Product selection, retained
+cleanup after construction failure, managed startup and reconnect, and
+receipt import followed by restart in the controlled test environment.
+The receipt test used the existing private workspace fixture in both
+revisions because the registry rejects the group-writable workspace
+ancestor on this machine. Public Hosted Session factory signatures match.
+
+One Linux detached legacy child case also passed in both revisions using a
+temporary private workspace and a 75-second listener timeout for local
+diagnosis. With the original 15-second listener timeout, both runs timed
+out before the child connected. The checked-in timeout is unchanged.
+The receipt test does not exercise native macOS launchd.
+
+Coding removed 54 production lines and added two. AppHost added five net
+lines, Harness source was net zero and the system is down 47 lines in
+`f7c7b0c0b`. No compatibility adapter was added. Hosted has 4,344 lines,
+with in-degree one and out-degree ten. Coding has 110 internal edges
+and 39,633 directory lines plus 545 external lines, for 40,178 attributed
+lines. This is 19,289 below fixed main and 25,178 above target.
+Full P1–P4 acceptance remains open.
