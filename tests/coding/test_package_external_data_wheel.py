@@ -5628,16 +5628,23 @@ def test_external_update_recovers_interrupted_retention_handoff(
         assert response["data"]["operationId"] == operation_id
         assert response["data"]["disposition"] == "committed"
     elif repair_mode == "tui":
-        from loushang.coding.package.product_repair_ui import (
-            execute_coding_package_repair_ui_command,
-        )
+        from loushang.coding.ui.product_binding import build_coding_ui_controller
+        from loushang.harnesstui.conversation.intents import PromptIntent
 
-        result = execute_coding_package_repair_ui_command(
-            workspace,
-            f"/plugins repair-package repair-handoff {operation_id}",
-        )
-        assert result.error_message is None
-        assert "new Session required" in (result.status_message or "")
+        session = _p2_session(workspace, settings, tmp_path / "ui-sessions")
+        try:
+            controller = build_coding_ui_controller(
+                session=session, plugin_workspace=workspace,
+            )
+            result = asyncio.run(
+                controller.dispatch(
+                    PromptIntent(text=f"/plugins repair-package repair-handoff {operation_id}")
+                )
+            )
+            assert result.error_message is None
+            assert "new Session required" in (result.status_message or "")
+        finally:
+            asyncio.run(session.dispose())
     reopened = open_coding_fenced_product_application_owner(
         layout,
         workspace=workspace,

@@ -3,13 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Never
 
 from loushang.coding.package.product_repair import CodingPackageRepairResultV1
-from loushang.coding.package.product_repair_ui import (
-    execute_coding_package_repair_ui_command,
-)
 from loushang.coding.plugin_manager.ui import (
     execute_coding_plugin_management_ui_command,
+)
+from loushang.harness.cli.package_lifecycle import (
+    execute_package_repair_terminal_command,
 )
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,
@@ -169,13 +170,15 @@ def test_tui_package_repair_requires_explicit_action_and_reports_commit() -> Non
 
     def open_client(_workspace: str | Path) -> Client:
         return Client()
-    invalid = execute_coding_package_repair_ui_command(
+    invalid = execute_package_repair_terminal_command(
         "/tmp/workspace", "/plugins repair-package retryable package:one",
-        open_client=open_client,  # type: ignore[arg-type]
+        open_client=open_client,
+        result_type=CodingPackageRepairResultV1,
     )
-    committed = execute_coding_package_repair_ui_command(
+    committed = execute_package_repair_terminal_command(
         "/tmp/workspace", "/plugins repair-package repair-retryable package:one",
-        open_client=open_client,  # type: ignore[arg-type]
+        open_client=open_client,
+        result_type=CodingPackageRepairResultV1,
     )
     assert invalid.error_message is not None
     assert calls == [("repair-retryable", "package:one")]
@@ -184,12 +187,13 @@ def test_tui_package_repair_requires_explicit_action_and_reports_commit() -> Non
 
 
 def test_tui_package_repair_redacts_owner_error() -> None:
-    def private(_workspace: str | Path) -> object:
+    def private(_workspace: str | Path) -> Never:
         raise RuntimeError("private Source path")
 
-    result = execute_coding_package_repair_ui_command(
+    result = execute_package_repair_terminal_command(
         "/tmp/workspace", "/plugins repair-package repair-retryable package:one",
-        open_client=private,  # type: ignore[arg-type]
+        open_client=private,
+        result_type=CodingPackageRepairResultV1,
     )
     assert result.error_message == "Package repair refused: package_repair_unavailable"
     assert "private Source path" not in (result.error_message or "")

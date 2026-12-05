@@ -70,7 +70,6 @@ NAMES = frozenset(
         "product_preview",
         "product_repair",
         "product_repair_rpc",
-        "product_repair_ui",
         "product_revisions",
         "product_runtime",
         "product_worker_activation_base_v2",

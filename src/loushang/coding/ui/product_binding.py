@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO, cast
 
 from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
-from loushang.coding.package.product_repair_ui import (
-    execute_coding_package_repair_ui_command,
+from loushang.coding.package.product_repair import (
+    CodingPackageRepairResultV1,
+    open_coding_package_repair_client,
 )
 from loushang.coding.plugin_manager.operation_guidance import (
     coding_desired_repair_command,
@@ -25,6 +27,9 @@ from loushang.coding.plugin_manager.ui import (
     format_coding_plugin_support_status as _format_coding_plugin_support_status,
 )
 from loushang.foundation.observability import get_log
+from loushang.harness.cli.package_lifecycle import (
+    execute_package_repair_terminal_command,
+)
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_listing import render_plugin_management_list
 from loushang.harness.cli.plugin_management import (
@@ -108,7 +113,11 @@ def build_coding_ui_controller(
         command=plugin_command,
         repair_package=plugin_package_repair_command,
         execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-        execute_package_repair=lambda workspace, text: execute_coding_package_repair_ui_command(workspace, text),
+        execute_package_repair=partial(
+            execute_package_repair_terminal_command,
+            open_client=open_coding_package_repair_client,
+            result_type=CodingPackageRepairResultV1,
+        ),
     )
 
     async def dispatch_product_command(text: str, has_attachments: bool) -> HostActionResult | None:

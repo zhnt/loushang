@@ -21,11 +21,6 @@ class CodingPackageRepairRpcClientV1(PackageRepairRpcClientBinding[CodingPackage
     local: CodingPackageRepairClientV1
     _product_id = CodingPackageRepairClientV1._product_id
 
-    async def perform(
-        self, action: str, operation_id: str,
-    ) -> CodingPackageRepairResultV1:
-        return await PackageRepairRpcClientBinding.perform(self, action, operation_id)
-
 
 def bind_coding_package_repair_rpc_client(
     cwd: str | Path,

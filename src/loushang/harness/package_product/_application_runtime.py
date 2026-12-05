@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import os
@@ -1610,6 +1611,12 @@ class FencedPackageRepairClient(
     @classmethod
     def _workspace_change_error(cls) -> RuntimeError:
         return cls._error_type("package_repair_workspace_changed")
+
+    def perform(
+        self, action: PackageRepairActionV1, operation_id: str,
+    ) -> _RepairResultT:
+        """Run the same scoped repair for synchronous operators."""
+        return asyncio.run(self.aperform(action, operation_id))
 
     async def aperform(
         self, action: PackageRepairActionV1, operation_id: str,

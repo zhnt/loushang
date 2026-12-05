@@ -788,11 +788,15 @@ class _PackageRepairOperatorResult(PackageRepairResultPort, Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
+class _PackageRepairOperatorClient(Protocol):
+    def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
+
+
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
     product_label: str,
-    perform: Callable[[str, PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    open_client: Callable[[str], _PackageRepairOperatorClient],
 ) -> int:
     """Parse explicit repair actions and report the exact operation result."""
     parser = ArgumentParser(prog="loushang-package-repair")
@@ -816,7 +820,7 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        result = perform(args.workspace, args.action, args.operation_id)
+        result = open_client(args.workspace).perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")
         sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
@@ -826,9 +830,10 @@ def run_package_repair_operator(
 
 
 def execute_package_repair_terminal_command(
+    workspace: str | Path,
     text: str,
     *,
-    perform: Callable[[PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    open_client: Callable[[str | Path], _PackageRepairOperatorClient],
     result_type: type[_PackageRepairOperatorResult],
 ) -> HostActionResult:
     """Execute one explicit terminal repair without exposing Product details."""
@@ -844,7 +849,7 @@ def execute_package_repair_terminal_command(
         return HostActionResult(error_message="Usage: /plugins repair-package ACTION OPERATION_ID")
     action, operation_id = tokens[2:]
     try:
-        result = perform(cast(PackageRepairActionV1, action), operation_id)
+        result = open_client(workspace).perform(cast(PackageRepairActionV1, action), operation_id)
         if not isinstance(result, result_type) or result.operation_id != operation_id:
             raise ValueError("Package repair result changed identity")
         if action in PACKAGE_REPAIR_INSPECTIONS_V1:

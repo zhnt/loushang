@@ -6,7 +6,6 @@ Product runtime and closes its lease after the selected owner action.
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -66,11 +65,6 @@ class CodingPackageRepairClientV1(
     _max_source_bytes = _MAX_SOURCE_BYTES
     _result_type = CodingPackageRepairResultV1
     _error_type = CodingPackageRepairError
-
-    def perform(
-        self, action: CodingPackageRepairActionV1, operation_id: str
-    ) -> CodingPackageRepairResultV1:
-        return asyncio.run(CodingPackageRepairClientV1.aperform(self, action, operation_id))
 
     async def aperform(
         self, action: CodingPackageRepairActionV1, operation_id: str
