@@ -1370,9 +1370,14 @@ class _DeferredSelectionSlot(Protocol):
     def active(self) -> _SelectionWitness | None: ...
 
 
-class _PublishedResumeInput(Protocol):
+_PublishedResumeSessionCo = TypeVar(
+    "_PublishedResumeSessionCo", bound="_ResumeContinuationSession[Any]", covariant=True,
+)
+
+
+class _PublishedResumeInput(Protocol[_PublishedResumeSessionCo]):
     @property
-    def session(self) -> _ResumeContinuationSession[Any]: ...
+    def session(self) -> _PublishedResumeSessionCo: ...
     @property
     def attempt_id(self) -> str: ...
     @property

@@ -161,11 +161,8 @@ class CodingDeferredHostedSessionV1(
             prepare_first_input=prepare_first_input,
             select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,
-            read_session=lambda continuation: continuation.session,
             project=CodingRealHostedSessionV1,
-            deliver=lambda continuation: _ActivatedHostedResumeV1(
-                continuation.session, continuation.attempt_id, continuation.input_record_id,
-            ),
+            build_result=_ActivatedHostedResumeV1,
         )
 
 

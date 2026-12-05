@@ -2766,7 +2766,7 @@ _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPla
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
 _HostedResumeResultT = TypeVar("_HostedResumeResultT", bound="_PublishedResumeInput")
-_HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="AgentProductSession")
+_HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 _HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
 _HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
 _HostedWriterInputT = TypeVar(
@@ -3339,12 +3339,11 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
-        prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
+        prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
         select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
-        prepare_continuation: Callable[..., Awaitable[_HostedCommittedResumeT]],
-        read_session: Callable[[_HostedCommittedResumeT], _HostedResumeSessionT],
+        prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
         project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT],
-        deliver: Callable[[_HostedCommittedResumeT], _HostedResumeResultT],
+        build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT],
     ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
         prepare = partial(
@@ -3356,7 +3355,7 @@ class _HostedDeferredSession(
 
         def bind_continuation(
             model: Model, policy: PolicyEvaluator,
-        ) -> Callable[..., Awaitable[_HostedCommittedResumeT]]:
+        ) -> Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]:
             return partial(
                 prepare, images=images, input_metadata=input_metadata, model=model,
                 tools=self._tools, approval_resolver=self._approval, no_tools=self._no_tools,
@@ -3383,12 +3382,14 @@ class _HostedDeferredSession(
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
             bind=lambda committed: project(
-                read_session(committed), self.identity, self._approval,
+                committed.session, self.identity, self._approval,
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
         )
-        return deliver(continuation)
+        return build_result(
+            continuation.session, continuation.attempt_id, continuation.input_record_id,
+        )
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._control.emit
