@@ -12995,3 +12995,30 @@ in-degree 12 and out-degree seven. Coding has 39,245 directory lines and
 545 attributed outside the directory, for 39,790, which is 19,677 below
 fixed main and 24,790 above target. There are 110 internal Coding edges.
 Full P1–P4 acceptance and final attribution review remain open.
+
+### Worker Resume C5 settlement from the admitted intent
+
+Embedded Resume checks the original Worker C5 settlement through Harness.
+The existing settlement binding receives the admitted native-effect intent
+and locates its exact Worker obligation before checking the original
+coordinator. Coding supplies exact v2 admission and preserves the Product
+recovery error mapping. The old Coding owner-record, enrollment, and seal
+forwards had only test callers. The tests now invoke the same coordinator
+operations used by the POSIX and Windows Worker preparation routes.
+[Harness Worker C5 settlement](../../../../src/loushang/harness/worker/product_activation.py)
+[Coding Resume admission](../../../../src/loushang/coding/package/product_worker_resume.py)
+
+The same 38 Linux cases passed at the frozen baseline `3e211f682` and
+after the change. They cover exact C5 membership, parent mismatch,
+lost durable acknowledgements, no-effect and published settlement,
+embedded Resume and canonical continuation across cancellation and
+retriable cleanup. Scoped Ruff and mypy passed. The Windows-native
+Worker route still requires platform evidence.
+
+In `add138154`, Coding removed 52 production Python lines and added two.
+Harness gained one net line, for a system reduction of 49. No compatibility
+adapter was added. Package has 12,623 lines, in-degree 12 and out-degree
+seven. Coding has 39,195 directory lines and 545 attributed outside the
+directory, for 39,740, which is 19,727 below fixed main and 24,740 above
+target. The 27 Coding groups retain 110 internal edges. Full P1–P4
+acceptance and the final attribution review remain open.
