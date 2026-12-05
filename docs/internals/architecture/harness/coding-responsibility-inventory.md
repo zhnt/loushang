@@ -357,16 +357,16 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `package_product_worker_gc_references.py`（已删除） | C07 | 55 | M | C07 插件 Worker 执行/持久化/恢复 | e325fde0e88f | 25 | 170ccf476f49 |
 | [package_product_worker_history_checkpoint.py](../../../../src/loushang/coding/package/product_worker_history_checkpoint.py) | C07 | 1,013 | M | C07 插件 Worker 执行/持久化/恢复 | b74b219a6c0e | 239 | d495045836cf |
 | [package_product_worker_history_checkpoint_anchor.py](../../../../src/loushang/coding/package/product_worker_history_checkpoint_anchor.py) | C07 | 186 | M | C07 插件 Worker 执行/持久化/恢复 | c161d36598bf | 66 | 8513a52c3049 |
-| [package_product_worker_history_commit_v2.py](../../../../src/loushang/coding/package/product_worker_history_commit_v2.py) | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 4437860551cc | 105 | 124d62bf26c0 |
+| `package_product_worker_history_commit_v2.py`（已删除） | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 4437860551cc | 105 | 124d62bf26c0 |
 | [package_product_worker_history_cutover_v2.py](../../../../src/loushang/coding/package/product_worker_history_cutover_v2.py) | C07 | 780 | M | C07 插件 Worker 执行/持久化/恢复 | 7fabfa560238 | 99 | fba1726c1864 |
 | [package_product_worker_history_deletion_v2.py](../../../../src/loushang/coding/package/product_worker_history_deletion_v2.py) | C07 | 164 | M | C07 插件 Worker 执行/持久化/恢复 | c4a527322d27 | 34 | 83d65b02793d |
 | [package_product_worker_history_preflight_v2.py](../../../../src/loushang/coding/package/product_worker_history_preflight_v2.py) | C07 | 214 | M | C07 插件 Worker 执行/持久化/恢复 | 9ceb5836b967 | 78 | 23beb3e925bd |
 | [package_product_worker_history_prepared_v2.py](../../../../src/loushang/coding/package/product_worker_history_prepared_v2.py) | C07 | 416 | M | C07 插件 Worker 执行/持久化/恢复 | 38519e369104 | 98 | 873900b4e287 |
 | [package_product_worker_history_read_v2.py](../../../../src/loushang/coding/package/product_worker_history_read_v2.py) | C07 | 296 | M | C07 插件 Worker 执行/持久化/恢复 | cc87f77047d6 | 87 | f87cbe399dc9 |
 | [package_product_worker_history_retention.py](../../../../src/loushang/coding/package/product_worker_history_retention.py) | C07 | 845 | M | 原 History owner 持完整状态名识别；保名义 review、产品 backup 证明与历史接线 | 930a0306588a | 306 | a7d941c1b6c0 |
-| [package_product_worker_history_retire_v2.py](../../../../src/loushang/coding/package/product_worker_history_retire_v2.py) | C07 | 159 | M | C07 插件 Worker 执行/持久化/恢复 | af7b38838bfd | 82 | b687d18baf2c |
+| `package_product_worker_history_retire_v2.py`（已删除） | C07 | 159 | M | C07 插件 Worker 执行/持久化/恢复 | af7b38838bfd | 82 | b687d18baf2c |
 | [package_product_worker_history_retirement_preview.py](../../../../src/loushang/coding/package/product_worker_history_retirement_preview.py) | C07 | 176 | M | C07 插件 Worker 执行/持久化/恢复 | 2d346624c4ac | 59 | ee3d689324b3 |
-| [package_product_worker_history_rotate_v2.py](../../../../src/loushang/coding/package/product_worker_history_rotate_v2.py) | C07 | 217 | M | C07 插件 Worker 执行/持久化/恢复 | 72d7cf50fa53 | 51 | ff00f6a65fff |
+| `package_product_worker_history_rotate_v2.py`（已删除） | C07 | 217 | M | C07 插件 Worker 执行/持久化/恢复 | 72d7cf50fa53 | 51 | ff00f6a65fff |
 | `package_product_worker_history_segments.py` | C07 | 730 | M | C07 插件 Worker 执行/持久化/恢复 | 9d01806c9a77 | 18 | 8b7d1f65b1b2 |
 | `package_product_worker_history_stage_v2.py`（已删除） | C07 | 489 | M | C07 插件 Worker 执行/持久化/恢复 | 8740267838bb | 158 | 51d15f0683a9 |
 | [package_product_worker_history_stream_snapshot.py](../../../../src/loushang/coding/package/product_worker_history_stream_snapshot.py) | C07 | 434 | M | C07 插件 Worker 执行/持久化/恢复 | 669d2f96ca85 | 120 | b48985a3c72f |

@@ -12566,3 +12566,39 @@ Coding and system production source both decreased by 108 physical lines in
 40,169 directory lines and 545 external lines, for 40,714 attributed lines.
 This is 18,753 below fixed main and 25,714 above target. Full P1–P4 acceptance
 and native Windows execution remain open.
+
+### Hosted Resume and Linux Worker history forwarding retirement
+
+Hosted foreground startup already selects the canonical read-first Catalog
+for owned transcripts. The detached-Resume regression now instantiates that
+same Catalog. It checks that opening history leaves the Writer closed, that
+activation receives the original Writer factory, and that a subsequent
+Writer update invalidates the former display. The old forwarding Catalog
+and the local history-deletion override have exited. The canonical Catalog
+still owns the lock, admission and transcript deletion.
+[Hosted selection](../../../../src/loushang/coding/hosted/bootstrap.py)
+[Canonical Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
+The Linux history checks call the existing Harness command object for
+seal, preflight, commit and retirement. Coding keeps the configured
+history profile and record contracts. Three forwarding modules and their
+historical root imports have exited. The removed modules contained no
+persisted record codecs. Exception classes now resolve from the surviving
+preflight module, so pickle references to their retired modules are also
+retired.
+[Linux history commands](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+
+The same 20 Hosted and 31 Linux Worker regression cases passed before and
+after. The two Worker skips matched the baseline. The extended run had 332
+passing cases and two archived publication mismatches. Both mismatches
+reproduced with the same output on fixed pre-change source because the fixture
+names the older preparation-intent module. The existing ownership checks,
+scoped Ruff and the removed-import inspection passed.
+
+Coding and system production source both decreased by 151 physical lines
+across `80b1a50c1` and `100072657`. Harness and AppHost added zero lines.
+Package is 13,186 lines with in-degree 12 and out-degree seven. Hosted is
+4,396 lines with in-degree one and out-degree ten. Coding has 110 internal
+edges and 40,018 directory lines plus 545 external lines, for 40,563
+attributed lines. This is 18,904 below fixed main and 25,563 above target.
+Full P1–P4 acceptance and native-platform execution remain open.
