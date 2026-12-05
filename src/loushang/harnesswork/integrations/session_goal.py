@@ -1267,7 +1267,8 @@ class RepositoryCloseoutPolicy:
 
 
 class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
-    pass
+    @property
+    def blobs(self) -> SessionBlobStore: ...
 
 
 class _DelegatedGoalPolicy(_SessionGoalPolicy, Protocol):
@@ -1320,7 +1321,13 @@ class _GoalSessionAssembly:
     transcript_namespace: str
     verification_type: type[VerificationExecutor]
     fixed_policy: Callable[..., _SessionGoalPolicy]
-    planning_policy: Callable[[Any], Callable[..., _SessionGoalPolicy]]
+    planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]]
+    planning_contract: Callable[[], tuple[str, Mapping[str, int]]]
+    planning_tool_policy: Callable[[], Callable[[Path], PolicyEvaluator]]
+    initial_metadata: Callable[[Path, SessionBlobStore], Mapping[str, object]]
+    requirements: Callable[[], Sequence[Requirement]]
+    default_limit: int
+    default_planning_limit: int
 
 
 class _SessionGoalLifetime:
@@ -1395,10 +1402,14 @@ class _SessionGoalLifetime:
         raise NotImplementedError
 
     def _planning_policy_id(self) -> str:
-        raise NotImplementedError
+        if self._profile is not None:
+            return self._profile.policy_id
+        return self._goal_assembly.planning_contract()[0]
 
     def _new_planning_tool_policy(self) -> PolicyEvaluator:
-        raise NotImplementedError
+        default_factory = self._goal_assembly.planning_tool_policy()
+        factory = self._profile.tool_policy if self._profile is not None else default_factory
+        return factory(self.workspace)
 
     @classmethod
     async def _open_owned_goal(
@@ -1639,7 +1650,10 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = assembly.planning_policy(profile) if self._model_planning else assembly.fixed_policy
+        policy_factory = assembly.fixed_policy
+        if self._model_planning:
+            default_policy = assembly.planning_policy()
+            policy_factory = profile.policy if profile is not None else default_policy
         planning_inputs = (
             dict(
                 allowance=self._allowance, tool_policy=planning_tool_policy,
@@ -1797,22 +1811,17 @@ class _SessionGoalLifetime:
         *,
         command_id: str,
         limit: int | None,
-        default_limit: int,
-        default_planning_limit: int,
-        planning_limits: Callable[[], Mapping[str, int]],
-        initial_metadata: Callable[[], Mapping[str, object]],
-        requirements: Callable[[], Sequence[Requirement]],
     ) -> CommandReceipt:
         """Validate and publish a Goal using the original durable create request on replay."""
         self._open_for_commands()
-        profile = self._profile
+        profile, assembly = self._profile, self._goal_assembly
         planning_limit = (
             profile.limits["work_intents"]
             if self._model_planning and profile
-            else default_planning_limit
+            else assembly.default_planning_limit
         )
         if limit is None:
-            limit = planning_limit if self._model_planning else default_limit
+            limit = planning_limit if self._model_planning else assembly.default_limit
         if self._model_planning and limit != planning_limit:
             raise GoalError(
                 f"model-planning profile fixes the total Work limit at {planning_limit}"
@@ -1824,17 +1833,23 @@ class _SessionGoalLifetime:
         if prior is not None:
             metadata = json.loads(prior.request)["data"]["metadata"]
         else:
-            metadata = initial_metadata()
+            make_metadata = (
+                profile.initial_metadata if profile is not None else assembly.initial_metadata
+            )
+            metadata = make_metadata(self.workspace, self._policy.blobs)
             if self._model_planning:
                 metadata = {
                     **metadata,
                     "profile": core.header.policy_id,
-                    "planning_limits": planning_limits(),
+                    "planning_limits": (
+                        profile.limits if profile is not None else assembly.planning_contract()[1]
+                    ),
                 }
             if self._allowance is not None and self._allowance.hosted_limits is not None:
                 metadata = {**metadata, "hosted_execution_limits": dict(self._allowance.hosted_limits)}
+        requirements = profile.requirements if profile is not None else assembly.requirements()
         return core.create(
-            goal_id, requirements(), command_id=command_id, limit=limit, metadata=metadata,
+            goal_id, requirements, command_id=command_id, limit=limit, metadata=metadata,
         )
 
     def _current_execution(self):

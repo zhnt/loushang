@@ -118,10 +118,23 @@ def _ordinary_goal_transport(session):
     return _GOAL_EXECUTION_PROFILE.ordinary_transport(session, standard_stream=stream)
 
 
-def _read_planning_policy(profile=None):
+def _read_planning_policy():
     from ._goal_planning import ModelPlanningPolicy
 
-    return profile.policy if profile is not None else ModelPlanningPolicy
+    return ModelPlanningPolicy
+
+
+def _default_planning_tool_policy():
+    from ._goal_planning_work import PlanningToolPolicy
+
+    return PlanningToolPolicy
+
+
+def _read_planning_contract():
+    from ._goal_proposal import LIMITS
+    from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
+
+    return PLANNING_POLICY_ID, LIMITS
 
 
 class CodingGoal(_SessionGoalLifetime):
@@ -142,6 +155,12 @@ class CodingGoal(_SessionGoalLifetime):
         verification_type=CodingVerificationExecutor,
         fixed_policy=CalculatorPolicy,
         planning_policy=_read_planning_policy,
+        planning_contract=_read_planning_contract,
+        planning_tool_policy=_default_planning_tool_policy,
+        initial_metadata=lambda workspace, blobs: initial_metadata(workspace, blobs),
+        requirements=lambda: REQUIREMENTS,
+        default_limit=6,
+        default_planning_limit=20,
     )
 
     def __init__(self, workspace: Path, data_root: Path):
@@ -258,16 +277,6 @@ class CodingGoal(_SessionGoalLifetime):
             new_runtime=open_runtime, error_type=GoalConstructionError, profile=profile,
         )
 
-    def _planning_policy_id(self) -> str:
-        from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
-
-        return self._profile.policy_id if self._profile is not None else PLANNING_POLICY_ID
-
-    def _new_planning_tool_policy(self):
-        from ._goal_planning_work import PlanningToolPolicy
-
-        return self._profile.tool_policy(self.workspace) if self._profile is not None else PlanningToolPolicy(self.workspace)
-
     def _new_goal_delegation(
         self, profile, blobs, reader, source_identity, approval_resolver,
         additional_tool_policy,
@@ -280,27 +289,7 @@ class CodingGoal(_SessionGoalLifetime):
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
-        def planning_limits():
-            from ._goal_proposal import LIMITS
-
-            return self._profile.limits if self._profile is not None else LIMITS
-
-        def make_metadata():
-            factory = self._profile.initial_metadata if self._profile is not None else initial_metadata
-            return factory(self.workspace, self._policy.blobs)
-
-        return self._create_profile_goal(
-            goal_id,
-            command_id=command_id,
-            limit=limit,
-            default_limit=6,
-            default_planning_limit=20,
-            planning_limits=planning_limits,
-            initial_metadata=make_metadata,
-            requirements=lambda: (
-                self._profile.requirements if self._profile is not None else REQUIREMENTS
-            ),
-        )
+        return self._create_profile_goal(goal_id, command_id=command_id, limit=limit)
 
     async def query(self, goal_id: str) -> CodingGoalView:
         return await self._observe_goal(
@@ -335,10 +324,3 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
         new_read_only_store=partial(GoalJournal, read_only=True), make_view=CodingGoalView,
         project_assessment=_view, apply_trace=lambda view, trace: replace(view, planning=trace),
     )
-
-
-def _read_planning_contract():
-    from ._goal_proposal import LIMITS
-    from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
-
-    return PLANNING_POLICY_ID, LIMITS
