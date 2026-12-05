@@ -5,7 +5,6 @@ from __future__ import annotations
 from functools import partial
 
 from loushang.coding.package.worker_preparation_inputs import (
-    bind_pending_provider,
     bind_pending_session_inputs,
 )
 from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
@@ -42,13 +41,10 @@ _require_windows_host_c5_recovered = partial(
 _PENDING_INPUTS = bind_pending_session_inputs(
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     pending_launch_type=CodingWindowsProductWorkerPendingLaunchV1,
-    prepare_host=bind_pending_provider(
-        policy=_PENDING_POLICY,
-        native_prepare=_prepare_windows_native_worker,
-        require_recovered=partial(
-            CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered,
-            failure=_recovery_required,
-        ),
+    native_prepare=_prepare_windows_native_worker,
+    require_recovered=partial(
+        CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered,
+        failure=_recovery_required,
     ),
     policy=_PENDING_POLICY,
     require_bound_receipt_owner=True,

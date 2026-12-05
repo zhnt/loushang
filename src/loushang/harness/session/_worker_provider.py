@@ -437,21 +437,26 @@ class _PreparedWorkerProviderMethods(
         )
 
     @classmethod
-    def _bind_pending_prepare(
+    def _bind_pending_session_inputs(
         cls,
         *,
+        definition: CapabilityDefinition,
+        expected_provider_owner: Callable[[], CapabilityProviderOwnerAuthority],
+        base_policy_type: type[_BasePolicyT],
+        receipt_owner_type: type[_ReceiptOwnerT],
+        pending_launch_type: type[_PendingLaunchT],
+        resume_settlement_type: type[_ResumeSettlementT],
+        prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs],
         policy: PendingWorkerSessionPolicy,
         native_prepare: Callable[..., Coroutine[None, None, _NativeWorkerAttempt]],
         bind_authority: Callable[..., _QueryAuthorityT],
-        capability_id: str,
         facet_id: str,
         parent_failure: Callable[[str], RuntimeError],
         require_recovered: Callable[[_ReceiptOwnerT], None] | None = None,
-    ) -> Callable[
-        [_PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], int],
-        Coroutine[None, None, Self],
-    ]:
-        """Bind platform preparation to one deferred Session graph callback."""
+        require_bound_receipt_owner: bool = False,
+    ) -> _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]:
+        """Use one graph admission policy from selection through native preparation."""
+        capability_id = definition.capability_id
 
         async def prepare(
             inputs: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
@@ -500,7 +505,18 @@ class _PreparedWorkerProviderMethods(
             )
 
         prepare.__annotations__ = {"graph_generation": int, "return": cls}
-        return prepare
+        return _PendingWorkerSessionInputs(
+            definition=definition,
+            expected_provider_owner=expected_provider_owner,
+            base_policy_type=base_policy_type,
+            receipt_owner_type=receipt_owner_type,
+            pending_launch_type=pending_launch_type,
+            resume_settlement_type=resume_settlement_type,
+            prepare_host=prepare,
+            prepare_session_inputs=prepare_session_inputs,
+            policy=policy,
+            require_bound_receipt_owner=require_bound_receipt_owner,
+        )
 
     @classmethod
     async def _prepare_native(

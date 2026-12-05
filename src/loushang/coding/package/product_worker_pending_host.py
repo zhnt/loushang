@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from loushang.coding.package.worker_preparation_inputs import (
-    bind_pending_provider,
     bind_pending_session_inputs,
 )
 from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
@@ -33,10 +32,7 @@ _PENDING_POLICY = PendingWorkerSessionPolicy(
 _PENDING_INPUTS = bind_pending_session_inputs(
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     pending_launch_type=CodingProductWorkerPendingLaunchV1,
-    prepare_host=bind_pending_provider(
-        policy=_PENDING_POLICY,
-        native_prepare=_prepare_posix_native_worker,
-    ),
+    native_prepare=_prepare_posix_native_worker,
     policy=_PENDING_POLICY,
 )
 prepare_coding_product_worker_pending_session_inputs = _PENDING_INPUTS.prepare
