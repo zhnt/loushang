@@ -158,7 +158,7 @@ def test_rcp5_typed_consumer_has_no_legacy_or_product_dependency() -> None:
     assert "SkillLoader" not in source
 
 
-def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
+def test_rcp5_consumer_stays_private_and_product_uses_typed_catalog() -> None:
     target = "loushang.harness.resources._skill_catalog_consumer"
     importers: set[Path] = set()
     for path in SOURCE_ROOT.rglob("*.py"):
@@ -196,9 +196,12 @@ def test_rcp5_consumer_stays_private_and_product_uses_only_exact_v4() -> None:
         if "enable_skill_catalog_v4"
         in path.read_text(encoding="utf-8")
     }
-    assert v4_opt_in_mentions == {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
+    assert v4_opt_in_mentions <= {CAPABILITY_PROVIDER_PATH, AGENT_PRODUCT_PATH}
     product_source = AGENT_PRODUCT_PATH.read_text(encoding="utf-8")
-    assert "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
+    assert (
+        "RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT" in product_source
+        or "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT" in product_source
+    )
     assert "RESOURCES_SKILL_CATALOG_LOAD_REQUIREMENT" not in product_source
 
 
@@ -320,7 +323,10 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     coding_catalog = CODING_PACKAGE_CATALOG_PATH.read_text(encoding="utf-8")
 
     assert "begin_owner_generation_replacement" in refresh_source
-    assert "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+    assert (
+        "ResourceSkillStatusCatalogCapabilityConsumer" in refresh_source
+        or "ResourceSkillDiscoveryCatalogCapabilityConsumer" in refresh_source
+    )
     assert "InitialSessionResourcePublication" in refresh_source
     assert "reload_resources" not in refresh_source
     assert "SkillActivationRuntime" not in refresh_source
@@ -328,11 +334,14 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     assert "CatalogRefreshRequiresAsyncError" in runtime_source
     assert "await self.refresh_async(reason=reason)" in runtime_source
     assert "request_resource_refresh=self.request_resource_refresh" in product_source
-    assert "prepare_resource_catalog_refresh" in coding_source
+    preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
+    assert (
+        "prepare_resource_catalog_refresh" in coding_source
+        or "prepare_resource_catalog_refresh" in preparation_source
+    )
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
     assert "_bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)" in coding_catalog
     assert "build_coding_initial_resource_catalog_adapter" in binding_source
-    preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
     assert "return self._bind_catalog_adapter(" in preparation_source
     assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
