@@ -44,12 +44,10 @@ class CodingLinuxWorkerReleaseCatalogReader(_LinuxReleaseRootReadBinding):
         release_root: Path,
         gc_gate: PluginPackageGcReservationJournal,
     ) -> None:
-        self._require_local_root(release_root, gc_gate, label="Worker release")
-        self._release_root = release_root
-        self._gc_gate = gc_gate
+        super().__init__(release_root, gc_gate, label="Worker release")
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
-        return _release_verifier().generated_closure(self._release_root)
+        return _release_verifier().generated_closure(self._root)
 
 
 def _release_verifier() -> _LinuxNativeReleaseVerifier[CodingWorkerNativeClosureV1]:

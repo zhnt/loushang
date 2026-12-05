@@ -652,7 +652,12 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
 class _LinuxReleaseRootReadBinding:
     """Bind an inert release path to the caller's existing GC identity."""
 
-    _gc_gate: PluginPackageGcReservationJournal
+    def __init__(
+        self, root: Path, gc_gate: PluginPackageGcReservationJournal, *, label: str
+    ) -> None:
+        self._require_local_root(root, gc_gate, label=label)
+        self._root = root
+        self._gc_gate = gc_gate
 
     @staticmethod
     def _require_local_root(

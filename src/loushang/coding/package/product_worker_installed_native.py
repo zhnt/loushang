@@ -68,9 +68,7 @@ class CodingLinuxInstalledWorkerReleaseReader(_LinuxReleaseRootReadBinding):
     def __init__(
         self, *, installation_root: Path, gc_gate: PluginPackageGcReservationJournal
     ) -> None:
-        self._require_local_root(installation_root, gc_gate, label="Worker native installation")
-        self._root = installation_root
-        self._gc_gate = gc_gate
+        super().__init__(installation_root, gc_gate, label="Worker native installation")
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
         return _release_verifier().installed_closure(
