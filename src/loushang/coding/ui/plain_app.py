@@ -7,10 +7,10 @@ from typing import Any, TextIO
 from loushang.coding.diagnostics.debug_status import debug_status_text
 from loushang.coding.presentation.tui.model_selection import select_available_model
 from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
-from loushang.coding.ui.hotkeys import format_hotkeys
 from loushang.coding.ui.product_binding import (
     build_coding_ui_controller,
 )
+from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
 from loushang.harness.events.recording_policy import is_cancelled_error_message
 from loushang.harnesstui.commands.interaction import CommandPaletteChooser
 from loushang.harnesstui.conversation.agent_plain_app import (
@@ -20,7 +20,10 @@ from loushang.harnesstui.conversation.agent_plain_app import (
 from loushang.harnesstui.conversation.history import (
     bind_command_record_presenter,
 )
-from loushang.harnesstui.conversation.info import InfoPanelPresenter
+from loushang.harnesstui.conversation.info import (
+    InfoPanelPresenter,
+    bind_conversation_hotkeys,
+)
 from loushang.harnesstui.conversation.plain_app import PlainConversationApp
 from loushang.harnesstui.conversation.run_context import StableEmit, TraceFn
 from loushang.harnesstui.selection.interaction import ModelInteractionChooser
@@ -56,11 +59,6 @@ def build_plain_coding_tui_app(
         on_bash_record=bind_command_record_presenter(lambda: renderer.render_display_record),
     )
 
-    def current_hotkeys() -> str:
-        settings_manager = getattr(session, "settings_manager", None)
-        get_keybindings = getattr(settings_manager, "get_keybindings", None)
-        return format_hotkeys(get_keybindings() if callable(get_keybindings) else None)
-
     return build_agent_plain_conversation_app(
         ports=build_agent_plain_conversation_ports(
             session=session,
@@ -78,7 +76,7 @@ def build_plain_coding_tui_app(
                 query=query,
                 choose=chooser,
             ),
-            hotkeys=current_hotkeys,
+            hotkeys=bind_conversation_hotkeys(lambda: session, policy=CODING_CONVERSATION_INPUT_POLICY),
             debug_status=lambda debug_path, scopes: debug_status_text(
                 debug_path,
                 scopes=scopes,
