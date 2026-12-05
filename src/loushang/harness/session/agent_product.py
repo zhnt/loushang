@@ -672,9 +672,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     def list_commands(self) -> list[SessionCommandDescriptor]:
         commands = super().list_commands()
-        existing_names = {getattr(command, "name", None) for command in commands}
         for name, (descriptor, _) in self._product_session_commands().items():
-            if name not in existing_names:
+            if not any(getattr(command, "name", None) == name for command in commands):
                 commands.append(descriptor())
         return commands
 
