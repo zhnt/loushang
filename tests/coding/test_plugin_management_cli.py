@@ -60,7 +60,7 @@ from loushang.harness.cli.resource_toggles import (
     apply_resource_toggles,
 )
 from loushang.harness.config.agent.types import ControlConfig
-from loushang.harness.journal import journal_file_lock
+from loushang.harness.journal import journal_file_lock, read_journal_file_at
 from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,
     PluginEnablementMigrationError,
@@ -1188,7 +1188,7 @@ def test_windows_private_directory_handle_anchors_child_reads(
             root.mkdir()
             (root / "state.jsonl").write_text("attacker", encoding="utf-8")
         assert (
-            lifecycle_module.read_journal_file_at(descriptor, "state.jsonl")
+            read_journal_file_at(descriptor, "state.jsonl")
             == "trusted"
         )
 
@@ -1220,7 +1220,7 @@ def test_windows_descriptor_relative_read_rejects_reparse_child(
         error_factory=lifecycle_module._private_state_read_error,
     ) as descriptor:
         with pytest.raises(OSError, match="direct regular file"):
-            lifecycle_module.read_journal_file_at(descriptor, "linked.jsonl")
+            read_journal_file_at(descriptor, "linked.jsonl")
 
 
 @pytest.mark.skipif(
