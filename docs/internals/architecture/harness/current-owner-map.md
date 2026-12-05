@@ -11433,3 +11433,30 @@ now has 4,832 lines, in-degree 13 and out-degree 14. Coding has 41,598 directory
 lines and 576 external lines, for 42,174 attributed lines. That is 17,293 below
 fixed main and 27,174 above target. All 110 internal dependency edges remain.
 Full P1–P4 and native platform execution remain open.
+
+### Plain and screen conversation hotkey help
+
+Both Coding `/hotkeys` surfaces now ask the HarnessTUI conversation
+information owner to resolve settings and render key labels and input
+availability. The screen reads the current Session and input capabilities
+each time the help opens. The plain terminal keeps its Session binding.
+Coding supplies its existing input policy and retains the public formatter
+at its original module and signature.
+[HarnessTUI conversation information](../../../../src/loushang/harnesstui/conversation/info.py)
+
+The baseline `81c35af5d` and candidate `9a7b28cb6` each passed the same
+five local formatter, plain-terminal and screen tests. The one-way boundary
+test passed. The approved-layer inventory reported the same four findings
+before and after in the untouched Agent application observability and
+selection reasoning imports. A direct comparison matched 168 combinations
+of key maps, running-submit policies, capabilities and platform settings.
+A live binding probe preserved Session, settings and capability read order.
+Scoped Ruff and mypy passed.
+
+Coding removed 116 lines and added 15, including the preserved formatter
+binding. HarnessTUI added 118 lines, for 17 additional production lines.
+Coding UI now has 1,299 physical lines, in-degree three and out-degree seven.
+Coding has 41,497 directory lines and 576 external lines, for 42,073 attributed
+lines. That is 17,394 below fixed main and 27,073 above target. The 110
+directed internal edges are unchanged. Full P1–P4 and native platform
+execution remain open.
