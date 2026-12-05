@@ -100,7 +100,7 @@ def test_G11_DEPENDENCY_GRAPH_appservice_is_product_and_process_neutral() -> Non
 def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     imports = _imports(CODING_ADAPTER)
     assert _imports_prefix(imports, "loushang.appservice")
-    assert "loushang.apphost" in imports
+    assert _imports_prefix(imports, "loushang.apphost")
     control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
     assert "loushang.harness.events" in control_imports
     assert "loushang.harness.session" in control_imports
