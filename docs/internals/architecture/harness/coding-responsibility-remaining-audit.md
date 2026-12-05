@@ -237,6 +237,7 @@ composition set、可启用插件、资源策略和产品 Session 类型。
 两组去重共 29 项。Ruff 通过。迁移前后定向 mypy 均报告同 9 项启动服务
 可空类型问题，`f1735220f` 区分传入与已绑定的服务变量后两份源文件的
 定向 mypy 通过。源码树核对确认该修正只改变局部变量名称。
+最终源码上的普通启动、SDK 服务装配和旧读取器拒绝共 3 项复验通过。
 Coding 净减 1 行，Harness 增加 5 行，系统生产 Python 净增 4 行。
 Coding 归属 38,294 行，较固定基线减少 21,173 行，距目标还差 23,294 行。
 [语言服务器发现](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
