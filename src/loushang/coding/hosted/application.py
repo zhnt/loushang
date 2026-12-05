@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import field
 from functools import partial
 from secrets import token_hex
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
@@ -187,27 +187,18 @@ class _LeasedCodingHostedBinding(
     __slots__ = ()
 
 
-def _publish_scoped_work(
-    owner: _LeasedCodingHostedBinding,
-    *,
-    goal: HostedGoalSetup | None,
-    method: CodingHostedMethodV1 | None,
-) -> HostedSessionPortV1:
+def _load_scoped_work(
+    kind: Literal["Goal", "Method"],
+) -> tuple[type[object], Callable[..., HostedSessionPortV1]]:
     from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
-    binding = owner._binding
-    if goal is not None:
+    if kind == "Goal":
         from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
 
-        if type(binding) is not CodingRealHostedSessionV1:
-            raise TypeError("hosted Goal requires a fresh Coding Session")
-        return CodingHostedGoalSessionV1(binding, goal, owner=owner)
+        return CodingRealHostedSessionV1, CodingHostedGoalSessionV1
     from loushang.coding.hosted.method import CodingHostedMethodSessionV1
 
-    if type(binding) is not CodingRealHostedSessionV1:
-        raise TypeError("hosted Method requires a fresh Coding Session")
-    assert method is not None
-    return CodingHostedMethodSessionV1(binding, method, owner=owner)
+    return CodingRealHostedSessionV1, CodingHostedMethodSessionV1
 
 
 def _load_execution_publisher() -> Callable[[_LeasedCodingHostedBinding], HostedSessionPortV1]:
@@ -250,11 +241,8 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
             managed_selection=managed_selection,
             require_managed_selection=_require_managed_selection,
             execution=execution, method=method, method_type=CodingHostedMethodV1,
-            publish_session=CodingHostedSessionV1,
-            publish_scoped=(
-                partial(_publish_scoped_work, goal=goal, method=method)
-                if goal is not None or method is not None else None
-            ),
+            goal=goal, publish_session=CodingHostedSessionV1,
+            load_scoped_work=_load_scoped_work,
             load_execution=_load_execution_publisher,
             managed_resolver_type=CodingAppHostHostedSessionResolverV1,
         )

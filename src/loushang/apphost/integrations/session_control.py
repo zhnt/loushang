@@ -1428,7 +1428,8 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
-        "_managed_selection", "_open_consumed", "_publish_session", "_publish_scoped",
+        "_managed_selection", "_open_consumed", "_publish_session", "_scoped_work",
+        "_load_scoped_work",
         "_load_execution", "_managed_resolver_type",
     )
 
@@ -1453,8 +1454,11 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         execution: bool,
         method: object,
         method_type: type[object],
+        goal: object,
         publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
-        publish_scoped: Callable[[LeasedBindingT], HostedSessionPortV1] | None,
+        load_scoped_work: Callable[
+            [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
+        ],
         load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]],
         managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
@@ -1478,7 +1482,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._managed_selection = managed_selection
         self._open_consumed = False
         self._publish_session = publish_session
-        self._publish_scoped = publish_scoped
+        self._scoped_work: tuple[Literal["Goal", "Method"], object] | None = None
+        if goal is not None:
+            self._scoped_work = ("Goal", goal)
+        elif method is not None:
+            self._scoped_work = ("Method", method)
+        self._load_scoped_work = load_scoped_work
         self._load_execution = load_execution if execution else None
         self._managed_resolver_type = managed_resolver_type
 
@@ -1519,8 +1528,13 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
         async with self._open_binding(request) as owner:
-            if self._publish_scoped is not None:
-                return self._publish_scoped(owner)
+            if self._scoped_work is not None:
+                kind, configuration = self._scoped_work
+                binding = owner._binding
+                binding_type, publish_work = self._load_scoped_work(kind)
+                if type(binding) is not binding_type:
+                    raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
+                return publish_work(binding, configuration, owner=owner)
             if self._load_execution is not None:
                 publish = self._load_execution()
                 if self._managed_selection:
@@ -1536,7 +1550,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             raise ValueError(f"{self._product_label} hosted open request is invalid")
         if not self.admits(request):
             raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
-        if self._publish_scoped is not None:
+        if self._scoped_work is not None:
             if request.session_id is not None or self._open_consumed:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._open_consumed = True
