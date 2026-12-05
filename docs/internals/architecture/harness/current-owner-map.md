@@ -13531,3 +13531,39 @@ the test expectation paths, and the latest candidate still has 39,402
 attributed Coding lines. Full P1–P4 acceptance remains open.
 [Existing RCP2 checks](../../../../tests/architecture/test_resource_catalog_rcp2_components.py)
 [Existing RCP5 checks](../../../../tests/architecture/test_resource_catalog_rcp5_contract.py)
+
+### Package selection and GC status from one committed-set observation
+
+The diagnostic native run at `7ea0d0ebb` exceeded the unchanged 90-second
+deadline after its same-boot child reported `runtime-prepared`. The
+30-second stack was decoding the full committed-set journal in the selected
+Worker manifest check. The 60-second stack was reopening the fenced epoch
+while verifying the installed native release during deferred Worker
+preparation. These are sampled execution paths. The full native latency
+and any additional costs remain under verification.
+
+At `2fbf7a7ef`, Package desired-state projection and selected-root
+revalidation take the committed record and requested root's GC tombstone
+status from one validated journal snapshot. The original committed-set
+journal owns the read and still uses the exclusive repairing path or the
+existing read-only path as requested. This removes a second journal lock
+and complete replay in each writable selection. All records are decoded
+and checked on every observation.
+[Committed-set observation](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/committed_sets.py)
+[Product selected-root and revision consumers](../../../../src/loushang/harness/plugin_management/package_product.py)
+
+Twelve matching Linux cases passed on `2faad6c4c` and `2fbf7a7ef`,
+covering the committed-set journal, durable and read-only tails, Product
+publication, blocked GC, and reopening a selected Product through the
+standard Session path. The wildcard cross-runtime parameter sweep was
+interrupted on both sides after the common cases completed. On a controlled
+24-record journal, each observation used one replay instead of two. In
+seven repetitions the median for five observations was 1.10 seconds,
+compared with 2.10 on the split read. The same probe compared tombstoned and missing roots and
+verified that only the repairing route truncated its partial tail. Scoped
+Ruff and mypy passed.
+
+Harness production gained one line. Coding remains at 39,402 attributed
+lines and 110 internal edges. The native case is running at `2fbf7a7ef`
+with the existing deadline, diagnostic samples and assertions. Native P1
+and the remaining P1–P4 acceptance stay open.
