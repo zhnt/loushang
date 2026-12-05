@@ -595,6 +595,28 @@ Coding 归属 38,053 行，其中目录内 37,532 行、目录外 521 行。较�
 [AppHost 入口解析与子进程请求](../../../../src/loushang/apphost/integrations/_foreground_launch.py)
 [继承 stdio 的启动与清理](../../../../src/loushang/apphost/integrations/_foreground_stdio.py)
 
+### 普通提示词和 MethodPlan 的终端生命周期
+
+`57376caa1` 让普通提示词与固定 MethodPlan 共用同一个 HarnessTUI 准备、
+监听、退订与释放过程。普通提示仍逐轮提交，计划仍由原 Work owner 提交。
+取消继续沿原清理出口传播，退订失败仍优先保持原错误边界。两条 Coding 入口
+继续选择原渲染器、模型和 Work Profile。HarnessWork 在调用者省略会话 ID
+读取器时提供原延迟行为。Harness Host 共用一个读取实现，分别保留运行时的严格
+读取和终端所需的降级值。
+
+迁移前后相同的 20 项定向回归通过，另有 2 项既有架构检查通过。44 组调用
+轨迹对照覆盖普通与固定计划、取消、错误呈现、释放开关、退订与释放失败。
+10 组会话标识输入的结果和异常一致。两条 Coding 命令和原严格读取入口的
+公开签名一致。首次基线广跑在 118 项通过后收窄，本批验收采用前后相同的
+定向集合。Ruff 和五文件定向 mypy 通过。
+
+Coding 净减 1 行，Harness 增 22 行，HarnessWork 增 5 行，HarnessTUI
+减 26 行，系统生产 Python 行数持平。Coding 归属为 38,045 行，其中目录内
+37,524 行、目录外 521 行。较固定基线少 21,422 行，较本地 `main` 少
+1,346 行，距目标还差 23,045 行。
+[终端准备与销毁](../../../../src/loushang/harnesstui/conversation/plain_prompt_host.py)
+[Work 提交与会话读取器](../../../../src/loushang/harnesswork/integrations/session.py)
+
 ### Hosted 启动准入与剩余范围
 
 候选 `e2ad1d4f9` 的 Coding 目录有 38,030 行，目录外归属 532 行，共 38,562 行。
