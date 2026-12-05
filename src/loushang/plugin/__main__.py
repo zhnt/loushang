@@ -20,8 +20,7 @@ from loushang.plugin._coding_data_skill_wheel import (
 )
 from loushang.plugin._coding_data_wheel_validation import validate_coding_data_wheel
 from loushang.plugin._coding_local_worker_wheel import (
-    build_coding_local_worker_candidate_wheel,
-    coding_local_worker_candidate_wheel_filename,
+    _prepare_coding_local_worker_candidate_wheel,
 )
 from loushang.plugin._conformance import (
     PluginExecutionConformanceError,
@@ -140,8 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
             parser, args, default_tag=_WORKER_TAGS.__getitem__,
-            build=build_coding_local_worker_candidate_wheel,
-            filename=coding_local_worker_candidate_wheel_filename,
+            prepare=_prepare_coding_local_worker_candidate_wheel,
             profile_id="coding-local-worker-candidate-v1",
         )
     try:

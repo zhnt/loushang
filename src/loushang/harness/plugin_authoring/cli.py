@@ -189,8 +189,7 @@ def run_worker_wheel_command(
     args: Namespace,
     *,
     default_tag: Callable[[str], str],
-    build: Callable[..., bytes],
-    filename: Callable[..., str],
+    prepare: Callable[..., tuple[str, bytes]],
     profile_id: str,
 ) -> int:
     source = Path(args.executable_file)
@@ -202,18 +201,14 @@ def run_worker_wheel_command(
             changed_during_read="Worker executable source changed during read",
         )
         tag = args.wheel_tag or default_tag(args.native_platform)
-        artifact = build(
+        filename, artifact = prepare(
             plugin_id=args.plugin_id, version=args.version,
             contribution_id=args.contribution_id, owner_id=args.owner_id,
             native_platform=args.native_platform,
             wheel_tag=tag,
             executable=executable, dependencies=tuple(args.dependency),
         )
-        wheel = write_new_wheel(
-            Path(args.output_dir),
-            filename(plugin_id=args.plugin_id, version=args.version, wheel_tag=tag),
-            artifact,
-        )
+        wheel = write_new_wheel(Path(args.output_dir), filename, artifact)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     return _print_report(_wheel_report(wheel, artifact=artifact, profile_id=profile_id))
