@@ -11939,7 +11939,7 @@ the compatibility obligation. It gives no evidence that the Harness
 execution bodies are duplicated in Coding.
 [Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
 [Reserved settlement](../../../../src/loushang/coding/package/product_worker_windows_reserved_settlement.py)
-[Windows base history](../../../../src/loushang/coding/package/product_worker_windows_history_bases.py)
+[Windows base history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
 
 ### Dedicated Linux ordinary Worker gate
 
@@ -12514,3 +12514,29 @@ lines, with in-degree 12 and out-degree seven. Coding has 110 internal
 edges, 40,406 directory lines and 545 external lines, for 40,951 attributed
 lines. This is 18,516 below fixed main and 25,951 above target. Native
 platform and full P1–P4 acceptance remain open.
+
+### Retired Windows Worker history and crash forwarding entries
+
+Coding removed four test-only modules and their historical root imports.
+The tests now call the same existing Windows Product recovery program for
+Supervisor and C5 settlement, the existing History command owner for
+publishing and reading the six stream bases, and the existing persisted
+History owner for cutover review. The same typed cutover record is passed to
+review. The retired modules defined no persistent record classes.
+[Windows crash owner](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
+[Windows history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
+[Worker dispositions](c07-worker-current-dispositions.md)
+
+The seven controlled Linux behavioral cases and two existing architecture
+checks matched before and after `0dda448ae`. Three native Windows cases
+collected and remained skipped on Linux. Controlled tests cover Supervisor
+settlement and retries, lock ordering, history joins, and exact source
+revalidation during cutover review. A separate forwarding comparison
+matched the owner, arguments and result for all five former entry calls.
+All eight retired import paths fail in a clean process. Scoped Ruff passed.
+
+Coding and system production source both decreased by 129 physical lines.
+Package has 13,366 lines with in-degree 12 and out-degree seven. Coding
+has 110 internal edges, 40,277 directory lines and 545 external lines,
+for 40,822 attributed lines. This is 18,645 below fixed main and
+25,822 above target. Full P1–P4 and native acceptance remain open.
