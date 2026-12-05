@@ -10,6 +10,9 @@ import pytest
 from loushang.agent import Agent
 from loushang.ai.model import ModelSelection
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
+from loushang.apphost.integrations._canonical_transcript_catalog import (
+    canonical_session_identity_from_envelope,
+)
 from loushang.appserver.protocol import (
     InteractionOutcomeV1,
     MuxAttachV1,
@@ -27,10 +30,8 @@ from loushang.appserver.protocol import (
 from loushang.appservice import AppServiceV1, InProcessAppClientV1
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
-    CodingHostedSessionResolverV1,
     CodingHostedSessionV1,
     CodingHostedSnapshotProjectionV1,
-    coding_hosted_identity_from_envelope,
 )
 from loushang.harness.events import RuntimeEvent
 
@@ -173,7 +174,7 @@ class _Binding:
             provider_id="jsonl",
             locator_token="opaque-locator",
         )
-        self._identity = coding_hosted_identity_from_envelope(
+        self._identity = canonical_session_identity_from_envelope(
             envelope,
             discovery_scope=(
                 SessionDiscoveryScope.CURRENT_DIRECTORY
@@ -229,22 +230,13 @@ class _Binding:
 
 class _Factory:
     def __init__(self) -> None:
-        self.create_requests: list[SessionOpenSpecV1] = []
-        self.resume_requests: list[SessionOpenSpecV1] = []
         self.bindings: list[_Binding] = []
 
-    async def create(self, request: SessionOpenSpecV1) -> _Binding:
-        self.create_requests.append(request)
-        binding = _Binding(request, f"created-{len(self.bindings) + 1}")
+    async def open_session(self, request: SessionOpenSpecV1) -> CodingHostedSessionV1:
+        session_id = request.session_id or f"created-{len(self.bindings) + 1}"
+        binding = _Binding(request, session_id)
         self.bindings.append(binding)
-        return binding
-
-    async def resume(self, request: SessionOpenSpecV1) -> _Binding:
-        self.resume_requests.append(request)
-        assert request.session_id is not None
-        binding = _Binding(request, request.session_id)
-        self.bindings.append(binding)
-        return binding
+        return CodingHostedSessionV1(binding)
 
 
 def _spec(
@@ -262,31 +254,6 @@ def _spec(
     )
 
 
-def test_G11_PRODUCT_ADAPTER_routes_create_and_resume_with_exact_scope() -> None:
-    async def scenario() -> None:
-        factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create,
-            resume=factory.resume,
-        )
-
-        created = await resolver.open_session(_spec(scope=SessionScopeV1.USER_HOME))
-        resumed = await resolver.open_session(
-            _spec(session_id="persisted-1", scope=SessionScopeV1.USER_HOME)
-        )
-
-        assert created.identity.scope is SessionScopeV1.USER_HOME
-        assert resumed.identity.session_id == "persisted-1"
-        assert factory.create_requests == [_spec(scope=SessionScopeV1.USER_HOME)]
-        assert factory.resume_requests == [
-            _spec(session_id="persisted-1", scope=SessionScopeV1.USER_HOME)
-        ]
-        await created.close()
-        await resumed.close()
-
-    _run(scenario())
-
-
 def test_G11_SCOPE_COMPAT_projects_canonical_envelope_without_locator() -> None:
     envelope = SessionIdentityEnvelopeV1(
         product_id="coding",
@@ -297,15 +264,17 @@ def test_G11_SCOPE_COMPAT_projects_canonical_envelope_without_locator() -> None:
         locator_token="private-locator",
     )
 
-    cwd = coding_hosted_identity_from_envelope(
+    cwd = canonical_session_identity_from_envelope(
         envelope,
         discovery_scope=SessionDiscoveryScope.CURRENT_DIRECTORY,
         scope_fingerprint=FINGERPRINT,
+        product_id="coding", label="Coding",
     )
-    user = coding_hosted_identity_from_envelope(
+    user = canonical_session_identity_from_envelope(
         envelope,
         discovery_scope=SessionDiscoveryScope.USER_GLOBAL_LEGACY,
         scope_fingerprint=FINGERPRINT,
+        product_id="coding", label="Coding",
     )
 
     assert cwd.scope is SessionScopeV1.CWD
@@ -316,11 +285,7 @@ def test_G11_SCOPE_COMPAT_projects_canonical_envelope_without_locator() -> None:
 def test_G11_PRODUCT_ADAPTER_projects_events_and_forwards_public_controls() -> None:
     async def scenario() -> None:
         factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create,
-            resume=factory.resume,
-        )
-        session = await resolver.open_session(_spec())
+        session = await factory.open_session(_spec())
         events = []
         session.subscribe(events.append)
 
@@ -358,13 +323,9 @@ def test_G11_PRODUCT_ADAPTER_projects_events_and_forwards_public_controls() -> N
 def test_G11_PRODUCT_ADAPTER_runs_through_appservice_without_product_imports() -> None:
     async def scenario() -> None:
         factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create,
-            resume=factory.resume,
-        )
         service = AppServiceV1(
             product_id="coding",
-            resolver=resolver,
+            resolver=factory,
             id_factory=iter((f"id-{index}" for index in range(1, 20))).__next__,
         )
         client = InProcessAppClientV1(service)
@@ -403,10 +364,7 @@ def test_event_projection_failures_are_redacted_and_ignored_events_keep_cursor(
 ) -> None:
     async def scenario() -> None:
         factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create, resume=factory.resume,
-        )
-        session = await resolver.open_session(_spec())
+        session = await factory.open_session(_spec())
         binding = factory.bindings[0]
         events = []
         session.subscribe(events.append)
@@ -434,11 +392,7 @@ def test_event_projection_failures_are_redacted_and_ignored_events_keep_cursor(
 def test_interaction_outcomes_map_to_existing_harness_approval_vocabulary() -> None:
     async def scenario() -> None:
         factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create,
-            resume=factory.resume,
-        )
-        session = await resolver.open_session(_spec())
+        session = await factory.open_session(_spec())
 
         for outcome in InteractionOutcomeV1:
             assert await session.respond_interaction("interaction-1", outcome)
@@ -456,11 +410,7 @@ def test_interaction_outcomes_map_to_existing_harness_approval_vocabulary() -> N
 def test_product_close_failure_fences_operations_and_retains_retry_authority() -> None:
     async def scenario() -> None:
         factory = _Factory()
-        resolver = CodingHostedSessionResolverV1(
-            create=factory.create,
-            resume=factory.resume,
-        )
-        session = await resolver.open_session(_spec())
+        session = await factory.open_session(_spec())
         factory.bindings[0].fail_close = 1
 
         try:

@@ -300,42 +300,6 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
         "identity",
     )
 
-    @classmethod
-    async def open_product_request(
-        cls,
-        request: SessionOpenSpecV1,
-        *,
-        create: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
-        resume: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
-        matches: Callable[[SessionOpenSpecV1, SessionIdentityV1], bool],
-    ) -> Self:
-        """Open an owned Product binding and release it if publication is refused."""
-        if type(request) is not SessionOpenSpecV1 or request.product_id != cls._product_id:
-            raise ValueError(f"{cls._product_label} hosted open request is invalid")
-        binding = await (create if request.session_id is None else resume)(request)
-        try:
-            session = cls(binding)
-        except BaseException:
-            await cls._close_rejected_binding(binding)
-            raise
-        if not matches(request, session.identity):
-            await session.close()
-            raise ValueError(f"{cls._product_label} hosted binding identity mismatch")
-        return session
-
-    @staticmethod
-    async def _close_rejected_binding(binding: object) -> None:
-        close = getattr(binding, "close", None)
-        if not inspect.iscoroutinefunction(close):
-            return
-        task = asyncio.create_task(close())
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            with suppress(BaseException):
-                await asyncio.shield(task)
-            raise
-
     def __init__(
         self,
         binding: _HostedBinding[SnapshotT, EventT],
