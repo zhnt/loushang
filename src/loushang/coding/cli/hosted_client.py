@@ -14,8 +14,7 @@ if TYPE_CHECKING:
         _TerminalRunner,
     )
     from loushang.apphost.launcher import HostedForegroundClientV1
-    from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
-    from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1
+    from loushang.appserver.protocol import MuxSelectorV1
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
     from loushang.hosting.contracts import ProcessLaunchRequest
@@ -68,9 +67,13 @@ class CodingHostedTuiCommandV1:
             [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
         ]:
             # Keep terminal presentation admission after construction of the process owner.
-            from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
+            from loushang.harnesstui.mux.shell import bind_foreground_mux_shell
 
-            return partial(_bind_shell_factory, launch, owner)
+            return partial(
+                bind_foreground_mux_shell, product_id="coding",
+                read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in launch.scopes),
+                read_execution=lambda: owner.execution_client,
+            )
 
         self._control = _ForegroundClientControl.for_launch(
             partial(_launch_request, launch), mux_name=mux_name, started_at=started_at,
@@ -90,34 +93,6 @@ class CodingHostedTuiCommandV1:
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         await self._control.close(retry_timeout=retry_timeout)
-
-
-def _bind_shell_factory(
-    launch: CodingHostedLaunchV1,
-    owner: HostedForegroundClientV1,
-    selector_type: type[MuxSelectorV1],
-) -> _ShellFactory[HostedMuxShellV1]:
-    from loushang.harnesstui.conversation.theme import terminal_transcript_theme
-    from loushang.harnesstui.mux.shell import HostedMuxShellV1
-
-    def construct(
-        client: AppServicePortV1,
-        selected: MuxSpaceV1,
-        discovery: SessionDiscoveryPortV1,
-    ) -> HostedMuxShellV1:
-        return HostedMuxShellV1(
-            client,
-            selector=selector_type(mux_space_id=selected.mux_space_id),
-            product_id="coding",
-            scopes=tuple((scope.scope, scope.fingerprint) for scope in launch.scopes),
-            discovery_client=discovery,
-            close_timeout=20,
-            execution_client=owner.execution_client,
-            exit_ends_application=True,
-            transcript_theme=terminal_transcript_theme(),
-        )
-
-    return construct
 
 
 def _bind_terminal_runner() -> _TerminalRunner[HostedMuxShellV1]:
