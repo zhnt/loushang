@@ -512,7 +512,7 @@ def _create_agent_session(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
-    resolved_composition_set, services = _COMPOSITION_STARTUP.prepare_workspace_startup_choice(
+    resolved_composition_set, workspace_services = _COMPOSITION_STARTUP.prepare_workspace_startup_choice(
         session_manager, lambda: _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
         resolve=resolve_coding_composition_set,
@@ -566,21 +566,21 @@ def _create_agent_session(
         custom_composition=initial_resource_catalog_product_composition_assembly,
         delegated_profile=delegated_execution_profile,
         allowed_tools=allowed_tool_names, approval=approval_resolver,
-        read_settings=lambda: services.settings_manager,
+        read_settings=lambda: workspace_services.settings_manager,
     )
     legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
-        services.settings_manager,
+        workspace_services.settings_manager,
         CODING_LSP_CAPABILITY,
     )
     arch_mode = coding_capability_mount_mode(
-        services.settings_manager,
+        workspace_services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
     lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
         config_paths=lambda: coding_lsp_config_paths(
-            services.settings_manager, workspace_root=session_manager.get_cwd(),
+            workspace_services.settings_manager, workspace_root=session_manager.get_cwd(),
         ),
         discover=lambda **options: discover_lsp_catalog(**options).definitions,
         baseline_environment=lsp_baseline_environment,
@@ -675,7 +675,7 @@ def _create_agent_session(
         )
 
     initial_catalog = InitialCatalogHandoff(
-        services=services, session_manager=session_manager,
+        services=workspace_services, session_manager=session_manager,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
@@ -732,7 +732,7 @@ def _create_agent_session(
             and error.code == "coding_capability_plugins_management_disabled"
         ),
         open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
-            session_plugin_lifecycle_layout(session_manager), services.settings_manager,
+            session_plugin_lifecycle_layout(session_manager), workspace_services.settings_manager,
         ),
     )
 
@@ -850,7 +850,7 @@ def _create_agent_session(
 
         return (
             CodingSubagentFactory, install_coding_multiagent_session,
-            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
+            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=workspace_services.exec_service),
         )
 
     construction_binding = replace(
@@ -893,7 +893,7 @@ def _create_agent_session(
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
-            session_manager=session_manager, services=services, session_id=session_id,
+            session_manager=session_manager, services=workspace_services, session_id=session_id,
             package_startup=package_startup,
             capability_startup=capability_startup,
             resolved_package_materializer=resolved_package_materializer,
