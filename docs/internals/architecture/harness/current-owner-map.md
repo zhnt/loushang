@@ -13200,3 +13200,34 @@ five. The Coding directory has 39,075 lines and 545 attributed elsewhere,
 or 39,620 attributed lines. This is 19,847 below fixed main and 24,620 above
 target. The 110 internal edges, full P1–P4 acceptance and final attribution
 carry forward.
+
+### Hosted execution service binding for Prompt, Method and Goal
+
+At `87498bd4f`, the three Coding Hosted profiles ask the existing AppService
+execution binding to resolve the service instance identity and construct
+the validated binding. Coding still supplies each execution port selector,
+limits and the optional Method or Goal port. The independent generation
+of instance identifiers in the three Product factories exited.
+[AppService execution binding](../../../../src/loushang/appservice/execution_service.py)
+[Coding Prompt binding](../../../../src/loushang/coding/hosted/execution.py)
+[Coding Method binding](../../../../src/loushang/coding/hosted/method.py)
+[Coding Goal binding](../../../../src/loushang/coding/hosted/goal.py)
+
+Fifteen direct profile observations and the three public signatures match
+the fixed pre-change results. The observations exercise caller-supplied,
+implicit and invalid identities, limits and port admission. Eight Linux
+Hosted behavior cases passed before and after. The existing G11 test had
+one failing consumer inventory on the baseline. Updates to that check
+acknowledge the prior AppHost catalog move and its current lazy execution
+loaders. All eight cases in the existing G11 file now pass. Scoped Ruff
+and mypy passed.
+[G11 architecture check](../../../../tests/architecture/test_hosted_application_g11.py)
+
+Coding removed 13 production lines and added nine. AppService added 18,
+for a system production increase of 14. The existing architecture check
+added ten net test lines. No compatibility entry point
+was added. Hosted has 4,283 lines, in-degree one and out-degree ten.
+Coding has 39,071 directory lines and 545 attributed elsewhere, or 39,616
+attributed lines. The reduction from fixed main is 19,851, leaving 24,616
+above target. The import graph retains 110 edges. Full P1–P4 acceptance
+and final attribution remain open.
