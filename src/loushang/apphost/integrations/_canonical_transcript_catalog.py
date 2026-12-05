@@ -861,9 +861,30 @@ _HostedRuntimeSelectionT = TypeVar("_HostedRuntimeSelectionT", bound=_HostedRunt
 class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
     """Fence new candidate construction before settling its runtime selection."""
 
-    def __init__(self, error: type[RuntimeError], runtime_selection: _HostedRuntimeSelectionT) -> None:
+    def __init__(
+        self,
+        error: type[RuntimeError],
+        make_runtime_selection: Callable[[], _HostedRuntimeSelectionT],
+        *,
+        choice_tool: str,
+        active_tools: list[str] | None,
+        allowed_tools: list[str] | None,
+        tool_policy: PolicyEvaluator | None,
+        tools: list[ToolDefinition] | None,
+        model: Model | ModelSelection | None,
+        services_factory: Callable[[Path | None], BootstrapServices],
+    ) -> None:
+        from .resource_tools import hosted_tool_selected
+
         self._error = error
-        self.runtime_selection = runtime_selection
+        self.active_tools = active_tools
+        self.tools = tools
+        self.model = model
+        self._allowed_tools = allowed_tools
+        self._tool_policy = tool_policy
+        self._services_factory = services_factory
+        self._user_choice_enabled = hosted_tool_selected(choice_tool, active_tools, allowed_tools)
+        self.runtime_selection = make_runtime_selection()
         self._accepting = True
         self._closed = False
 
@@ -881,13 +902,6 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
         history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
         workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
-        active_tools: list[str] | None,
-        allowed_tools: list[str] | None,
-        user_choice_enabled: bool,
-        tool_policy: PolicyEvaluator | None,
-        tools: list[ToolDefinition] | None,
-        model: Model | ModelSelection | None,
-        services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
         hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
@@ -910,18 +924,18 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
             return candidate.take_binding()
         workspace = await prepare_hosted_workspace_opening(
             cast(_HostedScopeT, candidate.record.scope), workspace_environment,
-            active_tools=active_tools, allowed_tools=allowed_tools,
-            user_choice_enabled=user_choice_enabled, tool_policy=tool_policy,
+            active_tools=self.active_tools, allowed_tools=self._allowed_tools,
+            user_choice_enabled=self._user_choice_enabled, tool_policy=self._tool_policy,
         )
         if isinstance(candidate, history_type):
             source = candidate.take_resume_source()
             return await source.construct_hosted_resume(
-                lambda current: build_resume(current, workspace, partial(services_factory, workspace.settings_cwd)),
+                lambda current: build_resume(current, workspace, partial(self._services_factory, workspace.settings_cwd)),
             )
         writable = cast(_CanonicalWritableCandidateBinding[RecordT, ManagerT], candidate)
         return await writable.construct_hosted_session(
-            workspace=workspace, tools=tools, allowed=allowed_tools, model=model,
-            services_factory=services_factory,
+            workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
+            services_factory=self._services_factory,
             runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
             hold_runtime_factory=hold_runtime_factory, build=build_writable, project=project_writable,
         )

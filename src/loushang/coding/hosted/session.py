@@ -21,7 +21,6 @@ from loushang.apphost.integrations._session_projection import (
     _HostedLivePresentation,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
-from loushang.apphost.integrations.resource_tools import hosted_tool_selected
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import (
@@ -189,17 +188,8 @@ class CodingRealHostedSessionFactoryV1:
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._services_factory = services_factory
         self._workspace_environment = workspace_environment
-        self._model = model
         self._stream_fn = stream_fn
-        self._tools = tools
-        self._session_tool_policy = session_tool_policy
-        self._session_active_tools = session_active_tools
-        self._session_allowed_tools = session_allowed_tools
-        self._user_choice_enabled = hosted_tool_selected(
-            ASK_USER, session_active_tools, session_allowed_tools,
-        )
         self._session_system_prompt = session_system_prompt
         self._output_capture_factory = output_capture_factory
         self._package_product_runtime_factory_for_session = (
@@ -207,7 +197,14 @@ class CodingRealHostedSessionFactoryV1:
         )
         self._construction = HostedCandidateConstruction(
             CodingHostedCatalogError,
-            CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
+            lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
+            choice_tool=ASK_USER,
+            active_tools=session_active_tools,
+            allowed_tools=session_allowed_tools,
+            tool_policy=session_tool_policy,
+            tools=tools,
+            model=model,
+            services_factory=services_factory,
         )
 
     async def close(self) -> None:
@@ -228,9 +225,6 @@ class CodingRealHostedSessionFactoryV1:
             writable_type=CodingHostedCandidateBindingV1,
             history_type=CodingHostedHistoryCandidateBindingV1,
             workspace_environment=self._workspace_environment,
-            active_tools=self._session_active_tools, allowed_tools=self._session_allowed_tools,
-            user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
-            tools=self._tools, model=self._model, services_factory=self._services_factory,
             runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._construction.runtime_selection.factory_for_session,
             hold_runtime_factory=hold_ordinary_coding_session_factory,
@@ -248,9 +242,9 @@ class CodingRealHostedSessionFactoryV1:
         return CodingDeferredHostedSessionV1(
             source,
             services=open_services(),
-            model=self._model,
+            model=self._construction.model,
             stream_fn=self._stream_fn,
-            tools=self._tools,
+            tools=self._construction.tools,
             resource_tools=workspace.resource_tools,
             hosted_workspace=workspace.attached,
             workspace_policy=workspace.policy,
@@ -265,7 +259,7 @@ class CodingRealHostedSessionFactoryV1:
         return create_agent_session(
             **opened,
             stream_fn=self._stream_fn,
-            active_tool_names=self._session_active_tools,
+            active_tool_names=self._construction.active_tools,
             system_prompt=self._session_system_prompt,
             output_capture_factory=self._output_capture_factory,
             composition_set=resolve_coding_composition_set(),
