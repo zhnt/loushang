@@ -99,7 +99,9 @@ from loushang.harness.resources.packages.catalog_diagnostics import (
     record_package_lockfile_diagnostics,
 )
 from loushang.harness.resources.packages.materializer import (
+    GitPackageMaterializerBackend,
     PackageMaterializer,
+    resolve_session_package_install_root,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleInventoryPort,
@@ -2064,12 +2066,17 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     supplied_catalog: ProductCompositionAssemblyRequest | None
 
     def resolve_materializer(
-        self, make_default: Callable[[], _MaterializerT],
+        self, session: _CatalogStartupSession, *, materializer_type: type[_MaterializerT],
     ) -> _MaterializerT | None:
-        """Open legacy materialization only for the admitted legacy route."""
+        """Construct a legacy materializer only after admitting the legacy route."""
         if self.factory is not None:
             return None
-        return self.supplied_materializer or make_default()
+        return self.supplied_materializer or materializer_type(
+            install_root=resolve_session_package_install_root(
+                session_dir=session.get_session_dir(), cwd=session.get_cwd(),
+            ),
+            backend=GitPackageMaterializerBackend(),
+        )
 
 
 @dataclass(frozen=True, slots=True)

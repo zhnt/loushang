@@ -1008,7 +1008,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.coding.composition.bootstrap._default_package_materializer',
+            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):

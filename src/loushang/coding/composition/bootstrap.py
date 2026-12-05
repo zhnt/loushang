@@ -172,10 +172,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.packages.materializer import (
-    GitPackageMaterializerBackend,
-    resolve_session_package_install_root,
-)
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
@@ -635,7 +631,7 @@ def _create_agent_session(
         load_subagents=load_subagent_profile if enable_multiagent else None,
     )
     resolved_package_materializer = package_startup.resolve_materializer(
-        lambda: _default_package_materializer(session_manager),
+        session_manager, materializer_type=PackageMaterializer,
     )
     session_id = session_manager.get_header().conversation_id
     product_workspace_witness = bind_coding_product_workspace_witness(
@@ -1208,17 +1204,6 @@ def create_agent_session_result(
         build_result=build_standard_agent_session_result,
     )
 
-
-def _default_package_materializer(
-    session_manager: SessionManager,
-) -> PackageMaterializer:
-    return PackageMaterializer(
-        install_root=resolve_session_package_install_root(
-            session_dir=session_manager.get_session_dir(),
-            cwd=session_manager.get_cwd(),
-        ),
-        backend=GitPackageMaterializerBackend(),
-    )
 
 
 def _coding_capability_plugin_state_root(
