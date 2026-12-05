@@ -8,7 +8,7 @@ from loushang.coding.interaction.model_selection import (
     apply_model_selection,
     persistence_warning_message,
 )
-from loushang.coding.interaction.reasoning import (
+from loushang.harness.session.model_selection import (
     reasoning_choices,
     reasoning_description,
     select_reasoning_level,

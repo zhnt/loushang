@@ -8,11 +8,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from loushang.ai.model import (
+    Model,
     ModelSelection,
     is_usable_model_selection,
     model_selection_ref,
     normalize_model_selection,
 )
+from loushang.ai.model.reasoning import native_reasoning_effort
+from loushang.foundation.reasoning import THINKING_LEVELS
 
 ModelCandidates = Callable[[object], Iterable[object] | Awaitable[Iterable[object]]]
 PersistModelSelection = Callable[[ModelSelection], object]
@@ -46,6 +49,49 @@ class ModelChoiceData:
     api: str = ""
     preferred_endpoint: bool = False
     description: str = ""
+
+
+def split_session_model_reasoning_query(query: str) -> tuple[str, str | None]:
+    """Separate an explicit reasoning request from the model query."""
+    model_query, separator, suffix = query.strip().rpartition(" ")
+    if separator and suffix in (*THINKING_LEVELS, "default"):
+        return model_query, suffix
+    return query, None
+
+
+def reasoning_choices(session: object) -> tuple[str, ...]:
+    getter = getattr(session, "get_available_thinking_levels", None)
+    if not callable(getter):
+        return ()
+    return tuple(level for level in getter() if isinstance(level, str))
+
+
+def reasoning_description(session: object, level: str) -> str:
+    details: list[str] = []
+    if level == getattr(session, "thinking_level", None):
+        details.append("current")
+    model = getattr(session, "model", None)
+    if isinstance(model, Model):
+        native = native_reasoning_effort(model, level)
+        if native is not None and native != level:
+            details.append(f"API: {native}")
+    return " · ".join(details)
+
+
+def effective_reasoning_label(session: object) -> str | None:
+    level = getattr(session, "thinking_level", None)
+    model = getattr(session, "model", None)
+    if isinstance(model, Model) and model.capabilities.reasoning:
+        return level if isinstance(level, str) else "default"
+    return None
+
+
+async def select_reasoning_level(session: object, level: str | None) -> str:
+    setter = getattr(session, "set_thinking_level", None)
+    if not callable(setter):
+        raise RuntimeError("Reasoning selection is not available for this session")
+    await setter(level)
+    return f"Reasoning: {effective_reasoning_label(session) or level}"
 
 
 def model_identity_data(selection: object | None) -> ModelIdentityData:
@@ -446,5 +492,10 @@ __all__ = [
     "model_listing_getter",
     "model_listing_matches_query",
     "normalize_model_listing",
+    "effective_reasoning_label",
+    "reasoning_choices",
+    "reasoning_description",
+    "select_reasoning_level",
+    "split_session_model_reasoning_query",
     "unique_sorted_model_entries",
 ]

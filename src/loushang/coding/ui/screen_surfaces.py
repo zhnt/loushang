@@ -4,7 +4,6 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from loushang.coding.presentation.tui.model_selection import select_available_model
-from loushang.coding.presentation.tui.reasoning import bind_reasoning_selection
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
 from loushang.coding.ui.settings_page import build_coding_settings_page
@@ -19,6 +18,7 @@ from loushang.harnesstui.conversation.agent_surfaces import (
 from loushang.harnesstui.conversation.info import bind_conversation_hotkeys
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
+    bind_reasoning_selection,
 )
 from loushang.harnesstui.status.provider import StatusProvider
 from loushang.harnesstui.surface.workflow import (
