@@ -46,6 +46,7 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

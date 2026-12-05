@@ -117,6 +117,7 @@ def test_dependency_sources_reopen_with_exact_versions_and_read_only_preview(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     for version in ("1.0", "2.0"):
         source = tmp_path / f"review_lib-{version}-py3-none-any.whl"
@@ -214,6 +215,7 @@ def test_dependency_capture_refuses_symlink_before_binding(tmp_path: Path) -> No
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     target = tmp_path / "target.whl"
     target.write_bytes(b"untrusted")
@@ -246,6 +248,7 @@ def test_dependency_capture_refuses_invalid_wheel_before_binding(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "review_lib-1.0-py3-none-any.whl"
     source.write_bytes(

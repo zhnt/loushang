@@ -78,6 +78,7 @@ def fenced_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         namespace_id="c" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     return workspace
 

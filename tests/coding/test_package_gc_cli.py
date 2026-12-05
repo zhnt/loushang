@@ -85,6 +85,7 @@ def test_offline_gc_command_prepares_exact_candidate_and_replays_result(
         namespace_id="d" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -282,6 +283,7 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
         namespace_id="e" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewworker-2-py3-none-manylinux_2_17_x86_64.whl"
     source.write_bytes(_worker_wheel(shape="dependency", version="2"))

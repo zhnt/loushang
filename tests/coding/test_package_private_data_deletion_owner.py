@@ -62,6 +62,7 @@ def test_product_arch_private_data_deletion_requires_remove_and_replays_receipt(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,
@@ -213,6 +214,7 @@ def test_product_arch_deletion_recovers_exact_started_target(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,

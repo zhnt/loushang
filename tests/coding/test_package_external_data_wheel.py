@@ -418,6 +418,7 @@ def _p2_workspace(
         namespace_id="9" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     return workspace, layout, settings
 
@@ -590,6 +591,7 @@ def test_external_data_wheel_capture_reopens_exact_product_binding(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewpack-1-py3-none-any.whl"
     body = b"wheel bytes are still untrusted at Source authorization"
@@ -861,6 +863,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "retryable-1-py3-none-any.whl"
     with_dependency = abandoned_phase == "resolving_dependency"
@@ -3380,6 +3383,7 @@ def test_external_data_wheel_refuses_symlink_and_oversize_before_capture(
         namespace_id="b" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewpack-1-py3-none-any.whl"
     real = tmp_path / "real-wheel"
@@ -3426,6 +3430,7 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
         namespace_id="c" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewpack-1-py3-none-any.whl"
     source.write_bytes(
@@ -3544,6 +3549,7 @@ def test_external_data_wheel_installs_through_real_coding_cli(
         namespace_id="d" * 64,
         runtime_version="0.1.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewpack-1-py3-none-any.whl"
     source.write_bytes(_data_wheel())
@@ -3897,6 +3903,7 @@ def test_external_data_skill_enters_fenced_session_catalog(
         namespace_id="e" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewpack-1-py3-none-any.whl"
     source.write_bytes(_data_wheel())
@@ -5043,6 +5050,7 @@ def test_cached_application_selection_refreshes_external_source_for_new_session(
         namespace_id="6" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     first_source = tmp_path / "reviewpack-1-py3-none-any.whl"
     first_source.write_bytes(_data_wheel())
@@ -5152,6 +5160,7 @@ def test_fenced_cli_refuses_external_executable_and_invalid_wheels(
         namespace_id="f" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     failed_operations: list[tuple[str, str]] = []
     for version_id, body, code in (
@@ -5330,6 +5339,7 @@ def test_fenced_cli_list_preserves_pending_management_operation(
         namespace_id="1" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,
@@ -5475,6 +5485,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
         namespace_id="2" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     initial = tmp_path / "reviewpack-1-py3-none-any.whl"
     initial.write_bytes(_data_wheel())
@@ -5736,6 +5747,7 @@ def test_stale_interrupted_update_cannot_replace_newer_selection(
         namespace_id="7" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     sources = {}
     for release in ("1", "2", "3"):

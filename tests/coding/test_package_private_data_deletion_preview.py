@@ -55,6 +55,7 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,
@@ -166,6 +167,7 @@ def test_arch_private_data_preview_rejects_foreign_product_owner(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,

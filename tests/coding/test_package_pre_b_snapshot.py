@@ -229,6 +229,7 @@ def test_combined_cutover_refuses_implicit_legacy_plugin_adoption(
             namespace_id="c" * 64,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            windows_candidate=False,
         )
 
     if legacy_kind == "journal":
@@ -930,6 +931,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
                 namespace_id="b" * 64,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                windows_candidate=False,
             )
     assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
     retry = _FRESH_BOOTSTRAP.first_cutover(
@@ -939,6 +941,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
         namespace_id="b" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     assert retry.attempt.result.disposition == "fenced"
     assert not bootstrap_coding_builtin_product_plugins(

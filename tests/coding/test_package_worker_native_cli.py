@@ -273,6 +273,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         namespace_id="a" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,
@@ -584,6 +585,7 @@ def test_worker_native_operator_cli_reopens_product_across_processes(
         namespace_id="a" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewworker-1-py3-none-manylinux_2_17_x86_64.whl"
     compiler = shutil.which("cc")

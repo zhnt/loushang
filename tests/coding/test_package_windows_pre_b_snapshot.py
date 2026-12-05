@@ -8888,6 +8888,7 @@ def test_windows_coding_write_cli_refuses_before_first_fence(
             namespace_id="c" * 64,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            windows_candidate=False,
         )
     assert not (epoch.control_root / "epoch.jsonl").exists()
 

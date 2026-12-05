@@ -1169,6 +1169,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / f"{_PLUGIN}-{_VERSION}-{_TAG}.whl"
     if protocol_worker:
@@ -8052,6 +8053,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9242,6 +9244,7 @@ def test_worker_payload_gc_scan_keeps_original_product_root_during_swap(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9303,6 +9306,7 @@ def test_worker_package_gc_refuses_unsettled_history_without_payload(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9458,6 +9462,7 @@ def test_worker_package_gc_refuses_compacted_c5_attempt_without_gate(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9556,6 +9561,7 @@ def test_worker_history_review_refuses_swapped_product_state_root(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9654,6 +9660,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9898,6 +9905,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -10187,6 +10195,7 @@ def test_unmarked_worker_payload_review_is_bounded_and_read_only(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -10322,6 +10331,7 @@ def test_unmarked_worker_payload_repair_resumes_exact_partial_deletion(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

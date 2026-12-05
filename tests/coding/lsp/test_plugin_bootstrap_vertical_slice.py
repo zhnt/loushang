@@ -378,6 +378,7 @@ def test_product_selected_deferred_lsp_executes_and_reopens_dormant(
         namespace_id="6" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     method_log = project / "lsp-methods.log"
     definition = LspServerDefinition(

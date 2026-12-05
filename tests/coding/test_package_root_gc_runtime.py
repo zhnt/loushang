@@ -76,6 +76,7 @@ def test_product_gc_reclaims_old_revision_after_update_without_touching_selected
         namespace_id="d" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
 
     def package_command(action: str, wheel: Path) -> None:
@@ -249,6 +250,7 @@ def test_fenced_coding_product_gc_excludes_live_session_and_deletes_exact_root(
         namespace_id="c" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

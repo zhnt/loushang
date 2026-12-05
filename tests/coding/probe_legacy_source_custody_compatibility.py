@@ -311,7 +311,8 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
     with monkeypatch.context() as seed:
         seed.setattr(wheel._product_source_files, "build_installed_wheel", build_retained)
         _FRESH_BOOTSTRAP.first_cutover(
-            layout, settings, namespace_id="8" * 64, **runtime
+            layout, settings, namespace_id="8" * 64, **runtime,
+            windows_candidate=False,
         )
         with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
             product = app.runtime_owner.product_owner

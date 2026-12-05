@@ -100,6 +100,7 @@ def test_real_fenced_product_seals_five_streams_without_worker_runtime(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

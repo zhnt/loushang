@@ -55,6 +55,7 @@ def test_product_refuses_unaccepted_legacy_source_binding(
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     original_owner = open_coding_fenced_product_application_owner(
         lifecycle,
