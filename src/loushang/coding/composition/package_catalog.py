@@ -15,6 +15,7 @@ from loushang.coding.composition.base_product import (
     CodingBaseProductCompilation,
 )
 from loushang.coding.composition.capability_plugins import (
+    CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionPreparation,
     CodingCapabilityPluginCompositionRequest,
 )
@@ -61,6 +62,7 @@ class InitialCatalogHandoff(
         CodingBasePluginSessionPreparation,
         CodingCapabilityPluginCompositionRequest,
         CodingCapabilityPluginConfig,
+        CodingCapabilityPluginCompositionAssembly,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""

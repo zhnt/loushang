@@ -213,6 +213,7 @@ from loushang.harness.session.bootstrap_construction import (
     CapabilityStartupRoots,
     CatalogSessionPackageEvidence,
     FencedCatalogPreparation,
+    LegacyCatalogPreparation,
     PackageStartupProfile,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
@@ -253,6 +254,10 @@ if TYPE_CHECKING:
     )
     from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionAssembly,
+        CodingCapabilityPluginCompositionRequest,
+    )
+    from loushang.coding.composition.capability_specs import (
+        CodingCapabilityPluginConfig,
     )
     from loushang.coding.composition.external_data import (
         CodingExternalDataProductCompilation,
@@ -570,8 +575,6 @@ def _create_agent_session(
         allowed_tools=allowed_tool_names, approval=approval_resolver,
         read_settings=lambda: services.settings_manager,
     )
-    resource_catalog_source_policy = package_startup.source_policy
-    worker_startup = package_startup.worker
     legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
         services.settings_manager,
@@ -700,14 +703,13 @@ def _create_agent_session(
         admission_failure=CodingResourceCatalogAdmissionError,
         startup_tools=startup_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        source_policy=resource_catalog_source_policy,
+        package_startup=package_startup,
         managed=managed,
         capability_startup=capability_startup,
-        supplied=package_startup.supplied_catalog,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
-            else resource_catalog_source_policy.include_package_resources
+            else package_startup.source_policy.include_package_resources
         ),
         clock=coding_plugin_clock,
         capability_roots=CapabilityStartupRoots(
@@ -739,12 +741,13 @@ def _create_agent_session(
         ),
     )
 
-    prepare_initial_resource_catalog_projection = initial_catalog.bind_legacy_startup_catalog(
+    legacy_catalog: LegacyCatalogPreparation[
+        CodingCapabilityPluginCompositionRequest, CodingCapabilityPluginConfig
+    ] = LegacyCatalogPreparation(
         default_revision=_PRODUCT_POLICY_REVISION,
         make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
             clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
         ),
-        configure=build_capability_configurations,
         management_disabled=lambda error: (
             isinstance(error, CodingCapabilityPluginCompositionError)
             and error.code == "coding_capability_plugins_management_disabled"
@@ -754,29 +757,25 @@ def _create_agent_session(
         ),
     )
 
-    prepare_package_product_catalog_projection = initial_catalog.bind_fenced_startup_catalog(
-        package_startup,
-        FencedCatalogPreparation(
-            compile_base=partial(
-                compile_coding_base_product_selection, composition_set=resolved_composition_set,
-                session_id=session_id, host_environment=session_host_environment,
-                include_tool_contribution=include_base_tools,
-                include_tool_claim_prompt=include_base_tool_claim,
-                include_skill_contribution=include_base_skills,
-                include_command_contribution=include_base_commands,
-            ),
-            compile_data=partial(
-                compile_coding_selected_data_resources,
-                composition_set=resolved_composition_set, session_id=session_id,
-            ),
-            configure_capabilities=build_capability_configurations,
-            prepare_capabilities=partial(
-                package_catalog._prepare_fenced_capabilities,
-                session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
-            ),
-            require_capabilities=_resume_plugin_parents is not None,
-            private_cleanup_label="Coding Product Arch private-state cleanup",
+    fenced_catalog = FencedCatalogPreparation(
+        compile_base=partial(
+            compile_coding_base_product_selection, composition_set=resolved_composition_set,
+            session_id=session_id, host_environment=session_host_environment,
+            include_tool_contribution=include_base_tools,
+            include_tool_claim_prompt=include_base_tool_claim,
+            include_skill_contribution=include_base_skills,
+            include_command_contribution=include_base_commands,
         ),
+        compile_data=partial(
+            compile_coding_selected_data_resources,
+            composition_set=resolved_composition_set, session_id=session_id,
+        ),
+        prepare_capabilities=partial(
+            package_catalog._prepare_fenced_capabilities,
+            session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+        ),
+        require_capabilities=_resume_plugin_parents is not None,
+        private_cleanup_label="Coding Product Arch private-state cleanup",
     )
 
     def worker_preparer() -> _OrdinaryWorkerPreparer[
@@ -833,12 +832,8 @@ def _create_agent_session(
             provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
             fingerprint_namespace="coding.workspace.standard.v1",
         ),
-        read_builtin=lambda: initial_catalog.builtin_preparation,
-        read_capability=lambda: initial_catalog.preparation,
-        read_legacy_base=lambda: initial_catalog.legacy_preparation,
-        read_product_base=lambda: initial_catalog.base,
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
-        worker_startup=worker_startup, worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
+        worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
@@ -919,8 +914,9 @@ def _create_agent_session(
         ),
         restore_history=restore_history,
         blocked_image_placeholder="Image reading is disabled.",
-        legacy=prepare_initial_resource_catalog_projection,
-        fenced=prepare_package_product_catalog_projection,
+        configure_capabilities=build_capability_configurations,
+        legacy=legacy_catalog,
+        fenced=fenced_catalog,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
         private_label="Coding Arch private-state cleanup",
         deferred_label="Deferred Coding LSP management-state cleanup",
