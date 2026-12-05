@@ -182,6 +182,7 @@ class _Binding:
                 else SessionDiscoveryScope.USER_GLOBAL_CANONICAL
             ),
             scope_fingerprint=request.scope_fingerprint,
+            product_id="coding", label="Coding",
         )
         self._control = _Control(session_id)
         self.closed = 0
