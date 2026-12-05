@@ -119,6 +119,7 @@ _PlanningResultT = TypeVar("_PlanningResultT")
 _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_ResumePlanRead")
+_DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
@@ -363,22 +364,22 @@ class _PlanWithOwnerInputs(Protocol[_PlanningInputCo]):
 
 @dataclass(slots=True)
 class DetachedResumePlanning(
-    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT, _PlanningPolicyT],
+    Generic[_DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT, _PlanningPolicyT],
 ):
     """Own the disposable planning reference for a detached Session."""
 
     slot_factory: Callable[
-        [], _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+        [], _SessionPlanningSlot[_DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
     ]
     require_source: Callable[[], None]
     read_history: Callable[[], _PlanningHistoryT]
     read_policy: Callable[[], _PlanningPolicyT]
     configuration: Callable[
-        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, PlanningT]
+        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, _DetachedPlanT]
     ]
-    require_plan: Callable[[PlanningT], None]
+    recovery_error: Callable[[str], RuntimeError]
     _slot: _SessionPlanningSlot[
-        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+        _DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
     ] | None = field(default=None, init=False, repr=False)
 
     async def start(
@@ -398,7 +399,11 @@ class DetachedResumePlanning(
         history = self.read_history()
         await self.configuration(policy).plan(self._slot.start, history)
 
-    async def current(self) -> PlanningT:
+    async def current(self) -> _DetachedPlanT:
+        from loushang.harness.session._resume_continuation import (
+            require_first_resume_input_plan,
+        )
+
         self.require_source()
         policy = self.read_policy()
         history = self.read_history()
@@ -408,7 +413,7 @@ class DetachedResumePlanning(
             plan = slot.promote(self.read_history(), plan)
             await slot.close()
             self._slot = None
-        self.require_plan(plan)
+        require_first_resume_input_plan(plan, recovery_error=self.recovery_error)
         return plan
 
     async def close(self) -> None:
@@ -1157,7 +1162,6 @@ class AgentProductSessionRuntime(
         self,
         *,
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
-        require_plan: Callable[[_EmbeddedPlanT], None],
         settings_manager: Callable[[], SettingsManager],
         select_plugins: Callable[[_EmbeddedPlanT, Path], tuple[Path, tuple[object, ...]]],
         select_worker: Callable[[Path], object] | None,
@@ -1168,8 +1172,12 @@ class AgentProductSessionRuntime(
         continue_input: Callable[..., Awaitable[_ContinuationT]],
     ) -> _ContinuationT:
         """Prepare the displayed plan using the original Root and Approval owner."""
+        from loushang.harness.session._resume_continuation import (
+            require_first_resume_input_plan,
+        )
+
         plan = await read_plan()
-        require_plan(plan)
+        require_first_resume_input_plan(plan, recovery_error=self._resume_delivery_error)
         workspace = Path(plan.workspace_root)
         subject_digest = self.embedded_resume_subject_digest()
         approval_owner = self.embedded_resume_approval_owner()

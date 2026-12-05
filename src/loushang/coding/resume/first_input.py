@@ -37,19 +37,6 @@ if TYPE_CHECKING:
     CodingFirstResumeInput = FirstResumeInput[CodingActivationAttemptV1, CodingActivationAttemptV2]
 
 
-def require_first_input_plan(plan: SessionActivationPlanV1) -> None:
-    if plan.status != "needs_final_validation" or plan.ancestry_digest is None:
-        raise CodingResumeRecoveryRequired("input.plan_unavailable")
-
-
-def require_first_input_attempt(
-    observed: CodingActivationAttemptV1,
-) -> CodingActivationAttemptV2:
-    if type(observed) is not CodingActivationAttemptV2:
-        raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-    return observed
-
-
 def _settle_plugins(
     attempt: CodingActivationAttemptV2,
     receipt: Mapping[str, object],
@@ -72,8 +59,8 @@ def _settle_plugins(
 
 prepare_first_input = partial(
     prepare_first_resume_input,
-    make_attempt=CodingActivationAttemptV2,
-    require_attempt=require_first_input_attempt,
+    attempt_type=CodingActivationAttemptV2,
+    recovery_error=CodingResumeRecoveryRequired,
     with_plugins=_settle_plugins,
     without_plugins=lambda attempt, receipt, set_id, external: require_no_capability_plugin_effects(
         attempt, receipt, expected_set_id=set_id, allowed_owner_ids=external,
