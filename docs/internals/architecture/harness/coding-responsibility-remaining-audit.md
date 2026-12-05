@@ -333,6 +333,21 @@ Worker 批次净减 23 行，SDK 修复增 3 行，Harness 源码净变化为 0�
 37,623 行，目录外 521 行。较固定基线少 21,323 行，较本地 `main` 少 1,247 行，
 距目标还差 23,144 行。
 
+### Worker Supervisor 直接打开原日志
+
+`1041dd0ed` 将 POSIX 启动、载荷恢复和历史保留绑定到原 Package Product 的
+`open_current` 方法。Windows 启动与恢复清单直接构造原 Supervisor，现有显式导出
+保持原入口。POSIX 旧模块名仍能调用同一方法，内部转发函数的反射名称和返回注解
+随目标方法变为 `open_current` 和 `Self`。两端无效 Product 的异常类型与文案均一致。
+Coding 继续提供现有产品标识、日志限额和保留历史读取器，持久格式和日志状态机沿用。
+迁移前后同一批 58 项回归均通过，覆盖 Linux 分段、重开和检查点，及 Windows
+恢复清单的离线模拟。迁移后另通过 7 项 C54 检查。Ruff 与四文件定向 mypy 通过。
+[POSIX Supervisor 所有者](../../../../src/loushang/harness/package_product/_posix_worker_journals.py)
+
+Coding 和系统生产 Python 各净减 6 行，Harness 源码净变化为 0，没有新增兼容层。
+Coding 归属 38,138 行，其中目录内 37,617 行、目录外 521 行。较固定基线少
+21,329 行，较本地 `main` 少 1,253 行，距目标还差 23,138 行。
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
