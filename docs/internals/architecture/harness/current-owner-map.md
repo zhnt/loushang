@@ -11203,7 +11203,7 @@ lines and 110 distinct directed internal imports in Coding. Including the
 existing 1,006 lines of external attribution gives 42,627 lines. The following
 statement counts cover the union of AST spans in function bodies and exclude
 leading docstrings. They include Product policy and forwarding, so they
-measure where execution is written, rather than what may be deleted.
+locate written execution. A deletion estimate requires caller and contract evidence.
 
 | Component | Physical lines | Function-body statement span |
 | --- | ---: | ---: |
@@ -11219,8 +11219,8 @@ hypothetical exit of these four entire components would leave 20,716
 attributed lines, 5,716 above target. With Composition and Session included,
 the six total 28,698. A plan limited to these six could retain only 1,071 of
 their lines if every other attributed line stayed fixed. These arithmetic
-bounds assume removal even of product and compatibility code, and are not
-estimates of movable code.
+bounds assume removal even of product and compatibility code. A separate audit must establish
+the movable subset.
 
 Use the C07 dispositions to distinguish existing shared Worker execution
 from the remaining Product records and contracts. For a wider cut, compare
@@ -11229,3 +11229,28 @@ Compare startup and Session assembly, CLI execution and Resume ownership
 alongside the four priority components. Reassess the attributable scope only
 after identifying specific retained contracts and their costs. The target
 and P1–P4 acceptance remain open.
+
+### Resume history proof under the original Writer
+
+The Native TUI history entry now asks Harness Transcript to check that a
+detached refresh extends the displayed header and selected history. At first
+input handoff, the original Writer verifies the committed attempt and input,
+then checks the displayed file, Session, leaf, ancestry and lookup identity.
+The projection runs inside the same synchronous operation scope. Coding still
+supplies the Product history and lookup types and the terminal presentation.
+[Native TUI product binding](../../../../src/loushang/coding/interaction/resume_history.py)
+[Transcript proof](../../../../src/loushang/harness/transcript/_resume_continuation.py)
+
+The baseline and candidate each passed 33 focused Linux tests covering
+read-only history, first input delivery, refusal, cancellation, recovery,
+Writer release and persisted model outcome. Twelve direct comparisons matched
+header and branch refusal, Writer commit refusal, each displayed identity
+mismatch, and the order of commit verification, projection and scope release.
+Three existing import-boundary checks, scoped Ruff and mypy passed.
+
+Coding removed 21 lines and added 13 at its existing binding. Harness added 41
+lines, for 33 additional production lines. The original UI-owned comparisons
+and Writer scope exited. No compatibility adapter was added. Interaction has
+586 physical lines, in-degree four and out-degree four. Coding has 42,627
+attributed lines, 16,840 below fixed main and 27,627 above target. Full P1–P4,
+native platforms and final attribution remain open.
