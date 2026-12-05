@@ -54,7 +54,7 @@ def build_local_worker_candidate_wheel(
     tree_limit: tuple[int, str],
     artifact_limit: tuple[int, str],
 ) -> bytes:
-    """Compile a Product-admitted Wheel profile without opening or running it."""
+    """Compile an inert Wheel for the supplied authoring profile."""
     if type(dependencies) is not tuple or (
         dependency is not None and dependencies
     ):
@@ -135,4 +135,3 @@ def build_local_worker_candidate_wheel(
         compression=ZIP_DEFLATED,
         tree_limit=tree_limit, artifact_limit=artifact_limit,
     )
-
