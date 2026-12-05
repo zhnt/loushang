@@ -858,7 +858,7 @@ owner 在准备前已被 child composition 持有。一次运行保留 Product p
   startup socket 作为独立继承参数，由既有 bootstrap 验证后接管；消息
   解析不打开数据库、不接管 fd、不构造 Product。
 
-Coding 的 `create_coding_managed_launch` 只接受 product=coding；workspace、
+显式 managed child 的兼容测试通过 AppHost 的布局准入绑定 Coding，要求 product=coding。workspace、
   application root、connection root 从同一 invocation/layout 取得，调用者
   不能另传一份。application ID、endpoint、discovery 与显式 Session 两根
   沿用 G16 校验；Session 根额外与 managed durable/runtime 控制及临时根

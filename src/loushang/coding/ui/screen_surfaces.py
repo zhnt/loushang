@@ -4,9 +4,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from loushang.coding.presentation.tui.model_selection import select_available_model
-from loushang.coding.presentation.tui.reasoning import bind_reasoning_selection
-from loushang.coding.ui.hotkeys import format_hotkeys
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
+from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
 from loushang.coding.ui.settings_page import build_coding_settings_page
 from loushang.harness.continuity import StableContinuityReference
 from loushang.harness.session import SessionApprovalInteractionPort
@@ -14,10 +13,13 @@ from loushang.harnesstui.conversation.agent_application import (
     current_agent_runtime_session,
 )
 from loushang.harnesstui.conversation.agent_surfaces import (
+    bind_agent_screen_session_usage,
     build_standard_agent_screen_surface_workflow_ports,
 )
+from loushang.harnesstui.conversation.info import bind_conversation_hotkeys
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
+    bind_reasoning_selection,
 )
 from loushang.harnesstui.status.provider import StatusProvider
 from loushang.harnesstui.surface.workflow import (
@@ -58,7 +60,7 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
         self.runtime = runtime
         self.status_provider = status_provider
         self._on_model_changed = on_model_changed
-        app.context_usage_provider = self._context_usage
+        self._usage_snapshot = bind_agent_screen_session_usage(app, self._current_session)
         build_reasoning, select_reasoning = bind_reasoning_selection(
             app, self._current_session
         )
@@ -80,7 +82,11 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
             ),
             build_settings_content=self._build_settings_content,
             terminal_diagnostics=self._terminal_diagnostics,
-            hotkeys=self._format_hotkeys,
+            hotkeys=bind_conversation_hotkeys(
+                self._current_session,
+                policy=CODING_CONVERSATION_INPUT_POLICY,
+                read_capabilities=lambda: self.coding_app.state.input_capabilities,
+            ),
             request_render=app.request_render,
             on_approval=on_approval,
             command_catalog=command_catalog,
@@ -132,29 +138,6 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
         if self.runtime is None:
             return self.session
         return current_agent_runtime_session(self.runtime, self.session)
-
-    def _format_hotkeys(self) -> str:
-        settings_manager = getattr(self._current_session(), "settings_manager", None)
-        get_keybindings = getattr(settings_manager, "get_keybindings", None)
-        return format_hotkeys(
-            get_keybindings() if callable(get_keybindings) else None,
-            capabilities=self.coding_app.state.input_capabilities,
-        )
-
-    def _context_usage(self) -> object | None:
-        getter = getattr(self._current_session(), "get_context_usage", None)
-        return getter() if callable(getter) else None
-
-    def _usage_snapshot(self) -> dict[str, object | None]:
-        session = self._current_session()
-        composition = getattr(session, "_composition", None)
-        inspector = getattr(composition, "session_inspector", None)
-        build_stats = getattr(inspector, "build_session_stats", None)
-        stats = build_stats() if callable(build_stats) else None
-        return {
-            "context": self._context_usage(),
-            "tokens": getattr(stats, "tokens", None),
-        }
 
     async def _build_settings_content(self) -> object:
         session = self._current_session()

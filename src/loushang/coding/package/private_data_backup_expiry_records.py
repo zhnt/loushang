@@ -9,7 +9,6 @@ from loushang.harness.plugin_management._private_data_expiry import (
     ExpiryPlan,
     PrivateDataBackupExpiryConfirmationWire,
     PrivateDataBackupExpiryReceiptWire,
-    expiry_acceptance_matches,
     expiry_confirmation_digest,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -52,26 +51,7 @@ class CodingArchPrivateDataBackupExpiryReceiptV1(PrivateDataBackupExpiryReceiptW
 def require_expiry_plan_installation(
     plan: object, key: PluginInstallationKeyV1, *, label: str = "Coding Arch"
 ) -> None:
-    if (
-        not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-        or plan.installation_key != key
-    ):
-        raise ValueError(f"{label} backup expiry plan is foreign")
-
-
-def require_expiry_acceptance(
-    plan: object,
-    confirmation: object,
-    *,
-    label: str,
-) -> None:
-    if not expiry_acceptance_matches(
-        plan,
-        confirmation,
-        plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation_type=CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ):
-        raise ValueError(f"{label} backup expiry acceptance is invalid")
+    CodingArchPrivateDataBackupExpiryPlanV1.require_installation(plan, key, label=label)
 
 
 def _tombstone_name(

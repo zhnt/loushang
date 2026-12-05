@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import shlex
-from dataclasses import asdict
-
 from loushang.coding.lsp.runtime import CodingLspSessionAccess
 from loushang.coding.lsp.status import (
     LspSessionStatus,
@@ -13,6 +10,10 @@ from loushang.coding.lsp.status import (
 from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.resources.source import create_source_info
 from loushang.harness.session import CommandExecutionResult
+from loushang.harness.session.commands.execution import (
+    execute_language_server_command,
+    language_server_command_mutates,
+)
 
 LSP_SESSION_COMMAND_NAME = "lsp"
 
@@ -35,94 +36,21 @@ def lsp_session_command_descriptor() -> SessionCommandDescriptor:
     )
 
 
-def _parse_arguments(args: str) -> tuple[str, ...] | None:
-    values = tuple(shlex.split(args))
-    if not values or values == ("status",):
-        return ("status",)
-    return values if len(values) == 3 and values[0] == "stop" else None
-
-
 def lsp_command_mutates(args: str) -> bool:
-    try:
-        parsed = _parse_arguments(args)
-    except ValueError:
-        return False
-    return parsed is not None and parsed[0] == "stop"
+    return language_server_command_mutates(args)
 
 
 async def execute_lsp_session_command(
     runtime: LspSessionRuntime | None,
     args: str,
 ) -> CommandExecutionResult:
-    try:
-        values = _parse_arguments(args)
-    except ValueError as exc:
-        return _result(status="error", message=f"Invalid /lsp arguments: {exc}")
-    if values is None:
-        return _usage_error()
-    if values[0] == "status":
-        status = (
-            runtime.status() if runtime is not None else disabled_lsp_session_status()
-        )
-        return _status_result(status)
-    if runtime is None:
-        return _result(
-            status="error",
-            message="Coding LSP is disabled for this session.",
-        )
-    definition_id, workspace_root = values[1:]
-    try:
-        stopped = await runtime.stop(
-            definition_id=definition_id,
-            workspace_root=workspace_root,
-        )
-    except (KeyError, OSError, ValueError) as exc:
-        return _result(status="error", message=str(exc))
-    except Exception:
-        return _result(
-            status="error",
-            message=f"Failed to stop LSP Server {definition_id}.",
-        )
-    status = runtime.status()
-    projected = _status_payload(status)
-    projected.update(
-        {
-            "action": "stop",
-            "stopped": stopped,
-            "message": (
-                f"Stopped LSP Server {definition_id}."
-                if stopped
-                else f"No matching running LSP Server: {definition_id}."
-            ),
-        }
+    payload = await execute_language_server_command(
+        runtime, args, command=LSP_SESSION_COMMAND_NAME,
+        disabled_status=disabled_lsp_session_status,
+        disabled_message="Coding LSP is disabled for this session.",
+        display_status=_status_display,
     )
-    return CommandExecutionResult(
-        invocation_name=LSP_SESSION_COMMAND_NAME,
-        result=projected,
-    )
-
-
-def _status_result(status: LspSessionStatus) -> CommandExecutionResult:
-    payload = _status_payload(status)
-    payload["display"] = _status_display(status)
-    return CommandExecutionResult(
-        invocation_name=LSP_SESSION_COMMAND_NAME,
-        result=payload,
-    )
-
-
-def _status_payload(status: LspSessionStatus) -> dict[str, object]:
-    value = asdict(status)
-    value["servers"] = list(value["servers"])
-    return {
-        "source": "builtin",
-        "command": LSP_SESSION_COMMAND_NAME,
-        "status": "ok",
-        **value,
-        "starting_count": status.starting_count,
-        "ready_count": status.ready_count,
-        "failed_count": status.failed_count,
-    }
+    return CommandExecutionResult(invocation_name=LSP_SESSION_COMMAND_NAME, result=payload)
 
 
 def _status_display(status: LspSessionStatus) -> str:
@@ -144,25 +72,6 @@ def _status_display(status: LspSessionStatus) -> str:
             f"replacements={server.replacement_count}"
         )
     return "\n".join(lines)
-
-
-def _usage_error() -> CommandExecutionResult:
-    return _result(
-        status="error",
-        message="Usage: /lsp [status | stop <server-id> <root>]",
-    )
-
-
-def _result(*, status: str, message: str) -> CommandExecutionResult:
-    return CommandExecutionResult(
-        invocation_name=LSP_SESSION_COMMAND_NAME,
-        result={
-            "source": "builtin",
-            "command": LSP_SESSION_COMMAND_NAME,
-            "status": status,
-            "message": message,
-        },
-    )
 
 
 __all__ = [

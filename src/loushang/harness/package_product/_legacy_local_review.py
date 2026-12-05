@@ -126,12 +126,20 @@ class LegacyLocalReviewRecord(_LegacyFencedReviewRecord):
     policy_revision: str
 
     if TYPE_CHECKING:
+        @staticmethod
+        def _fence_removal_operation(first_fence_id: str, plugin_id: str) -> str: ...
         @property
         def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
         @property
         def removed_builtin_ids(self) -> tuple[str, ...]: ...
         @property
         def configured_plugin_source_scope(self) -> str | None: ...
+
+    def removed_builtin_operation_id(self, plugin_id: str) -> str:
+        """Return the Product tombstone command for a reviewed builtin removal."""
+        if plugin_id not in self.removed_builtin_ids:
+            raise ValueError("Builtin removal is absent from the legacy review")
+        return self._fence_removal_operation(self.first_fence_id, plugin_id)
 
     def matches_frozen_history(
         self,

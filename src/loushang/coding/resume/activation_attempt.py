@@ -17,17 +17,14 @@ from loushang.coding.resume.binding import (
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
 )
-from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript._resume_records import SelectedAncestry
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE = "coding.activation-attempt/v1"
 CODING_ACTIVATION_ATTEMPT_MAX_BYTES = 4096
 
 @dataclass(frozen=True, slots=True)
-class CodingActivationAttemptV1:
+class CodingActivationAttemptV1(_records._LegacyResumeAttemptWire):
     """Bounded historical intent, without approval or effect-settlement meaning."""
 
     attempt_id: str
@@ -40,15 +37,7 @@ class CodingActivationAttemptV1:
     subject_digest: str
     effect_classes: tuple[str, ...] = ()
 
-    def __post_init__(self) -> None:
-        self._validate_v1_fields()
-        _require_v1_budget(self.to_data())
-
-    def _validate_v1_fields(self) -> None:
-        _records.require_legacy_resume_identity(self, kind="intent")
-
-    def to_data(self) -> dict[str, JSONValue]:
-        return _records.encode_attempt_document(self)
+    _legacy_attempt_limit = CODING_ACTIVATION_ATTEMPT_MAX_BYTES
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,33 +82,21 @@ def project_coding_activation_attempt_path(
     Any unknown attempt version on the path conservatively blocks planning.
     """
 
-    if not is_resume_identifier(current_session_id):
-        raise ValueError("activation attempt current Session id is invalid")
-    result = _records.finish_history_scan(_records.scan_activation_history(
+    return _records.project_legacy_activation_attempt(
         records,
         current_session_id=current_session_id,
-        ancestry=SelectedAncestry(_ANCESTRY_DOMAIN),
-        encode=_encoded,
+        ancestry_domain=_ANCESTRY_DOMAIN,
         attempt_prefix="coding.activation-attempt/",
-        attempt_readers={
-            CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE: validate_coding_activation_attempt_record,
-        },
-        read_binding=_read_legacy_attempt_binding,
-        path_error="activation attempt projection requires a complete path",
-        ancestry_error="activation attempt ancestry does not match history",
-        duplicate_error="activation attempt precedes unresolved intent",
-        track_other_sessions=False,
-    ))
-    attempt = result.attempt
-    return CodingActivationAttemptPathProjection(
-        result.status, attempt=attempt, record_id=None if attempt is None else attempt.attempt_id,
+        legacy_attempts=_V1_ATTEMPT_RECORDS,
+        inspect_binding=inspect_coding_runtime_binding,
+        digest=coding_user_payload_digest,
+        construct=CodingActivationAttemptPathProjection,
     )
 
 
-_read_legacy_attempt_binding = partial(
-    _records.read_legacy_attempt_binding,
-    inspect_binding=inspect_coding_runtime_binding,
-    digest=coding_user_payload_digest,
+_V1_ATTEMPT_RECORDS = _records._ResumeAttemptRecords(
+    intent_type=CodingActivationAttemptV1, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
+    type_error="activation attempt record requires a Coding attempt",
 )
 
 
@@ -128,12 +105,7 @@ def prepare_coding_activation_attempt_record(
 ) -> AgentTranscriptRecord:
     """Build a fixed-ID intent after admission; committing belongs to Transcript."""
 
-    if not isinstance(attempt, CodingActivationAttemptV1):
-        raise TypeError("activation attempt record requires a Coding attempt")
-    return _records.make_resume_attempt_record(
-        CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt, created_at=created_at,
-        validate=validate_coding_activation_attempt_record,
-    )
+    return _V1_ATTEMPT_RECORDS.prepare(attempt, created_at=created_at)
 
 
 def validate_coding_activation_attempt_record(
@@ -141,18 +113,10 @@ def validate_coding_activation_attempt_record(
 ) -> CodingActivationAttemptV1:
     """Decode an exact v1 selected-path fact; reject unknown or malformed intent."""
 
-    return _records.decode_resume_attempt_record(
-        record, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
-        construct=CodingActivationAttemptV1,
-    )
+    return _V1_ATTEMPT_RECORDS.validate(record)
 
 
 _encoded = partial(_records.canonical_binding_bytes, name="activation attempt")
-
-
-def _require_v1_budget(document: object) -> None:
-    if len(_encoded(document)) > CODING_ACTIVATION_ATTEMPT_MAX_BYTES:
-        raise ValueError("activation attempt exceeds its byte budget")
 
 
 __all__ = [

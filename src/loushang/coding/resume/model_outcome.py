@@ -7,27 +7,30 @@ Missing snapshots or outcomes remain unknown, including after a restart.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypeAlias
+from typing import Literal as Literal
+from typing import TypeAlias as TypeAlias
 
-from loushang.coding.resume.activation_projection_v2 import find_legacy_model_input
+from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
+from loushang.coding.resume.activation_projection_v2 import (
+    find_legacy_model_input as find_legacy_model_input,
+)
 from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
-from loushang.harness.transcript.model_call import (
-    ModelCallInvocationState,
-    find_initial_model_invocation,
+from loushang.harness.transcript._resume_records import (
+    _OBSERVED_STATUS as _OBSERVED_STATUS,
 )
-
-CodingResumeModelOutcomeStatus: TypeAlias = Literal[
-    "unknown", "conflict", "observed_completed", "observed_failed", "observed_cancelled",
-]
-
-_OBSERVED_STATUS: dict[ModelCallInvocationState, CodingResumeModelOutcomeStatus] = {
-    "completed": "observed_completed", "failed": "observed_failed",
-    "cancelled": "observed_cancelled", "unknown": "unknown",
-}
+from loushang.harness.transcript._resume_records import (
+    ResumeModelOutcomeStatus as CodingResumeModelOutcomeStatus,
+)
+from loushang.harness.transcript.model_call import (
+    ModelCallInvocationState as ModelCallInvocationState,
+)
+from loushang.harness.transcript.model_call import (
+    find_initial_model_invocation as find_initial_model_invocation,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,31 +53,8 @@ def observe_coding_resume_model_outcome(
     Content, provider responses and failure details do not leave this projection.
     """
 
-    if type(history) is not CodingResumeHistoryPreview or type(query) is not CodingResumeInputLookupQueryV1:
-        raise TypeError("invalid Coding Resume outcome observation input")
-    unknown = CodingResumeModelOutcomeObservationV1(query.input_id)
-    if len(history.records) > 65536 or history.binding_status in ("invalid", "unknown_version"):
-        return unknown
-    path = history.selected_records
-    session_id = history.header_preview.header.conversation_id
-    selected = find_legacy_model_input(
-        path, current_session_id=session_id, input_id=query.input_id,
-        expected_digest=query.record_digest, digest=coding_resume_input_record_digest,
-    )
-    if isinstance(selected, str):
-        return CodingResumeModelOutcomeObservationV1(query.input_id, status=selected)
-    index, input_record = selected
-    unknown = CodingResumeModelOutcomeObservationV1(query.input_id, input_record.record_id)
-    invocation = find_initial_model_invocation(
-        path, index=index, session_id=session_id, product_id="coding"
-    )
-    if invocation == "conflict":
-        return CodingResumeModelOutcomeObservationV1(
-            query.input_id, input_record.record_id, status="conflict"
-        )
-    if invocation is None:
-        return unknown
-    return CodingResumeModelOutcomeObservationV1(
-        query.input_id, input_record.record_id, invocation.invocation_id,
-        invocation.model_input_snapshot_ids, _OBSERVED_STATUS[invocation.state],
+    return _RESUME_RECORDS.observe_legacy_model_outcome(
+        history, query, history_type=CodingResumeHistoryPreview,
+        query_type=CodingResumeInputLookupQueryV1, product_id="coding",
+        digest=coding_resume_input_record_digest, observation=CodingResumeModelOutcomeObservationV1,
     )

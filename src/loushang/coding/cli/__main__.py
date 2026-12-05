@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from loushang.coding.cli.application import run_cli as run_cli
+    from loushang.harness.host.product_host import (
+        _EarlyCommand,
+        _EarlyScreenRun,
+        _EarlyScreenWorkspace,
+    )
 
 
 def __getattr__(name: str) -> Any:
@@ -22,63 +26,37 @@ def __getattr__(name: str) -> Any:
 
 
 async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
-    raw_argv = tuple(argv)
-    # Only this exact invocation has no grammar/extension/dispatch decisions.
-    # Explicitly materialized or replaced run_cli bindings retain their behavior.
-    if raw_argv == ("--version",) and "run_cli" not in globals():
-        from importlib.metadata import PackageNotFoundError, version
+    from loushang.harness.host.product_host import run_product_console_entry
 
-        try:
-            installed_version = version("loushang")
-        except PackageNotFoundError:
-            installed_version = "0.1.0"
-        sys.stdout.write(f"{installed_version}\n")
-        return 0
-    if (
-        "run_cli" not in globals()
-        and "loushang.coding.cli.application" not in sys.modules
-    ):
-        project_root = None
-        # These exact forms let the screen appear before application imports.
-        if raw_argv in ((), ("--tui",)):
-            from loushang.harness.host.product_host import stream_is_tty
+    return await run_product_console_entry(
+        argv, package_name="loushang", fallback_version="0.1.0",
+        application_module="loushang.coding.cli.application",
+        has_bound_runner=lambda: "run_cli" in globals(),
+        load_runner=lambda: globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli"),
+        direct_screen_forms=((), ("--tui",)),
+        load_routes=_load_early_routes, load_screen=_load_early_screen,
+    )
 
-            if stream_is_tty(sys.stdin) and stream_is_tty(sys.stdout):
-                from pathlib import Path
 
-                project_root = Path.cwd().resolve()
-        if project_root is None:
-            from loushang.coding.cli.startup_route import (
-                early_screen_project_root,
-                run_early_apphost_command,
-            )
+def _load_early_routes() -> tuple[_EarlyCommand, _EarlyScreenWorkspace]:
+    from loushang.coding.cli.startup_route import (
+        early_screen_project_root,
+        run_early_apphost_command,
+    )
 
-            apphost_status = await run_early_apphost_command(
-                raw_argv, stdout=sys.stdout, stderr=sys.stderr
-            )
-            if apphost_status is not None:
-                return apphost_status
-            project_root = early_screen_project_root(
-                raw_argv, stdin=sys.stdin, stdout=sys.stdout
-            )
-        if project_root is not None:
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
+    return run_early_apphost_command, early_screen_project_root
 
-            return await run_screen_first_cli(
-                raw_argv, project_root=project_root, cwd=None
-            )
-    runner = globals()["run_cli"] if "run_cli" in globals() else __getattr__("run_cli")
-    return await runner(argv)
+
+def _load_early_screen() -> _EarlyScreenRun:
+    from loushang.coding.cli.screen_startup import run_screen_first_cli
+
+    return run_screen_first_cli
 
 
 def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
-    import asyncio
+    from loushang.harness.host.product_host import run_product_console_main
 
-    try:
-        return asyncio.run(_run_entry(sys.argv[1:] if argv is None else argv))
-    except KeyboardInterrupt:
-        sys.stderr.write("Interrupted.\n")
-        return 130
+    return run_product_console_main(_run_entry, argv)
 
 
 if __name__ == "__main__":

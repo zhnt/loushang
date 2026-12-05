@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from loushang.agent.types import AgentTool
+from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.tools.authoring import ToolContextProvider
@@ -63,6 +64,15 @@ CODING_DEFAULT_ACTIVE_TOOL_NAMES: tuple[str, ...] = (
     "write",
 )
 
+CODING_SESSION_TOOL_DEFAULTS = DefaultToolProfileSnapshot(
+    profile_id="coding.tools.default",
+    profile_revision=0,
+    static_default_names=CODING_DEFAULT_ACTIVE_TOOL_NAMES,
+    automatic_selection_policy_fingerprint="coding.tools.legacy-auto.v1",
+    automatic_selection_enabled=True,
+    automatic_selection_excluded_names=CODING_BUILTIN_TOOL_NAMES,
+)
+
 # File tools keep their Harness-owned argument descriptions and prompt snippets.
 _CODING_TOOL_TEXT: dict[ToolName, tuple[str, str]] = {
     "bash": (
@@ -101,6 +111,7 @@ CODING_BUILTIN_TOOL_PACK = ToolPackDefinition(
     name=CODING_WORKSPACE_TOOL_PROFILE.pack_id,
     tools=CODING_WORKSPACE_TOOL_PROFILE.builtin_tool_names,
 )
+_WINDOWS_BUILTIN_TOOL_PACK_ID = "coding.builtin.windows"
 
 
 def coding_workspace_tool_profile(

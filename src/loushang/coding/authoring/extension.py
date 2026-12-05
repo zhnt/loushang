@@ -2,118 +2,58 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import re
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from secrets import token_hex
 
-from loushang.ai.provider._offline_adapter import OfflineModelAdapter
-from loushang.ai.types import ToolCall
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.pre_b_snapshot import (
     bind_disposable_coding_product_bootstrap,
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli.application import (
+    create_authoring_extension_source,
+    run_authoring_extension_cli,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    prove_authoring_extension_tool,
+    OfflineAuthoringModel,
+    prove_offline_authoring_extension,
     smoke_authoring_extension,
 )
-from loushang.harness.session._cleanup import hold_authoring_session
 
+_PROGRAM = "loushang-coding-extension"
 _NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
+_OFFLINE_MODEL = OfflineAuthoringModel(
+    api_prefix="coding-extension-smoke",
+    response_id="extension-smoke",
+    response_text="Extension smoke complete.",
+    model_id="offline-extension-smoke",
+    model_name="Offline Extension Smoke",
+    endpoint="extension-smoke-offline",
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="loushang-coding-extension",
+    return run_authoring_extension_cli(
+        argv,
+        program=_PROGRAM,
         description="Create or prove a trusted workspace Python Extension.",
+        destination_help="file under .loushang/extensions/",
+        smoke_help="run one Extension tool in a disposable offline Coding Session",
+        create_source=create_extension_source,
+        smoke_source=smoke_extension_source,
     )
-    commands = parser.add_subparsers(dest="command", required=True)
-    init = commands.add_parser("init", help="create one no-replace Extension file")
-    init.add_argument("destination", help="file under .loushang/extensions/")
-    smoke = commands.add_parser(
-        "smoke", help="run one Extension tool in a disposable offline Coding Session"
-    )
-    smoke.add_argument("source_file")
-    smoke.add_argument("--tool", required=True)
-    smoke.add_argument(
-        "--arguments", default="{}", help="JSON object of tool arguments"
-    )
-    smoke.add_argument("--expect", help="text expected in the tool result")
-    args = parser.parse_args(argv)
-    if args.command == "init":
-        try:
-            report = create_extension_source(args.destination)
-        except (OSError, ValueError) as exc:
-            parser.error(str(exc))
-        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-        return 0
-    try:
-        arguments = json.loads(args.arguments)
-    except json.JSONDecodeError as exc:
-        parser.error(f"--arguments must be a JSON object: {exc}")
-    if not isinstance(arguments, dict) or any(
-        not isinstance(key, str) for key in arguments
-    ):
-        parser.error("--arguments must be a JSON object")
-    report = smoke_extension_source(
-        args.source_file,
-        tool_name=args.tool,
-        arguments=arguments,
-        expected_text=args.expect,
-    )
-    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-    return 0 if report["status"] == "passed" else 1
 
 
 def create_extension_source(destination: str | Path) -> dict[str, object]:
     """Create a trusted single-file Extension without replacing existing source."""
 
-    source = Path(destination).expanduser().absolute()
-    name = source.stem
-    if source.suffix != ".py" or _NAME.fullmatch(name) is None:
-        raise ValueError(
-            "Extension destination must be a lowercase snake_case .py file"
-        )
-    if source.exists() or source.is_symlink():
-        raise FileExistsError(f"Extension source already exists: {source}")
-    source.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tool_name = f"{name}_echo"
-    body = (
-        "from loushang.harness.tools.authoring import direct_tool\n"
-        "from loushang.harness.tools.core import tool\n\n\n"
-        f'@tool(label="{name} Echo")\n'
-        f"async def {tool_name}(message: str) -> str:\n"
-        '    """Return the supplied message."""\n'
-        f'    return f"{name}: {{message}}"\n\n\n'
-        "def register(api):\n"
-        f"    api.register_tool(direct_tool({tool_name}))\n"
+    return create_authoring_extension_source(
+        destination, name_pattern=_NAME, program=_PROGRAM, profile_id="coding-native-extension-v1",
     )
-    with source.open("x", encoding="utf-8") as output:
-        output.write(body)
-    return {
-        "sourcePath": str(source),
-        "profile": "coding-native-extension-v1",
-        "sourceLoad": "not_checked",
-        "sessionSelection": "not_checked",
-        "toolUse": "not_checked",
-        "smokeCommand": [
-            "loushang-coding-extension",
-            "smoke",
-            str(source),
-            "--tool",
-            tool_name,
-            "--arguments",
-            '{"message":"hello"}',
-            "--expect",
-            f"{name}: hello",
-        ],
-    }
 
 
 def smoke_extension_source(
@@ -154,24 +94,12 @@ async def _prove_tool_use(
     arguments: dict[str, object],
     expected_text: str | None,
 ) -> None:
-    adapter = OfflineModelAdapter(
-        f"coding-extension-smoke-{token_hex(8)}",
-        response_id="extension-smoke",
-        text="Extension smoke complete.",
-        tool_call=ToolCall(
-            type="toolCall", id="extension-smoke-call", name=tool_name, arguments=arguments
-        ),
-    )
-    async with hold_authoring_session(
-        adapter.registered(),
+    await prove_offline_authoring_extension(
+        _OFFLINE_MODEL,
         SessionManager,
-        lambda manager: create_agent_session(
+        lambda manager, model: create_agent_session(
             session_manager=manager,
-            model=adapter.model(
-                model_id="offline-extension-smoke",
-                name="Offline Extension Smoke",
-                endpoint="extension-smoke-offline",
-            ),
+            model=model,
             system_prompt="Run the author Extension tool.",
             tools=[],
             services=create_services(
@@ -182,12 +110,13 @@ async def _prove_tool_use(
             ),
         ),
         workspace=workspace,
-        session_dir=workspace / ".loushang-sessions",
-    ) as (_, session):
-        await prove_authoring_extension_tool(
-            session, extension_name=extension_name, tool_name=tool_name,
-            expected_text=expected_text, session_label="Coding Session", report=report,
-        )
+        extension_name=extension_name,
+        tool_name=tool_name,
+        arguments=arguments,
+        expected_text=expected_text,
+        session_label="Coding Session",
+        report=report,
+    )
 
 
 __all__ = ["create_extension_source", "main", "smoke_extension_source"]

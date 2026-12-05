@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import argparse
-import json
-import os
-import sys
+import os as os
 import time
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -17,25 +14,18 @@ if TYPE_CHECKING:
         _TerminalRunner,
     )
     from loushang.apphost.launcher import HostedForegroundClientV1
-    from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
-    from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1
+    from loushang.appserver.protocol import MuxSelectorV1
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
     from loushang.hosting.contracts import ProcessLaunchRequest
 
 
 def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
-    from loushang.hosting.contracts import (
-        ProcessLaunchRequest,
-        ProcessStderrMode,
-        ProcessStdinMode,
-        ProcessStdoutMode,
-        ProcessStreamSpec,
-    )
+    from loushang.apphost.launcher import build_foreground_stdio_child_launch
 
-    return ProcessLaunchRequest(
-        (
-            sys.executable, "-I", "-m", "loushang.coding.cli.hosted",
+    return build_foreground_stdio_child_launch(
+        module="loushang.coding.cli.hosted",
+        arguments=(
             "--workspace", str(launch.workspace),
             "--application-root", str(launch.application_root),
             "--application-id", launch.application_id,
@@ -44,11 +34,7 @@ def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
             "--session-discovery",
             "--session-execution",
         ),
-        str(launch.workspace),
-        tuple(sorted(os.environ.items())),
-        ProcessStreamSpec(
-            ProcessStdinMode.PIPE, ProcessStdoutMode.PIPE, ProcessStderrMode.CAPTURE_TAIL
-        ),
+        cwd=launch.workspace,
     )
 
 
@@ -81,9 +67,13 @@ class CodingHostedTuiCommandV1:
             [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
         ]:
             # Keep terminal presentation admission after construction of the process owner.
-            from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
+            from loushang.harnesstui.mux.shell import bind_foreground_mux_shell
 
-            return partial(_bind_shell_factory, launch, owner)
+            return partial(
+                bind_foreground_mux_shell, product_id="coding",
+                read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in launch.scopes),
+                read_execution=lambda: owner.execution_client,
+            )
 
         self._control = _ForegroundClientControl.for_launch(
             partial(_launch_request, launch), mux_name=mux_name, started_at=started_at,
@@ -105,34 +95,6 @@ class CodingHostedTuiCommandV1:
         await self._control.close(retry_timeout=retry_timeout)
 
 
-def _bind_shell_factory(
-    launch: CodingHostedLaunchV1,
-    owner: HostedForegroundClientV1,
-    selector_type: type[MuxSelectorV1],
-) -> _ShellFactory[HostedMuxShellV1]:
-    from loushang.harnesstui.conversation.theme import terminal_transcript_theme
-    from loushang.harnesstui.mux.shell import HostedMuxShellV1
-
-    def construct(
-        client: AppServicePortV1,
-        selected: MuxSpaceV1,
-        discovery: SessionDiscoveryPortV1,
-    ) -> HostedMuxShellV1:
-        return HostedMuxShellV1(
-            client,
-            selector=selector_type(mux_space_id=selected.mux_space_id),
-            product_id="coding",
-            scopes=tuple((scope.scope, scope.fingerprint) for scope in launch.scopes),
-            discovery_client=discovery,
-            close_timeout=20,
-            execution_client=owner.execution_client,
-            exit_ends_application=True,
-            transcript_theme=terminal_transcript_theme(),
-        )
-
-    return construct
-
-
 def _bind_terminal_runner() -> _TerminalRunner[HostedMuxShellV1]:
     from loushang.harnesstui.mux.terminal import run_hosted_mux_shell
 
@@ -150,44 +112,24 @@ def _execute(command: CodingHostedTuiCommandV1, output: TextIO) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     started_at = time.monotonic()
     from loushang.apphost.integrations._foreground_launch import (
-        add_foreground_launch_arguments,
-        resolve_foreground_launch_arguments,
+        run_foreground_terminal_entry,
     )
 
-    parser = argparse.ArgumentParser(
-        prog="loushang-hosted-tui",
-        description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
-    )
-    add_foreground_launch_arguments(
-        parser, default_application_id="coding.default", application_id_last=True,
-    )
-    parser.add_argument("--mux", default="main", help="select this mux, creating it only if absent")
-    parser.add_argument("--describe", action="store_true", help="path-free selectors without startup")
-    args = parser.parse_args(argv)
-    output = sys.stdout
-    if not args.describe and (not sys.stdin.isatty() or not output.isatty()):
-        parser.error("interactive foreground client requires terminal input and output")
-    try:
-        from loushang.appserver.protocol import MuxSelectorV1
-        from loushang.appserver.protocol.connection_profile import (
-            AppConnectionProfileV1,
-        )
+    def load_launch() -> type[CodingHostedLaunchV1]:
         from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
-        MuxSelectorV1(name=args.mux)
-        launch = CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args))
-        if args.describe:
-            value = launch.describe(
-                profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION
-            )
-            value.update(exitEndsApplication=True, mux=args.mux)
-            print(json.dumps(value, ensure_ascii=True, sort_keys=True))
-            return 0
-        command = CodingHostedTuiCommandV1(launch, mux_name=args.mux, started_at=started_at)
-    except Exception:
-        print("hosted_configuration_unavailable", file=sys.stderr)
-        return 1
-    return _execute(command, output)
+        return CodingHostedLaunchV1
+
+    return run_foreground_terminal_entry(
+        argv, program="loushang-hosted-tui",
+        description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
+        default_application_id="coding.default", started_at=started_at,
+        load_launch=load_launch,
+        build_command=lambda launch, mux, started: CodingHostedTuiCommandV1(
+            launch, mux_name=mux, started_at=started,
+        ),
+        run_command=_execute,
+    )
 
 
 if __name__ == "__main__":

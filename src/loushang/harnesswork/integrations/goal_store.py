@@ -12,6 +12,7 @@ from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.journal import (
     FunctionalJournalHeaderCodec,
     FunctionalJournalRecordCodec,
@@ -40,6 +41,8 @@ from loushang.harnesswork.goal import GoalError, GoalHeader, GoalRecord
 from loushang.harnesswork.goal.contracts import (
     GOAL_LOCK_DIRECTORY,
     GOAL_WRITER_HASH_DOMAIN,
+    GoalBasis,
+    GoalFacts,
 )
 from loushang.harnesswork.goal.records import (
     GoalHistory,
@@ -61,6 +64,7 @@ from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkRun
 
 _GOAL_JOURNAL_NAME = re.compile(r"[0-9a-f]{64}\.goal(?:\.work)?\.jsonl")
+_MISSING_GOAL_JOURNAL = "unknown Goal: Session has no Goal journal"
 
 
 def is_goal_journal_filename(name: str) -> bool:
@@ -69,6 +73,10 @@ def is_goal_journal_filename(name: str) -> bool:
 
 def goal_journal_path(session_dir: Path, session_id: str) -> Path:
     return session_dir / f"{sha256(session_id.encode()).hexdigest()}.goal.jsonl"
+
+
+def goal_work_log_path(journal_path: Path) -> Path:
+    return journal_path.with_suffix(".work.jsonl")
 
 
 class _GoalWriter(DirectoryWriterLease):
@@ -101,7 +109,7 @@ class JsonlGoalRecordStore:
             try:
                 self.path.lstat()
             except FileNotFoundError:
-                raise GoalError("unknown Goal: Session has no Goal journal") from None
+                raise GoalError(_MISSING_GOAL_JOURNAL) from None
         self._lease.acquire()
         self._io = borrow_root_io(
             self._lease,
@@ -158,6 +166,32 @@ class JsonlGoalRecordStore:
             self._check_header(value.header)
             return value.header, value.records
 
+    def inspect_goal(
+        self, goal_id: str, data_root: Path, *,
+        reject: Callable[[GoalHeader, GoalState], _GoalSourceViewT | None],
+        project: Callable[
+            [GoalHistory, GoalBasis, GoalFacts, JsonlEventLogBackend, SessionBlobStore],
+            _GoalSourceViewT,
+        ],
+    ) -> _GoalSourceViewT:
+        """Hold the original journal through admission, Work replay and projection."""
+        if not self._read_only:
+            raise GoalError("cold Goal inspection requires read-only authority")
+        with _read_cold_goal_history(self) as history:
+            assert history is not None
+            header = history.header
+            state = history.goal(goal_id)
+            rejected = reject(header, state)
+            if rejected is not None:
+                return rejected
+            log, _, runs, unresolved = _read_goal_work_log(
+                goal_work_log_path(self.path), history, header.session_id,
+            )
+            blobs = SessionBlobStore(data_root.resolve(), header.session_id, read_only=True)
+            basis = GoalBasis(header, state, history.sequence)
+            facts = GoalFacts(history.batches, runs, unresolved=unresolved)
+            return project(history, basis, facts, log, blobs)
+
     def decode_detached(self, raw: str) -> GoalHistory:
         """Replay an authorized stable read without acquiring a Writer lease."""
         if not self._read_only:
@@ -198,6 +232,59 @@ class JsonlGoalRecordStore:
 _GoalSourceViewT = TypeVar("_GoalSourceViewT")
 _GoalSourceStoreT = TypeVar("_GoalSourceStoreT", bound=JsonlGoalRecordStore)
 _GoalRecoveryT = TypeVar("_GoalRecoveryT")
+
+
+def _cold_goal_store(
+    *,
+    data_root: Path,
+    session_id: str,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], _GoalSourceStoreT],
+    session_directory: Path | None = None,
+) -> tuple[Path, _GoalSourceStoreT]:
+    header = GoalHeader(session_id, session_id, policy_id)
+    directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
+    return directory, new_read_only_store(directory, header)
+
+
+def inspect_cold_goal(
+    *,
+    data_root: Path,
+    session_id: str,
+    goal_id: str,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    reject: Callable[[GoalHeader, GoalHeader, GoalState], _GoalSourceViewT | None],
+    project: Callable[
+        [Path, GoalHistory, GoalBasis, GoalFacts, JsonlEventLogBackend, SessionBlobStore],
+        _GoalSourceViewT,
+    ],
+    session_directory: Path | None = None,
+) -> _GoalSourceViewT:
+    """Read from the original Goal and Work paths under one read-only owner."""
+    directory, store = _cold_goal_store(
+        data_root=data_root, session_id=session_id, policy_id=policy_id,
+        new_read_only_store=new_read_only_store, session_directory=session_directory,
+    )
+    return store.inspect_goal(
+        goal_id, data_root,
+        reject=lambda actual, state: reject(store.header, actual, state),
+        project=lambda history, basis, facts, log, blobs: project(
+            directory, history, basis, facts, log, blobs,
+        ),
+    )
+
+
+def inspect_goal_in_session(
+    *, session, goal_id: str, inspect: Callable[..., _GoalSourceViewT],
+) -> _GoalSourceViewT:
+    """Use the original Session's data and workspace for an independent read."""
+    manager = session.session_manager
+    directory = Path(manager.get_session_dir()).resolve()
+    return inspect(
+        workspace=Path(manager.get_cwd()), data_root=resolve_session_blob_data_root(directory),
+        session_id=session.session_id, goal_id=goal_id, session_directory=directory,
+    )
 
 
 def _goal_work_facts(
@@ -248,18 +335,13 @@ def _read_goal_work_log(
 
 
 @contextmanager
-def _open_cold_goal_records(
+def _hold_cold_goal_source(
     store: _GoalSourceStoreT,
-    *,
-    cleanup_error_factory: Callable[
-        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
-    ] | None = None,
-) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
-    """Retain the read scope until the consumer has projected its view."""
+    cleanup_error_factory: Callable[[_GoalSourceStoreT, BaseException | None, BaseException], BaseException] | None,
+) -> Iterator[None]:
     read_error: BaseException | None = None
     try:
-        store.open()
-        yield store.load()
+        yield
     except BaseException as error:
         read_error = error
         raise
@@ -270,6 +352,58 @@ def _open_cold_goal_records(
             if cleanup_error_factory is None:
                 raise
             raise cleanup_error_factory(store, read_error, cleanup_error) from cleanup_error
+
+
+@contextmanager
+def _open_cold_goal_records(
+    store: _GoalSourceStoreT,
+    *,
+    cleanup_error_factory: Callable[
+        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
+    ] | None = None,
+) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
+    """Retain the read scope until the consumer has projected its view."""
+    with _hold_cold_goal_source(store, cleanup_error_factory):
+        store.open()
+        yield store.load()
+
+
+@contextmanager
+def _read_cold_goal_history(
+    store: _GoalSourceStoreT,
+    *,
+    missing_ok: bool = False,
+    supported_headers: Callable[[], Sequence[GoalHeader]] | None = None,
+    cleanup_error_factory: Callable[
+        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
+    ] | None = None,
+) -> Iterator[GoalHistory | None]:
+    """Replay the admitted journal and hold it through the caller's projection."""
+    with _hold_cold_goal_source(store, cleanup_error_factory):
+        try:
+            store.open()
+        except GoalError as error:
+            if not missing_ok or str(error) != _MISSING_GOAL_JOURNAL:
+                raise
+        else:
+            header, records = store.load()
+            if supported_headers is not None and header not in supported_headers():
+                raise GoalError("unsupported Goal source policy")
+            yield replay(header, records)
+            return
+        yield None
+
+
+def read_session_goal_history(
+    *, session_id: str, session_directory: Path, policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    missing_ok: bool = False,
+) -> GoalHistory | None:
+    """Borrow only a read lease on the original Session's Goal journal."""
+    header = GoalHeader(session_id, session_id, policy_id)
+    store = new_read_only_store(session_directory, header)
+    with _read_cold_goal_history(store, missing_ok=missing_ok) as history:
+        return history
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,7 +502,7 @@ def observe_detached_goal_work(
     if len(history.goals) != 1:
         return "ambiguous_goal"
 
-    work_path = path.with_suffix(".work.jsonl")
+    work_path = goal_work_log_path(path)
     try:
         work_stamp = _recovery_fingerprint(work_path)
         entries = () if work_stamp is None else decode_detached_work_events(
@@ -384,12 +518,13 @@ def observe_detached_goal_work(
 
 async def _read_cold_goal_work_sources(
     *,
-    store: _GoalSourceStoreT,
+    data_root: Path,
+    policy_id: str,
+    new_read_only_store: Callable[[Path, GoalHeader], _GoalSourceStoreT],
     session_id: str,
     goal_id: str,
     reader: TranscriptSourceReader,
     supported_headers: Callable[[], Sequence[GoalHeader]],
-    work_log_path: Callable[[], Path],
     selection_decoder: Callable[[], Callable[..., object]],
     binding_namespace: str,
     view_factory: Callable[..., _GoalSourceViewT],
@@ -398,14 +533,20 @@ async def _read_cold_goal_work_sources(
     ],
 ) -> tuple[_GoalSourceViewT, ...]:
     """Read historical sources and settle this store, borrowing the reader."""
-    with _open_cold_goal_records(
-        store, cleanup_error_factory=cleanup_error_factory
-    ) as (header, records):
-        if header not in supported_headers():
-            raise GoalError("unsupported Goal source policy")
-        history = replay(header, records)
+    if reader.conversation_id != session_id:
+        raise GoalError("Goal source reader conversation mismatch")
+    directory, store = _cold_goal_store(
+        data_root=data_root, session_id=session_id, policy_id=policy_id,
+        new_read_only_store=new_read_only_store, session_directory=data_root.resolve() / "sessions",
+    )
+    with _read_cold_goal_history(
+        store, supported_headers=supported_headers, cleanup_error_factory=cleanup_error_factory
+    ) as history:
+        assert history is not None
         history.goal(goal_id)
-        _, entries, runs, _ = _read_goal_work_log(work_log_path(), history, session_id)
+        _, entries, runs, _ = _read_goal_work_log(
+            goal_work_log_path(goal_journal_path(directory, session_id)), history, session_id,
+        )
         by_operation = {run.operation_id: run for run in runs}
         views = []
         for batch in history.batches:

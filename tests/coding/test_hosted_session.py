@@ -47,6 +47,9 @@ from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionFactoryV1,
 )
+from loushang.coding.package.product_runtime import (
+    CodingFencedProductApplicationSelection,
+)
 from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
@@ -618,11 +621,11 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(
@@ -794,6 +797,46 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
             await claimed.close()
             await candidate.close()
             await factory.close()
+
+    asyncio.run(scenario())
+
+
+def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkeypatch):
+    from loushang.apphost.integrations import _canonical_transcript_catalog
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+    from loushang.coding.package.product_runtime import (
+        CodingFencedProductApplicationSelection,
+    )
+
+    attempts = []
+    close_selection = CodingFencedProductApplicationSelection.close
+
+    def close(selection):
+        attempts.append(selection)
+        if len(attempts) == 1:
+            raise RuntimeError("temporarily unable to close the Product selection")
+        close_selection(selection)
+
+    def require_candidate(*args, **kwargs):
+        pytest.fail("A fenced factory reached candidate admission")
+
+    monkeypatch.setattr(CodingFencedProductApplicationSelection, "close", close)
+    monkeypatch.setattr(_canonical_transcript_catalog, "require_hosted_construction_candidate", require_candidate)
+    factory = CodingRealHostedSessionFactoryV1(
+        services_factory=lambda _: pytest.fail("A fenced factory opened services"),
+    )
+
+    async def scenario():
+        with pytest.raises(RuntimeError, match="temporarily unable"):
+            await factory.close()
+        with pytest.raises(CodingHostedCatalogError):
+            await factory.create_session(
+                binding_key=SessionBindingKeyV1("coding", "continuity", "session"),
+                opaque_session_binding=object(),
+            )
+        await factory.close()
+        await factory.close()
+        assert len(attempts) == 2 and attempts[0] is attempts[1]
 
     asyncio.run(scenario())
 
@@ -1069,11 +1112,11 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         return wrapper
 
     monkeypatch.setattr(
-        CodingRealHostedSessionFactoryV1,
-        "_default_product_factory_for_session",
+        CodingFencedProductApplicationSelection,
+        "factory_for_session",
         timed_sync(
             "product-owner-selection",
-            CodingRealHostedSessionFactoryV1._default_product_factory_for_session,
+            CodingFencedProductApplicationSelection.factory_for_session,
         ),
     )
     monkeypatch.setattr(

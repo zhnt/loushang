@@ -11,8 +11,9 @@ from __future__ import annotations
 import inspect
 import shlex
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from loushang.harness.session.commands.catalog import (
     STANDARD_SESSION_COMMAND_PROFILE,
@@ -20,6 +21,11 @@ from loushang.harness.session.commands.catalog import (
     StandardSessionCommandProfile,
     resolve_standard_session_command_id,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.workspace.process.language_server_supervision import (
+        LanguageServerSessionStatus,
+    )
 
 StandardSessionCommandDisposition = Literal[
     "completed", "unavailable", "invalid_arguments"
@@ -608,6 +614,90 @@ def _filter_available_tools(
 ) -> list[str]:
     available = set(available_names)
     return [name for name in tool_names if name in available]
+
+
+_LanguageServerStatusT = TypeVar("_LanguageServerStatusT", bound="LanguageServerSessionStatus[Any]")
+_LanguageServerStatusCo = TypeVar(
+    "_LanguageServerStatusCo", bound="LanguageServerSessionStatus[Any]", covariant=True,
+)
+
+
+class _LanguageServerControl(Protocol[_LanguageServerStatusCo]):
+    def status(self) -> _LanguageServerStatusCo: ...
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool: ...
+
+
+def _parse_language_server_command(args: str) -> tuple[str, ...] | None:
+    values = tuple(shlex.split(args))
+    if not values or values == ("status",):
+        return ("status",)
+    return values if len(values) == 3 and values[0] == "stop" else None
+
+
+def language_server_command_mutates(args: str) -> bool:
+    try:
+        parsed = _parse_language_server_command(args)
+    except ValueError:
+        return False
+    return parsed is not None and parsed[0] == "stop"
+
+
+async def execute_language_server_command(
+    runtime: _LanguageServerControl[_LanguageServerStatusT] | None,
+    args: str,
+    *,
+    command: str,
+    disabled_status: Callable[[], _LanguageServerStatusT],
+    disabled_message: str,
+    display_status: Callable[[_LanguageServerStatusT], str],
+) -> dict[str, object]:
+    """Observe or stop an existing session server without requesting activation."""
+    def error(message: str) -> dict[str, object]:
+        return {"source": "builtin", "command": command, "status": "error", "message": message}
+
+    def payload(status: _LanguageServerStatusT) -> dict[str, object]:
+        value = asdict(status)
+        value["servers"] = list(value["servers"])
+        return {
+            "source": "builtin", "command": command, "status": "ok", **value,
+            "starting_count": status.starting_count,
+            "ready_count": status.ready_count,
+            "failed_count": status.failed_count,
+        }
+
+    try:
+        values = _parse_language_server_command(args)
+    except ValueError as exc:
+        return error(f"Invalid /{command} arguments: {exc}")
+    if values is None:
+        return error(f"Usage: /{command} [status | stop <server-id> <root>]")
+    if values[0] == "status":
+        status = runtime.status() if runtime is not None else disabled_status()
+        projected = payload(status)
+        projected["display"] = display_status(status)
+        return projected
+    if runtime is None:
+        return error(disabled_message)
+
+    definition_id, workspace_root = values[1:]
+    try:
+        stopped = await runtime.stop(definition_id=definition_id, workspace_root=workspace_root)
+    except (KeyError, OSError, ValueError) as exc:
+        return error(str(exc))
+    except Exception:
+        return error(f"Failed to stop LSP Server {definition_id}.")
+    projected = payload(runtime.status())
+    projected.update(
+        action="stop",
+        stopped=stopped,
+        message=(
+            f"Stopped LSP Server {definition_id}."
+            if stopped
+            else f"No matching running LSP Server: {definition_id}."
+        ),
+    )
+    return projected
 
 
 __all__ = [

@@ -461,6 +461,10 @@ class AgentSessionInspector:
             tokens=_build_token_usage_totals(branch_entries),
         )
 
+    def build_token_usage_totals(self) -> TokenUsageTotals:
+        """Read cumulative usage from the active transcript branch."""
+        return _build_token_usage_totals(self.session.get_branch())
+
     def get_user_messages_for_forking(self) -> list[dict[str, str]]:
         return [
             {"entry_id": candidate.record_id, "text": candidate.text}

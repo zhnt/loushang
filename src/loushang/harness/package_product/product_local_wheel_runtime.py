@@ -56,6 +56,7 @@ from loushang.harness.package_product.product_worker_wheel_admission import (
 )
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    read_data_wheel_resource_declaration,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
@@ -321,9 +322,7 @@ class PackageProductSelectedPluginManifestV1:
                 raise ValueError("Selected Plugin declaration changed root bytes")
             if PluginDeclarationDocumentCodec.decode_bytes(body) != document:
                 raise ValueError("Selected Plugin declaration changed captured bytes")
-            if not _declarations_match_reservations(
-                parsed.name, reservations_by_path[path], document
-            ):
+            if not document.matches_reservations(parsed.name, reservations_by_path[path]):
                 raise ValueError("Selected Plugin declaration changed reservation")
         return parsed
 
@@ -355,32 +354,6 @@ class PackageProductSelectedPluginManifestV1:
             )
             pairs.append((reservation, declaration))
         return tuple(pairs)
-
-
-def _declarations_match_reservations(
-    plugin_id: str,
-    reservations: list[PluginContributionReservation],
-    document: PluginDeclarationDocument,
-) -> bool:
-    expected = {item.contribution_id: item for item in reservations}
-    actual = {item.contribution_id: item for item in document.declarations}
-    return set(expected) == set(actual) and all(
-        declaration.plugin_id == plugin_id
-        and declaration.kind == reservation.kind
-        and declaration.owner == reservation.owner
-        and declaration.reservation_fingerprint == reservation.fingerprint
-        and declaration.source_descriptor_fingerprint
-        == reservation.source_descriptor_fingerprint
-        and declaration.source_kind == "document"
-        and (
-            declaration.contribution_execution_model is None
-            or declaration.contribution_execution_model
-            == reservation.contribution_execution_model
-        )
-        and declaration.worker_configuration == reservation.worker_configuration
-        for contribution_id, reservation in expected.items()
-        for declaration in (actual[contribution_id],)
-    )
 
 
 def _admit_external_data_only_candidate(
@@ -479,75 +452,19 @@ def _admit_external_data_only_candidate(
     if not fixed_paths | metadata_paths <= files.keys():
         reject()
     try:
-        manifest = PluginManifestParser().parse_file_set(
-            files, manifest_logical_path=f"{root}/plugin.json"
+        _, document = read_data_wheel_resource_declaration(
+            files, root=root, plugin_id=binding.plugin_id, version=tree.version,
+            reject=reject,
         )
-        if (
-            manifest.name != binding.plugin_id
-            or manifest.version != tree.version
-            or len(manifest.contribution_index.items) != 1
-        ):
-            reject()
-        reservation = manifest.contribution_index.items[0]
-        if (
-            reservation.kind != "resource_item"
-            or reservation.contribution_execution_model != "data_only"
-            or reservation.declaration_source.kind != "document"
-            or reservation.declaration_source.relative_path.as_posix()
-            != "declarations/resources.json"
-            or reservation.requested_authorities
-            or reservation.configuration
-            or reservation.worker_configuration is not None
-        ):
-            reject()
-        document = PluginDeclarationDocumentCodec.decode_bytes(
-            files[f"{root}/declarations/resources.json"]
-        )
-        if not _declarations_match_reservations(
-            binding.plugin_id, [reservation], document
-        ):
-            reject()
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
         if legacy and payload.resource_kind != legacy_kinds.get(
             binding.source_trust_class or ""
         ):
             reject()
-        if payload.owner_namespace != f"resources.{payload.resource_kind}":
-            reject()
-        if payload.resource_kind == "skill":
-            expected_body = f"{root}/{payload.locator}/SKILL.md"
-            admissible = (
-                payload.locator_kind == "directory"
-                and payload.schema_id == "loushang.resource.skill"
-                and payload.media_type == "text/markdown"
-            )
-        elif payload.resource_kind == "prompt":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.prompt"
-                and payload.media_type == "text/markdown"
-                and payload.locator.startswith("prompts/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".md")
-            )
-        elif payload.resource_kind == "theme":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.theme"
-                and payload.media_type == "application/json"
-                and payload.locator.startswith("themes/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".json")
-            )
-        else:
-            reject()
-        if not admissible or set(files) - fixed_paths - metadata_paths != {
-            expected_body
-        }:
-            reject()
+        expected_body = payload.require_data_wheel_body(
+            root, files.keys() - fixed_paths - metadata_paths, reject=reject,
+        )
         if payload.resource_kind == "theme":
             parse_theme_document_v1(files[expected_body])
     except (
@@ -777,9 +694,7 @@ class _LocalWheelSelectedManifestReader:
                     "Selected Plugin declaration document is invalid",
                     code="package_product_declaration_invalid",
                 ) from exc
-            if not _declarations_match_reservations(
-                manifest.name, reservations, document
-            ):
+            if not document.matches_reservations(manifest.name, reservations):
                 raise PackageProductRuntimeReadError(
                     "Selected Plugin declaration changed its manifest reservation",
                     code="package_product_declaration_mismatch",
@@ -2543,12 +2458,15 @@ class _IssuedProductRuntimeBinding(Protocol):
     _binding_issued: bool
 
 
+@dataclass(init=False, repr=False, eq=False)
 class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Transfer a single Session's application owner with its native binding."""
 
     __slots__ = ()
-    _binding_issued: bool
-    _lock: Lock
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
+    _binding_issued: bool = False
+    _lock: Lock = field(default_factory=Lock, repr=False)
 
     def create(
         self, request: PackageProductRuntimeRequestV1
@@ -2588,10 +2506,13 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
             self.selection.close()
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
     """Borrow an application-owned factory without disposing its selection."""
 
     __slots__ = ()
+    factory: PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    selection: _ApplicationProductSelection
 
     def create(
         self, request: PackageProductRuntimeRequestV1

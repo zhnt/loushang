@@ -1,25 +1,18 @@
-"""Bounded native snapshot of one immutable Windows Arch backup archive."""
+"""Bounded metadata for one immutable Windows Arch backup archive."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import ClassVar
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.plugin_management._private_data_records import (
     WindowsPrivateArchiveSnapshotRecord,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .private_data_backup_records import (
-    CodingArchPrivateDataBackupReceiptV1,
-    backup_parent,
-)
 from .private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from .private_data_windows_backup import _archive_io
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,25 +39,6 @@ class CodingWindowsArchBackupArchiveSnapshotV1(
         return CodingArchPrivateDataMemberV1
 
 
-def capture_windows_arch_backup_archive(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    source: CodingArchPrivateDataTargetSnapshotV1,
-    receipt: CodingArchPrivateDataBackupReceiptV1,
-) -> CodingWindowsArchBackupArchiveSnapshotV1:
-    parent_path = backup_parent(layout, key)
-    return _archive_io.capture_archive(
-        parent_path,
-        backup_id,
-        key,
-        source,
-        receipt,
-        snapshot_type=CodingWindowsArchBackupArchiveSnapshotV1,
-    )
-
-
 __all__ = [
     "CodingWindowsArchBackupArchiveSnapshotV1",
-    "capture_windows_arch_backup_archive",
 ]

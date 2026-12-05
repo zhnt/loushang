@@ -2,88 +2,67 @@
 
 from __future__ import annotations
 
-import argparse
-import json
-import os
+import argparse as argparse
+import json as json
 import re
-import sys
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
-from secrets import token_hex
-from types import SimpleNamespace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.coding.cli.application import run_cli
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.pre_b_snapshot import (
     bind_disposable_coding_product_bootstrap as _bind_authoring_product,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.coding.ui.plugin_theme import (
-    apply_coding_plugin_theme_to_screen,
-    parse_coding_plugin_theme_document,
-)
+from loushang.coding.ui.plugin_theme import prove_coding_plugin_theme
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    _UseRefusal,
-    hold_authoring_wheel,
-    prove_prepared_authoring_resource_use,
-    require_authoring_resource_selection,
+    OfflineAuthoringModel,
+    run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
 )
 from loushang.harness.plugin_authoring._offline_smoke import (
-    record_product_smoke_failure as _failure,
+    _UseRefusal as _UseRefusal,
 )
-from loushang.harness.session._cleanup import hold_authoring_session
+from loushang.harness.plugin_authoring._offline_smoke import (
+    hold_authoring_wheel as hold_authoring_wheel,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
+    prove_prepared_authoring_resource_use as prove_prepared_authoring_resource_use,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
+    require_authoring_resource_selection as require_authoring_resource_selection,
+)
+
+if TYPE_CHECKING:
+    from loushang.ai import Model
+    from loushang.coding.session.agent_session import AgentSession
 
 CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
 
 _ID = re.compile(r"[a-z][a-z0-9]*\Z")
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 _SMOKE_ARGUMENTS = "Verify the author package."
+_OFFLINE_MODEL = OfflineAuthoringModel(
+    api_prefix="coding-author-smoke",
+    response_id="author-smoke",
+    response_text="author smoke complete",
+    model_id="author-smoke-model",
+    model_name="Author Smoke Model",
+    endpoint="author-smoke-offline",
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="loushang-coding-plugin-smoke",
+    return run_authoring_wheel_smoke_cli(
+        argv,
+        program="loushang-coding-plugin-smoke",
         description="Check a Wheel in a disposable offline Coding Product.",
+        smoke_data=smoke_coding_data_wheel,
+        smoke_worker=smoke_coding_worker_candidate_wheel,
     )
-    parser.add_argument("wheel_file")
-    parser.add_argument(
-        "--kind", choices=("skill", "prompt", "theme", "worker"), required=True
-    )
-    parser.add_argument("--plugin-id", required=True)
-    parser.add_argument("--resource-name")
-    parser.add_argument("--contribution-id")
-    parser.add_argument("--owner-id")
-    args = parser.parse_args(argv)
-    if args.kind == "worker":
-        if args.resource_name is not None:
-            parser.error("--resource-name is for data Resources only")
-        if args.contribution_id is None or args.owner_id is None:
-            parser.error("Worker smoke requires --contribution-id and --owner-id")
-        report = smoke_coding_worker_candidate_wheel(
-            args.wheel_file,
-            plugin_id=args.plugin_id,
-            contribution_id=args.contribution_id,
-            owner_id=args.owner_id,
-        )
-    else:
-        if args.resource_name is None:
-            parser.error("Data Resource smoke requires --resource-name")
-        if args.contribution_id is not None or args.owner_id is not None:
-            parser.error("--contribution-id and --owner-id are for Worker only")
-        report = smoke_coding_data_wheel(
-            args.wheel_file,
-            kind=args.kind,
-            plugin_id=args.plugin_id,
-            resource_name=args.resource_name,
-        )
-    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-    return 0 if report["status"] == "passed" else 1
 
 
 def smoke_coding_worker_candidate_wheel(
@@ -95,52 +74,17 @@ def smoke_coding_worker_candidate_wheel(
 ) -> dict[str, object]:
     """Prove inert native Worker admission and selection in a disposable Product."""
 
-    report: dict[str, object] = {
-        "status": "failed",
-        "smokeProfile": "coding-worker-candidate-selection-v1",
-        "artifactSha256": None,
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "nativeRelease": "not_checked",
-        "productUse": "not_checked",
-        "workspace": "disposable",
-    }
-    native_platform: Literal["linux-x86_64", "windows-amd64"]
-    if sys.platform == "linux" and os.name == "posix":
-        native_platform = "linux-x86_64"
-    elif sys.platform == "win32" and os.name == "nt":
-        native_platform = "windows-amd64"
-    else:
-        return _failure(report, "artifact", "native_worker_candidate_required")
-    if _ID.fullmatch(plugin_id) is None:
-        return _failure(report, "artifact", "invalid_profile_identity")
-    windows = native_platform == "windows-amd64"
-    with hold_authoring_wheel(
-        wheel_path, report, native_worker=True,
-        bind_product=partial(_bind_authoring_product, windows_candidate=windows),
-    ) as prepared:
-        if prepared is None:
-            return report
-        root, workspace, captured, _ = prepared
-        return smoke_worker_candidate_selection(
-            report,
-            root=root,
-            command_prefix=(
-                sys.executable,
-                "-m",
-                "loushang.coding.cli.package_worker_windows_candidate"
-                if windows
-                else "loushang.coding.cli.package_worker_native",
-                "--workspace",
-                str(workspace),
-                *(("--windows-candidate",) if windows else ()),
-            ),
-            wheel=captured,
-            plugin_id=plugin_id,
-            contribution_id=contribution_id,
-            owner_id=owner_id,
-            native_platform=native_platform,
-        )
+    return smoke_worker_candidate_selection(
+        wheel_path=wheel_path,
+        bind_product=_bind_authoring_product,
+        linux_command_module="loushang.coding.cli.package_worker_native",
+        windows_command_module="loushang.coding.cli.package_worker_windows_candidate",
+        plugin_id=plugin_id,
+        plugin_id_pattern=_ID,
+        contribution_id=contribution_id,
+        owner_id=owner_id,
+        smoke_profile="coding-worker-candidate-selection-v1",
+    )
 
 
 def smoke_coding_data_wheel(
@@ -156,111 +100,37 @@ def smoke_coding_data_wheel(
     real workspace. The offline adapter never sends a model request to a network.
     """
 
-    report: dict[str, object] = {
-        "status": "failed",
-        "artifactSha256": None,
-        "productAdmission": "not_checked",
-        "productSelection": "not_checked",
-        "productUse": "not_checked",
-        "modelTransport": "offline",
-        "workspace": "disposable",
-    }
-    if os.name != "posix":
-        return _failure(report, "artifact", "ordinary_posix_product_required")
-    if kind not in {"skill", "prompt", "theme"} or _ID.fullmatch(plugin_id) is None:
-        return _failure(report, "artifact", "invalid_profile_identity")
-    if _NAME.fullmatch(resource_name) is None:
-        return _failure(report, "artifact", "invalid_resource_name")
-    with hold_authoring_wheel(
-        wheel_path, report, native_worker=False, bind_product=_bind_authoring_product,
-    ) as prepared:
-        if prepared is None:
-            return report
-        root, workspace, captured, settings = prepared
-        return smoke_data_plugin_use(
-            report,
-            root=root,
-            workspace=workspace,
-            wheel=captured,
-            plugin_id=plugin_id,
-            kind=kind,
-            resource_name=resource_name,
-            invocation_arguments=_SMOKE_ARGUMENTS,
-            run_cli=run_cli,
-            cli_label="Coding CLI",
-            prove_resource_use=partial(
-                _prove_new_session_use, workspace=workspace, settings=settings,
-                session_root=root / "sessions", kind=kind, resource_name=resource_name,
-            ),
-            after_enable=(
-                partial(settings.set_theme, f"plugin:{resource_name}", scope="project")
-                if kind == "theme" else None
-            ),
-        )
-
-
-async def _prove_new_session_use(
-    expected_body: str,
-    *,
-    workspace: Path,
-    settings: SettingsManager,
-    session_root: Path,
-    kind: CodingDataSmokeKind,
-    resource_name: str,
-) -> None:
-    adapter = OfflineModelAdapter(
-        f"coding-author-smoke-{token_hex(8)}",
-        response_id="author-smoke",
-        text="author smoke complete",
-    )
-    async with hold_authoring_session(
-        adapter.registered(),
-        SessionManager,
-        lambda manager: create_agent_session(
-            session_manager=manager,
-            model=adapter.model(
-                model_id="author-smoke-model",
-                name="Author Smoke Model",
-                endpoint="author-smoke-offline",
-            ),
-            services=create_services(settings_manager=settings),
-            composition_set="coding-standard",
+    return smoke_data_plugin_use(
+        wheel_path=wheel_path,
+        bind_product=_bind_authoring_product,
+        plugin_id=plugin_id,
+        kind=kind,
+        resource_name=resource_name,
+        invocation_arguments=_SMOKE_ARGUMENTS,
+        run_cli=run_cli,
+        cli_label="Coding CLI",
+        plugin_id_pattern=_ID,
+        resource_name_pattern=_NAME,
+        offline_model=_OFFLINE_MODEL,
+        transcript_type=SessionManager,
+        build_session=_build_authoring_session,
+        prove_theme=prove_coding_plugin_theme,
+        after_enable=(
+            (lambda settings: settings.set_theme(f"plugin:{resource_name}", scope="project"))
+            if kind == "theme" else None
         ),
-        workspace=workspace,
-        session_dir=session_root,
-    ) as (manager, session):
-        bundle = require_authoring_resource_selection(
-            session.resource_bundle, kind=kind, name=resource_name
-        )
-        if kind == "theme":
-            try:
-                expected_tokens = parse_coding_plugin_theme_document(expected_body)
-                app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
-                current = SimpleNamespace(
-                    settings_manager=settings, resource_bundle=bundle
-                )
-                apply_coding_plugin_theme_to_screen(app, current)
-                for token, style in expected_tokens.items():
-                    resolver = (
-                        app.welcome_theme
-                        if token.startswith("welcome.")
-                        else app.transcript_theme
-                    )
-                    applied = resolver.resolve(token)
-                    if any(applied.get(key) != value for key, value in style.items()):
-                        raise RuntimeError(f"Screen did not apply Theme token {token}")
-            except Exception as exc:
-                raise _UseRefusal(str(exc)) from exc
-            return
-        command = f"/skill:{resource_name}" if kind == "skill" else f"/{resource_name}"
-        invocation = f"{command} {_SMOKE_ARGUMENTS}"
-        try:
-            await session.prompt(invocation)
-            prove_prepared_authoring_resource_use(
-                manager, invocation=invocation, expected_body=expected_body,
-            )
-        except Exception as exc:
-            raise _UseRefusal(str(exc)) from exc
+    )
+
+
+def _build_authoring_session(
+    manager: SessionManager, model: Model, settings: SettingsManager,
+) -> AgentSession:
+    return create_agent_session(
+        session_manager=manager,
+        model=model,
+        services=create_services(settings_manager=settings),
+        composition_set="coding-standard",
+    )
 
 
 __all__ = ["main", "smoke_coding_data_wheel", "smoke_coding_worker_candidate_wheel"]

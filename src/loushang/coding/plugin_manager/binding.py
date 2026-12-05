@@ -4,41 +4,35 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol, cast, runtime_checkable
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
-    CODING_CLI_MANAGEMENT_ACTOR_ID,
-    CODING_CLI_MANAGEMENT_POLICY_REVISION,
-    build_coding_fenced_product_management_cli_ports,
+    _coding_cli_profile,
+    _ProductCliOwner,
 )
 from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    _CODING_PLUGIN_RUNTIME_BOOT_ID,
+    _MANAGEMENT_STARTUP,
     CodingPluginLifecycleStateLayout,
-    _assemble_legacy_plugin_management,
     build_coding_plugin_management_application,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
-    PluginManagementCliProfile,
-    bind_plugin_management_cli_commands,
-    bind_plugin_management_cli_read,
+    WorkspacePluginManagementCli,
 )
 from loushang.harness.plugin_management import (
     PluginManagementApplicationPorts,
+    PluginSourceProjectionSourcePort,
 )
 from loushang.harness.plugin_management.configured_sources import (
     ConfiguredPluginSourceProjection,
-)
-from loushang.harness.workspace.paths import (
-    assert_workspace_directory_identity,
-    read_workspace_directory_identity,
 )
 
 
@@ -72,123 +66,54 @@ class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
         return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
 
 
-@dataclass(frozen=True, slots=True)
-class _FencedManagementOwner:
-    layout: CodingPluginLifecycleStateLayout
-    source: CodingConfiguredPluginSourceProjection
-    workspace_identity: tuple[int, int] | None
-
-    def open_fenced_ports(self) -> PluginManagementApplicationPorts:
-        return build_coding_fenced_product_management_cli_ports(
-            self.layout,
-            workspace_guard=lambda: _assert_workspace_identity(
-                self.source.workspace_root, self.workspace_identity
-            ),
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingManagementReadOwner(_FencedManagementOwner):
-    def _check_captured_workspace(self) -> None:
-        if self.workspace_identity is not None:
-            _assert_workspace_identity(self.source.workspace_root, self.workspace_identity)
-
-    def fenced_product_exists(self) -> bool:
-        self._check_captured_workspace()
-        return coding_fenced_product_exists(self.layout)
-
-    def legacy_state_exists(self) -> bool:
-        self._check_captured_workspace()
-        try:
-            self.layout.root.lstat()
-        except FileNotFoundError:
-            return False
-        return True
-
-    def open_legacy_read_ports(self) -> PluginManagementApplicationPorts:
-        self._check_captured_workspace()
-        return build_coding_plugin_management_application(
-            self.layout, source=self.source, read_only=True
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingManagementCommandOwner(_FencedManagementOwner):
-    def fenced_product_exists(self) -> bool:
-        return coding_fenced_product_exists(self.layout)
-
-    def complete_legacy_binding(
-        self, finish: Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
-    ) -> PluginManagementCliBinding:
-        return cast(PluginManagementCliBinding, _assemble_legacy_plugin_management(
-            self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
-            mode="commands", source=self.source, finish_ports=finish,
-        ))
-
-    def bind_legacy_compatibility(self) -> Callable[[], None] | None:
-        compatibility = bind_coding_plugin_enablement_compatibility(
-            self.layout, self.source.settings_manager
-        )
-        return None if compatibility is None else compatibility.reconcile
-
-
-def _management_profile(
+def _bind_legacy_commands(
     layout: CodingPluginLifecycleStateLayout,
-) -> PluginManagementCliProfile:
-    return PluginManagementCliProfile(
-        product_id=CODING_PRODUCT_ID,
-        installation_scope="workspace",
-        scope_id=layout.scope_id,
-        actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
-        policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
-    )
+    source: PluginSourceProjectionSourcePort,
+    finish: Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding],
+) -> PluginManagementCliBinding:
+    return cast(PluginManagementCliBinding, _MANAGEMENT_STARTUP.assemble(
+        layout, source=source, finish_ports=finish,
+    ))
 
 
-def _capture_workspace_identity(workspace: Path) -> tuple[int, int] | None:
-    try:
-        return read_workspace_directory_identity(workspace)
-    except OSError:
-        return None
+def _bind_legacy_compatibility(
+    layout: CodingPluginLifecycleStateLayout, settings_manager: object | None,
+) -> Callable[[], None] | None:
+    compatibility = bind_coding_plugin_enablement_compatibility(layout, settings_manager)
+    return None if compatibility is None else compatibility.reconcile
 
 
-def _assert_workspace_identity(
-    workspace: Path, identity: tuple[int, int] | None
-) -> None:
-    assert_workspace_directory_identity(
-        workspace,
-        identity,
-        changed=lambda: CodingPluginManagementCliError(
-            "Coding management workspace changed",
-            code="coding_management_workspace_changed",
-        ),
-        read_identity=_capture_workspace_identity,
-    )
+_WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
+    resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
+    make_source=lambda layout, workspace, settings: CodingConfiguredPluginSourceProjection(
+        settings_manager=settings, scope_id=layout.scope_id, workspace_root=workspace,
+    ),
+    make_profile=lambda layout: _coding_cli_profile(scope_id=layout.scope_id),
+    fenced_product_exists=lambda layout: coding_fenced_product_exists(layout),
+    bind_fenced_owner=_ProductCliOwner,
+    open_legacy_read=lambda layout, source: build_coding_plugin_management_application(
+        layout, source=source, read_only=True,
+    ),
+    bind_legacy_commands=_bind_legacy_commands,
+    bind_legacy_compatibility=_bind_legacy_compatibility,
+    workspace_changed=lambda: CodingPluginManagementCliError(
+        "Coding management workspace changed", code="coding_management_workspace_changed",
+    ),
+)
 
-
-def _management_workspace(
-    cwd: str | Path, settings_manager: object | None,
-) -> tuple[
-    CodingPluginLifecycleStateLayout, CodingConfiguredPluginSourceProjection,
-    tuple[int, int] | None,
-]:
-    workspace = Path(cwd).expanduser().resolve(strict=False)
-    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    source = CodingConfiguredPluginSourceProjection(
-        settings_manager=settings_manager,
-        scope_id=layout.scope_id,
-        workspace_root=workspace,
-    )
-    return layout, source, _capture_workspace_identity(workspace)
+repair_coding_plugin_desired_cli = partial(
+    _WORKSPACE_MANAGEMENT.repair_desired,
+    correlation_id="cli:repair-plugin-desired-operation",
+    not_fenced="coding_product_not_fenced",
+    workspace_changed="coding_management_workspace_changed",
+)
 
 
 def build_coding_plugin_management_cli_binding(
     cwd: str | Path,
     settings_manager: object | None,
 ) -> PluginManagementCliBinding:
-    layout, source, identity = _management_workspace(cwd, settings_manager)
-    return bind_plugin_management_cli_commands(
-        _management_profile(layout), _CodingManagementCommandOwner(layout, source, identity)
-    )
+    return _WORKSPACE_MANAGEMENT.bind(cwd, settings_manager, read_only=False)
 
 
 def build_coding_plugin_management_cli_read_binding(
@@ -199,12 +124,8 @@ def build_coding_plugin_management_cli_read_binding(
 ) -> PluginManagementCliBinding:
     """Bind CLI listing without startup recovery or compatibility publication."""
 
-    layout, source, identity = _management_workspace(cwd, settings_manager)
-    if workspace_identity is not None:
-        _assert_workspace_identity(source.workspace_root, workspace_identity)
-        identity = workspace_identity
-    return bind_plugin_management_cli_read(
-        _management_profile(layout), _CodingManagementReadOwner(layout, source, identity)
+    return _WORKSPACE_MANAGEMENT.bind(
+        cwd, settings_manager, read_only=True, expected_workspace_identity=workspace_identity,
     )
 
 

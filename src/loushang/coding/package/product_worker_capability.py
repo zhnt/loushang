@@ -7,9 +7,6 @@ Coding rechecks the selected Product launch material before each domain read.
 
 from __future__ import annotations
 
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerCapabilityAuthority,
 )
@@ -43,6 +40,7 @@ class CodingProductWorkerCapabilityAuthority(
 
     _capability_receipt_owner_types = CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types
     _capability_invalid_inputs = "Coding Worker Capability authority inputs are invalid"
+    _bind_query_facet_owner = staticmethod(bind_coding_worker_query_facet_owner)
     _capability_failure = staticmethod(
         lambda code: CodingWorkerCapabilityBindingError("coding_worker_" + code)
     )
@@ -64,28 +62,6 @@ class CodingProductWorkerCapabilityAuthority(
             binding=binding,
             owner_policy=owner_policy,
         )
-
-
-def _bind_query_authority(
-    *,
-    receipt_owner: CodingWorkerProductReceiptOwner | CodingWindowsWorkerProductReceiptOwner,
-    receipt: ProductWorkerActivationReceiptV1,
-    request: ManagedWorkerLaunchRequestV1,
-    binding: CapabilityWorkerBindingV1,
-    provider_owner: CapabilityProviderOwnerAuthority,
-) -> CodingProductWorkerCapabilityAuthority:
-    """Use the same exact query facet authority for both Session entry points."""
-    return CodingProductWorkerCapabilityAuthority(
-        receipt_owner=receipt_owner,
-        receipt=receipt,
-        request=request,
-        binding=binding,
-        owner_policy=bind_coding_worker_query_facet_owner(
-            binding=binding,
-            provider_owner=provider_owner,
-            current_owner_snapshot=provider_owner.snapshot,
-        ),
-    )
 
 
 __all__ = [

@@ -12,9 +12,6 @@ from loushang.coding.package.legacy_binding_catalog import (
     CodingLegacyLocalBindingCatalog,
     CodingLegacyLocalBindingV1,
 )
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
-)
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
@@ -34,6 +31,7 @@ from loushang.harness.resources.plugins.dependencies import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
+from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product cutover")
@@ -82,7 +80,7 @@ def test_product_refuses_unaccepted_legacy_source_binding(
     published.revision_handle.close()
     assert published.manifest_digest is not None
     dependency_lock = PluginDependencyClosureLock(published.content_digest, ())
-    candidate = reacquire_coding_legacy_local_plugin_wheel(
+    candidate = _reacquire_legacy_wheel(
         original_source,
         legacy_package_root=lifecycle.package_root,
         staging_parent=source_root,

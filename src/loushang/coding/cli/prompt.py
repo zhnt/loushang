@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any, TextIO
 
@@ -16,8 +16,6 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkHostPort,
     SessionWorkRuntime,
     SessionWorkTurn,
-    require_session_work_turn,
-    submit_session_turn,
 )
 
 
@@ -49,14 +47,6 @@ async def run_prompt_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-    read_session_id = partial(session_identity, session)
-    turn_work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None = None
-    if work_event_log is not None:
-        turn_work_runtime = work_runtime or partial(
-            create_coding_work_runtime,
-            session=session, event_log=work_event_log, session_id=read_session_id,
-        )
-
     first_turn = SessionWorkTurn(
         text=prompt,
         images=images,
@@ -71,24 +61,15 @@ async def run_prompt_command(
         step_facts=step_facts,
     )
 
-    async def submit_turn(text: str, turn_index: int, _turn_count: int) -> None:
-        await submit_session_turn(
-            session,
-            first_turn.for_prompt_message(text, turn_index),
-            session_id=read_session_id() if turn_work_runtime is not None else "",
-            work_runtime=turn_work_runtime,
-        )
-
-    return await run_agent_plain_prompt(
-        runtime=runtime,
-        session=session,
-        prompts=(prompt, *follow_up_messages),
-        renderer=renderer,
-        prepare=lambda: ensure_usable_session_model(session),
-        submit=submit_turn,
-        stderr=stderr,
-        verbose=verbose,
-        dispose=dispose,
+    return await SessionWorkHostPort.run_prompt(
+        partial(
+            run_agent_plain_prompt, runtime=runtime, renderer=renderer,
+            prepare=lambda: ensure_usable_session_model(session), stderr=stderr,
+            verbose=verbose, dispose=dispose,
+        ),
+        session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
+        session_id=partial(session_identity, session), event_log=work_event_log,
+        work_runtime=work_runtime, open_work=create_coding_work_runtime,
     )
 
 
@@ -109,24 +90,15 @@ async def run_prompt_plan_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-    read_session_id = partial(session_identity, session)
-    work_port = SessionWorkHostPort(
-        lambda: work_runtime or create_coding_work_runtime(
-            session=session, event_log=work_event_log, session_id=read_session_id,
-        )
-    )
-
-    return await run_agent_plain_prompt_plan(
-        runtime=runtime,
-        session=session,
-        turns=turns,
-        renderer=renderer,
-        prepare=lambda: ensure_usable_session_model(session),
-        submit_plan=partial(work_port.submit_plan, session_id=read_session_id),
-        turn_text=lambda turn: require_session_work_turn(turn).text,
-        stderr=stderr,
-        verbose=verbose,
-        dispose=dispose,
+    return await SessionWorkHostPort.run_prompt_plan(
+        partial(
+            run_agent_plain_prompt_plan, runtime=runtime, renderer=renderer,
+            prepare=lambda: ensure_usable_session_model(session), stderr=stderr,
+            verbose=verbose, dispose=dispose,
+        ),
+        session=session, turns=turns, session_id=partial(session_identity, session),
+        event_log=work_event_log, work_runtime=work_runtime,
+        open_work=create_coding_work_runtime,
     )
 
 

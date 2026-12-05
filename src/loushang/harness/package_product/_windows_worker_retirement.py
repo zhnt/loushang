@@ -882,6 +882,13 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT]):
     reviews: WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods]
     remove_complete: _RemoveCompleteStage[_ReceiptT]
 
+    def retire_after_offline_review(
+        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> None:
+        """Read the exact crash-stage proof, then recheck it under retirement locks."""
+        review = self.review_offline(product, attempt_id=attempt_id)
+        self.retire(product, expected_review=review)
+
     def review_offline(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _CrashT:

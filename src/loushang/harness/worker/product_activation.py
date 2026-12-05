@@ -26,6 +26,8 @@ from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
 )
 from loushang.harness.resume_effects import (
+    WORKER_RESUME_PHASES,
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _NativeOwnerT,
     resume_effect_membership_digest,
@@ -1830,6 +1832,19 @@ class ProductWorkerActivationCoordinator:
         _require_opaque(product_scope_id, name="Product scope id")
         return _resume_scope_digest(product_id, product_scope_id)
 
+    @classmethod
+    def resume_effect_owner(
+        cls, *, product_id: str, product_scope_id: str,
+        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
+    ) -> _NativeOwnerT:
+        """Freeze the C5 obligation without opening its journal."""
+        return owner_type(
+            WORKER_RESUME_EFFECT_OWNER_ID,
+            cls.resume_parent_scope_digest(product_id=product_id, product_scope_id=product_scope_id),
+            cls.resume_parent_contract_digest_value(),
+            WORKER_RESUME_PHASES,
+        )
+
     @property
     def resume_parent_contract_digest(self) -> str:
         return self.resume_parent_contract_digest_value()
@@ -3414,27 +3429,27 @@ class _WorkerResumeSettlementMethods:
         )
 
     @staticmethod
-    def _require_resume_obligation(
-        owners: tuple[_NativeOwnerT, ...],
+    def require_intent_settlement(
+        intent: NativeResumeIntentEffects[_NativeOwnerT] | None,
         settlement: _WorkerResumeSettlementMethods | None,
         *,
-        parent: Callable[[_NativeOwnerT], ResumeEffectParentContextV1] | None,
         require_unique: bool,
         unsupported: Callable[[], Exception],
         failure: Callable[[str], Exception],
     ) -> None:
         """Prove the frozen Worker obligation before consulting its C5 owner."""
-        worker = tuple(
-            owner for owner in owners if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
+        worker = () if intent is None else tuple(
+            owner for owner in intent.effect_owners
+            if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
         )
         if not worker and settlement is None:
             return
         if (
             settlement is None
-            or parent is None
+            or intent is None
             or not worker
             or (require_unique and len(worker) != 1)
-            or parent(worker[-1]) != settlement._context
+            or intent.parent_context(worker[-1]) != settlement._context
         ):
             raise unsupported()
         settlement._require_current_settlement(failure=failure)

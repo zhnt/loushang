@@ -208,9 +208,9 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
         assert forbidden not in adapter
     assert "build_coding_plugin_management_application(" in adapter
     assert "bind_coding_plugin_enablement_compatibility(" in adapter
-    assert "class CodingPluginEnablementCompatibilityWriter:" in compatibility
+    assert "class CodingPluginEnablementCompatibilityWriter(" in compatibility
     projection = _source(CODING_COMPATIBILITY)
-    assert "def reconcile(self) -> None:" in projection
+    assert "def reconcile(self) -> None:" in capture
     assert "_capture_existing_plugin_enablement_state" in projection
     assert "journal_file_lock_at(" in capture
     assert "_read_private_state_file(" in capture
@@ -280,29 +280,35 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     binding = _source(CODING_BINDING)
     bootstrap = _source(CODING_BOOTSTRAP)
     continuity = _source(CODING_CONTINUITY)
+    managed = _source(CODING_BOOTSTRAP.with_name("managed_plugin_preparation.py"))
+    lifetime = _source(Path("src/loushang/harness/continuity/_binding_lifetime.py"))
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
-    assert "resolve_coding_plugin_lifecycle_state_layout(" in bootstrap
+    assert "session_plugin_lifecycle_layout(session_manager)" in bootstrap
+    assert "resolve_coding_plugin_lifecycle_state_layout(" in managed
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
-    assert "await bind_installed_continuity(" in continuity
+    assert "await bind_configured_continuity(" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity
     installed = _source(INSTALLED_CONTINUITY)
     startup = installed.split("async def bind_installed_continuity(", 1)[1].split(
         "def _close_runtime_after_failure(", 1
     )[0]
     assert startup.index("resolve_installed_continuity_sources(") < startup.index(
-        "await bind_generation("
+        "await inputs.bind_generation("
     ) < startup.index("record_ready(")
-    assert "_close_runtime_after_failure(runtime, error, cleanup_note)" in startup
+    assert "_close_runtime_after_failure(runtime, error, inputs.cleanup_note)" in startup
     assert continuity.count("bind_coding_plugin_enablement_compatibility(") == 1
-    assert continuity.count("compatibility.reconcile()") == 1
-    assert "compatibility.reconcile if compatibility is not None else None" in continuity
+    assert "legacy_startup=_MANAGEMENT_STARTUP" in continuity
+    assert installed.count("writer.reconcile()") == 1
+    assert "writer.reconcile if writer is not None else None" in startup
     assert installed.count("reconcile_compatibility()") == 2
     # PLC9B reads an existing composition early to hold the startup lease;
     # compatibility still reconciles before any cached composition can return.
-    assert continuity.index(
-        "compatibility.reconcile()"
-    ) < continuity.index("if existing is not None:")
+    configured = installed.split("async def bind_configured_continuity(", 1)[1]
+    assert "await bind_installed_continuity(" in configured
+    assert configured.index("_prepare_legacy_continuity_startup(") < configured.index(
+        "if existing is not None or not sources:"
+    )
     compatibility = _source(CODING_COMPATIBILITY)
     registry = SETTINGS_MANAGER.with_name("_legacy_compatibility.py")
     assert "coding_plugin_compatibility_fence_unavailable" in compatibility or (
@@ -311,7 +317,7 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         and 'f"{error_prefix}_fence_unavailable"' in _source(registry)
     )
     assert "_LAST_READY_STATUS_ATTRIBUTE" in continuity
-    assert "_restore_ready_status(runtime, diagnostics_service)" in continuity
+    assert "_restore_ready_status(runtime, diagnostics)" in lifetime
 
 
 def test_plc9a1_preserves_source_aliases_and_package_command_boundary() -> None:

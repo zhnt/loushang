@@ -6,13 +6,9 @@ files on failure. They do not grant Source admission or replace staged Sources.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import os
 import stat
-import zipfile
-from base64 import urlsafe_b64encode
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -21,6 +17,10 @@ from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
+from loushang.harness.resources.packages._wheel_archive import (
+    distribution_wheel_headers,
+    pack_distribution_wheel,
+)
 
 from ._controlled_source_io import open_private_source_directory
 from .windows_epoch_cutover import _PinnedWindowsAuthority
@@ -74,11 +74,6 @@ class _InstalledWheelArtifact(Protocol):
     def artifact_digest(self) -> str: ...
     @property
     def byte_count(self) -> int: ...
-
-
-class _InstalledCapabilityArtifact(_InstalledWheelArtifact, Protocol):
-    @property
-    def plugin_id(self) -> str: ...
 
 
 class InstalledProductWheelArtifact(NamedTuple):
@@ -520,23 +515,6 @@ class InstalledProductWheelInventory:
             for spec, artifact in artifacts
         )
 
-    def bind_capabilities(
-        self,
-        policy: PackageProductLocalWheelPolicy,
-        artifacts: tuple[_InstalledCapabilityArtifact, ...],
-        *,
-        artifact_type: type[_InstalledCapabilityArtifact],
-    ) -> PackageProductLocalWheelPolicy:
-        if (
-            not isinstance(artifacts, tuple)
-            or any(not isinstance(item, artifact_type) for item in artifacts)
-            or tuple(item.plugin_id for item in artifacts) != tuple(self.capabilities)
-        ):
-            raise ValueError(f"{self.files._product} Capability Product Wheel set is incomplete")
-        return self.extend_policy(
-            policy, ((self.capabilities[item.plugin_id], item) for item in artifacts)
-        )
-
 
 def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
     return os.name == "nt" and bool(
@@ -547,10 +525,7 @@ def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
 
 
 def product_wheel_metadata(generator: str) -> bytes:
-    return (
-        f"Wheel-Version: 1.0\nGenerator: {generator}\n"
-        "Root-Is-Purelib: true\nTag: py3-none-any\n\n"
-    ).encode("utf-8")
+    return distribution_wheel_headers(generator)
 
 
 def _pack_product_wheel_members(
@@ -564,33 +539,16 @@ def _pack_product_wheel_members(
     executable_source: tuple[str, Path] | None = None,
 ) -> bytes:
     """Write deterministic Wheel metadata, RECORD and ZIP members."""
-    files[f"{dist_info}/METADATA"] = (
-        f"Metadata-Version: {metadata_version}\nName: {distribution}\nVersion: {version}\n\n"
-    ).encode("utf-8")
-    files[f"{dist_info}/WHEEL"] = wheel_metadata
-    record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\n")
-    for name, body in sorted(files.items()):
-        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
-        writer.writerow((name, f"sha256={digest}", str(len(body))))
-    record_name = f"{dist_info}/RECORD"
-    writer.writerow((record_name, "", ""))
-    files[record_name] = record.getvalue().encode("utf-8")
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, body in sorted(files.items()):
-            executable = False
-            if executable_source is not None:
-                prefix, executable_root = executable_source
-                relative = name.removeprefix(f"{prefix}/")
-                executable = name.startswith(f"{prefix}/") and bool(
-                    (executable_root / relative).lstat().st_mode & 0o111
-                )
-            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = (
-                stat.S_IFREG | (0o755 if executable else 0o644)
-            ) << 16
-            member.compress_type = zipfile.ZIP_STORED
-            archive.writestr(member, body)
-    return output.getvalue()
+    def is_executable(name: str) -> bool:
+        assert executable_source is not None
+        prefix, root = executable_source
+        return name.startswith(f"{prefix}/") and bool(
+            (root / name.removeprefix(f"{prefix}/")).lstat().st_mode & 0o111
+        )
+
+    return pack_distribution_wheel(
+        files, dist_info=dist_info, distribution=distribution, version=version,
+        metadata_version=metadata_version, metadata_encoding="utf-8",
+        wheel_metadata=wheel_metadata,
+        is_executable=is_executable if executable_source is not None else None,
+    )

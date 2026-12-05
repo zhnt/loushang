@@ -11,10 +11,10 @@ from collections.abc import Callable
 from dataclasses import field
 from typing import ClassVar, Protocol, Self, TypeVar, cast, dataclass_transform
 
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
-    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,

@@ -270,7 +270,7 @@ def observe_join(case, patch):
         result = outcome(
             lambda: [
                 observe_record(v)
-                for v in recovery._inspect_windows_worker_recovery_inventory_under_gc_guard(
+                for v in histories.inspect_inventory_under_guard(
                     Product(), **kwargs
                 )
             ]

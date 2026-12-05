@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
-from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.harness.host.rpc.commands.package_repair import (
+    PackageRepairRpcClientBinding,
+)
 
 from .product_repair import (
-    CodingPackageRepairActionV1,
     CodingPackageRepairClientV1,
     CodingPackageRepairResultV1,
     open_coding_package_repair_client,
@@ -17,23 +17,9 @@ from .product_repair import (
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPackageRepairRpcClientV1:
+class CodingPackageRepairRpcClientV1(PackageRepairRpcClientBinding[CodingPackageRepairResultV1]):
     local: CodingPackageRepairClientV1
-
-    @property
-    def product_id(self) -> str:
-        return CODING_PRODUCT_ID
-
-    @property
-    def scope_id(self) -> str:
-        return self.local.layout.scope_id
-
-    async def perform(
-        self, action: str, operation_id: str
-    ) -> CodingPackageRepairResultV1:
-        return await self.local.aperform(
-            cast(CodingPackageRepairActionV1, action), operation_id
-        )
+    _product_id = CodingPackageRepairClientV1._product_id
 
 
 def bind_coding_package_repair_rpc_client(

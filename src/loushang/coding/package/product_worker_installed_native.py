@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 
@@ -86,15 +85,6 @@ _CodingNativeReleaseCustody = _LinuxWorkerNativeReleaseCustody[
     CodingWorkerNativeLaunchMaterialV1,
     CodingProductInstalledWorkerReleaseReader,
 ]
-
-
-def _product_native_release_custody(
-    *,
-    wheel_version: Callable[[], str] | None = None,
-) -> _CodingNativeReleaseCustody:
-    if wheel_version is None:
-        return _PRODUCT_NATIVE_RELEASE
-    return replace(_PRODUCT_NATIVE_RELEASE, wheel_version=wheel_version)
 
 
 def _installed_version() -> str:

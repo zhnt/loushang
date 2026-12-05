@@ -470,9 +470,6 @@ def test_original_stream_encoder_retains_asymmetric_capacity():
 
 
 def test_no_effect_product_restriction_stays_in_coding(samples):
-    from loushang.coding.package.product_worker_no_effect_closure import (
-        is_coding_worker_no_effect_closure,
-    )
     from loushang.harness.worker.history._no_effect import is_no_effect_closure
 
     proof = samples["composite_proof"]
@@ -505,5 +502,5 @@ def test_no_effect_product_restriction_stays_in_coding(samples):
         policy_fingerprint=policy.fingerprint,
     )
     facts = dict(gate=gate, activation=activation, supervisor=None, receipt=record)
-    assert not is_coding_worker_no_effect_closure(**facts)
+    assert not is_no_effect_closure(**facts, product_id="coding")
     assert is_no_effect_closure(**facts, product_id="other-product")

@@ -6,7 +6,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Generic, Protocol, Self, TypeVar, cast
+from typing import Generic, Literal, Protocol, Self, TypeVar, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -33,7 +33,7 @@ from ._activation import _RetainedAttemptFields
 from ._base_codec import _BaseWireMethods, _unchanged
 from ._opt_in import _OptInDecisionMethods
 from ._receipts import _ReceiptRecordMethods
-from ._retention import _project_attempt_reference
+from ._retention import _AttemptReferenceFields, _project_attempt_reference
 
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -600,6 +600,15 @@ def require_windows_worker_c5_gc_history(
             or native_job_absence.get(attempt_id) is not True
         ):
             raise ValueError("Windows Worker GC C5 attempt history is incomplete")
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsWorkerAttemptReferenceFields(_AttemptReferenceFields):
+    """Durable receipt and launch identities joined by the Windows history projection."""
+
+    __slots__ = ()
+    native_platform: Literal["windows"]
+    launch_request_fingerprint: str
 
 
 _ReferenceT = TypeVar("_ReferenceT")

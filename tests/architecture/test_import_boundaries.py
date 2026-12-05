@@ -216,6 +216,11 @@ def test_foundation_does_not_own_harness_resource_policy() -> None:
 def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None:
     harness_root = Path("src/loushang/harness")
     profile_allowlists = {
+        harness_root / "plugin_authoring" / "_offline_smoke.py": (
+            "loushang.ai.model",
+            "loushang.ai.provider._offline_adapter",
+            "loushang.ai.types",
+        ),
         harness_root / "transcript": (
             "loushang.ai",
             "loushang.ai.model",
@@ -223,6 +228,11 @@ def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None
             "loushang.ai.json_codec",
             "loushang.agent.types",
             "loushang.agent.json_codec",
+        ),
+        harness_root / "session" / "call_allowance.py": (
+            "loushang.ai.api",
+            "loushang.ai.options",
+            "loushang.agent.model_transport",
         ),
         harness_root / "session": (
             "loushang.ai.api_registry",
@@ -474,7 +484,7 @@ def test_coding_runtime_plans_are_declarative_over_shared_bindings() -> None:
             "loushang.coding.composition.runtime_admission.resolve_coding_capability_profile",
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
             "loushang.harness.capabilities.StagedResourceCompositionCandidate",
-            "loushang.harness.session.bootstrap_construction.hold_session_construction_resources",
+            "loushang.harness.session.bootstrap_construction.initialize_prepared_agent_session",
         },
         Path('src/loushang/coding/session/manager.py'): {
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
@@ -1379,7 +1389,13 @@ def test_prompt_input_runtime_is_harness_owned_and_coding_adopts_it() -> None:
     assert "_resize_image_payload" not in read_tool_source
     assert "_image_resize_unavailable" not in read_tool_source
     assert "resolve_prompt_input" in agent_args_source
-    assert "resolve_agent_prompt_input" in cli_source
+    agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(
+        encoding="utf-8"
+    )
+    assert "resolve_agent_prompt_input" in cli_source or (
+        "prepare_agent_cli_session_input" in cli_source
+        and "resolve_agent_prompt_input" in agent_host_source
+    )
     assert "_process_file_args" not in cli_source
     assert "_detect_supported_image_mime_type" not in cli_source
 
@@ -1520,8 +1536,12 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
 
     assert "submit_session_turn" in work_session
     assert "require_session_work_turn" in work_session
-    assert "submit_session_turn" in coding_prompt
-    assert "require_session_work_turn" in coding_prompt
+    assert (
+        "submit_session_turn" in coding_prompt and "require_session_work_turn" in coding_prompt
+    ) or (
+        "SessionWorkHostPort.run_prompt(" in coding_prompt
+        and "SessionWorkHostPort.run_prompt_plan(" in coding_prompt
+    )
     for duplicate in (
         "def _run_prompt_session",
         "def _prompt_session",
@@ -1548,7 +1568,10 @@ def test_harness_product_host_stdio_and_shutdown_helpers_are_neutral() -> None:
     assert "import loushang." not in product_host_source
     assert "from loushang." not in stdout_guard_source
     assert "import loushang." not in stdout_guard_source
-    assert "ProductHostLifecycle.resolve" in cli_source
+    assert "ProductHostLifecycle.resolve" in cli_source or (
+        "run_agent_cli_entry" in cli_source
+        and "ProductHostLifecycle.resolve" in application_source
+    )
     assert "host_lifecycle.run_turns" in cli_source
     assert "host_lifecycle=host_lifecycle" in cli_source
     assert "binding.host_lifecycle.output_guard" in application_source
@@ -1604,8 +1627,14 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         assert forbidden not in session_configuration_source
         assert forbidden not in scenario_cli_source
     assert "AgentCliApplicationBinding" in coding_source
-    assert "run_agent_cli_application" in coding_source
-    assert "run_standard_cli_operations" in coding_source
+    assert "run_agent_cli_application" in coding_source or (
+        "run_agent_cli_entry" in coding_source
+        and "run_agent_cli_application" in application_source
+    )
+    assert "run_standard_cli_operations" in coding_source or (
+        "run_agent_cli_session_operations" in coding_source
+        and "run_standard_cli_operations" in operations_source
+    )
     assert "AgentCliSessionHostBinding" in coding_source
     assert "WorkspaceToolRuntimeSettings" in application_source
     assert "runtime_settings=runtime_settings" in coding_source
@@ -4645,11 +4674,13 @@ def test_code_enabled_products_reuse_harness_workspace_capabilities() -> None:
     for tool_name in ("read", "write", "edit"):
         assert not Path(f"src/loushang/coding/tools/{tool_name}.py").exists()
 
-    coding_capabilities = Path('src/loushang/coding/composition/capabilities.py').read_text(
-        encoding="utf-8"
+    from loushang.coding.composition.capabilities import (
+        CODING_ARCH_CAPABILITY,
+        CODING_LSP_CAPABILITY,
     )
-    assert 'CODING_ARCH_CAPABILITY = "coding.arch"' in coding_capabilities
-    assert 'CODING_LSP_CAPABILITY = "coding.lsp"' in coding_capabilities
+
+    assert CODING_ARCH_CAPABILITY == "coding.arch"
+    assert CODING_LSP_CAPABILITY == "coding.lsp"
 
     shared_boundary = " ".join(
         Path("docs/internals/architecture/harness/shared-capability-boundaries.md")

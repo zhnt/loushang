@@ -1012,7 +1012,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_activation_base_v2.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
         CODING_ROOT / "package/product_worker_history_retention.py",
-        CODING_ROOT / "package/product_worker_no_effect_closure.py",
         CODING_ROOT / "package/product_worker_registered_payload_repair.py",
         CODING_ROOT / "package/product_worker_registered_recovery.py",
         CODING_ROOT / "package/product_worker_native_release.py",
@@ -1036,7 +1035,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_start_gate_recovery.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
         CODING_ROOT / "package/product_worker_windows_crash_stage_review.py",
-        CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py",
         CODING_ROOT / "package/product_worker_windows_launch_intent.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
         CODING_ROOT / "package/product_worker_windows_history_sources.py",
@@ -1070,24 +1068,17 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
         CODING_ROOT / "package/product_worker_windows_history_preparation.py",
         CODING_ROOT / "package/product_worker_windows_reserved_review.py",
-        CODING_ROOT / "package/product_worker_windows_reserved_settlement.py",
         CODING_ROOT / "package/product_worker_windows_partial_stage_review.py",
         CODING_ROOT / "package/product_worker_windows_history_cutover_record.py",
         CODING_ROOT / "package/product_worker_windows_persisted_bases.py",
         CODING_ROOT / "package/product_worker_windows_checkpoint.py",
-        Path("src/loushang/coding/package/product_worker_gc_references.py"),
         Path("src/loushang/coding/package/product_worker_native_approval.py"),
         Path("src/loushang/coding/package/product_worker_windows_payload_inventory.py"),
-        CODING_ROOT / "package/product_worker_history_commit_v2.py",
         CODING_ROOT / "package/product_worker_history_preflight_v2.py",
-        CODING_ROOT / "package/product_worker_history_retire_v2.py",
-        CODING_ROOT / "package/product_worker_history_rotate_v2.py",
         CODING_ROOT / "package/product_worker_opt_in_owner.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
         CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
         CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py",
-        CODING_ROOT / "package/product_worker_windows_partial_stage_retirement.py",
-        CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py",
     }
     hosting_consumers = {
         path
@@ -1135,7 +1126,9 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             "foreground_service": {"foreground_stop_signals"},
         },
         CODING_ROOT / "hosted/macos_service.py": {
-            "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
+            "service_launchd": {
+                "LaunchdJobError", "LaunchdUserJob", "require_stopped_legacy_user_job",
+            },
         },
         APPHOST_ROOT / "managed/systemd.py": {
             "foreground_service": {"notify_systemd_ready"},

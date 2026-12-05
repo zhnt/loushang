@@ -3,19 +3,31 @@
 from __future__ import annotations
 
 import os
-from argparse import Namespace
-from collections.abc import Callable, Mapping
+from argparse import ArgumentParser, Namespace
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
 
 from loushang.ai.model import ModelSelection, parse_model_selection_reference
 from loushang.ai.model.registry import ModelRegistry
+from loushang.harness.cli.extension_flags import (
+    extract_unknown_long_options,
+    project_extension_flag_values,
+    register_extension_flag_arguments,
+)
+from loushang.harness.cli.method_listing import MethodListingRequest
+from loushang.harness.cli.parser import partition_argument_values
+from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
 if TYPE_CHECKING:
+    from loushang.harness.approval import ApprovalResolver
+    from loushang.harness.cli.profile import CliProfile
     from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.tools.workspace.factory import WorkspaceToolRuntimeSettings
+    from loushang.harness.tools.workspace.policy import ToolPolicyEvaluator
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 AgentCliMode = Literal["text", "print", "json", "rpc", "channel"]
@@ -30,6 +42,10 @@ PackageListFormat = Literal["text", "tsv", "json"]
 ExportFormat = Literal["bundle", "html", "jsonl"]
 ExportResultFormat = Literal["text", "json"]
 CommandResultFormat = Literal["raw", "json"]
+MethodListFormat = Literal["tsv", "json"]
+MethodShowFormat = Literal["text", "json"]
+MethodPlanShowFormat = Literal["text", "json"]
+WorkLogInspectFormat = Literal["text", "json", "plans", "plans-json"]
 AgentArgsT = TypeVar("AgentArgsT", bound="AgentCliArgs")
 
 
@@ -135,6 +151,51 @@ class AgentCliArgs:
     message_prompts: tuple[str, ...]
     unknown_flags: dict[str, bool | str]
     extension_flag_values: dict[str, bool | str]
+
+
+@dataclass(frozen=True)
+class AgentCliOperationArgs(AgentCliArgs):
+    """Parsed arguments for installed Method, Work and Plugin operations."""
+
+    capability_modes: tuple[tuple[str, CapabilityMountMode], ...]
+    agent_invocation_profile: str | None
+    method: str | None
+    no_method: bool
+    prompt_steps: str | None
+    list_methods: bool
+    list_methods_format: MethodListFormat
+    show_method: str | None
+    show_method_format: MethodShowFormat
+    show_method_plan: str | None
+    show_method_plan_format: MethodPlanShowFormat
+    work_log: str | None
+    work_log_inspect: str | None
+    work_log_run: str | None
+    work_log_inspect_format: WorkLogInspectFormat
+    preview_current_plugins: bool
+    composition_set: str | None
+    worker_query_plugin: str | None
+    preview_composition_set: str | None
+    discover_local_plugins: bool
+    discover_local_plugins_format: Literal["text", "json"]
+    discover_local_query: str
+    discover_local_kind: Literal["all", "plugin", "skill", "prompt", "theme"]
+    discover_local_source: Literal["all", "project_local", "user_global", "local", "builtin"]
+    discover_local_limit: int
+    explain_plugin_operation: str | None
+    repair_plugin_desired_operation: str | None
+
+    @property
+    def method_listing(self) -> MethodListingRequest:
+        return MethodListingRequest(
+            list_methods=self.list_methods,
+            list_format=self.list_methods_format,
+            show_method=self.show_method,
+            show_format=self.show_method_format,
+            show_method_plan=self.show_method_plan,
+            show_plan_format=self.show_method_plan_format,
+        )
+
 
 
 def resolve_agent_cli_model_selection(args: object, registry: ModelRegistry | None) -> ModelSelection | None:
@@ -248,6 +309,40 @@ def agent_cli_argument_values(
         "unknown_flags": unknown_flags,
         "extension_flag_values": extension_flag_values,
     }
+
+
+def parse_product_agent_cli_args(
+    argv: Sequence[str],
+    *,
+    parser: ArgumentParser,
+    profile: CliProfile,
+    extension_flags: Mapping[str, object] | None,
+    extra_reserved_names: frozenset[str],
+    allow_unknown: bool,
+    rewrite_argv: Callable[[list[str]], list[str]],
+    project_product: Callable[[Namespace, dict[str, object]], None],
+    make_args: Callable[..., AgentArgsT],
+) -> AgentArgsT:
+    """Resolve dynamic flags and construct the Product's typed Agent CLI arguments."""
+    reserved_names = profile.option_names | extra_reserved_names
+    registered = register_extension_flag_arguments(
+        parser, dict(extension_flags or {}), reserved_names=reserved_names,
+    )
+    raw = normalize_agent_cli_argv(rewrite_argv(list(argv)))
+    unknown: dict[str, bool | str] = {}
+    if allow_unknown:
+        raw, unknown = extract_unknown_long_options(
+            raw, known_names=reserved_names | frozenset(registered),
+        )
+    namespace = parser.parse_intermixed_args(raw)
+    standard = agent_cli_argument_values(
+        namespace,
+        unknown_flags=unknown,
+        extension_flag_values=project_extension_flag_values(namespace, registered),
+    )
+    _, product = partition_argument_values(namespace, profile.root_arguments)
+    project_product(namespace, product)
+    return make_args(**standard, **product)
 
 
 def normalize_agent_cli_argv(argv: list[str]) -> list[str]:
@@ -463,6 +558,83 @@ def cwd_bound_services_factory(
     return build_for_cwd
 
 
+def build_agent_cli_tool_registry(
+    settings_manager: object | None,
+    *,
+    approval_resolver: ApprovalResolver | None,
+    runtime_settings: WorkspaceToolRuntimeSettings | None,
+    policy_factory: Callable[..., ToolPolicyEvaluator],
+) -> WorkspaceToolRegistry:
+    """Bind approval stores while leaving Tool publication to the Session."""
+    from loushang.harness.approval import configure_persistent_approval_policy
+    from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+    settings = runtime_settings or workspace_tool_runtime_settings(
+        settings_manager, policy_factory=policy_factory,
+    )
+    resolver = (
+        approval_resolver if approval_resolver is not None else settings.approval_resolver
+    )
+    registry = WorkspaceToolRegistry()
+    configure_persistent_approval_policy(resolver, settings_manager)
+    return registry
+
+
+def copy_agent_cli_tool_registry(
+    args: AgentCliArgs,
+    registry: WorkspaceToolRegistry,
+    allowed_tool_names: list[str] | None,
+    *,
+    delegate_name: str,
+    load_delegate: Callable[[], Callable[..., object]],
+) -> WorkspaceToolRegistry:
+    """Keep the invocation's explicit Delegate and enabled parent Tool scope."""
+    copied = registry.copy()
+    if (
+        not getattr(args, "no_builtin_tools", False)
+        and allowed_tool_names is not None
+        and delegate_name in allowed_tool_names
+    ):
+        register_delegate = load_delegate()
+        parent_tools = tuple(
+            definition.name
+            for definition in copied.list_enabled_definitions()
+            if definition.name in allowed_tool_names
+        )
+        register_delegate(copied, parent_allowed_tools=parent_tools)
+    return copied
+
+
+def configure_agent_cli_worker_query(
+    args: AgentCliArgs,
+    runtime_options: dict[str, object],
+    *,
+    plugin_id: str,
+    delegated: bool,
+    composition_set: str,
+    tool_name: str,
+    invalid_selection: str,
+    platform: str,
+    architecture: Callable[[], str],
+) -> None:
+    """Select the native query route only for an admitted persisted CLI Session."""
+    if (
+        delegated
+        or platform not in {"linux", "win32"}
+        or architecture().lower() not in {"x86_64", "amd64"}
+        or args.mode not in {"print", "text"}
+        or args.no_session
+        or getattr(args, "no_tools", False)
+        or getattr(args, "no_builtin_tools", False)
+        or runtime_options.get("composition_set") != composition_set
+        or (bool(args.tools) and tool_name not in args.tools)
+    ):
+        raise ValueError(invalid_selection)
+    runtime_options["worker_candidate_plugin_id"] = plugin_id
+    runtime_options["worker_query_turn_tool"] = True
+
+
 def prepare_agent_cli_runtime_options(
     args: AgentCliArgs,
     *,
@@ -598,6 +770,7 @@ def parse_csv_item_groups(raw: list[str]) -> tuple[str, ...]:
 
 
 __all__ = [
+    "AgentCliOperationArgs",
     "AgentCliArgs",
     "AgentCliMode",
     "CommandListFormat",

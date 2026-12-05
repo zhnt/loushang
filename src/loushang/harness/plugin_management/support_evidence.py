@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
+from typing import Protocol
 
 from loushang.harness.plugin_management.current_preview import (
     plugin_package_revision_fingerprint,
@@ -12,6 +14,7 @@ from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+from loushang.harness.workspace.paths import OpenWorkspaceQuery
 
 
 def project_plugin_support_evidence(
@@ -354,3 +357,49 @@ def read_plugin_support_evidence(
             "evidenceGaps": sorted(set(gaps) | drift | {"stale_snapshot"}),
         }
     return after, preview
+
+
+class _WorkspacePluginSupportReader(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    def _assert_workspace_identity(self) -> None: ...
+
+    def management_snapshot(self, *, correlation_id: str) -> dict[str, object]: ...
+
+    def preview_current(
+        self, *, correlation_id: str, composition_set_id: str,
+    ) -> dict[str, object]: ...
+
+
+class _PluginSupportPreviewOwner(Protocol):
+    def owner_revisions(self) -> tuple[str, str, str]: ...
+
+
+class _PluginSupportProjection(Protocol):
+    def __call__(
+        self, management: dict[str, object], preview: dict[str, object], /,
+        *, correlation_id: str,
+    ) -> dict[str, object]: ...
+
+
+def read_workspace_plugin_support_status(
+    reader: _WorkspacePluginSupportReader,
+    *,
+    correlation_id: str,
+    composition_set_id: str,
+    bind_preview: OpenWorkspaceQuery[_PluginSupportPreviewOwner],
+    project: _PluginSupportProjection,
+) -> dict[str, object]:
+    """Collect and recheck support evidence through the pinned read client."""
+    management, preview = read_plugin_support_evidence(
+        correlation_id=correlation_id,
+        management_snapshot=lambda key: reader.management_snapshot(correlation_id=key),
+        preview_current=lambda key: reader.preview_current(
+            correlation_id=key, composition_set_id=composition_set_id,
+        ),
+        owner_revisions=lambda: bind_preview(
+            reader.workspace, workspace_guard=reader._assert_workspace_identity,
+        ).owner_revisions(),
+    )
+    return project(management, preview, correlation_id=correlation_id)

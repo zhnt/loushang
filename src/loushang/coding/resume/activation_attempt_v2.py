@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    _require_v1_budget,
-)
-from loushang.foundation.json import JSONValue
+from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.harness.resume_effects import (
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
 )
@@ -21,9 +16,6 @@ from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE = "coding.activation-attempt/v2"
 CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES = 8192
-
-
-_bytes = partial(_records.canonical_binding_bytes, name="Coding Resume intent v2")
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,57 +31,30 @@ class CodingResumeEffectOwnerV1(_ResumeEffectOwnerFields):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingActivationAttemptV2(CodingActivationAttemptV1):
+class CodingActivationAttemptV2(
+    _records._VersionedResumeAttemptWire[CodingResumeEffectOwnerV1],
+    CodingActivationAttemptV1,
+):
+    _effect_owner_type = CodingResumeEffectOwnerV1
+    _effect_product_id = "coding"
+
     effect_owners: tuple[CodingResumeEffectOwnerV1, ...] = ()
 
-    def __post_init__(self) -> None:
-        CodingActivationAttemptV1._validate_v1_fields(self)
-        _require_v1_budget(CodingActivationAttemptV1.to_data(self))
-        owners = self.effect_owners
-        if (
-            type(owners) is not tuple
-            or len(owners) > 8
-            or any(type(owner) is not CodingResumeEffectOwnerV1 for owner in owners)
-        ):
-            raise ValueError("Coding Resume intent requires at most eight typed owners")
-        identities = tuple(owner.identity for owner in owners)
-        if identities != tuple(sorted(set(identities))):
-            raise ValueError("Coding Resume effect owners must be sorted and unique")
-        if len(_bytes(self.to_data())) > CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES:
-            raise ValueError("Coding Resume intent exceeds its 8 KiB byte budget")
-
-    def to_data(self) -> dict[str, JSONValue]:
-        document = CodingActivationAttemptV1.to_data(self)
-        document["version"] = 2
-        document["effectOwners"] = [owner.to_data() for owner in self.effect_owners]
-        return document
-
-    @property
-    def digest(self) -> str:
-        return hashlib.sha256(
-            b"loushang.coding.activation-attempt/v2\0" + _bytes(self.to_data())
-        ).hexdigest()
+    _versioned_attempt_limit = CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES
+    _versioned_attempt_label = "Coding Resume intent"
+    _versioned_attempt_digest_domain = b"loushang.coding.activation-attempt/v2\0"
 
     def parent_context(
         self, owner: CodingResumeEffectOwnerV1
     ) -> ResumeEffectParentContextV1:
-        if (
-            type(owner) is not CodingResumeEffectOwnerV1
-            or owner not in self.effect_owners
-        ):
-            raise ValueError(
-                "Coding Resume parent requires the exact frozen owner obligation"
-            )
-        return ResumeEffectParentContextV1(
-            product_id="coding",
-            session_id=self.session_id,
-            attempt_id=self.attempt_id,
-            request_id=self.request_id,
-            intent_digest=self.digest,
-            owner_id=owner.owner_id,
-            scope_digest=owner.scope_digest,
-            contract_digest=owner.contract_digest,
-        )
+        return NativeResumeIntentEffects.parent_context(self, owner)
+
+
+_V2_ATTEMPT_RECORDS = _records._ResumeAttemptRecords(
+    intent_type=CodingActivationAttemptV2, extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
+    type_error="Coding Resume v2 record requires an exact v2 intent",
+    decode_owner=CodingResumeEffectOwnerV1.from_data, label="Coding Resume",
+)
 
 
 def prepare_coding_activation_attempt_v2_record(
@@ -97,19 +62,10 @@ def prepare_coding_activation_attempt_v2_record(
     *,
     created_at: datetime,
 ) -> AgentTranscriptRecord:
-    if type(attempt) is not CodingActivationAttemptV2:
-        raise TypeError("Coding Resume v2 record requires an exact v2 intent")
-    return _records.make_resume_attempt_record(
-        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt, created_at=created_at,
-    )
+    return _V2_ATTEMPT_RECORDS.prepare(attempt, created_at=created_at)
 
 
 def validate_coding_activation_attempt_v2_record(
     record: AgentTranscriptRecord,
 ) -> CodingActivationAttemptV2:
-    return _records.decode_resume_attempt_record(
-        record, extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
-        construct=CodingActivationAttemptV2,
-        decode_owner=CodingResumeEffectOwnerV1.from_data,
-        label="Coding Resume",
-    )
+    return _V2_ATTEMPT_RECORDS.validate(record)

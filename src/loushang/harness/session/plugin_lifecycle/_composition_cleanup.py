@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
 
 from loushang.harness.session._cleanup import run_cleanup_steps
 
@@ -13,10 +14,19 @@ from ._publication import OwnerReceiptGroups, _OwnerLeaseSet
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
+    from loushang.harness.capabilities.contribution_admission import (
+        OwnerContributionAuthority,
+    )
+    from loushang.harness.capabilities.provider_admission import (
+        CapabilityProviderOwnerAuthority,
+    )
     from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.resources.plugins.selection import PluginSelection
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductPluginCompositionAssembly,
     )
     from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
 
@@ -95,10 +105,27 @@ class _CompositionCleanup:
         self._clean_management_state()
 
 
+@dataclass(slots=True)
 class _PreparationFailureCleanup(_CompositionCleanup):
-    __slots__ = ()
-    _released_plugin_ids: set[str]
+    runtime: _Closeable = field(repr=False)
+    management_leases: Mapping[str, _Closeable] = field(repr=False)
+    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _released_plugin_ids: set[str] = field(default_factory=set, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
     _failure_attribute: ClassVar[str]
+
+    @classmethod
+    def retain_acquired(
+        cls, error: BaseException, runtime: PluginRuntimeResolution,
+        leases: Mapping[str, _Closeable],
+    ) -> None:
+        """Keep the acquired prefix available to failed preparation and retry."""
+        cls(runtime=runtime, management_leases=leases).retain_on(error)
 
     @classmethod
     def retained_on(cls, error: BaseException) -> Self | None:
@@ -136,7 +163,6 @@ class _PreparationFailureCleanup(_CompositionCleanup):
         """Acquire a managed group and transfer its cleanup to the compiled preparation."""
         from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 
-        construct_custodian = cast(Callable[..., Self], cls)
         acquired: PluginRuntimeResolution | None = None
         try:
             state_root.mkdir(parents=True, exist_ok=True)
@@ -153,12 +179,12 @@ class _PreparationFailureCleanup(_CompositionCleanup):
             return result
         except BaseException as error:
             custodian = (
-                construct_custodian(runtime=acquired, management_leases=dict(leases))
+                cls(runtime=acquired, management_leases=dict(leases))
                 if acquired is not None
                 else cls.retained_on(error)
             )
             if custodian is None:
-                custodian = construct_custodian(
+                custodian = cls(
                     runtime=PluginRuntimeResolution((), (), ()), management_leases={},
                 )
             custodian.finish_failed_preparation(
@@ -364,15 +390,37 @@ class _PublishedCompositionCleanup(_CompositionCleanup):
 _GraphResultT = TypeVar("_GraphResultT")
 
 
+@dataclass
 class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     """Drive the same management leases for initial and on-demand publication."""
 
+    # The concrete dataclass allocates these slots in its historical field order.
     __slots__ = ()
+    runtime: PluginRuntimeResolution = field(repr=False)
     selection: PluginSelection
-    management_leases: Mapping[str, _PluginSessionLease]
-    component_host: CapabilityComponentHost
+    plugin_assembly: ProductPluginCompositionAssembly
+    component_host: CapabilityComponentHost = field(repr=False)
     session_inputs: SessionCapabilityCompositionInputs
-    tool_owners: Mapping[str, _ReservedToolPackOwner]
+    tool_owners: Mapping[str, _ReservedToolPackOwner] = field(repr=False)
+    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
+        repr=False
+    )
+    tool_owner_authority: OwnerContributionAuthority = field(repr=False)
+    scope_id: str
+    state_root: Path
+    management_leases: Mapping[str, _PluginSessionLease] = field(
+        default_factory=dict,
+        repr=False,
+    )
+    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
+    _runtime_retired: bool = field(default=False, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
 
     async def prepare_graph_with_evidence(
         self,

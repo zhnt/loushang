@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -127,6 +128,66 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
     assert output.out == ""
     assert "windows_worker_candidate_opt_in_revoke_required" in output.err
     assert tuple(tmp_path.iterdir()) == ()
+
+
+@pytest.mark.parametrize("matching_review", (True, False))
+def test_windows_worker_release_install_checks_review_before_publishing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    matching_review: bool,
+) -> None:
+    from loushang.coding.package.product_worker_windows_backend_release import (
+        CodingWindowsWorkerBackendMaterialReviewV1,
+    )
+    from loushang.coding.package.product_worker_windows_installed_backend import (
+        CodingWindowsWorkerInstalledBackendV1,
+    )
+    from loushang.harness.package_product.product_worker_candidate import (
+        NativeWorkerReleaseInput,
+    )
+
+    monkeypatch.setattr(worker_candidate, "os", SimpleNamespace(name="nt"))
+    product = object()
+    wheel = b"frozen-wheel"
+    review = SimpleNamespace(review_id="review:current")
+    material = SimpleNamespace(review=review)
+    native = SimpleNamespace(
+        approval_generation=7,
+        native_closure=lambda: SimpleNamespace(to_dict=lambda: {"platform": "windows-amd64"}),
+    )
+    application = _candidate_application(product)
+    review_id = review.review_id if matching_review else "review:stale"
+
+    with (
+        patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
+        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
+        patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
+        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(NativeWorkerReleaseInput, "read", return_value=wheel) as read,
+        patch.object(CodingWindowsWorkerBackendMaterialReviewV1, "_inspect_material", return_value=material) as inspect,
+        patch.object(CodingWindowsWorkerInstalledBackendV1, "_install", return_value=native) as install,
+    ):
+        status = cli.main((
+            "--workspace", str(tmp_path), "release-install",
+            "--wheel", "candidate.whl", "--review-id", review_id,
+        ))
+
+    read.assert_called_once_with("candidate.whl")
+    inspect.assert_called_once_with(product, loushang_wheel=wheel)
+    output = capsys.readouterr()
+    if matching_review:
+        assert status == 0
+        install.assert_called_once_with(product, loushang_wheel=wheel, review_id=review_id)
+        assert json.loads(output.out) == {
+            "nativeClosure": {"platform": "windows-amd64"},
+            "approvalGeneration": 7,
+        }
+    else:
+        assert status == 1
+        install.assert_not_called()
+        assert output.out == ""
+        assert "windows_worker_candidate_recovery_unavailable" in output.err
 
 
 @pytest.mark.skipif(os.name != "nt", reason="requires native Windows")

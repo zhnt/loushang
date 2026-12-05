@@ -25,6 +25,7 @@ from loushang.harness.package_product._legacy_inventory import (
     _LegacyBuiltinIntent,
     _LegacyScopedDisable,
     _LegacySourceT,
+    legacy_operation_digest,
     read_legacy_lock_and_desired,
     valid_legacy_disable_selections,
 )
@@ -222,11 +223,15 @@ class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _maximum_entries: ClassVar[int]
+    _fence_shared_builtin_id: ClassVar[str]
+    _removal_operation_prefix: ClassVar[str]
     _schema = _REVIEW_SCHEMA
     lockfile_digest: str
     desired_journal_digest: str
 
     if TYPE_CHECKING:
+        @staticmethod
+        def _fence_removal_operation(first_fence_id: str, plugin_id: str) -> str: ...
         @property
         def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
         @property
@@ -239,6 +244,13 @@ class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
         def operation_journal_digest(self) -> str | None: ...
         @property
         def retained_store_roots(self) -> tuple[str, ...]: ...
+
+    def removed_operation_id(self, plugin_id: str) -> str:
+        if plugin_id == self._fence_shared_builtin_id:
+            return self._fence_removal_operation(self.first_fence_id, plugin_id)
+        return self._removal_operation_prefix + legacy_operation_digest(
+            self.store_id, self.review_id, plugin_id
+        )
 
     @classmethod
     def _from_verified_removals(
@@ -491,34 +503,30 @@ def admit_legacy_removed_snapshot(
 def review_legacy_removed_snapshot(
     review: LegacySnapshotReview[_LegacySourceT],
     *,
-    label: str,
-    source_member: str,
     review_type: type[_RemovalReviewT],
-    operation_error: type[ValueError],
-    inventory_reader: Callable[[], LegacyInventoryReader],
-    verify_sources: Callable[[object, tuple[str, ...]], object],
 ) -> _RemovalReviewT:
     """Read the original removal proof and check all active Source bindings."""
+    label = review.label
     review_error = review_type._error_type
     identity = legacy_review_fence_identity(
         review.epoch, missing=review_error(f"{label} first-B fence is missing")
     )
     snapshot = review.open_snapshot()
     capture = LegacyRemovalSnapshot.after_fence(
-        snapshot, source_member=source_member,
-        review_error=review_error, operation_error=operation_error, label=label,
+        snapshot, source_member=review.source_member,
+        review_error=review_error, operation_error=review.operation_error, label=label,
     )
     paths = review.require_settings_paths(
         review.settings_paths(), invalid=review_error("Old settings paths are unavailable")
     )
     source = review.read_source(snapshot, paths)
-    reader = inventory_reader()
+    reader = review.inventory_reader()
     facts = capture.prove(
         inventory_reader=reader, maximum_bindings=review_type._maximum_entries,
     )
     active = facts.inventory.active_source_identities()
     if active:
-        verify_sources(json.loads(source.projection_bytes), active)
+        review.verify_sources(json.loads(source.projection_bytes), active)
     elif source.classification.configured_source_keys:
         raise review_error("Old removal Source set is unsupported")
     capture.require_supported_disables(

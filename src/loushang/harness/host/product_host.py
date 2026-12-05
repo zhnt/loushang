@@ -13,12 +13,25 @@ import asyncio
 import inspect
 import io
 import sys
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, TextIO, TypeAlias, TypeVar, cast, get_args
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    Protocol,
+    TextIO,
+    TypeAlias,
+    TypeVar,
+    cast,
+    get_args,
+)
 
 from .stdout_guard import stdout_guard
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 ProductHostActionType: TypeAlias = Literal[
     "start",
@@ -339,6 +352,78 @@ def stream_is_tty(stream: TextIO) -> bool:
         return bool(isatty())
     except OSError:
         return False
+
+
+_EarlyCommand = Callable[..., Awaitable[int | None]]
+_EarlyScreenWorkspace = Callable[..., "Path | None"]
+_EarlyScreenRun = Callable[..., Awaitable[int]]
+_ConsoleArgv = list[str] | tuple[str, ...]
+_ConsoleRunner = Callable[[_ConsoleArgv], Awaitable[int]]
+
+
+async def run_early_product_host(
+    argv: tuple[str, ...],
+    *,
+    direct_screen_forms: tuple[tuple[str, ...], ...],
+    load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
+    load_screen: Callable[[], _EarlyScreenRun],
+) -> int | None:
+    """Route an early command or screen before bootstrapping the full application."""
+    workspace = None
+    if argv in direct_screen_forms and stream_is_tty(sys.stdin) and stream_is_tty(sys.stdout):
+        from pathlib import Path
+
+        workspace = Path.cwd().resolve()
+    if workspace is None:
+        run_command, resolve_workspace = load_routes()
+        status = await run_command(argv, stdout=sys.stdout, stderr=sys.stderr)
+        if status is not None:
+            return status
+        workspace = resolve_workspace(argv, stdin=sys.stdin, stdout=sys.stdout)
+    if workspace is None:
+        return None
+    return await load_screen()(argv, project_root=workspace, cwd=None)
+
+
+async def run_product_console_entry(
+    argv: _ConsoleArgv, *,
+    package_name: str, fallback_version: str,
+    application_module: str, has_bound_runner: Callable[[], bool],
+    load_runner: Callable[[], _ConsoleRunner],
+    direct_screen_forms: tuple[tuple[str, ...], ...],
+    load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
+    load_screen: Callable[[], _EarlyScreenRun],
+) -> int:
+    """Select the exact cold route before loading a Product application."""
+    raw_argv = tuple(argv)
+    if raw_argv == ("--version",) and not has_bound_runner():
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            installed_version = version(package_name)
+        except PackageNotFoundError:
+            installed_version = fallback_version
+        sys.stdout.write(f"{installed_version}\n")
+        return 0
+    if not has_bound_runner() and application_module not in sys.modules:
+        status = await run_early_product_host(
+            raw_argv, direct_screen_forms=direct_screen_forms,
+            load_routes=load_routes, load_screen=load_screen,
+        )
+        if status is not None:
+            return status
+    return await load_runner()(argv)
+
+
+def run_product_console_main(
+    run_entry: Callable[[_ConsoleArgv], Coroutine[Any, Any, int]], argv: _ConsoleArgv | None,
+) -> int:
+    """Run the console and translate its process-level interrupt to an exit code."""
+    try:
+        return asyncio.run(run_entry(sys.argv[1:] if argv is None else argv))
+    except KeyboardInterrupt:
+        sys.stderr.write("Interrupted.\n")
+        return 130
 
 
 __all__ = [

@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 from typing import TextIO, TypeVar
 
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import AgentCliArgs, AgentCliOperationArgs
 from loushang.harness.host.product_host import stream_is_tty
 
 _ArgsT = TypeVar("_ArgsT", bound=AgentCliArgs)
@@ -49,6 +49,18 @@ class AgentCliLaunchOverlay:
     method_disabled: bool = False
     command_operation: bool = False
     structured_operation_output: bool = False
+
+    @classmethod
+    def method_work(cls, args: AgentCliOperationArgs) -> AgentCliLaunchOverlay:
+        listing = args.method_listing
+        return cls(
+            workflow_requested=args.prompt_steps is not None,
+            work_log_requested=args.work_log is not None,
+            method_requested=args.method is not None,
+            method_disabled=args.no_method,
+            command_operation=listing.requested or args.work_log_inspect is not None,
+            structured_operation_output=listing.structured_output,
+        )
 
 
 def agent_cli_launch_plan(
@@ -185,12 +197,15 @@ def resolve_screen_startup_workspace(
     stdin: TextIO,
     stdout: TextIO,
     cwd: str | Path | None = None,
+    removed_option: Callable[[tuple[str, ...]], str | None] | None = None,
 ) -> Path | None:
     """Probe the Product grammar quietly and resolve an eligible screen workspace."""
     if not stream_is_tty(stdin) or not stream_is_tty(stdout):
         return None
     try:
         with redirect_stderr(StringIO()):
+            if removed_option is not None and removed_option(argv) is not None:
+                return None
             args = parse(argv)
     except SystemExit:
         return None

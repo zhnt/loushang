@@ -6,15 +6,6 @@ settled Supervisor fingerprint when the start gate remains an intent.
 
 from __future__ import annotations
 
-from typing import cast
-
-from loushang.harness.package_product._linux_worker_recovery import (
-    read_registered_intent,
-    repair_registered_payload,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
@@ -30,10 +21,7 @@ from loushang.harness.worker.payload._storage import registered_payload_repair_n
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_payload import CodingWorkerPayloadDebtPlanV1
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_registered_recovery import (
-    CodingWorkerRegisteredOrphanReviewV1,
-    _recovery_bindings,
-)
+from .product_worker_registered_recovery import _REGISTERED_RECOVERY
 from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
 
 
@@ -69,28 +57,8 @@ def registered_payload_repair_matches_no_effect_closure(
     )
 
 
-def read_coding_product_worker_registered_payload_repair_intent(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWorkerRegisteredPayloadRepairIntentV1 | None:
-    """Read the durable record, including during a partial stage deletion."""
-    return cast(
-        CodingWorkerRegisteredPayloadRepairIntentV1 | None,
-        read_registered_intent(_recovery_bindings(), product, attempt_id=attempt_id),
-    )
-
-
-def repair_coding_product_worker_registered_payload_debt(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    expected_review: CodingWorkerRegisteredOrphanReviewV1,
-) -> CodingWorkerRegisteredPayloadRepairIntentV1:
-    """Publish exact intent, then remove only the verified original stage."""
-    return cast(
-        CodingWorkerRegisteredPayloadRepairIntentV1,
-        repair_registered_payload(
-            _recovery_bindings(), product, expected_review=expected_review
-        ),
-    )
+read_coding_product_worker_registered_payload_repair_intent = _REGISTERED_RECOVERY.read_payload_intent
+repair_coding_product_worker_registered_payload_debt = _REGISTERED_RECOVERY.repair_payload
 
 
 __all__ = [

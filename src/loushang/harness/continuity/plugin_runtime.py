@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TypeVar, runtime_checkable
 
+from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
 from loushang.harness.approval.plugin_activation import (
     OwnerComponentActivationApprovalSubject,
     PluginActivationDecisionJournal,
@@ -283,28 +284,9 @@ def prepare_continuity_activation(
             trust_snapshot=trust_by_plugin[plugin_id],
         )
         validate_subject(subject)
-        now = read_clock()
-        snapshot = journal.snapshot()
-        decision = next(
-            (
-                item
-                for item in snapshot.decisions
-                if item.subject_digest == subject.digest
-                and item.disposition == "approved"
-                and item.consumption_state == "AVAILABLE"
-                and now < item.expires_at_unix_ms
-            ),
-            None,
-        )
-        if decision is None:
-            decision = journal.issue_activation_decision(
-                subject,
-                disposition="approved",
-                authorization=authorization(),
-                issued_at_unix_ms=now,
-                expires_at_unix_ms=now + approval_ttl_ms,
-                expected_journal_revision=snapshot.journal_revision,
-            )
+        decision = PluginApprovalWindow(
+            read_clock(), approval_ttl_ms, authorization
+        ).reuse_or_issue_activation(journal, subject)
         decision_ids[component.component_id] = decision.decision_id
     return resolved, host, decision_ids
 

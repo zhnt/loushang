@@ -20,6 +20,11 @@ from unittest.mock import patch
 import pytest
 
 from loushang.apphost import SessionCreateIntentV1, SessionCreateRequestV1
+from loushang.apphost.integrations._canonical_transcript_catalog import (
+    _CanonicalClaimedCandidate,
+    _CanonicalOpenedCandidate,
+    _CanonicalTranscriptCandidate,
+)
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.hosted import catalog as hosted
 from loushang.coding.hosted.managed import catalog as managed
@@ -382,7 +387,9 @@ async def binding_case(case, record):
             "calls": manager.calls,
             "after_close": caught(binding.manager_for_construction),
         }
-    candidate = hosted._Candidate(record, binding)
+    candidate = _CanonicalTranscriptCandidate(
+        record, binding, hosted.CodingHostedCatalogError, hosted._MAX_TRANSCRIPT_BYTES,
+    )
     with patch.object(
         _canonical_header, "canonical_transcript_revision", return_value="a" * 64
     ):
@@ -431,7 +438,7 @@ async def history_case(case, record):
         manager_type=hosted._HostedTranscript,
         writer_factory=hosted._HOSTED_FACTORY,
     )
-    with patch.object(hosted, "_revision", return_value="a" * 64):
+    with patch.object(_canonical_header, "canonical_transcript_revision", return_value="a" * 64):
         if case == "history-transfer":
             source = binding.take_resume_source()
             assert source.history_binding is actual
@@ -524,7 +531,7 @@ async def canonical(case, scope):
         path = record.path
         body = path.read_bytes()
         manager = candidate._binding.manager_for_construction()
-        assert record.projection.reference.revision == hosted._revision(path)
+        assert record.projection.reference.revision == catalog._source_revision(path)
         result = {
             "catalog_class": fq(type(catalog)),
             "manager_class": fq(type(manager)),
@@ -614,7 +621,7 @@ async def _observe(case):
         return await history_case(case, record)
     if case.startswith("validator-"):
         binding = hosted.CodingHostedCandidateBindingV1(record, Disposal())
-        claimed = hosted._Claimed(
+        claimed = _CanonicalClaimedCandidate(
             record.projection.reference,
             binding if case == "validator-valid" else object(),
         )
@@ -793,7 +800,22 @@ _PORTABLE_EXPECTED = json.loads(
 def test_original_hosted_catalog_values(case, tmp_path, monkeypatch):
     monkeypatch.setitem(globals(), "INPUTS", tmp_path)
     actual = observe(case)
+    expected = _PORTABLE_EXPECTED["observations"][case]
+    # The structural candidate tokens now come from AppHost. Keep the frozen
+    # values for their identity, transfer, failure and close observations.
+    if case == "candidate-claim":
+        expected = {
+            "result": {
+                **expected["result"],
+                "candidate_class": fq(_CanonicalTranscriptCandidate),
+                "claim_class": fq(_CanonicalClaimedCandidate),
+            },
+        }
+    elif case == "validator-valid":
+        expected = {
+            "result": {**expected["result"], "opened_class": fq(_CanonicalOpenedCandidate)},
+        }
     assert (
         normalize_declared_inputs(actual, case=case, input_root=tmp_path)
-        == _PORTABLE_EXPECTED["observations"][case]
+        == expected
     )

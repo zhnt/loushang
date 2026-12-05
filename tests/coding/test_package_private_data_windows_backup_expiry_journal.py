@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import stat
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -34,6 +35,39 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+
+
+@pytest.mark.parametrize("fail", (False, True))
+def test_expiry_transaction_keeps_restore_scope_through_exit(monkeypatch, fail):
+    journal_type = journal.CodingWindowsArchBackupExpiryJournal
+    restore_journal = journal.CodingWindowsArchPrivateDataRestoreJournal
+    layout, product, restore = object(), object(), object()
+    events = []
+
+    def admit(self):
+        assert self.layout is layout and self.product is product
+        events.append("admit")
+
+    @contextmanager
+    def borrow(self):
+        assert self.layout is layout and self.product is product
+        events.append("restore open")
+        try:
+            yield restore
+        finally:
+            events.append("restore close")
+
+    monkeypatch.setattr(journal_type, "__post_init__", admit)
+    monkeypatch.setattr(restore_journal, "__post_init__", lambda self: None)
+    monkeypatch.setattr(restore_journal, "transaction", borrow)
+    expected = pytest.raises(RuntimeError, match="expiry interrupted") if fail else nullcontext()
+    with expected, journal_type(layout, product).transaction() as active:
+        assert active.layout is layout and active.product is product
+        assert active.restore is restore
+        events.append("expiry in original scope")
+        if fail:
+            raise RuntimeError("expiry interrupted")
+    assert events == ["admit", "restore open", "expiry in original scope", "restore close"]
 
 
 def _candidate() -> tuple[

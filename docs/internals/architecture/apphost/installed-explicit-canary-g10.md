@@ -118,9 +118,9 @@ above remain unchanged; historical imports retain compatibility routes.
 | Component | Owner | Responsibility | Forbidden responsibility |
 | --- | --- | --- | --- |
 | `coding.cli.apphost` | Coding CLI | recognize exact command grammar, lazy-dispatch the operation, render the bounded report | construct AppHost/Hosting owners, read control files directly, expose raw failures |
-| `coding.hosted.canary` | Coding Product | bind the explicit request, Product control snapshot, ephemeral Session/profile/admission ports and G9 composition, and interpret the nonce response and settlement evidence | normal Coding bootstrap/session, AppServer/AppService, named mux, implicit selection |
+| `coding.hosted.canary` | Coding Product | bind the explicit request, Product control snapshot, ephemeral Session/profile/admission ports and G9 composition, and interpret the settled probe report | normal Coding bootstrap/session, AppServer/AppService, named mux, implicit selection |
 | `coding.hosted._canary_control` | Coding Product | supply the control file path, deployed record and snapshot types, and Product diagnostics | generic settings, Session persistence, global Hosting policy |
-| `coding.hosted._canary_child` | Coding Product | execute the bounded nonce challenge over stdout and exit | import AppHost, access Session/config/resources, accept commands, become a daemon |
+| Harness Worker attempt and `harness._worker_probe_child` | Harness Worker | launch and validate the bounded stdout challenge and close the original probe | select the Product or access Session/config/resources in the child |
 | `coding.hosted.composition` | Coding Product/AppHost edge | retain the sole G9 catalog/runtime/composition lifetime and phased settlement | parse CLI or discover Hosting/configuration |
 | AppHost public runtime | AppHost | exact catalog, Product/runtime, profile and Session-lease ownership | process launch, CLI, Product policy, persistence |
 | Hosting public process port | Hosting | shell-free native process launch, bounded stdio, wait/terminate/close, backend observations | interpret canary protocol or Product success |
@@ -211,16 +211,18 @@ that no prior owner is adoptable; it never discovers or adopts a process. Its
 `start` step asks the public Hosting process port to launch:
 
 ```text
-<current Python executable> -m loushang.coding.hosted._canary_child <nonce>
+<current Python executable> -m loushang.harness._worker_probe_child <nonce>
 ```
 
 The launch is shell-free, uses the validated cwd, a complete explicit effective
 environment built from a fixed minimum OS-bootstrap allowlist rather than the
 ambient environment, closed stdin, bounded stdout, and bounded stderr tail.
-Credential-like variables are never forwarded. The child emits exactly one
-versioned nonce response and exits. Coding validates the response and zero exit
-status; Hosting observations independently prove the native backend and
-process lifecycle. Semantic success is decided by Coding, not Hosting.
+The child emits one versioned nonce response and exits. The Harness Worker
+attempt checks the response through the original Hosting probe, which also
+checks the zero exit status and observes the backend and process lifecycle.
+Coding consumes the settled report and applies its Product selection policy.
+The historical `loushang.coding.hosted._canary_child` module forwards to the
+same executable entry point.
 
 The owner sequence is:
 

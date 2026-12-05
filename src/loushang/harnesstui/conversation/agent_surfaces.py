@@ -12,6 +12,10 @@ from loushang.harness.continuity import (
 )
 from loushang.harness.multiagent import HostCaller
 from loushang.harness.session import SessionApprovalInteractionPort
+from loushang.harness.session.inspection_projection import (
+    read_session_context_usage,
+    read_session_usage_snapshot,
+)
 from loushang.harnesstui.continuity import build_continuity_surface_view
 from loushang.harnesstui.conversation.agent_application import (
     AgentScreenApprovalHandler,
@@ -25,6 +29,7 @@ from loushang.harnesstui.conversation.fork import (
 from loushang.harnesstui.conversation.rename import (
     build_session_rename_surface_view,
 )
+from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
 from loushang.harnesstui.conversation.side_question import (
     build_side_question_surface_view,
 )
@@ -38,6 +43,15 @@ from loushang.harnesstui.surface.workflow import (
     ScreenSurfaceForkResult,
     ScreenSurfaceWorkflowPorts,
 )
+
+
+def bind_agent_screen_session_usage(
+    app: ScreenConversationApp,
+    read_session: Callable[[], object],
+) -> Callable[[], dict[str, object | None]]:
+    """Connect the status line and settings page to the active Session."""
+    app.context_usage_provider = lambda: read_session_context_usage(read_session())
+    return lambda: read_session_usage_snapshot(read_session())
 
 
 def build_standard_agent_screen_surface_workflow_ports(
@@ -233,4 +247,4 @@ def build_standard_agent_screen_surface_workflow_ports(
     )
 
 
-__all__ = ["build_standard_agent_screen_surface_workflow_ports"]
+__all__ = ["bind_agent_screen_session_usage", "build_standard_agent_screen_surface_workflow_ports"]

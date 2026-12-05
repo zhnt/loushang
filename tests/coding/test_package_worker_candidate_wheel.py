@@ -102,33 +102,19 @@ from loushang.coding.package.product_worker_history_checkpoint import (
     repair_coding_product_worker_history_checkpoint_append,
     rollback_coding_product_worker_history_checkpoint_tail,
 )
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_product_worker_v2_owner,
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
 )
 from loushang.coding.package.product_worker_history_retention import (
     review_coding_product_worker_history_retention,
 )
-from loushang.coding.package.product_worker_history_retire_v2 import (
-    retire_coding_product_worker_v2_history,
-)
-from loushang.coding.package.product_worker_history_rotate_v2 import (
-    seal_coding_product_worker_v1_history_for_v2,
-)
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    stage_coding_product_worker_v2_preparation,
-)
 from loushang.coding.package.product_worker_installed_native import (
-    _product_native_release_custody,
+    _PRODUCT_NATIVE_RELEASE,
     open_coding_product_installed_worker_release_reader,
 )
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeApprovalJournal,
-)
-from loushang.coding.package.product_worker_native_install import (
-    install_coding_product_worker_native_release,
-    repair_coding_product_worker_native_release,
-    review_coding_product_worker_native_release,
 )
 from loushang.coding.package.product_worker_native_release import (
     CodingLinuxWorkerReleaseCatalogReader,
@@ -243,7 +229,7 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resources.catalog_compatibility import (
+from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
 from loushang.coding.session.agent_session import AgentSession
@@ -689,6 +675,44 @@ def _run_independent_registered_worker_crash(
     _run_independent_ordinary_worker_turn_crash(workspace_path, transcript_dir_path)
 
 
+def _require_independent_registered_worker_crash(
+    workspace: Path, transcript_dir: Path,
+) -> None:
+    try:
+        child = subprocess.run(
+            (
+                sys.executable,
+                "-c",
+                (
+                    "from tests.coding.test_package_worker_candidate_wheel "
+                    "import _run_independent_registered_worker_crash; "
+                    "import sys; "
+                    "_run_independent_registered_worker_crash(*sys.argv[1:])"
+                ),
+                str(workspace),
+                str(transcript_dir),
+            ),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={
+                **os.environ,
+                "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
+            },
+            timeout=90,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise AssertionError(
+            "Independent registered Worker crash exceeded its 90 second deadline; "
+            f"stdout={error.stdout!r}; stderr={error.stderr!r}"
+        ) from error
+    assert child.returncode == 0, child.stderr
+
+
+_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS = 90
+
+
 def _verify_independent_ordinary_worker_turn_crash_recovery(
     *,
     workspace: Path,
@@ -717,6 +741,9 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                     sys.executable,
                     "-c",
                     (
+                        "import faulthandler; "
+                        f"faulthandler.dump_traceback_later({_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS // 3}, "
+                        "repeat=True); "
                         "from tests.coding.test_package_worker_candidate_wheel "
                         "import _run_independent_ordinary_worker_turn_crash; "
                         "import sys; "
@@ -729,12 +756,13 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                timeout=90,
+                timeout=_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS,
                 check=False,
             )
         except subprocess.TimeoutExpired as error:
             raise AssertionError(
-                "Independent ordinary Worker crash exceeded its 90 second deadline; "
+                "Independent ordinary Worker crash exceeded its "
+                f"{_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS} second deadline; "
                 f"stdout={error.stdout!r}; stderr={error.stderr!r}"
             ) from error
         assert child.returncode == 0, child.stderr
@@ -1433,14 +1461,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert packaged.returncode == 0, packaged.stderr
                 native_wheel_path = Path(packaged.stdout.decode().strip())
                 native_wheel = native_wheel_path.read_bytes()
-                review = review_coding_product_worker_native_release(
+                review = _PRODUCT_NATIVE_RELEASE.review(
                     product, wheel=native_wheel
                 )
                 native_approval = review.approval
                 assert review.scope_id == product.policy.project_scope_id
                 assert native_approval.wheel_sha256 == sha256(native_wheel).hexdigest()
                 assert review.review_id == (
-                    review_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.review(
                         product, wheel=native_wheel
                     ).review_id
                 )
@@ -1453,7 +1481,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     CodingWorkerNativeReleaseError,
                     match="approval is not current",
                 ):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1541,14 +1569,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     CodingWorkerNativeReleaseError,
                     match="unsettled staging debt",
                 ):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
                         wheel=native_wheel,
                     )
                 with pytest.raises(CodingWorkerNativeReleaseError):
-                    repair_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.repair(
                         product, approval_owner=approval_owner, approved=native_approval
                     )
                 assert not (product.state_root / "worker-native-release-v1").exists()
@@ -1558,7 +1586,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         product.state_root / ".worker-native-release-stage-complete"
                     )
                     complete_stage.mkdir(mode=0o700)
-                    custody = _product_native_release_custody()
+                    custody = _PRODUCT_NATIVE_RELEASE
                     custody._write_stage(
                         complete_stage,
                         custody._verified_wheel_members(native_wheel),
@@ -1589,7 +1617,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             CodingWorkerNativeReleaseError,
                             match="staged root changed",
                         ):
-                            repair_coding_product_worker_native_release(
+                            _PRODUCT_NATIVE_RELEASE.repair(
                                 product,
                                 approval_owner=approval_owner,
                                 approved=native_approval,
@@ -1599,12 +1627,12 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     ).exists()
                     complete_stage.unlink()
                     moved_stage.rename(complete_stage)
-                    native_reader = repair_coding_product_worker_native_release(
+                    native_reader = _PRODUCT_NATIVE_RELEASE.repair(
                         product, approval_owner=approval_owner, approved=native_approval
                     )
                     assert not complete_stage.exists()
                 else:
-                    native_reader = install_coding_product_worker_native_release(
+                    native_reader = _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1612,7 +1640,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                 installation_root = product.state_root / "worker-native-release-v1"
                 assert (
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1626,7 +1654,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         Namespace(action="install", wheel=str(native_wheel_path)),
                     ) == {"nativeClosure": native_reader.current_closure().to_dict()}
                 with pytest.raises(ValueError, match="does not match Wheel"):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -6662,7 +6690,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
                 product
             ) == (checkpoint, repaired, fresh, anchored)
         gc.prepare()
-        cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+        cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
         assert cutoffs == (1, 1, 1, 1, 1)
         sealed = publish_coding_product_worker_history_checkpoint(
             product, attempt_id=attempt_id
@@ -6671,24 +6699,24 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         assert all(
             snapshot.active_generation >= 1 for snapshot in sealed.stream_snapshots
         )
-        staged = stage_coding_product_worker_v2_preparation(
+        staged = _PRODUCT_HISTORY_CUTOVER.stage(
             product, first_retained_generations=cutoffs
         )
         assert staged.checkpoint_digest == sealed.record_digest
-        committed = commit_coding_product_worker_v2_owner(
+        committed = _PRODUCT_HISTORY_CUTOVER.commit_owner(
             product, first_retained_generations=cutoffs
         )
         assert committed.checkpoint_digest == sealed.record_digest
         gc.prepare()
-        assert retire_coding_product_worker_v2_history(product)
-        assert not retire_coding_product_worker_v2_history(product)
+        assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
+        assert not _PRODUCT_HISTORY_CUTOVER.retire_history(product)
         with product.gc_gate.read_guard():
             assert read_coding_product_worker_history_checkpoints_under_gc_guard(
                 product
             ) == (checkpoint, repaired, fresh, anchored, sealed)
         gc.prepare()
         assert (
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
             == committed
@@ -6790,30 +6818,9 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
     finally:
         before.close()
 
-    child = subprocess.run(
-        (
-            sys.executable,
-            "-c",
-            (
-                "from tests.coding.test_package_worker_candidate_wheel "
-                "import _run_independent_registered_worker_crash; "
-                "import sys; "
-                "_run_independent_registered_worker_crash(*sys.argv[1:])"
-            ),
-            str(workspace),
-            str(tmp_path / "registered-worker-transcripts"),
-        ),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
-        },
-        timeout=90,
-        check=False,
+    _require_independent_registered_worker_crash(
+        workspace, tmp_path / "registered-worker-transcripts",
     )
-    assert child.returncode == 0, child.stderr
 
     reopened = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -7120,7 +7127,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         publish_coding_product_worker_history_checkpoint(
             product, attempt_id=gate.attempt_id
         )
-        cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+        cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
         publish_coding_product_worker_history_checkpoint(
             product, attempt_id=gate.attempt_id
         )
@@ -7154,17 +7161,17 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             return intent
 
         with patch.object(RepairJournal, "read", read_repair_intent_while_gc_waits):
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
         assert gc_writer_thread is not None
         gc_writer_thread.join(timeout=2)
         assert gc_writer_finished.is_set()
         assert not gc_writer_errors
-        commit_coding_product_worker_v2_owner(
+        _PRODUCT_HISTORY_CUTOVER.commit_owner(
             product, first_retained_generations=cutoffs
         )
-        assert retire_coding_product_worker_v2_history(product)
+        assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
         assert not (product.state_root / "worker-start-gates.g00000000.jsonl").exists()
         archive_path = product.state_root / "worker-history-v2-no-effect-archive.json"
         archive_bytes = archive_path.read_bytes()
@@ -7406,17 +7413,17 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             product, attempt_id=prior_gate.attempt_id
         )
         if prior_cutover:
-            cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+            cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=prior_gate.attempt_id
             )
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
-            assert retire_coding_product_worker_v2_history(product)
+            assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
             gc.prepare()
         after_revoke = opt_in_owner.current(_PLUGIN)
         assert after_revoke is not None
@@ -7429,30 +7436,9 @@ def test_registered_worker_recovery_reopens_v2_active_history(
     finally:
         prior_owner.close()
 
-    child = subprocess.run(
-        (
-            sys.executable,
-            "-c",
-            (
-                "from tests.coding.test_package_worker_candidate_wheel "
-                "import _run_independent_registered_worker_crash; "
-                "import sys; "
-                "_run_independent_registered_worker_crash(*sys.argv[1:])"
-            ),
-            str(workspace),
-            str(tmp_path / "v2-registered-transcripts"),
-        ),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(Path(__file__).resolve().parents[2] / "src"),
-        },
-        timeout=90,
-        check=False,
+    _require_independent_registered_worker_crash(
+        workspace, tmp_path / "v2-registered-transcripts",
     )
-    assert child.returncode == 0, child.stderr
     reopened = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
@@ -7503,7 +7489,7 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=gate.attempt_id
             )
-            cutoffs = seal_coding_product_worker_v1_history_for_v2(product)
+            cutoffs = _PRODUCT_HISTORY_CUTOVER.seal_history(product)
             assert cutoffs[-1] > 0
             publish_coding_product_worker_history_checkpoint(
                 product, attempt_id=gate.attempt_id
@@ -7516,13 +7502,13 @@ def test_registered_worker_recovery_reopens_v2_active_history(
             )
             assert prior_review.missing_proofs == (), prior_review.missing_proofs
             assert no_effect_review.missing_proofs == (), no_effect_review.missing_proofs
-            stage_coding_product_worker_v2_preparation(
+            _PRODUCT_HISTORY_CUTOVER.stage(
                 product, first_retained_generations=cutoffs
             )
-            commit_coding_product_worker_v2_owner(
+            _PRODUCT_HISTORY_CUTOVER.commit_owner(
                 product, first_retained_generations=cutoffs
             )
-            assert retire_coding_product_worker_v2_history(product)
+            assert _PRODUCT_HISTORY_CUTOVER.retire_history(product)
             gc.prepare()
     finally:
         reopened.close()

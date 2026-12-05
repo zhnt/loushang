@@ -7,8 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._legacy_inventory import (
-    LEGACY_REVIEW_DIGEST,
-    legacy_operation_digest,
+    legacy_fence_removal_operation_id,
     legacy_review_scalar_schema,
 )
 from loushang.harness.package_product._legacy_local_review import (
@@ -50,6 +49,20 @@ if TYPE_CHECKING:
     from .legacy_builtin_review import CodingLegacyBuiltinOnlyReviewV1
 
 
+def shared_coding_legacy_builtin_removal_operation_id(
+    first_fence_id: str, plugin_id: str
+) -> str:
+    """Use one tombstone across separately reviewed active local Installations."""
+    return legacy_fence_removal_operation_id(
+        first_fence_id,
+        plugin_id,
+        builtin_ids=_BUILTINS,
+        prefix="coding-legacy-builtin-remove:",
+        domain="loushang.coding-legacy-builtin-removal/v1",
+        invalid_identity="Coding legacy builtin removal identity is invalid",
+    )
+
+
 @compatibility_record
 class CodingLegacyLocalAdoptionReviewV1(LegacyLocalReviewRecord):
     """Exact inputs to show an operator; this grants no publication authority."""
@@ -67,14 +80,7 @@ class CodingLegacyLocalAdoptionReviewV1(LegacyLocalReviewRecord):
     _disable_type = CodingScopedLegacyDisableV1
     _builtin_intent_type = CodingLegacyBuiltinIntentV1
 
-    def removed_builtin_operation_id(self, plugin_id: str) -> str:
-        """Stable Product tombstone command for a reviewed old removal."""
-
-        if plugin_id not in self.removed_builtin_ids:
-            raise ValueError("Builtin removal is absent from the legacy review")
-        return shared_coding_legacy_builtin_removal_operation_id(
-            self.first_fence_id, plugin_id
-        )
+    _fence_removal_operation = staticmethod(shared_coding_legacy_builtin_removal_operation_id)
 
 
 CodingLegacyLocalAdoptionReviewV1._schema = legacy_review_scalar_schema(
@@ -85,22 +91,6 @@ CodingLegacyLocalAdoptionReviewV1._schema = legacy_review_scalar_schema(
     "configured_plugin_source_scope",
     "review_id",
 )
-
-
-def shared_coding_legacy_builtin_removal_operation_id(
-    first_fence_id: str, plugin_id: str
-) -> str:
-    """Use one tombstone across separately reviewed active local Installations."""
-
-    if (
-        not isinstance(first_fence_id, str)
-        or LEGACY_REVIEW_DIGEST.fullmatch(first_fence_id) is None
-        or plugin_id not in _BUILTINS
-    ):
-        raise ValueError("Coding legacy builtin removal identity is invalid")
-    return "coding-legacy-builtin-remove:" + legacy_operation_digest(
-        "loushang.coding-legacy-builtin-removal/v1", first_fence_id, plugin_id
-    )
 
 
 def _reviewed_local_builtin_choices(

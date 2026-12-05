@@ -287,7 +287,7 @@ def test_flow(monkeypatch, flow, scenario):
         return NS(native_closure=get_closure, expectation="backend-expectation")
 
     monkeypatch.setattr(
-        w, "read_coding_windows_worker_installed_backend_release", backend
+        w.CodingWindowsWorkerInstalledBackendV1, "_read", staticmethod(backend)
     )
     opt_in = p.CodingWorkerOptInV1(
         policy.plugin_id,

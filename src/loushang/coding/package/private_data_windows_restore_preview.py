@@ -18,20 +18,18 @@ from .private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
 )
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
-from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 from .private_data_windows_restore_journal import (
+    _CodingRestoreHistoryPreview,
     _CodingWindowsRestoreEvidence,
-    _hold_restore_history,
 )
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
+class CodingWindowsArchPrivateDataRestorePreview(
+    _CodingWindowsRestoreEvidence, _CodingRestoreHistoryPreview,
+):
     layout: CodingPluginLifecycleStateLayout
     product: _WindowsPrivateDataProduct
-
-    def __post_init__(self) -> None:
-        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product, read_only=True)
 
     def preview(
         self, key: PluginInstallationKeyV1, backup_id: str
@@ -41,8 +39,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     def verify_confirmation(
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        with _hold_restore_history(self.layout, self.product) as history:
-            return history.verify_confirmation(plan, confirmation_id)
+        return self._read_restore_history(lambda history: history.verify_confirmation(plan, confirmation_id))
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestorePreview"]

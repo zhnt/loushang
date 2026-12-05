@@ -218,8 +218,10 @@ def observe(kind, case, patch):
     )
     expiry_scope = getattr(code, "_windows_arch_expiry_transaction", None)
     restore_history = getattr(code, "_hold_restore_history", None)
+    expiry_preview_type = getattr(code, "CodingWindowsArchPrivateDataBackupExpiryPreview", None)
+    bound_history = hasattr(expiry_preview_type, "_restore_history_reader")
     read_expiry = kind == "expiry" and (
-        restore_history is not None or hasattr(code, "_CodingWindowsRestoreReader")
+        restore_history is not None or hasattr(code, "_CodingWindowsRestoreReader") or bound_history
     )
     if shared_restore_evidence:
         bindings = importlib.import_module(
@@ -249,7 +251,8 @@ def observe(kind, case, patch):
         patch.setattr(restore_type, "_archive_parent_for", staticmethod(lambda *a: parent))
         patch.setattr(restore_type, "_deletion_journal", staticmethod(Deletion))
     elif expiry_owns_preview:
-        patch.setattr(bindings, "backup_parent", lambda *a: parent)
+        if not read_expiry:
+            patch.setattr(bindings, "backup_parent", lambda *a: parent)
     else:
         patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
         if not shared_expiry:
@@ -266,9 +269,12 @@ def observe(kind, case, patch):
             type(bindings._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     elif shared_expiry:
-        plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
-        if not expiry_owns_preview:
+        if read_expiry:
+            plan_owner = importlib.import_module(expiry_preview_type._preview_expiry_from_history.__module__)
+        elif not expiry_owns_preview:
             plan_owner = restore_core
+        else:
+            plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
         patch.setattr(plan_owner, "latest_deleted_target_receipt", latest)
         restore_type = bindings.CodingWindowsArchPrivateDataRestoreTransaction
         Transaction._plan_type = restore_type._plan_type
@@ -302,8 +308,8 @@ def observe(kind, case, patch):
         cls = code.CodingWindowsArchPrivateDataRestorePreview
         if shared_restore_evidence or hasattr(code, "preview_windows_restore"):
             patch.setattr(restore_core, "WindowsPrivateDirectoryAcl", ACL)
-        if hasattr(code, "_ARCH_TARGET_ACCESS"):
-            patch.setattr(type(code._ARCH_TARGET_ACCESS), "hold_read", lambda *_, **_options: offline())
+        if targets is not None:
+            patch.setattr(type(targets), "hold_read", lambda *_, **_options: offline())
         else:
             patch.setattr(
                 code,
@@ -346,16 +352,19 @@ def observe(kind, case, patch):
         cls = code.CodingWindowsArchPrivateDataBackupExpiryPreview
         if read_expiry:
             patch.setattr(
-                type(code._ARCH_TARGET_ACCESS), "hold_read",
+                type(cls._targets if bound_history else code._ARCH_TARGET_ACCESS), "hold_read",
                 lambda *a, read_only: transaction() if read_only else pytest.fail("write fence"),
             )
             def bind_restore(_layout, _product, descriptor):
                 assert descriptor == 20
                 return Transaction()
-            reader_module = (
-                importlib.import_module(restore_history.__module__) if restore_history else code
-            )
-            patch.setattr(reader_module, "_CodingWindowsRestoreReader", bind_restore)
+            if bound_history:
+                patch.setattr(cls, "_restore_history_reader", staticmethod(bind_restore))
+            else:
+                reader_module = (
+                    importlib.import_module(restore_history.__module__) if restore_history else code
+                )
+                patch.setattr(reader_module, "_CodingWindowsRestoreReader", bind_restore)
         else:
             patch.setattr(
                 code if expiry_scope is None else bindings,

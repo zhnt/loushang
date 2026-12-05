@@ -113,6 +113,19 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
     _plan_type: type[_PlanT]
     _archive_type: type[_ArchiveT]
 
+    def _preview_expiry_from_history(
+        self,
+        restore: WindowsPrivateRestoreHistory[Any, Any, Any, _SourceT, Any],
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        confirmation_id: str,
+    ) -> _PlanT:
+        """Use the captured read-only Desired state paired with the restore view."""
+        return self._plan_expiry(
+            restore, key, backup_id, confirmation_id,
+            snapshot=lambda: restore._capture_desired()[0],
+        )
+
     def _plan_expiry(
         self,
         restore: WindowsPrivateRestoreHistory[Any, Any, Any, _SourceT, Any],
@@ -186,6 +199,11 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
         )
 
 
+class _ExpiryProduct(Protocol):
+    @property
+    def state_root(self) -> Path: ...
+
+
 class WindowsPrivateExpiryTransaction(
     WindowsPrivateExpiryEvidence[_PlanT, _ArchiveT, _SourceT, R],
     ExpiryJournalTransitions[_EventT],
@@ -200,7 +218,8 @@ class WindowsPrivateExpiryTransaction(
     _completed_phrase: ClassVar[str] = "already completed"
     _confirmation_type: type[_ConfirmationT]
     layout: object
-    product: object
+    product: _ExpiryProduct
+    _bind_product: Callable[..., None]
 
     def confirm(
         self, plan: _PlanT, *, actor_id: str, policy_revision: str
@@ -220,7 +239,10 @@ class WindowsPrivateExpiryTransaction(
         require_current_expiry_plan(plan, self._preview_plan, label=self._label)
 
     def _require_preview_binding(self) -> None:
-        raise NotImplementedError
+        self._bind_product(self.layout, self.product)
+        require_windows_expiry_restore_binding(
+            self.restore, layout=self.layout, product=self.product, label=self._label,
+        )
 
     def _preview_plan(
         self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
@@ -402,7 +424,7 @@ class WindowsPrivateExpiryTransaction(
 
     @property
     def _state_root(self) -> Path:
-        raise NotImplementedError
+        return self.product.state_root
 
     @classmethod
     def _decode_event(cls, raw: bytes) -> _EventT:

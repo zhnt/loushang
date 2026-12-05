@@ -3,41 +3,30 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyProductReplay,
-    adopt_legacy_local_data,
 )
 
 from .legacy_builtin_acceptance import read_coding_first_b_builtin_only_acceptance
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
-from .legacy_data_trust import LEGACY_LOCAL_DATA_TRUST_CLASSES
 from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_acceptance
 from .legacy_installation_inventory import _read_legacy_inventory
-from .legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
-    reopen_coding_legacy_installed_local_acceptance,
-)
-from .legacy_local_adoption_read import coding_legacy_local_data_adoption_settled
-from .legacy_local_binding_owner import bind_coding_accepted_legacy_local_source
+from .legacy_local_acceptance import CodingLegacyLocalAcceptanceV1
 from .legacy_local_installation import (
+    _LOCAL_ADOPTIONS,
     CodingLegacyLocalEnablementReceiptV1,
     CodingLegacyLocalInstallReceiptV1,
-    _legacy_local_adoption_binding,
 )
 from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
 from .product_runtime import (
-    CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     bootstrap_coding_accepted_disabled_only_product_plugins,
     bootstrap_coding_builtin_product_plugins,
 )
-
-_REMOVAL_LABEL = "Coding removed builtin Product"
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,32 +37,6 @@ class CodingLegacyLocalSkillAdoptionV1:
 
 
 CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
-
-
-def adopt_coding_legacy_local_skill_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyLocalSkillAdoptionV1:
-    """Accept exact old evidence, install one Skill, then seed checked-in base.
-
-    Each transition is independently replayable. An already accepted review
-    can finish after its original Source disappears if its Wheel was bound.
-    """
-
-    return adopt_coding_legacy_local_data_review(
-        lifecycle,
-        workspace=workspace,
-        plugin_id=plugin_id,
-        accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        resource_kind="skill",
-    )
 
 
 def adopt_coding_legacy_local_data_review(
@@ -88,26 +51,10 @@ def adopt_coding_legacy_local_data_review(
 ) -> CodingLegacyLocalDataAdoptionV1:
     """Finish one type-selected, reviewed local data Resource adoption."""
 
-    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
-    acceptance, installation, enablement = adopt_legacy_local_data(
-        binding,
-        replay_prior_choices=partial(
-            replay_coding_posix_legacy_product_cutover, lifecycle, binding.open_settings,
-            workspace=workspace, before_local_adoption=True,
-        ),
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        bind_source=partial(
-            bind_coding_accepted_legacy_local_source,
-            lifecycle,
-            plugin_id=plugin_id,
-            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        ),
-        accepted_review_id=accepted_review_id,
-        resource_kind=resource_kind,
-        trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
-        product_label="Coding",
-        removal_label=_REMOVAL_LABEL,
+    acceptance, installation, enablement = _PRODUCT_REPLAY.adopt_local(
+        lifecycle, workspace=workspace, plugin_id=plugin_id,
+        accepted_review_id=accepted_review_id, runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
     )
     return CodingLegacyLocalSkillAdoptionV1(
         acceptance=acceptance,
@@ -119,11 +66,9 @@ def adopt_coding_legacy_local_data_review(
     )
 
 
-replay_coding_posix_legacy_product_cutover = PosixLegacyProductReplay(
+_PRODUCT_REPLAY = PosixLegacyProductReplay(
+    local_adoptions=_LOCAL_ADOPTIONS,
     read_inventory=_read_legacy_inventory,
-    read_local_acceptance=reopen_coding_legacy_installed_local_acceptance,
-    local_adoption_settled=coding_legacy_local_data_adoption_settled,
-    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     disabled=(
         read_coding_first_b_disabled_only_acceptance,
         bootstrap_coding_accepted_disabled_only_product_plugins,
@@ -143,12 +88,12 @@ replay_coding_posix_legacy_product_cutover = PosixLegacyProductReplay(
         "Coding old local removals need explicit adoption before active locals"
     ),
     sources_pending="Coding old local Skills need explicit adoption or retry",
-).replay
+)
+replay_coding_posix_legacy_product_cutover = _PRODUCT_REPLAY.replay
 
 
 __all__ = [
     "CodingLegacyLocalDataAdoptionV1",
     "CodingLegacyLocalSkillAdoptionV1",
     "adopt_coding_legacy_local_data_review",
-    "adopt_coding_legacy_local_skill_review",
 ]

@@ -43,6 +43,7 @@ class CodingCliAgentInvocationAdapter(_CliAgentInvocationAdapter):
 
     _product_label = "Coding"
     _executable_name = "loushang"
+    _invocation_profile = "read-only-v1"
     _forbidden_tool_names = _SUBPROCESS_FORBIDDEN_TOOL_NAMES
 
     def __init__(
@@ -73,35 +74,8 @@ class CodingCliAgentInvocationAdapter(_CliAgentInvocationAdapter):
     def _default_agent_types(self) -> AgentTypeRegistry:
         return coding_read_only_agent_types()
 
-    def _invocation_command(
-        self,
-        executable: str,
-        spec: AgentTypeSpec,
-        cwd: Path,
-        allowed_tools: tuple[str, ...],
-        model_ref: str | None,
-    ) -> tuple[str, ...]:
-        command = [
-            executable,
-            "--mode",
-            "print",
-            "--no-session",
-            "--agent-invocation-profile",
-            "read-only-v1",
-            "--no-context-files",
-            "--system-prompt",
-            (
-                f"{coding_agent_type_system_prompt(spec.name)}\n\n"
-                f"{_ONE_SHOT_READ_ONLY_PROMPT}"
-            ),
-            "--tools",
-            ",".join(allowed_tools),
-            "--cwd",
-            str(cwd),
-        ]
-        if model_ref is not None:
-            command.extend(("--model", model_ref))
-        return tuple(command)
+    def _invocation_prompt(self, spec: AgentTypeSpec) -> str:
+        return f"{coding_agent_type_system_prompt(spec.name)}\n\n{_ONE_SHOT_READ_ONLY_PROMPT}"
 
 
 def register_coding_agent_delegate_tool(

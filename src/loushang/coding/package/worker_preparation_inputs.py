@@ -5,11 +5,11 @@ from __future__ import annotations
 from functools import partial
 
 from loushang.coding.package.product_worker_activation_state import (
+    CodingWindowsWorkerActivationStateStore,
     open_coding_product_worker_activation_state_store,
-    open_coding_windows_product_worker_activation_state_store,
 )
 from loushang.coding.package.product_worker_capability import (
-    _bind_query_authority,
+    CodingProductWorkerCapabilityAuthority,
 )
 from loushang.coding.package.product_worker_cleanup_evidence import (
     CodingPosixWorkerCleanupEvidenceAuthority,
@@ -70,7 +70,7 @@ _POSIX_PREPARATION = _PosixWorkerPreparationBindings(
     start_gate=CodingProductWorkerStartGate,
 )
 _WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
-    open_state=open_coding_windows_product_worker_activation_state_store,
+    open_state=CodingWindowsWorkerActivationStateStore,
     open_supervisor=open_coding_windows_product_worker_supervisor_journal,
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_PROGRAM,
@@ -81,7 +81,7 @@ _WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
 
 bind_pending_provider = partial(
     CodingPreparedWorkerProvider._bind_pending_prepare,
-    bind_authority=_bind_query_authority,
+    bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
     capability_id=_WORKER_SESSION_COMPOSITION.worker_definition.capability_id,
     facet_id=CODING_WORKER_QUERY_FACET_ID,
     parent_failure=_parent_failure,

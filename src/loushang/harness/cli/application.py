@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import inspect
 import json
@@ -11,13 +12,26 @@ from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
+from re import Pattern
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Protocol,
+    TextIO,
+    TypeAlias,
+    TypeVar,
+    cast,
+)
 
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
     agent_cli_bootstrap_args,
+    agent_tool_selection,
     apply_agent_offline_mode,
+    copy_agent_cli_tool_registry,
+    prepare_agent_cli_runtime_options,
     resolve_agent_cli_model_selection,
     resolve_agent_session_dir,
 )
@@ -33,6 +47,8 @@ from loushang.harness.cli.launch import (
     cli_static_error,
     resolve_effective_tui,
 )
+from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
+from loushang.harness.cli.parser import RootCommandRoute, dispatch_root_command
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import PluginManagementCliBinding
 from loushang.harness.cli.resource_toggles import (
@@ -45,8 +61,13 @@ from loushang.harness.cli.session_configuration import (
 )
 from loushang.harness.cli.session_resolution import (
     SessionResolutionRuntime,
+    configure_agent_cli_session_discovery,
     resolve_agent_cli_continuity_session,
     resolve_agent_cli_session,
+)
+from loushang.harness.diagnostics.observability_runtime import (
+    ProblemSourceResolver,
+    startup_observability_context,
 )
 from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.plugin_management.desired_command import (
@@ -54,6 +75,7 @@ from loushang.harness.plugin_management.desired_command import (
     PluginDesiredRepairResultV1,
 )
 from loushang.harness.session.model_preferences import apply_session_model_preference
+from loushang.harness.tools.authoring import write_echo_extension_scaffold
 from loushang.harness.tools.workspace import (
     ToolPolicyEvaluator,
     WorkspaceToolRuntimeSettings,
@@ -62,18 +84,22 @@ from loushang.harness.tools.workspace import (
 from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 if TYPE_CHECKING:
-    from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
+    from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
+    from loushang.harness.cli.agent_args import AgentCliOperationArgs
+    from loushang.harness.cli.plugin_preview import _BindPreviewQuery
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
-    )
-    from loushang.harness.package_product._legacy_runtime import (
-        LegacyPluginLifecycleLayout,
     )
     from loushang.harness.plugin_management.current_preview import (
         LocalKind,
         LocalSource,
     )
+    from loushang.harness.session.agent_product_runtime import (
+        _ConfiguredSessionResumePlanning,
+    )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
 ArgsT = TypeVar("ArgsT")
@@ -151,11 +177,11 @@ def run_guarded_cli_operation(
 
 
 def run_plugin_current_preview(
+    args: AgentCliOperationArgs,
     *,
-    bind_query: Callable[[], tuple[LegacyPluginLifecycleLayout, _ConfigurablePreviewQuery]],
+    project_root: Path,
+    bind_query: _BindPreviewQuery,
     product_id: str,
-    composition_set: str | None,
-    preview_composition_set: str | None,
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
     workspace_guard: Callable[[], None],
@@ -171,8 +197,10 @@ def run_plugin_current_preview(
     )
 
     def project() -> CliPhaseResult[str]:
-        layout, query = bind_query()
+        query = bind_query(project_root, workspace_guard=workspace_guard)
         configured = query.configured_capabilities()
+        composition_set = args.composition_set
+        preview_composition_set = args.preview_composition_set
         if (
             preview_composition_set is not None
             and composition_set is not None
@@ -186,7 +214,7 @@ def run_plugin_current_preview(
             PluginCurrentPreviewRequestV1(
                 correlation_id="cli:preview-current-plugins",
                 product_id=product_id,
-                scope_id=layout.scope_id,
+                scope_id=query.layout.scope_id,
                 composition_set_id=selected,
             ),
             requested_composition=lambda: describe_composition(selected),
@@ -316,6 +344,9 @@ def run_standalone_plugin_management(
             return 1
     explanation_id = args.explain_plugin_operation
     if repair_id is None and explanation_id is None:
+        if not options_match(args, ("preview_current_plugins", "composition_set", "preview_composition_set")):
+            stderr.write("Error: plugin_preview_operation_conflict\n")
+            return 2
         return preview(
             args, project_root=root, workspace_guard=client.assert_workspace_current,
             stdout=output, stderr=stderr,
@@ -364,6 +395,87 @@ def run_standalone_plugin_management(
     output.write(json.dumps(receipt.to_dict(), sort_keys=True) + "\n")
     operation = None if receipt.result is None else receipt.result.operation.result
     return 0 if operation is not None and operation.disposition == "succeeded" else 1
+
+
+class _ExtensionSmoke(Protocol):
+    def __call__(
+        self, source_file: str, /, *, tool_name: str, arguments: dict[str, object],
+        expected_text: str | None,
+    ) -> dict[str, object]: ...
+
+
+def run_authoring_extension_cli(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    destination_help: str,
+    smoke_help: str,
+    create_source: Callable[[str], dict[str, object]],
+    smoke_source: _ExtensionSmoke,
+) -> int:
+    """Run the authoring command and emit its original report."""
+    parser = argparse.ArgumentParser(prog=program, description=description)
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="create one no-replace Extension file")
+    init.add_argument("destination", help=destination_help)
+    smoke = commands.add_parser("smoke", help=smoke_help)
+    smoke.add_argument("source_file")
+    smoke.add_argument("--tool", required=True)
+    smoke.add_argument(
+        "--arguments", default="{}", help="JSON object of tool arguments"
+    )
+    smoke.add_argument("--expect", help="text expected in the tool result")
+    args = parser.parse_args(argv)
+    if args.command == "init":
+        try:
+            report = create_source(args.destination)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return 0
+    try:
+        arguments = json.loads(args.arguments)
+    except json.JSONDecodeError as exc:
+        parser.error(f"--arguments must be a JSON object: {exc}")
+    if not isinstance(arguments, dict) or any(
+        not isinstance(key, str) for key in arguments
+    ):
+        parser.error("--arguments must be a JSON object")
+    report = smoke_source(
+        args.source_file,
+        tool_name=args.tool,
+        arguments=arguments,
+        expected_text=args.expect,
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
+
+
+def create_authoring_extension_source(
+    destination: str | Path, *, name_pattern: Pattern[str], program: str, profile_id: str,
+) -> dict[str, object]:
+    """Create a trusted single-file Extension without replacing existing source."""
+
+    source, tool_name = write_echo_extension_scaffold(destination, name_pattern=name_pattern)
+    return {
+        "sourcePath": str(source),
+        "profile": profile_id,
+        "sourceLoad": "not_checked",
+        "sessionSelection": "not_checked",
+        "toolUse": "not_checked",
+        "smokeCommand": [
+            program,
+            "smoke",
+            str(source),
+            "--tool",
+            tool_name,
+            "--arguments",
+            '{"message":"hello"}',
+            "--expect",
+            f"{source.stem}: hello",
+        ],
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,6 +577,33 @@ class AgentCliStatePreparationPorts(Generic[AgentArgsT]):
     is_remote_plugin_source: Callable[[str], bool] | None = None
     on_policy_denied: Callable[[object, str, str | None], None] | None = None
     format_error: Callable[[BaseException], str] = str
+
+
+def prepare_agent_cli_registry(
+    services: object,
+    runtime_settings: WorkspaceToolRuntimeSettings,
+    approval_resolver: object,
+    *,
+    build_registry: Callable[..., object],
+) -> object:
+    """Pass the prepared Session services to the Product's registry factory."""
+    return build_registry(
+        diagnostics_service=getattr(services, "diagnostics_service", None),
+        settings_manager=getattr(services, "settings_manager", None),
+        approval_resolver=approval_resolver,
+        runtime_settings=runtime_settings,
+    )
+
+
+def prepare_agent_cli_interactive_approval(
+    fallback: ApprovalResolver | None = None,
+) -> InteractiveApprovalResolver:
+    from loushang.harness.approval import (
+        HeadlessApprovalResolver,
+        InteractiveApprovalResolver,
+    )
+
+    return InteractiveApprovalResolver(fallback=fallback or HeadlessApprovalResolver(mode="deny"))
 
 
 async def prepare_agent_cli_application_state(
@@ -827,13 +966,19 @@ async def configure_bound_agent_cli_session(
     )
 
 
+def agent_cli_startup_observability(
+    context: CliBootstrapContext[AgentArgsT], state: AgentCliApplicationState[AgentArgsT], *,
+    source_resolver: ProblemSourceResolver,
+) -> AbstractContextManager[None]:
+    return startup_observability_context(
+        args=context.args, services=state.services, cwd=context.project_root, source_resolver=source_resolver,
+    )
+
+
 async def run_agent_cli_continuity_bootstrap(
     context: CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object],
     *,
-    open_composition: Callable[
-        [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
-        Awaitable[_ContinuityCompositionLifetime],
-    ],
+    open_composition: Callable[..., Awaitable[_ContinuityCompositionLifetime]],
     shutdown_continuity: Callable[[object], Awaitable[None]],
     run_picker: Callable[..., Awaitable[_ContinuitySelection | None]],
     cleanup_label: str,
@@ -853,7 +998,14 @@ async def run_agent_cli_continuity_bootstrap(
         )
     session = await resolve_agent_cli_continuity_session(
         context.runtime,
-        open_composition=lambda: open_composition(context),
+        open_composition=lambda: open_composition(
+            context.runtime,
+            settings_manager=context.state.settings_manager,
+            session_dir=context.state.session_dir,
+            cwd=bootstrap.project_root,
+            all_sessions=context.state.args.all_sessions,
+            diagnostics_service=getattr(context.state.services, "diagnostics_service", None),
+        ),
         shutdown_continuity=shutdown_continuity,
         run_picker=run_picker,
         stdin=bootstrap.stdin,
@@ -970,6 +1122,74 @@ def build_agent_cli_application_ports(
         dispose_runtime=binding.dispose_runtime,
         format_error=binding.format_error,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCliScreenStartup:
+    workspace: Callable[[tuple[str, ...]], Path | None]
+    run: Callable[[tuple[str, ...], Path], Awaitable[int]]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentCliEntryLaunch(Generic[AgentArgsT]):
+    application: AgentCliApplicationBinding[AgentArgsT]
+    run_prepared: Callable[[], Awaitable[int]] | None = None
+    screen: AgentCliScreenStartup | None = None
+
+
+async def run_agent_cli_entry(
+    argv: Sequence[str] | None, *,
+    stdin: TextIO | None, stdout: TextIO | None, stderr: TextIO | None,
+    cwd: str | Path | None,
+    reject_usage: Callable[[tuple[str, ...], TextIO], bool],
+    parse_args: Callable[
+        [Sequence[str], TextIO, Mapping[str, object] | None, bool],
+        CliParseResult[AgentArgsT],
+    ],
+    package_mutation_requested: Callable[[tuple[str, ...]], bool],
+    require_package_workspace: Callable[[Path], None],
+    management_requested: Callable[[tuple[str, ...]], bool],
+    run_management: Callable[..., int],
+    management_help: Callable[[], str],
+    root_commands: Callable[[], Sequence[RootCommandRoute]],
+    build_launch: Callable[[ProductHostLifecycle], AgentCliEntryLaunch[AgentArgsT]],
+) -> int:
+    """Run preflight and standalone commands before acquiring the application host."""
+    raw_argv = tuple(argv or ())
+    resolved_stderr = stderr or sys.stderr
+    if reject_usage(raw_argv, resolved_stderr):
+        return 2
+    if package_mutation_requested(raw_argv):
+        candidate = parse_args(raw_argv, resolved_stderr, None, True)
+        refusal = preflight_product_package_wheels(
+            candidate.args, cwd=cwd, require_workspace=require_package_workspace,
+            stderr=resolved_stderr,
+        )
+        if refusal is not None:
+            return refusal
+    if management_requested(raw_argv):
+        parsed = parse_args(raw_argv, resolved_stderr, None, False)
+        if parsed.args is None:
+            return parsed.exit_code or 2
+        if parsed.args.help:
+            (stdout or sys.stdout).write(management_help())
+            return 0
+        return run_management(parsed.args, cwd=cwd, stdout=stdout, stderr=resolved_stderr)
+    command_status = await dispatch_root_command(
+        raw_argv, root_commands(), stdin=stdin, stdout=stdout or sys.stdout, stderr=resolved_stderr,
+    )
+    if command_status is not None:
+        return command_status
+    launch = build_launch(ProductHostLifecycle.resolve(
+        stdin=stdin, stdout=stdout, stderr=resolved_stderr,
+    ))
+    if launch.run_prepared is not None:
+        return await launch.run_prepared()
+    if launch.screen is not None:
+        workspace = launch.screen.workspace(raw_argv)
+        if workspace is not None:
+            return await launch.screen.run(raw_argv, workspace)
+    return await run_agent_cli_application(raw_argv, binding=launch.application, cwd=cwd)
 
 
 async def run_agent_cli_application(
@@ -1208,6 +1428,87 @@ def invoke_cli_builder(
         if _accepts_keyword(builder, name):
             kwargs[name] = value
     return builder(**kwargs)
+
+
+_InvocationProfileT = TypeVar("_InvocationProfileT")
+_ResumeCompositionT = TypeVar("_ResumeCompositionT")
+
+
+def build_agent_cli_runtime(
+    *,
+    args: AgentCliArgs,
+    cwd: Path,
+    session_dir: Path,
+    services: BootstrapServices,
+    tool_registry: WorkspaceToolRegistry,
+    approval_resolver: object | None,
+    tool_policy_evaluator: object | None,
+    delegate_name: str,
+    load_delegate: Callable[[], Callable[..., object]],
+    resolve_invocation: Callable[[str], _InvocationProfileT],
+    invocation_service_options: Callable[[_InvocationProfileT], Mapping[str, object]],
+    create_services: Callable[..., object],
+    build_runtime: Callable[..., RuntimeT],
+    build_delegated_runtime: Callable[..., RuntimeT],
+    select_composition: Callable[[str | None, object], str],
+    configure_worker: Callable[[str, dict[str, object], bool], None],
+    load_resume_runtime: Callable[[], type[_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]]],
+    resolve_resume_composition: Callable[[str], _ResumeCompositionT],
+    missing_resume_composition: str,
+    enable_multiagent: bool,
+) -> RuntimeT:
+    """Construct the selected CLI runtime before publishing its Session discovery."""
+    allowed, active = agent_tool_selection(args)
+    runtime_registry = copy_agent_cli_tool_registry(
+        args, tool_registry, allowed, delegate_name=delegate_name, load_delegate=load_delegate,
+    )
+    profile_id = getattr(args, "agent_invocation_profile", None)
+    profile = resolve_invocation(profile_id) if profile_id is not None else None
+    resource_args = replace(args, no_context_files=True) if profile is not None else args
+    options = prepare_agent_cli_runtime_options(
+        resource_args, session_dir=session_dir, services=services, create_services=create_services,
+        create_services_options=invocation_service_options(profile) if profile is not None else None,
+        tool_registry=runtime_registry, tool_selection=(allowed, active),
+        approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
+    )
+    options["enable_multiagent"] = enable_multiagent
+    if profile is not None:
+        options["product_profile"] = profile
+    capabilities = getattr(services.settings_manager.get_settings(), "capabilities", {})
+    composition = None
+    if profile is None:
+        requested = getattr(args, "composition_set", None)
+        composition = select_composition(requested, capabilities)
+        options.update(
+            composition_set=composition,
+            composition_set_explicit=getattr(args, "composition_set", None) is not None,
+            composition_choice_from_cli=True,
+        )
+
+    worker_plugin = getattr(args, "worker_query_plugin", None)
+    if worker_plugin is not None:
+        configure_worker(worker_plugin, options, profile is not None)
+    runtime = (build_delegated_runtime if profile is not None else build_runtime)(**options)
+    if profile is None:
+        from loushang.harness.approval import InteractiveApprovalResolver
+
+        if type(approval_resolver) is InteractiveApprovalResolver and type(runtime) is load_resume_runtime():
+
+            def resolve_current_composition() -> _ResumeCompositionT:
+                if composition is None:
+                    raise RuntimeError(missing_resume_composition)
+                return resolve_resume_composition(composition)
+
+            resume_runtime = cast(
+                "_ConfiguredSessionResumePlanning[Any, Any, _ResumeCompositionT, Any]", runtime,
+            )
+            resume_runtime._configure_cli_embedded_resume(
+                approval_owner=approval_resolver, policy_evaluator=tool_policy_evaluator,
+                workspace=cwd, resolve_composition=resolve_current_composition,
+                read_resource_loader=lambda: services.resource_loader,
+            )
+    configure_agent_cli_session_discovery(runtime, cwd=cwd, session_dir=session_dir)
+    return runtime
 
 
 def invoke_agent_cli_runtime_builder(

@@ -10,7 +10,7 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar, cast
@@ -18,6 +18,9 @@ from typing import Generic, Protocol, TypeVar, cast
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
+)
+from loushang.harness.package_product._posix_worker_snapshots import (
+    PosixProductWorkerSnapshots,
 )
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
@@ -80,9 +83,10 @@ from loushang.harness.worker.history._retention import (
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
-    _SnapshotMethods,
 )
-from loushang.harness.worker.history._snapshot_io import SnapshotHistory
+from loushang.harness.worker.history._snapshot_io import (
+    SnapshotHistory as SnapshotHistory,
+)
 from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 from loushang.harness.worker.history._v2_names import (
@@ -93,6 +97,9 @@ from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.payload._records import (
+    RegisteredPayloadRepairIntentMethods,
+)
 from loushang.harness.worker.payload._repair import RepairJournal, repair_record_digest
 from loushang.harness.worker.payload._storage import (
     REGISTERED_REPAIR_PREFIX,
@@ -125,10 +132,12 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     opt_in_type: Callable[..., OptInJournal]
     admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn]
     activation_type: Callable[..., SegmentedActivationJournal]
-    snapshots: SnapshotHistory
+    snapshots: PosixProductWorkerSnapshots
     checkpoints: Callable[[], CheckpointCommands]
-    registered: RepairJournal
+    registered_intent_type: type[RegisteredPayloadRepairIntentMethods]
+    registered_repair_error: type[ValueError]
     payload: PayloadStorage
+    registered: RepairJournal[RegisteredPayloadRepairIntentMethods] = field(init=False, repr=False)
     native_custody: _LinuxWorkerNativeReleaseCustody
     native_error: type[Exception]
     gated_error: type[Exception]
@@ -136,6 +145,16 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     review: Callable[..., _ReviewCo]
     reference: Callable[..., AttemptReference]
     backup_attestation: Callable[..., BackupObservation]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "registered",
+            self.payload.registered(
+                self.registered_intent_type,
+                product_id=self.product_id,
+                error_type=self.registered_repair_error,
+            ),
+        )
 
     def open_opt_in_journal(self, product: PosixLocalWheelProductSessionOwner) -> OptInJournal:
         return bind_posix_product_worker_opt_in_journal(self.opt_in_type, product)
@@ -145,14 +164,6 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     ) -> SegmentedActivationJournal:
         return bind_posix_product_worker_activation_journal(
             self.activation_type, product, store_id=store_id
-        )
-
-    def require_stream_access(
-        self, product: PosixLocalWheelProductSessionOwner
-    ) -> PosixProductWorkerHistoryAccess:
-        return PosixProductWorkerHistoryAccess.require(
-            product, product_id=self.product_id,
-            unavailable=f"{self.product_label} Worker history streams require their Product",
         )
 
 
@@ -544,7 +555,7 @@ def review_history_under_guard(
         product_id=bindings.product_id,
         reference_type=bindings.reference,
     )
-    history_stream_snapshots = _capture_history_snapshots(bindings, product)
+    history_stream_snapshots = bindings.snapshots.capture_product(product)
     receipt_history_revision = (
         next(
             snapshot.total_revision
@@ -896,12 +907,6 @@ def require_settled_history(
     product.assert_root_gc_authority_current()
 
 
-def _capture_history_snapshots(
-    bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
-) -> tuple[_SnapshotMethods, ...]:
-    return bindings.snapshots.capture(bindings.require_stream_access(product))
-
-
 def _read_checkpoints(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_CheckpointMethods, ...]:
@@ -977,7 +982,7 @@ def prepare_history_cutover_under_guard(
             raise error_type("coding_worker_v2_product_closure_unproven")
         if review.no_effect_closure:
             no_effect_reviews.append(review)
-    histories = bindings.snapshots.read_histories(bindings.require_stream_access(product))
+    histories = bindings.snapshots.read_product_histories(product)
     no_effect_archive = None
     if no_effect_reviews:
         opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
@@ -1230,6 +1235,77 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
                 empty_supervisor_checkpointed=empty,
                 error_type=error_type,
             )
+
+_CutoverIntentT = TypeVar("_CutoverIntentT", bound=_PreparationIntentMethods)
+_CutoverIndexT = TypeVar("_CutoverIndexT", bound=_IndexMethods)
+
+
+@dataclass(frozen=True, slots=True)
+class PosixProductHistoryCommands(
+    PosixProductHistoryCutover[ReviewT, _PreparedT],
+    Generic[ReviewT, _PreparedT, _CutoverIntentT, _CutoverIndexT],
+):
+    """Bind the product's command errors without changing the cutover custody."""
+
+    commit_error_type: type[RuntimeError]
+    retirement_error_type: type[RuntimeError]
+    seal_error_type: type[RuntimeError]
+
+    def stage_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIntentT:
+        """Durably stage exact bytes; retries complete only the same intent."""
+        return cast(_CutoverIntentT, self.publication.reader.preparation.stage(rooted, prepared=prepared))
+
+    def read_under_guard(self, rooted: RootedFile) -> _PreparedT | None:
+        """Verify staged bytes without granting Product owner authority."""
+        return cast("_PreparedT | None", self.publication.reader.preparation.read(rooted))
+
+    def rollback_under_guard(self, rooted: RootedFile) -> bool:
+        """Remove intent-owned bytes while V1 owns all history."""
+        return self.publication.reader.preparation.rollback(rooted)
+
+    def commit_under_guard(self, rooted: RootedFile, *, prepared: _PreparedT) -> _CutoverIndexT:
+        """Publish one durable owner; retry only the exact same owner."""
+        return cast(
+            _CutoverIndexT,
+            self.publication.commit_under_guard(rooted, prepared=prepared, error_type=self.commit_error_type),
+        )
+
+    def retire_under_guard(self, rooted: RootedFile) -> bool:
+        """Write exact deletion debt before unlinking retired source bytes."""
+        return self.publication.retire_under_guard(rooted, error_type=self.retirement_error_type)
+
+    def stage(
+        self, product: PosixLocalWheelProductSessionOwner, *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _CutoverIntentT:
+        """Stage exact preparation under runtime and GC custody."""
+        return cast(
+            _CutoverIntentT,
+            super(PosixProductHistoryCommands, self).stage(
+                product, first_retained_generations=first_retained_generations,
+            ),
+        )
+
+    def commit_owner(
+        self, product: PosixLocalWheelProductSessionOwner, *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _CutoverIndexT:
+        """Reprove staged Product facts under custody, then publish one owner."""
+        return cast(
+            _CutoverIndexT, self.commit(
+                product, error_type=self.commit_error_type,
+                first_retained_generations=first_retained_generations,
+            ),
+        )
+
+    def retire_history(self, product: PosixLocalWheelProductSessionOwner) -> bool:
+        """Retire owner-authorized bytes under runtime and GC custody."""
+        return self.retire(product, error_type=self.retirement_error_type)
+
+    def seal_history(self, product: PosixLocalWheelProductSessionOwner) -> tuple[int, ...]:
+        """Seal V1 streams and return their minimal first-retained cutoffs."""
+        return self.seal(product, error_type=self.seal_error_type)
+
 
 
 def read_product_worker_history_checkpoints(

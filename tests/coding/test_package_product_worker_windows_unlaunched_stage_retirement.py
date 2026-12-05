@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from loushang.coding.package import (
-    product_worker_windows_unlaunched_stage_retirement as retirement,
+    product_worker_windows_stage_retirement as retirement,
 )
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
@@ -97,17 +97,17 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     intent, review, receipt, attempt = _history()
-    monkeypatch.setattr(type(retirement._operations.records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._operations.records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._operations.records), "read_root_intent", lambda *_: receipt
+        type(retirement._UNLAUNCHED_STAGE.records), "read_root_intent", lambda *_: receipt
     )
-    operations = retirement._operations
+    operations = retirement._UNLAUNCHED_STAGE
     monkeypatch.setattr(
         type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
     monkeypatch.setattr(
-        type(retirement._operations), "other_artifact", lambda *_: False
+        type(retirement._UNLAUNCHED_STAGE), "other_artifact", lambda *_: False
     )
     operations.require_completed(
         None,
@@ -126,7 +126,7 @@ def test_completed_unlaunched_retirement_requires_exact_history(
                 None,
                 replace(attempt, **changed),  # type: ignore[arg-type]
             )
-    monkeypatch.setattr(type(retirement._operations.records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._UNLAUNCHED_STAGE.records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
         operations.require_completed(
             None,
@@ -145,7 +145,7 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         state_root=tmp_path,
         assert_root_gc_authority_current=lambda: rechecks.append(True),
     )
-    records = retirement._operations.records
+    records = retirement._UNLAUNCHED_STAGE.records
     start_path = records.start_path(product, review.attempt_id)
     intent_path = records.root_intent_path(product, review.attempt_id)
     receipt_path = records.receipt_path(product, review.attempt_id)
@@ -164,15 +164,15 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         assert raw is None or len(raw) <= maximum_bytes
         return raw
 
-    intents = retirement._operations.reviews.histories.intent_records
+    intents = retirement._UNLAUNCHED_STAGE.reviews.histories.intent_records
     monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: intent)
     operations = replace(
-        retirement._operations,
+        retirement._UNLAUNCHED_STAGE,
         records=replace(
             records, io=SimpleNamespace(read_private_receipt=read, write_private_receipt=publish)
         ),
         reviews=replace(
-            retirement._operations.reviews,
+            retirement._UNLAUNCHED_STAGE.reviews,
             histories=SimpleNamespace(
                 inspect_inventory_under_guard=lambda _product: (attempt,),
                 intent_records=intents,

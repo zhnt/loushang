@@ -20,6 +20,9 @@ from loushang.harness.tools.process_hosting import (
     ProcessLauncherBinder as _ProcessLauncherBinder,
 )
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
+from loushang.harness.workspace.process.language_server_supervision import (
+    LanguageServerRuntimeControl,
+)
 
 
 class ProcessLauncherBinder(_ProcessLauncherBinder, Protocol):
@@ -40,7 +43,7 @@ class CodingLspSessionAccess(Protocol):
 
 
 @dataclass(slots=True)
-class CodingLspRuntime(_CodingLspQueries):
+class CodingLspRuntime(_CodingLspQueries, LanguageServerRuntimeControl):
     """Own the Product binding while exposing only its semantic query surface."""
 
     _binding: CodingLspBinding
@@ -56,20 +59,6 @@ class CodingLspRuntime(_CodingLspQueries):
 
     def diagnostics_snapshot(self) -> DiagnosticInboxSnapshot:
         return self._binding.diagnostics_snapshot()
-
-    async def stop(
-        self,
-        *,
-        definition_id: str,
-        workspace_root: str | Path,
-    ) -> bool:
-        return await self._binding.stop(
-            definition_id=definition_id,
-            workspace_root=workspace_root,
-        )
-
-    async def close(self) -> None:
-        await self._binding.dispose()
 
 
 def bind_coding_lsp_runtime(

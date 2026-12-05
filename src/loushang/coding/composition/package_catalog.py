@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
@@ -15,58 +12,42 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_resource_plan_seed,
 )
 from loushang.coding.composition.base_product import (
-    CODING_BASE_PLUGIN_ID,
     CodingBaseProductCompilation,
 )
 from loushang.coding.composition.capability_plugins import (
+    CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionPreparation,
-    CodingResumePluginParents,
+    CodingCapabilityPluginCompositionRequest,
 )
+from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
-    compile_coding_selected_data_resources,
 )
 from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation,
-    _prepare_fenced_capabilities,
 )
-from loushang.coding.composition.sets import CodingCompositionSetPlan
+from loushang.coding.composition.product_capability_plugins import (
+    _prepare_fenced_capabilities as _prepare_fenced_capabilities,
+)
 from loushang.coding.resources.catalog import (
+    _PACKAGE_COMPILER,
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-    CodingResourceCatalogAdmissionError,
     CodingResourceCatalogSourcePolicy,
     build_coding_initial_resource_catalog_adapter,
-    finalize_coding_package_plugin_plan_seed,
-    prepare_coding_package_plugin_plan_seed,
+    finalize_coding_package_plugin_plan_seed,  # noqa: F401
 )
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
+from loushang.coding.resources.catalog import (
+    prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
-)
-from loushang.harness.resources._catalog_input_receipt import (
-    ResourceCatalogInputReceipt,
-)
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session.bootstrap_construction import (
+    LegacyCatalogBasePreparer,
     SessionStartupCustody,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductCompositionAssemblyRequest,
+    CatalogPackageCompiler,
     ProductPluginPlanSeed,
 )
-
-if TYPE_CHECKING:
-    from loushang.coding.composition.capability_specs import (
-        CodingCapabilityPluginConfig,
-    )
-    from loushang.harness.resources.types import ResourceBundle
-    from loushang.harness.session.bootstrap_services import BootstrapServices
 
 
 @dataclass(slots=True, kw_only=True)
@@ -77,118 +58,26 @@ class InitialCatalogHandoff(
         CodingBaseProductCompilation,
         CodingExternalDataProductCompilation,
         CodingBuiltinProductCompositionPreparation,
+        CodingBasePluginAssembly,
+        CodingBasePluginSessionPreparation,
+        CodingCapabilityPluginCompositionRequest,
+        CodingCapabilityPluginConfig,
+        CodingCapabilityPluginCompositionAssembly,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
 
-    services: BootstrapServices
     disabled_source_policy: CodingResourceCatalogSourcePolicy = field(
         default=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY, init=False
     )
     initial_data_source_policy: CodingResourceCatalogSourcePolicy = field(
         default=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY, init=False
     )
-    base_assembly: CodingBasePluginAssembly | None
-    supplied: ProductCompositionAssemblyRequest | None
-    include_configured: bool
-    legacy_preparation: CodingBasePluginSessionPreparation | None = field(
-        default=None, init=False
-    )
+    legacy_packages: CatalogPackageCompiler = field(default=_PACKAGE_COMPILER, init=False)
+    legacy_base_refresh_seed: Callable[
+        [CodingBasePluginAssembly], ProductPluginPlanSeed | None
+    ] = field(default=prepare_coding_base_resource_plan_seed, init=False)
+    prepare_legacy_base: LegacyCatalogBasePreparer[
+        CodingBasePluginAssembly, CodingBasePluginSessionPreparation
+    ] = field(default=prepare_coding_base_plugin_session, init=False)
     _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
-
-    def _catalog_disabled_skills(self) -> Sequence[str]:
-        return self.services.settings_manager.get_settings().disabled_skills
-
-    def record_admission_failure(self, error: BaseException) -> None:
-        if not isinstance(error, CodingResourceCatalogAdmissionError):
-            return
-        self.services.diagnostics_service.capture_failure(
-            code=error.code,
-            error=str(error),
-            phase="startup",
-            source="bootstrap",
-            session_id=self.session_id,
-            details={"reasons": list(error.reasons)},
-        )
-
-    def prepare_fenced_projection(
-        self,
-        runtime: PackageProductRuntimeBindingV1,
-        loader: ResourceLoader,
-        *,
-        cwd: Path,
-        composition_set: CodingCompositionSetPlan,
-        requested_capabilities: tuple[tuple[str, bool], ...],
-        max_files: int,
-        max_total_bytes: int,
-        compile_base: Callable[
-            [PackageProductSelectedPluginManifestV1, int], CodingBaseProductCompilation
-        ],
-        prepare_capability_inputs: Callable[
-            [list[str]], tuple[Path, Mapping[str, CodingCapabilityPluginConfig]]
-        ],
-        resume_parents: CodingResumePluginParents | None,
-    ) -> ResourceBundle:
-        return self.prepare_fenced_catalog(
-            runtime, loader, cwd=cwd,
-            base_plugin_id=CODING_BASE_PLUGIN_ID,
-            capability_requests=requested_capabilities,
-            require_capabilities=resume_parents is not None,
-            max_files=max_files,
-            max_total_bytes=max_total_bytes,
-            compile_base=compile_base,
-            compile_data=partial(
-                compile_coding_selected_data_resources,
-                composition_set=composition_set, session_id=self.session_id,
-            ),
-            prepare_capability_inputs=prepare_capability_inputs,
-            prepare_capabilities=partial(
-                _prepare_fenced_capabilities,
-                runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
-            ),
-            private_cleanup_label="Coding Product Arch private-state cleanup",
-        )
-
-    def compile_legacy_composition(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        evaluated_at: int,
-        *,
-        prepare_capabilities: Callable[
-            [ProductPluginPlanSeed | None],
-            CodingCapabilityPluginCompositionPreparation | None,
-        ] | None = None,
-        refresh: bool = False,
-    ) -> ProductCompositionCompilation | None:
-        """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
-        base = self.base_assembly
-        base_seed = None
-        if base is not None:
-            base_seed = prepare_coding_base_resource_plan_seed(base) if refresh else base.plan_seed
-        composition, base_preparation = self.compile_legacy_catalog_selection(
-            base_seed,
-            evaluated_at=evaluated_at,
-            refresh=refresh,
-            include_package_resources=self.source_policy.include_package_resources,
-            merge_configured=lambda seed: prepare_coding_package_plugin_plan_seed(
-                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
-                plan_seed=seed, include_configured_resource_plugins=self.include_configured,
-            ),
-            supplied=self.supplied,
-            prepare_capabilities=prepare_capabilities,
-            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
-            if base is not None else None,
-        )
-        if not refresh and base_preparation is not None:
-            self.legacy_preparation = base_preparation
-        return composition
-
-
-def _bind_base_catalog_plan(
-    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, *, evaluated_at: int
-) -> CodingBasePluginSessionPreparation:
-    return prepare_coding_base_plugin_session(
-        base,
-        evaluated_at=evaluated_at,
-        selection_seed=finalize_coding_package_plugin_plan_seed(seed),
-    )

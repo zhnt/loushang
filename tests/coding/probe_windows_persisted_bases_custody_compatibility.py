@@ -249,7 +249,8 @@ def observe(spec, monkeypatch):
             borrow_product_state_root_descriptor=lambda: Scope("root", root),
         ),
     )
-    object.__setattr__(product, "gc_gate", SimpleNamespace(guard=guard))
+    gc_snapshot = object()
+    object.__setattr__(product, "gc_gate", SimpleNamespace(guard=guard, snapshot=lambda: gc_snapshot))
 
     class Acl:
         def __init__(self):
@@ -341,6 +342,14 @@ def observe(spec, monkeypatch):
         event("cutover-validate")
         return original_validate(self, result)
 
+    def reprove_checkpoint(_commands, owner, *, quiescence, gc_snapshot: object, allow_checkpoint_stage):
+        assert owner is product and not allow_checkpoint_stage
+        assert not quiescence.active_runtime_lease_ids
+        assert gc_snapshot is product.gc_gate.snapshot()
+        assert scopes == {"quiescence", "gc"}
+        event("reprove-checkpoint")
+        return object() if spec.get("changed_checkpoint") else seeded.checkpoint
+
     def bind_cutover_codec():
         event("cutover-binding")
         return original_cutover_codec()
@@ -402,7 +411,15 @@ def observe(spec, monkeypatch):
         )
         patch.setattr(code, "_persisted_cutover_codec", bind_cutover_codec)
         try:
-            if spec.get("under"):
+            if spec.get("review"):
+                patch.setattr(
+                    history.WindowsProductWorkerHistoryCommands,
+                    "checkpoint_under_guard", reprove_checkpoint,
+                )
+                outcome = code._PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
+            elif spec.get("under"):
                 outcome = (
                     code._read_coding_windows_worker_persisted_bases_under_gc_guard(
                         product, spec.get("root", root), require_cutover=require_cutover
@@ -424,6 +441,7 @@ def observe(spec, monkeypatch):
             "missing",
             "corrupt",
             "changed",
+            "changed_checkpoint",
             "root_changed",
             "names_changed",
             "active",
@@ -443,17 +461,22 @@ def observe(spec, monkeypatch):
             error,
             trace,
         )
-        actual = (
-            outcome[1]
-            if require_cutover and not spec.get("under")
-            else outcome[0]
-            if spec.get("under")
-            else outcome
-        )
-        assert (
-            type(actual) is code.CodingWindowsWorkerPersistedBasesV1
-            and actual == seeded
-        )
+        if spec.get("review"):
+            assert outcome == cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
+                seeded
+            )
+        else:
+            actual = (
+                outcome[1]
+                if require_cutover and not spec.get("under")
+                else outcome[0]
+                if spec.get("under")
+                else outcome
+            )
+            assert (
+                type(actual) is code.CodingWindowsWorkerPersistedBasesV1
+                and actual == seeded
+            )
     return dict(
         trace=list(trace),
         fired=trace.fired,
@@ -483,3 +506,16 @@ def test_replay(row, monkeypatch):
     assert json.dumps(observe(row["spec"], monkeypatch), sort_keys=True) == json.dumps(
         row["result"], sort_keys=True
     )
+
+
+@pytest.mark.parametrize("changed_checkpoint", [False, True])
+def test_cutover_review_revalidates_sources_between_pinned_reads(changed_checkpoint, monkeypatch):
+    observed = observe({"review": True, "changed_checkpoint": changed_checkpoint}, monkeypatch)
+    events = [row[0] for row in observed["trace"]]
+    root_events = [event for event in events if event.startswith("root-") and event != "root-path"]
+    assert observed["pending_scopes"] == []
+    assert events.index("gc-enter") < events.index("root-enter") < events.index("root-exit")
+    assert events.index("root-exit") < events.index("reprove-checkpoint") < events.index("gc-exit")
+    assert root_events == ["root-enter", "root-exit"] * (1 if changed_checkpoint else 2)
+    if changed_checkpoint:
+        assert observed["error"]["args"] == ["Windows Worker cutover source changed"]

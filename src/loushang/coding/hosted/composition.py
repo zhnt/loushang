@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 import re
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Literal, Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    AppHostCatalogInputV1,
     AppHostRuntimeV1,
     AppHostShutdownBudgetV1,
     AppHostShutdownReportV1,
@@ -19,13 +17,11 @@ from loushang.apphost import (
     SessionIdentityCatalogPortV1,
 )
 from loushang.apphost._ownership import (
-    _construct_product_apphost,
+    _construct_explicit_product_host,
     _ExplicitProductAppHostLifecycle,
-    _method_descriptor,
-    _require_async_method,
-    _require_product_admission_ports,
-    _require_session_catalog_methods,
-    _settlement_completed,
+    _validate_explicit_product_ports,
+    _validate_product_settlement_report,
+    _validate_rollback_latch,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.product import (
@@ -39,7 +35,6 @@ CODING_APPHOST_COMPOSITION_VERSION = 1
 CODING_APPHOST_ROLLBACK_REPORT_VERSION = 1
 CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS = 4096
 
-_FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 _STABLE_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
 _CONSTRUCTION_TOKEN = object()
 
@@ -87,25 +82,11 @@ class CodingAppHostRollbackLatchV1:
     latch_version: int = CODING_APPHOST_ROLLBACK_REPORT_VERSION
 
     def __post_init__(self) -> None:
-        if type(self.selection_generation) is not int or self.selection_generation < 1:
-            raise ValueError("Coding AppHost rollback generation is invalid")
-        fingerprints = self.active_attempt_fingerprints
-        if (
-            not isinstance(fingerprints, tuple)
-            or len(fingerprints) > CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS
-            or any(
-                not isinstance(item, str) or _FINGERPRINT.fullmatch(item) is None
-                for item in fingerprints
-            )
-            or len(fingerprints) != len(set(fingerprints))
-            or fingerprints != tuple(sorted(fingerprints))
-        ):
-            raise ValueError("Coding AppHost rollback attempts are invalid")
-        if (
-            type(self.latch_version) is not int
-            or self.latch_version != CODING_APPHOST_ROLLBACK_REPORT_VERSION
-        ):
-            raise ValueError("Coding AppHost rollback latch is unsupported")
+        _validate_rollback_latch(
+            self.selection_generation, self.active_attempt_fingerprints, self.latch_version,
+            limit=CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS,
+            expected_version=CODING_APPHOST_ROLLBACK_REPORT_VERSION, label="Coding AppHost",
+        )
 
 
 class CodingAppHostRollbackControlV1(Protocol):
@@ -133,26 +114,17 @@ class CodingAppHostCompositionRequestV1:
     def __post_init__(self) -> None:
         if type(self.activation) is not CodingAppHostCompositionActivationV1:
             raise TypeError("Coding AppHost composition requires explicit activation")
-        for name, value in (
-            ("generation_id", self.generation_id),
-            ("product_version", self.product_version),
-            ("compatibility_id", self.compatibility_id),
-        ):
-            _require_opaque(value, name=name)
-        if (
-            not isinstance(self.profiles, tuple)
-            or not self.profiles
-            or any(type(item) is not ProfileRegistrationV1 for item in self.profiles)
-        ):
-            raise TypeError("Coding AppHost profiles must be a non-empty exact tuple")
-        _require_product_admission_ports(
-            (self.product_admission_source,), self.candidate_validator, label="Coding AppHost",
+        _validate_explicit_product_ports(
+            identifiers=(
+                ("generation_id", self.generation_id),
+                ("product_version", self.product_version),
+                ("compatibility_id", self.compatibility_id),
+            ),
+            profiles=self.profiles, admission_source=self.product_admission_source,
+            candidate_validator=self.candidate_validator, attempt_factory=self.attempt_factory,
+            sessions=self.sessions, rollback_control=self.rollback_control,
+            shutdown_budget=self.shutdown_budget, label="Coding AppHost",
         )
-        _require_sync_method(self.attempt_factory, "create_attempt")
-        _require_session_catalog_methods(self.sessions, label="Coding AppHost")
-        _require_async_method(self.rollback_control, "latch_future_attempts", label="Coding AppHost")
-        if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
-            raise TypeError("Coding AppHost shutdown budget is invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,44 +141,13 @@ class CodingAppHostSettlementReportV1:
     report_version: int = CODING_APPHOST_ROLLBACK_REPORT_VERSION
 
     def __post_init__(self) -> None:
-        if self.mode not in {"close", "rollback"}:
-            raise ValueError("Coding AppHost settlement mode is invalid")
-        if type(self.completed) is not bool or type(self.admission_fenced) is not bool:
-            raise TypeError("Coding AppHost settlement booleans are invalid")
-        if type(self.product_cleanup_complete) is not bool:
-            raise TypeError("Coding AppHost cleanup result is invalid")
-        if self.rollback_latch is not None and type(self.rollback_latch) is not (
-            CodingAppHostRollbackLatchV1
-        ):
-            raise TypeError("Coding AppHost rollback result is invalid")
-        if self.apphost_shutdown is not None and type(self.apphost_shutdown) is not (
-            AppHostShutdownReportV1
-        ):
-            raise TypeError("Coding AppHost shutdown result is invalid")
-        allowed = {"rollback_latch", "apphost_shutdown", "product_cleanup"}
-        canonical_order = ("rollback_latch", "apphost_shutdown", "product_cleanup")
-        if (
-            not isinstance(self.failed_phases, tuple)
-            or any(item not in allowed for item in self.failed_phases)
-            or len(self.failed_phases) != len(set(self.failed_phases))
-            or self.failed_phases
-            != tuple(item for item in canonical_order if item in self.failed_phases)
-        ):
-            raise ValueError("Coding AppHost failed phases are invalid")
-        if self.mode == "close" and self.rollback_latch is not None:
-            raise ValueError("Normal close cannot claim a rollback latch")
-        rollback_settled = self.mode == "close" or self.rollback_latch is not None
-        expected_complete = _settlement_completed(
-            self.apphost_shutdown, blocked=bool(self.failed_phases),
-            ready=self.admission_fenced and self.product_cleanup_complete and rollback_settled,
+        _validate_product_settlement_report(
+            self.mode, self.completed, self.admission_fenced,
+            self.rollback_latch, self.apphost_shutdown, self.product_cleanup_complete,
+            self.failed_phases, self.report_version,
+            latch_type=CodingAppHostRollbackLatchV1,
+            expected_version=CODING_APPHOST_ROLLBACK_REPORT_VERSION, label="Coding AppHost",
         )
-        if self.completed != expected_complete:
-            raise ValueError("Coding AppHost settlement completion is inconsistent")
-        if (
-            type(self.report_version) is not int
-            or self.report_version != CODING_APPHOST_ROLLBACK_REPORT_VERSION
-        ):
-            raise ValueError("Coding AppHost settlement report is unsupported")
 
 
 class CodingAppHostCompositionV1(
@@ -220,20 +161,7 @@ class CodingAppHostCompositionV1(
     _rollback_latch_type = CodingAppHostRollbackLatchV1
     _settlement_report_type = CodingAppHostSettlementReportV1
 
-    __slots__ = (
-        "_accepting",
-        "_activation",
-        "_admission_lock",
-        "_control_lock",
-        "_control_mode",
-        "_control_task",
-        "_generation_id",
-        "_product_factory",
-        "_rollback_control",
-        "_rollback_latch",
-        "_runtime",
-        "_shutdown_budget",
-    )
+    __slots__ = ("_activation",)
 
     def __init__(
         self,
@@ -249,9 +177,9 @@ class CodingAppHostCompositionV1(
         if _construction_token is not _CONSTRUCTION_TOKEN:
             raise TypeError("Coding AppHost composition requires its factory")
         self._activation = activation
-        self._generation_id = generation_id
         self._initialize_lifecycle(
-            runtime, product_factory, rollback_control, shutdown_budget
+            runtime, product_factory, rollback_control, shutdown_budget,
+            generation_id=generation_id,
         )
 
     def _composition_error(self, code: str) -> CodingAppHostCompositionError:
@@ -260,10 +188,6 @@ class CodingAppHostCompositionV1(
     @property
     def activation(self) -> CodingAppHostCompositionActivationV1:
         return self._activation
-
-    @property
-    def generation_id(self) -> str:
-        return self._generation_id
 
     async def rollback(self) -> CodingAppHostSettlementReportV1:
         return await self._rollback()
@@ -276,68 +200,35 @@ async def create_coding_apphost_composition(
 
     if type(request) is not CodingAppHostCompositionRequestV1:
         raise TypeError("Coding AppHost composition request is invalid")
-    product_factory = CodingAppHostProductFactoryV1(request.attempt_factory)
-
-    def catalog_input() -> AppHostCatalogInputV1:
-        product = coding_apphost_product_registration(
+    return await _construct_explicit_product_host(
+        request.generation_id,
+        request.profiles,
+        register=partial(
+            coding_apphost_product_registration,
             generation_id=request.generation_id,
             product_version=request.product_version,
             compatibility_id=request.compatibility_id,
-            supported_profile_ids=tuple(
-                profile.descriptor.profile_id for profile in request.profiles
-            ),
             admission_source=request.product_admission_source,
             candidate_validator=request.candidate_validator,
-            product_factory=product_factory,
-        )
-        return AppHostCatalogInputV1(
-            generation_id=request.generation_id,
-            products=(product,),
-            profiles=request.profiles,
-        )
-
-    def bind(runtime: AppHostRuntimeV1) -> CodingAppHostCompositionV1:
-        return CodingAppHostCompositionV1(
+        ),
+        sessions=request.sessions,
+        product_factory=CodingAppHostProductFactoryV1(request.attempt_factory),
+        bind=partial(
+            CodingAppHostCompositionV1,
             activation=request.activation,
             generation_id=request.generation_id,
-            runtime=runtime,
-            product_factory=product_factory,
             rollback_control=request.rollback_control,
             shutdown_budget=request.shutdown_budget,
             _construction_token=_CONSTRUCTION_TOKEN,
-        )
-
-    return await _construct_product_apphost(
-        catalog_input,
-        request.sessions,
-        product_factory,
-        bind,
+        ),
         cleanup_failure=CodingAppHostCompositionError(
             code="coding_apphost_composition_cleanup_incomplete"
         ),
         construction_failure=CodingAppHostCompositionError(
             code="coding_apphost_composition_unavailable"
         ),
-        close_runtime_on_failure=False,
         join_owned=_await_owned_task,
-        caught=(asyncio.CancelledError, Exception),
     )
-
-
-def _require_opaque(value: object, *, name: str) -> None:
-    if (
-        not isinstance(value, str)
-        or not value
-        or len(value.encode("utf-8")) > 128
-        or any(character.isspace() for character in value)
-    ):
-        raise ValueError(f"Coding AppHost {name} is invalid")
-
-
-def _require_sync_method(value: object, name: str) -> None:
-    descriptor = _method_descriptor(value, name)
-    if not callable(descriptor) or inspect.iscoroutinefunction(descriptor):
-        raise TypeError(f"Coding AppHost {name} port is invalid")
 
 
 __all__ = [

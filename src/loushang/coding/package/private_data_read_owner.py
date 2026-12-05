@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -20,13 +19,6 @@ from loushang.harness.plugin_management.ledger import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal as PluginPackageGcReservationJournal,
 )
-from loushang.harness.plugin_management.private_data_backup import (
-    preview_posix_backup_expiry,
-)
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionPlanV1,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
@@ -40,34 +32,53 @@ from .installation_private_data import (
 )
 from .private_data_backup import (
     CodingArchPrivateDataBackupReceiptV1,
-    _verify_backup,
+    _archive_codec,
+    _private_io,
 )
 from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
 )
 from .private_data_deletion_preview import _OWNER_ID as _OWNER_ID
+from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_deletion_preview import (
     _capture_target_snapshot as _capture_target_snapshot,
 )
 from .private_data_restore import (
     _archive_restore,
-    _CodingArchiveRestore,
-    _preview_restore,
 )
 from .private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
 )
+from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 
 
 @compatibility_record
-class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody[CodingPluginLifecycleStateLayout]):
+class CodingArchPrivateDataReadOwner(
+    PosixPrivateDataReadCustody[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+        CodingArchPrivateDataRestoreEventV1,
+        CodingArchPrivateDataRestoreConfirmationV1,
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+    ],
+):
     """Bind Coding's archive and Installation policies to the read lease."""
 
     _private_data_label = "Coding Arch"
 
     layout: CodingPluginLifecycleStateLayout
+
+    _roots = _ROOTS
+    _backup_io = _private_io
+    _backup_codec = _archive_codec
+    _deletion_history = CodingArchPrivateDataDeletionJournal
+    _archive_for = staticmethod(_archive_restore)
+    _restore_plan_type = CodingArchPrivateDataRestorePlanV1
+    _expiry_plan_type = CodingArchPrivateDataBackupExpiryPlanV1
 
     @classmethod
     def open(
@@ -77,51 +88,7 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody[CodingPluginLif
         workspace: Path,
         workspace_identity: tuple[int, int],
     ) -> CodingArchPrivateDataReadOwner:
-        return _ROOTS.open_posix_reader(
-            layout, workspace, workspace_identity, bind_owner=partial(cls, layout=layout)
-        )
-
-    def verify_backup(
-        self, key: PluginInstallationKeyV1, backup_id: str
-    ) -> CodingArchPrivateDataBackupReceiptV1:
-        return _verify_backup(
-            self.layout, key, backup_id, offline=self.offline,
-            validate_installation_first=True,
-        )
-
-    def deletion_preview(
-        self, key: PluginInstallationKeyV1
-    ) -> PluginPrivateDataDeletionPlanV1:
-        with _ROOTS.hold_posix_target(self.layout, key, self.offline) as root:
-            return CodingArchPrivateDataDeletionJournal(self.state_root).preview_target(
-                key, root, private_base=self.layout.private_data_base,
-            )
-
-    def restore_preview(
-        self, key: PluginInstallationKeyV1, backup_id: str
-    ) -> CodingArchPrivateDataRestorePlanV1:
-        return _preview_restore(
-            self.layout, key, backup_id, archive=self._restore_archive, offline=self.offline
-        )
-
-    def verify_restore_confirmation(
-        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
-    ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        with self.offline():
-            return self._restore_archive().verify_confirmation(
-                key, backup_id, confirmation_id
-            )
-
-    def expiry_preview(
-        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
-    ) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        return preview_posix_backup_expiry(
-            key, backup_id, confirmation_id, offline=self.offline,
-            restores=self._restore_archive, create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
-        )
-
-    def _restore_archive(self) -> _CodingArchiveRestore:
-        return _archive_restore(self.layout, self.state_root, self._read_desired_snapshot)
+        return cls._acquire_read_authority(layout, workspace, workspace_identity, roots=_ROOTS)
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]

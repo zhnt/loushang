@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
+from loushang.harness.package_product._windows_worker_history import (
+    WindowsWorkerPersistedHistory,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -71,15 +73,12 @@ def _persisted_cutover_codec() -> Callable[
     return CodingWindowsWorkerHistoryCutoverRecordV1._decode_for_persisted_bases
 
 
-_read_coding_windows_worker_persisted_bases_under_gc_guard = partial(
-    _HISTORY_COMMANDS.read_persisted_under_guard,
+_PERSISTED_HISTORY = WindowsWorkerPersistedHistory(
+    _HISTORY_COMMANDS,
     make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
     cutover_codec=lambda: _persisted_cutover_codec(),
 )
-_read_coding_windows_worker_persisted_bases = partial(
-    _HISTORY_COMMANDS.capture_persisted,
-    read_under_guard=_read_coding_windows_worker_persisted_bases_under_gc_guard,
-)
+_read_coding_windows_worker_persisted_bases_under_gc_guard = _PERSISTED_HISTORY.read_under_guard
 
 
 def read_coding_windows_worker_persisted_bases(
@@ -87,10 +86,7 @@ def read_coding_windows_worker_persisted_bases(
 ) -> CodingWindowsWorkerPersistedBasesV1:
     """Validate pre-cutover bases without accepting a cutover marker."""
 
-    result, _ = _read_coding_windows_worker_persisted_bases(
-        product, require_cutover=False
-    )
-    return result
+    return _PERSISTED_HISTORY.read_bases(product)
 
 
 def read_coding_windows_worker_persisted_cutover(
@@ -101,10 +97,7 @@ def read_coding_windows_worker_persisted_cutover(
 ]:
     """Validate a visible marker and bases together, without old journals."""
 
-    result, marker = _read_coding_windows_worker_persisted_bases(
-        product, require_cutover=True
-    )
-    return cast("CodingWindowsWorkerHistoryCutoverRecordV1", marker), result
+    return _PERSISTED_HISTORY.read_cutover(product)
 
 
 __all__ = [

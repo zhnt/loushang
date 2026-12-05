@@ -8,7 +8,7 @@ it adds no controller, registry, journal, retry task or phase dispatcher.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
@@ -34,6 +34,7 @@ from loushang.harness.worker._ordinary_prepare import (
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
 )
+from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.worker.gated_start import bind_worker_gated_start_release
 from loushang.harness.worker.hosting_adapter import HostingManagedWorkerSessionAdapter
 from loushang.harness.worker.product_activation import (
@@ -47,7 +48,11 @@ from ._worker_provider import (
     _QueryAuthority,
     _selected_query_worker_binding,
 )
-from .agent_product import AgentProductSession, _create_query_only_session
+from .agent_product import (
+    AgentProductSession,
+    _create_query_only_session,
+    capture_worker_symbol_consumer,
+)
 from .capability_composition_inputs import SessionCapabilityCompositionInputs
 
 if TYPE_CHECKING:
@@ -89,11 +94,13 @@ async def _query_selected_worker_once(
     transcript_type: type[_TranscriptT],
     open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]],
     symbol: str,
+    validate_symbol: Callable[[str], str],
+    invalid_product: str,
     plugin_id: str,
     composition: _WorkerSessionComposition,
     bind_authority: Callable[..., _QueryAuthority],
     facet_id: str,
-    query: Callable[[AgentProductSession, str], Awaitable[str]],
+    consumer_type: type[_WorkerSymbolFacetConsumer],
     prepare_inputs: Callable[..., SessionCapabilityCompositionInputs],
     clock: Callable[[], int],
     eligibility_duration: int,
@@ -103,6 +110,16 @@ async def _query_selected_worker_once(
     correlation_id: str,
     cleanup_note: str,
 ) -> str:
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PosixLocalWheelProductSessionOwner,
+    )
+
+    if not isinstance(product, PosixLocalWheelProductSessionOwner):
+        raise TypeError(invalid_product)
+    try:
+        symbol = validate_symbol(symbol)
+    except ValueError as exc:
+        raise failure(error_prefix + "_symbol_invalid") from exc
     if session_file.is_symlink() or not session_file.is_file():
         raise failure(error_prefix + "_session_unavailable")
     session_file = session_file.resolve(strict=True)
@@ -238,7 +255,8 @@ async def _query_selected_worker_once(
                 _publish_native_worker_activation(
                     coordinator, receipt, request.identity, profile
                 )
-                result = await query(session, symbol)
+                consumer = capture_worker_symbol_consumer(session, consumer_type)
+                result = await consumer.query(symbol=symbol)
                 if (
                     source._worker_activation_authority.current_witness(receipt)
                     != receipt.authority_witness

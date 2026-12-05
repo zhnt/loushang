@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from loushang.harness.resources.plugins.manifest import PluginManifestError
 from loushang.harness.resources.plugins.resolver import PluginResolver
@@ -17,6 +17,8 @@ from loushang.harness.resources.plugins.types import (
     ResolvedPluginPackage,
     VerifiedPluginRevision,
 )
+
+_OwnerT = TypeVar("_OwnerT")
 
 
 class PluginBindingValidator(Protocol):
@@ -168,6 +170,18 @@ class PluginResolutionAuthority:
             tuple(self.inspect(source) for source in sources),
             binding_store=binding_store,
         )
+
+    def prepare_from_sources(
+        self, sources: Sequence[PluginSource], *, binding_store: PluginBindingStore,
+        adopt: Callable[[PluginRuntimeResolution], _OwnerT],
+    ) -> _OwnerT:
+        """Keep published revision handles until an owner has accepted them."""
+        runtime = self.publish_sources(sources, binding_store=binding_store)
+        try:
+            return adopt(runtime)
+        except BaseException:
+            runtime.close()
+            raise
 
     def publish_runtime(
         self,

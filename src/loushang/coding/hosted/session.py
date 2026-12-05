@@ -2,41 +2,26 @@
 
 from __future__ import annotations
 
-import inspect
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
-from loushang.apphost.contracts import _session_binding_key
 from loushang.apphost.integrations._canonical_transcript_catalog import (
-    close_unpublished_candidate,
+    HostedCandidateConstruction,
+    _HostedWorkspaceOpening,
+    _HostedWritableSessionInputs,
 )
 from loushang.apphost.integrations._session_projection import (
     _HostedHistoryDisplay,
     _HostedLivePresentation,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
-from loushang.apphost.integrations.resource_tools import (
-    SESSION_FILES,
-    AttachedWorkspacePolicy,
-    bind_hosted_session_tools,
-    hosted_tool_selected,
-    workspace_tools_available,
-)
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionIdentityV1,
-)
-from loushang.appserver.resume_model import (
-    ResumeInputLookupQueryV1,
-    ResumeInputLookupResultV1,
-)
+from loushang.appserver.protocol import SessionIdentityV1
 from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
@@ -50,11 +35,11 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
 )
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
@@ -76,17 +61,14 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import (
-    DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
-from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[
@@ -112,15 +94,10 @@ class CodingHostedHistoryBindingV1(
     def __init__(
         self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
     ) -> None:
-        if (
-            type(identity) is not SessionIdentityV1
-            or identity.product_id != "coding"
-            or type(history) is not CodingResumeHistoryPreview
-            or identity.session_id != history.header_preview.header.conversation_id
-        ):
-            raise CodingHostedCatalogError()
         super().__init__(
             identity, history,
+            product_id="coding", history_type=CodingResumeHistoryPreview,
+            unavailable=CodingHostedCatalogError,
             snapshot_type=CodingHostedSnapshotProjectionV1,
             read_pending_choice=pending_choice_from_transcript,
         )
@@ -150,21 +127,12 @@ class CodingRealHostedSessionV1(
         resource_access: HostedResourceAccess | None = None,
         user_choice_enabled: bool = False,
     ) -> None:
-        self._resource_access = resource_access
-        super().__init__(session, identity, approval)
-        self._goal = HostedSessionGoal(
-            session, identity, workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
-            closing=lambda: self._close_task is not None,
-            execution_idle=lambda: self._execution_idle_for_goal is None or self._execution_idle_for_goal(),
-            title_pending=lambda: self._title.pending,
+        super().__init__(
+            session, identity, approval, goal_attachment=HostedSessionGoal,
+            workspace=workspace, user_choice_enabled=user_choice_enabled,
+            resource_access=resource_access,
+            resource_transcript=lambda current: current._coding_session_manager,
         )
-        self.create_interactive_goal = self._goal.create_interactive_goal
-        self.interactive_goal_review = self._goal.interactive_goal_review
-        self.control_interactive_goal = self._goal.control_interactive_goal
-        self.interactive_goal_view = self._goal.interactive_goal_view
-        self.interactive_goal_status = self._goal.interactive_goal_status
-        self.close_interactive_goal = self._goal.close_interactive_goal
-        self._install_hosted_presenters(user_choice_enabled=user_choice_enabled)
 
     @property
     def control(self) -> SessionControlPort:
@@ -183,28 +151,8 @@ class CodingRealHostedSessionV1(
         reads, or infer model outcome from durable message presence.
         """
 
-        if self._close_task is not None:
-            raise CodingHostedCatalogError()
-        manager = self._session.session_manager
-        if not isinstance(manager, SessionManager) or manager.header.conversation_id != self.identity.session_id:
-            raise CodingHostedCatalogError()
+        manager = self._require_current_resume_transcript(SessionManager, CodingHostedCatalogError)
         return await manager.lookup_resume_input(query)
-
-    @property
-    def goal_command_running(self) -> bool:
-        return self._goal.goal_command_running
-
-    @property
-    def execution_available(self) -> bool:
-        return self._goal.execution_available
-
-    def create_resource_access(self) -> HostedResourceAccess:
-        if self._resource_access is None:
-            manager = self._session._coding_session_manager
-            self._resource_access = HostedResourceAccess(
-                self.identity.session_id, manager.session_dir, self.canonical_records, manager._hosted_workspace,
-            )
-        return self._resource_access
 
     def create_execution_work(
         self, text: str, cancel_requested: Callable[[], bool],
@@ -240,41 +188,27 @@ class CodingRealHostedSessionFactoryV1:
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._services_factory = services_factory
         self._workspace_environment = workspace_environment
-        self._model = model
         self._stream_fn = stream_fn
-        self._tools = tools
-        self._session_tool_policy = session_tool_policy
-        self._session_active_tools = session_active_tools
-        self._session_allowed_tools = session_allowed_tools
-        self._user_choice_enabled = hosted_tool_selected(
-            ASK_USER, session_active_tools, session_allowed_tools,
-        )
         self._session_system_prompt = session_system_prompt
         self._output_capture_factory = output_capture_factory
         self._package_product_runtime_factory_for_session = (
             package_product_runtime_factory_for_session
         )
-        self._product_owner_selection = CodingFencedProductApplicationSelection(
-            windows_candidate=sys.platform == "win32"
-        )
-        self._closing = False
-        self._closed = False
-
-    def _default_product_factory_for_session(
-        self, manager: SessionManager, services: BootstrapServices
-    ) -> PackageProductRuntimeFactoryPort | None:
-        return self._product_owner_selection.factory_for_session(
-            manager, settings_manager=services.settings_manager
+        self._construction = HostedCandidateConstruction(
+            CodingHostedCatalogError,
+            lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
+            choice_tool=ASK_USER,
+            active_tools=session_active_tools,
+            allowed_tools=session_allowed_tools,
+            tool_policy=session_tool_policy,
+            tools=tools,
+            model=model,
+            services_factory=services_factory,
         )
 
     async def close(self) -> None:
-        if self._closed:
-            return
-        self._closing = True
-        self._product_owner_selection.close()
-        self._closed = True
+        self._construction.close()
 
     async def create_session(
         self,
@@ -286,117 +220,50 @@ class CodingRealHostedSessionFactoryV1:
         | CodingHostedHistoryBindingV1
         | CodingDeferredHostedSessionV1
     ):
-        if self._closing:
-            raise CodingHostedCatalogError()
-        if type(opaque_session_binding) not in (
-            CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1,
-        ):
-            raise CodingHostedCatalogError()
-        opaque_session_binding = cast(
-            CodingHostedCandidateBindingV1 | CodingHostedHistoryCandidateBindingV1,
-            opaque_session_binding,
+        return await self._construction.open(
+            opaque_session_binding, binding_key,
+            writable_type=CodingHostedCandidateBindingV1,
+            history_type=CodingHostedHistoryCandidateBindingV1,
+            workspace_environment=self._workspace_environment,
+            runtime_factory=self._package_product_runtime_factory_for_session,
+            default_runtime_factory=self._construction.runtime_selection.factory_for_session,
+            hold_runtime_factory=hold_ordinary_coding_session_factory,
+            build_resume=self._bind_resume, build_writable=self._build_writable,
+            project_writable=CodingRealHostedSessionV1,
         )
-        identity = opaque_session_binding.record.identity
-        if binding_key != _session_binding_key(identity):
-            raise CodingHostedCatalogError()
-        if (
-            isinstance(opaque_session_binding, CodingHostedHistoryCandidateBindingV1)
-            and not opaque_session_binding.supports_writable_resume
-        ):
-            return opaque_session_binding.take_binding()
-        scope = opaque_session_binding.record.scope
-        hosted_workspace = (
-            await settled_io(self._workspace_environment, scope)
-            if self._workspace_environment is not None else None
-        )
-        workspace = hosted_workspace.cwd if hosted_workspace is not None else scope.cwd
-        workspace_tools = workspace_tools_available(hosted_workspace)
-        resource_tools = hosted_workspace is not None and hosted_tool_selected(
-            SESSION_FILES, self._session_active_tools, self._session_allowed_tools,
-        )
-        workspace_policy = (
-            AttachedWorkspacePolicy(self._session_tool_policy)
-            if hosted_workspace is not None else self._session_tool_policy
-        )
-        user_choice_enabled = self._user_choice_enabled and workspace_tools
-        settings_cwd = hosted_workspace.project_cwd if hosted_workspace is not None else workspace
-        if isinstance(opaque_session_binding, CodingHostedHistoryCandidateBindingV1):
-            from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
-            source = opaque_session_binding.take_resume_source()
-            async with close_unpublished_candidate(lambda: source.close()):
-                binding = CodingDeferredHostedSessionV1(
-                    source,
-                    services=self._services_factory(settings_cwd),
-                    model=self._model,
-                    stream_fn=self._stream_fn,
-                    tools=self._tools,
-                    resource_tools=resource_tools,
-                    hosted_workspace=hosted_workspace,
-                    workspace_policy=workspace_policy,
-                    user_choice_enabled=user_choice_enabled,
-                    output_capture_factory=self._output_capture_factory,
-                    product_owner_selection=self._product_owner_selection,
-                )
-                await binding.start_background_planning()
-                return binding
-        async with opaque_session_binding.construct_with_writer() as manager:
-            approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
-            manager._hosted_workspace = hosted_workspace
-            access = HostedResourceAccess(
-                identity.session_id, manager.session_dir, lambda: manager.entries, hosted_workspace,
-            )
-            tools, no_tools, allowed_tool_names = bind_hosted_session_tools(
-                access,
-                self._tools,
-                workspace=hosted_workspace,
-                resource_tools=resource_tools,
-                allowed=self._session_allowed_tools,
-            )
-            services = self._services_factory(settings_cwd)
-            policy = workspace_tool_runtime_settings(services.settings_manager)
-            runtime_factory = None
-            if self._package_product_runtime_factory_for_session is not None:
-                runtime_factory = self._package_product_runtime_factory_for_session(
-                    manager
-                )
-                if runtime_factory is None:
-                    raise TypeError("Package Product runtime factory is required")
-            else:
-                runtime_factory = self._default_product_factory_for_session(
-                    manager, services
-                )
-            created, model, tool_policy = opaque_session_binding.prepare_opening_environment(
-                self._model, lambda selection: services.model_registry.build_model(selection),
-                policy.policy_engine, workspace_policy, runtime_factory=runtime_factory,
-            )
-            with hold_ordinary_coding_session_factory(
-                manager,
-                services=services,
-                package_product_runtime_factory=runtime_factory,
-            ) as selected_factory:
-                session = create_agent_session(
-                    session_manager=manager,
-                    model=model,
-                    use_default_model=created,
-                    stream_fn=self._stream_fn,
-                    services=services,
-                    tools=tools,
-                    no_tools=no_tools,
-                    approval_resolver=approval,
-                    tool_policy_evaluator=tool_policy,
-                    active_tool_names=self._session_active_tools,
-                    allowed_tool_names=allowed_tool_names,
-                    system_prompt=self._session_system_prompt,
-                    output_capture_factory=self._output_capture_factory,
-                    package_product_runtime_factory=selected_factory,
-                    composition_set=resolve_coding_composition_set(),
-                )
-            await opaque_session_binding.prepare_session_publication(session, created=created)
-            return CodingRealHostedSessionV1(
-                session, identity, approval, workspace=workspace, resource_access=access,
-                user_choice_enabled=user_choice_enabled,
-            )
+    def _bind_resume(
+        self, source: CodingHostedResumeSourceV1,
+        workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
+        open_services: Callable[[], BootstrapServices],
+    ) -> CodingDeferredHostedSessionV1:
+        from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+
+        return CodingDeferredHostedSessionV1(
+            source,
+            services=open_services(),
+            model=self._construction.model,
+            stream_fn=self._stream_fn,
+            tools=self._construction.tools,
+            resource_tools=workspace.resource_tools,
+            hosted_workspace=workspace.attached,
+            workspace_policy=workspace.policy,
+            user_choice_enabled=workspace.user_choice_enabled,
+            output_capture_factory=self._output_capture_factory,
+            product_owner_selection=self._construction.runtime_selection,
+        )
+
+    def _build_writable(
+        self, opened: _HostedWritableSessionInputs[SessionManager],
+    ) -> AgentSession:
+        return create_agent_session(
+            **opened,
+            stream_fn=self._stream_fn,
+            active_tool_names=self._construction.active_tools,
+            system_prompt=self._session_system_prompt,
+            output_capture_factory=self._output_capture_factory,
+            composition_set=resolve_coding_composition_set(),
+        )
 
 
 __all__ = [
@@ -405,15 +272,3 @@ __all__ = [
     "CodingRealHostedSessionFactoryV1",
     "CodingRealHostedSessionV1",
 ]
-
-
-async def _lookup_coding_resume_input(
-    binding: CodingHostedSessionBindingV1, query: ResumeInputLookupQueryV1,
-) -> ResumeInputLookupResultV1:
-    lookup = getattr(binding, "lookup_resume_input", None)
-    if not inspect.iscoroutinefunction(lookup):
-        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-    result = await lookup(CodingResumeInputLookupQueryV1(query.input_id, query.record_digest))
-    if type(result) is not CodingResumeInputLookupResultV1:
-        raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-    return ResumeInputLookupResultV1(result.input_id, result.record_id, result.status)

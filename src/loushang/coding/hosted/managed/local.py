@@ -6,30 +6,22 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
-    _validate_local_launch,
+    _LocalLaunchFields,
+    _prepare_managed_local_launch,
+    _validate_managed_local_launch,
 )
-from loushang.apphost.managed.contracts import ManagedContractError
-from loushang.apphost.managed.invocation import (
-    ManagedChildInvocationV1,
-    _require_managed_product_invocation,
-)
+from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
-from loushang.apphost.managed.paths import (
-    _resolve_managed_invocation_paths,
-    _session_storage_roots,
-    require_separate_managed_session_storage,
-)
 from loushang.appserver.local_record import (
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
-    read_app_tunnel_record,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
@@ -39,39 +31,20 @@ from loushang.coding.hosted.managed.bootstrap import (
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
 
 
-@dataclass(frozen=True, slots=True)
-class CodingManagedLocalLaunchV1:
+@compatibility_record
+class CodingManagedLocalLaunchV1(_LocalLaunchFields):
     application: CodingManagedApplicationLaunchV1
-    connection_root: Path = field(repr=False)
-    endpoint: str
-    session_discovery: bool = field(default=False, kw_only=True)
     app_tunnel: LocalConnectionRecordV1 | None = field(default=None, repr=False, kw_only=True)
     instance_id: str | None = field(default=None, kw_only=True)
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False, kw_only=True)
 
     def __post_init__(self) -> None:
-        if self.managed_mux is not None and (type(self.managed_mux) is not ManagedMuxServiceBindingV1
-                or self.managed_mux.application_id != self.application.application_id
-                or self.managed_mux.instance_id != self.instance_id):
-            raise ValueError("managed Mux binding must match launch identity")
-        if (type(self.application) is not CodingManagedApplicationLaunchV1
-                or type(self.session_discovery) is not bool):
-            raise ValueError("invalid managed connection root")
-        application = self.application
-        _validate_local_launch(
-            self,
-            host_root=application.host_root,
-            durable_roots=(application.application_root, *_session_storage_roots(application.session_root)),
-            application_id=application.application_id,
-            product_id="coding",
-            root_error="invalid managed connection root",
-            overlap_error="managed connection and Session authority must be separate",
-            admission_state=application.store_state_root,
-            instance=self.instance_id,
-            mux_management=True,
+        _validate_managed_local_launch(
+            self, application_type=CodingManagedApplicationLaunchV1, product_id="coding",
         )
 
     @property
@@ -101,21 +74,7 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
         if type(launch) is not CodingManagedLocalLaunchV1:
             raise TypeError("managed local command requires exact admitted launch facts")
 
-    def _connection_instance(self) -> str | None:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.instance_id
-
-    def _mux_management(self) -> bool:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.managed_mux is not None
-
-    def _app_tunnel(self) -> LocalConnectionRecordV1 | None:
-        assert type(self._launch) is CodingManagedLocalLaunchV1
-        return self._launch.app_tunnel
-
-    def _prepare_session_roots(self) -> None:
-        # Managed installation/startup owns preparation of its admitted store.
-        return None
+    _uses_managed_launch = True
 
     def _create_attempt(
         self, launch: _LocalLaunchFacts, *, model: Model | ModelSelection | None,
@@ -140,27 +99,13 @@ def create_coding_managed_local_launch(
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
 ) -> CodingManagedLocalLaunchV1:
     """Derive neutral deployment paths; keep canonical Session selection Coding-owned."""
-    _require_managed_product_invocation(invocation, "coding")
-    if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
-                                    or managed_mux.service_id != invocation.service.service_id
-                                    or managed_mux.instance_id != invocation.instance.instance_id
-                                    or managed_mux.application_id != application_id):
-        raise ManagedContractError()
-    paths = _resolve_managed_invocation_paths(invocation)
-    application = CodingManagedApplicationLaunchV1(
-        Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
+    return _prepare_managed_local_launch(
+        invocation, product_id="coding", application_id=application_id, endpoint=endpoint,
+        session_root=session_root, session_discovery=session_discovery,
         store_state_root=store_state_root,
-    )
-    require_separate_managed_session_storage(
-        invocation, session_root, store_state_root=application.store_state_root,
-    )
-    home = Path(invocation.namespace.platform_home)
-    tunnel = read_app_tunnel_record(home) if invocation.service.host_root == str(home) else None
-    return CodingManagedLocalLaunchV1(
-        application, Path(paths.connection), endpoint, session_discovery=session_discovery,
-        instance_id=invocation.instance.instance_id,
         managed_mux=managed_mux,
-        app_tunnel=tunnel,
+        make_application=CodingManagedApplicationLaunchV1,
+        make_local_launch=CodingManagedLocalLaunchV1,
     )
 
 

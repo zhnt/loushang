@@ -2,15 +2,9 @@
 
 from __future__ import annotations
 
-from functools import partial
-
-from loushang.harness.package_product._worker_history_access import (
-    PosixProductWorkerHistoryAccess,
+from loushang.harness.package_product._posix_worker_snapshots import (
+    PosixProductWorkerSnapshots,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._snapshot import (
@@ -22,7 +16,9 @@ from loushang.harness.worker.history._snapshot import (
 from loushang.harness.worker.history._snapshot import (
     _stream_fingerprint as _stream_fingerprint,
 )
-from loushang.harness.worker.history._snapshot_io import SnapshotHistory
+from loushang.harness.worker.history._snapshot_io import (
+    SnapshotHistory as SnapshotHistory,
+)
 
 
 @history_record
@@ -31,40 +27,6 @@ class CodingWorkerHistoryStreamSnapshotV1(_SnapshotMethods):
 
 
 CodingWorkerHistoryStreamSnapshotV1._snapshot_type = CodingWorkerHistoryStreamSnapshotV1
-_require_stream_access = partial(
-    PosixProductWorkerHistoryAccess.require, product_id="coding",
-    unavailable="Coding Worker history streams require their Product",
-)
-
-
-def read_coding_worker_histories_under_gc_guard(
-    product: PosixLocalWheelProductSessionOwner,
-) -> tuple[CodingWorkerSegmentedHistoryV1, ...]:
-    """Read all five strict V1 streams under Product GC admission."""
-    return _SNAPSHOT_HISTORY.read_histories(_require_stream_access(product))
-
-
-def capture_coding_worker_history_streams_under_gc_guard(
-    product: PosixLocalWheelProductSessionOwner,
-) -> tuple[CodingWorkerHistoryStreamSnapshotV1, ...]:
-    """Capture all five strict streams while Product GC admission is held."""
-    return _SNAPSHOT_HISTORY.capture(_require_stream_access(product))
-
-
-def verify_coding_worker_history_stream_extensions_under_gc_guard(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    previous: tuple[CodingWorkerHistoryStreamSnapshotV1, ...],
-    current: tuple[CodingWorkerHistoryStreamSnapshotV1, ...],
-) -> bool:
-    """Reopen all five exact streams and prove their checkpointed byte prefixes."""
-    unavailable = "Coding Worker stream extension requires its Product"
-    return _SNAPSHOT_HISTORY.verify_extensions(
-        _require_stream_access(product, unavailable=unavailable),
-        previous=previous,
-        current=current,
-        invalid_streams=unavailable,
-    )
 
 
 __all__ = [
@@ -82,6 +44,11 @@ def _retained_snapshot_reader() -> RetainedHistoryReader:
     return _HISTORY_READER
 
 
-_SNAPSHOT_HISTORY = SnapshotHistory(
-    CodingWorkerHistoryStreamSnapshotV1, _retained_snapshot_reader
+_SNAPSHOT_HISTORY = PosixProductWorkerSnapshots(
+    CodingWorkerHistoryStreamSnapshotV1, _retained_snapshot_reader,
+    product_id="coding", product_label="Coding",
 )
+
+read_coding_worker_histories_under_gc_guard = _SNAPSHOT_HISTORY.read_product_histories
+capture_coding_worker_history_streams_under_gc_guard = _SNAPSHOT_HISTORY.capture_product
+verify_coding_worker_history_stream_extensions_under_gc_guard = _SNAPSHOT_HISTORY.verify_product_extensions

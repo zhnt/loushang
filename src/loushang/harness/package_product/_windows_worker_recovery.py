@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, Self, TypeVar, cast
+from typing import Generic, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -152,19 +152,6 @@ from ._worker_windows_attempt import (
     windows_product_worker_offline_write,
 )
 
-if TYPE_CHECKING:
-    from ._windows_worker_retirement import (
-        WindowsProductWorkerCrashStageRetirement,
-    )
-from loushang.harness.worker.history._windows_recovery import (
-    _WindowsStageRetirementReceiptMethods,
-)
-
-if TYPE_CHECKING:
-    CrashStageRetirementProfile = WindowsProductWorkerCrashStageRetirement[
-        _WindowsCrashStageReviewMethods,
-        _WindowsStageRetirementReceiptMethods,
-    ]
 
 class _OptInHistory(Protocol):
     def history_read_only(
@@ -221,14 +208,11 @@ class WindowsProductWorkerHistoryJournals(
     snapshot_type: Callable[..., _SnapshotT]
     reference_type: Callable[..., _ReferenceFactT]
     observation_type: Callable[..., _ObservationT]
-    inspect_retirements: Callable[
-        [WindowsLocalWheelProductSessionOwner], frozenset[str]
-    ]
+    retirement_proofs: Callable[[], WindowsWorkerRetirementProofs]
     inspect_payload_stages: _WindowsInventoryReader[_AttemptFact]
     intent_records: WindowsProductWorkerIntentRecords[WindowsLaunchIntentMethods]
     observe_backup: ObserveWindowsWorkerBackup
     error_prefix: str
-    load_retirement_proofs: Callable[[], WindowsWorkerRetirementProofs]
 
     def accepts_product(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return is_windows_product(
@@ -382,6 +366,11 @@ class WindowsProductWorkerHistoryJournals(
             inspect_attempts=self.inspect_payload_stages,
         )
 
+    def inspect_retirements(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> frozenset[str]:
+        return self.retirement_proofs().complete.inspect_attempt_ids(product)
+
     def inspect_inventory_under_guard(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -419,29 +408,14 @@ class WindowsProductWorkerHistoryJournals(
     ) -> tuple[_AttemptT, ...]:
         """Verify completed retirements before treating an attempt as historical."""
         product.assert_root_gc_authority_current()
-        proofs = self.load_retirement_proofs()
+        proofs = self.retirement_proofs()
         current: list[_AttemptT] = []
         for attempt in inventory:
             if attempt.attempt_id == attempt_id:
                 current.append(attempt)
                 continue
             try:
-                if (
-                    attempt.launch_request_fingerprint is None
-                    and attempt.native_phase is None
-                    and attempt.supervisor_phase is None
-                ):
-                    proofs.partial(product, attempt)
-                elif (
-                    attempt.native_phase == "settled"
-                    and attempt.supervisor_phase in {None, "process_settled"}
-                    and _valid_crash_effect_history(attempt, settled=True)
-                ):
-                    proofs.crash(product, attempt)
-                elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
-                    proofs.unlaunched(product, attempt)
-                else:
-                    proofs.complete(product, attempt)
+                proofs.require_completed(product, attempt)
             except (OSError, RuntimeError, ValueError) as exc:
                 raise self.admission.error_type(self.admission.required_code) from exc
         product.assert_root_gc_authority_current()
@@ -707,16 +681,46 @@ class WindowsProductWorkerGcHistoryAuthority:
         product.assert_root_gc_authority_current()
 
 
-_RequireCompleted = Callable[
-    [WindowsLocalWheelProductSessionOwner, WindowsRecoveryAttemptV1], None
-]
+class _WindowsRetirementProof(Protocol):
+    def require_completed(
+        self, product: WindowsLocalWheelProductSessionOwner, attempt: WindowsRecoveryAttemptV1
+    ) -> None: ...
+
+
+class _CompleteWindowsRetirement(_WindowsRetirementProof, Protocol):
+    def inspect_attempt_ids(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> frozenset[str]: ...
 
 
 class WindowsWorkerRetirementProofs(NamedTuple):
-    partial: _RequireCompleted
-    crash: _RequireCompleted
-    unlaunched: _RequireCompleted
-    complete: _RequireCompleted
+    partial: _WindowsRetirementProof
+    crash: _WindowsRetirementProof
+    unlaunched: _WindowsRetirementProof
+    complete: _CompleteWindowsRetirement
+
+    def require_completed(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        attempt: WindowsRecoveryAttemptV1,
+    ) -> None:
+        if (
+            attempt.launch_request_fingerprint is None
+            and attempt.native_phase is None
+            and attempt.supervisor_phase is None
+        ):
+            proof = self.partial
+        elif (
+            attempt.native_phase == "settled"
+            and attempt.supervisor_phase in {None, "process_settled"}
+            and _valid_crash_effect_history(attempt, settled=True)
+        ):
+            proof = self.crash
+        elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
+            proof = self.unlaunched
+        else:
+            proof = self.complete
+        proof.require_completed(product, attempt)
 
 
 _FullReviewT = TypeVar(
@@ -1243,6 +1247,15 @@ class WindowsWorkerBackendRelease(Protocol):
     def expectation(self) -> WindowsBackendMaterialExpectationV1: ...
 
 
+class CrashStageRetirementProfile(Protocol):
+    @property
+    def reviews(self) -> WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods]: ...
+
+    def retire_after_offline_review(
+        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> None: ...
+
+
 def _retained_c5_attempt(
     journal: _ActivationHistory, attempt_id: str, *, missing: str
 ) -> _RetainedAttemptFields:
@@ -1291,6 +1304,20 @@ class WindowsProductWorkerCrashRecovery:
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return not self.histories.accepts_product(product)
+
+    @staticmethod
+    def open_and_recover(
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        product_id: str,
+        open_program: Callable[[], WindowsProductWorkerCrashRecovery],
+        unavailable: str,
+    ) -> _RetainedAttemptFields:
+        """Reject a foreign owner before opening its recovery program."""
+        if not is_windows_product(product, product_id, os.name):
+            raise ValueError(unavailable)
+        return open_program().recover(product, attempt_id=attempt_id)
 
     @contextmanager
     def guard_settled_review(
@@ -1806,8 +1833,7 @@ class WindowsProductWorkerCrashRecovery:
         if attempt is None:
             raise ValueError("Windows Worker crash attempt disappeared")
         if attempt.payload_directory_identity is not None:
-            stage_review = self.stage_retirement.review_offline(product, attempt_id=attempt_id)
-            self.stage_retirement.retire(product, expected_review=stage_review)
+            self.stage_retirement.retire_after_offline_review(product, attempt_id=attempt_id)
         return self.settle_c5(product, attempt_id=attempt_id)
 
 

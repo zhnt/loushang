@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from secrets import token_hex
 from typing import TYPE_CHECKING
 
 from loushang.appserver.execution.model import (
@@ -43,6 +44,7 @@ from .execution_registry import (
 from .execution_snapshot import (
     ExecutionDeliveryV1,
     ExecutionSnapshotBufferV1,
+    _ExecutionSnapshotAttachment,
     capture_execution_snapshot,
 )
 from .ports import HostedSessionPortV1
@@ -75,23 +77,22 @@ class HostedExecutionServiceBindingV1:
         if self.select_goal_port is not None and (not callable(self.select_goal_port) or self.select_work_port is not None):
             raise TypeError("invalid or competing Goal service binding")
 
-
-@dataclass(slots=True)
-class _Stream:
-    buffer: ExecutionSnapshotBufferV1
-    unsubscribe_content: Callable[[], None]
-    unsubscribe_metadata: Callable[[], None]
-    closed: bool = False
-
-    def close(self) -> None:
-        if self.closed:
-            return
-        self.closed = True
-        self.buffer.invalidate()
-        try:
-            self.unsubscribe_content()
-        finally:
-            self.unsubscribe_metadata()
+    @classmethod
+    def _for_profile(
+        cls,
+        application_id: str,
+        select_port: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None],
+        *,
+        service_instance_id: str | None,
+        limits: ExecutionLimitsV1,
+        select_work_port: Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None] | None = None,
+        select_goal_port: Callable[[HostedSessionPortV1], HostedGoalPortV1 | None] | None = None,
+    ) -> HostedExecutionServiceBindingV1:
+        """Create the execution registry binding for an application profile."""
+        return cls(
+            application_id, service_instance_id or token_hex(16), select_port, limits,
+            select_work_port, select_goal_port=select_goal_port,
+        )
 
 
 class ScopedExecutionClientV1(_ScopedInteractiveGoal):
@@ -103,7 +104,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
 
     def __init__(self, scope: ScopedAppServicePortV1, registry: ExecutionRegistryV1) -> None:
         self._scope, self._registry = scope, registry
-        self._streams: dict[tuple[str, str], _Stream] = {}
+        self._streams: dict[tuple[str, str], _ExecutionSnapshotAttachment] = {}
 
     @property
     def service_instance_id(self) -> str:
@@ -236,7 +237,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         except BaseException:
             unsubscribe_content()
             raise
-        stream = _Stream(buffer, unsubscribe_content, unsubscribe_metadata)
+        stream = _ExecutionSnapshotAttachment(buffer, unsubscribe_content, unsubscribe_metadata)
         self._streams[key] = stream
 
         def read_view():

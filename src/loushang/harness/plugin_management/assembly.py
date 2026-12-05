@@ -6,10 +6,19 @@ import hashlib
 import secrets
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypedDict, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+)
 
 from loushang.harness.journal import JournalLoadPolicy, journal_file_lock
 from loushang.harness.plugin_management.application import (
@@ -59,6 +68,7 @@ from loushang.harness.plugin_management.security_acceptance import (
 from loushang.harness.plugin_management.service import PluginManagementService
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.contracts import CapabilityDefinition
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.authority import (
         PluginResolutionAuthority,
@@ -339,18 +349,41 @@ class _LegacyPluginLifecycleScope(Protocol):
     def coordination_lock(self) -> Path: ...
 
 
-class _LegacyPluginManagementLifecycle:
-    """Use the Product's existing management graph for legacy startup operations."""
+_LegacyLifecycleLayoutT = TypeVar("_LegacyLifecycleLayoutT", bound=_LegacyPluginLifecycleScope)
+_LegacyOwnerEvidenceT = TypeVar("_LegacyOwnerEvidenceT")
 
-    __slots__ = ()
-    layout: _LegacyPluginLifecycleScope
-    desired: PluginDesiredStateLedger
-    management: PluginManagementService
-    enablement_migrations: PluginEnablementMigrationCoordinator
-    instances: PluginInstanceRuntimeLedger
-    packages: PluginPackageLifecycleLedger
-    _gc_reservations: PluginPackageGcReservationJournal
+
+@dataclass(slots=True, repr=False, eq=False)
+class _LegacyPluginManagementLifecycle(Generic[_LegacyLifecycleLayoutT, _LegacyOwnerEvidenceT]):
+    """Retain the original management ledgers and their startup ownership."""
+
+    layout: _LegacyLifecycleLayoutT
+    startup_id: str
+    desired: PluginDesiredStateLedger = field(repr=False)
+    management: PluginManagementService = field(repr=False)
+    enablement_migrations: PluginEnablementMigrationCoordinator = field(repr=False)
+    instances: PluginInstanceRuntimeLedger = field(repr=False)
+    retirement_sets: PluginRetirementSetLedger = field(repr=False)
+    packages: PluginPackageLifecycleLedger = field(repr=False)
+    _gc_reservations: PluginPackageGcReservationJournal = field(repr=False)
+    security: PluginInstanceSecurityRetirementJournal = field(repr=False)
+    owner_evidence: _LegacyOwnerEvidenceT = field(repr=False)
+    _owns_process_startup_lease: bool = field(repr=False)
     _legacy_management_policy: ClassVar[_LegacyPluginManagementPolicy]
+
+    @staticmethod
+    def _open_owner_evidence(layout: _LegacyLifecycleLayoutT) -> _LegacyOwnerEvidenceT:
+        raise NotImplementedError
+
+    @classmethod
+    def _from_startup(
+        cls, layout: _LegacyLifecycleLayoutT, startup_id: str, bindings: LegacyPluginLifecycleBindings,
+    ) -> Self:
+        """Construct the state from the ledgers assembled under the existing lease."""
+        return cls(
+            layout=layout, startup_id=startup_id,
+            owner_evidence=cls._open_owner_evidence(layout), **bindings,
+        )
 
     def _matches_workspace_installation(self, key: PluginInstallationKeyV1) -> bool:
         return (
@@ -601,6 +634,15 @@ class _ManagedPluginSpec(Protocol):
     def plugin_id(self) -> str: ...
     @property
     def source_root(self) -> Callable[[], Path]: ...
+
+
+class _ManagedCapabilitySpec(_ManagedPluginSpec, Protocol):
+    @property
+    def capability(self) -> CapabilityDefinition: ...
+    @property
+    def provider_contribution_id(self) -> str: ...
+    @property
+    def tool_contribution_id(self) -> str: ...
 
 
 _SpecT = TypeVar("_SpecT", bound=_ManagedPluginSpec)

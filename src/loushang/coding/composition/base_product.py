@@ -5,16 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from dataclasses import replace as replace
-from hashlib import sha256
+from hashlib import sha256 as sha256
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
-    _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
-)
-from loushang.coding.composition.base_plugin import (
+    _BASE_PLUGIN,
     CodingBasePluginAssemblyError,
     CodingBasePluginOwners,
     _build_coding_base_owners_from_admissions,
+)
+from loushang.coding.composition.base_plugin import (
+    _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
 )
 from loushang.coding.composition.base_plugin import (
     _owner_bindings as _owner_bindings,
@@ -30,11 +31,12 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.coding.package.legacy_data_trust import (
     permits_external_data_owner as permits_external_data_owner,
 )
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionCandidateEnvelope,
+    OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
@@ -42,14 +44,20 @@ from loushang.harness.capabilities.provider_binding import (
 from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
+    CapturedProductResourceBody,
     ProductSelectedResourceInput,
-    capture_selected_resource_bodies,
-    project_selected_resource_inputs,
-    validate_product_resource_compilation,
+    project_base_resource_inputs,
+    read_captured_resource_body,
+    validate_base_resource_selection,
+)
+from loushang.harness.resource_catalog.product_snapshot_source import (
+    capture_selected_resource_bodies as capture_selected_resource_bodies,
 )
 from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation,
-    PluginDeclaration,
+    PluginContributionReservation as PluginContributionReservation,
+)
+from loushang.harness.resources.plugins.declarations import (
+    PluginDeclaration as PluginDeclaration,
 )
 from loushang.harness.resources.plugins.selection import (
     PluginContributionRef as PluginContributionRef,
@@ -58,7 +66,7 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
 )
 from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
+    SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
@@ -66,11 +74,15 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
     ProductDataResourcePolicy,
-    assemble_agent_data_composition,
-    bind_agent_host_session_inputs,
+    ProductWorkspaceBaseSession,
+    StoreBaseSessionCompilation,
     prepare_product_selected_contribution_candidate,
-    require_session_workspace_provider,
-    selected_data_declarations,
+)
+from loushang.harness.session.product_composition_assembly import (
+    assemble_agent_data_composition as assemble_agent_data_composition,
+)
+from loushang.harness.session.product_composition_assembly import (
+    selected_data_declarations as selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -81,79 +93,35 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBaseProductResourceBody:
-    admission_fingerprint: str
-    contribution_id: str
-    logical_path: str
-    content_digest: str
-    body: bytes = field(repr=False)
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.body, bytes):
-            raise TypeError("Product Resource body must be immutable bytes")
-        if sha256(self.body).hexdigest() != self.content_digest:
-            raise ValueError("Product Resource body changed captured bytes")
+class CodingBaseProductResourceBody(CapturedProductResourceBody):
+    """Coding's public record for a captured Product Resource."""
 
 
-@dataclass(frozen=True, slots=True)
-class CodingBaseProductCompilation:
-    plan: PluginSelectionPlanV2
-    product_composition: ProductCompositionCompilation
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
-        repr=False, compare=False
-    )
-    host_environment: HostEnvironment
-    selected_manifest: PackageProductSelectedPluginManifestV1 = field(
-        repr=False, compare=False
-    )
-    tool_contribution_id: str | None
-    tool_names: tuple[str, ...]
+@compatibility_record
+class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...] = field(repr=False)
-    selected_capability_manifests: tuple[
-        PackageProductSelectedPluginManifestV1, ...
-    ] = field(default=(), repr=False, compare=False)
-    selected_external_data_manifests: tuple[
-        PackageProductSelectedPluginManifestV1, ...
-    ] = field(default=(), repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        validate_product_resource_compilation(
-            self.plan,
-            self.product_composition,
-            (binding.authority for binding in self.owner_bindings),
+        validate_base_resource_selection(
+            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
-            selected_base=self.selected_manifest,
-            selected_capabilities=self.selected_capability_manifests,
-            selected_resources=self.selected_external_data_manifests,
-            bodies=self.resource_bodies,
             changed_authority="Product Coding base changed owner authority facts",
         )
 
-    def read_resource_body(
-        self, admission_fingerprint: str, *, max_bytes: int
-    ) -> bytes:
+    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
         """Read only one admitted body from the immutable Product root capture."""
-
-        if type(max_bytes) is not int or not 0 <= max_bytes <= 16 * 1024 * 1024:
-            raise ValueError("Product Resource read budget is invalid")
-        for item in self.resource_bodies:
-            if item.admission_fingerprint == admission_fingerprint:
-                if len(item.body) > max_bytes:
-                    break
-                return item.body
-        raise CodingBasePluginAssemblyError(
-            "Product Resource body is unavailable under this owner admission",
-            code="coding_base_product_resource_unavailable",
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            maximum_bytes=16 * 1024 * 1024,
+            unavailable=lambda: CodingBasePluginAssemblyError(
+                "Product Resource body is unavailable under this owner admission",
+                code="coding_base_product_resource_unavailable",
+            ),
         )
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
         """Pair captured bytes with their exact Product owner admissions."""
-
-        return project_selected_resource_inputs(
-            self.product_composition.resource_admissions,
-            (self.selected_manifest, *self.selected_external_data_manifests),
-            self.resource_bodies,
-        )
+        return project_base_resource_inputs(self, self.resource_bodies)
 
     def build_owners(
         self,
@@ -183,25 +151,14 @@ class CodingBaseProductCompilation:
     ) -> CodingBaseProductSessionAssembly:
         """Close the data-only Product base over the Session's host Provider."""
 
-        workspace = require_session_workspace_provider(
-            workspace_binding,
-            invalid_binding="Coding base Product requires a workspace binding",
-            wrong_provider="Coding base Product host Provider is not workspace",
-        )
-        return CodingBaseProductSessionAssembly(
-            compilation=self,
-            workspace_binding=workspace_binding,
-            session_inputs=bind_agent_host_session_inputs(
-                self.product_composition, workspace
-            ),
+        return CodingBaseProductSessionAssembly.bind_base(
+            self, workspace_binding, label="Coding base Product",
         )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingBaseProductSessionAssembly:
+@compatibility_record
+class CodingBaseProductSessionAssembly(ProductWorkspaceBaseSession[CodingBaseProductCompilation]):
     compilation: CodingBaseProductCompilation = field(repr=False)
-    workspace_binding: CapabilityBundleProviderBinding = field(repr=False)
-    session_inputs: SessionCapabilityCompositionInputs
 
 
 def compile_coding_base_product_selection(
@@ -230,26 +187,16 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    product_composition, owner_bindings = assemble_agent_data_composition(
-        plan,
-        selected_data_declarations(selected),
-        prepare=_candidate,
-        bind_owners=lambda candidates: _owner_bindings({item.owner_id for item in candidates}),
+    return CodingBaseProductCompilation.from_selected_store(
+        _BASE_PLUGIN, selected, plan, host_environment=host_environment,
+        tool_contribution_id=tool_id, tool_names=tool_names,
+        prepare_candidate=_candidate,
+        capture_bodies=_resource_bodies,
         evaluated_at=evaluated_at,
         incomplete=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product declarations are incomplete",
             code="coding_base_product_selection_mismatch",
         ),
-    )
-    return CodingBaseProductCompilation(
-        plan=plan,
-        product_composition=product_composition,
-        owner_bindings=owner_bindings,
-        host_environment=host_environment,
-        selected_manifest=selected,
-        tool_contribution_id=tool_id,
-        tool_names=tool_names,
-        resource_bodies=_resource_bodies(selected, product_composition),
     )
 
 
@@ -261,28 +208,9 @@ def extend_coding_base_product_data_resources(
 ) -> CodingBaseProductCompilation:
     """Compile gated external data Resources under one exact owner set."""
 
-    if not external:
-        return base
-    if base.plan.selected_plugin_ids != (CODING_BASE_PLUGIN_ID,):
-        raise ValueError("External data extension requires the base-only plan")
-    if tuple(sorted(item.manifest.name for item in external)) != tuple(
-        item.manifest.name for item in external
-    ):
-        raise ValueError("External data selections must be sorted and unique")
-    plan, composition, owners = _EXTERNAL_DATA_RESOURCES.compile(
-        external,
-        base._data_base_selection,
-        evaluated_at=evaluated_at,
-    )
-    return replace(
-        base,
-        plan=plan,
-        product_composition=composition,
-        owner_bindings=owners,
-        resource_bodies=_resource_bodies(
-            base.selected_manifest, composition, external_selected=external
-        ),
-        selected_external_data_manifests=external,
+    return _EXTERNAL_DATA_RESOURCES.extend_base(
+        base, external, base_id=CODING_BASE_PLUGIN_ID,
+        evaluated_at=evaluated_at, capture_bodies=_resource_bodies,
     )
 
 
@@ -290,22 +218,6 @@ def _make_external_resource_owners(
     missing: set[str],
 ) -> tuple[ProductContributionOwnerBinding, ...]:
     return _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS)
-
-
-def _resource_bodies(
-    selected: PackageProductSelectedPluginManifestV1 | None,
-    compilation: ProductCompositionCompilation,
-    *,
-    external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
-) -> tuple[CodingBaseProductResourceBody, ...]:
-    return tuple(
-        capture_selected_resource_bodies(
-            compilation.resource_admissions,
-            ((selected,) if selected is not None else ()) + external_selected,
-            reject=_resource_capture_error,
-            record_type=CodingBaseProductResourceBody,
-        )
-    )
 
 
 def _resource_capture_error(
@@ -324,6 +236,17 @@ def _resource_capture_error(
     )
 
 
+def _resource_bodies(
+    selected: PackageProductSelectedPluginManifestV1 | None,
+    compilation: ProductCompositionCompilation,
+    *,
+    external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
+) -> tuple[CodingBaseProductResourceBody, ...]:
+    return CodingBaseProductResourceBody.capture(
+        selected, compilation, external_selected=external_selected, reject=_resource_capture_error,
+    )
+
+
 def _candidate(
     selected: PackageProductSelectedPluginManifestV1,
     plan: PluginSelectionPlanV2,
@@ -331,16 +254,10 @@ def _candidate(
     declaration: PluginDeclaration,
 ) -> OwnerContributionCandidateEnvelope:
     return prepare_product_selected_contribution_candidate(
-        selected,
-        plan,
-        reservation,
-        declaration,
-        product_label="Coding base",
+        selected, plan, reservation, declaration, product_label="Coding base",
         selection_error_code="coding_base_product_selection_mismatch",
         missing_resource_error_code="coding_base_product_resource_missing",
-        make_error=lambda message, code: CodingBasePluginAssemblyError(
-            message, code=code
-        ),
+        make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
     )
 
 

@@ -9,18 +9,10 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.multiagent import CodingSubagentFactory
-from loushang.harness.multiagent import (
-    AgentRef,
-    AgentTypeRegistry,
-    AgentTypeSpec,
-    MultiAgentControl,
-)
-from loushang.harness.policy import PolicyEvaluatorChain
-from loushang.harness.session.multiagent import SessionMultiAgentRuntime
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
+    DelegatedChildRuntime,
+    DelegatedSessionView,
     DelegatedSessionWork,
     SessionGoalDelegation,
 )
@@ -40,36 +32,12 @@ KEY = "coding_goal_context"
 WORKER = "shared_implementation_worker"
 
 
+_ChildRuntime = DelegatedChildRuntime
+
+
 @dataclass(frozen=True)
-class ExecutionContextView:
-    ref: AgentRef
-    session_id: str
-    status: str
-    round_id: int
-    origin_operation_id: str | None
-
-
-class _ChildRuntime:
-    """Thin construction hook; the shared factory retains this owner on failure."""
-
-    def __init__(self, sdk, policy, family, ref):
-        self.sdk, self.policy, self.family, self.ref = sdk, policy, family, ref
-        self.session = None
-        self.origin = self.last_operation = None
-        self.last_round = 0
-
-    async def create_session(self, *, cwd):
-        from .goal import _validate_goal_session
-
-        self.session = await self.sdk.create_session(cwd=cwd)
-        _validate_goal_session(self.session, self.family.owner.workspace, True)
-        if self.family.model_data(self.session) != self.family.model:
-            raise GoalError("child model differs from admitted parent model")
-        return self.session
-
-    async def dispose_session_runtime(self):
-        await self.sdk.dispose_session_runtime()
-        self.policy.step = None
+class ExecutionContextView(DelegatedSessionView):
+    pass
 
 
 class DelegatedSessions(SessionGoalDelegation):
@@ -93,77 +61,27 @@ class DelegatedSessions(SessionGoalDelegation):
         approval_resolver,
         additional_tool_policy=None,
     ):
-        self.owner, self.profile, self.blobs = owner, profile, blobs
-        self.additional_tool_policy = additional_tool_policy
-        self.reader, self.source_identity = reader, source_identity
-        super().__init__(
-            session=owner._session,
-            work=owner._work,
-            allowance=owner._allowance,
-            blobs=blobs,
-            reader=reader,
-            source_identity=source_identity,
-            selection=profile.execution_policy.choice,
-        )
-        self.control = MultiAgentControl(
-            limits=profile.execution_policy.limits,
-            agent_types=AgentTypeRegistry(
-                (
-                    AgentTypeSpec(
-                        WORKER,
-                        allowed_tools=TOOLS,
-                        can_spawn=False,
-                        maximum_children=profile.execution_policy.limits.max_open_agents,
-                    ),
-                )
-            ),
-        )
-        factory = CodingSubagentFactory(
-            session_dir=owner.data_root / "sessions",
-            cwd=owner.workspace,
-            tool_registry=WorkspaceToolRegistry(),
-            runtime_builder=self._build,
-            default_model_provider=lambda: owner._session.agent.model,
-            selected_exact_tool_names=TOOLS,
-            approval_resolver=approval_resolver,
-        )
-        self.runtime = SessionMultiAgentRuntime(
-            control=self.control,
-            child_factory=factory,
-            root_input=None,
-            notice_wake_policy="discard",
+        self._initialize_goal_family(
+            owner=owner, profile=profile, blobs=blobs, reader=reader,
+            source_identity=source_identity, create_factory=CodingSubagentFactory,
+            approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
         )
 
-    def _build(self, **kwargs):
-        if self.active is None or self.active.cancelled:
-            raise GoalError("child creation no longer admitted")
-        policy = self.profile.tool_policy(self.owner.workspace)
-        policy.step = "repair"
-        kwargs.update(
+    def _create_child_sdk(self, **kwargs):
+        return _create_agent_session_runtime(
             composition_set=resolve_coding_composition_set("coding-standard"),
             enable_multiagent=False,
-            stream_fn=self.owner._allowance.stream,
-            tool_policy_evaluator=(
-                PolicyEvaluatorChain(
-                    (policy, self.additional_tool_policy), strategy="most_restrictive"
-                )
-                if self.additional_tool_policy is not None
-                else policy
-            ),
+            **kwargs,
         )
-        sdk = _create_agent_session_runtime(**kwargs)
-        ref = kwargs["delegated_execution_profile"].actor_ref
-        child = _ChildRuntime(sdk, policy, self, ref)
-        self.children[ref] = child
-        return child
+
+    def _validate_child_session(self, session) -> None:
+        from .goal import _validate_goal_session
+
+        _validate_goal_session(session, self.owner.workspace, True)
 
     @property
     def _work_type(self):
         return DelegatedWork
-
-    @property
-    def _context_prompt(self):
-        return self.profile.system_prompt
 
 
 class DelegatedWork(DelegatedSessionWork):

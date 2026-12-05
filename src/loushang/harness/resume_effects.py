@@ -11,7 +11,7 @@ import json
 import re
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
-from typing import ClassVar, Self, TypeVar, cast
+from typing import ClassVar, Generic, Self, TypeVar, cast
 
 from loushang.foundation.json import JSONValue
 
@@ -20,6 +20,9 @@ RESUME_EFFECT_PARENT_CONTEXT_MAX_BYTES = 2048
 PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID = "harness.plugin-execution"
 PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID = "harness.plugin-activation"
 WORKER_RESUME_EFFECT_OWNER_ID = "harness.worker-activation"
+PLUGIN_EXECUTION_RESUME_PHASES = ("declaration",)
+PLUGIN_ACTIVATION_RESUME_PHASES = ("activation",)
+WORKER_RESUME_PHASES = ("reservation", "start")
 PLUGIN_RESUME_EFFECT_OWNER_IDS = frozenset(
     {PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID, PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID}
 )
@@ -214,6 +217,44 @@ class ResumeEffectParentContextV1:
 _NativeOwnerT = TypeVar("_NativeOwnerT", bound=_ResumeEffectOwnerFields)
 
 
+class NativeResumeIntentEffects(Generic[_NativeOwnerT]):
+    """Membership and causal context of the native participants in a stored intent."""
+
+    __slots__ = ()
+    _effect_owner_type: type[_NativeOwnerT]
+    _effect_product_id: ClassVar[str]
+    session_id: str
+    attempt_id: str
+    request_id: str
+    effect_classes: tuple[str, ...]
+    effect_owners: tuple[_NativeOwnerT, ...]
+
+    @property
+    def digest(self) -> str:
+        raise NotImplementedError
+
+    def _require_frozen_owners(self) -> None:
+        owners = self.effect_owners
+        owner_type = self._effect_owner_type
+        label = owner_type._effect_owner_label
+        if type(owners) is not tuple or len(owners) > 8 or any(type(owner) is not owner_type for owner in owners):
+            raise ValueError(f"{label} intent requires at most eight typed owners")
+        identities = tuple(owner.identity for owner in owners)
+        if identities != tuple(sorted(set(identities))):
+            raise ValueError(f"{label} effect owners must be sorted and unique")
+
+    def parent_context(self, owner: _NativeOwnerT) -> ResumeEffectParentContextV1:
+        owner_type = self._effect_owner_type
+        if type(owner) is not owner_type or owner not in self.effect_owners:
+            raise ValueError(f"{owner_type._effect_owner_label} parent requires the exact frozen owner obligation")
+        return ResumeEffectParentContextV1(
+            product_id=self._effect_product_id, session_id=self.session_id,
+            attempt_id=self.attempt_id, request_id=self.request_id, intent_digest=self.digest,
+            owner_id=owner.owner_id, scope_digest=owner.scope_digest,
+            contract_digest=owner.contract_digest,
+        )
+
+
 def resume_effect_scope_digest(domain: bytes, fields: dict[str, str]) -> str:
     """Hash the original journal's scope fields using the common wire encoding."""
     encoded = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -293,14 +334,14 @@ def select_native_resume_parents(
         raise unsupported()
     worker_parent = None
     if worker is not None:
-        if worker.phases != ("reservation", "start"):
+        if worker.phases != WORKER_RESUME_PHASES:
             raise unsupported()
         worker_parent = parent(worker)
     if not selected_plugins:
         return None, worker_parent
     definition = owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]
     activation = owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]
-    if definition.phases != ("declaration",) or activation.phases != ("activation",):
+    if definition.phases != PLUGIN_EXECUTION_RESUME_PHASES or activation.phases != PLUGIN_ACTIVATION_RESUME_PHASES:
         raise unsupported()
     return bind_native_plugin_resume_parents(owners, parent), worker_parent
 

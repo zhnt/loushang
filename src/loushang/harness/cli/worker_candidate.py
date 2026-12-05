@@ -62,6 +62,10 @@ if TYPE_CHECKING:
         _LinuxWorkerNativeReleaseCustody,
         _ProductRootedNativeApprovalRecords,
     )
+    from loushang.harness.package_product._windows_worker_backend_release import (
+        _WindowsBackendInstalledMethods,
+    )
+
 
 _CHANGE_ACTIONS = (
     "candidate-install",
@@ -166,14 +170,22 @@ def add_native_worker_review_commands(
 _ReleaseReviewT = TypeVar("_ReleaseReviewT", bound=_NativeReviewMethods)
 
 
+class _ReleaseReviewIdentity(Protocol):
+    @property
+    def review_id(self) -> str: ...
+
+
+_ReviewIdentityT = TypeVar("_ReviewIdentityT", bound=_ReleaseReviewIdentity)
+
+
 def inspect_native_worker_release(
     release_input: NativeWorkerReleaseInput,
     args: Namespace,
-    inspect_release: Callable[[bytes], _ReleaseReviewT],
+    inspect_release: Callable[[bytes], _ReviewIdentityT],
     *,
     require_review_id: bool,
     changed_message: str,
-) -> tuple[bytes, _ReleaseReviewT]:
+) -> tuple[bytes, _ReviewIdentityT]:
     """Capture the Wheel once and validate an operator's exact review reference."""
     wheel = release_input.read(args.wheel)
     review = inspect_release(wheel)
@@ -185,13 +197,17 @@ def inspect_native_worker_release(
 def execute_linux_worker_release_action(
     product: PosixLocalWheelProductSessionOwner,
     args: Namespace,
+    *,
     release_input: NativeWorkerReleaseInput,
     custody: _LinuxWorkerNativeReleaseCustody[A, _ReleaseReviewT, C, M, R],
-    approval: _ProductRootedNativeApprovalRecords[A, _ApprovalDecisionT],
-    *,
+    open_approval: Callable[
+        [PosixLocalWheelProductSessionOwner],
+        _ProductRootedNativeApprovalRecords[A, _ApprovalDecisionT],
+    ],
     label: str,
 ) -> dict[str, object]:
     """Drive operator actions through the original Linux Product approval and custody."""
+    approval = open_approval(product)
     action = args.action
     if action == "status":
         return native_worker_approval_document(approval.current())
@@ -259,28 +275,21 @@ class _WindowsReleaseApproval(Protocol):
     def revoke(self, *, operation_id: str, expected_generation: int) -> _WorkerCandidateRecord: ...
 
 
-class _InstalledWindowsRelease(Protocol):
-    @property
-    def approval_generation(self) -> int: ...
-
-    def native_closure(self) -> _WorkerCandidateRecord: ...
-
-
 def execute_windows_worker_release_action(
+    product: WindowsLocalWheelProductSessionOwner,
     args: Namespace,
-    release_input: NativeWorkerReleaseInput,
     *,
-    approval_owner: Callable[[], _WindowsReleaseApproval],
-    inspect_release: Callable[[bytes], _ReleaseReviewT],
-    install_release: Callable[[bytes, str], _InstalledWindowsRelease],
+    release_input: NativeWorkerReleaseInput,
+    open_approval: Callable[[WindowsLocalWheelProductSessionOwner], _WindowsReleaseApproval],
+    backend_type: type[_WindowsBackendInstalledMethods],
 ) -> dict[str, object]:
     """Drive operator actions through the original Windows approval and installer."""
     action = args.action
     if action == "release-status":
-        return native_worker_approval_document(approval_owner().current())
+        return native_worker_approval_document(open_approval(product).current())
     if action == "release-revoke":
         return native_worker_approval_document(
-            approval_owner().revoke(
+            open_approval(product).revoke(
                 operation_id=args.operation_id, expected_generation=args.expected_generation
             )
         )
@@ -289,7 +298,7 @@ def execute_windows_worker_release_action(
     wheel, review = inspect_native_worker_release(
         release_input,
         args,
-        inspect_release,
+        lambda body: backend_type._review_release(product, loushang_wheel=body),
         require_review_id=action != "release-review",
         changed_message="Windows Worker backend review changed",
     )
@@ -297,12 +306,12 @@ def execute_windows_worker_release_action(
         return {"nativeReleaseReview": review.to_dict()}
     if action == "release-approve":
         return native_worker_approval_document(
-            approval_owner().approve(
+            open_approval(product).approve(
                 loushang_wheel=wheel, review_id=args.review_id,
                 operation_id=args.operation_id, expected_generation=args.expected_generation,
             )
         )
-    native = install_release(wheel, args.review_id)
+    native = backend_type._install(product, loushang_wheel=wheel, review_id=args.review_id)
     return {
         "nativeClosure": native.native_closure().to_dict(),
         "approvalGeneration": native.approval_generation,
@@ -314,7 +323,8 @@ _LayoutContraT = TypeVar("_LayoutContraT", contravariant=True)
 
 class _OpenWorkerProduct(Protocol[_LayoutContraT]):
     def __call__(
-        self, layout: _LayoutContraT, /, *, workspace: Path,
+        self, layout: _LayoutContraT, /, *, workspace: Path, worker_candidates: bool,
+        windows_candidate: bool = False,
     ) -> FencedOrdinaryProductApplication: ...
 
 
@@ -464,9 +474,10 @@ class NativeWorkerCandidateOperator:
         args = self.operator_parser(
             program=program, workspace_help=workspace_help
         ).parse_args(argv)
+        windows = self.native_platform == "windows-amd64"
         admitted = (
             os.name == "nt" and platform.machine().lower() in {"x86_64", "amd64"}
-            if self.native_platform == "windows-amd64"
+            if windows
             else os.name == "posix" and sys.platform.startswith("linux")
         )
         if not admitted:
@@ -478,10 +489,15 @@ class NativeWorkerCandidateOperator:
             if args.action == "candidate-status" and observe_status is not None:
                 return observe_status(layout, args.plugin_id)
             if args.action != "candidate-capture":
+                application = (
+                    open_application(layout, workspace=workspace, worker_candidates=True, windows_candidate=True)
+                    if windows
+                    else open_application(layout, workspace=workspace, worker_candidates=True)
+                )
                 with hold_fenced_application_product(
-                    open_application(layout, workspace=workspace),
+                    application,
                     product_type,
-                    exact_type=self.native_platform == "windows-amd64",
+                    exact_type=windows,
                     error=product_unavailable,
                 ) as product:
                     return execute(product, args)

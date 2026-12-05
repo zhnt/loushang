@@ -41,6 +41,7 @@ from loushang.coding.plugin_manager.owner_generations import (
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.foundation.platform_paths import PlatformPaths
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
     PluginInstanceRuntimeLedger,
@@ -243,7 +244,7 @@ def test_coding_management_application_holds_pre_fence_registration(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._release_process_startup_lease(
+        plugin_lifecycle_module._MANAGEMENT_STARTUP.release(
             layout, startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
         )
 
@@ -691,7 +692,7 @@ def test_product_on_demand_lsp_activates_after_dormant_startup(
         try:
             assert session._coding_base_product_compilation is not None
             assert session._coding_capability_plugin_assembly is None
-            slot = session._deferred_lsp_slot
+            slot = session._deferred_tool_slot
             assert slot is not None and slot.state == "dormant"
             await session.prepare_model_call_runtime()
             assert slot.state == "dormant"
@@ -1028,19 +1029,20 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id=owner_id,
     )
-    lease_path = plugin_lifecycle_module._session_owner_lease_path(
+    lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="shared-conversation",
     )
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    process_lease_lock = owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK
+    with process_lease_lock:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         assert state.owner_id == owner_id
         assert state.references == 2
 
     first.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+    with process_lease_lock:
         assert (
-            plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path].references
+            owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path].references
             == 1
         )
     with pytest.raises(CodingPluginLifecycleError) as caught:
@@ -1083,11 +1085,11 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
     monkeypatch.setattr(
         owner_lease_module,
         "_PROCESS_SESSION_OWNER_LEASES_LOCK",
-        ObservableLock(plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK),
+        ObservableLock(process_lease_lock),
     )
 
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with process_lease_lock:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         state.lease = BlockingLease(state.lease)
     replacement_lifecycle = _lifecycle(tmp_path)
 
@@ -1112,8 +1114,8 @@ def test_same_session_owner_reenters_until_its_last_process_lease_closes(
         replacement = replacement_future.result(timeout=20)
 
     replacement.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        assert lease_path not in plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES
+    with process_lease_lock:
+        assert lease_path not in owner_lease_module._PROCESS_SESSION_OWNER_LEASES
     resumed = _lifecycle(tmp_path).acquire_session(
         key,
         session_id="shared-conversation",
@@ -1203,7 +1205,7 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
         owner_contributions=_TEST_OWNER_CONTRIBUTIONS,
         session_owner_id="session-manager:first",
     )
-    lease_path = plugin_lifecycle_module._session_owner_lease_path(
+    lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.owner_path(
         lifecycle.layout,
         session_id="unlock-failure",
     )
@@ -1216,8 +1218,8 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
             self.underlying.__exit__(*args)
             raise OSError("injected unlock report failure")
 
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         state.lease = UnlockThenFailLease(state.lease)
 
     failed_release_completed = threading.Event()
@@ -1240,9 +1242,9 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
     with ThreadPoolExecutor(max_workers=1) as executor:
         failed_close = executor.submit(lease.close)
         assert failed_release_completed.wait(timeout=20)
-        with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
             assert (
-                lease_path not in plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES
+                lease_path not in owner_lease_module._PROCESS_SESSION_OWNER_LEASES
             )
 
         replacement = _lifecycle(tmp_path).acquire_session(
@@ -1260,8 +1262,8 @@ def test_session_owner_unlock_failure_drops_invalid_process_authority(
     # The first Session family release succeeded before platform unlock
     # reported its error; retrying its close must not touch the new owner.
     lease.close()
-    with plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
-        state = plugin_lifecycle_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
+    with owner_lease_module._PROCESS_SESSION_OWNER_LEASES_LOCK:
+        state = owner_lease_module._PROCESS_SESSION_OWNER_LEASES[lease_path]
         assert state.owner_id == "session-manager:first"
         assert state.authority_id == replacement_authority_id
         assert state.references == 1
@@ -1401,12 +1403,12 @@ def test_startup_lock_fault_injection_requires_positive_orphan_evidence(
     # Narrow unit-level fault injection for both owner-evidence branches.  The
     # product-level tests below kill a real child process and prove the OS lock
     # transition without reaching into this process-local registry.
-    old_lease_path = plugin_lifecycle_module._startup_lease_path(
+    old_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
         layout,
         startup_id=old_startup,
     )
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        old_process_lease = plugin_lifecycle_module._PROCESS_STARTUP_LEASES.pop(
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        old_process_lease = plugin_startup_runtime._PROCESS_STARTUP_LEASES.pop(
             old_lease_path
         )
     old_process_lease.__exit__(None, None, None)

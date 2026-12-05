@@ -1,0 +1,468 @@
+"""Discover an inert language-server catalog from layered declarations."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Generic, Literal, Protocol, TypeVar
+
+from .language_server_config import (
+    LSP_SERVER_DEFINITION_FIELDS,
+    LanguageServerDefinition,
+    decode_lsp_server_definition,
+    encode_lsp_server_definition,
+)
+
+LspAdmissionState = Literal["admitted", "disabled", "rejected", "unavailable"]
+ExecutableResolver = Callable[[str, Mapping[str, str]], str | None]
+ConfigPath = str | Path | Literal[False] | None
+
+_DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
+_ConfigurationT = TypeVar("_ConfigurationT")
+_ConfigurationCo = TypeVar("_ConfigurationCo", covariant=True)
+_DefinitionContra = TypeVar("_DefinitionContra", bound=LanguageServerDefinition, contravariant=True)
+
+
+class _BuildSessionConfiguration(Protocol[_DefinitionContra, _ConfigurationCo]):
+    def __call__(
+        self, *, workspace_root: str | Path, definitions: Iterable[_DefinitionContra],
+        baseline_environment: Mapping[str, str],
+    ) -> _ConfigurationCo: ...
+
+
+class _AdmissionRecord(Protocol):
+    @property
+    def definition_id(self) -> str: ...
+    @property
+    def source(self) -> str: ...
+    @property
+    def state(self) -> LspAdmissionState: ...
+    @property
+    def detail(self) -> str: ...
+    @property
+    def executable(self) -> str | None: ...
+
+
+_RecordT = TypeVar("_RecordT", bound=_AdmissionRecord)
+
+
+class _DiscoverSessionDefinitions(Protocol[_DefinitionT]):
+    def __call__(
+        self,
+        *,
+        workspace_root: str | Path,
+        baseline_environment: Mapping[str, str],
+        explicit_definitions: Iterable[_DefinitionT],
+        global_config_path: ConfigPath,
+        project_config_path: ConfigPath,
+    ) -> tuple[_DefinitionT, ...]: ...
+
+
+def language_server_config_paths(
+    settings_manager: object | None,
+    *,
+    default_project: Callable[[], Path],
+) -> tuple[ConfigPath, ConfigPath]:
+    """Read the active settings roots before opening any server declarations."""
+    global_base = getattr(settings_manager, "global_base_dir", None)
+    project_base = getattr(settings_manager, "project_base_dir", None)
+    global_config: ConfigPath = Path(global_base) / "lsp.json" if global_base is not None else False
+    project_config = Path(project_base) / "lsp.json" if project_base is not None else default_project()
+    return global_config, project_config
+
+
+def reject_untrusted_project_server(
+    definition: LanguageServerDefinition,
+    trusted: LanguageServerDefinition | None,
+    *,
+    command_rejection: str,
+    environment_rejection: str,
+) -> str | None:
+    """Require command authority from a user declaration or built-in default."""
+    if trusted is None or definition.command != trusted.command:
+        return command_rejection
+    if definition.environment:
+        return environment_rejection
+    return None
+
+
+_BASELINE_ENVIRONMENT_NAMES = frozenset(
+    {
+        "CONDA_PREFIX",
+        "COMSPEC",
+        "HOME",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "LOGNAME",
+        "NODE_PATH",
+        "NVM_BIN",
+        "NVM_DIR",
+        "PATH",
+        "PATHEXT",
+        "PYENV_ROOT",
+        "SHELL",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "USER",
+        "VIRTUAL_ENV",
+        "XDG_CACHE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+    }
+)
+
+
+def default_language_server_environment(
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Project a stable, secret-averse environment for language servers."""
+
+    source = os.environ if environ is None else environ
+    return {
+        name: value
+        for name, value in source.items()
+        if name in _BASELINE_ENVIRONMENT_NAMES and isinstance(value, str)
+    }
+
+class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
+    """Keep the startup inputs and reopen settings for an on-demand generation."""
+
+    def __init__(
+        self,
+        *,
+        workspace: Callable[[], str | Path],
+        config_paths: Callable[[], tuple[ConfigPath, ConfigPath]],
+        discover: _DiscoverSessionDefinitions[_DefinitionT],
+        baseline_environment: Mapping[str, str] | None,
+        explicit_definitions: Iterable[_DefinitionT],
+        default_environment: Callable[[], dict[str, str]],
+    ) -> None:
+        self.baseline_environment = (
+            dict(baseline_environment) if baseline_environment is not None else default_environment()
+        )
+        self._explicit_definitions = tuple(explicit_definitions)
+        self._workspace = workspace
+        self._config_paths = config_paths
+        self._discover = discover
+
+    def startup(self, *, eager: bool) -> tuple[_DefinitionT, ...]:
+        paths = self._config_paths()
+        return self._read(paths) if eager else ()
+
+    def current(self) -> tuple[_DefinitionT, ...]:
+        return self._read(self._config_paths())
+
+    def bind_configurations(
+        self,
+        build: _BuildSessionConfiguration[_DefinitionT, _ConfigurationT],
+        *,
+        eager: bool,
+    ) -> tuple[Callable[[], _ConfigurationT], Callable[[], _ConfigurationT]]:
+        """Freeze initial definitions and let each deferred generation reread them."""
+        initial_definitions = self.startup(eager=eager)
+
+        def configure(definitions: tuple[_DefinitionT, ...]) -> _ConfigurationT:
+            return build(
+                workspace_root=self._workspace(), definitions=definitions,
+                baseline_environment=self.baseline_environment,
+            )
+
+        return lambda: configure(initial_definitions), lambda: configure(self.current())
+
+    def _read(self, paths: tuple[ConfigPath, ConfigPath]) -> tuple[_DefinitionT, ...]:
+        global_config, project_config = paths
+        return self._discover(
+            workspace_root=self._workspace(),
+            baseline_environment=self.baseline_environment,
+            explicit_definitions=self._explicit_definitions,
+            global_config_path=global_config,
+            project_config_path=project_config,
+        )
+
+
+_MAX_CONFIG_BYTES = 256 * 1024
+_MAX_SERVER_DECLARATIONS = 64
+_ALLOWED_SERVER_FIELDS = (LSP_SERVER_DEFINITION_FIELDS - {"source"}) | {"enabled"}
+
+
+@dataclass(frozen=True, slots=True)
+class _Declaration(Generic[_DefinitionT]):
+    definition_id: str
+    source: str
+    definition: _DefinitionT | None
+    enabled: bool = True
+    error: str | None = None
+
+
+def discover_language_server_catalog(
+    *,
+    workspace_root: str | Path,
+    baseline_environment: Mapping[str, str],
+    definition_type: type[_DefinitionT],
+    make_record: Callable[[str, str, LspAdmissionState, str, str | None], _RecordT],
+    product_defaults: Callable[[], tuple[_DefinitionT, ...]],
+    default_global_config: Callable[[], Path],
+    default_project_config: Callable[[Path], Path],
+    project_rejection: Callable[[_DefinitionT, _DefinitionT | None], str | None],
+    disabled_detail: str,
+    explicit_definitions: Iterable[_DefinitionT],
+    global_config_path: ConfigPath,
+    project_config_path: ConfigPath,
+    executable_resolver: ExecutableResolver | None,
+    include_product_defaults: bool,
+) -> tuple[str, tuple[_DefinitionT, ...], tuple[_RecordT, ...]]:
+    """Build one catalog without launching or communicating with any server."""
+
+    root = Path(workspace_root).expanduser().resolve()
+    declarations: list[_Declaration[_DefinitionT]] = []
+    if include_product_defaults:
+        declarations.extend(
+            _Declaration(item.id, item.source, item)
+            for item in product_defaults()
+        )
+    user_declarations = _load_optional_config(
+        global_config_path,
+        default=default_global_config(),
+        source="user-config",
+        definition_type=definition_type,
+    )
+    project_declarations = _load_optional_config(
+        project_config_path,
+        default=default_project_config(root),
+        source="project-config",
+        definition_type=definition_type,
+    )
+    declarations.extend(user_declarations)
+    declarations.extend(
+        _admit_project_declarations(
+            project_declarations,
+            user_declarations=user_declarations,
+            defaults=product_defaults(),
+            project_rejection=project_rejection,
+        )
+    )
+    declarations.extend(
+        _Declaration(item.id, "session", item) for item in explicit_definitions
+    )
+
+    # Later sources have higher precedence. A disabled higher-precedence
+    # declaration intentionally masks the same lower-precedence definition.
+    selected: dict[str, _Declaration[_DefinitionT]] = {}
+    malformed: list[_Declaration[_DefinitionT]] = []
+    for declaration in declarations:
+        if declaration.error is not None and declaration.definition_id.startswith("<"):
+            malformed.append(declaration)
+            continue
+        selected[declaration.definition_id] = declaration
+
+    resolve = executable_resolver or _resolve_executable
+    admitted: list[_DefinitionT] = []
+    records: list[_RecordT] = []
+    for declaration in (*malformed, *(selected[key] for key in sorted(selected))):
+        if declaration.error is not None:
+            records.append(
+                make_record(declaration.definition_id, declaration.source, "rejected", declaration.error, None)
+            )
+            continue
+        if not declaration.enabled:
+            records.append(
+                make_record(declaration.definition_id, declaration.source, "disabled", disabled_detail, None)
+            )
+            continue
+        definition = declaration.definition
+        assert definition is not None
+        # Public SDK definitions are already-admitted session declarations. The
+        # production config/default paths are resolved here before publication.
+        effective_environment = dict(baseline_environment)
+        effective_environment.update(definition.environment)
+        executable = (
+            definition.command[0]
+            if declaration.source == "session"
+            else resolve(definition.command[0], effective_environment)
+        )
+        if executable is None:
+            records.append(
+                make_record(
+                    definition.id, declaration.source, "unavailable",
+                    f"executable not found: {definition.command[0]}", None,
+                )
+            )
+            continue
+        admitted_definition = (
+            definition
+            if declaration.source == "session"
+            else replace(
+                definition,
+                command=(executable, *definition.command[1:]),
+            )
+        )
+        admitted.append(admitted_definition)
+        records.append(
+            make_record(
+                definition.id, declaration.source, "admitted",
+                "definition validated and executable is available", executable,
+            )
+        )
+
+    definitions = tuple(sorted(admitted, key=lambda item: item.id))
+    generation_input = json.dumps(
+        {
+            "definitions": [
+                encode_lsp_server_definition(definition, definition_type=definition_type)
+                for definition in definitions
+            ],
+            "records": [
+                {
+                    "id": item.definition_id,
+                    "source": item.source,
+                    "state": item.state,
+                    "detail": item.detail,
+                    "executable": item.executable,
+                }
+                for item in records
+            ],
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    generation = hashlib.sha256(generation_input).hexdigest()[:12]
+    return generation, definitions, tuple(records)
+
+
+def _load_config(
+    path: Path, *, source: str, definition_type: type[_DefinitionT],
+) -> tuple[_Declaration[_DefinitionT], ...]:
+    if not path.is_file():
+        return ()
+    try:
+        if path.stat().st_size > _MAX_CONFIG_BYTES:
+            raise ValueError(f"config exceeds {_MAX_CONFIG_BYTES} bytes")
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, Mapping):
+            raise TypeError("config root must be an object")
+        unknown = set(raw) - {"servers"}
+        if unknown:
+            raise ValueError(f"unknown config fields: {', '.join(sorted(unknown))}")
+        servers = raw.get("servers", ())
+        if not isinstance(servers, list):
+            raise TypeError("servers must be an array")
+        if len(servers) > _MAX_SERVER_DECLARATIONS:
+            raise ValueError(
+                f"servers exceeds the {_MAX_SERVER_DECLARATIONS}-entry limit"
+            )
+    except (OSError, UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        return (_Declaration("<config>", source, None, error=str(exc)),)
+
+    declarations: list[_Declaration[_DefinitionT]] = []
+    for index, value in enumerate(servers):
+        try:
+            declarations.append(_parse_declaration(value, source=source, definition_type=definition_type))
+        except (OverflowError, TypeError, ValueError) as exc:
+            definition_id = (
+                value.get("id")
+                if isinstance(value, Mapping) and isinstance(value.get("id"), str)
+                else f"<server:{index}>"
+            )
+            declarations.append(
+                _Declaration(str(definition_id), source, None, error=str(exc))
+            )
+    return tuple(declarations)
+
+
+def _load_optional_config(
+    path: ConfigPath,
+    *,
+    default: Path,
+    source: str,
+    definition_type: type[_DefinitionT],
+) -> tuple[_Declaration[_DefinitionT], ...]:
+    if path is False:
+        return ()
+    return _load_config(
+        Path(path) if path is not None else default, source=source, definition_type=definition_type,
+    )
+
+
+def _admit_project_declarations(
+    declarations: tuple[_Declaration[_DefinitionT], ...],
+    *,
+    user_declarations: tuple[_Declaration[_DefinitionT], ...],
+    defaults: tuple[_DefinitionT, ...],
+    project_rejection: Callable[[_DefinitionT, _DefinitionT | None], str | None],
+) -> tuple[_Declaration[_DefinitionT], ...]:
+    """Join project overrides to the trusted default or user declaration."""
+    trusted_definitions = {definition.id: definition for definition in defaults}
+    for declaration in user_declarations:
+        if not declaration.enabled:
+            trusted_definitions.pop(declaration.definition_id, None)
+        elif declaration.definition is not None:
+            trusted_definitions[declaration.definition_id] = declaration.definition
+
+    admitted: list[_Declaration[_DefinitionT]] = []
+    for declaration in declarations:
+        definition = declaration.definition
+        if not declaration.enabled or definition is None:
+            admitted.append(declaration)
+            continue
+        trusted_definition = trusted_definitions.get(declaration.definition_id)
+        rejection = project_rejection(definition, trusted_definition)
+        if rejection is not None:
+            admitted.append(replace(declaration, definition=None, error=rejection))
+            continue
+        assert trusted_definition is not None
+        admitted.append(
+            replace(
+                declaration,
+                definition=replace(
+                    definition,
+                    command=trusted_definition.command,
+                    environment=trusted_definition.environment,
+                ),
+            )
+        )
+    return tuple(admitted)
+
+
+def _parse_declaration(
+    value: object, *, source: str, definition_type: type[_DefinitionT],
+) -> _Declaration[_DefinitionT]:
+    if not isinstance(value, Mapping):
+        raise TypeError("server declarations must be objects")
+    unknown = set(value) - _ALLOWED_SERVER_FIELDS
+    if unknown:
+        raise ValueError(f"unknown server fields: {', '.join(sorted(unknown))}")
+    raw_id = value.get("id")
+    if not isinstance(raw_id, str) or not raw_id.strip():
+        raise TypeError("server id must be a non-empty string")
+    definition_id = raw_id.strip()
+    enabled = value.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise TypeError("server enabled must be a boolean")
+    if not enabled:
+        return _Declaration(definition_id, source, None, enabled=False)
+
+    definition = decode_lsp_server_definition(
+        {key: item for key, item in value.items() if key != "enabled"},
+        definition_type=definition_type, source=source,
+    )
+    return _Declaration(definition_id, source, definition)
+
+
+def _resolve_executable(command: str, environment: Mapping[str, str]) -> str | None:
+    path = Path(command)
+    if path.is_absolute():
+        return (
+            str(path.resolve()) if path.is_file() and os.access(path, os.X_OK) else None
+        )
+    if len(path.parts) != 1:
+        return None
+    return shutil.which(command, path=environment.get("PATH"))

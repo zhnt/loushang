@@ -8,7 +8,6 @@ from pathlib import Path
 from loushang.foundation.observability.identity import (
     RuntimeIdentityProfile,
     collect_profiled_runtime_identity,
-    format_profiled_runtime_identity_text,
 )
 from loushang.foundation.observability.records import ProblemRecord
 from loushang.harness.diagnostics.observability_bridge import (
@@ -19,6 +18,10 @@ from loushang.harness.diagnostics.runtime_provenance import (
     RuntimeProvenanceScope,
     StaticRuntimeProvenanceContributor,
     compose_runtime_provenance,
+    format_profiled_runtime_provenance_text,
+)
+from loushang.harness.diagnostics.runtime_provenance import (
+    format_runtime_provenance_text as format_coding_runtime_provenance_text,
 )
 
 CODING_RUNTIME_IDENTITY_PROFILE = RuntimeIdentityProfile(
@@ -77,64 +80,8 @@ def coding_runtime_identity(
     )
 
 
-def format_coding_runtime_identity_text(
-    identity: Mapping[str, object],
-) -> str:
-    text = format_profiled_runtime_identity_text(
-        identity,
-        profile=CODING_RUNTIME_IDENTITY_PROFILE,
-    )
-    lines = [text]
-    for key in (
-        "loushang_module_file",
-        "coding_module_file",
-        "provenance_schema_version",
-        "provenance_scope",
-    ):
-        value = identity.get(key)
-        lines.append(f"{key}: {'<unknown>' if value is None or value == '' else value}")
-    lines.extend(_format_component_lines(identity))
-    return "\n".join(lines)
-
-
-def format_coding_runtime_provenance_text(
-    identity: Mapping[str, object],
-) -> str:
-    lines = ["Runtime provenance:"]
-    for key in (
-        "package_version",
-        "entrypoint",
-        "python_executable",
-        "module_file",
-        "install_mode",
-        "launch_mode",
-        "source_git_commit",
-        "source_git_dirty",
-        "provenance_scope",
-    ):
-        value = identity.get(key)
-        lines.append(f"{key}: {'<unknown>' if value is None or value == '' else value}")
-    lines.extend(_format_component_lines(identity))
-    return "\n".join(lines)
-
-
-def _format_component_lines(identity: Mapping[str, object]) -> list[str]:
-    lines = ["components:"]
-    components = identity.get("components")
-    if not isinstance(components, Mapping) or not components:
-        return [*lines, "  <none>"]
-    for component_id in sorted(str(key) for key in components):
-        component = components.get(component_id)
-        if not isinstance(component, Mapping):
-            continue
-        lines.append(f"  {component_id}:")
-        for key in sorted(str(key) for key in component):
-            value = component.get(key)
-            lines.append(
-                f"    {key}: "
-                f"{'<unknown>' if value is None or value == '' else value}"
-            )
-    return lines
+def format_coding_runtime_identity_text(identity: Mapping[str, object]) -> str:
+    return format_profiled_runtime_provenance_text(identity, profile=CODING_RUNTIME_IDENTITY_PROFILE)
 
 
 __all__ = [

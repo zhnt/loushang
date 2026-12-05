@@ -8,23 +8,16 @@ import sys
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.package.product_worker_history_commit_v2 import (
-    commit_coding_worker_v2_owner_under_guard,
-)
-from loushang.coding.package.product_worker_history_retire_v2 import (
-    retire_coding_worker_v2_history_under_guard,
-)
 from loushang.coding.package.product_worker_history_segments import _head_name
-from loushang.coding.package.product_worker_history_stage_v2 import (
-    rollback_coding_worker_v2_preparation,
-    stage_coding_worker_v2_preparation,
-)
 from loushang.coding.package.product_worker_history_v2_names import (
     DELETION_LEDGER_NAME,
     PREPARED_INDEX_NAME,
     PRODUCT_OWNER_INDEX_NAME,
     semantic_base_name,
+)
+
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    _PRODUCT_HISTORY_CUTOVER,
 )
 from loushang.harness.journal._rooted_io import RootedFile
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
@@ -54,12 +47,12 @@ def observe_publication(case, root, patch):
             if case != "commit-missing-lock":
                 _locks(rooted)
             if case.startswith("retire-"):
-                commit_coding_worker_v2_owner_under_guard(rooted, prepared=prepared)
+                _PRODUCT_HISTORY_CUTOVER.commit_under_guard(rooted, prepared=prepared)
                 if case == "retire-bad-ledger":
                     rooted.sibling(DELETION_LEDGER_NAME).create_new(b"{}")
     elif case == "rollback-changed":
         with _rooted(root) as rooted:
-            stage_coding_worker_v2_preparation(rooted, prepared=prepared)
+            _PRODUCT_HISTORY_CUTOVER.stage_under_guard(rooted, prepared=prepared)
             rooted.sibling(semantic_base_name("worker-opt-in")).atomic_write(b"changed")
     trace = []
     paused = False
@@ -114,17 +107,17 @@ def observe_publication(case, root, patch):
         try:
             with _rooted(root) as rooted:
                 if case.startswith("stage-"):
-                    result = stage_coding_worker_v2_preparation(
+                    result = _PRODUCT_HISTORY_CUTOVER.stage_under_guard(
                         rooted, prepared=prepared
                     )
                 elif case.startswith("rollback-"):
-                    result = rollback_coding_worker_v2_preparation(rooted)
+                    result = _PRODUCT_HISTORY_CUTOVER.rollback_under_guard(rooted)
                 elif case.startswith("commit-"):
-                    result = commit_coding_worker_v2_owner_under_guard(
+                    result = _PRODUCT_HISTORY_CUTOVER.commit_under_guard(
                         rooted, prepared=prepared
                     )
                 else:
-                    result = retire_coding_worker_v2_history_under_guard(rooted)
+                    result = _PRODUCT_HISTORY_CUTOVER.retire_under_guard(rooted)
             value = (
                 result
                 if isinstance(result, bool)

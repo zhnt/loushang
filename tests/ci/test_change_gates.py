@@ -285,7 +285,6 @@ class ScopeTests(unittest.TestCase):
             "src/loushang/coding/package/private_data_windows_preview.py",
             "src/loushang/coding/package/private_data_windows_backup.py",
             "src/loushang/coding/package/private_data_windows_backup_expiry_owner.py",
-            "src/loushang/coding/package/private_data_windows_backup_expiry_recovery.py",
             "src/loushang/coding/package/private_data_backup_records.py",
             "src/loushang/foundation/windows_private_acl.py",
             "src/loushang/harness/package_product/product_local_wheel_runtime.py",

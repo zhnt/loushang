@@ -12,7 +12,7 @@ from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
     SessionActivationPlanV1,
-    _resume_domain_input_refs,
+    _activation_planner,
 )
 from loushang.coding.resume.activation_plan import (
     ResumePlanStaleError as ResumePlanStaleError,
@@ -77,7 +77,7 @@ class ResumePlanningSlot(
 
     _baseline_plan = property(lambda self: build_session_activation_plan)
     _resource_plan = property(lambda self: plan_coding_resume_async)
-    _domain_plan_inputs = staticmethod(_resume_domain_input_refs)
+    _domain_plan_inputs = staticmethod(_activation_planner.domain_inputs)
 
     def _require_current_plan(
         self,
@@ -85,5 +85,4 @@ class ResumePlanningSlot(
         history: CodingResumeHistoryPreview,
         owner_inputs: Sequence[ActivationOwnerInputRefV1],
     ) -> None:
-        require_current_resume_plan_source(plan, history)
-        require_current_resume_plan_inputs(plan, owner_inputs)
+        _activation_planner.require_current_plan(plan, history, owner_inputs)

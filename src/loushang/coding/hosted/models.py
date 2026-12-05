@@ -10,7 +10,6 @@ from loushang.coding.composition.bootstrap import BootstrapServices, create_serv
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.session.model_resolution import (
-    load_models_from_workspace_preview,
     preview_workspace_model_catalog,
 )
 
@@ -27,7 +26,3 @@ def preview_workspace_models(
         catalog=services.model_registry, loader=services.resource_loader,
         settings_manager=services.settings_manager, workspace=workspace, explicit=explicit,
     )
-
-
-def load_workspace_models(services: BootstrapServices, workspace: Path) -> None:
-    load_models_from_workspace_preview(services.model_registry, services.resource_loader, workspace)

@@ -2,22 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
 )
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
-    WORKER_RESUME_EFFECT_OWNER_ID,
-    ProductWorkerActivationCoordinator,
-    ProductWorkerActivationReceiptV1,
+    WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
+)
+from loushang.harness.worker.product_activation import (
     _WorkerResumeSettlementMethods,
 )
 
@@ -28,24 +24,6 @@ class CodingWorkerResumeParentError(WorkerOperationError):
 
 def _parent_failure(code: str) -> CodingWorkerResumeParentError:
     return CodingWorkerResumeParentError("coding_worker_resume_" + code)
-
-
-def prepare_coding_worker_resume_effect_owner(
-    *, product_id: str, product_scope_id: str
-) -> CodingResumeEffectOwnerV1:
-    """Freeze the original C5 lookup obligation without opening its journal."""
-
-    return CodingResumeEffectOwnerV1(
-        owner_id=WORKER_RESUME_EFFECT_OWNER_ID,
-        scope_digest=ProductWorkerActivationCoordinator.resume_parent_scope_digest(
-            product_id=product_id,
-            product_scope_id=product_scope_id,
-        ),
-        contract_digest=(
-            ProductWorkerActivationCoordinator.resume_parent_contract_digest_value()
-        ),
-        phases=("reservation", "start"),
-    )
 
 
 class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
@@ -67,50 +45,16 @@ def _require_coding_worker_resume_settlement(
     *,
     require_unique: bool = True,
 ) -> None:
-    _WorkerResumeSettlementMethods._require_resume_obligation(
-        attempt.effect_owners if type(attempt) is CodingActivationAttemptV2 else (),
+    _WorkerResumeSettlementMethods.require_intent_settlement(
+        attempt if type(attempt) is CodingActivationAttemptV2 else None,
         settlement,
-        parent=attempt.parent_context if type(attempt) is CodingActivationAttemptV2 else None,
         require_unique=require_unique,
         unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
         failure=lambda _code: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
     )
 
 
-def enroll_coding_worker_resume_parent(
-    *,
-    coordinator: ProductWorkerActivationCoordinator,
-    receipt: ProductWorkerActivationReceiptV1,
-    context: ResumeEffectParentContextV1 | None,
-) -> Mapping[str, object] | None:
-    """Enroll or recover the exact durable parent before payload preparation."""
-
-    return ProductWorkerActivationCoordinator.observe_or_enroll_resume_parent(
-        coordinator,
-        context=context,
-        failure=_parent_failure,
-        receipt=receipt,
-    )
-
-
-def seal_coding_worker_resume_parent(
-    *,
-    coordinator: ProductWorkerActivationCoordinator,
-    context: ResumeEffectParentContextV1 | None,
-) -> Mapping[str, object] | None:
-    """Seal the exact native membership after Worker C5 publication."""
-
-    return ProductWorkerActivationCoordinator.seal_current_resume_parent(
-        coordinator,
-        context=context,
-        failure=_parent_failure,
-    )
-
-
 __all__ = [
     "CodingWorkerResumeParentError",
     "CodingWorkerResumeSettlementBinding",
-    "enroll_coding_worker_resume_parent",
-    "prepare_coding_worker_resume_effect_owner",
-    "seal_coding_worker_resume_parent",
 ]

@@ -26,7 +26,9 @@ from loushang.coding.lsp.selector import LspSelector
 from loushang.coding.lsp.status import LspSessionStatus
 from loushang.coding.lsp.supervisor import LspServerSupervisor
 from loushang.coding.lsp.tools import CodingLspTools
-from loushang.harness.workspace.paths import resolve_path_inside_workspace
+from loushang.harness.workspace.process.language_server_supervision import (
+    LanguageServerSessionOwner,
+)
 
 
 class _CodingLspQueries:
@@ -78,8 +80,14 @@ class _CodingLspQueries:
         )
 
 
-class CodingLspBinding(_CodingLspQueries):
+class CodingLspBinding(
+    _CodingLspQueries, LanguageServerSessionOwner[DiagnosticInbox, LspServerSupervisor, CodingLspTools],
+):
     """Own and dispose the complete first active LSP vertical slice."""
+
+    _stop_key = LspServerKey
+    _stop_error = LspInvalidInputError
+    _stop_boundary_message = "LSP Server root must stay within the Coding workspace"
 
     def __init__(
         self,
@@ -91,37 +99,11 @@ class CodingLspBinding(_CodingLspQueries):
         baseline_environment: Mapping[str, str],
         path_exists: PathExists | None = None,
     ) -> None:
-        root = Path(workspace_root).expanduser().resolve()
-        catalog = LspCatalog(definitions)
-        selector = LspSelector(
-            workspace_root=root,
-            catalog=catalog,
-            path_exists=path_exists,
-        )
-        documents = LspDocumentManager(
-            workspace_root=root,
-            read_text=read_text,
-        )
-        diagnostics = DiagnosticInbox(
-            workspace_root=root,
-            document_lookup=documents.snapshot_for_uri,
-        )
-        supervisor = LspServerSupervisor(
-            catalog=catalog,
-            launcher=launcher,
-            baseline_environment=baseline_environment,
-            open_document_count=documents.open_document_count,
-            release_runtime_documents=documents.release_runtime,
-            diagnostics=diagnostics,
-        )
-        self._workspace_root = root
-        self._catalog = catalog
-        self._diagnostics = diagnostics
-        self._supervisor = supervisor
-        self._tools = CodingLspTools(
-            selector=selector,
-            supervisor=supervisor,
-            documents=documents,
+        super().__init__(
+            workspace_root=workspace_root, definitions=definitions, launcher=launcher,
+            read_text=read_text, baseline_environment=baseline_environment, path_exists=path_exists,
+            make_catalog=LspCatalog, make_selector=LspSelector, make_documents=LspDocumentManager,
+            make_diagnostics=DiagnosticInbox, make_supervisor=LspServerSupervisor, make_queries=CodingLspTools,
         )
 
     def _query_target(self) -> CodingLspTools:
@@ -136,34 +118,8 @@ class CodingLspBinding(_CodingLspQueries):
     def diagnostics_snapshot(self) -> DiagnosticInboxSnapshot:
         return self._diagnostics.snapshot()
 
-    async def stop(
-        self,
-        *,
-        definition_id: str,
-        workspace_root: str | Path,
-    ) -> bool:
-        try:
-            self._catalog.definition(definition_id)
-        except KeyError as exc:
-            raise LspInvalidInputError(
-                f"unknown LSP server definition: {definition_id!r}"
-            ) from exc
-        root = resolve_path_inside_workspace(
-            workspace_root,
-            self._workspace_root,
-            error_type=LspInvalidInputError,
-            message="LSP Server root must stay within the Coding workspace",
-        )
-        return await self._supervisor.stop(LspServerKey(definition_id, root))
-
-    async def dispose(self) -> None:
-        await self._supervisor.dispose()
-
     async def __aenter__(self) -> CodingLspBinding:
         return self
-
-    async def __aexit__(self, *exc_info: object) -> None:
-        await self.dispose()
 
 
 __all__ = ["CodingLspBinding"]

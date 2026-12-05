@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import inspect
 import re
 import stat
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
+from dataclasses import dataclass
 from functools import partial
+from os import stat_result
 from pathlib import Path
 from types import TracebackType
-from typing import ClassVar, Protocol, TypeVar
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
@@ -25,6 +28,34 @@ class OpenWorkspaceQuery(Protocol[_QueryT]):
 
 _UNICODE_SPACES_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 _NARROW_NO_BREAK_SPACE = "\u202f"
+
+
+def resolve_checked_workspace_member(
+    root: Path, name: str, *, directory: bool, admit_file: Callable[[stat_result], bool],
+    error_type: type[Exception],
+) -> Path:
+    if not isinstance(name, str) or not name or name.startswith("-"):
+        raise error_type("invalid task member")
+    relative = Path(name)
+    if (
+        relative.is_absolute()
+        or relative.as_posix() != name
+        or any(part in ("", ".", "..") for part in name.split("/"))
+    ):
+        raise error_type("invalid task member")
+    path = root
+    for part in relative.parts:
+        path /= part
+        if path.is_symlink():
+            raise error_type("symlink task member")
+    if not path.resolve().is_relative_to(root):
+        raise error_type("task member outside root")
+    info = path.stat()
+    if directory and stat.S_ISDIR(info.st_mode):
+        return path
+    if not admit_file(info):
+        raise error_type("task member is not a bounded single-link file")
+    return path
 
 
 def expand_user_path(path: str | Path) -> Path:
@@ -93,6 +124,69 @@ def resolve_path_inside_workspace(
     if not resolved.is_relative_to(workspace):
         raise error_type(message)
     return resolved
+
+
+def ancestor_marker_paths(
+    start: Path, markers: tuple[str, ...], *, boundary: Path | None = None,
+) -> Iterator[tuple[Path, Path]]:
+    """Yield literal marker paths in nearest-directory, then caller order."""
+    directory = start
+    while boundary is None or directory.is_relative_to(boundary):
+        for marker in markers:
+            yield directory, directory / marker
+        if directory == boundary or directory == directory.parent:
+            break
+        directory = directory.parent
+
+
+def nearest_matching_marker(
+    paths: Iterable[tuple[Path, Path]], matches: Callable[[Path], bool],
+) -> tuple[Path, Path] | None:
+    for directory, path in paths:
+        if matches(path):
+            return directory, path
+    return None
+
+
+class WorkspaceMarkerSearch:
+    """Find roots through the synchronous or asynchronous workspace access port."""
+
+    _workspace_root: Path
+    _path_exists: Callable[[Path], bool | Awaitable[bool]]
+    _async_probe_error: str
+    _invalid_probe_error: str
+
+    def _marker_paths(self, start: Path, markers: tuple[str, ...]) -> Iterator[tuple[Path, Path]]:
+        return ancestor_marker_paths(start, markers, boundary=self._workspace_root)
+
+    def _require_probe_result(self, value: object) -> bool:
+        if not isinstance(value, bool):
+            raise TypeError(self._invalid_probe_error)
+        return value
+
+    def _find_root(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        if not markers:
+            return self._workspace_root
+
+        def matches(path: Path) -> bool:
+            result = self._path_exists(path)
+            if inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise TypeError(self._async_probe_error)
+            return self._require_probe_result(result)
+
+        found = nearest_matching_marker(self._marker_paths(start, markers), matches)
+        return found[0] if found is not None else None
+
+    async def _find_root_async(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        if not markers:
+            return self._workspace_root
+        for directory, path in self._marker_paths(start, markers):
+            result = self._path_exists(path)
+            if self._require_probe_result(await result if inspect.isawaitable(result) else result):
+                return directory
+        return None
 
 
 def normalize_unicode_spaces(path: str) -> str:
@@ -232,6 +326,19 @@ class _BoundWorkspaceDirectory:
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             return project(bind(self.workspace, workspace_guard=require_current), request())
+
+
+_WorkspaceProductLayoutT = TypeVar("_WorkspaceProductLayoutT")
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _BoundWorkspaceProductDirectory(_BoundWorkspaceDirectory, Generic[_WorkspaceProductLayoutT]):
+    """The pinned directory and layout shared by Product clients."""
+
+    __slots__ = ()
+    workspace: Path
+    layout: _WorkspaceProductLayoutT
+    workspace_identity: tuple[int, int]
 
 
 class WorkspaceOperationGuard:

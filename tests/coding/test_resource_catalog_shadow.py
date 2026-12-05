@@ -32,11 +32,9 @@ from loushang.coding.prompt import (
     CODING_KERNEL_SYSTEM_PROMPT,
     CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT,
 )
-from loushang.coding.resources.catalog_compatibility import (
+from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
-    CodingResourceCatalogShadowAdmissionError,
-    _owner_binding_covers,
-    build_coding_initial_resource_catalog_shadow_adapter,
+    build_coding_initial_resource_catalog_adapter,
     complete_coding_package_plugin_selection_seed,
 )
 from loushang.coding.resources.runtime import (
@@ -141,10 +139,10 @@ def test_configured_owner_binding_must_exact_match_product_boundary() -> None:
     )
 
     def covers(candidate: OwnerContributionPolicy) -> bool:
-        return _owner_binding_covers(
-            ProductContributionOwnerBinding(OwnerContributionAuthority(candidate)),
+        return candidate.covers_direct_session(
             owner_id="resources.skill",
             contribution_kind="resource_item",
+            product_id="coding",
             trust_classes={"configured"},
             collection_ids={"loushang.resource.skill"},
         )
@@ -655,7 +653,7 @@ def _coding_base_composition_assembly(
 def test_coding_shadow_maps_one_receipt_without_bundle_inference(
     tmp_path: Path,
 ) -> None:
-    adapter = build_coding_initial_resource_catalog_shadow_adapter(_receipt(tmp_path))
+    adapter = build_coding_initial_resource_catalog_adapter(_receipt(tmp_path))
 
     selection = adapter.selection
     assert selection.product_policy_revision == "coding-resource-catalog-v3"
@@ -693,7 +691,7 @@ def test_coding_shadow_preserves_disabled_context_as_standard_roots(
         no_context_files=True,
     )
 
-    selection = build_coding_initial_resource_catalog_shadow_adapter(receipt).selection
+    selection = build_coding_initial_resource_catalog_adapter(receipt).selection
 
     assert [item.handle_id for item in selection.native_roots] == [
         "coding-user-0",
@@ -726,8 +724,8 @@ def test_coding_shadow_rejects_inputs_not_covered_by_the_thin_slice(
 ) -> None:
     receipt = replace(_receipt(tmp_path), **change)
 
-    with pytest.raises(CodingResourceCatalogShadowAdmissionError) as captured:
-        build_coding_initial_resource_catalog_shadow_adapter(receipt)
+    with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
+        build_coding_initial_resource_catalog_adapter(receipt)
 
     assert reason in captured.value.reasons
 
@@ -772,11 +770,11 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         loader.discover_resources(project)
         receipt = loader._take_initial_resource_catalog_input_receipt()
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as missing:
-            build_coding_initial_resource_catalog_shadow_adapter(receipt)
+        with pytest.raises(CodingResourceCatalogAdmissionError) as missing:
+            build_coding_initial_resource_catalog_adapter(receipt)
         assert "package_candidate_without_admission" in missing.value.reasons
 
-        adapter = build_coding_initial_resource_catalog_shadow_adapter(
+        adapter = build_coding_initial_resource_catalog_adapter(
             receipt,
             product_composition=product_composition,
             package_admission_now=int(time.time()),
@@ -785,8 +783,8 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         assert len(adapter.selection.package_resources) == 1
         assert adapter.selection.package_resources[0].revision_handle is handle
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as foreign:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as foreign:
+            build_coding_initial_resource_catalog_adapter(
                 receipt,
                 product_composition=replace(
                     product_composition,
@@ -807,16 +805,16 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         invalid_locator_composition = _coding_product_composition(
             invalid_locator_admission
         )
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as invalid:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as invalid:
+            build_coding_initial_resource_catalog_adapter(
                 receipt,
                 product_composition=invalid_locator_composition,
                 package_admission_now=int(time.time()),
             )
         assert "invalid_package_admission" in invalid.value.reasons
 
-        with pytest.raises(CodingResourceCatalogShadowAdmissionError) as diagnostic:
-            build_coding_initial_resource_catalog_shadow_adapter(
+        with pytest.raises(CodingResourceCatalogAdmissionError) as diagnostic:
+            build_coding_initial_resource_catalog_adapter(
                 replace(
                     receipt,
                     package_diagnostic_codes=("unsupported_skill_entry",),
@@ -2549,7 +2547,7 @@ def test_coding_reports_missing_custom_loader_receipt(
         )
     )
 
-    with pytest.raises(CodingResourceCatalogShadowAdmissionError) as captured:
+    with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
         _create_agent_session(
             session_manager=manager,
             services=create_services(resource_loader=_Loader()),

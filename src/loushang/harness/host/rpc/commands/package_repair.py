@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Any, Protocol, cast
+from dataclasses import dataclass
+from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.harness.host.rpc.arguments import request_exact_string
 from loushang.harness.host.rpc.output import RpcOutput
@@ -12,6 +13,7 @@ from loushang.harness.host.rpc.routing import LegacyRpcHandler
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PACKAGE_REPAIR_INSPECTIONS_V1,
+    PackageRepairActionV1,
     PackageRepairResultPort,
     is_package_operator_code,
     package_operator_error_code,
@@ -37,6 +39,44 @@ class PackageRepairRpcClientPort(Protocol):
     async def perform(
         self, action: str, operation_id: str
     ) -> PackageRepairRpcResultPort: ...
+
+
+_LocalRepairResultCo = TypeVar(
+    "_LocalRepairResultCo", bound=PackageRepairRpcResultPort, covariant=True,
+)
+
+
+class _PackageRepairWorkspaceLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+class _LocalPackageRepairClient(Protocol[_LocalRepairResultCo]):
+    @property
+    def layout(self) -> _PackageRepairWorkspaceLayout: ...
+
+    async def aperform(
+        self, action: PackageRepairActionV1, operation_id: str,
+    ) -> _LocalRepairResultCo: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PackageRepairRpcClientBinding(Generic[_LocalRepairResultCo]):
+    """Expose only a bound local repair client's Product and workspace scope."""
+
+    local: _LocalPackageRepairClient[_LocalRepairResultCo]
+    _product_id: ClassVar[str]
+
+    @property
+    def product_id(self) -> str:
+        return self._product_id
+
+    @property
+    def scope_id(self) -> str:
+        return self.local.layout.scope_id
+
+    async def perform(self, action: str, operation_id: str) -> _LocalRepairResultCo:
+        return await self.local.aperform(cast(PackageRepairActionV1, action), operation_id)
 
 
 class RpcPackageRepairCommands:

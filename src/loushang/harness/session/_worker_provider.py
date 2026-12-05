@@ -308,11 +308,10 @@ _ReceiptOwnerCo = TypeVar("_ReceiptOwnerCo", covariant=True)
 _BasePolicyCo = TypeVar("_BasePolicyCo", bound=_BasePolicyGuard, covariant=True)
 
 
-@dataclass(frozen=True, init=False, repr=False, eq=False)
+@dataclass(frozen=True, slots=True)
 class _PendingProviderInputs(Generic[_ReceiptOwnerCo, _BasePolicyCo]):
-    """Fields common to pending Worker hosts, in their deployed order."""
+    """Exact inputs retained for one deferred Worker graph preparation."""
 
-    __slots__ = ()
     resolved_providers: ResolvedCapabilityProviderSet
     provider_owner: CapabilityProviderOwnerAuthority
     receipt_owner: _ReceiptOwnerCo
@@ -455,23 +454,23 @@ class _PreparedWorkerProviderMethods(
         """Bind platform preparation to one deferred Session graph callback."""
 
         async def prepare(
-            self: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
+            inputs: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
         ) -> Self:
             if type(graph_generation) is not int or graph_generation < 1:
                 raise TypeError(policy.invalid_generation)
-            if require_recovered is not None or self.base_policy_binding is not None:
-                self.base_policy_binding.assert_current()
+            if require_recovered is not None or inputs.base_policy_binding is not None:
+                inputs.base_policy_binding.assert_current()
             if require_recovered is not None:
-                require_recovered(self.receipt_owner)
+                require_recovered(inputs.receipt_owner)
             return await cls._prepare_native(
                 prepare_native=partial(
                     native_prepare,
-                    launch_source=self.receipt_owner,
-                    activation=self.receipt_owner,
-                    pending_launch=self.pending_launch,
-                    receipt=self.receipt,
-                    resume_parent_context=self.resume_parent_context,
-                    resume_settlement=self.resume_settlement,
+                    launch_source=inputs.receipt_owner,
+                    activation=inputs.receipt_owner,
+                    pending_launch=inputs.pending_launch,
+                    receipt=inputs.receipt,
+                    resume_parent_context=inputs.resume_parent_context,
+                    resume_settlement=inputs.resume_settlement,
                     failure=policy.failure,
                     parent_failure=parent_failure,
                     failure_code_prefix=policy.error_prefix,
@@ -481,21 +480,21 @@ class _PreparedWorkerProviderMethods(
                 ),
                 bind_authority=partial(
                     bind_authority,
-                    receipt_owner=self.receipt_owner,
-                    receipt=self.receipt,
-                    binding=self.binding,
-                    provider_owner=self.provider_owner,
+                    receipt_owner=inputs.receipt_owner,
+                    receipt=inputs.receipt,
+                    binding=inputs.binding,
+                    provider_owner=inputs.provider_owner,
                 ),
                 capability_id=capability_id,
                 facet_id=facet_id,
-                receipt_owner=self.receipt_owner,
-                receipt=self.receipt,
-                resolved_providers=self.resolved_providers,
-                expected_admission=self.expected_admission,
+                receipt_owner=inputs.receipt_owner,
+                receipt=inputs.receipt,
+                resolved_providers=inputs.resolved_providers,
+                expected_admission=inputs.expected_admission,
                 graph_generation=graph_generation,
-                clock=self.clock,
-                base_policy_binding=self.base_policy_binding,
-                renewing_provider_owner=self.provider_owner,
+                clock=inputs.clock,
+                base_policy_binding=inputs.base_policy_binding,
+                renewing_provider_owner=inputs.provider_owner,
                 pending_failure=policy.failure,
                 cleanup_note=policy.cleanup_note,
             )
@@ -659,12 +658,6 @@ class PendingWorkerSessionPolicy:
         return self.error_type(f"{self.error_prefix}_pending_{code}")
 
 
-class _PendingWorkerHost(Protocol):
-    def prepare(
-        self, graph_generation: int
-    ) -> Awaitable[PreparedSessionWorkerCapabilityComponent]: ...
-
-
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 
@@ -681,7 +674,10 @@ class _PendingWorkerSessionInputs(
     receipt_owner_type: type[_ReceiptOwnerT]
     pending_launch_type: type[_PendingLaunchT]
     resume_settlement_type: type[_ResumeSettlementT]
-    host_type: Callable[..., _PendingWorkerHost]
+    prepare_host: Callable[
+        [_PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], int],
+        Awaitable[PreparedSessionWorkerCapabilityComponent],
+    ]
     prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs]
     policy: PendingWorkerSessionPolicy
     require_bound_receipt_owner: bool = False
@@ -730,7 +726,7 @@ class _PendingWorkerSessionInputs(
         identity = pending_launch.identity
         binding = _selected_query_worker_binding(identity, receipt, provider_owner)
         admission = _admission_for_worker(binding, identity)
-        host = self.host_type(
+        inputs = _PendingProviderInputs(
             resolved_providers=resolved_providers,
             provider_owner=provider_owner,
             receipt_owner=receipt_owner,
@@ -755,7 +751,7 @@ class _PendingWorkerSessionInputs(
             clock=clock,
             release_attempt=None,
             base_policy_binding=base_policy_binding,
-            deferred_prepare=host.prepare,
+            deferred_prepare=partial(self.prepare_host, inputs),
         )
 
 

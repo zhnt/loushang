@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any, Never, TextIO, cast
+from typing import Any, Never, TextIO, TypeAlias, cast
 
 from loushang.harness.cli.profile import CliProfile
 from loushang.harness.cli.types import (
@@ -95,14 +95,17 @@ def extract_root_command(
     return (*command[1:], *cwd) if append_cwd else (*cwd, *command[1:])
 
 
+RootCommandRoute: TypeAlias = tuple[
+    Callable[[tuple[str, ...]], tuple[str, ...] | None],
+    Callable[..., Awaitable[int]],
+    bool,
+    Mapping[str, object],
+]
+
+
 async def dispatch_root_command(
     argv: tuple[str, ...],
-    routes: Sequence[tuple[
-        Callable[[tuple[str, ...]], tuple[str, ...] | None],
-        Callable[..., Awaitable[int]],
-        bool,
-        Mapping[str, object],
-    ]],
+    routes: Sequence[RootCommandRoute],
     *,
     stdout: TextIO,
     stderr: TextIO,
@@ -142,12 +145,37 @@ def root_option_requested(
     return False
 
 
+def package_mutation_option_requested(argv: tuple[str, ...]) -> bool:
+    """Detect Wheel mutation arguments for the raw preflight route."""
+    return any(
+        argument.partition("=")[0]
+        in {"--install-package", "--update-package", "--uninstall-package"}
+        for argument in argv
+    )
+
+
+def removed_root_option(
+    argv: Sequence[str], removed: frozenset[str], *, attached_short: str,
+) -> str | None:
+    """Find the first removed option or its attached short form before the delimiter."""
+    for value in argv:
+        if value == "--":
+            return None
+        option = value.split("=", 1)[0]
+        if option in removed:
+            return option
+        if value.startswith(attached_short) and not value.startswith("--") and value != attached_short:
+            return attached_short
+    return None
+
+
 def build_parser(
     profile: CliProfile,
     *,
     prog: str = "loushang",
     command_id: str | None = None,
     add_help: bool = False,
+    leading_positionals: str | None = None,
 ) -> ArgumentParser:
     """Build a standard argparse parser from a profile.
 
@@ -160,6 +188,8 @@ def build_parser(
         add_help=add_help,
         formatter_class=RawTextHelpFormatter,
     )
+    if leading_positionals is not None:
+        parser.add_argument(leading_positionals, nargs="*")
     arguments = list(profile.root_arguments)
     command = profile.command(command_id) if command_id else None
     if command_id and command is None:
@@ -167,7 +197,8 @@ def build_parser(
     if command is not None:
         arguments.extend(command.arguments)
     register_profile_arguments(parser, arguments)
-    parser.add_argument("__positionals", nargs="*")
+    if leading_positionals is None:
+        parser.add_argument("__positionals", nargs="*")
     return parser
 
 
@@ -224,18 +255,28 @@ def parse_args(
     specs = list(profile.root_arguments)
     if command is not None:
         specs.extend(command.arguments)
-    standard_dests = {spec.dest for spec in specs if spec.owner == "standard"}
-    product_dests = {spec.dest for spec in specs if spec.owner == "product"}
-    parsed = vars(namespace)
-    positionals = tuple(parsed.pop("__positionals", ()))
-    standard = {key: parsed[key] for key in standard_dests if key in parsed}
-    product = {key: parsed[key] for key in product_dests if key in parsed}
+    positionals = tuple(vars(namespace).pop("__positionals", ()))
+    standard, product = partition_argument_values(namespace, specs)
     return CliInvocation(
         command_id=command_id,
         standard_values=standard,
         product_values=product,
         positionals=positionals,
         unknown=tuple(unknown),
+    )
+
+
+def partition_argument_values(
+    namespace: Namespace,
+    specs: Sequence[CliArgumentSpec],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Project declared values by ownership without consuming the namespace."""
+    standard_dests = {spec.dest for spec in specs if spec.owner == "standard"}
+    product_dests = {spec.dest for spec in specs if spec.owner == "product"}
+    parsed = vars(namespace)
+    return (
+        {key: parsed[key] for key in standard_dests if key in parsed},
+        {key: parsed[key] for key in product_dests if key in parsed},
     )
 
 

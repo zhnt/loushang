@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import ClassVar, Literal, cast
+from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from .application import (
     PluginManagementApplicationCommandV1,
@@ -282,6 +282,65 @@ class _PluginDesiredCommandRoute(ABC):
         self, operation_id: str, *, correlation_id: str,
     ) -> PluginManagementApplicationResultV1 | None:
         return self._ports().commands.operation(operation_id, correlation_id=correlation_id)
+
+
+class _DesiredWorkspaceLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+class _LocalDesiredCommandOwner(Protocol):
+    @property
+    def layout(self) -> _DesiredWorkspaceLayout: ...
+
+    def _ports(self) -> PluginManagementApplicationPorts: ...
+
+
+_LocalDesiredOwnerT = TypeVar("_LocalDesiredOwnerT", bound=_LocalDesiredCommandOwner)
+
+
+class WorkspacePluginDesiredRpcClient(
+    _PluginDesiredCommandRoute, Generic[_LocalDesiredOwnerT],
+):
+    """Use the same fenced workspace owner with a distinct RPC authority."""
+
+    __slots__ = ()
+    local: _LocalDesiredOwnerT
+    _product_id: ClassVar[str]
+    _actor_id: ClassVar[str]
+    _policy_revision: ClassVar[str]
+
+    @property
+    def product_id(self) -> str:
+        return self._product_id
+
+    @property
+    def installation_scope(self) -> Literal["workspace"]:
+        return "workspace"
+
+    @property
+    def scope_id(self) -> str:
+        return self.local.layout.scope_id
+
+    def submit_desired(
+        self, request: PluginDesiredCommandRequestV1,
+    ) -> PluginManagementApplicationResultV1:
+        return self._submit_desired_result(lambda: request)
+
+    repair = _PluginDesiredCommandRoute._repair_desired_result
+    operation = _PluginDesiredCommandRoute._desired_operation_result
+
+    def _ports(self) -> PluginManagementApplicationPorts:
+        return self.local._ports()
+
+    def _authority(self) -> PluginDesiredCommandAuthorityV1:
+        return PluginDesiredCommandAuthorityV1(
+            product_id=self._product_id,
+            installation_scope="workspace",
+            scope_id=self.scope_id,
+            actor_id=self._actor_id,
+            policy_revision=self._policy_revision,
+        )
 
 
 class _PluginDesiredCommandClient(_PluginDesiredCommandRoute):

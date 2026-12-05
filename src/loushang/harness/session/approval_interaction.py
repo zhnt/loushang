@@ -159,6 +159,33 @@ class _ApprovalInteractionPresentation:
         return resolver.permissions_snapshot()
 
 
+class _RootResumeApprovalPresentation(_ApprovalInteractionPresentation):
+    """Present the Root's approvals while Resume has no executable Session."""
+
+    __slots__ = ()
+    resolver: InteractiveApprovalResolver
+    settings_manager: _ResumeApprovalSettings
+
+    def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
+        return self.settings_manager.get_permission_profile_snapshot()
+
+    async def apply_permission_action(self, action: str) -> bool:
+        return await _apply_permission_action(
+            action, resolver=self.resolver,
+            set_permission_profile=self.settings_manager.set_permission_profile,
+            require_profile_id=False,
+        )
+
+    def _close_current_presenter(self, reason: str) -> None:
+        self.resolver.set_request_presenter(None)
+
+
+class _ResumeApprovalSettings(Protocol):
+    def get_permission_profile_snapshot(self) -> PermissionProfileSnapshot: ...
+
+    def set_permission_profile(self, profile_id: str, *, scope: PermissionProfileScope) -> None: ...
+
+
 @dataclass
 class AgentSessionApprovalRuntime(_ApprovalInteractionPresentation):
     """Own approval presentation, response, and lifecycle state for a session."""

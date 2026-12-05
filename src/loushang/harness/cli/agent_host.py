@@ -6,11 +6,23 @@ import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Generic, TextIO, TypeVar, cast
 
-from loushang.harness.cli.agent_args import AgentCliArgs
-from loushang.harness.cli.application import CliPhaseResult, CliSessionContext
+from loushang.harness.cli.agent_args import (
+    AgentCliArgs,
+    agent_image_auto_resize,
+    resolve_agent_prompt_input,
+)
+from loushang.harness.cli.application import (
+    AgentCliApplicationBinding,
+    AgentCliApplicationState,
+    AgentCliEntryLaunch,
+    AgentCliScreenStartup,
+    CliPhaseResult,
+    CliSessionContext,
+)
 from loushang.harness.cli.launch import (
     CliLaunchPlan,
     cli_observability_mode,
@@ -18,9 +30,15 @@ from loushang.harness.cli.launch import (
     resolve_effective_tui,
 )
 from loushang.harness.cli.turns import (
+    CliDomainPreparedTurn,
     CliKeywordRunner,
     CliPreparedTurn,
+    project_domain_turns_to_cli,
     run_keyword_cli_turns,
+)
+from loushang.harness.diagnostics.observability_runtime import (
+    ProblemSourceResolver,
+    session_observability_context,
 )
 from loushang.harness.host.mode import ModeConfig, ModeName
 from loushang.harness.host.prompt_input import PromptInputPlan
@@ -86,6 +104,16 @@ class AgentCliHostRunners:
     default_prompt: CliKeywordRunner
     default_plain: CliKeywordRunner
     default_rpc: Callable[..., object]
+    product_rpc: Callable[..., object] | None = None
+
+
+def agent_cli_session_observability(
+    args: AgentCliArgs, session: object, project_root: Path, mode: str, *,
+    source_resolver: ProblemSourceResolver,
+) -> AbstractContextManager[None]:
+    return session_observability_context(
+        args=args, session=session, cwd=project_root, mode=mode, source_resolver=source_resolver,
+    )
 
 
 @dataclass(frozen=True)
@@ -124,6 +152,38 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
             context,
             binding=self,
             runners=runners,
+        )
+
+    def bind_entry_launch(
+        self: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]],
+        application: AgentCliApplicationBinding[ArgsT],
+        runners: AgentCliHostRunners,
+        *,
+        cwd: str | Path | None,
+        prepared_screen_runner: Callable[..., Awaitable[int]] | None,
+        screen_workspace: Callable[..., Path | None] | None,
+        load_screen_runner: Callable[[], Callable[..., Awaitable[int]]],
+    ) -> AgentCliEntryLaunch[ArgsT]:
+        """Keep the first screen on the same application and host binding."""
+        if prepared_screen_runner is not None:
+            return AgentCliEntryLaunch(
+                application, run_prepared=partial(prepared_screen_runner, application, self, runners),
+            )
+        if screen_workspace is None:
+            return AgentCliEntryLaunch(application)
+
+        async def run_screen(raw_argv: tuple[str, ...], workspace: Path) -> int:
+            return await load_screen_runner()(
+                raw_argv, binding=application, host_binding=self, host_runners=runners,
+                project_root=workspace, cwd=cwd,
+            )
+
+        streams = application.host_lifecycle.streams
+        return AgentCliEntryLaunch(
+            application, screen=AgentCliScreenStartup(
+                workspace=partial(screen_workspace, stdin=streams.stdin, stdout=streams.stdout, cwd=cwd),
+                run=run_screen,
+            ),
         )
 
 
@@ -233,6 +293,39 @@ def prepare_agent_cli_host_input(
     )
 
 
+def prepare_agent_cli_session_input(
+    context: CliSessionContext[ArgsT, AgentCliApplicationState[ArgsT], object, object],
+    *,
+    prepare_turns: Callable[[str], Sequence[object]],
+    project_plan_turns: Callable[
+        [Sequence[CliDomainPreparedTurn], Sequence[object] | None, tuple[str, ...]],
+        tuple[object, ...],
+    ],
+    format_error: Callable[[BaseException], str],
+    format_preparation_error: Callable[[BaseException], str],
+) -> CliPhaseResult[PreparedAgentCliHostInput]:
+    """Read and project the prepared Method or ordinary turns of a live CLI Session."""
+    bootstrap = context.bootstrap
+    return prepare_agent_cli_host_input(
+        resolve_input=lambda: resolve_agent_prompt_input(
+            context.args, stdin=bootstrap.stdin, cwd=bootstrap.project_root,
+            auto_resize_images=agent_image_auto_resize(context.state.settings_manager),
+        ),
+        prepare_turns=prepare_turns,
+        project_cli_turns=lambda turns: project_domain_turns_to_cli(
+            cast(Sequence[CliDomainPreparedTurn], turns)
+        ),
+        project_plan_turns=lambda turns, images, follow_up: project_plan_turns(
+            cast(Sequence[CliDomainPreparedTurn], turns),
+            cast(Sequence[object] | None, images),
+            follow_up,
+        ),
+        stderr=bootstrap.stderr,
+        format_error=format_error,
+        format_preparation_error=format_preparation_error,
+    )
+
+
 async def run_agent_cli_host(
     request: AgentCliHostRequest,
     runners: AgentCliHostRunners,
@@ -266,9 +359,16 @@ async def run_agent_cli_host(
                 "Error: @file arguments are not supported in RPC mode.\n"
             )
             return 2
-        if runners.rpc is not runners.default_rpc:
+        rpc = runners.rpc
+        if (
+            rpc is runners.default_rpc
+            and runners.mode is runners.default_mode
+            and runners.product_rpc is not None
+        ):
+            rpc = runners.product_rpc
+        if rpc is not runners.default_rpc:
             return await _invoke(
-                runners.rpc,
+                rpc,
                 runtime=request.runtime,
                 stdin=request.stdin,
                 stdout=request.stdout,

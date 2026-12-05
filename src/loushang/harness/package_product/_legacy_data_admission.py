@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import zipfile
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from loushang.harness.plugin_authoring.resource_item import (
     _inspect_legacy_local_data_wheel,
@@ -33,7 +33,7 @@ from ._legacy_inventory import (
     reacquire_legacy_inventory_source,
     read_legacy_lock_and_desired,
 )
-from ._legacy_local_migration import _LegacyResourceKind, _LegacySourceProjection
+from ._legacy_local_migration import LegacySourceEvidenceReader, _LegacyResourceKind
 from ._legacy_management_evidence import require_captured_package_lock_marker
 from ._legacy_runtime import (
     LegacyPluginLifecycleLayout,
@@ -50,11 +50,8 @@ _LayoutT = TypeVar("_LayoutT", bound=LegacyPluginLifecycleLayout)
 class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
     """Bind pre-fence verification and later reopen to one Product policy."""
 
-    source_projection: _LegacySourceProjection
+    source_evidence: LegacySourceEvidenceReader[_LayoutT, Any, Any]
     maximum_bindings: int
-    inventory_reader: Callable[[_LayoutT], LegacyInventoryReader]
-    open_snapshot: Callable[[_LayoutT, _FencedRuntime], _LegacyFirstSnapshot]
-    label: str
     refusal_codes: Mapping[_LegacyResourceKind, str]
 
     def admit(
@@ -67,13 +64,14 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         resource_kind: _LegacyResourceKind,
     ) -> None:
         """Prove the complete old local set before the first Product fence."""
+        label = self.source_evidence.projection.label
         if not isinstance(snapshot, PackageEpochCutoverSnapshotReceiptV1):
             raise TypeError("Package snapshot receipt is required")
         if not isinstance(plugin_id, str) or not plugin_id:
-            raise ValueError(f"{self.label} legacy Plugin identity is required")
+            raise ValueError(f"{label} legacy Plugin identity is required")
         self._require_resource_kind(resource_kind)
         with guard_legacy_snapshot_admission(
-            f"{self.label} legacy data snapshot cannot be admitted before first fence",
+            f"{label} legacy data snapshot cannot be admitted before first fence",
             code=self.refusal_codes[resource_kind],
             extra_errors=(KeyError, zipfile.BadZipFile),
         ):
@@ -90,7 +88,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         plugin_id: str,
         resource_kind: _LegacyResourceKind,
     ) -> None:
-        inventory_reader = self.inventory_reader(lifecycle)
+        inventory_reader = self.source_evidence.inventory_reader(lifecycle)
         owner = prepared.owner
         has_legacy_state = prepared.legacy_classification.kind == "legacy_state"
         legacy_package_root = lifecycle.package_root
@@ -114,7 +112,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
             read, lock_members, error_type=ValueError, message="Legacy Package lock changed"
         )
         source_raw = read(
-            domain="source_configuration", member_name=self.source_projection.projection_name
+            domain="source_configuration", member_name=self.source_evidence.projection.projection_name
         )
         lock_raw, desired_raw = read_legacy_lock_and_desired(read, bounded=False)
         if source_raw is None or lock_raw is None or desired_raw is None:
@@ -149,8 +147,8 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         self, lifecycle: _LayoutT, epoch_runtime: _FencedRuntime, *, plugin_id: str,
     ) -> None:
         """Verify only frozen evidence when a prior acceptance is reopened."""
-        reader = self.open_snapshot(lifecycle, epoch_runtime)
-        self._read_frozen_sources(self.inventory_reader(lifecycle), reader, plugin_id)
+        reader = self.source_evidence.open_snapshot(lifecycle, epoch_runtime)
+        self._read_frozen_sources(self.source_evidence.inventory_reader(lifecycle), reader, plugin_id)
 
     def _read_frozen_sources(
         self, inventory_reader: LegacyInventoryReader, reader: _LegacyFirstSnapshot,
@@ -174,7 +172,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         read = reader.read_member
         source_raw = read(
             domain="source_configuration",
-            member_name=self.source_projection.projection_name,
+            member_name=self.source_evidence.projection.projection_name,
             maximum_bytes=2 * 1024 * 1024,
         )
         if source_raw is None:
@@ -207,8 +205,8 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
     ) -> None:
         """Admit an exact live Resource against the already verified frozen selection."""
         self._require_resource_kind(resource_kind)
-        reader = self.open_snapshot(lifecycle, epoch_runtime)
-        inventory_reader = self.inventory_reader(lifecycle)
+        reader = self.source_evidence.open_snapshot(lifecycle, epoch_runtime)
+        inventory_reader = self.source_evidence.inventory_reader(lifecycle)
         legacy_package_root = lifecycle.package_root
         evidence = self._read_frozen_sources(inventory_reader, reader, plugin_id)
         if not isinstance(plugin_id, str) or not plugin_id:
@@ -243,9 +241,10 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         before_fence: bool,
     ) -> None:
         active = inventory.active_local
+        projection = self.source_evidence.projection
         removable_ids = inventory_reader.builtin_ids | removed_ids
         if (
-            not 0 < len(active) <= self.source_projection.maximum_local_sources
+            not 0 < len(active) <= projection.maximum_local_sources
             or plugin_id not in {binding.plugin_id for binding, _, _ in active}
             or any(plugin not in removable_ids for plugin in inventory.removed_plugin_ids)
         ):
@@ -258,12 +257,12 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         identities = inventory.active_source_identities()
         if before_fence and not identities[0].startswith("local:/"):
             raise ValueError("Legacy Skill Source is not local")
-        self.source_projection.index_configured_local_sources(source, identities)
+        projection.index_configured_local_sources(source, identities)
 
     def _expected(self) -> dict[str, tuple[str, ...]]:
         return {
             "binding_history": (LEGACY_BINDING_LOCK_NAME,),
-            "source_configuration": (self.source_projection.projection_name,),
+            "source_configuration": (self.source_evidence.projection.projection_name,),
             "enablement_state": (),
         }
 

@@ -13,18 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from loushang.coding.package import (
-    product_worker_windows_crash_stage_retirement as crash,
-)
-from loushang.coding.package import (
-    product_worker_windows_partial_stage_retirement as partial,
-)
 from loushang.coding.package import product_worker_windows_payload as payload
 from loushang.coding.package import product_worker_windows_stage_retirement as full
 from loushang.coding.package import product_worker_windows_stage_review as review_module
-from loushang.coding.package import (
-    product_worker_windows_unlaunched_stage_retirement as unlaunched,
-)
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
@@ -277,7 +268,7 @@ class NativeModel:
             read_windows_private_receipt=self.receipt_read,
             write_windows_private_receipt=self.receipt_write,
         )
-        modules = [full, partial, unlaunched, crash, review_module, payload]
+        modules = [full, review_module, payload]
         modules.append(
             importlib.import_module(
                 "loushang.harness.package_product._windows_worker_retirement"
@@ -414,19 +405,19 @@ def observe_stage(role, case, patch):
 
         def execute():
             if role == "partial":
-                return partial._operations.remove_remaining(
+                return full._PARTIAL_STAGE.remove_remaining(
                     product, fs.root_handle, review, receipt
                 )
             if role == "unlaunched":
-                return unlaunched._operations.remove_remaining(
+                return full._UNLAUNCHED_STAGE.remove_remaining(
                     product, fs.root_handle, review, intent, receipt
                 )
             options = (
                 {}
                 if role == "complete"
                 else dict(
-                    root_delete_intent_path=crash._operations.records.root_intent_path(product, ATTEMPT),
-                    read_root_delete_intent=lambda: crash._operations.records.read_root_intent(
+                    root_delete_intent_path=full._CRASH_STAGE.records.root_intent_path(product, ATTEMPT),
+                    read_root_delete_intent=lambda: full._CRASH_STAGE.records.read_root_intent(
                         product, ATTEMPT
                     ),
                 )

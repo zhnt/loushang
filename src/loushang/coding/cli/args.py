@@ -2,44 +2,40 @@
 
 from __future__ import annotations
 
-from argparse import SUPPRESS, ArgumentParser, RawTextHelpFormatter
+from argparse import SUPPRESS, ArgumentParser, Namespace
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
 from loushang.coding.cli.profile import CODING_CLI_PROFILE
-from loushang.harness.cli import (
-    extract_unknown_long_options,
-    project_extension_flag_values,
-    register_extension_flag_arguments,
-    register_profile_arguments,
-)
 from loushang.harness.cli.agent_args import (
-    AgentCliArgs,
-    agent_cli_argument_values,
-    normalize_agent_cli_argv,
+    AgentCliOperationArgs,
+    MethodListFormat,  # noqa: F401 (CLI argument annotation)
+    MethodPlanShowFormat,  # noqa: F401 (CLI argument annotation)
+    MethodShowFormat,  # noqa: F401 (CLI argument annotation)
+    WorkLogInspectFormat,  # noqa: F401 (CLI argument annotation)
+    parse_product_agent_cli_args,
 )
-from loushang.harness.cli.method_listing import MethodListingRequest
-from loushang.harness.cli.parser import root_option_requested
-from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.cli.method_listing import (
+    rewrite_method_subcommands,
+)
+from loushang.harness.cli.parser import (
+    build_parser as build_profile_parser,
+)
+from loushang.harness.cli.parser import (
+    package_mutation_option_requested as package_mutation_option_requested,
+)
+from loushang.harness.cli.parser import (
+    removed_root_option,
+    root_option_requested,
+)
+from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
+from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
 
-MethodListFormat = Literal["tsv", "json"]
-MethodShowFormat = Literal["text", "json"]
-MethodPlanShowFormat = Literal["text", "json"]
-WorkLogInspectFormat = Literal["text", "json", "plans", "plans-json"]
 AgentInvocationProfile = Literal["read-only-v1"]
 ExtensionFlag: TypeAlias = RegisteredFlag | ResolvedFlag
 _AGENT_INVOCATION_PROFILE_OPTION = "--agent-invocation-profile"
-_PLUGIN_MANAGEMENT_OPTIONS = (
-    "--preview-current-plugins",
-    "--discover-local-plugins",
-    "--explain-plugin-operation",
-    "--repair-plugin-desired-operation",
-)
-_BUILTIN_FLAG_NAMES = CODING_CLI_PROFILE.option_names | frozenset(
-    {_AGENT_INVOCATION_PROFILE_OPTION.lstrip("-")}
-)
 _REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
     {
         "--extension",
@@ -60,47 +56,13 @@ _REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
 
 
 @dataclass(frozen=True)
-class CliArgs(AgentCliArgs):
-    """Standard Agent CLI values plus Coding's Method/Work additions."""
+class CliArgs(AgentCliOperationArgs):
+    """Standard operation arguments with Coding's invocation Profile."""
 
-    capability_modes: tuple[tuple[str, CapabilityMountMode], ...]
     agent_invocation_profile: AgentInvocationProfile | None
-    method: str | None
-    no_method: bool
-    prompt_steps: str | None
-    list_methods: bool
-    list_methods_format: MethodListFormat
-    show_method: str | None
-    show_method_format: MethodShowFormat
-    show_method_plan: str | None
-    show_method_plan_format: MethodPlanShowFormat
-    work_log: str | None
-    work_log_inspect: str | None
-    work_log_run: str | None
-    work_log_inspect_format: WorkLogInspectFormat
-    preview_current_plugins: bool
-    composition_set: str | None
-    worker_query_plugin: str | None
-    preview_composition_set: str | None
-    discover_local_plugins: bool
-    discover_local_plugins_format: Literal["text", "json"]
-    discover_local_query: str
-    discover_local_kind: Literal["all", "plugin", "skill", "prompt", "theme"]
-    discover_local_source: Literal["all", "project_local", "user_global", "local", "builtin"]
-    discover_local_limit: int
-    explain_plugin_operation: str | None
-    repair_plugin_desired_operation: str | None
 
-    @property
-    def method_listing(self) -> MethodListingRequest:
-        return MethodListingRequest(
-            list_methods=self.list_methods,
-            list_format=self.list_methods_format,
-            show_method=self.show_method,
-            show_format=self.show_method_format,
-            show_method_plan=self.show_method_plan,
-            show_plan_format=self.show_method_plan_format,
-        )
+
+CliArgs.__annotations__ = {**AgentCliOperationArgs.__annotations__, **CliArgs.__annotations__}
 
 
 def build_parser() -> ArgumentParser:
@@ -116,15 +78,7 @@ def removed_legacy_resource_option(
 ) -> str | None:
     """Return the first removed raw Resource option before ``--``."""
 
-    for value in argv:
-        if value == "--":
-            return None
-        option = value.split("=", 1)[0]
-        if option in _REMOVED_LEGACY_RESOURCE_OPTIONS:
-            return option
-        if value.startswith("-e") and not value.startswith("--") and value != "-e":
-            return "-e"
-    return None
+    return removed_root_option(argv, _REMOVED_LEGACY_RESOURCE_OPTIONS, attached_short="-e")
 
 
 def current_preview_option_requested(argv: tuple[str, ...]) -> bool:
@@ -154,15 +108,7 @@ def plugin_repair_option_requested(argv: tuple[str, ...]) -> bool:
 
 
 def plugin_management_option_requested(argv: tuple[str, ...]) -> bool:
-    return root_option_requested(argv, CODING_CLI_PROFILE, _PLUGIN_MANAGEMENT_OPTIONS)
-
-
-def package_mutation_option_requested(argv: tuple[str, ...]) -> bool:
-    return any(
-        argument.partition("=")[0]
-        in {"--install-package", "--update-package", "--uninstall-package"}
-        for argument in argv
-    )
+    return root_option_requested(argv, CODING_CLI_PROFILE, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
 
 
 def parse_args(
@@ -171,75 +117,29 @@ def parse_args(
     extension_flags: Mapping[str, ExtensionFlag] | None = None,
     allow_unknown: bool = False,
 ) -> CliArgs:
-    parser = _build_parser()
-    registered_extension_flags = register_extension_flag_arguments(
-        parser,
-        dict(extension_flags or {}),
-        reserved_names=_BUILTIN_FLAG_NAMES,
-    )
-    raw_argv = normalize_agent_cli_argv(
-        _rewrite_method_subcommands(list(argv))
-    )
-    if allow_unknown:
-        filtered_argv, unknown_flags = extract_unknown_long_options(
-            raw_argv,
-            known_names=_BUILTIN_FLAG_NAMES
-            | frozenset(registered_extension_flags),
-        )
-        namespace = parser.parse_intermixed_args(filtered_argv)
-    else:
-        namespace = parser.parse_intermixed_args(raw_argv)
-        unknown_flags = {}
-
-    extension_flag_values = project_extension_flag_values(
-        namespace,
-        registered_extension_flags,
+    return parse_product_agent_cli_args(
+        argv,
+        parser=_build_parser(),
+        profile=CODING_CLI_PROFILE,
+        extension_flags=extension_flags,
+        extra_reserved_names=frozenset({_AGENT_INVOCATION_PROFILE_OPTION.lstrip("-")}),
+        allow_unknown=allow_unknown,
+        rewrite_argv=rewrite_method_subcommands,
+        project_product=_project_product_args,
+        make_args=CliArgs,
     )
 
-    return CliArgs(
-        **agent_cli_argument_values(
-            namespace,
-            unknown_flags=unknown_flags,
-            extension_flag_values=extension_flag_values,
-        ),
-        capability_modes=tuple(namespace.capability),
-        agent_invocation_profile=namespace.agent_invocation_profile,
-        method=namespace.method,
-        no_method=namespace.no_method,
-        prompt_steps=namespace.prompt_steps,
-        list_methods=namespace.list_methods,
-        list_methods_format=namespace.list_methods_format,
-        show_method=namespace.show_method,
-        show_method_format=namespace.show_method_format,
-        show_method_plan=namespace.show_method_plan,
-        show_method_plan_format=namespace.show_method_plan_format,
-        work_log=namespace.work_log,
-        work_log_inspect=namespace.work_log_inspect,
-        work_log_run=namespace.work_log_run,
-        work_log_inspect_format=namespace.work_log_inspect_format,
-        preview_current_plugins=namespace.preview_current_plugins,
-        composition_set=namespace.composition_set,
-        worker_query_plugin=namespace.worker_query_plugin,
-        preview_composition_set=namespace.preview_composition_set,
-        discover_local_plugins=namespace.discover_local_plugins,
-        discover_local_plugins_format=namespace.discover_local_plugins_format,
-        discover_local_query=namespace.discover_local_query,
-        discover_local_kind=namespace.discover_local_kind,
-        discover_local_source=namespace.discover_local_source,
-        discover_local_limit=namespace.discover_local_limit,
-        explain_plugin_operation=namespace.explain_plugin_operation,
-        repair_plugin_desired_operation=namespace.repair_plugin_desired_operation,
-    )
+
+def _project_product_args(namespace: Namespace, values: dict[str, object]) -> None:
+    del values["capability"]
+    values["capability_modes"] = tuple(namespace.capability)
+    values["agent_invocation_profile"] = namespace.agent_invocation_profile
 
 
 def _build_parser() -> ArgumentParser:
-    parser = ArgumentParser(
-        prog="python -m loushang.coding.cli",
-        add_help=False,
-        formatter_class=RawTextHelpFormatter,
+    parser = build_profile_parser(
+        CODING_CLI_PROFILE, prog="python -m loushang.coding.cli", leading_positionals="messages",
     )
-    parser.add_argument("messages", nargs="*")
-    register_profile_arguments(parser, CODING_CLI_PROFILE)
     parser.add_argument(
         _AGENT_INVOCATION_PROFILE_OPTION,
         choices=("read-only-v1",),
@@ -257,53 +157,6 @@ def _build_parser() -> ArgumentParser:
         no_themes=False,
     )
     return parser
-
-
-def _rewrite_method_subcommands(argv: list[str]) -> list[str]:
-    method_index = _method_subcommand_index(argv)
-    if method_index is None or len(argv) <= method_index + 1:
-        return argv
-    prefix = argv[:method_index]
-    command = argv[method_index + 1]
-    suffix = argv[method_index + 2 :]
-    if command == "list":
-        return [*prefix, "--list-methods", *suffix]
-    if command == "show" and suffix:
-        return [*prefix, "--show-method", suffix[0], *suffix[1:]]
-    if command == "plan" and len(suffix) >= 2 and suffix[0] == "show":
-        return [
-            *prefix,
-            "--show-method-plan",
-            suffix[1],
-            *_rewrite_method_plan_show_options(suffix[2:]),
-        ]
-    return argv
-
-
-def _rewrite_method_plan_show_options(argv: list[str]) -> list[str]:
-    rewritten: list[str] = []
-    index = 0
-    while index < len(argv):
-        token = argv[index]
-        if token == "--format":
-            rewritten.append("--show-method-plan-format")
-            if index + 1 < len(argv):
-                rewritten.append(argv[index + 1])
-                index += 2
-                continue
-        rewritten.append(token)
-        index += 1
-    return rewritten
-
-
-def _method_subcommand_index(argv: list[str]) -> int | None:
-    if argv and argv[0] == "method":
-        return 0
-    if len(argv) >= 3 and argv[0] == "--cwd" and argv[2] == "method":
-        return 2
-    if len(argv) >= 2 and argv[0].startswith("--cwd=") and argv[1] == "method":
-        return 1
-    return None
 
 
 __all__ = [

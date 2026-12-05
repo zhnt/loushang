@@ -723,7 +723,9 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
         InteractiveGoalCommandV1,
         InteractiveGoalReviewSubmissionV1,
     )
-    from loushang.coding.adapters.interactive_goal import _ReportWork
+    from loushang.harnesswork.integrations.session_goal import (
+        _InteractiveTaskReportWork,
+    )
 
     async def scenario():
         async with _managed(tmp_path) as (app, client, selector, address, hosted, adapter, _):
@@ -789,7 +791,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
             assert all(batch.source["phase"] != "review" for batch in owner.controller.history.batches)
             assert (await plan("after-missing-evidence")).review_available
             summary = await port.interactive_goal_review(address, instance, gid)
-            original_execute = _ReportWork.execute
+            original_execute = _InteractiveTaskReportWork.execute
 
             async def fail_recording_work(executor, operation, context):
                 await original_execute(executor, operation, context)
@@ -797,7 +799,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
                     raise GoalError("injected Review Work failure after producing its report")
 
             with monkeypatch.context() as patch:
-                patch.setattr(_ReportWork, "execute", fail_recording_work)
+                patch.setattr(_InteractiveTaskReportWork, "execute", fail_recording_work)
                 failure = InteractiveGoalReviewSubmissionV1(
                     gid, summary.review_token, "failed-work", "reject", "Fix the greeting",
                 )
@@ -816,7 +818,7 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
                     await asyncio.Future()
                 await original_execute(executor, operation, context)
 
-            monkeypatch.setattr(_ReportWork, "execute", hold_review)
+            monkeypatch.setattr(_InteractiveTaskReportWork, "execute", hold_review)
             reject = InteractiveGoalReviewSubmissionV1(gid, summary.review_token, "close-review", "reject", "Fix the greeting")
             receipt = await port.submit_interactive_goal_review(address, instance, reject)
             assert receipt.command.status == "running"

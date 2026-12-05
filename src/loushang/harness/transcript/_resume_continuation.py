@@ -13,7 +13,17 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, NamedTuple, Protocol, Self, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypeVar,
+)
 
 from loushang.ai.model import Model, ModelSelection, available_thinking_levels
 from loushang.ai.types import UserMessage
@@ -24,13 +34,16 @@ from loushang.harness.conversation import (
     StoreCommitOutcomeUnknown,
 )
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.workspace.hosted import HostedWorkspace
 
 from ._resume_records import (
+    _MAX_RESUME_OBSERVATION_RECORDS,
     _HistoricalBinding,
     _ResumeRecordCodec,
     _RuntimeBinding,
     select_input_record,
 )
+from ._resume_records import _ResumeInputQuery as _ResumeInputQuery
 from .committer import CommitResult, PrebuiltUserMessageLookupResult
 from .interaction import require_model_history_compatibility
 from .product_session import BindingInputT, ProductBindingT, ProductTranscriptSession
@@ -109,12 +122,50 @@ class _ResumeWriterHistory(Protocol):
     def selected_records(self) -> tuple[AgentTranscriptRecord, ...]: ...
 
 
+class _ResumeViewHistory(_ResumeWriterHistory, Protocol):
+    @property
+    def selected_ancestry_digest(self) -> str | None: ...
+
+
+class _SourcedResumeHistory(_ResumeWriterHistory, Protocol):
+    @property
+    def source_fingerprint(self) -> str: ...
+
+
+def require_resume_history_extension(
+    displayed: _ResumeWriterHistory, refreshed: _ResumeWriterHistory,
+) -> None:
+    """Require the same header and original selected records before observing input."""
+    prefix = displayed.selected_records
+    if (
+        refreshed.header_preview.header != displayed.header_preview.header
+        or refreshed.selected_records[:len(prefix)] != prefix
+    ):
+        raise ValueError("Resume recovery history target changed")
+
+
+_ResumeViewProjectionT = TypeVar("_ResumeViewProjectionT")
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
 BindingT = TypeVar("BindingT", bound=_RuntimeBinding)
 PlanT = TypeVar("PlanT", bound=_ResumePlanRead)
 WriterHistoryT = TypeVar("WriterHistoryT", bound=_ResumeWriterHistory)
 _SelectionWriterT = TypeVar("_SelectionWriterT", bound=ProductTranscriptSession)
+_WriterInputContra = TypeVar("_WriterInputContra", contravariant=True)
+
+
+class _ResumeWriterPlanProof(Protocol[PlanT, WriterHistoryT, _WriterInputContra]):
+    @property
+    def plan_type(self) -> type[PlanT]: ...
+
+    @property
+    def stale(self) -> type[ValueError]: ...
+
+    def require_current_inputs(self, plan: PlanT, current: Sequence[_WriterInputContra]) -> None: ...
+    def read_writer_history(self, path: Path, plan: PlanT) -> WriterHistoryT: ...
+    def require_current_source(self, plan: PlanT, history: WriterHistoryT) -> None: ...
+    def rebuild(self, plan: PlanT, history: WriterHistoryT) -> PlanT: ...
+
 
 
 class _ResumeProjection(Protocol[IntentCo]):
@@ -168,9 +219,13 @@ class _ResumeProjector(Protocol[IntentCo]):
     ) -> _ResumeProjection[IntentCo]: ...
 
 
+_ResumeInputLookupStatus = Literal["committed", "not_committed_verified", "unknown", "conflict"]
+_LookupResultT = TypeVar("_LookupResultT")
+
+
 class _ResumeInputObservation(NamedTuple):
     record_id: str | None
-    status: Literal["committed", "not_committed_verified", "unknown", "conflict"]
+    status: _ResumeInputLookupStatus
 
 
 def lookup_detached_resume_input(
@@ -202,14 +257,6 @@ def lookup_detached_resume_input(
     if isinstance(selected, str):
         return _ResumeInputObservation(None, selected)
     return _ResumeInputObservation(selected.record_id, "committed")
-
-
-class _ResumeInputQuery(Protocol):
-    @property
-    def input_id(self) -> str: ...
-
-    @property
-    def record_digest(self) -> str: ...
 
 
 def observe_detached_resume_input(
@@ -306,6 +353,10 @@ class _ResumeContinuationTranscript(
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
 
+    if TYPE_CHECKING:
+        @classmethod
+        async def _load_resume_writer(cls, *args: Any, **kwargs: Any) -> Self: ...
+
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
     _resume_runtime_publication_pending: bool = False
     _resume_writer_plan: PlanT | None = None
@@ -348,21 +399,17 @@ class _ResumeContinuationTranscript(
         session_file: str | Path,
         *,
         plan: PlanT,
-        plan_type: type[PlanT],
+        plan_proof: _ResumeWriterPlanProof[PlanT, WriterHistoryT, _WriterInputContra],
+        current_owner_inputs: Sequence[_WriterInputContra],
         required_writer_capabilities: frozenset[str],
         factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT] | None,
-        require_plan_inputs: Callable[[], None],
-        read_history: Callable[[Path], WriterHistoryT],
-        require_plan_source: Callable[[WriterHistoryT], None],
-        rebuild_plan: Callable[[WriterHistoryT], PlanT],
         validate_historical_header: Callable[
             [ConversationHeader, BindingInputT, bool], None
         ],
-        stale_error: type[ValueError],
-        workspace_cwd: str | None = None,
-        bind_workspace: Callable[[Self], None] | None = None,
+        hosted_workspace: HostedWorkspace | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
+        workspace_cwd = str(hosted_workspace.cwd) if hosted_workspace is not None else None
         cls._require_resume_writer_capabilities(required_writer_capabilities)
         if factory is None:
             factory = cls._factory_for_persistence(True)
@@ -371,18 +418,18 @@ class _ResumeContinuationTranscript(
             raise TypeError(f"{label} factory is invalid")
         if not factory.owns_persistent_sessions:
             raise ValueError(f"{label} requires its application-owned factory")
-        if not isinstance(plan, plan_type) or plan.status != "needs_final_validation":
+        if not isinstance(plan, plan_proof.plan_type) or plan.status != "needs_final_validation":
             raise ValueError(f"{label} requires an available activation Plan")
-        require_plan_inputs()
+        plan_proof.require_current_inputs(plan, current_owner_inputs)
         context = factory._discover_owned_context(session_file)
-        history = await settled_io(read_history, context.session_file)
-        require_plan_source(history)
+        history = await settled_io(plan_proof.read_writer_history, context.session_file, plan)
+        plan_proof.require_current_source(plan, history)
         if (
             context.header != history.header_preview.header
             or (context.cwd if workspace_cwd is None else workspace_cwd) != plan.workspace_root
-            or rebuild_plan(history) != plan
+            or plan_proof.rebuild(plan, history) != plan
         ):
-            raise stale_error(f"{label} Plan differs from current history")
+            raise plan_proof.stale(f"{label} Plan differs from current history")
 
         binding = factory._resolve_binding_input(True)
         validate_historical_header(context.header, binding, False)
@@ -394,17 +441,16 @@ class _ResumeContinuationTranscript(
             writer._resume_runtime_publication_pending = True
             changed = f"{cls._resume_label} Writer history changed during acquisition"
             if tuple(writer.get_entries()) != records:
-                raise stale_error(changed)
+                raise plan_proof.stale(changed)
             if selected_leaf_id is not None:
                 writer.branch(selected_leaf_id)
             if (
                 writer.leaf_id != selected_leaf_id
                 or tuple(writer.get_active_entries()) != selected_records
             ):
-                raise stale_error(changed)
+                raise plan_proof.stale(changed)
             writer._resume_writer_plan = plan
-            if bind_workspace is not None:
-                bind_workspace(writer)
+            writer._bind_hosted_workspace(hosted_workspace)
 
         return await cls._construct_product(
             factory,
@@ -818,6 +864,29 @@ class _ResumeContinuationTranscript(
             raise self._resume_recovery_error("runtime.input_changed")
         return result
 
+    def _project_committed_resume_history_view(
+        self,
+        attempt_id: str,
+        record_id: str,
+        *,
+        target: Path,
+        history: _ResumeViewHistory,
+        input_changed: Callable[[], bool],
+        project: Callable[[list[AgentTranscriptRecord]], _ResumeViewProjectionT],
+    ) -> _ResumeViewProjectionT:
+        """Project the displayed branch's committed input under the original Writer scope."""
+        with self._lifecycle_session.sync_operation_scope():
+            attempt, _ = self._require_committed_resume_input(attempt_id, record_id)
+            if (
+                self.session_file != target
+                or attempt.session_id != history.header_preview.header.conversation_id
+                or attempt.original_leaf_id != history.selected_leaf_id
+                or attempt.ancestry_digest != history.selected_ancestry_digest
+                or input_changed()
+            ):
+                raise self._resume_recovery_error("input.history_view_changed")
+            return project(self.get_active_entries())
+
     def _require_committed_resume_input_identity(
         self,
         attempt_id: str,
@@ -876,12 +945,24 @@ class _ResumeContinuationTranscript(
         self._require_committed_resume_input(attempt_id, record_id)
         return attempt
 
+    async def _lookup_resume_input(
+        self, query: _ResumeInputQuery, *, query_type: type[_ResumeInputQuery],
+        result: Callable[[str, str | None, _ResumeInputLookupStatus], _LookupResultT],
+    ) -> _LookupResultT:
+        """Observe a Product lookup against the current Transcript authority."""
+        if not isinstance(query, query_type):
+            raise TypeError(f"{self._resume_label} lookup query is invalid")
+        observed = await self._lookup_resume_input_observation(
+            input_id=query.input_id, expected_digest=query.record_digest,
+        )
+        return result(query.input_id, *observed)
+
     async def _lookup_resume_input_observation(
-        self, *, input_id: str, expected_digest: str, max_records: int
+        self, *, input_id: str, expected_digest: str,
     ) -> _ResumeInputObservation:
         """Find exact selected or staged evidence and ask the original Writer."""
         unknown = _ResumeInputObservation(None, "unknown")
-        if not self.persist or len(self._transcript.records) > max_records:
+        if not self.persist or len(self._transcript.records) > _MAX_RESUME_OBSERVATION_RECORDS:
             return unknown
         session_id = self.get_header().conversation_id
         try:

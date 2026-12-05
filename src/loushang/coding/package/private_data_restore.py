@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -18,6 +17,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
+from loushang.harness.package_product._private_data_custody import (
+    PosixProductRestoreOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -25,13 +27,8 @@ from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshot
 from loushang.harness.plugin_management.private_data_backup import (
     PosixPrivateDataRestore,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .installation_private_data import (
-    _ROOTS,
-    _bind_posix_arch_private_data,
-    _hold_posix_arch_private_data,
-)
+from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -89,96 +86,39 @@ def _archive_restore(
     state_root: Path,
     desired_snapshot: Callable[[], PluginDesiredStateSnapshotV1],
 ) -> _CodingArchiveRestore:
-    return PosixPrivateDataRestore(
-        private_base=layout.private_data_base,
-        io=_private_io,
-        codec=_archive_codec,
-        backup_parent=partial(_backup_parent, layout),
-        capture_target=partial(
-            _capture_target_snapshot, private_base=layout.private_data_base
-        ),
+    return _ROOTS.open_posix_restore_archive(
+        layout, state_root, desired_snapshot, io=_private_io, codec=_archive_codec,
+        capture_target=_capture_target_snapshot,
         stage_prefix=_RESTORE_STAGE_PREFIX,
         stage_suffix=_RESTORE_STAGE_SUFFIX,
-        desired_snapshot=desired_snapshot,
-        deletion_journal=lambda: CodingArchPrivateDataDeletionJournal(state_root),
-        restore_journal=lambda: CodingArchPrivateDataRestoreJournal(state_root),
-        confirmation_journal=lambda: CodingArchPrivateDataRestoreConfirmationJournal(
-            state_root
-        ),
+        deletion_journal=CodingArchPrivateDataDeletionJournal,
+        restore_journal=CodingArchPrivateDataRestoreJournal,
+        confirmation_journal=CodingArchPrivateDataRestoreConfirmationJournal,
         create_confirmation=CodingArchPrivateDataRestoreConfirmationV1.create,
         identity_for=restore_id_for,
-        resolve_target=partial(coding_arch_installation_private_data_root, layout),
     )
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataRestoreOwner:
+class CodingArchPrivateDataRestoreOwner(
+    PosixProductRestoreOwner[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+        CodingArchPrivateDataRestoreEventV1,
+        CodingArchPrivateDataRestoreConfirmationV1,
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataRestoreResultV1,
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: PosixLocalWheelProductSessionOwner
 
-    def __post_init__(self) -> None:
-        _bind_posix_arch_private_data(self.layout, self.product)
-
-    def confirm(
-        self, key: PluginInstallationKeyV1, backup_id: str
-    ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        """Durably confirm exact restored bytes after completion, by request."""
-
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            return self._archive().confirm(key, backup_id)
-
-    def verify_confirmation(
-        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
-    ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        """Reopen one confirmation against current Product and restored bytes."""
-
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            return self._archive().verify_confirmation(key, backup_id, confirmation_id)
-
-    def _archive(self) -> _CodingArchiveRestore:
-        return _archive_restore(self.layout, self.product.state_root, self.product.desired_state.snapshot)
-
-    def preview(
-        self, key: PluginInstallationKeyV1, backup_id: str
-    ) -> CodingArchPrivateDataRestorePlanV1:
-        """Read exact Product, archive, and target facts without publishing data."""
-
-        return _preview_restore(
-            self.layout,
-            key,
-            backup_id,
-            archive=self._archive,
-            offline=lambda: _hold_posix_arch_private_data(self.layout, self.product),
-        )
-
-    def restore(
-        self,
-        key: PluginInstallationKeyV1,
-        backup_id: str,
-        *,
-        expected_plan: CodingArchPrivateDataRestorePlanV1 | None = None,
-    ) -> CodingArchPrivateDataRestoreResultV1:
-        """Publish verified backup bytes only into an absent Installation root."""
-        return self._restore(key, backup_id, expected_plan=expected_plan)
-
-    def _restore(
-        self,
-        key: PluginInstallationKeyV1,
-        backup_id: str,
-        *,
-        expected_plan: CodingArchPrivateDataRestorePlanV1 | None,
-        operator_submission: bool = False,
-    ) -> CodingArchPrivateDataRestoreResultV1:
-        return _ROOTS.restore_posix_archive(
-            self.layout, self.product, key, backup_id, expected_plan=expected_plan,
-            plan_type=CodingArchPrivateDataRestorePlanV1,
-            archive=self._archive, prepare=_prepare_private_tree,
-            result_factory=CodingArchPrivateDataRestoreResultV1,
-            operator_submission=operator_submission,
-        )
-
-
-_preview_restore = partial(_ROOTS.preview_posix_restore, create_plan=CodingArchPrivateDataRestorePlanV1)
+    _roots = _ROOTS
+    _plan_type = CodingArchPrivateDataRestorePlanV1
+    _archive_for = staticmethod(_archive_restore)
+    _prepare_tree = staticmethod(_prepare_private_tree)
+    _result_factory = CodingArchPrivateDataRestoreResultV1
 
 
 __all__ = [

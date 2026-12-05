@@ -1,16 +1,24 @@
 """Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from types import MappingProxyType
-from typing import Any, cast
+from types import MappingProxyType, SimpleNamespace
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
+from loushang.harness.events import RuntimeEvent
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
+from loushang.harness.session import response_proof as _proof
+from loushang.harness.session.call_allowance import (
+    ModelCallAllowance,
+    conforming_default_stream,
+)
 from loushang.harness.session.response_proof import ResponseBoundary
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileLayout,
@@ -19,22 +27,112 @@ from loushang.harness.transcript.jsonl_file import (
 )
 from loushang.harness.transcript.model_input import rebuild_model_input
 from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
+from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
-from loushang.harnesswork.goal.contracts import WorkCandidate
+from loushang.harnesswork.goal.contracts import (
+    GoalAssessment,
+    GoalBasis,
+    GoalFacts,
+    PolicyStop,
+    WorkCandidate,
+)
 from loushang.harnesswork.goal.records import (
     GoalError,
+    GoalHeader,
     GoalHistory,
     canonical,
     plain,
+)
+from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
+from loushang.harnesswork.integrations.fixed_verification_goal import (
+    FixedVerificationGoalPolicy,
+)
+from loushang.harnesswork.integrations.goal_store import (
+    JsonlGoalRecordStore,
+    inspect_cold_goal,
 )
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     SessionWorkTurn,
     prepare_session_work_source,
 )
+from loushang.harnesswork.integrations.session_goal import (
+    CheckedGoalReportWork,
+    build_goal_report_candidate,
+    publish_goal_operation_report,
+)
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
+
+
+class PlanningModelAllowance(ModelCallAllowance):
+    """Bind one host budget to the original Work-scoped model allowance."""
+
+    hosted_limits: Mapping[str, object] | None = None
+    _budget_snapshot: Callable[[], Mapping[str, int]] | None = None
+
+    _work_limits: Mapping[str, int]
+    _work_retry_attempts: int | None
+    _work_error_type: type[Exception]
+
+    @classmethod
+    def from_stream(cls, delegate, *, total_limit=None, max_output_tokens=None, checkpoint=None):
+        """Bind the existing Session transport without replacing its authority."""
+        owner = cls.__new__(cls)
+        owner._initialize(
+            conforming_default_stream(delegate),
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+        )
+        owner._checkpoint = checkpoint
+        return owner
+
+    def _initialize(self, delegate, *, total_limit, max_output_tokens):
+        super().__init__(
+            phase_limits={name: self._work_limits[f"{name}_calls"] for name in ("planning", "repair")},
+            provider_attempts=self._work_limits["provider_attempts"],
+            delegate=delegate,
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+            retry_attempts=1 if max_output_tokens is not None else self._work_retry_attempts,
+            error_type=self._work_error_type,
+        )
+
+    def bind_hosted_budget(self, limits, snapshot, checkpoint):
+        if self.hosted_limits is not None or self.total_calls:
+            raise self._error("hosted budget already bound")
+        self.hosted_limits = MappingProxyType(dict(limits))
+        self._budget_snapshot = snapshot
+        prior_checkpoint = self._checkpoint
+        if prior_checkpoint is None:
+            self._checkpoint = checkpoint
+        else:
+            def combined_checkpoint():
+                prior_checkpoint()
+                checkpoint()
+            self._checkpoint = combined_checkpoint
+
+    def model_budget(self):
+        if self.hosted_limits is None:
+            return {}
+        assert self._budget_snapshot is not None
+        return {"hosted_budget": {
+            **self.hosted_limits, **self._budget_snapshot(),
+            "total_calls": self.total_calls,
+            "model_calls_remaining_including_next_call": max(0, self.total_limit - self.total_calls),
+            "sample": "batch_preparation_including_next_call",
+        }}
+
+    def model_limits(self, profile):
+        if self.hosted_limits is None:
+            return profile
+        result = dict(profile)
+        for key in ("repair_calls", "planning_calls"):
+            result[key] = min(result[key], self.total_limit)
+        result["provider_attempts"] = 1
+        result["work_intents"] = min(result["work_intents"], self.hosted_limits["max_advances"])
+        return result
 
 
 def trusted_planning_material(operation_id: str, content: bytes) -> str:
@@ -85,22 +183,191 @@ def read_planning_transcript(
     return None
 
 
+_ObservationT = TypeVar("_ObservationT")
+
+
+def observe_cold_planning_policy(
+    factory, project: Callable[[Any], _ObservationT], *, session, workspace, history, blobs, event_log,
+    source: tuple[
+        Callable[[Path, str], TranscriptSourceReader],
+        Callable[[TranscriptSourceReader, BaseException], BaseException],
+    ] | None = None,
+) -> _ObservationT:
+    """Bind a detached policy to its original records for one observation."""
+    manager, session_id = session.session_manager, session.session_id
+    policy = factory(
+        workspace=workspace, session=session, blobs=blobs, event_log=event_log,
+        prepared={}, allowance=None, tool_policy=None, history=lambda: history,
+    )
+    if source is None or manager is None:
+        return project(policy)
+    open_reader, cleanup_error = source
+    reader = open_reader(manager.session_file, session_id)
+    policy.source_reader = reader
+    try:
+        return project(policy)
+    finally:
+        try:
+            reader.close()
+        except BaseException as error:
+            raise cleanup_error(reader, error) from error
+
+
+def observe_cold_planning_goal(
+    factory,
+    project: Callable[[Any], _ObservationT],
+    *,
+    directory: Path,
+    read_workspace: Callable[[], Path],
+    history: GoalHistory,
+    blobs: SessionBlobStore,
+    event_log,
+    session_values: Mapping[str, object] | None = None,
+    transcript_unavailable: Callable[[Exception], _ObservationT] | None = None,
+    source: tuple[
+        Callable[[Path, str], TranscriptSourceReader],
+        Callable[[TranscriptSourceReader, BaseException], BaseException],
+    ] | None = None,
+) -> _ObservationT:
+    """Reopen the planning transcript before constructing its detached policy."""
+    session_id = history.header.session_id
+    try:
+        manager = read_planning_transcript(history, directory, session_id, blobs)
+    except (ValueError, OSError, KeyError) as error:
+        if transcript_unavailable is None:
+            raise
+        return transcript_unavailable(error)
+    return observe_cold_planning_policy(
+        factory, project, workspace=read_workspace(), history=history,
+        blobs=blobs, event_log=event_log, source=source,
+        session=SimpleNamespace(
+            session_id=session_id, session_manager=manager, **(session_values or {}),
+        ),
+    )
+
+
+def observe_cold_planning_trace(
+    read_policy: Callable[[], Callable[..., Any]],
+    basis: GoalBasis,
+    facts: GoalFacts,
+    *,
+    directory: Path,
+    workspace: Path,
+    history: GoalHistory,
+    blobs: SessionBlobStore,
+    event_log,
+) -> dict[str, object]:
+    """Project an unavailable planning trace separately from fixed Goal evidence."""
+    try:
+        return observe_cold_planning_goal(
+            read_policy(), lambda policy: policy.trace(basis, facts),
+            directory=directory, read_workspace=workspace.resolve,
+            history=history, blobs=blobs, event_log=event_log,
+        )
+    except (ValueError, OSError, KeyError) as error:
+        return {"status": "unknown", "reason": str(error)}
+
+
+def inspect_profile_goal(
+    *,
+    workspace: Path,
+    data_root: Path,
+    session_id: str,
+    goal_id: str,
+    session_directory: Path | None,
+    profile: RepositoryGoalProfile | None,
+    fixed_policy: type[FixedVerificationGoalPolicy],
+    read_planning_contract: Callable[[], tuple[str, Mapping[str, int]]],
+    read_planning_policy: Callable[[], Callable[..., Any]],
+    new_read_only_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+    make_view: Callable[..., _ObservationT],
+    project_assessment: Callable[..., _ObservationT],
+    apply_trace: Callable[[_ObservationT, dict[str, object]], _ObservationT],
+) -> _ObservationT:
+    """Reopen a fixed or model-planned Goal using its original store and Work authorities."""
+
+    def reject(header, actual, state):
+        planning_id, limits = read_planning_contract()
+        if actual != header and actual != GoalHeader(session_id, session_id, planning_id):
+            return make_view(state, "not_checked", "unsupported_policy")
+        if actual.policy_id == planning_id and (
+            plain(state.metadata.get("planning_limits")) != limits
+            or state.limit != limits["work_intents"]
+        ):
+            return make_view(state, "not_checked", "unsupported_planning_limits")
+        return None
+
+    def project(directory, history, basis, facts, log, blobs):
+        if profile is not None:
+            return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
+        assessment = fixed_policy.assess_detached(
+            basis, facts, workspace=workspace, blobs=blobs, event_log=log,
+        )
+        view = project_assessment(basis.goal, assessment, unresolved=facts.unresolved)
+        planning_id, _ = read_planning_contract()
+        if basis.header.policy_id != planning_id:
+            return view
+        trace = observe_cold_planning_trace(
+            read_planning_policy, basis, facts, directory=directory,
+            workspace=workspace, history=history, blobs=blobs, event_log=log,
+        )
+        return apply_trace(view, trace)
+
+    return inspect_cold_goal(
+        data_root=data_root, session_id=session_id, goal_id=goal_id,
+        policy_id=profile.policy_id if profile is not None else fixed_policy.policy_id,
+        new_read_only_store=new_read_only_store, reject=reject, project=project,
+        session_directory=session_directory,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PlanningResponseProof:
+    """Apply the same response proof policy at capture and replay."""
+
+    max_attempts: Callable[[], int | None]
+    proof_error: Callable[[_proof.ResponseProofError], Exception]
+
+    def capture(
+        self, manager, boundary: ResponseBoundary, *, session_id: str,
+        prompt: str, events: Sequence[RuntimeEvent],
+    ) -> tuple[bytes, dict[str, object]]:
+        try:
+            return _proof.capture_response(
+                manager, boundary, session_id=session_id, prompt=prompt, events=events,
+                max_attempts=self.max_attempts(),
+            )
+        except _proof.ResponseProofError as error:
+            raise self.proof_error(error) from error
+
+    def verify(
+        self, manager, proof: Mapping[str, object], *, session_id: str, prompt: str, raw: bytes,
+    ) -> None:
+        try:
+            _proof.verify_response(
+                manager, proof, session_id=session_id, prompt=prompt, raw=raw,
+                max_attempts=self.max_attempts(),
+            )
+        except _proof.ResponseProofError as error:
+            raise self.proof_error(error) from error
+
+
 class PlanningWork:
     def __init__(
-        self, delegate, *, session, read_transcript, model_failed, prompt, input_ref,
-        known_evidence, parser, capture_response, write_response, publish_report,
-        rejection_error,
+        self, delegate, *, session, blobs: SessionBlobStore, allowance, prompt, input_ref,
+        known_evidence, parser, response_proof: PlanningResponseProof,
+        write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
+        evidence: WorkEvidenceCodec, rejection_error: type[Exception],
     ):
         self.delegate, self.session = delegate, session
-        self._read_transcript, self._model_failed = read_transcript, model_failed
+        self.blobs, self.allowance = blobs, allowance
         self.prompt, self.input_ref = prompt, input_ref
         self.known_evidence, self.parser = tuple(known_evidence), parser
-        self._capture_response = capture_response
-        self._write_response, self._publish_report = write_response, publish_report
+        self._proof, self._write_blob, self._evidence = response_proof, write_blob, evidence
         self.rejection_error = rejection_error
 
     async def execute(self, operation, context):
-        manager = self._read_transcript()
+        manager = self.session.session_manager
         boundary = ResponseBoundary.capture(manager)
         events = []
 
@@ -119,16 +386,18 @@ class PlanningWork:
             "input_ref": self.input_ref,
         }
         try:
-            if self._model_failed():
+            if self.allowance.failed:
                 raise self.rejection_error("planning model allowance failed")
-            raw, proof = self._capture_response(
+            raw, proof = self._proof.capture(
                 manager,
                 boundary,
                 session_id=operation.session_id,
                 prompt=self.prompt,
                 events=events,
             )
-            report["response_ref"] = self._write_response(operation, raw)
+            report["response_ref"] = self._write_blob(
+                self.blobs, raw, f"{operation.operation_id}/response.txt"
+            )
             report["response_proof"] = proof
             proposal = self.parser(raw, known_evidence=self.known_evidence)
             report["proposal"] = proposal.data()
@@ -136,7 +405,10 @@ class PlanningWork:
         except self.rejection_error as error:
             report["proposal"] = None
             report["rejection"] = str(error)
-        self._publish_report(operation, context, report)
+        publish_goal_operation_report(
+            self.blobs, operation, context, report, role="goal_planning_report",
+            evidence=self._evidence, write_blob=self._write_blob,
+        )
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)
@@ -218,6 +490,26 @@ class WorkScopeToolPolicy:
         return PolicyDecision.allow()
 
 
+class WorkspaceTaskToolPolicy(WorkScopeToolPolicy):
+    """Bind write effects to the submitted paths inside the admitted workspace."""
+
+    def evaluate(self, subject, /):
+        if self.verification is not None:
+            return super().evaluate(subject)
+        policy = WorkScopeToolPolicy(
+            self.workspace,
+            write_paths=[
+                Path(p.resolved_path).resolve()
+                for p in subject.paths
+                if p.resolved_path is not None
+            ]
+            if isinstance(subject, ToolPolicySubject)
+            else [],
+        )
+        policy.step = self.step
+        return policy.evaluate(subject)
+
+
 class _ScopedSessionWork:
     """Retain an admitted model Work configuration until its Session is idle."""
 
@@ -293,6 +585,14 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
     """Bind Goal plans to the admitted Session through the domain's Work ports."""
 
     transcript_source: WorkTranscriptSource | None = None
+    _planning_response_proof: PlanningResponseProof
+
+    def verify_planning_reply(self, batch, report, content, raw):
+        self._planning_response_proof.verify(
+            self.session.session_manager, report["response_proof"],
+            session_id=self.session.session_id,
+            prompt=self.make_prompt(batch.operation_id, content), raw=raw,
+        )
 
     def _scope_session_work(self, executor, *, phase, step_aliases=None):
         return self._scoped_work_type(
@@ -377,7 +677,7 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
             source=self.transcript_source,
         )
         scoped = self._scope_session_work(original, phase="planning")
-        executor = self._planning_work_type(
+        executor = PlanningWork(
             scoped,
             session=self.session,
             blobs=self.blobs,
@@ -386,6 +686,10 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
             input_ref=input_ref,
             known_evidence=[item["id"] for item in evidence],
             parser=self.parse_proposal,
+            response_proof=self._planning_response_proof,
+            write_blob=self._write_planning_blob,
+            evidence=self._evidence_codec,
+            rejection_error=self.rejection_error,
         )
         self.prepared[operation_id] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(
@@ -400,3 +704,285 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
                 "input_sha256": sha256(content).hexdigest(),
             },
         )
+
+
+class RepositoryGoalProfile:
+    """Retain one frozen task and rebuild its original Work authority for reads."""
+
+    policy_id: str
+    _execution_policy_type: Callable[[], type]
+    _read_repository_limits: Callable[..., dict[str, int]]
+    _make_repository_tool_policy: Callable[..., WorkScopeToolPolicy]
+    _write_repository_task: Callable[..., Mapping[str, object]]
+    _repository_view_type: Callable[..., Any]
+    _render_repository_view: Callable[..., Any]
+    _open_repository_reader: Callable[[Path, str], TranscriptSourceReader]
+    _repository_read_cleanup_error: Callable[[TranscriptSourceReader, BaseException], BaseException]
+
+    def policy(self, **kwargs):
+        raise NotImplementedError
+
+    def __init__(self, task, execution_policy=None):
+        execution_policy_type = self._execution_policy_type()
+        if execution_policy is not None and not isinstance(
+            execution_policy, execution_policy_type
+        ):
+            raise GoalError("invalid repository Session policy")
+        self.execution_policy = execution_policy
+        self.task, self.requirements = task, task.requirements
+        self.limits = self._read_repository_limits(task)
+
+    def tool_policy(self, root):
+        if root != self.task.root:
+            raise GoalError("repository workspace mismatch")
+        return self._make_repository_tool_policy(
+            root,
+            read_paths={root / n for n in self.task.readable},
+            write_paths={root / n for n in self.task.allowed},
+        )
+
+    def initial_metadata(self, root, blobs):
+        return {
+            "profile": self.policy_id,
+            "task_sha256": self.task.digest,
+            "initial_inventory": self.task.snapshot(),
+            "planning_limits": self.limits,
+            "task_ref": self._write_repository_task(blobs, self.task.path.read_bytes(), "repository-task.json"),
+        }
+
+    def inspect(
+        self,
+        workspace,
+        directory,
+        history,
+        basis: GoalBasis,
+        facts: GoalFacts,
+        log,
+        blobs,
+    ):
+        if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
+            raise GoalError("repository cold read identity mismatch")
+        state = basis.goal
+
+        def transcript_unavailable(error):
+            return self._repository_view_type(
+                state,
+                "unknown",
+                "planning_history_unavailable",
+                facts.unresolved,
+                {"status": "unknown", "reason": str(error)},
+            )
+        def project(policy):
+            assessment = policy.assess_now(basis, facts)
+            return replace(
+                self._render_repository_view(state, assessment, unresolved=facts.unresolved),
+                planning=policy.trace(basis, facts),
+            )
+
+        return observe_cold_planning_goal(
+            self.policy, project, directory=directory, read_workspace=lambda: workspace,
+            history=history, blobs=blobs, event_log=log,
+            session_values={"pending_message_count": 0},
+            transcript_unavailable=transcript_unavailable,
+            source=(self._open_repository_reader, self._repository_read_cleanup_error),
+        )
+
+
+class RepositoryBatchPlanningPolicy(SessionBatchPlanningPolicy):
+    """Reserve and consume the repository closeout phases before model planning."""
+
+    def _planning_remaining(self, basis, batches):
+        remaining = super()._planning_remaining(basis, batches)
+        if "inspect_intents" in self.limits:
+            closeout = self._repository_phase_budget.remaining(batches, self.limits)
+            del closeout["planning_intents"]
+            remaining.update(closeout)
+        return remaining
+
+    def _planning(self, basis, snapshot, evidence, routes, rejections):
+        if not self._closeout_admits(basis, "planning"):
+            return PolicyStop("repository_closeout_budget")
+        return super()._planning(basis, snapshot, evidence, routes, rejections)
+
+    async def prepare(self, basis, work_facts):
+        return await self._prepare_repository_command(
+            basis, work_facts,
+            prepare_planning=super().prepare,
+        )
+
+
+class FixedVerificationBatchPlanningPolicy(SessionBatchPlanningPolicy, FixedVerificationGoalPolicy):
+    """Select model-planned actions over the existing fixed verification Work."""
+
+    _fixed_planning_limits: Mapping[str, int]
+    _fixed_planning_repair_steps: tuple[str, ...]
+    _fixed_planning_method_error: str
+    _fixed_inspection_operation: str
+    _fixed_inspection_domain: str
+    _fixed_inspection_role: str
+    _fixed_inspection_stale: str
+    _read_fixed_inspection: Callable[..., Mapping[str, object]]
+    _publish_fixed_inspection: Callable[..., None]
+
+    def _current_inputs(self, basis):
+        if (
+            self.allowance.fenced
+            or basis.goal.limit != self._fixed_planning_limits["work_intents"]
+            or plain(basis.goal.metadata.get("planning_limits")) != self._fixed_planning_limits
+        ):
+            raise GoalError("planning owner fenced or profile limits unsupported")
+        return super()._current_inputs(basis)
+
+    def confirm_resume(self, basis, work_facts):
+        ready = super().confirm_resume(basis, work_facts)
+        if ready is not True:
+            return ready
+        try:
+            _, _, _, count, invalid, stalled = self._observations(basis, work_facts)
+            if (
+                count >= self._fixed_planning_limits["planning_intents"]
+                or invalid >= self._fixed_planning_limits["invalid_proposals"]
+                or stalled >= self._fixed_planning_limits["no_progress"]
+            ):
+                return PolicyStop("planning_limits_exhausted")
+            return True
+        except (ValueError, OSError, KeyError) as error:
+            return PolicyStop(f"planning_resume_contract:{error}")
+
+    def prepare_repair(self, basis, snapshot, previous):
+        candidate = super().prepare_repair(basis, snapshot, previous)
+        if isinstance(candidate, PolicyStop):
+            return candidate
+        if tuple(step.step_id for step in candidate.spec.steps) != self._fixed_planning_repair_steps:
+            self.prepared.pop(candidate.operation.operation_id, None)
+            raise GoalError(
+                self._fixed_planning_method_error
+            )
+        return candidate
+
+    def assess_now(self, basis, work_facts):
+        assessment = super().assess_now(basis, work_facts)
+        if (
+            assessment.status in {"satisfied", "needs_user"}
+            or work_facts.busy
+            or work_facts.unresolved
+        ):
+            return assessment
+        try:
+            _, _, _, _, invalid, stalled = self._observations(basis, work_facts)
+            reason = (
+                "planning_invalid_limit"
+                if invalid >= self._fixed_planning_limits["invalid_proposals"]
+                else "planning_no_progress_limit"
+                if stalled >= self._fixed_planning_limits["no_progress"]
+                else None
+            )
+            return GoalAssessment(basis, "needs_user", reason) if reason else assessment
+        except (ValueError, OSError, KeyError) as error:
+            return GoalAssessment(
+                basis, "needs_user", f"planning_evidence_unknown:{error}"
+            )
+
+    def _validate_observed_proposal(self, batch, proposal, evidence):
+        if proposal.action.name == "repair":
+            self._repair_proof(
+                batch.revision,
+                batch.epoch,
+                batch.source["inventory"][self._fixed_verification.source_name]["sha256"],
+                evidence,
+            )
+
+    def _observed_work(self, basis, batch, run, evidence, knowledge, context):
+        phase = batch.source.get("phase")
+        item = self._implementation_observation(batch, run)
+        progress = False
+        if phase in {"verification", "check"}:
+            historical = GoalBasis(
+                basis.header,
+                replace(basis.goal, revision=batch.revision, epoch=batch.epoch),
+                basis.sequence,
+            )
+            proof = self._verification(
+                replace(batch, run_receipt=run.run_id),
+                historical,
+                plain(batch.source["inventory"]),
+                phase=phase,
+            )
+            if proof is None:
+                raise GoalError("historical verification evidence missing")
+            item["result"] = proof
+            current_failures = frozenset(
+                row["id"] for row in proof["result"]["results"] if not row["passed"]
+            )
+            previous = knowledge.get("check_all")
+            progress = previous is None or current_failures < previous
+            knowledge["check_all"] = current_failures
+        elif phase == "inspect":
+            report = self._report(batch, run, self._fixed_inspection_role)
+            if (
+                report["source_sha256"]
+                != batch.source["inventory"][self._fixed_verification.source_name]["sha256"]
+            ):
+                raise GoalError("inspection source mismatch")
+            item["result"] = report
+            inspected = {f"inspect:{target}" for target in report["targets"]}
+            progress = bool(inspected - knowledge.keys())
+            knowledge.update(dict.fromkeys(inspected))
+        elif phase != "repair":
+            raise GoalError("unknown model-planning implementation phase")
+        return item, progress
+
+    @classmethod
+    def _repair_proof(cls, revision, epoch, source_sha256, evidence):
+        matches = [
+            item
+            for item in evidence
+            if item["phase"] in {"check", "verification"}
+            and item["revision"] == revision
+            and item["epoch"] == epoch
+            and item["result"]["result"]["source_sha256"] == source_sha256
+            and any(not row["passed"] for row in item["result"]["result"]["results"])
+        ]
+        if not matches:
+            raise cls.rejection_error(
+                "repair requires current actual failing verification"
+            )
+        return matches[-1]["result"]
+
+    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+        action = proposal.action
+        if action.name == "stop":
+            return PolicyStop(f"model_requested_stop:{proposal.rationale}")
+        if action.name == "repair":
+            proof = self._repair_proof(
+                basis.goal.revision, basis.goal.epoch, self._fixed_verification.driver.digest(source), evidence
+            )
+            candidate = self.prepare_repair(basis, snapshot, proof)
+            if isinstance(candidate, WorkCandidate):
+                original = self.prepared[candidate.operation.operation_id]
+                scoped = self._scope_session_work(original.executor, phase="repair")
+                self.prepared[candidate.operation.operation_id] = WorkExecutionBinding(
+                    scoped, scoped
+                )
+            return candidate
+        if action.name in {"check", "verify_all"}:
+            candidate = self.prepare_verification(basis, snapshot, source, tests, code)
+            if isinstance(candidate, WorkCandidate) and action.name == "check":
+                candidate = replace(
+                    candidate, source={**candidate.source, "phase": "check"}
+                )
+            return candidate
+        operation_id = f"goal-op-{uuid4().hex}"
+        candidate = build_goal_report_candidate(
+            basis, operation_id=operation_id, operation_kind=self._fixed_inspection_operation,
+            domain=self._fixed_inspection_domain, plan_id=f"inspection:{operation_id}", step_id="inspect",
+            source={"phase": "inspect", "inventory": snapshot},
+        )
+        executor = CheckedGoalReportWork(
+            confirm=lambda: FixedVerificationGoalPolicy.confirm_candidate(self, candidate),
+            read_report=partial(self._read_fixed_inspection, source, tests, targets=tuple(action.targets)),
+            publish=partial(self._publish_fixed_inspection, self.blobs, role=self._fixed_inspection_role),
+            stale_message=self._fixed_inspection_stale,
+        )
+        self.prepared[operation_id] = WorkExecutionBinding(executor)
+        return candidate

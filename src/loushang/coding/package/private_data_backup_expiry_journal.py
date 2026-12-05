@@ -7,12 +7,13 @@ the exact reviewed plan, original archive tree, rename checkpoint, and receipt.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
-from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
     PrivateDataExpiryJournal,
+)
+from loushang.harness.plugin_management._private_data_journal import (
+    bind_product_state_journal,
 )
 
 from .private_data_backup_expiry_records import (
@@ -61,11 +62,10 @@ class CodingArchPrivateDataBackupExpiryJournal(
 ):
     """Bind original Arch identity, limits and records to the shared Journal."""
 
-    def __init__(self, state_root: Path) -> None:
-        path = private_journal_path(
-            state_root, _JOURNAL_NAME, invalid_root="Coding Arch backup expiry state root is invalid"
-        )
-        super().__init__(path, codec=_CODEC)
+    __init__ = bind_product_state_journal(
+        PrivateDataExpiryJournal.__init__,
+        _JOURNAL_NAME, "Coding Arch backup expiry state root is invalid", codec=_CODEC,
+    )
 
     _label = "Coding Arch"
     _event_wire_type = CodingArchPrivateDataBackupExpiryEventV1

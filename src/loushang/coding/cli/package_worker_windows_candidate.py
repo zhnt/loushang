@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from collections.abc import Sequence
 from functools import partial
 
@@ -10,14 +9,11 @@ from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_windows_backend_release import (
-    review_coding_windows_worker_backend_release,
-)
 from loushang.coding.package.product_worker_windows_crash_recovery import (
-    recover_coding_windows_product_worker_crash_attempt,
+    _RECOVER_CRASH,
 )
 from loushang.coding.package.product_worker_windows_installed_backend import (
-    install_coding_windows_worker_backend_release,
+    CodingWindowsWorkerInstalledBackendV1,
 )
 from loushang.coding.package.product_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
@@ -74,7 +70,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=admit_coding_external_worker_wheel,
-        open_application=partial(_open_installed_product, windows_candidate=True, worker_candidates=True),
+        open_application=_open_installed_product,
         product_type=WindowsLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",
@@ -84,25 +80,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 _RECOVERY_OPERATOR = partial(
     execute_windows_worker_recovery_action,
-    recover_crash=recover_coding_windows_product_worker_crash_attempt,
+    recover_crash=_RECOVER_CRASH,
     retirement=_NORMAL_STAGE_RETIREMENT,
 )
 
 
-def _release(
-    product: WindowsLocalWheelProductSessionOwner, args: argparse.Namespace
-) -> dict[str, object]:
-    return execute_windows_worker_release_action(
-        args,
-        _RELEASE_INPUT,
-        approval_owner=lambda: CodingWindowsWorkerNativeApprovalOwner(product),
-        inspect_release=lambda body: review_coding_windows_worker_backend_release(
-            product, loushang_wheel=body
-        ),
-        install_release=lambda body, review_id: install_coding_windows_worker_backend_release(
-            product, loushang_wheel=body, review_id=review_id
-        ),
-    )
+_release = partial(
+    execute_windows_worker_release_action,
+    release_input=_RELEASE_INPUT,
+    open_approval=lambda product: CodingWindowsWorkerNativeApprovalOwner(product),
+    backend_type=CodingWindowsWorkerInstalledBackendV1,
+)
 
 
 _execute = _CANDIDATE_OPERATOR.bind_product_actions(

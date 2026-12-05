@@ -172,6 +172,50 @@ class AgentTranscriptProfileRuntime:
     ) -> dict[str, JSONValue]:
         return {self.spec.metadata_key: profile.snapshot().to_json()}
 
+    def header_profile_metadata(
+        self,
+        profile: ResolvedRuntimeProfile,
+        *,
+        capability_profile: ResolvedRuntimeProfile,
+        capability_metadata_key: str,
+        excluded_capability_slots: frozenset[str],
+    ) -> dict[str, JSONValue]:
+        """Write the durable Runtime and capability evidence for one Transcript."""
+        capabilities = capability_profile.snapshot()
+        runtime = self.snapshot_metadata(profile)
+        retained = replace(
+            capabilities,
+            capabilities=tuple(
+                entry for entry in capabilities.capabilities
+                if entry.slot not in excluded_capability_slots
+            ),
+        )
+        return {**runtime, capability_metadata_key: retained.to_json()}
+
+    def read_historical_header_profiles(
+        self, metadata: Mapping[str, JSONValue], *, capability_metadata_key: str,
+    ) -> tuple[RuntimeProfileSnapshot | None, RuntimeProfileSnapshot | None]:
+        """Observe historical Product identity without opening a Writer."""
+        return (
+            self.read_snapshot(metadata),
+            self.read_capability_snapshot(
+                metadata, metadata_key=capability_metadata_key, action="view",
+            ),
+        )
+
+    def validate_restored_header_profiles(
+        self,
+        metadata: Mapping[str, JSONValue],
+        profile: ResolvedRuntimeProfile,
+        *,
+        capability_metadata_key: str,
+    ) -> None:
+        """Validate historical Product ownership before current runtime admission."""
+        self.validate_snapshot(metadata, profile, require_current=False)
+        self.read_capability_snapshot(
+            metadata, metadata_key=capability_metadata_key, action="resume",
+        )
+
     def read_snapshot(
         self,
         metadata: Mapping[str, JSONValue],

@@ -87,7 +87,11 @@ def test_canonical_resume_continuation_uses_original_owners_in_order(tmp_path, m
             def reject_second_selection(*args, **kwargs):
                 pytest.fail("Resume must borrow the application's original Product owner")
 
-            monkeypatch.setattr(bootstrap, "_select_direct_coding_product_factory", reject_second_selection)
+            monkeypatch.setattr(
+                bootstrap.CodingFencedProductApplicationSelection,
+                "acquire_direct_factory_for_session",
+                reject_second_selection,
+            )
         owner = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
         prepared = None
         second_prepared = None

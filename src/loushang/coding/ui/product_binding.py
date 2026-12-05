@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import traceback
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, Concatenate, ParamSpec, TextIO, TypeVar, cast
+from typing import Any, TextIO, cast
 
 from loushang.ai.types import ImagePart
 from loushang.coding.diagnostics.debug_status import debug_status_text
-from loushang.coding.package.product_repair_ui import (
-    execute_coding_package_repair_ui_command,
+from loushang.coding.package.product_repair import (
+    CodingPackageRepairResultV1,
+    open_coding_package_repair_client,
 )
 from loushang.coding.plugin_manager.operation_guidance import (
     coding_desired_repair_command,
@@ -27,9 +27,14 @@ from loushang.coding.plugin_manager.ui import (
     format_coding_plugin_support_status as _format_coding_plugin_support_status,
 )
 from loushang.foundation.observability import get_log
+from loushang.harness.cli.package_lifecycle import (
+    execute_package_repair_terminal_command,
+)
 from loushang.harness.cli.plugin_explanation import render_plugin_operation_explanation
 from loushang.harness.cli.plugin_listing import render_plugin_management_list
-from loushang.harness.cli.plugin_management import dispatch_plugin_terminal_command
+from loushang.harness.cli.plugin_management import (
+    bind_workspace_plugin_terminal_dispatch,
+)
 from loushang.harness.cli.plugin_preview import (
     render_plugin_preview as _format_coding_plugin_preview,
 )
@@ -43,7 +48,6 @@ from loushang.harness.session import (
     require_active_session,
     session_operation_resolver,
 )
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
 from loushang.harnesstui.conversation.action_presentation import (
     ConversationActionPresentationPort,
     PresentedConversationActionHost,
@@ -54,19 +58,16 @@ from loushang.harnesstui.conversation.agent_binding import (
 )
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
+    bind_session_command_actions,
     bind_user_bash_executor,
     build_standard_conversation_ui_controller,
-    dispatch_catalog_session_command,
+    dispatch_current_session_command,
 )
-from loushang.harnesstui.conversation.intents import (
-    ConversationIntent,
-    DebugIntent,
-)
+from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
+from loushang.harnesstui.conversation.intents import ConversationIntent
 
 _LOG = get_log(__name__).bind(component="CodingUiController")
 _format_coding_plugin_operation_explanation = render_plugin_operation_explanation
-_PluginArgs = ParamSpec("_PluginArgs")
-_PluginResultT = TypeVar("_PluginResultT")
 
 @dataclass(frozen=True, slots=True)
 class ScreenCodingDebugBinding:
@@ -100,128 +101,57 @@ def build_coding_ui_controller(
     def current_session() -> Any:
         return _current_coding_session(session=session, runtime=runtime)
 
-    def plugin_scope() -> tuple[Any, Path]:
-        current = current_session()
-        manager = getattr(current, "session_manager", None)
-        get_cwd = getattr(manager, "get_cwd", None)
-        value = get_cwd() if callable(get_cwd) else plugin_workspace
-        if value is None:
-            raise RuntimeError("Plugin workspace is unavailable")
-        return current, Path(value).resolve(strict=True)
-
-    def assert_plugin_scope(bound_session: Any, workspace: Path) -> None:
-        current, current_workspace = plugin_scope()
-        if current is not bound_session or current_workspace != workspace:
-            raise RuntimeError("Plugin Session workspace changed")
-
-    def bind_plugin_workspace(
-        provided: Callable[_PluginArgs, _PluginResultT] | None,
-        operation: Callable[Concatenate[Path, _PluginArgs], _PluginResultT],
-    ) -> Callable[_PluginArgs, _PluginResultT] | None:
-        if provided is not None or plugin_workspace is None:
-            return provided
-
-        def guarded(
-            *args: _PluginArgs.args, **kwargs: _PluginArgs.kwargs
-        ) -> _PluginResultT:
-            bound_session, workspace = plugin_scope()
-            with WorkspaceOperationGuard(
-                lambda: assert_plugin_scope(bound_session, workspace)
-            ):
-                return operation(workspace, *args, **kwargs)
-
-        return guarded
-
-    def read_workspace(workspace: Path, *, route: str) -> dict[str, object]:
-        if route == "/plugins list":
-            current = current_session()
-            return open_coding_plugin_management_read_client(workspace).management_snapshot(
-                correlation_id="coding:tui:plugins:list",
-                settings_manager=getattr(current, "settings_manager", None),
-            )
-        client = open_coding_plugin_management_read_client(workspace)
-        if route == "/plugins":
-            return client.preview_current(correlation_id="coding:tui:plugins")
-        return client.support_status(correlation_id="coding:tui:plugins:status")
-
-    def explain_workspace(workspace: Path, operation_id: str, /) -> dict[str, object]:
-        return open_coding_plugin_management_read_client(workspace).explain_operation(
-            operation_id, correlation_id="coding:tui:plugins:explain"
-        )
-
-    plugin_queries = {
-        route: (bind_plugin_workspace(provided, partial(read_workspace, route=route)), render)
-        for route, provided, render in (
-            ("/plugins", plugin_preview, _format_coding_plugin_preview),
-            ("/plugins list", plugin_management_snapshot, _format_coding_plugin_management_list),
-            ("/plugins status", plugin_support_status, _format_coding_plugin_support_status),
-        )
-    }
-    plugin_explain = bind_plugin_workspace(plugin_operation_explanation, explain_workspace)
-    plugin_mutation = bind_plugin_workspace(
-        plugin_command,
-        lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
-    )
-    package_repair = bind_plugin_workspace(
-        plugin_package_repair_command,
-        lambda workspace, text: execute_coding_package_repair_ui_command(workspace, text),
+    dispatch_plugins = bind_workspace_plugin_terminal_dispatch(
+        current_session=current_session,
+        fallback_workspace=plugin_workspace,
+        open_read_client=lambda workspace: open_coding_plugin_management_read_client(workspace),
+        correlation_prefix="coding:tui:plugins",
+        preview=(plugin_preview, _format_coding_plugin_preview),
+        inventory=(plugin_management_snapshot, _format_coding_plugin_management_list),
+        support=(plugin_support_status, _format_coding_plugin_support_status),
+        explain=plugin_operation_explanation,
+        command=plugin_command,
+        repair_package=plugin_package_repair_command,
+        execute_command=lambda workspace, text: execute_coding_plugin_management_ui_command(workspace, text),
+        execute_package_repair=partial(
+            execute_package_repair_terminal_command,
+            open_client=open_coding_package_repair_client,
+            result_type=CodingPackageRepairResultV1,
+        ),
     )
 
-    async def dispatch_session_command(
-        intent: object,
-    ) -> HostActionResult | None:
-        text = getattr(intent, "text", None)
+    async def dispatch_product_command(text: str, has_attachments: bool) -> HostActionResult | None:
         from loushang.coding.interaction.goal import (
             execute_goal_command,
             is_goal_command,
         )
 
-        if isinstance(text, str) and is_goal_command(text):
-            if getattr(intent, "images", None):
-                return HostActionResult(error_message="/goal does not accept image attachments.")
-            bound = current_session()
-            result = await execute_goal_command(bound, text)
-            if current_session() is not bound:
-                return HostActionResult(error_message="Goal result belongs to the previous Session.")
-            return result
-        if isinstance(text, str) and (text == "/plugins" or text.startswith("/plugins ")):
-            return await dispatch_plugin_terminal_command(
-                text,
-                has_attachments=bool(getattr(intent, "images", None)),
-                session_commands=lambda: getattr(current_session(), "list_commands", None),
-                queries=plugin_queries,
-                explain=plugin_explain,
-                command=plugin_mutation,
-                repair_package=package_repair,
+        if is_goal_command(text):
+            return await dispatch_current_session_command(
+                current_session, execute_goal_command, text,
+                has_attachments=has_attachments,
+                attachment_error="/goal does not accept image attachments.",
+                stale_result_error="Goal result belongs to the previous Session.",
             )
-        if getattr(intent, "images", None):
-            return None
-        current = current_session()
-        command_provider = getattr(current, "list_commands", None)
-        executor = getattr(current, "execute_command_async", None)
-        if not callable(command_provider) or not callable(executor):
-            return None
-        return await dispatch_catalog_session_command(
-            intent, session_commands=command_provider, execute=executor,
+        if text == "/plugins" or text.startswith("/plugins "):
+            return await dispatch_plugins(text, has_attachments)
+        return None
+
+    async def cancel_product_command(current: object) -> None:
+        from loushang.harnesswork.integrations.goal_run import (
+            cancel_foreground_goal_command,
         )
 
-    async def abort_command() -> None:
-        current = current_session()
-        goal = getattr(current, "_embedded_goal_commands", None)
-        try:
-            if goal is not None and goal.running:
-                await goal.execute("cancel")
-        finally:
-            command_execution = getattr(current, "command_execution", None)
-            abort = getattr(command_execution, "abort", None)
-            if not callable(abort):
-                abort = getattr(current, "abort_bash", None)
-            if callable(abort):
-                abort()
+        await cancel_foreground_goal_command(current)
+
+    dispatch_command, abort_command = bind_session_command_actions(
+        current_session, dispatch_local=dispatch_product_command,
+        cancel_local=cancel_product_command,
+    )
 
     return build_standard_conversation_ui_controller(
         get_operations=get_operations,
-        dispatch_session_command=dispatch_session_command,
+        dispatch_session_command=dispatch_command,
         execute_bash=bind_user_bash_executor(
             current_session, on_record=on_bash_record
         ),
@@ -275,37 +205,22 @@ def build_screen_coding_action_host(
     ConversationIntent,
     tuple[ImagePart, ...] | None,
 ]:
-    async def dispatch_intent(intent: ConversationIntent) -> HostActionResult:
-        if not isinstance(intent, DebugIntent) or debug is None:
-            return await controller.dispatch(intent)
-        try:
-            if not intent.enabled:
-                debug.disable()
-                return HostActionResult(status_message="Debug logging disabled.")
-            debug_path = debug.enable(
-                session=debug.current_session(),
-                scopes=intent.scopes,
-            )
-            return HostActionResult(
-                status_message=debug_status_text(
-                    debug_path,
-                    scopes=intent.scopes,
-                    cwd=debug.current_cwd(),
-                )
-            )
-        except Exception as error:
-            message = str(error) or error.__class__.__name__
-            _LOG.problem(
-                "coding_ui_debug_failed",
-                source="tui",
-                message=message,
-                recoverable=True,
-                exc=error,
-            )
-            return HostActionResult(
-                error_message=message,
-                traceback_text=traceback.format_exc() if verbose else None,
-            )
+    dispatch_intent: Callable[[ConversationIntent], Awaitable[HostActionResult]] = controller.dispatch
+    if debug is not None:
+        dispatch_intent = bind_screen_debug_action(
+            controller.dispatch,
+            enable=lambda scopes: debug.enable(session=debug.current_session(), scopes=scopes),
+            disable=debug.disable,
+            enabled_status=lambda path, scopes: debug_status_text(
+                path, scopes=scopes, cwd=debug.current_cwd(),
+            ),
+            disabled_status="Debug logging disabled.",
+            on_error=lambda error, message: _LOG.problem(
+                "coding_ui_debug_failed", source="tui", message=message,
+                recoverable=True, exc=error,
+            ),
+            verbose=verbose,
+        )
 
     return build_standard_presented_conversation_action_host(
         presenter=presenter,

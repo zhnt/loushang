@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -67,16 +67,17 @@ def select_session_workspace_profiles(
     return profile, profile, settings
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class WorkspaceSandboxScopePolicy:
     """Turn a Product's workspace roots into a bounded process scope."""
 
     __slots__ = ()
     workspace_root: Path
-    writable_workspace: bool
-    _readable_roots: tuple[Path, ...]
-    _writable_roots: tuple[Path, ...]
-    execution_profile: EffectiveExecutionProfile | None
-    execution_profile_provider: ExecutionProfileProvider | None
+    writable_workspace: bool = True
+    _readable_roots: tuple[Path, ...] = field(init=False, repr=False)
+    _writable_roots: tuple[Path, ...] = field(init=False, repr=False)
+    execution_profile: EffectiveExecutionProfile | None = None
+    execution_profile_provider: ExecutionProfileProvider | None = None
     _product_label: ClassVar[str]
 
     @staticmethod

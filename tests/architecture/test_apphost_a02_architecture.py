@@ -169,6 +169,8 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             - (
                 {
                     execution_work + "._DeferredSessionControl",
+                    execution_work + "._HostedDeferredSession",
+                    execution_work + "._HostedResumePreparationInput",
                     session_projection,
                     session_projection + "._HostedDeferredPresentation",
                     "loushang.apphost.integrations.resource_access",
@@ -195,7 +197,35 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path("src/loushang/coding/hosted/goal.py"),
         Path("src/loushang/coding/hosted/method.py"),
     }
-    assert apphost_consumers - optional_execution_consumers - legacy_projection_consumers == {
+    fixed_work_imports = {
+        "_goal_config.py": {
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_roots",
+        },
+        "_goal_work.py": {execution_work + "._HostedGoalCloseout"},
+        "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},
+        "_method_config.py": {
+            "loushang.apphost.integrations._fixed_method._FrozenMethodLoader",
+            "loushang.apphost.integrations._fixed_method._HostedFixedMethodSelection",
+        },
+    }
+    fixed_work_consumers = {
+        path for path in apphost_consumers
+        if path.parent == Path("src/loushang/coding/hosted")
+        and path.name in fixed_work_imports
+        and {
+            imported for imported in resolved_imports(path)
+            if imported.startswith("loushang.apphost.")
+        } <= (
+            fixed_work_imports[path.name]
+            | {imported.rsplit(".", 1)[0] for imported in fixed_work_imports[path.name]}
+        )
+        and "loushang.apphost" not in resolved_imports(path)
+    }
+    expected_consumers = (
+        apphost_consumers - optional_execution_consumers
+        - legacy_projection_consumers - fixed_work_consumers
+    )
+    assert expected_consumers == {
         Path('src/loushang/coding/hosted/client_settings.py'),
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),

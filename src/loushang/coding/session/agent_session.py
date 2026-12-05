@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from functools import partial
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent import Agent
 from loushang.ai.api_registry import APIRegistry
@@ -53,7 +52,6 @@ from loushang.coding.lsp._deferred_generation import (
     CodingDeferredLspGeneration,
     dormant_lsp_tool_infos,
 )
-from loushang.coding.lsp._plugin_opt_in import CodingLspPluginOptInAssembly
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
 )
@@ -79,9 +77,14 @@ from loushang.coding.resources.runtime import (
 from loushang.coding.resources.runtime import summarize_coding_package_root
 from loushang.coding.resources.tool_authority import CODING_LSP_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.resources.tool_pack import (
-    CODING_BUILTIN_TOOL_NAMES,
-    coding_default_active_tool_names,
-    coding_platform_tool_names,
+    CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
+)
+from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
+from loushang.coding.resources.tool_pack import (
+    coding_default_active_tool_names as coding_default_active_tool_names,
+)
+from loushang.coding.resources.tool_pack import (
+    coding_platform_tool_names as coding_platform_tool_names,
 )
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
@@ -94,15 +97,22 @@ from loushang.harness.capabilities import (
     CapabilityBundleProviderBinding,
     StagedResourceCompositionCandidate,
 )
-from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
+from loushang.harness.capabilities.deferred_slot import (
+    DeferredCapabilitySlot,
+    PreparedDeferredCapability,
+)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
-from loushang.harness.capabilities.tool_intent import DefaultToolProfileSnapshot
+from loushang.harness.capabilities.tool_intent import (
+    DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
+)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.commands import normalize_command_name
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.environment import LocalHostEnvironmentProbe
+from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
+from loushang.harness.environment import (
+    LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
+)
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
@@ -111,7 +121,9 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectionError,
     SelectionPhase,
-    translate_selection_failure,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    translate_selection_failure as translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -128,10 +140,8 @@ from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleOperationPort,
 )
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.runtime.registration import (
-    RegistrationLease,
-    RegistrationOwner,
-)
+from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
+from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
 from loushang.harness.sandbox import SandboxExecutionRuntime, SandboxStatus
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
@@ -139,7 +149,7 @@ from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.bootstrap_construction import (
-    hold_session_construction_resources,
+    initialize_prepared_agent_session,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import (
@@ -160,22 +170,37 @@ from loushang.harness.session.plugin_lifecycle._publication import (
     _single_owner_publication,
 )
 from loushang.harness.session.plugin_lifecycle._session_lease import (
-    plugin_management_restart_diagnostic,
+    SessionPluginRestartPolicy,
+)
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    plugin_management_restart_diagnostic as plugin_management_restart_diagnostic,
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
-    select_prepared_session_inputs,
+    admit_session_assembly_types,
+    claim_prepared_session_owners,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
+from loushang.harness.session.tool_owner_binding import (
+    select_prepared_capability_tool_owner,
+)
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import default_tool_names
+from loushang.harness.tools.workspace.selection import (
+    default_tool_names as default_tool_names,
+)
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process.language_server_supervision import (
+    DormantLanguageServerAccess,
+)
 
 if TYPE_CHECKING:
+    from loushang.coding.package.product_worker_query_consumer import (
+        CodingWorkerQueryCapabilityConsumer,
+    )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
@@ -188,6 +213,13 @@ SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 RuntimeEventListener = Callable[[RuntimeEvent[object]], Awaitable[None] | None]
 
 
+_PLUGIN_RESTART = SessionPluginRestartPolicy(
+    product_label="Coding", code_prefix="coding", base_plugin_id="coding.base",
+    deferred_label="LSP", base_error=CodingBasePluginAssemblyError,
+    capability_error=CodingCapabilityPluginCompositionError,
+)
+
+
 def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
@@ -196,16 +228,7 @@ def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     return CodingProductWorkerOrdinarySessionBinding
 
 
-class _DormantLspSessionAccess:
-    def status(self) -> LspSessionStatus:
-        return LspSessionStatus(enabled=True)
-
-    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
-        del definition_id, workspace_root
-        return False
-
-
-_DORMANT_LSP_ACCESS = _DormantLspSessionAccess()
+_DORMANT_LSP_ACCESS = DormantLanguageServerAccess(LspSessionStatus)
 
 
 def _copy_to_clipboard(text: str) -> object:
@@ -217,11 +240,13 @@ def _copy_to_clipboard(text: str) -> object:
 class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     """Coding content and policy bound to the shared Agent Product session."""
 
+    _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _lsp_access: CodingLspSessionAccess | None
-    _deferred_lsp_slot: DeferredCapabilitySlot[CodingDeferredLspGeneration] | None
-    _deferred_lsp_management_cleanup: Callable[[], None] | None
+    _deferred_tool_names = CODING_LSP_EXACT_OWNER_TOOL_NAMES
+    _deferred_tool_denied = "LSP Tool is not allowed in this Session"
+    _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
     @staticmethod
     def _reject_peer_worker_tool(tool: object) -> None:
@@ -236,42 +261,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _peer_runtime_tool_admission(self) -> Callable[[object], None]:
         return self._reject_peer_worker_tool
 
-    async def set_active_tools(self, tool_names: list[str]) -> None:
-        slot = self._deferred_lsp_slot
-        requested_lsp = set(tool_names).intersection(CODING_LSP_EXACT_OWNER_TOOL_NAMES)
-        if slot is not None and requested_lsp:
-            if any(
-                not self._composition.tool_controller.is_tool_allowed(name)
-                for name in requested_lsp
-            ):
-                raise ValueError("LSP Tool is not allowed in this Session")
-            await self.prepare_model_call_runtime()
-            generation = await slot.activate(retry=slot.state == "failed")
-            self._lsp_access = generation.access
-        await super().set_active_tools(tool_names)
-
-    def get_all_tool_infos(self) -> list[dict[str, object]]:
-        return self._with_dormant_lsp_tools(super().get_all_tool_infos())
-
-    def _get_command_tool_infos(self) -> list[dict[str, object]]:
-        return self._with_dormant_lsp_tools(super()._get_command_tool_infos())
-
-    def _with_dormant_lsp_tools(
-        self, infos: list[dict[str, object]],
-    ) -> list[dict[str, object]]:
-        slot = self._deferred_lsp_slot
-        if slot is None or slot.active is not None:
-            return infos
-        known = {item.get("name") for item in infos}
-        return [
-            *infos,
-            *(
-                item
-                for item in dormant_lsp_tool_infos()
-                if item["name"] not in known
-                and self._composition.tool_controller.is_tool_allowed(str(item["name"]))
-            ),
-        ]
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
 
     def install_deferred_lsp_slot(
         self,
@@ -279,12 +270,14 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         *,
         management_cleanup: Callable[[], None] | None = None,
     ) -> None:
-        if self._deferred_lsp_slot is not None or self._coding_lsp_plugin_assembly:
-            raise RuntimeError("Coding LSP already has an owner")
-        if slot.declaration.capability_id != "coding.lsp":
-            raise ValueError("deferred slot does not declare Coding LSP")
-        self._deferred_lsp_slot = slot
-        self._deferred_lsp_management_cleanup = management_cleanup
+        self._install_deferred_tool_slot(
+            slot,
+            capability_id=CODING_LSP_SESSION_REQUIREMENT.capability,
+            existing_owner=lambda: self._coding_lsp_plugin_assembly,
+            management_cleanup=management_cleanup,
+            duplicate_owner="Coding LSP already has an owner",
+            invalid_declaration="deferred slot does not declare Coding LSP",
+        )
 
     def __init__(
         self,
@@ -321,11 +314,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         coding_capability_plugin_assembly: (
             CodingCapabilityPluginCompositionAssembly | None
         ) = None,
-        coding_lsp_plugin_assembly: (
-            CodingLspPluginOptInAssembly
-            | CodingCapabilityPluginCompositionAssembly
-            | None
-        ) = None,
+        coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None = None,
         coding_base_plugin_assembly: CodingBasePluginAssembly | None = None,
         coding_base_plugin_session_assembly: (
             CodingBasePluginSessionAssembly | None
@@ -360,50 +349,18 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         resource_catalog_refresh_bootstrap_factory: Any | None = None,
         resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None = None,
     ) -> None:
-        if (
-            coding_capability_plugin_assembly is not None
-            and coding_lsp_plugin_assembly is not None
-        ):
-            raise ValueError("Coding Capability Plugin assembly was supplied twice")
-        capability_plugin_assembly = coding_capability_plugin_assembly or (
-            (
-                coding_lsp_plugin_assembly.capability_assembly
-                if isinstance(
-                    coding_lsp_plugin_assembly,
-                    CodingLspPluginOptInAssembly,
-                )
-                else coding_lsp_plugin_assembly
-            )
-            if coding_lsp_plugin_assembly is not None
-            else None
+        capability_plugin_assembly = admit_session_assembly_types(
+            capabilities=coding_capability_plugin_assembly,
+            legacy_capabilities=coding_lsp_plugin_assembly,
+            legacy_base=coding_base_plugin_assembly,
+            legacy_session=coding_base_plugin_session_assembly,
+            product_base=coding_base_product_session_assembly,
+            capability_type=CodingCapabilityPluginCompositionAssembly,
+            legacy_base_type=CodingBasePluginAssembly,
+            legacy_session_type=CodingBasePluginSessionAssembly,
+            product_base_type=CodingBaseProductSessionAssembly,
+            product_label="Coding",
         )
-        if capability_plugin_assembly is not None and not isinstance(
-            capability_plugin_assembly,
-            CodingCapabilityPluginCompositionAssembly,
-        ):
-            raise TypeError("Coding Capability Plugin assembly is invalid")
-        if coding_base_plugin_assembly is not None and not isinstance(
-            coding_base_plugin_assembly,
-            CodingBasePluginAssembly,
-        ):
-            raise TypeError("Coding base Plugin assembly is invalid")
-        if coding_base_plugin_session_assembly is not None and not isinstance(
-            coding_base_plugin_session_assembly,
-            CodingBasePluginSessionAssembly,
-        ):
-            raise TypeError("Coding base Plugin Session assembly is invalid")
-        if coding_base_product_session_assembly is not None and not isinstance(
-            coding_base_product_session_assembly,
-            CodingBaseProductSessionAssembly,
-        ):
-            raise TypeError("Coding base Product Session assembly is invalid")
-        if coding_base_product_session_assembly is not None and any(
-            (
-                coding_base_plugin_assembly,
-                coding_base_plugin_session_assembly,
-            )
-        ):
-            raise ValueError("Coding base Product cannot mix Plugin session routes")
         worker = coding_product_worker_ordinary_binding
         product_selection = admit_prepared_product_session(
             base=coding_base_product_session_assembly,
@@ -425,40 +382,26 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
+            has_uncomposed_legacy_base=(
+                coding_base_plugin_assembly is not None
+                and coding_base_plugin_session_assembly is None
+            ),
+            plugin_clock=coding_plugin_clock,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
-        if coding_base_plugin_assembly is not None and (
-            capability_plugin_assembly is None
-            and coding_base_plugin_session_assembly is None
-        ):
-            raise ValueError("Coding base Plugin requires one Session composition")
-        if coding_plugin_clock is not None and not callable(coding_plugin_clock):
-            raise TypeError("Coding Plugin clock is invalid")
         self._sandbox_runtime = sandbox_runtime
         self._lsp_access = None
-        self._deferred_lsp_slot = None
-        self._deferred_lsp_management_cleanup = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
-        lsp_tool_owner = (
-            capability_plugin_assembly.tool_owner_for("coding.lsp.default")
-            if capability_plugin_assembly is not None
-            else None
+        lsp_tool_owner = select_prepared_capability_tool_owner(
+            capability_plugin_assembly, "coding.lsp.default", owner_type=CodingLspToolOwner,
+            plugin_label="Coding LSP",
         )
-        if lsp_tool_owner is not None and not isinstance(
-            lsp_tool_owner, CodingLspToolOwner
-        ):
-            raise TypeError("Coding LSP Plugin selected an invalid Tool owner")
-        arch_tool_owner = (
-            capability_plugin_assembly.tool_owner_for("coding.arch.default")
-            if capability_plugin_assembly is not None
-            else None
+        arch_tool_owner = select_prepared_capability_tool_owner(
+            capability_plugin_assembly, "coding.arch.default", owner_type=CodingArchToolOwner,
+            plugin_label="Coding Arch",
         )
-        if arch_tool_owner is not None and not isinstance(
-            arch_tool_owner, CodingArchToolOwner
-        ):
-            raise TypeError("Coding Arch Plugin selected an invalid Tool owner")
         self._coding_lsp_plugin_assembly = (
             capability_plugin_assembly if lsp_tool_owner is not None else None
         )
@@ -466,8 +409,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_product_worker_ordinary_binding = (
             coding_product_worker_ordinary_binding
         )
-        self._coding_worker_turn_tool_lease: RegistrationLease | None = None
-        self._coding_product_desired_preflight_completed = False
         self.coding_product_workspace_witness = coding_product_workspace_witness
         product_base = (
             coding_base_product_session_assembly.compilation
@@ -499,67 +440,19 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             clock=coding_plugin_clock,
             product_label="Coding",
         )
-        with hold_session_construction_resources(
-            CODING_CAPABILITY_PROFILE,
-            candidate=capability_runtime,
-            side_question=side_question_binding,
-            resolve_profile=(
-                lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
-            ) if extension_runner is not None else None,
-            worker_tool_lease=lambda: self._coding_worker_turn_tool_lease,
-            capability=capability_plugin_assembly,
-            base=coding_base_plugin_assembly,
-            product_label="Coding",
-        ) as (resolved_capability_runtime, bind_side_question):
-            tool_base = (
-                product_base if product_base is not None else coding_base_plugin_assembly
-            )
-            host_environment = (
-                tool_base.host_environment
-                if tool_base is not None
-                else LocalHostEnvironmentProbe().detect()
-            )
-            selected_base_tool_names = set(tool_base.tool_names) if tool_base is not None else None
-            coding_default_profile = DefaultToolProfileSnapshot(
-                profile_id="coding.tools.default",
-                profile_revision=0,
-                static_default_names=default_tool_names(
-                    coding_default_active_tool_names(host_environment),
-                    selected_base_tool_names,
-                ),
-                automatic_selection_policy_fingerprint="coding.tools.legacy-auto.v1",
-                automatic_selection_enabled=(
-                    active_tool_names is None
-                    if default_activate_new_tools is None
-                    else default_activate_new_tools
-                ),
-                automatic_selection_excluded_names=coding_platform_tool_names(
-                    CODING_BUILTIN_TOOL_NAMES,
-                    host_environment,
-                ),
-            )
-            side_question_binding = bind_side_question()
-            compaction = ConfiguredSessionCompaction(
-                agent, settings_manager,
-                summarize=lambda **options: _execute_coding_compaction(**options),
-                probe=coding_single_call_capacity_pressure,
-            )
-            super().__init__(
+        initialize_prepared_agent_session(
+            self,
+            partial(
+                super().__init__,
                 agent=agent,
                 session_manager=session_manager,
                 initial_model_override=initial_model_override,
-                capability_runtime=resolved_capability_runtime,
-                side_question_binding=side_question_binding,
-                execute_compaction=compaction.execute,
-                single_call_capacity_probe=compaction.single_call_capacity,
                 execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
                     entries, **options
                 ),
                 get_changelog=read_changelog_for_cwd,
                 copy_to_clipboard=_copy_to_clipboard,
                 retry_sleep=lambda delay, signal: sleep_for_retry(delay, signal),
-                footer_data_provider=footer_data_provider
-                or FooterDataProvider(session_manager.get_cwd()),
                 package_summary_provider=summarize_coding_package_root,
                 settings_manager=settings_manager,
                 model_registry=model_registry,
@@ -570,7 +463,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 allowed_tool_names=allowed_tool_names,
                 active_tool_names=active_tool_names,
                 default_activate_new_tools=default_activate_new_tools,
-                default_tool_profile=coding_default_profile,
                 show_empty_tool_prompt=show_empty_tool_prompt,
                 base_prompt=base_prompt,
                 diagnostics_service=diagnostics_service,
@@ -578,81 +470,45 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 package_product_lifecycle=package_product_lifecycle,
                 package_product_inventory=package_product_inventory,
                 package_product_lifecycle_mode=package_product_lifecycle_mode,
-                selected_plugin_packages=(
-                    coding_base_plugin_assembly.selected_package_inputs()
-                    if coding_base_plugin_assembly is not None
-                    else ()
-                ),
                 session_start_event=session_start_event,
                 api_registry=api_registry,
                 exec_service=exec_service,
                 output_capture_factory=output_capture_factory,
-                tool_exec_service=(
-                    None
-                    if (
-                        coding_base_plugin_session_assembly is not None
-                        or coding_base_product_session_assembly is not None
-                    )
-                    else (
-                        exec_service
-                        if (
-                            sandbox_runtime is not None
-                            and sandbox_runtime.status().state != "disabled"
-                        )
-                        or getattr(exec_service, "execution_profile", None) is not None
-                        else None
-                    )
-                ),
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
                 workspace_capability_binding=workspace_capability_binding,
-                capability_composition_inputs=select_prepared_session_inputs(
-                    worker=worker,
-                    capabilities=capability_plugin_assembly,
-                    legacy_base=coding_base_plugin_session_assembly,
-                    product_base=coding_base_product_session_assembly,
-                ),
-                capability_component_host=(
-                    capability_plugin_assembly.component_host
-                    if capability_plugin_assembly is not None
-                    else None
-                ),
-                capability_owner_generation_bindings=registrations.generations,
                 owner_publication_hooks=owner_publication_hooks,
-                command_generation_registry=registrations.command_registry,
                 initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
                 resource_catalog_refresh_bootstrap_factory=(
                     resource_catalog_refresh_bootstrap_factory
                 ),
                 resource_catalog_refresh_lock=resource_catalog_refresh_lock,
-                extension_declaration_preflight=(
-                    CodingExtensionDeclarationPreflight(
-                        baseline_profile=resolved_capability_runtime.profile
-                    )
-                    if extension_runner is not None
-                    else None
-                ),
-            )
-            for registration_slot in registrations.tool_slots:
-                registration_slot.bind(self._composition.tool_controller)
-            if coding_worker_turn_tool is not None:
-                assert coding_product_worker_ordinary_binding is not None
-                receipt = coding_product_worker_ordinary_binding.activation_receipt
-                assert receipt is not None
-                self._coding_worker_turn_tool_lease = (
-                    self._composition.tool_controller.stage_runtime_tool(
-                        coding_worker_turn_tool.definition(),
-                        owner=RegistrationOwner(
-                            owner_kind="product",
-                            owner_id="coding",
-                            runtime_id=(
-                                f"{session_manager.get_header().conversation_id}:"
-                                f"{coding_worker_turn_tool.plugin_id}:query"
-                            ),
-                            generation=receipt.policy.owner_selection_generation,
-                        ),
-                    )
-                )
+            ),
+            profile=CODING_CAPABILITY_PROFILE,
+            candidate=capability_runtime,
+            side_question=side_question_binding,
+            resolve_profile=(
+                lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
+            ) if extension_runner is not None else None,
+            base_preparation=coding_base_plugin_assembly,
+            defaults=CODING_SESSION_TOOL_DEFAULTS,
+            base_tools=product_base if product_base is not None else coding_base_plugin_assembly,
+            active=active_tool_names, activate_new=default_activate_new_tools,
+            make_compaction=lambda: ConfiguredSessionCompaction(
+                agent, settings_manager,
+                summarize=lambda **options: _execute_coding_compaction(**options),
+                probe=coding_single_call_capacity_pressure,
+            ),
+            footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
+            exec_service=exec_service, sandbox=sandbox_runtime,
+            legacy_base=coding_base_plugin_session_assembly, product_base=coding_base_product_session_assembly,
+            capabilities=capability_plugin_assembly,
+            prepare_extensions=(
+                lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
+            ) if extension_runner is not None else None,
+            registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
+            product_id=CODING_PRODUCT_ID, product_label="Coding",
+        )
 
     async def _ensure_session_graph_prepared(
         self,
@@ -686,7 +542,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     def get_lsp_status(self) -> LspSessionStatus:
         if self._lsp_access is None:
-            if self._deferred_lsp_slot is not None:
+            if self._deferred_tool_slot is not None:
                 return LspSessionStatus(enabled=True)
             return disabled_lsp_session_status()
         return self._lsp_access.status()
@@ -713,15 +569,12 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             commands.append(lsp_session_command_descriptor())
         return commands
 
-    async def query_worker_symbol(self, symbol: str) -> str:
-        """Use the explicitly selected, read-only Coding Worker query facet."""
-
+    def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
         from loushang.coding.package.product_worker_query_consumer import (
             bind_coding_worker_query_consumer,
         )
 
-        await self.prepare_model_call_runtime()
-        return await bind_coding_worker_query_consumer(self).query(symbol=symbol)
+        return bind_coding_worker_query_consumer(self)
 
     async def execute_command_async(
         self,
@@ -736,55 +589,26 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(
             self._lsp_access
-            or (_DORMANT_LSP_ACCESS if self._deferred_lsp_slot is not None else None),
+            or (_DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None),
             args,
         )
 
     def _prepare_resource_refresh(self) -> None:
-        capability_plugins = self._coding_capability_plugin_assembly
-        base_plugin = self._coding_base_plugin_assembly
-        capability_code = "coding_capability_management_restart_required"
-        restart = plugin_management_restart_diagnostic(
-            capability_changes=(
-                capability_plugins.evaluate_management_changes()
-                if capability_plugins is not None
-                else {}
-            ),
-            read_base_change=(
-                base_plugin.evaluate_management_change if base_plugin is not None else None
-            ),
-            base_plugin_id="coding.base",
-            capability_code=capability_code,
-            base_code="coding_base_management_restart_required",
+        _PLUGIN_RESTART.require_management_current(
+            self._coding_capability_plugin_assembly,
+            self._coding_base_plugin_assembly,
+            record=self._record_runtime_diagnostic,
         )
-        if restart is not None:
-            self._record_runtime_diagnostic(restart, source="session", level="error")
-            if restart.code == capability_code:
-                raise CodingCapabilityPluginCompositionError(
-                    "Active Coding Session requires restart after Capability "
-                    "Plugin management change",
-                    code=restart.code,
-                )
-            raise CodingBasePluginAssemblyError(
-                "Active Coding Session requires restart after coding.base change",
-                code=restart.code,
-            )
         super()._prepare_resource_refresh()
 
     def _require_current_runtime_selection(self) -> None:
-        failure = self._current_selection_failure
-        witness = self.coding_product_workspace_witness
-        if witness is not None:
-            witness.assert_current()
-        self._product_session_selection.require_current(
-            failure,
-            check_desired=not self._coding_product_desired_preflight_completed,
+        self._check_runtime_selection(
+            self.coding_product_workspace_witness,
+            lambda: cast(
+                "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None", self._deferred_tool_slot,
+            ),
+            self._current_selection_failure,
         )
-        slot = self._deferred_lsp_slot
-        active = slot.active if slot is not None else None
-        if active is not None:
-            with translate_selection_failure(failure, "deferred"):
-                active.assert_current()
 
     def _current_selection_failure(
         self,
@@ -792,69 +616,17 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         error: SelectionError,
         selected: PackageProductSelectedPluginManifestV1 | None,
     ) -> BaseException:
-        if phase == "worker":
-            return ValueError("Coding Worker selection changed before Session preparation")
-        if phase == "desired":
-            return CodingCapabilityPluginCompositionError(
-                "Active Coding Session requires restart after Product Desired State change",
-                code="coding_product_desired_restart_required",
-            )
-        if phase == "base":
-            self._record_runtime_diagnostic(
-                DiagnosticDraft(
-                    code="coding_base_product_restart_required",
-                    message="coding.base Product selection changed; the active Session must restart.",
-                    details={"causeCode": error.code},
-                ),
-                source="session",
-                level="error",
-            )
-            return CodingBasePluginAssemblyError(
-                "Active Coding Session requires restart after Product selection change",
-                code="coding_base_product_restart_required",
-            )
-        if phase == "capability":
-            assert selected is not None
-            self._record_runtime_diagnostic(
-                DiagnosticDraft(
-                    code="coding_capability_product_restart_required",
-                    message=(
-                        f"{selected.manifest.name} Product selection changed; "
-                        "the active Session must restart."
-                    ),
-                    details={"pluginId": selected.manifest.name, "causeCode": error.code},
-                ),
-                source="session",
-                level="error",
-            )
-            message = (
-                "Active Coding Session requires restart after Product Capability selection change"
-            )
-        elif phase == "deferred":
-            message = (
-                "Active Coding Session requires restart after deferred LSP Product selection change"
-            )
-        else:
-            message = "Active Coding Session requires restart after Product selection change"
-        return CodingCapabilityPluginCompositionError(
-            message, code="coding_capability_product_restart_required"
+        return _PLUGIN_RESTART.selection_failure(
+            phase, error, selected, record=self._record_runtime_diagnostic,
         )
 
     def _claim_runtime_owners(self) -> None:
-        capability_plugins = self._coding_capability_plugin_assembly
-        runtime_claim_id = (
-            "coding-session-runtime:"
-            f"{self.session_manager.get_header().conversation_id}"
+        claim_prepared_session_owners(
+            capabilities=self._coding_capability_plugin_assembly,
+            runtime_claim_id=f"coding-session-runtime:{self.session_manager.get_header().conversation_id}",
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
+            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
         )
-        if capability_plugins is not None:
-            capability_plugins.claim_runtime(runtime_claim_id)
-        assembly = self._coding_base_plugin_assembly
-        if assembly is not None and assembly.management_lease is not None:
-            assembly.management_lease.claim_runtime(
-                runtime_claim_id
-                if capability_plugins is not None or self._deferred_lsp_slot is not None
-                else None
-            )
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
@@ -876,26 +648,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _has_session_startup_worker(self) -> bool:
         return self._coding_product_worker_ordinary_binding is not None
 
-    def _build_resume_composition_receipt(
-        self, *, prepared_catalog_snapshot: object | None = None,
-    ) -> dict[str, object]:
-        if prepared_catalog_snapshot is None:
-            return self._build_current_coding_composition_receipt()
-        return self._build_current_coding_composition_receipt(
-            prepared_catalog_snapshot=prepared_catalog_snapshot
-        )
-
-    def _activate_prepared_runtime_tools(self) -> None:
-        worker_tool_lease = self._coding_worker_turn_tool_lease
-        if worker_tool_lease is not None and worker_tool_lease.state == "staged":
-            worker_tool_lease.activate()
-            self._composition.tool_controller.activate_tool_names(
-                [CODING_WORKER_QUERY_TOOL_NAME],
-            )
-
-    def _mark_runtime_preflight_complete(self) -> None:
-        self._coding_product_desired_preflight_completed = True
-
     def _require_resume_worker_effect_settlement(
         self, attempt: CodingActivationAttemptV1
     ) -> None:
@@ -906,7 +658,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             attempt, None if binding is None else binding.resume_settlement,
         )
 
-    def _build_current_coding_composition_receipt(
+    def _build_resume_composition_receipt(
         self,
         *,
         prepared_catalog_snapshot: object | None = None,
@@ -963,8 +715,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     async def _dispose_session_runtime_profile(self) -> None:
         await self._retire_session_profile_owners(
-            deferred_slot_attribute="_deferred_lsp_slot",
-            worker_tool_lease_attribute="_coding_worker_turn_tool_lease",
             base_plugin_assembly_attribute="_coding_base_plugin_assembly",
             base_owner_publication_attribute="_coding_base_owner_publication",
             capability_plugin_assembly_attribute="_coding_capability_plugin_assembly",
@@ -972,9 +722,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             diagnostic_prefix="Coding",
         )
 
-    def _clear_deferred_profile_access(self) -> Callable[[], None] | None:
+    def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None
-        return self._deferred_lsp_management_cleanup
 
     def _clear_retired_profile_access(self) -> None:
         self._coding_lsp_plugin_capture = None

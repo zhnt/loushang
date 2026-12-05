@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import os
 import secrets
-import sys as sys
 from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -25,18 +23,10 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CODING_PLUGIN_RUNTIME_BOOT_ID as _CODING_PLUGIN_RUNTIME_BOOT_ID,
-)
-from loushang.coding.plugin_manager.lifecycle import (
+    _MANAGEMENT_STARTUP,
     CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    hold_coding_plugin_startup_lease as _hold_process_startup_lease,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    release_coding_plugin_startup_lease as _release_process_startup_lease,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.continuity import (
@@ -55,51 +45,31 @@ from loushang.coding.session.continuity import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
-from loushang.harness.approval.plugin_activation import (
-    OwnerComponentActivationApprovalSubject,
-)
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
-    PluginApprovalDecisionRecordV1,
-    PluginExecutionDecisionJournal,
 )
 from loushang.harness.continuity._binding_lifetime import (
+    _ContinuityBootstrapError,
     _ContinuityBootstrapStatus,
     configured_continuity_request_fingerprint,
-)
-from loushang.harness.continuity.plugin_declaration import (
-    CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
-)
-from loushang.harness.continuity.plugin_runtime import prepare_continuity_activation
-from loushang.harness.continuity.plugin_runtime import (
-    resolve_continuity_plugin_selection as resolve_continuity_plugin_selection,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
 )
-from loushang.harness.resources.packages._private_directory import (
-    prepare_private_directory,
-    prepare_private_directory_tree,
-)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
 from loushang.harness.resources.plugins import (
-    PluginExecutionApprovalSubject,
-    PluginInstanceRevisionRef,
-    PluginRuntimeResolution,
-    PluginSelection,
-    PluginSelectionPlanV2,
     PluginSourceBinding,
     PluginSourceTrustSnapshotV1,
     PublishedPluginPackage,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    InstalledContinuityApprovalPolicy,
     InstalledContinuityLifecycle,
-    bind_installed_continuity,
-    prepare_legacy_continuity_startup,
-    resolve_installed_continuity_definitions,
+    InstalledContinuityStateLayout,
+    bind_configured_continuity,
 )
 
 _PRODUCT_POLICY_REVISION = "coding-continuity-production-1"
@@ -109,7 +79,6 @@ _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
 _BOOTSTRAP_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_status"
-_CONTINUITY_COMPOSITION_ATTRIBUTE = "_loushang_coding_continuity"
 _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
 _CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
 _REVISION_CLEANUP_NOTE = "Coding Continuity revision cleanup failed: "
@@ -127,13 +96,10 @@ class CodingContinuitySettingsPort(Protocol):
     def get_settings(self) -> object: ...
 
 
-class CodingContinuityBootstrapError(RuntimeError):
+class CodingContinuityBootstrapError(_ContinuityBootstrapError):
     """Stable, redacted failure before a configured Hub is published."""
 
-    def __init__(self, *, code: str, retryable: bool = True) -> None:
-        super().__init__(f"Coding Continuity bootstrap failed ({code}).")
-        self.code = code
-        self.retryable = retryable
+    _product_label = "Coding"
 
 
 CodingContinuityBootstrapState = Literal["idle", "ready", "failed"]
@@ -143,6 +109,8 @@ CodingContinuityBootstrapState = Literal["idle", "ready", "failed"]
 class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
     """Finite operational projection; it intentionally contains no source path."""
 
+    _public_error = CodingContinuityBootstrapError
+    _already_bound_code = _CONTINUITY_ALREADY_BOUND
     _status_attribute = _BOOTSTRAP_STATUS_ATTRIBUTE
     _last_ready_attribute = _LAST_READY_STATUS_ATTRIBUTE
     _product_label = "Coding"
@@ -153,33 +121,14 @@ class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
     code: str = "coding_continuity_not_started"
 
 
-_raise_bootstrap_failure = partial(
-    CodingContinuityBootstrapStatus._raise_bootstrap_failure,
-    public_error=CodingContinuityBootstrapError,
-    make_error=lambda code: CodingContinuityBootstrapError(code=code),
-)
-
-
 @dataclass(frozen=True, slots=True)
-class CodingContinuityStateLayout:
+class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     """Canonical durable Product paths for one workspace continuity scope."""
 
-    root: Path
-    private_state_base: Path
-    package_root: Path
-    private_data_base: Path
-    scope_id: str
-    runtime_root: Path
-    temporary_base: Path
-    temporary_root: Path
-    desired_state: Path
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
-    package_lifecycle: Path
-    definition_decisions: Path
-    activation_decisions: Path
+    __annotations__ = InstalledContinuityStateLayout.__annotations__.copy()
+    _public_error = CodingContinuityBootstrapError
+    _state_error = _STATE_PERMISSIONS_FAILED
+    _temporary_error = "coding_continuity_temporary_permissions_failed"
 
 
 def _continuity_lifecycle_error(
@@ -202,26 +151,7 @@ def resolve_coding_continuity_state_layout(
         cwd,
         platform_paths=paths,
     )
-    digest = lifecycle.scope_id.removeprefix("workspace:")
-    state_root = lifecycle.root
-    return CodingContinuityStateLayout(
-        root=state_root,
-        private_state_base=lifecycle.private_state_base,
-        package_root=lifecycle.package_root,
-        private_data_base=lifecycle.private_data_base,
-        scope_id=lifecycle.scope_id,
-        runtime_root=paths.runtime,
-        temporary_base=paths.temporary,
-        temporary_root=paths.temporary / "continuity-import" / digest,
-        desired_state=lifecycle.desired_state,
-        management_operations=lifecycle.management_operations,
-        retirement_intents=lifecycle.retirement_intents,
-        retirement_sets=lifecycle.retirement_sets,
-        instance_runtime=lifecycle.instance_runtime,
-        package_lifecycle=lifecycle.package_lifecycle,
-        definition_decisions=state_root / "definition-decisions.jsonl",
-        activation_decisions=state_root / "activation-decisions.jsonl",
-    )
+    return CodingContinuityStateLayout.from_lifecycle(lifecycle, paths)
 
 
 def get_coding_continuity_bootstrap_status(
@@ -272,181 +202,50 @@ async def bind_coding_configured_continuity(
         getattr(runtime, "_product_owner_selection", None),
         CodingFencedProductApplicationSelection,
     )
-    try:
-        sources, disabled_plugins = _configured_sources(settings_manager, cwd=cwd)
-        if product_route and (sources or disabled_plugins):
-            raise CodingContinuityBootstrapError(
-                code="coding_product_legacy_plugin_configuration_unsupported",
-                retryable=False,
-            )
-    except BaseException as error:
-        _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=0
-        )
 
-    configured_count = len(sources)
-    startup_lease = ExitStack()
-    installing = False
-
-    try:
-        layout = state_layout or resolve_coding_continuity_state_layout(cwd)
-        common_layout = _common_lifecycle_layout(layout)
-        prior = getattr(runtime, _CONTINUITY_COMPOSITION_ATTRIBUTE, None)
-        existing = (
-            prior if isinstance(prior, CodingContinuityComposition) else None
-        )
-        compatibility = None
-        if not product_route:
-            compatibility = prepare_legacy_continuity_startup(
-                startup_lease,
-                existing=existing,
-                registration_required=bool(sources) or settings_manager is not None,
-                hold=partial(_hold_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-                release=partial(_release_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-                bind_compatibility=partial(
-                    bind_coding_plugin_enablement_compatibility, common_layout, settings_manager,
-                ),
-            )
-        if compatibility is not None:
-            sources, disabled_plugins = _configured_sources(
-                settings_manager,
-                cwd=cwd,
-            )
-            configured_count = len(sources)
-        request_fingerprint = _bootstrap_request_fingerprint(
-            sources,
-            disabled_plugins=disabled_plugins,
-            cwd=cwd,
-            all_sessions=all_sessions,
-        )
-        record_ready = partial(
-            CodingContinuityBootstrapStatus._record_ready_status,
-            runtime, diagnostics_service, configured_source_count=configured_count,
-        )
-
-        finish_binding = partial(
-            CodingContinuityBootstrapStatus._finish_configured_startup,
-            runtime, diagnostics_service,
-            lease=startup_lease,
-            bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
-            existing=existing,
-            request_fingerprint=request_fingerprint,
-            has_sources=bool(sources),
-            cwd=cwd,
-            all_sessions=all_sessions,
-            conflict=lambda: CodingContinuityBootstrapError(
-                code=_CONTINUITY_ALREADY_BOUND, retryable=False
+    return await bind_configured_continuity(
+        runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
+        all_sessions=all_sessions,
+        read_selection=partial(_configured_sources, settings_manager, cwd=cwd),
+        resolve_workspace=lambda: state_layout or resolve_coding_continuity_state_layout(cwd),
+        plugin_layout=_common_lifecycle_layout,
+        legacy_startup=_MANAGEMENT_STARTUP,
+        bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
+            layout, settings_manager,
+        ),
+        fenced_workspace=product_route,
+        legacy_configuration_error=partial(
+            CodingContinuityBootstrapError,
+            code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
+        ),
+        current_composition=lambda: get_coding_continuity_composition(runtime),
+        has_settings=settings_manager is not None,
+        fingerprint=lambda sources, disabled: _bootstrap_request_fingerprint(
+            sources, disabled_plugins=disabled, cwd=cwd, all_sessions=all_sessions,
+        ),
+        bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
+        open_installation=partial(
+            InstalledContinuityLifecycle.prepare_configured_installation,
+            materializer=materializer,
+            materializer_type=CodingPackageMaterializer,
+            build_lifecycle=build_coding_plugin_lifecycle,
+            runtime_id=runtime_id,
+            new_runtime_id=_new_runtime_id,
+            approval=_INSTALLED_CONTINUITY_APPROVAL,
+            source_trust=_configured_source_trust,
+            clock=clock,
+            distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
+            error_code_prefix="coding_continuity",
+            definition_error=lambda _message, code: CodingContinuityBootstrapError(
+                code=code, retryable=False
             ),
-            record_ready=record_ready,
-        )
-
-        if existing is not None or not sources:
-            return finish_binding()
-
-        installing = True
-        resolved_runtime_id = runtime_id or _new_runtime_id()
-        if materializer is not None:
-            _require_continuity_package_authority(layout, materializer)
-        resolved_materializer = (
-            materializer or _coding_continuity_materializer(layout)
-        )
-        _prepare_private_state_layout(layout)
-        _prepare_private_runtime_roots(layout)
-        lifecycle = _build_lifecycle(layout)
-        # Installed lifecycle recovery owns the process startup lease now.
-        startup_lease.pop_all()
-        return await bind_installed_continuity(
-            sources,
-            lifecycle,
-            request_fingerprint=request_fingerprint,
-            materializer=resolved_materializer,
-            product_id=CODING_EXPERIENCE_ID,
-            scope_id=layout.scope_id,
             activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
-            direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
-            lifecycle_error=_continuity_lifecycle_error,
-            legacy_disabled_plugin_ids=disabled_plugins,
-            reconcile_compatibility=(
-                compatibility.reconcile if compatibility is not None else None
-            ),
+            direct_host_reference_prefix="coding-continuity-host",
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
-            finalize_selection=partial(_finalize_selection, layout=layout, clock=clock),
-            prepare_activation=partial(
-                prepare_continuity_activation,
-                owner_policy_revision=_OWNER_POLICY_REVISION,
-                revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
-                decision_path=layout.activation_decisions,
-                approval_ttl_ms=_APPROVAL_TTL_MS,
-                clock=clock,
-                read_clock=partial(_read_clock, clock),
-                validate_subject=partial(_validate_activation_subject, layout=layout),
-                authorization=_approval_authorization,
-            ),
-            bind_base=finish_binding,
-            bind_generation=partial(
-                bind_coding_plugin_continuity,
-                runtime,
-                runtime_id=resolved_runtime_id,
-                cwd=cwd,
-                all_sessions=all_sessions,
-                temporary_root=layout.temporary_root,
-                fallback_cwd=cwd,
-            ),
-            record_ready=record_ready,
-        )
-    except BaseException as error:
-        _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=configured_count,
-            startup_lease=startup_lease,
-            preserve_ready_code=None if installing else _CONTINUITY_ALREADY_BOUND,
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class _ContinuityDefinitionApprovalOwner:
-    plan: PluginSelectionPlanV2
-    clock: Callable[[], int]
-
-    def approve_definition(
-        self,
-        *,
-        journal: PluginExecutionDecisionJournal,
-        subject: PluginExecutionApprovalSubject,
-    ) -> PluginApprovalDecisionRecordV1:
-        _validate_definition_subject(subject, self.plan)
-        now = _read_clock(self.clock)
-        return journal.issue_current_execution_approval(
-            subject,
-            authorization=_approval_authorization(),
-            revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
-            issued_at_unix_ms=now,
-            expires_at_unix_ms=now + _APPROVAL_TTL_MS,
-        )
-
-
-def _finalize_selection(
-    runtime: PluginRuntimeResolution,
-    instance_refs: tuple[PluginInstanceRevisionRef, ...],
-    *,
-    layout: CodingContinuityStateLayout,
-    clock: Callable[[], int],
-) -> PluginSelection:
-    return resolve_installed_continuity_definitions(
-        runtime,
-        instance_refs=instance_refs,
-        product_id=CODING_EXPERIENCE_ID,
-        scope_id=layout.scope_id,
-        policy_revision=_PRODUCT_POLICY_REVISION,
-        allowed_authority_ceiling=_AUTHORITY_CEILING,
-        source_trust=_configured_source_trust,
-        journal_path=layout.definition_decisions,
-        clock=clock,
-        approval_owner=lambda plan: _ContinuityDefinitionApprovalOwner(plan, clock),
-        distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
-        error_code_prefix="coding_continuity",
-        error_factory=lambda _message, code: CodingContinuityBootstrapError(
-            code=code, retryable=False
+            bind_generation=partial(bind_coding_plugin_continuity, runtime),
+            cwd=cwd,
+            all_sessions=all_sessions,
         ),
     )
 
@@ -489,94 +288,10 @@ def _bootstrap_request_fingerprint(
     )
 
 
-def _require_continuity_package_authority(
-    layout: CodingContinuityStateLayout, materializer: PackageMaterializer
-) -> None:
-    if not _common_lifecycle_layout(layout).matches_package_materializer(materializer):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_package_authority_mismatch",
-            retryable=False,
-        )
-
-
-def _coding_continuity_materializer(
-    layout: CodingContinuityStateLayout,
-) -> CodingPackageMaterializer:
-    return _common_lifecycle_layout(layout).open_package_materializer(CodingPackageMaterializer)
-
-
-def _build_lifecycle(layout: CodingContinuityStateLayout) -> InstalledContinuityLifecycle:
-    return InstalledContinuityLifecycle.open(
-        layout.instance_runtime,
-        lambda security: build_coding_plugin_lifecycle(
-            _common_lifecycle_layout(layout), security_acceptances=security
-        ),
-    )
-
-
 def _common_lifecycle_layout(
     layout: CodingContinuityStateLayout,
 ) -> CodingPluginLifecycleStateLayout:
-    return CodingPluginLifecycleStateLayout(
-        root=layout.root,
-        private_state_base=layout.private_state_base,
-        package_root=layout.package_root,
-        private_data_base=layout.private_data_base,
-        scope_id=layout.scope_id,
-        desired_state=layout.desired_state,
-        management_operations=layout.management_operations,
-        retirement_intents=layout.retirement_intents,
-        retirement_sets=layout.retirement_sets,
-        instance_runtime=layout.instance_runtime,
-        package_lifecycle=layout.package_lifecycle,
-    )
-
-
-def _validate_definition_subject(
-    subject: PluginExecutionApprovalSubject,
-    plan: PluginSelectionPlanV2,
-) -> None:
-    trust = {item.plugin_id: item for item in plan.source_trust_snapshots}
-    expected = trust.get(subject.plugin_id)
-    if (
-        expected is None
-        or subject.product_id != CODING_EXPERIENCE_ID
-        or subject.scope_id != plan.context.scope_id
-        or subject.policy_revision != _PRODUCT_POLICY_REVISION
-        or subject.package_source_identity != expected.package_source_identity
-        or subject.source_trust_class != expected.source_trust_class
-        or subject.source_trust_policy_revision != _SOURCE_TRUST_POLICY_REVISION
-        or not set(subject.requested_authorities).issubset(_AUTHORITY_CEILING)
-        or subject.allowed_authority_ceiling != _AUTHORITY_CEILING
-    ):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_definition_subject_rejected",
-            retryable=False,
-        )
-
-
-def _validate_activation_subject(
-    subject: OwnerComponentActivationApprovalSubject,
-    *,
-    layout: CodingContinuityStateLayout,
-) -> None:
-    definition = CONTINUITY_PROVIDER_COMPONENT_DEFINITION
-    if (
-        subject.capability_id != definition.capability_id
-        or subject.owner_id != definition.owner_id
-        or subject.component_kind != definition.component_kind
-        or subject.product_id != CODING_EXPERIENCE_ID
-        or subject.scope_id != layout.scope_id
-        or subject.product_policy_revision != _PRODUCT_POLICY_REVISION
-        or subject.owner_policy_revision != _OWNER_POLICY_REVISION
-        or subject.source_trust_policy_revision != _SOURCE_TRUST_POLICY_REVISION
-        or not set(subject.effective_authorities).issubset(_AUTHORITY_CEILING)
-        or subject.execution_model != "in_process"
-    ):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_activation_subject_rejected",
-            retryable=False,
-        )
+    return layout.plugin_layout(CodingPluginLifecycleStateLayout)
 
 
 def _configured_source_trust(
@@ -593,39 +308,6 @@ def _configured_source_trust(
     )
 
 
-def _prepare_private_directory(root: Path, *, code: str) -> None:
-    try:
-        prepare_private_directory(root)
-    except OSError:
-        raise CodingContinuityBootstrapError(code=code) from None
-
-
-def _prepare_private_state_layout(layout: CodingContinuityStateLayout) -> None:
-    prepare_private_directory_tree(
-        layout.root,
-        private_base=layout.private_state_base,
-        outside_base_error=lambda: CodingContinuityBootstrapError(
-            code=_STATE_PERMISSIONS_FAILED, retryable=False
-        ),
-        private_error=lambda: CodingContinuityBootstrapError(
-            code=_STATE_PERMISSIONS_FAILED
-        ),
-    )
-
-
-def _prepare_private_runtime_roots(layout: CodingContinuityStateLayout) -> None:
-    for root in (
-        layout.runtime_root,
-        layout.temporary_base,
-        layout.temporary_root.parent,
-        layout.temporary_root,
-    ):
-        _prepare_private_directory(
-            root,
-            code="coding_continuity_temporary_permissions_failed",
-        )
-
-
 def _approval_authorization() -> PluginApprovalAuthorizationV1:
     return PluginApprovalAuthorizationV1.direct(
         actor_id="product:coding",
@@ -633,11 +315,18 @@ def _approval_authorization() -> PluginApprovalAuthorizationV1:
     )
 
 
-def _read_clock(clock: Callable[[], int]) -> int:
-    value = clock()
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise TypeError("Coding Continuity clock must return a non-negative integer")
-    return value
+_INSTALLED_CONTINUITY_APPROVAL = InstalledContinuityApprovalPolicy(
+    product_id=CODING_EXPERIENCE_ID,
+    product_label="Coding",
+    policy_revision=_PRODUCT_POLICY_REVISION,
+    owner_policy_revision=_OWNER_POLICY_REVISION,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    allowed_authority_ceiling=_AUTHORITY_CEILING,
+    revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
+    ttl_ms=_APPROVAL_TTL_MS,
+    authorization=_approval_authorization,
+    error=_continuity_lifecycle_error,
+)
 
 
 def _new_runtime_id() -> str:

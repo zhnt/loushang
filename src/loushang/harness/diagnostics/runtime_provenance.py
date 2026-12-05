@@ -13,6 +13,10 @@ from types import MappingProxyType
 from typing import Literal, Protocol, runtime_checkable
 
 from loushang.foundation.json import JSONValue, require_json_mapping
+from loushang.foundation.observability.identity import (
+    RuntimeIdentityProfile,
+    format_profiled_runtime_identity_text,
+)
 
 RuntimeProvenanceScope = Literal["installation", "runtime"]
 RUNTIME_PROVENANCE_SCHEMA_VERSION = 1
@@ -127,6 +131,64 @@ def compose_runtime_provenance(
     return identity
 
 
+def format_profiled_runtime_provenance_text(
+    identity: Mapping[str, object], *, profile: RuntimeIdentityProfile,
+) -> str:
+    lines = [format_profiled_runtime_identity_text(identity, profile=profile)]
+    module_fields = tuple((profile.related_module_file_fields or {}).values())
+    if profile.module_file_field is not None:
+        module_fields = (profile.module_file_field, *module_fields)
+    return _format_provenance_lines(
+        lines, identity, (*module_fields, "provenance_schema_version", "provenance_scope"),
+    )
+
+
+def format_runtime_provenance_text(identity: Mapping[str, object]) -> str:
+    return _format_provenance_lines(
+        ["Runtime provenance:"], identity,
+        (
+            "package_version",
+            "entrypoint",
+            "python_executable",
+            "module_file",
+            "install_mode",
+            "launch_mode",
+            "source_git_commit",
+            "source_git_dirty",
+            "provenance_scope",
+        ),
+    )
+
+
+def _format_provenance_lines(
+    lines: list[str], identity: Mapping[str, object], fields: tuple[str, ...],
+) -> str:
+    for key in fields:
+        value = identity.get(key)
+        lines.append(f"{key}: {'<unknown>' if value is None or value == '' else value}")
+    lines.extend(_format_component_lines(identity))
+    return "\n".join(lines)
+
+
+def _format_component_lines(identity: Mapping[str, object]) -> list[str]:
+    lines = ["components:"]
+    components = identity.get("components")
+    if not isinstance(components, Mapping) or not components:
+        return [*lines, "  <none>"]
+    for component_id in sorted(str(key) for key in components):
+        component = components.get(component_id)
+        if not isinstance(component, Mapping):
+            continue
+        lines.append(f"  {component_id}:")
+        for key in sorted(str(key) for key in component):
+            value = component.get(key)
+            lines.append(
+                f"    {key}: "
+                f"{'<unknown>' if value is None or value == '' else value}"
+            )
+    return lines
+
+
 __all__ = [
     "RUNTIME_PROVENANCE_SCHEMA_VERSION",
     "RuntimeProvenanceComponent",
@@ -135,4 +197,6 @@ __all__ = [
     "RuntimeProvenanceScope",
     "StaticRuntimeProvenanceContributor",
     "compose_runtime_provenance",
+    "format_profiled_runtime_provenance_text",
+    "format_runtime_provenance_text",
 ]

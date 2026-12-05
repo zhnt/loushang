@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import field
-from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
-    admit_legacy_builtin_snapshot,
-    legacy_operation_digest,
     legacy_review_scalar_schema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -24,15 +21,13 @@ from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_installation_inventory import (
     _BUILTINS,
     CodingLegacyBuiltinIntentV1,
-    _legacy_inventory_reader,
 )
-from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
 from .legacy_snapshot_member import CodingFencedEpochRuntime
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
+    _source_evidence,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _PROJECTION_NAME
 
 
 class CodingLegacyBuiltinOnlyReviewError(ValueError):
@@ -53,11 +48,7 @@ class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
     _removable_builtin_ids = _BUILTINS
     _builtin_intent_type = CodingLegacyBuiltinIntentV1
 
-    def removed_builtin_operation_id(self, plugin_id: str) -> str:
-        if plugin_id not in self.removed_builtin_ids:
-            raise ValueError("Builtin removal is not reviewed")
-        digest = legacy_operation_digest(self.store_id, self.review_id, plugin_id)
-        return "coding-legacy-builtin-remove:" + digest
+    _removal_operation_prefix = "coding-legacy-builtin-remove:"
 
 
 CodingLegacyBuiltinOnlyReviewV1._schema = legacy_review_scalar_schema(
@@ -77,9 +68,8 @@ def admit_coding_builtin_only_snapshot(
 ) -> None:
     """Refuse unsupported old state before the irreversible first fence."""
 
-    admit_legacy_builtin_snapshot(
-        prepared, snapshot, label="Coding", source_member=_PROJECTION_NAME,
-        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+    _source_evidence.admit_builtin(
+        lifecycle, prepared, snapshot,
         review_type=CodingLegacyBuiltinOnlyReviewV1,
         refusal_code="coding_legacy_builtin_snapshot_refused",
     )
@@ -96,10 +86,7 @@ def review_coding_first_b_builtin_only(
     return _legacy_snapshot_review(
         lifecycle, epoch_runtime, settings_manager
     ).builtin_only(
-        label="Coding", source_member=_PROJECTION_NAME,
         review_type=CodingLegacyBuiltinOnlyReviewV1,
-        operation_error=CodingLegacyOperationEvidenceError,
-        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
     )
 
 

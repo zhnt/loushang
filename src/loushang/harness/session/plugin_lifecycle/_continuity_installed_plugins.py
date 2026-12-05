@@ -5,20 +5,38 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
+from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
+from loushang.harness.approval.plugin_activation import (
+    OwnerComponentActivationApprovalSubject,
+)
+from loushang.harness.approval.plugin_execution import (
+    PluginApprovalAuthorizationV1,
+    PluginApprovalDecisionRecordV1,
+    PluginExecutionDecisionJournal,
+)
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
-from loushang.harness.continuity._binding_lifetime import _ContinuityCompositionLifetime
+from loushang.harness.continuity._binding_lifetime import (
+    _ContinuityBootstrapError,
+    _ContinuityBootstrapStatus,
+    _ContinuityCompositionLifetime,
+)
 from loushang.harness.continuity.plugin_declaration import (
+    CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
     CONTINUITY_PROVIDER_CONTRIBUTION_KIND,
 )
-from loushang.harness.continuity.plugin_runtime import ResolvedContinuityPluginSelection
+from loushang.harness.continuity.plugin_runtime import (
+    ResolvedContinuityPluginSelection,
+    prepare_continuity_activation,
+)
+from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
-    PluginDefinitionApprovalIssuer,
 )
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginLease,
@@ -45,6 +63,10 @@ from loushang.harness.plugin_management.records import (
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
 )
+from loushang.harness.resources.packages._private_directory import (
+    prepare_private_directory,
+    prepare_private_directory_tree,
+)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
     plugin_source_identity,
@@ -52,6 +74,7 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.plugins import (
     InstalledPlugin,
     PluginEffectiveConfigurationEntry,
+    PluginExecutionApprovalSubject,
     PluginInspection,
     PluginInstanceRevisionRef,
     PluginResolutionAuthority,
@@ -71,6 +94,13 @@ from loushang.harness.resources.plugins.distribution_evidence import (
 from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan,
 )
+
+if TYPE_CHECKING:
+    from loushang.foundation.platform_paths import PlatformPaths
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+        LegacyPluginManagementStartup,
+    )
 
 
 class _ContinuitySelectionFailure(Protocol):
@@ -98,14 +128,19 @@ class _EnablementCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
 
-def prepare_legacy_continuity_startup(
+_LayoutT = TypeVar("_LayoutT")
+_InstalledLayoutT = TypeVar("_InstalledLayoutT", bound="InstalledContinuityStateLayout")
+_SourceSelection = tuple[tuple[str, ...], frozenset[str]]
+
+
+def _prepare_legacy_continuity_startup(
     lease: ExitStack,
+    layout: _PluginLayoutT,
     *,
+    startup: LegacyPluginManagementStartup[_PluginLayoutT],
     existing: _ContinuityCompositionLifetime | None,
     registration_required: bool,
-    hold: Callable[[], bool],
-    release: Callable[[], None],
-    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
+    bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
 ) -> _EnablementCompatibilityWriter | None:
     """Retain a new registration until the existing publication or writer owns it."""
     from loushang.harness.package_product._legacy_runtime import (
@@ -116,16 +151,225 @@ def prepare_legacy_continuity_startup(
         return existing is not None and existing.plugin_publication is not None
 
     rollback = claim_legacy_process_startup(
-        lambda: (registration_required or published()) and hold(), release,
+        lambda: (registration_required or published())
+        and startup.hold(layout, startup_id=startup.default_startup_id),
+        partial(startup.release, layout, startup_id=startup.default_startup_id),
     )
     if rollback is not None and not published():
         lease.callback(rollback)
 
-    writer = bind_compatibility()
+    writer = bind_compatibility(layout)
     if writer is not None:
         lease.pop_all()
         writer.reconcile()
     return writer
+
+
+@dataclass(frozen=True, slots=True)
+class _ConfiguredContinuitySelection(Generic[_CompositionT]):
+    sources: tuple[str, ...]
+    disabled_plugins: frozenset[str]
+    request_fingerprint: str
+    compatibility: _EnablementCompatibilityWriter | None
+    bind_base: Callable[[], _CompositionT]
+    record_ready: Callable[[int, int, int], None]
+
+
+@dataclass(frozen=True, slots=True)
+class InstalledContinuityInputs(Generic[_CompositionT]):
+    """Package, approval and binding inputs for the selected Continuity providers."""
+
+    materializer: PackageMaterializer
+    product_id: str
+    scope_id: str
+    activation_id_prefix: str
+    direct_host_reference: str
+    lifecycle_error: _ContinuitySelectionFailure
+    supports_secure_staging: Callable[[], bool]
+    cleanup_note: str
+    finalize_selection: Callable[
+        [PluginRuntimeResolution, tuple[PluginInstanceRevisionRef, ...]], PluginSelection
+    ]
+    prepare_activation: Callable[[PluginSelection], _PreparedActivation]
+    bind_generation: _BindInstalledGeneration[_CompositionT]
+
+
+OpenedContinuityInstallation = tuple[
+    "InstalledContinuityLifecycle", Callable[[], InstalledContinuityInputs[_CompositionT]]
+]
+
+
+async def bind_configured_continuity(
+    runtime: object,
+    diagnostics: DiagnosticsService | None,
+    *,
+    status: type[_ContinuityBootstrapStatus],
+    cwd: str | Path,
+    all_sessions: bool,
+    read_selection: Callable[[], _SourceSelection],
+    resolve_workspace: Callable[[], _LayoutT],
+    plugin_layout: Callable[[_LayoutT], _PluginLayoutT],
+    legacy_startup: LegacyPluginManagementStartup[_PluginLayoutT],
+    bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
+    fenced_workspace: bool,
+    legacy_configuration_error: Callable[[], Exception],
+    current_composition: Callable[[], _CompositionT | None],
+    has_settings: bool,
+    fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
+    bind_base: Callable[[], _CompositionT],
+    open_installation: Callable[
+        [_LayoutT, _PluginLayoutT], OpenedContinuityInstallation[_CompositionT]
+    ],
+) -> _CompositionT:
+    """Carry one startup registration from selection to its original recovery owner."""
+    try:
+        sources, disabled = read_selection()
+        if fenced_workspace and (sources or disabled):
+            raise legacy_configuration_error()
+    except BaseException as error:
+        status._raise_bootstrap_failure(runtime, diagnostics, error, configured_source_count=0)
+
+    source_count = len(sources)
+    lease = ExitStack()
+    installing = False
+    try:
+        layout = resolve_workspace()
+        common_layout = plugin_layout(layout)
+        existing = current_composition()
+        writer = None
+        if not fenced_workspace:
+            writer = _prepare_legacy_continuity_startup(
+                lease, common_layout, startup=legacy_startup, existing=existing,
+                registration_required=bool(sources) or has_settings,
+                bind_compatibility=bind_compatibility,
+            )
+            if writer is not None:
+                sources, disabled = read_selection()
+            source_count = len(sources)
+        request_fingerprint = fingerprint(sources, disabled)
+        ready = partial(status._record_ready_status, runtime, diagnostics, configured_source_count=source_count)
+        finish = partial(
+            status._finish_configured_startup, runtime, diagnostics,
+            lease=lease, existing=existing, bind_base=bind_base,
+            request_fingerprint=request_fingerprint, has_sources=bool(sources),
+            cwd=cwd, all_sessions=all_sessions, record_ready=ready,
+        )
+        if existing is not None or not sources:
+            return finish()
+        installing = True
+        selected = _ConfiguredContinuitySelection(
+            sources, disabled, request_fingerprint, writer,
+            finish, ready,
+        )
+        # Opening is synchronous. Recovery takes over only after the lifecycle
+        # opens, before the first operation on that lifecycle can run.
+        lifecycle, read_inputs = open_installation(layout, common_layout)
+        lease.pop_all()
+        return await bind_installed_continuity(selected, lifecycle, read_inputs())
+    except BaseException as error:
+        status._raise_bootstrap_failure(
+            runtime, diagnostics, error, configured_source_count=source_count,
+            startup_lease=lease, preserve_ready_code=None if installing else status._already_bound_code,
+        )
+
+
+_PluginLayoutT = TypeVar("_PluginLayoutT", bound="LegacyPluginLifecycleLayout")
+
+
+@dataclass(frozen=True)
+class InstalledContinuityStateLayout:
+    """Workspace and staging paths shared by installed Continuity recovery and startup."""
+
+    # Product records keep their original concrete slots and field order.
+    __slots__ = ()
+    if TYPE_CHECKING:
+        _public_error: ClassVar[type[_ContinuityBootstrapError]]
+        _state_error: ClassVar[str]
+        _temporary_error: ClassVar[str]
+
+    root: Path
+    private_state_base: Path
+    package_root: Path
+    private_data_base: Path
+    scope_id: str
+    runtime_root: Path
+    temporary_base: Path
+    temporary_root: Path
+    desired_state: Path
+    management_operations: Path
+    retirement_intents: Path
+    retirement_sets: Path
+    instance_runtime: Path
+    package_lifecycle: Path
+    definition_decisions: Path
+    activation_decisions: Path
+
+    @classmethod
+    def from_lifecycle(cls, lifecycle: LegacyPluginLifecycleLayout, paths: PlatformPaths) -> Self:
+        from loushang.harness.approval._plugin_resume_parents import (
+            PLUGIN_ACTIVATION_DECISIONS_FILENAME,
+            PLUGIN_DEFINITION_DECISIONS_FILENAME,
+        )
+
+        digest = lifecycle.scope_id.removeprefix("workspace:")
+        state_root = lifecycle.root
+        return cls(
+            root=state_root,
+            private_state_base=lifecycle.private_state_base,
+            package_root=lifecycle.package_root,
+            private_data_base=lifecycle.private_data_base,
+            scope_id=lifecycle.scope_id,
+            runtime_root=paths.runtime,
+            temporary_base=paths.temporary,
+            temporary_root=paths.temporary / "continuity-import" / digest,
+            desired_state=lifecycle.desired_state,
+            management_operations=lifecycle.management_operations,
+            retirement_intents=lifecycle.retirement_intents,
+            retirement_sets=lifecycle.retirement_sets,
+            instance_runtime=lifecycle.instance_runtime,
+            package_lifecycle=lifecycle.package_lifecycle,
+            definition_decisions=state_root / PLUGIN_DEFINITION_DECISIONS_FILENAME,
+            activation_decisions=state_root / PLUGIN_ACTIVATION_DECISIONS_FILENAME,
+        )
+
+    def plugin_layout(self, layout_type: Callable[..., _PluginLayoutT]) -> _PluginLayoutT:
+        """Use the exact supplied ledger paths, including older or customized layouts."""
+        return layout_type(
+            root=self.root,
+            private_state_base=self.private_state_base,
+            package_root=self.package_root,
+            private_data_base=self.private_data_base,
+            scope_id=self.scope_id,
+            desired_state=self.desired_state,
+            management_operations=self.management_operations,
+            retirement_intents=self.retirement_intents,
+            retirement_sets=self.retirement_sets,
+            instance_runtime=self.instance_runtime,
+            package_lifecycle=self.package_lifecycle,
+        )
+
+    def prepare_private_state(self) -> None:
+        prepare_private_directory_tree(
+            self.root,
+            private_base=self.private_state_base,
+            outside_base_error=lambda: self._public_error(code=self._state_error, retryable=False),
+            private_error=lambda: self._public_error(code=self._state_error),
+        )
+
+    def prepare_installation_roots(self) -> None:
+        self.prepare_private_state()
+        self.prepare_runtime_roots()
+
+    @classmethod
+    def prepare_directory(cls, root: Path, *, code: str) -> None:
+        try:
+            prepare_private_directory(root)
+        except OSError:
+            raise cls._public_error(code=code) from None
+
+    def prepare_runtime_roots(self) -> None:
+        for root in (self.runtime_root, self.temporary_base, self.temporary_root.parent, self.temporary_root):
+            self.prepare_directory(root, code=self._temporary_error)
 
 
 @dataclass(slots=True)
@@ -158,6 +402,93 @@ class InstalledContinuityLifecycle:
             ),
         )
 
+    @staticmethod
+    def prepare_configured_installation(
+        layout: _InstalledLayoutT,
+        common_layout: _PluginLayoutT,
+        *,
+        materializer: PackageMaterializer | None,
+        materializer_type: type[PackageMaterializer],
+        build_lifecycle: _BuildContinuityLifecycle[_PluginLayoutT],
+        runtime_id: str | None,
+        new_runtime_id: Callable[[], str],
+        approval: InstalledContinuityApprovalPolicy,
+        source_trust: Callable[
+            [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
+        ],
+        clock: Callable[[], int],
+        distribution_evidence_resolver: Callable[
+            [], InstalledPythonDistributionEvidenceResolver
+        ],
+        error_code_prefix: str,
+        definition_error: Callable[[str, str], RuntimeError],
+        activation_id_prefix: str,
+        direct_host_reference_prefix: str,
+        supports_secure_staging: Callable[[], bool],
+        cleanup_note: str,
+        bind_generation: Callable[..., Awaitable[_CompositionT]],
+        cwd: str | Path,
+        all_sessions: bool,
+    ) -> OpenedContinuityInstallation[_CompositionT]:
+        """Open installed owners under startup registration before recovery takes over."""
+        generation_id = runtime_id or new_runtime_id()
+        if (
+            materializer is not None
+            and not common_layout.matches_package_materializer(materializer)
+        ):
+            raise approval.error("package_authority_mismatch", retryable=False)
+        resolved_materializer = materializer or common_layout.open_package_materializer(materializer_type)
+        layout.prepare_installation_roots()
+
+        def read_inputs() -> InstalledContinuityInputs[_CompositionT]:
+            return InstalledContinuityInputs(
+                materializer=resolved_materializer,
+                product_id=approval.product_id,
+                scope_id=layout.scope_id,
+                activation_id_prefix=activation_id_prefix,
+                direct_host_reference=f"{direct_host_reference_prefix}:{layout.scope_id}",
+                lifecycle_error=approval.error,
+                supports_secure_staging=supports_secure_staging,
+                cleanup_note=cleanup_note,
+                finalize_selection=partial(
+                    resolve_installed_continuity_definitions,
+                    approval=approval,
+                    scope_id=layout.scope_id,
+                    source_trust=source_trust,
+                    journal_path=layout.definition_decisions,
+                    clock=clock,
+                    distribution_evidence_resolver=distribution_evidence_resolver,
+                    error_code_prefix=error_code_prefix,
+                    error_factory=definition_error,
+                ),
+                prepare_activation=partial(
+                    approval.prepare_activation, layout=layout, clock=clock
+                ),
+                bind_generation=partial(
+                    bind_generation, runtime_id=generation_id, cwd=cwd,
+                    all_sessions=all_sessions, temporary_root=layout.temporary_root, fallback_cwd=cwd,
+                ),
+            )
+
+        lifecycle = InstalledContinuityLifecycle.open(
+            layout.instance_runtime,
+            lambda security: build_lifecycle(common_layout, security_acceptances=security),
+        )
+        return lifecycle, read_inputs
+
+
+_PluginLayoutContra = TypeVar("_PluginLayoutContra", contravariant=True)
+
+
+class _BuildContinuityLifecycle(Protocol[_PluginLayoutContra]):
+    def __call__(
+        self,
+        layout: _PluginLayoutContra,
+        /,
+        *,
+        security_acceptances: PluginContinuitySecurityRetirementJournal,
+    ) -> _InstalledContinuityLifecycle: ...
+
 
 class _BindInstalledGeneration(Protocol[_CompositionCo]):
     def __call__(
@@ -172,20 +503,113 @@ class _BindInstalledGeneration(Protocol[_CompositionCo]):
     ) -> Awaitable[_CompositionCo]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class InstalledContinuityApprovalPolicy:
+    """Product facts for the original definition and activation issuers."""
+
+    product_id: str
+    product_label: str
+    policy_revision: str
+    owner_policy_revision: str
+    source_trust_policy_revision: str
+    allowed_authority_ceiling: tuple[str, ...]
+    revocation_epoch: int
+    ttl_ms: int
+    authorization: Callable[[], PluginApprovalAuthorizationV1]
+    error: _ContinuitySelectionFailure
+
+    def _read_clock(self, clock: Callable[[], int]) -> int:
+        value = clock()
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise TypeError(f"{self.product_label} Continuity clock must return a non-negative integer")
+        return value
+
+    def prepare_activation(
+        self,
+        selection: PluginSelection,
+        *,
+        layout: InstalledContinuityStateLayout,
+        clock: Callable[[], int],
+    ) -> _PreparedActivation:
+        return prepare_continuity_activation(
+            selection,
+            owner_policy_revision=self.owner_policy_revision,
+            revocation_epoch=self.revocation_epoch,
+            decision_path=layout.activation_decisions,
+            approval_ttl_ms=self.ttl_ms,
+            clock=clock,
+            read_clock=partial(self._read_clock, clock),
+            validate_subject=partial(self._require_activation_subject, layout=layout),
+            authorization=self.authorization,
+        )
+
+    def _require_activation_subject(
+        self,
+        subject: OwnerComponentActivationApprovalSubject,
+        *,
+        layout: InstalledContinuityStateLayout,
+    ) -> None:
+        definition = CONTINUITY_PROVIDER_COMPONENT_DEFINITION
+        if (
+            subject.capability_id != definition.capability_id
+            or subject.owner_id != definition.owner_id
+            or subject.component_kind != definition.component_kind
+            or subject.product_id != self.product_id
+            or subject.scope_id != layout.scope_id
+            or subject.product_policy_revision != self.policy_revision
+            or subject.owner_policy_revision != self.owner_policy_revision
+            or subject.source_trust_policy_revision != self.source_trust_policy_revision
+            or not set(subject.effective_authorities).issubset(self.allowed_authority_ceiling)
+            or subject.execution_model != "in_process"
+        ):
+            raise self.error("activation_subject_rejected", retryable=False)
+
+
+@dataclass(frozen=True, slots=True)
+class _InstalledContinuityDefinitionIssuer:
+    policy: InstalledContinuityApprovalPolicy
+    plan: PluginSelectionPlanV2
+    clock: Callable[[], int]
+
+    def approve_definition(
+        self,
+        *,
+        journal: PluginExecutionDecisionJournal,
+        subject: PluginExecutionApprovalSubject,
+    ) -> PluginApprovalDecisionRecordV1:
+        policy = self.policy
+        trust = {item.plugin_id: item for item in self.plan.source_trust_snapshots}
+        expected = trust.get(subject.plugin_id)
+        if (
+            expected is None
+            or subject.product_id != policy.product_id
+            or subject.scope_id != self.plan.context.scope_id
+            or subject.policy_revision != policy.policy_revision
+            or subject.package_source_identity != expected.package_source_identity
+            or subject.source_trust_class != expected.source_trust_class
+            or subject.source_trust_policy_revision != policy.source_trust_policy_revision
+            or not set(subject.requested_authorities).issubset(policy.allowed_authority_ceiling)
+            or subject.allowed_authority_ceiling != policy.allowed_authority_ceiling
+        ):
+            raise policy.error("definition_subject_rejected", retryable=False)
+
+        window = PluginApprovalWindow(
+            policy._read_clock(self.clock), policy.ttl_ms, policy.authorization
+        )
+        return window.issue_definition(journal, subject, revocation_epoch=policy.revocation_epoch)
+
+
 def resolve_installed_continuity_definitions(
     runtime: PluginRuntimeResolution,
-    *,
     instance_refs: tuple[PluginInstanceRevisionRef, ...],
-    product_id: str,
+    *,
+    approval: InstalledContinuityApprovalPolicy,
     scope_id: str,
-    policy_revision: str,
-    allowed_authority_ceiling: tuple[str, ...],
     source_trust: Callable[
         [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
     ],
     journal_path: Path,
     clock: Callable[[], int],
-    approval_owner: Callable[[PluginSelectionPlanV2], PluginDefinitionApprovalIssuer],
     distribution_evidence_resolver: Callable[
         [], InstalledPythonDistributionEvidenceResolver
     ],
@@ -203,9 +627,9 @@ def resolve_installed_continuity_definitions(
         if item.kind == CONTINUITY_PROVIDER_CONTRIBUTION_KIND
     )
     plan = build_product_plugin_selection_plan(
-        product_id=product_id,
+        product_id=approval.product_id,
         scope_id=scope_id,
-        policy_revision=policy_revision,
+        policy_revision=approval.policy_revision,
         instance_refs=instance_refs,
         plugin_ids=tuple(package.manifest.name for package in packages),
         source_trust=(
@@ -220,7 +644,7 @@ def resolve_installed_continuity_definitions(
             )
             for package, item in contributions
         ),
-        allowed_authority_ceiling=allowed_authority_ceiling,
+        allowed_authority_ceiling=approval.allowed_authority_ceiling,
     )
     return PluginDeclarationHost.resolve_for_product(
         packages,
@@ -231,7 +655,7 @@ def resolve_installed_continuity_definitions(
         scope_id=scope_id,
         clock=clock,
         required_writer_capabilities=frozenset(),
-        approval_owner=lambda: approval_owner(plan),
+        approval_owner=lambda: _InstalledContinuityDefinitionIssuer(approval, plan, clock),
         distribution_evidence_resolver=distribution_evidence_resolver,
         resume_parent_context=lambda: None,
         approval_label="Continuity",
@@ -242,69 +666,53 @@ def resolve_installed_continuity_definitions(
 
 
 async def bind_installed_continuity(
-    sources: tuple[str, ...],
+    configured: _ConfiguredContinuitySelection[_CompositionT],
     lifecycle: InstalledContinuityLifecycle,
-    *,
-    request_fingerprint: str,
-    materializer: PackageMaterializer,
-    product_id: str,
-    scope_id: str,
-    activation_id_prefix: str,
-    direct_host_reference: str,
-    lifecycle_error: _ContinuitySelectionFailure,
-    legacy_disabled_plugin_ids: frozenset[str],
-    reconcile_compatibility: Callable[[], None] | None,
-    supports_secure_staging: Callable[[], bool],
-    cleanup_note: str,
-    finalize_selection: Callable[
-        [PluginRuntimeResolution, tuple[PluginInstanceRevisionRef, ...]], PluginSelection
-    ],
-    prepare_activation: Callable[[PluginSelection], _PreparedActivation],
-    bind_base: Callable[[], _CompositionT],
-    bind_generation: _BindInstalledGeneration[_CompositionT],
-    record_ready: Callable[[int, int, int], None],
+    inputs: InstalledContinuityInputs[_CompositionT],
 ) -> _CompositionT:
     """Recover, authorize and publish while keeping the exact revisions alive."""
+    writer = configured.compatibility
+    reconcile_compatibility = writer.reconcile if writer is not None else None
     lifecycle.common.reconcile_retirements()
     authority = PluginResolutionAuthority()
     replayed, inspections = resolve_installed_continuity_sources(
-        sources,
+        configured.sources,
         authority=authority,
-        materializer=materializer,
+        materializer=inputs.materializer,
         desired_state=lifecycle.common.desired,
-        product_id=product_id,
-        scope_id=scope_id,
-        lifecycle_error=lifecycle_error,
+        product_id=inputs.product_id,
+        scope_id=inputs.scope_id,
+        lifecycle_error=inputs.lifecycle_error,
     )
     try:
         if reconcile_compatibility is not None:
             reconcile_compatibility()
         if not replayed.packages and not inspections:
             lifecycle.common.complete_startup_recovery()
-            return bind_base()
-        staging_supported = supports_secure_staging()
+            return configured.bind_base()
+        staging_supported = inputs.supports_secure_staging()
     except BaseException as error:
-        _close_runtime_after_failure(replayed, error, cleanup_note)
+        _close_runtime_after_failure(replayed, error, inputs.cleanup_note)
         raise
     if not staging_supported:
         replayed.close()
-        raise lifecycle_error("secure_staging_unsupported", retryable=False)
+        raise inputs.lifecycle_error("secure_staging_unsupported", retryable=False)
 
     runtime = publish_continuity_runtime(
         replayed,
         inspections=inspections,
         authority=authority,
-        materializer=materializer,
-        lifecycle_error=lifecycle_error,
+        materializer=inputs.materializer,
+        lifecycle_error=inputs.lifecycle_error,
     )
     try:
         refs = reconcile_enabled_continuity_instances(
             runtime,
             lifecycle.common,
-            activation_id_prefix=activation_id_prefix,
-            direct_host_reference=direct_host_reference,
-            lifecycle_error=lifecycle_error,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            activation_id_prefix=inputs.activation_id_prefix,
+            direct_host_reference=inputs.direct_host_reference,
+            lifecycle_error=inputs.lifecycle_error,
+            legacy_disabled_plugin_ids=configured.disabled_plugins,
         )
         if reconcile_compatibility is not None:
             reconcile_compatibility()
@@ -313,11 +721,11 @@ async def bind_installed_continuity(
         )
         lifecycle.common.complete_startup_recovery()
         if not runtime.packages:
-            return bind_base()
-        selection = finalize_selection(runtime, refs)
-        resolved, component_host, decisions = prepare_activation(selection)
+            return configured.bind_base()
+        selection = inputs.finalize_selection(runtime, refs)
+        resolved, component_host, decisions = inputs.prepare_activation(selection)
         pending_before = len(lifecycle.deletion_authority.journal.pending())
-        result = await bind_generation(
+        result = await inputs.bind_generation(
             resolved_plugins=resolved,
             component_host=component_host,
             activation_decision_ids=decisions,
@@ -325,11 +733,11 @@ async def bind_installed_continuity(
             deletion_authority=lifecycle.deletion_authority,
             owned_cleanup=runtime.close,
         )
-        result.configured_request_fingerprint = request_fingerprint
+        result.configured_request_fingerprint = configured.request_fingerprint
     except BaseException as error:
-        _close_runtime_after_failure(runtime, error, cleanup_note)
+        _close_runtime_after_failure(runtime, error, inputs.cleanup_note)
         raise
-    record_ready(
+    configured.record_ready(
         len(selection.plan.selected_plugin_ids), len(resolved.candidates), pending_before
     )
     return result

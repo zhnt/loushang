@@ -11,9 +11,7 @@ from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataMemberV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-from loushang.coding.package.private_data_windows_deletion_owner import (
-    _require_remaining_subset,
-)
+from loushang.harness.resources.packages._tree_observation import require_tree_subset
 
 
 def test_windows_deletion_resume_accepts_only_original_remaining_members() -> None:
@@ -37,9 +35,9 @@ def test_windows_deletion_resume_accepts_only_original_remaining_members() -> No
         (sessions, session, cache),
     )
     partial = replace(original, members=(sessions, session))
-    _require_remaining_subset(partial, original)
+    require_tree_subset(partial, original, label="Windows Coding Arch")
     with pytest.raises(ValueError, match="tombstone member changed"):
-        _require_remaining_subset(
+        require_tree_subset(
             replace(
                 original,
                 members=(
@@ -48,13 +46,13 @@ def test_windows_deletion_resume_accepts_only_original_remaining_members() -> No
                     replace(cache, identity=(1, 99, *cache.identity[2:])),
                 ),
             ),
-            original,
+            original, label="Windows Coding Arch",
         )
     with pytest.raises(ValueError, match="tombstone member changed"):
-        _require_remaining_subset(
+        require_tree_subset(
             replace(
                 original,
                 members=(sessions, session, replace(cache, content_sha256="d" * 64)),
             ),
-            original,
+            original, label="Windows Coding Arch",
         )

@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, cast
 
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -45,16 +45,11 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
 from loushang.harness.session.multiagent import compose_multiagent_before_release
-from loushang.harness.session.transcript_lifecycle import ResolvedDiscoveredSessionFile
 from loushang.harness.transcript.session_catalog import (
     read_transcript_history_or_recent,
 )
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
-
-_ResumePreview = TypeVar(
-    "_ResumePreview", CodingResumeHistoryPreview, CodingResumeRecentPage
-)
 
 if TYPE_CHECKING:
     from loushang.agent import ThinkingLevel
@@ -112,6 +107,9 @@ class AgentSessionRuntime(
 ):
     """Coding type binding for the shared Agent Product runtime."""
 
+    _product_owner_selection: CodingFencedProductApplicationSelection | None
+    _resume_planning: ResumePlanningSlot
+
     _resume_shutdown_error_prefix = "coding_resume"
     _resume_view_label = "Coding Resume"
     _embedded_resume_label = "Coding Embedded Resume"
@@ -143,37 +141,23 @@ class AgentSessionRuntime(
         enroll_legacy_shared_store: bool = False,
         product_owner_selection: CodingFencedProductApplicationSelection | None = None,
     ) -> None:
-        if type(owned_transcripts) is not bool or type(enroll_legacy_shared_store) is not bool:
-            raise TypeError("invalid owned transcript activation")
-        if type(materialize_new_transcript) is not bool:
-            raise TypeError("Coding transcript materialization must be explicit")
-        if materialize_new_transcript and not persist:
-            raise ValueError("Coding Worker transcript materialization requires persistence")
-        if owned_transcripts and current_session is not None:
-            raise ValueError("owned runtime must construct its own initial Session")
-        if store_state_root is not None and not owned_transcripts:
-            raise ValueError("store admission requires owned transcripts")
-        if enroll_legacy_shared_store and store_state_root is None:
-            raise ValueError("legacy store enrollment requires store admission")
-        if product_owner_selection is not None and not isinstance(
-            product_owner_selection, CodingFencedProductApplicationSelection
-        ):
-            raise TypeError("Coding Product owner selection is invalid")
-        self._owned_transcript_factory = (
-            _create_owned_session_factory(
+        transcript_type = self._bind_application_transcript(
+            product_label="Coding",
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            owned_transcripts=owned_transcripts,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+            store_state_root=store_state_root,
+            current_session=current_session,
+            legacy_manager=SessionManager,
+            create_owned_factory=lambda: _create_owned_session_factory(
                 store_state_root=store_state_root,
                 enroll_legacy_shared_store=enroll_legacy_shared_store,
-            ) if owned_transcripts else None
-        )
-        self._product_owner_selection: CodingFencedProductApplicationSelection | None = (
-            product_owner_selection
-        )
-        self._initialize_session_history_reads()
-        self._resume_planning: ResumePlanningSlot = ResumePlanningSlot()
-        self._configured_resume_planning: ResumePlanningConfiguration | None = None
-        transcript_type = (
-            _bind_owned_session_manager(self._owned_transcript_factory)
-            if self._owned_transcript_factory is not None else SessionManager
+            ),
+            bind_owned_manager=_bind_owned_session_manager,
+            product_selection=product_owner_selection,
+            product_selection_type=CodingFencedProductApplicationSelection,
+            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
         )
         super().__init__(
             transcript_session_type=transcript_type,
@@ -201,13 +185,7 @@ class AgentSessionRuntime(
     ) -> CodingResumeEffectOwnerV1:
         """Freeze the current Product's original Worker settlement lookup."""
 
-        self.embedded_resume_subject_digest()
-        selection = self._product_owner_selection
-        if selection is None:
-            raise RuntimeError("Coding Resume Product owner is unavailable")
-        owner = selection.resume_worker_effect_owner(workspace)
-        self.embedded_resume_subject_digest()
-        return owner
+        return cast("CodingResumeEffectOwnerV1", self._read_embedded_resume_worker_effect_owner(workspace))
 
     async def prepare_resume_continuation(
         self,
@@ -250,25 +228,11 @@ class AgentSessionRuntime(
             prepare_coding_resume_continuation,
         )
 
-        current_view = self._prepare_resume_history_view(session_file, plan)
-        factory = self._owned_transcript_factory
-        selection = self._product_owner_selection
-        if factory is None or selection is None:
-            raise RuntimeError('Coding Resume requires original application Transcript and Product owners')
-        self.lifecycle.require_retained_preparation_idle(
-            error_prefix='coding_resume'
-        )
-        admit_current = self._bind_embedded_resume_admission(
-            selection,
-            plan=plan,
-            require_current_admission=require_current_admission,
+        return await self._prepare_application_resume(
+            session_file, plan=plan, require_current_admission=require_current_admission,
             recovery_required=CodingResumeRecoveryRequired,
-        )
-
-        async def prepare(
-            admit: Callable[[CodingActivationAttemptV1], None],
-        ) -> tuple[AgentSession, CodingResumePreparedContinuation]:
-            continuation = await prepare_coding_resume_continuation(
+            transition_type=SessionLifecycleTransition,
+            prepare=lambda factory, selection, admit: prepare_coding_resume_continuation(
                 manager_type=_bind_owned_session_manager(factory),
                 session_file=session_file,
                 plan=plan,
@@ -287,18 +251,11 @@ class AgentSessionRuntime(
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
                 observe_input_identity=observe_input_identity,
-                product_owner_selection=selection,
+                product_owner_selection=cast(CodingFencedProductApplicationSelection, selection),
                 worker_candidates=worker_candidates,
                 worker_candidate_plugin_id=worker_candidate_plugin_id,
-            )
-            return continuation.session, continuation
-
-        return await self._prepare_retained_resume(
-            session_file,
-            transition_type=SessionLifecycleTransition,
-            current_view=current_view,
-            admit_current=admit_current,
-            prepare=prepare,
+            ),
+            session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
             deliver=lambda operation, continuation: CodingRuntimePreparedResume(
                 self, operation, continuation
@@ -326,19 +283,10 @@ class AgentSessionRuntime(
         is a data entry, not a lifecycle replacement or execution admission.
         """
 
-        if (
-            type(max_bytes) is not int
-            or not 1 <= max_bytes <= MAX_CODING_RESUME_HISTORY_BYTES
-        ):
-            raise ValueError("invalid Coding Resume history byte budget")
-
-        def read(source: ResolvedDiscoveredSessionFile) -> CodingResumeHistoryPreview:
-            return read_coding_resume_snapshot(
-                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-                expected_source_fingerprint=source.authority_fingerprint,
-            )
-
-        return await self._preview_resume_data(session_id, read)
+        return await self._preview_resume_snapshot(
+            session_id, read_coding_resume_snapshot, max_bytes=max_bytes,
+            maximum_budget=MAX_CODING_RESUME_HISTORY_BYTES, selected_leaf_id=selected_leaf_id,
+        )
 
     async def preview_resume_startup(
         self, session_id: str | Path,
@@ -364,24 +312,8 @@ class AgentSessionRuntime(
         input. It shares the original read capacity and native close settlement.
         """
 
-        if type(segment_bytes) is not int or not 1 <= segment_bytes <= 1024 * 1024:
-            raise ValueError("invalid Coding Resume history segment budget")
-
-        def read(source: ResolvedDiscoveredSessionFile) -> CodingResumeRecentPage:
-            return read_coding_resume_recent_page(source.path, segment_bytes=segment_bytes)
-
-        return await self._preview_resume_data(session_id, read)
-
-    async def _preview_resume_data(
-        self,
-        session_id: str | Path,
-        reader: Callable[[ResolvedDiscoveredSessionFile], _ResumePreview],
-    ) -> _ResumePreview:
-        return await self._preview_session_history_data(
-            session_id,
-            reader,
-            max_reads=2,
-            error_prefix="coding_resume_history",
+        return await self._preview_resume_recent_page(
+            session_id, read_coding_resume_recent_page, segment_bytes=segment_bytes,
         )
 
     async def dispose_session_runtime(

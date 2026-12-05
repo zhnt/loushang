@@ -3,10 +3,25 @@
 from __future__ import annotations
 
 from collections.abc import Sequence, Set
-from typing import Literal
+from dataclasses import replace
+from typing import TYPE_CHECKING, Literal, Protocol
 
+from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.session.model_resolution import split_model_thinking_pattern
+
+if TYPE_CHECKING:
+    from loushang.harness.environment import HostEnvironment
+    from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+
+class _WorkspaceToolBase(Protocol):
+    @property
+    def host_environment(self) -> HostEnvironment: ...
+
+    @property
+    def tool_names(self) -> tuple[str, ...]: ...
+
 
 NoToolsMode = Literal["all", "builtin"]
 
@@ -79,6 +94,73 @@ def resolve_base_system_prompt(
         (*loader_append_system_prompt(resource_loader), *append_fragments),
     )
     return resolved if resolved.strip() else default_prompt
+
+
+def initial_workspace_tool_names(
+    active: list[str] | None,
+    base: _WorkspaceToolBase | None,
+    registry: WorkspaceToolRegistry | None,
+    profile: DefaultToolProfileSnapshot,
+) -> list[str] | None:
+    """Use the selected base and enabled peers when startup has no explicit list."""
+    if active is not None or base is None:
+        return active
+    from loushang.harness.tools.workspace.selection import (
+        initial_tool_names,
+        platform_tool_names,
+    )
+
+    selected = set(base.tool_names)
+    defaults = platform_tool_names(profile.static_default_names, base.host_environment)
+    return initial_tool_names(defaults, selected, registry)
+
+
+def workspace_default_tool_profile(
+    profile: DefaultToolProfileSnapshot,
+    base: _WorkspaceToolBase | None,
+    *,
+    active: list[str] | None,
+    activate_new: bool | None,
+) -> DefaultToolProfileSnapshot:
+    """Bind the Product defaults to the selected workspace and the Session's initial intent."""
+    from loushang.harness.environment import LocalHostEnvironmentProbe
+    from loushang.harness.tools.workspace.selection import (
+        default_tool_names,
+        platform_tool_names,
+    )
+
+    environment = base.host_environment if base is not None else LocalHostEnvironmentProbe().detect()
+    selected = set(base.tool_names) if base is not None else None
+    defaults = platform_tool_names(profile.static_default_names, environment)
+    return replace(
+        profile,
+        static_default_names=default_tool_names(defaults, selected),
+        automatic_selection_enabled=(
+            (profile.automatic_selection_enabled and active is None)
+            if activate_new is None else activate_new
+        ),
+        automatic_selection_excluded_names=platform_tool_names(
+            profile.automatic_selection_excluded_names, environment
+        ),
+    )
+
+
+def registry_default_tool_profile(
+    registry: WorkspaceToolRegistry | None,
+    *,
+    profile_id: str,
+    policy_fingerprint: str,
+    active: list[str] | None,
+    activate_new: bool | None,
+) -> DefaultToolProfileSnapshot:
+    """Snapshot enabled definitions for callers without a Product defaults profile."""
+    enabled = registry.list_enabled_definitions() if registry is not None else ()
+    return DefaultToolProfileSnapshot(
+        profile_id=profile_id, profile_revision=0,
+        static_default_names=tuple(definition.name for definition in enabled),
+        automatic_selection_policy_fingerprint=policy_fingerprint,
+        automatic_selection_enabled=active is None if activate_new is None else activate_new,
+    )
 
 
 def resolve_initial_active_tool_names(

@@ -31,8 +31,8 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management import (
     decode_plugin_enablement_migration_snapshots as decode_plugin_enablement_migration_snapshots,
 )
-from loushang.harness.plugin_management.enablement_migration import (
-    assert_captured_legacy_mutation_allowed,
+from loushang.harness.plugin_management._enablement_capture import (
+    LegacyPluginEnablementWriter,
 )
 
 _COMPATIBILITY_CACHE_ATTRIBUTE = (
@@ -50,40 +50,26 @@ class CodingPluginEnablementCompatibilityError(RuntimeError):
 
 
 @dataclass(slots=True)
-class CodingPluginEnablementCompatibilityWriter:
-    """Serialize projection publication and fence independent legacy writers."""
+class CodingPluginEnablementCompatibilityWriter(
+    LegacyPluginEnablementWriter[
+        CodingPluginLifecycleStateLayout, "CodingPluginEnablementCompatibilityWriter"
+    ]
+):
+    """Bind the shared compatibility writer to the deployed Coding records."""
 
     layout: CodingPluginLifecycleStateLayout
     _registry: _CodingPluginEnablementCompatibilityRegistry = field(repr=False)
 
-    def reconcile(self) -> None:
-        """Publish the derived view from one captured Product scope."""
-        self._registry.reconcile(
-            self,
-            capture=lambda: _capture_existing_plugin_enablement_state(self.layout),
-            project=lambda capture: project_coding_plugin_enablement_compatibility(
-                self.layout, _capture=capture
-            ),
-            coordination_missing=lambda: CodingPluginEnablementCompatibilityError(
-                "Coding Plugin lifecycle coordination evidence disappeared",
-                code="coding_plugin_compatibility_coordination_missing",
-            ),
-        )
-
-    def _assert_legacy_mutation_allowed(self, plugin_id: str) -> None:
-        key = PluginInstallationKeyV1(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope="workspace",
-            scope_id=self.layout.scope_id,
-            plugin_id=plugin_id,
-        )
-        with _capture_existing_plugin_enablement_state(self.layout) as capture:
-            if capture is not None:
-                assert_captured_legacy_mutation_allowed(
-                    capture.migration_raw,
-                    path=self.layout.enablement_migration,
-                    key=key,
-                )
+    _product_id = CODING_PRODUCT_ID
+    _installation_scope = "workspace"
+    _capture_existing = staticmethod(lambda layout: _capture_existing_plugin_enablement_state(layout))
+    _project_captured = staticmethod(
+        lambda layout, capture: project_coding_plugin_enablement_compatibility(layout, _capture=capture),
+    )
+    _coordination_missing = staticmethod(lambda: CodingPluginEnablementCompatibilityError(
+        "Coding Plugin lifecycle coordination evidence disappeared",
+        code="coding_plugin_compatibility_coordination_missing",
+    ))
 
 
 class _CodingPluginEnablementCompatibilityRegistry(

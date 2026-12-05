@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from inspect import signature
 from pathlib import Path
+from re import Pattern
 from typing import (
     Annotated,
     Any,
@@ -55,6 +56,37 @@ from loushang.harness.tools.execution import (
     ToolCallContext,
 )
 from loushang.harness.workspace.exec import ExecService
+
+
+def write_echo_extension_scaffold(
+    destination: str | Path, *, name_pattern: Pattern[str],
+) -> tuple[Path, str]:
+    """Create a trusted single-file Extension without replacing existing source."""
+
+    source = Path(destination).expanduser().absolute()
+    name = source.stem
+    if source.suffix != ".py" or name_pattern.fullmatch(name) is None:
+        raise ValueError(
+            "Extension destination must be a lowercase snake_case .py file"
+        )
+    if source.exists() or source.is_symlink():
+        raise FileExistsError(f"Extension source already exists: {source}")
+    source.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tool_name = f"{name}_echo"
+    body = (
+        "from loushang.harness.tools.authoring import direct_tool\n"
+        "from loushang.harness.tools.core import tool\n\n\n"
+        f'@tool(label="{name} Echo")\n'
+        f"async def {tool_name}(message: str) -> str:\n"
+        '    """Return the supplied message."""\n'
+        f'    return f"{name}: {{message}}"\n\n\n'
+        "def register(api):\n"
+        f"    api.register_tool(direct_tool({tool_name}))\n"
+    )
+    with source.open("x", encoding="utf-8") as output:
+        output.write(body)
+    return source, tool_name
+
 
 ToolEventSink = Callable[[Mapping[str, object]], Awaitable[None] | None]
 

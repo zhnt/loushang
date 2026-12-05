@@ -6,27 +6,57 @@ authority for a wheel at installation time.
 
 from __future__ import annotations
 
-import csv
-import io
-import re
-import stat
-import zipfile
-from base64 import urlsafe_b64encode
-from hashlib import sha256
+from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
+from typing import Protocol
 
+from loushang.harness.plugin_authoring.resource_item import (
+    AuthoredResourceWheelProfile,
+    publish_authored_resource_wheel,
+)
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
 
-_SIMPLE_ID = re.compile(r"[a-z][a-z0-9]*\Z")
-_SKILL_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
-_PROMPT_NAME = _SKILL_NAME
-_THEME_NAME = _SKILL_NAME
-_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
-_MAX_WHEEL_BYTES = 2 * 1024 * 1024
-_MAX_WHEEL_FILENAME = 180
-_MAX_TREE_BYTES = 1024 * 1024
+
+class _ResourceFactory(Protocol):
+    def __call__(self, *, contribution_id: str, locator: str) -> ResourceItemSpec: ...
+
+
+def _compile_artifacts(
+    make_resource: _ResourceFactory,
+    plugin_id: str,
+    version: str,
+    contribution_id: str,
+    locator: str,
+) -> Iterable[tuple[str, bytes]]:
+    resource_spec = make_resource(contribution_id=contribution_id, locator=locator)
+    compiled = package(id=plugin_id, version=version, contributions=(resource_spec,))
+    return ((item.path, item.content) for item in compiled.artifacts)
+
+
+_SKILL = AuthoredResourceWheelProfile(
+    "Coding data Skill",
+    255,
+    "skills/{name}",
+    partial(_compile_artifacts, resource.skill),
+    body_suffix="/SKILL.md",
+)
+_PROMPT = AuthoredResourceWheelProfile(
+    "Coding data Prompt",
+    252,
+    "prompts/{name}.md",
+    partial(_compile_artifacts, resource.prompt),
+)
+_THEME = AuthoredResourceWheelProfile(
+    "Coding data Theme",
+    64,
+    "themes/{name}.json",
+    partial(_compile_artifacts, resource.theme),
+    name_limit_reason="selection budget",
+    validate_document=parse_theme_document_v1,
+)
 
 
 def build_coding_data_skill_wheel(
@@ -43,83 +73,7 @@ def build_coding_data_skill_wheel(
     Resource kind other than Skill. Product rechecks the final wheel and scope.
     """
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Skill Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Skill version must be numeric")
-    if not isinstance(skill_name, str) or _SKILL_NAME.fullmatch(skill_name) is None:
-        raise ValueError("Coding data Skill name must be lowercase ASCII")
-    if len(skill_name) > 255:
-        raise ValueError("Coding data Skill name exceeds wheel path component budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Skill wheel filename exceeds Product limit")
-    if not isinstance(skill_document, bytes) or not skill_document:
-        raise ValueError("Coding data Skill document must be nonempty bytes")
-    try:
-        skill_document.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Coding data Skill document must be UTF-8") from exc
-
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.skill(
-            contribution_id=contribution_id,
-            locator=f"skills/{skill_name}",
-        ),
-        body_path=f"skills/{skill_name}/SKILL.md",
-        body=skill_document,
-    )
-
-
-def _build_resource_wheel(
-    *,
-    plugin_id: str,
-    version: str,
-    resource_spec: ResourceItemSpec,
-    body_path: str,
-    body: bytes,
-) -> bytes:
-    compiled = package(
-        id=plugin_id,
-        version=version,
-        contributions=(resource_spec,),
-    )
-    files = {f"{plugin_id}/{item.path}": item.content for item in compiled.artifacts}
-    files[f"{plugin_id}/{body_path}"] = body
-    dist_info = f"{plugin_id}-{version}.dist-info"
-    files[f"{dist_info}/METADATA"] = (
-        f"Metadata-Version: 2.1\nName: {plugin_id}\nVersion: {version}\n\n"
-    ).encode("ascii")
-    files[f"{dist_info}/WHEEL"] = (
-        b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n"
-    )
-    record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\n")
-    for name, body in sorted(files.items()):
-        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
-        writer.writerow((name, f"sha256={digest}", str(len(body))))
-    writer.writerow((f"{dist_info}/RECORD", "", ""))
-    files[f"{dist_info}/RECORD"] = record.getvalue().encode("utf-8")
-    if sum(len(body) for body in files.values()) > _MAX_TREE_BYTES:
-        raise ValueError(
-            f"Coding data {resource_spec.resource_kind.title()} extracted tree exceeds 1 MiB"
-        )
-
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, body in sorted(files.items()):
-            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = (stat.S_IFREG | 0o644) << 16
-            member.compress_type = zipfile.ZIP_STORED
-            archive.writestr(member, body)
-    wheel = output.getvalue()
-    if len(wheel) > _MAX_WHEEL_BYTES:
-        raise ValueError(
-            f"Coding data {resource_spec.resource_kind.title()} wheel exceeds 2 MiB"
-        )
-    return wheel
+    return _SKILL.build(plugin_id, version, contribution_id, skill_name, skill_document)
 
 
 def build_coding_data_prompt_wheel(
@@ -132,31 +86,8 @@ def build_coding_data_prompt_wheel(
 ) -> bytes:
     """Build one inert Prompt wheel for Coding Product's Prompt gate."""
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Prompt Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Prompt version must be numeric")
-    if not isinstance(prompt_name, str) or _PROMPT_NAME.fullmatch(prompt_name) is None:
-        raise ValueError("Coding data Prompt name must be lowercase ASCII")
-    if len(prompt_name) > 252:
-        raise ValueError("Coding data Prompt name exceeds wheel path component budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Prompt wheel filename exceeds Product limit")
-    if not isinstance(prompt_document, bytes) or not prompt_document:
-        raise ValueError("Coding data Prompt document must be nonempty bytes")
-    try:
-        prompt_document.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Coding data Prompt document must be UTF-8") from exc
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.prompt(
-            contribution_id=contribution_id,
-            locator=f"prompts/{prompt_name}.md",
-        ),
-        body_path=f"prompts/{prompt_name}.md",
-        body=prompt_document,
+    return _PROMPT.build(
+        plugin_id, version, contribution_id, prompt_name, prompt_document
     )
 
 
@@ -170,27 +101,7 @@ def build_coding_data_theme_wheel(
 ) -> bytes:
     """Build one style-only Theme wheel for Coding's explicit TUI selection."""
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Theme Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Theme version must be numeric")
-    if not isinstance(theme_name, str) or _THEME_NAME.fullmatch(theme_name) is None:
-        raise ValueError("Coding data Theme name must be lowercase ASCII")
-    if len(theme_name) > 64:
-        raise ValueError("Coding data Theme name exceeds selection budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Theme wheel filename exceeds Product limit")
-    parse_theme_document_v1(theme_document)
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.theme(
-            contribution_id=contribution_id,
-            locator=f"themes/{theme_name}.json",
-        ),
-        body_path=f"themes/{theme_name}.json",
-        body=theme_document,
-    )
+    return _THEME.build(plugin_id, version, contribution_id, theme_name, theme_document)
 
 
 def write_coding_data_skill_wheel(
@@ -211,12 +122,7 @@ def write_coding_data_skill_wheel(
         skill_name=skill_name,
         skill_document=skill_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 def write_coding_data_prompt_wheel(
@@ -237,12 +143,7 @@ def write_coding_data_prompt_wheel(
         prompt_name=prompt_name,
         prompt_document=prompt_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 def write_coding_data_theme_wheel(
@@ -263,12 +164,7 @@ def write_coding_data_theme_wheel(
         theme_name=theme_name,
         theme_document=theme_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 __all__ = [

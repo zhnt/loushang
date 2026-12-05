@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
 
-from loushang.harnesswork.event_log import JsonlEventLogBackend
+from loushang.harnesswork.event_log import EventLogEntry, JsonlEventLogBackend
 from loushang.harnesswork.plan_projection import project_work_plan_runs
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.application import CliBootstrapContext
 
 
 class WorkLogInspectionError(RuntimeError):
@@ -84,6 +87,39 @@ def run_work_log_inspection_operation(
     return 0
 
 
+class _WorkLogInspectionArgs(Protocol):
+    @property
+    def work_log_inspect(self) -> str | None: ...
+
+    @property
+    def work_log_run(self) -> str | None: ...
+
+    @property
+    def work_log_inspect_format(self) -> str: ...
+
+
+_WorkLogArgsT = TypeVar("_WorkLogArgsT", bound=_WorkLogInspectionArgs)
+
+
+def run_cli_work_log_inspection(
+    context: CliBootstrapContext[_WorkLogArgsT],
+    *,
+    format_error: Callable[[BaseException], str] = str,
+) -> int | None:
+    """Serve the Work query during CLI preflight without opening a Session."""
+    args = context.args
+    return run_work_log_inspection_operation(
+        path=args.work_log_inspect,
+        project_root=context.project_root,
+        run_id=args.work_log_run,
+        output_format=args.work_log_inspect_format,
+        limit=20,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        format_error=format_error,
+    )
+
+
 def resolve_work_log_path(raw_path: str | Path, project_root: Path) -> Path:
     path = Path(raw_path).expanduser()
     return path if path.is_absolute() else project_root / path
@@ -100,7 +136,7 @@ def create_work_event_log(
     return JsonlEventLogBackend(resolve_work_log_path(raw_path, project_root))
 
 
-def _work_log_text(entries: list[object]) -> str:
+def _work_log_text(entries: Sequence[EventLogEntry]) -> str:
     lines = [
         "\t".join(
             [
@@ -138,7 +174,7 @@ def _work_log_text(entries: list[object]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _work_log_plan_summary(entries: list[object]) -> str:
+def _work_log_plan_summary(entries: Sequence[EventLogEntry]) -> str:
     lines = [
         "\t".join(
             [
@@ -212,7 +248,7 @@ def _work_log_plan_step_deviation_summary(deviation: object) -> str:
     return str(deviation_type or reason or "")
 
 
-def _work_log_entry_summary(entry: object) -> dict[str, object]:
+def _work_log_entry_summary(entry: EventLogEntry) -> dict[str, object]:
     summary: dict[str, object] = {
         "entry_id": entry.entry_id,
         "entry_type": entry.entry_type,
@@ -253,49 +289,49 @@ def _work_log_entry_summary(entry: object) -> dict[str, object]:
         "file_path",
         "command",
     ):
-        value = _work_log_entry_payload_value(entry, key)
-        if isinstance(value, str | bool | int | float | list | tuple):
-            summary[key] = value
+        payload_value = _work_log_entry_payload_value(entry, key)
+        if isinstance(payload_value, str | bool | int | float | list | tuple):
+            summary[key] = payload_value
     return summary
 
 
-def _work_log_entry_kind(entry: object) -> str:
+def _work_log_entry_kind(entry: EventLogEntry) -> str:
     kind = entry.payload.get("kind")
     return kind if isinstance(kind, str) and kind else str(entry.entry_type)
 
 
-def _work_log_entry_delivery_hint(entry: object) -> str:
+def _work_log_entry_delivery_hint(entry: EventLogEntry) -> str:
     value = entry.payload.get("delivery_hint")
     return value if isinstance(value, str) else ""
 
 
-def _work_log_entry_method_id(entry: object) -> str:
+def _work_log_entry_method_id(entry: EventLogEntry) -> str:
     return _work_log_entry_string_payload_value(entry, "method_id")
 
 
-def _work_log_entry_plan_id(entry: object) -> str:
+def _work_log_entry_plan_id(entry: EventLogEntry) -> str:
     return _work_log_entry_string_payload_value(entry, "plan_id")
 
 
-def _work_log_entry_step_id(entry: object) -> str:
+def _work_log_entry_step_id(entry: EventLogEntry) -> str:
     return _work_log_entry_string_payload_value(entry, "step_id")
 
 
-def _work_log_entry_step_title(entry: object) -> str:
+def _work_log_entry_step_title(entry: EventLogEntry) -> str:
     return _work_log_entry_string_payload_value(entry, "step_title")
 
 
-def _work_log_entry_step_index(entry: object) -> int | None:
+def _work_log_entry_step_index(entry: EventLogEntry) -> int | None:
     value = _work_log_entry_payload_value(entry, "step_index")
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _work_log_entry_string_payload_value(entry: object, key: str) -> str:
+def _work_log_entry_string_payload_value(entry: EventLogEntry, key: str) -> str:
     value = _work_log_entry_payload_value(entry, key)
     return value if isinstance(value, str) else ""
 
 
-def _work_log_entry_payload_value(entry: object, key: str) -> object | None:
+def _work_log_entry_payload_value(entry: EventLogEntry, key: str) -> object | None:
     value = entry.payload.get(key)
     if value is not None:
         return value

@@ -133,6 +133,8 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
     extra: list[str],
     expected: str,
 ) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
     class Query:
         layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
 
@@ -152,12 +154,10 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
         },
     )
     out, err = StringIO(), StringIO()
-    result = application._run_coding_current_preview_cli(
-        parse_args(["--preview-current-plugins", *extra]),
-        project_root=tmp_path,
-        workspace_guard=lambda: None,
-        stdout=out,
-        stderr=err,
+    result = asyncio.run(
+        application.run_cli(
+            ["--preview-current-plugins", *extra], cwd=tmp_path, stdin=StringIO(), stdout=out, stderr=err,
+        )
     )
 
     assert result == 0, err.getvalue()
@@ -174,6 +174,8 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
 def test_preview_rejects_settings_drift_before_publishing(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
+
     class Query:
         layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
         reads = 0
@@ -191,12 +193,10 @@ def test_preview_rejects_settings_drift_before_publishing(
         lambda _query, _request: {"compiledPluginIds": []},
     )
     out, err = StringIO(), StringIO()
-    result = application._run_coding_current_preview_cli(
-        parse_args(["--preview-current-plugins"]),
-        project_root=tmp_path,
-        workspace_guard=lambda: None,
-        stdout=out,
-        stderr=err,
+    result = asyncio.run(
+        application.run_cli(
+            ["--preview-current-plugins"], cwd=tmp_path, stdin=StringIO(), stdout=out, stderr=err,
+        )
     )
     assert result == 1
     assert out.getvalue() == ""
@@ -625,10 +625,10 @@ def test_current_composition_receipt_observes_owners_without_reading_or_writing_
                 patch.setattr(manager, "get_entries", forbidden)
                 patch.setattr(manager, "append_custom_entry", forbidden)
                 patch.setattr(session, "prepare_model_call_runtime", forbidden)
-                receipt = session._build_current_coding_composition_receipt()
+                receipt = session._build_resume_composition_receipt()
                 assert receipt == expected
                 receipt["ownerGenerations"].append({"unexpected": "caller mutation"})
-                assert session._build_current_coding_composition_receipt() == expected
+                assert session._build_resume_composition_receipt() == expected
             assert path.read_bytes() == before
             assert manager.resume_runtime_publication_pending
             assert not session.execution_available

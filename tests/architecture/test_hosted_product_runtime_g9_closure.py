@@ -575,10 +575,13 @@ def test_g9_3_inventory_disposes_every_supported_surface_and_retains_current() -
     }
     composition_imports = _imports(TARGET_COMPOSITION)
     # AppHost owns construction and the explicit composition lifecycle.
-    assert composition_imports - {
+    shared_imports = composition_imports - {
         "loushang.apphost._ownership",
         "loushang.foundation._owned_tasks",
-    } == expected_imports
+    }
+    assert shared_imports == expected_imports or (
+        shared_imports == (expected_imports - {"asyncio", "inspect"}) | {"functools"}
+    )
     for path in Path("src/loushang").rglob("*.py"):
         if path not in {
             TARGET_COMPOSITION,

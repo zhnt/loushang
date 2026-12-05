@@ -33,6 +33,10 @@ class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
     pass
 
 
+class CodingWindowsWorkerReservedSettlementError(WorkerOperationError):
+    pass
+
+
 @bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerReservedNoEffectReviewV1(_WindowsReservedStageReviewMethods):

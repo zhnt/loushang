@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
@@ -14,12 +15,22 @@ from loushang.harness.plugin_authoring.reservations import (
     _authoring_reservation_view,
     _PluginAuthoringReservationView,
 )
+from loushang.harness.resources.packages._wheel_archive import (
+    _AUTHOR_PLUGIN_ID,
+    _AUTHOR_VERSION,
+    distribution_wheel_headers,
+    pack_distribution_wheel,
+    require_author_wheel_identity,
+    write_new_wheel,
+)
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
 )
 from loushang.harness.resources.plugins.declarations import (
+    PluginContributionReservation,
     PluginDeclaration,
     PluginDeclarationCodecError,
+    PluginDeclarationDocument,
     _document_digest,
     _require_identifier,
 )
@@ -54,6 +65,117 @@ _RESOURCE_ITEM_LOCATOR_KINDS = frozenset({"directory", "file"})
 _MEDIA_TYPE = re.compile(
     r"[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*"
 )
+
+
+_AUTHOR_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
+
+
+def create_author_resource_source(
+    destination: str | Path,
+    *,
+    plugin_id: str | None,
+    resource_name: str | None,
+    version: str,
+    label: str,
+    render: Callable[[str], tuple[Path, str]],
+) -> tuple[Path, Path, str, str]:
+    """Create a single declared Resource source in a new private directory."""
+    root = Path(destination).expanduser().absolute()
+    resolved_plugin_id = plugin_id if plugin_id is not None else root.name
+    if _AUTHOR_PLUGIN_ID.fullmatch(resolved_plugin_id) is None:
+        raise ValueError(f"{label} Plugin ID must be simple lowercase ASCII")
+    name = resource_name if resource_name is not None else resolved_plugin_id
+    if _AUTHOR_RESOURCE_NAME.fullmatch(name) is None:
+        raise ValueError(f"{label} Resource name must be lowercase kebab-case")
+    if _AUTHOR_VERSION.fullmatch(version) is None:
+        raise ValueError(f"{label} version must be numeric")
+    if root.exists() or root.is_symlink():
+        raise FileExistsError(f"Author source directory already exists: {root}")
+    relative_source, source_body = render(name)
+    source = root.joinpath(*canonical_plugin_relative_path(relative_source.as_posix()).parts)
+    root.mkdir(mode=0o700)
+    source.parent.mkdir(parents=True)
+    source.write_text(source_body, encoding="utf-8")
+    return root, source, resolved_plugin_id, name
+
+
+def require_authored_resource_wheel(
+    plugin_id: str,
+    version: str,
+    name: str,
+    *,
+    label: str,
+    name_budget: tuple[int, str],
+    filename_limit: int,
+) -> None:
+    """Check bounded data-Wheel paths before decoding the Resource body."""
+    require_author_wheel_identity(plugin_id, version, label=label)
+    if not isinstance(name, str) or _AUTHOR_RESOURCE_NAME.fullmatch(name) is None:
+        raise ValueError(f"{label} name must be lowercase ASCII")
+    if len(name) > name_budget[0]:
+        raise ValueError(name_budget[1])
+    if len(_authored_resource_wheel_filename(plugin_id, version)) > filename_limit:
+        raise ValueError(f"{label} wheel filename exceeds Product limit")
+
+
+def require_author_markdown_document(document: bytes, *, label: str) -> None:
+    """Check byte form before authoring a raw Markdown Resource."""
+    if not isinstance(document, bytes) or not document:
+        raise ValueError(f"{label} document must be nonempty bytes")
+    try:
+        document.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{label} document must be UTF-8") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class AuthoredResourceWheelProfile:
+    """Product rules for compiling one inert Resource Wheel."""
+
+    label: str
+    name_limit: int
+    locator_pattern: str
+    compile_artifacts: Callable[[str, str, str, str], Iterable[tuple[str, bytes]]]
+    body_suffix: str = ""
+    name_limit_reason: str = "wheel path component budget"
+    validate_document: Callable[[bytes], object] | None = None
+    filename_limit: int = 180
+    tree_limit: tuple[int, str] = (1024 * 1024, "1 MiB")
+    artifact_limit: tuple[int, str] = (2 * 1024 * 1024, "2 MiB")
+
+    def build(
+        self, plugin_id: str, version: str, contribution_id: str,
+        name: str, document: bytes,
+    ) -> bytes:
+        """Validate author input, compile the declaration, and pack the Wheel."""
+        require_authored_resource_wheel(
+            plugin_id, version, name, label=self.label,
+            name_budget=(self.name_limit, f"{self.label} name exceeds {self.name_limit_reason}"),
+            filename_limit=self.filename_limit,
+        )
+        if self.validate_document is None:
+            require_author_markdown_document(document, label=self.label)
+        else:
+            self.validate_document(document)
+        locator = self.locator_pattern.format(name=name)
+        return pack_authored_resource_wheel(
+            self.compile_artifacts(plugin_id, version, contribution_id, locator),
+            plugin_id=plugin_id, version=version,
+            body_path=locator + self.body_suffix, body=document,
+            tree_limit=(self.tree_limit[0], f"{self.label} extracted tree exceeds {self.tree_limit[1]}"),
+            artifact_limit=(self.artifact_limit[0], f"{self.label} wheel exceeds {self.artifact_limit[1]}"),
+        )
+
+
+def publish_authored_resource_wheel(
+    directory: str | Path, plugin_id: str, version: str, wheel: bytes,
+) -> Path:
+    """Publish the same data Wheel filename through the SDK and CLI."""
+    return write_new_wheel(Path(directory), _authored_resource_wheel_filename(plugin_id, version), wheel)
+
+
+def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:
+    return f"{plugin_id}-{version}-py3-none-any.whl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +221,31 @@ class ResourceItemDeclarationPayload:
     @property
     def relative_path(self) -> PurePosixPath:
         return PurePosixPath(self.locator)
+
+    def require_data_wheel_body(
+        self, root: str, members: set[str], *, reject: Callable[[], NoReturn],
+    ) -> str:
+        """Match the declared Resource to the wheel's sole content member."""
+        kind = self.resource_kind
+        if self.owner_namespace != f"resources.{kind}" or self.schema_id != f"loushang.resource.{kind}":
+            reject()
+        if kind == "skill":
+            path = f"{root}/{self.locator}/SKILL.md"
+            valid = self.locator_kind == "directory" and self.media_type == "text/markdown"
+        elif kind in {"prompt", "theme"}:
+            suffix = ".md" if kind == "prompt" else ".json"
+            media_type = "text/markdown" if kind == "prompt" else "application/json"
+            path = f"{root}/{self.locator}"
+            valid = (
+                self.locator_kind == "file" and self.media_type == media_type
+                and self.locator.startswith(f"{kind}s/") and len(self.locator.split("/")) == 2
+                and self.locator.endswith(suffix)
+            )
+        else:
+            reject()
+        if not valid or members != {path}:
+            reject()
+        return path
 
     @property
     def fingerprint(self) -> str:
@@ -439,6 +586,68 @@ _PROMPT_PATH = re.compile("[A-Za-z0-9._-]+/prompts/[A-Za-z0-9._-]+\\.md\\Z")
 _THEME_PATH = re.compile("[A-Za-z0-9._-]+/themes/[A-Za-z0-9._-]+\\.json\\Z")
 
 
+def _is_data_wheel_resource_reservation(reservation: PluginContributionReservation) -> bool:
+    return (
+        reservation.kind == "resource_item"
+        and reservation.contribution_execution_model == "data_only"
+        and reservation.declaration_source.kind == "document"
+        and reservation.declaration_source.relative_path.as_posix() == "declarations/resources.json"
+        and not reservation.requested_authorities
+        and not reservation.configuration
+        and reservation.worker_configuration is None
+    )
+
+
+def pack_authored_resource_wheel(
+    artifacts: Iterable[tuple[str, bytes]],
+    *,
+    plugin_id: str,
+    version: str,
+    body_path: str,
+    body: bytes,
+    tree_limit: tuple[int, str],
+    artifact_limit: tuple[int, str],
+) -> bytes:
+    """Package the compiled Plugin artifacts and its declared Resource body."""
+    files = {f"{plugin_id}/{path}": content for path, content in artifacts}
+    files[f"{plugin_id}/{body_path}"] = body
+    return pack_distribution_wheel(
+        files, distribution=plugin_id, version=version,
+        wheel_metadata=distribution_wheel_headers(),
+        tree_limit=tree_limit, artifact_limit=artifact_limit,
+    )
+
+
+def read_data_wheel_resource_declaration(
+    files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
+    reject: Callable[[], NoReturn],
+) -> tuple[PluginContributionReservation, PluginDeclarationDocument]:
+    """Read the inert resource declaration and match it to the manifest reservation."""
+    from loushang.harness.resources.plugins.declarations import (
+        PluginDeclarationDocumentCodec,
+    )
+    from loushang.harness.resources.plugins.manifest import PluginManifestParser
+
+    manifest = PluginManifestParser().parse_file_set(
+        files, manifest_logical_path=f"{root}/plugin.json"
+    )
+    if (
+        manifest.name != plugin_id
+        or manifest.version != version
+        or len(manifest.contribution_index.items) != 1
+    ):
+        reject()
+    reservation = manifest.contribution_index.items[0]
+    if not _is_data_wheel_resource_reservation(reservation):
+        reject()
+    document = PluginDeclarationDocumentCodec.decode_bytes(
+        files[f"{root}/declarations/resources.json"]
+    )
+    if not document.matches_reservations(plugin_id, (reservation,)):
+        reject()
+    return reservation, document
+
+
 def _inspect_legacy_local_data_wheel(
     wheel: _LegacyLocalWheelFields,
 ) -> tuple[Literal["skill", "prompt", "theme"], str]:
@@ -508,17 +717,8 @@ def _inspect_legacy_local_data_wheel(
         raise ValueError("Legacy Skill manifest is unsupported")
     reservation = manifest.contribution_index.items[0]
     if (
-        reservation.kind != "resource_item"
-        or reservation.owner != f"resources.{resource_kind}"
-        or reservation.contribution_execution_model != "data_only"
-        or (reservation.declaration_source.kind != "document")
-        or (
-            reservation.declaration_source.relative_path.as_posix()
-            != "declarations/resources.json"
-        )
-        or reservation.requested_authorities
-        or reservation.configuration
-        or (reservation.worker_configuration is not None)
+        reservation.owner != f"resources.{resource_kind}"
+        or not _is_data_wheel_resource_reservation(reservation)
     ):
         raise ValueError("Legacy Skill contribution is unsupported")
     document = PluginDeclarationDocumentCodec.decode_bytes(
@@ -528,41 +728,17 @@ def _inspect_legacy_local_data_wheel(
         raise ValueError("Legacy data declaration is unsupported")
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
-    if (
-        declaration.plugin_id != wheel.plugin_id
-        or declaration.contribution_id != reservation.contribution_id
-        or declaration.kind != reservation.kind
-        or (declaration.owner != reservation.owner)
-        or (declaration.reservation_fingerprint != reservation.fingerprint)
-        or (
-            declaration.source_descriptor_fingerprint
-            != reservation.source_descriptor_fingerprint
-        )
-        or (declaration.source_kind != "document")
-        or (declaration.contribution_execution_model not in (None, "data_only"))
-        or (declaration.worker_configuration is not None)
-        or (payload.resource_kind != resource_kind)
-        or (
-            payload.locator_kind
-            != ("directory" if resource_kind == "skill" else "file")
-        )
-        or (payload.schema_id != f"loushang.resource.{resource_kind}")
-        or (payload.schema_version != 1)
-        or (payload.owner_namespace != f"resources.{resource_kind}")
-        or (
-            payload.media_type
-            != ("application/json" if resource_kind == "theme" else "text/markdown")
-        )
-        or (
-            payload.locator
-            != (
-                body_path.removeprefix(f"{root}/").removesuffix("/SKILL.md")
-                if resource_kind == "skill"
-                else body_path.removeprefix(f"{root}/")
-            )
-        )
-    ):
+
+    def reject_payload() -> NoReturn:
         raise ValueError("Legacy data Resource payload is unsupported")
+
+    if (
+        not document.matches_reservations(wheel.plugin_id, (reservation,))
+        or payload.resource_kind != resource_kind
+        or payload.schema_version != 1
+    ):
+        reject_payload()
+    payload.require_data_wheel_body(root, {body_path}, reject=reject_payload)
     logical_path = Path(body_path.removeprefix(f"{root}/"))
     content = files[body_path].decode("utf-8").strip()
     if not content:

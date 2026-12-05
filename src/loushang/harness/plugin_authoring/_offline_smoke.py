@@ -2,31 +2,92 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
-import stat
 import subprocess
-from collections.abc import Callable, Coroutine, Iterator, Sequence
-from contextlib import contextmanager
+import sys
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from re import Pattern
+from secrets import token_hex
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from zipfile import BadZipFile, ZipFile
 
+from loushang.ai.provider._offline_adapter import OfflineModelAdapter
+from loushang.ai.types import ToolCall
 from loushang.harness.capabilities.prompt import expand_prompt_template
+from loushang.harness.plugin_authoring.input_capture import capture_authoring_input
 from loushang.harness.resources.frontmatter import strip_frontmatter
-from loushang.harness.resources.packages._file_consumption import (
-    borrowed_binary_stream,
-    closing_descriptor,
-)
 
 if TYPE_CHECKING:
+    from loushang.ai.model import Model
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.transcript.product_session import ProductTranscriptSession
+
+
+_DataResourceKind = Literal["skill", "prompt", "theme"]
+
+
+class _DataWheelSmoke(Protocol):
+    def __call__(
+        self, wheel_path: str, /, *, kind: _DataResourceKind, plugin_id: str,
+        resource_name: str,
+    ) -> dict[str, object]: ...
+
+
+class _WorkerWheelSmoke(Protocol):
+    def __call__(
+        self, wheel_path: str, /, *, plugin_id: str, contribution_id: str, owner_id: str,
+    ) -> dict[str, object]: ...
+
+
+def run_authoring_wheel_smoke_cli(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    smoke_data: _DataWheelSmoke,
+    smoke_worker: _WorkerWheelSmoke,
+) -> int:
+    """Run the selected offline Wheel proof and emit its report."""
+    parser = argparse.ArgumentParser(prog=program, description=description)
+    parser.add_argument("wheel_file")
+    parser.add_argument(
+        "--kind", choices=("skill", "prompt", "theme", "worker"), required=True
+    )
+    parser.add_argument("--plugin-id", required=True)
+    parser.add_argument("--resource-name")
+    parser.add_argument("--contribution-id")
+    parser.add_argument("--owner-id")
+    args = parser.parse_args(argv)
+    if args.kind == "worker":
+        if args.resource_name is not None:
+            parser.error("--resource-name is for data Resources only")
+        if args.contribution_id is None or args.owner_id is None:
+            parser.error("Worker smoke requires --contribution-id and --owner-id")
+        report = smoke_worker(
+            args.wheel_file, plugin_id=args.plugin_id,
+            contribution_id=args.contribution_id, owner_id=args.owner_id,
+        )
+    else:
+        if args.resource_name is None:
+            parser.error("Data Resource smoke requires --resource-name")
+        if args.contribution_id is not None or args.owner_id is not None:
+            parser.error("--contribution-id and --owner-id are for Worker only")
+        report = smoke_data(
+            args.wheel_file, kind=args.kind, plugin_id=args.plugin_id,
+            resource_name=args.resource_name,
+        )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
 
 
 class _AuthoringSmokeContext(Protocol):
@@ -42,6 +103,59 @@ class _AuthoringSmokeSessionPort(Protocol):
     async def prompt(self, user_input: str, /) -> None: ...
 
     def get_session_context(self) -> _AuthoringSmokeContext: ...
+
+
+class _AuthoringResourceSessionPort(Protocol):
+    @property
+    def resource_bundle(self) -> ResourceBundle | None: ...
+
+    async def prompt(self, user_input: str, /) -> None: ...
+
+
+class _DisposableAuthoringSession(_AuthoringSmokeSessionPort, _AuthoringResourceSessionPort, Protocol):
+    async def dispose(self) -> None: ...
+
+
+_TranscriptT = TypeVar("_TranscriptT", bound="ProductTranscriptSession")
+_SessionT = TypeVar("_SessionT", bound=_DisposableAuthoringSession)
+
+
+@dataclass(frozen=True, slots=True)
+class OfflineAuthoringModel:
+    """Model identity for a disposable authoring proof over the existing Session."""
+
+    api_prefix: str
+    response_id: str
+    response_text: str
+    model_id: str
+    model_name: str
+    endpoint: str
+
+    @asynccontextmanager
+    async def hold_session(
+        self,
+        transcript_type: type[_TranscriptT],
+        build_session: Callable[[_TranscriptT, Model], _SessionT],
+        *,
+        workspace: Path,
+        session_dir: Path,
+        tool_call: ToolCall | None = None,
+    ) -> AsyncIterator[tuple[_TranscriptT, _SessionT]]:
+        adapter = OfflineModelAdapter(
+            f"{self.api_prefix}-{token_hex(8)}", response_id=self.response_id,
+            text=self.response_text, tool_call=tool_call,
+        )
+        with adapter.registered():
+            manager = await transcript_type.new(
+                session_dir=session_dir, cwd=str(workspace), persist=True,
+            )
+            session = build_session(manager, adapter.model(
+                model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
+            ))
+            try:
+                yield manager, session
+            finally:
+                await session.dispose()
 
 
 class _SelectionRefusal(RuntimeError):
@@ -121,55 +235,6 @@ def require_authoring_tool_result(
     )
     if expected_text is not None and expected_text not in result_text:
         raise RuntimeError("Tool result did not contain the expected text")
-
-
-def capture_authoring_input(
-    path: Path,
-    *,
-    maximum_bytes: int,
-    invalid_input: str,
-    changed_before_read: str,
-    changed_during_read: str,
-    require_visible_source: bool = False,
-) -> bytes:
-    """Capture one bounded regular file before opening a disposable workspace."""
-    before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= maximum_bytes:
-        raise ValueError(invalid_input)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with (
-        closing_descriptor(os.open(path, flags)) as descriptor,
-        borrowed_binary_stream(descriptor, "rb") as stream,
-    ):
-        opened = os.fstat(descriptor)
-        if not stat.S_ISREG(opened.st_mode) or (
-            opened.st_dev,
-            opened.st_ino,
-            opened.st_size,
-        ) != (before.st_dev, before.st_ino, before.st_size):
-            raise ValueError(changed_before_read)
-        body = stream.read(maximum_bytes + 1)
-        after = os.fstat(descriptor)
-    if (
-        not 0 < len(body) <= maximum_bytes
-        or _file_revision(opened) != _file_revision(after)
-    ):
-        raise ValueError(changed_during_read)
-    if require_visible_source and (
-        len(body) != before.st_size or path.stat().st_ino != before.st_ino
-    ):
-        raise ValueError(changed_during_read)
-    return body
-
-
-def _file_revision(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
-    return (
-        metadata.st_dev,
-        metadata.st_ino,
-        metadata.st_size,
-        metadata.st_mtime_ns,
-        metadata.st_ctime_ns,
-    )
 
 
 @contextmanager
@@ -320,6 +385,31 @@ async def prove_authoring_extension_tool(
     report["toolUse"] = "passed"
 
 
+async def prove_offline_authoring_extension(
+    model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[_TranscriptT, Model], _DisposableAuthoringSession],
+    *,
+    workspace: Path,
+    extension_name: str,
+    tool_name: str,
+    arguments: dict[str, object],
+    expected_text: str | None,
+    session_label: str,
+    report: dict[str, object],
+) -> None:
+    """Run and observe one trusted Extension call on a disposable Session."""
+    tool_call = ToolCall(type="toolCall", id="extension-smoke-call", name=tool_name, arguments=arguments)
+    async with model.hold_session(
+        transcript_type, build_session, workspace=workspace,
+        session_dir=workspace / ".loushang-sessions", tool_call=tool_call,
+    ) as (_, session):
+        await prove_authoring_extension_tool(
+            session, extension_name=extension_name, tool_name=tool_name,
+            expected_text=expected_text, session_label=session_label, report=report,
+        )
+
+
 @contextmanager
 def hold_authoring_wheel(
     path: str | Path,
@@ -373,63 +463,102 @@ def hold_authoring_wheel(
 
 
 def smoke_data_plugin_use(
-    report: dict[str, object],
     *,
-    root: Path,
-    workspace: Path,
-    wheel: Path,
+    wheel_path: str | Path,
+    bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
     plugin_id: str,
-    kind: Literal["skill", "prompt", "theme"],
+    kind: _DataResourceKind,
     resource_name: str,
     invocation_arguments: str,
     run_cli: Callable[..., Coroutine[object, object, int]],
     cli_label: str,
-    prove_resource_use: Callable[[str], Coroutine[object, object, None]],
-    after_enable: Callable[[], None] | None = None,
+    plugin_id_pattern: Pattern[str],
+    resource_name_pattern: Pattern[str],
+    offline_model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[_TranscriptT, Model, _ProductSettingsT], _DisposableAuthoringSession],
+    prove_theme: Callable[[str, _ProductSettingsT, ResourceBundle], None],
+    after_enable: Callable[[_ProductSettingsT], None] | None = None,
 ) -> dict[str, object]:
     """Prove the standard Package install and enable before checking resource use."""
-    def command(*args: str) -> str | None:
-        stderr = StringIO()
-        try:
-            result = asyncio.run(run_cli(
-                list(args), cwd=workspace, stdin=StringIO(), stdout=StringIO(), stderr=stderr,
-            ))
-        except Exception as exc:
-            return f"{type(exc).__name__}: {exc}"
-        if result != 0:
-            return stderr.getvalue().strip()[-1000:] or f"{cli_label} returned {result}"
-        return None
+    report: dict[str, object] = {
+        "status": "failed",
+        "artifactSha256": None,
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "productUse": "not_checked",
+        "modelTransport": "offline",
+        "workspace": "disposable",
+    }
+    if os.name != "posix":
+        return record_product_smoke_failure(report, "artifact", "ordinary_posix_product_required")
+    if kind not in {"skill", "prompt", "theme"} or plugin_id_pattern.fullmatch(plugin_id) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_profile_identity")
+    if resource_name_pattern.fullmatch(resource_name) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_resource_name")
 
-    refusal = command("--install-package", str(wheel), "--package-scope", "project")
-    if refusal is not None:
-        return record_product_smoke_failure(
-            report, "product_admission", "product_install_refused", refusal, root
-        )
-    report["productAdmission"] = "passed"
-    refusal = command("--enable-plugin", plugin_id)
-    if refusal is not None:
-        return record_product_smoke_failure(
-            report, "product_selection", "product_enable_refused", refusal, root
-        )
-    if after_enable is not None:
-        after_enable()
-    try:
-        body = _read_authoring_resource_body(
-            wheel, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
-            arguments=invocation_arguments,
-        )
-        asyncio.run(prove_resource_use(body))
-    except _SelectionRefusal as exc:
-        stage, code, detail = "product_selection", "resource_not_selected", str(exc)
-    except _UseRefusal as exc:
-        report["productSelection"] = "passed"
-        stage, code, detail = "product_use", "resource_use_unproven", str(exc)
-    except Exception as exc:
-        stage, code, detail = "product_selection", "resource_selection_unproven", str(exc)
-    else:
-        report.update(productSelection="passed", productUse="passed", status="passed")
-        return report
-    return record_product_smoke_failure(report, stage, code, detail, root)
+    async def prove_resource_use(
+        body: str, workspace: Path, session_root: Path, settings: _ProductSettingsT,
+    ) -> None:
+        async with offline_model.hold_session(
+            transcript_type, lambda manager, model: build_session(manager, model, settings),
+            workspace=workspace, session_dir=session_root,
+        ) as (manager, session):
+            await prove_authoring_session_resource_use(
+                session, manager, kind=kind, resource_name=resource_name,
+                invocation_arguments=invocation_arguments, expected_body=body,
+                prove_theme=partial(prove_theme, body, settings),
+            )
+
+    with hold_authoring_wheel(
+        wheel_path, report, native_worker=False, bind_product=bind_product,
+    ) as prepared:
+        if prepared is None:
+            return report
+        root, workspace, wheel, settings = prepared
+
+        def command(*args: str) -> str | None:
+            stderr = StringIO()
+            try:
+                result = asyncio.run(run_cli(
+                    list(args), cwd=workspace, stdin=StringIO(), stdout=StringIO(), stderr=stderr,
+                ))
+            except Exception as exc:
+                return f"{type(exc).__name__}: {exc}"
+            if result != 0:
+                return stderr.getvalue().strip()[-1000:] or f"{cli_label} returned {result}"
+            return None
+
+        refusal = command("--install-package", str(wheel), "--package-scope", "project")
+        if refusal is not None:
+            return record_product_smoke_failure(
+                report, "product_admission", "product_install_refused", refusal, root
+            )
+        report["productAdmission"] = "passed"
+        refusal = command("--enable-plugin", plugin_id)
+        if refusal is not None:
+            return record_product_smoke_failure(
+                report, "product_selection", "product_enable_refused", refusal, root
+            )
+        if after_enable is not None:
+            after_enable(settings)
+        try:
+            body = _read_authoring_resource_body(
+                wheel, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
+                arguments=invocation_arguments,
+            )
+            asyncio.run(prove_resource_use(body, workspace, root / "sessions", settings))
+        except _SelectionRefusal as exc:
+            stage, code, detail = "product_selection", "resource_not_selected", str(exc)
+        except _UseRefusal as exc:
+            report["productSelection"] = "passed"
+            stage, code, detail = "product_use", "resource_use_unproven", str(exc)
+        except Exception as exc:
+            stage, code, detail = "product_selection", "resource_selection_unproven", str(exc)
+        else:
+            report.update(productSelection="passed", productUse="passed", status="passed")
+            return report
+        return record_product_smoke_failure(report, stage, code, detail, root)
 
 
 def prove_prepared_authoring_resource_use(
@@ -453,6 +582,38 @@ def prove_prepared_authoring_resource_use(
             raise RuntimeError("raw slash invocation remained in prepared user message")
 
 
+async def prove_authoring_session_resource_use(
+    session: _AuthoringResourceSessionPort,
+    transcript: ProductTranscriptSession,
+    *,
+    kind: _DataResourceKind,
+    resource_name: str,
+    invocation_arguments: str,
+    expected_body: str,
+    prove_theme: Callable[[ResourceBundle], None],
+) -> None:
+    """Check the selected Resource and its actual offline consumer."""
+    bundle = require_authoring_resource_selection(
+        session.resource_bundle, kind=kind, name=resource_name
+    )
+    if kind == "theme":
+        try:
+            prove_theme(bundle)
+        except Exception as exc:
+            raise _UseRefusal(str(exc)) from exc
+        return
+
+    command = f"/skill:{resource_name}" if kind == "skill" else f"/{resource_name}"
+    invocation = f"{command} {invocation_arguments}"
+    try:
+        await session.prompt(invocation)
+        prove_prepared_authoring_resource_use(
+            transcript, invocation=invocation, expected_body=expected_body,
+        )
+    except Exception as exc:
+        raise _UseRefusal(str(exc)) from exc
+
+
 def _user_message_text(logical_input: object) -> Iterator[str]:
     if not isinstance(logical_input, dict):
         return
@@ -473,101 +634,142 @@ def _user_message_text(logical_input: object) -> Iterator[str]:
                         yield value
 
 
+_WorkerSettingsCo = TypeVar("_WorkerSettingsCo", covariant=True)
+
+
+class _WorkerAuthoringProduct(Protocol[_WorkerSettingsCo]):
+    def __call__(
+        self, root: Path, workspace: Path, /, *, windows_candidate: bool,
+    ) -> tuple[_WorkerSettingsCo, Callable[[], object]]: ...
+
+
 def smoke_worker_candidate_selection(
-    report: dict[str, object],
     *,
-    root: Path,
-    command_prefix: tuple[str, ...],
-    wheel: Path,
+    wheel_path: str | Path,
+    bind_product: _WorkerAuthoringProduct[_ProductSettingsT],
+    linux_command_module: str,
+    windows_command_module: str,
     plugin_id: str,
+    plugin_id_pattern: Pattern[str],
     contribution_id: str,
     owner_id: str,
-    native_platform: Literal["linux-x86_64", "windows-amd64"],
+    smoke_profile: str,
 ) -> dict[str, object]:
     """Exercise native candidate admission and read-back in an authoring workspace."""
+    report: dict[str, object] = {
+        "status": "failed",
+        "smokeProfile": smoke_profile,
+        "artifactSha256": None,
+        "productAdmission": "not_checked",
+        "productSelection": "not_checked",
+        "nativeRelease": "not_checked",
+        "productUse": "not_checked",
+        "workspace": "disposable",
+    }
+    native_platform: Literal["linux-x86_64", "windows-amd64"]
+    if sys.platform == "linux" and os.name == "posix":
+        native_platform = "linux-x86_64"
+    elif sys.platform == "win32" and os.name == "nt":
+        native_platform = "windows-amd64"
+    else:
+        return record_product_smoke_failure(report, "artifact", "native_worker_candidate_required")
+    if plugin_id_pattern.fullmatch(plugin_id) is None:
+        return record_product_smoke_failure(report, "artifact", "invalid_profile_identity")
+    windows = native_platform == "windows-amd64"
+    with hold_authoring_wheel(
+        wheel_path, report, native_worker=True,
+        bind_product=partial(bind_product, windows_candidate=windows),
+    ) as prepared:
+        if prepared is None:
+            return report
+        root, workspace, wheel, _ = prepared
+        command_prefix = (
+            sys.executable, "-m", windows_command_module if windows else linux_command_module,
+            "--workspace", str(workspace), *(("--windows-candidate",) if windows else ()),
+        )
 
-    def command(action: str, *arguments: str) -> dict[str, object]:
-        completed = subprocess.run(
-            (*command_prefix, action, *arguments),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=120,
-        )
-        if completed.returncode != 0:
-            raise RuntimeError(completed.stderr.strip()[-1000:] or "Worker command refused")
-        result = json.loads(completed.stdout)
-        if not isinstance(result, dict):
-            raise ValueError("Worker command returned an invalid Product result")
-        return result
+        def command(action: str, *arguments: str) -> dict[str, object]:
+            completed = subprocess.run(
+                (*command_prefix, action, *arguments),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=120,
+            )
+            if completed.returncode != 0:
+                raise RuntimeError(completed.stderr.strip()[-1000:] or "Worker command refused")
+            result = json.loads(completed.stdout)
+            if not isinstance(result, dict):
+                raise ValueError("Worker command returned an invalid Product result")
+            return result
 
-    linux = native_platform == "linux-x86_64"
-    failure_stage = "product_admission"
-    try:
-        capture = command(
-            "candidate-capture",
-            "--wheel",
-            str(wheel),
-            "--contribution-id",
-            contribution_id,
-            "--owner-id",
-            owner_id,
-            *(("--native-platform", native_platform) if linux else ()),
-        )
-        binding = capture["workerCandidateBinding"]
-        if not isinstance(binding, dict) or binding.get("pluginId") != plugin_id:
-            raise ValueError("Captured Worker identity differs from request")
-        digest = binding["artifactDigest"]
-        if digest != report["artifactSha256"]:
-            raise ValueError("Captured Worker differs from the author Wheel")
-        candidate = ("--plugin-id", plugin_id, "--artifact-digest", digest)
-        installed = command(
-            "candidate-install", *candidate, "--operation-id", "author-smoke-install"
-        )
-        report["productAdmission"] = "passed"
-        failure_stage = "product_selection"
-        install_result = installed["candidateInstall"]
-        if not isinstance(install_result, dict):
-            raise ValueError("Product install result is unavailable")
-        revision = install_result["inventoryRevision"]
-        if type(revision) is not int:
-            raise ValueError("Product inventory revision is unavailable")
-        command(
-            "candidate-enable",
-            *candidate,
-            "--operation-id",
-            "author-smoke-enable",
-            "--expected-inventory-revision",
-            str(revision),
-        )
-        status = command(
-            "candidate-status" if linux else "candidate-selection", "--plugin-id", plugin_id
-        )
-        selection = status["candidateSelection"]
-        if not isinstance(selection, dict) or selection.get("stage") != "observed_in_read":
-            raise ValueError("Selected Worker was not observed in Product")
-        if linux:
-            selected = (
-                status.get("snapshotStatus") == "partial_evidence"
-                and status.get("candidateOptInAlignment") == "not_allowed"
+        linux = native_platform == "linux-x86_64"
+        failure_stage = "product_admission"
+        try:
+            capture = command(
+                "candidate-capture",
+                "--wheel",
+                str(wheel),
+                "--contribution-id",
+                contribution_id,
+                "--owner-id",
+                owner_id,
+                *(("--native-platform", native_platform) if linux else ()),
             )
-        else:
-            selected = (
-                selection.get("pluginId") == plugin_id
-                and selection.get("artifactDigest") == digest
-                and status.get("productUse") == "not_checked"
+            binding = capture["workerCandidateBinding"]
+            if not isinstance(binding, dict) or binding.get("pluginId") != plugin_id:
+                raise ValueError("Captured Worker identity differs from request")
+            digest = binding["artifactDigest"]
+            if digest != report["artifactSha256"]:
+                raise ValueError("Captured Worker differs from the author Wheel")
+            candidate = ("--plugin-id", plugin_id, "--artifact-digest", digest)
+            installed = command(
+                "candidate-install", *candidate, "--operation-id", "author-smoke-install"
             )
-        if not selected:
-            raise ValueError("Selected Worker was not observed in Product")
-    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        code = (
-            "worker_candidate_admission_refused"
-            if failure_stage == "product_admission"
-            else "worker_candidate_selection_refused"
-        )
-        return record_product_smoke_failure(report, failure_stage, code, str(exc), root)
-    report["productSelection"] = "passed"
-    report["selectedPluginVersion"] = selection["pluginVersion"]
-    report["status"] = "passed"
-    return report
+            report["productAdmission"] = "passed"
+            failure_stage = "product_selection"
+            install_result = installed["candidateInstall"]
+            if not isinstance(install_result, dict):
+                raise ValueError("Product install result is unavailable")
+            revision = install_result["inventoryRevision"]
+            if type(revision) is not int:
+                raise ValueError("Product inventory revision is unavailable")
+            command(
+                "candidate-enable",
+                *candidate,
+                "--operation-id",
+                "author-smoke-enable",
+                "--expected-inventory-revision",
+                str(revision),
+            )
+            status = command(
+                "candidate-status" if linux else "candidate-selection", "--plugin-id", plugin_id
+            )
+            selection = status["candidateSelection"]
+            if not isinstance(selection, dict) or selection.get("stage") != "observed_in_read":
+                raise ValueError("Selected Worker was not observed in Product")
+            if linux:
+                selected = (
+                    status.get("snapshotStatus") == "partial_evidence"
+                    and status.get("candidateOptInAlignment") == "not_allowed"
+                )
+            else:
+                selected = (
+                    selection.get("pluginId") == plugin_id
+                    and selection.get("artifactDigest") == digest
+                    and status.get("productUse") == "not_checked"
+                )
+            if not selected:
+                raise ValueError("Selected Worker was not observed in Product")
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            code = (
+                "worker_candidate_admission_refused"
+                if failure_stage == "product_admission"
+                else "worker_candidate_selection_refused"
+            )
+            return record_product_smoke_failure(report, failure_stage, code, str(exc), root)
+        report["productSelection"] = "passed"
+        report["selectedPluginVersion"] = selection["pluginVersion"]
+        report["status"] = "passed"
+        return report

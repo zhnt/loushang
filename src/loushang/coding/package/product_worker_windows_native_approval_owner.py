@@ -16,7 +16,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
 from .product_worker_windows_backend_release import (
     CodingWindowsWorkerBackendMaterialReviewV1,
-    review_coding_windows_worker_backend_release,
 )
 from .product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -49,11 +48,7 @@ class CodingWindowsWorkerNativeApprovalOwner(
         return self._change_backend_approval(
             operation_id=operation_id,
             expected_generation=expected_generation,
-            action="approve",
-            review=review_coding_windows_worker_backend_release(
-                self._product, loushang_wheel=loushang_wheel
-            ),
-            review_id=review_id,
+            release=(loushang_wheel, review_id),
         )
 
     def revoke(
@@ -64,7 +59,7 @@ class CodingWindowsWorkerNativeApprovalOwner(
         return self._change_backend_approval(
             operation_id=operation_id,
             expected_generation=expected_generation,
-            action="revoke",
+            release=None,
         )
 
 

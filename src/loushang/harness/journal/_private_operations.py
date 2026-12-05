@@ -9,7 +9,7 @@ import asyncio
 import os
 import re
 import stat
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -33,6 +33,7 @@ from .types import (
 
 _SELECTION_RECORD_VERSION = 1
 _SelectionOperation = Literal["enable", "rollback"]
+_SelectionCommand = Literal["status", "run", "rollback", "enable"]
 _SelectionState = Literal["unconfigured", "enabled", "disabled"]
 _OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
 
@@ -136,6 +137,7 @@ class _SelectionSnapshotMethods:
 
 RecordT = TypeVar("RecordT", bound=_SelectionRecordMethods)
 SnapshotT = TypeVar("SnapshotT", bound=_SelectionSnapshotMethods)
+_SelectionResultT = TypeVar("_SelectionResultT")
 _JournalFailure = Literal["busy", "corrupt", "unsafe", "write_failed"]
 
 
@@ -203,6 +205,37 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
             operation_id=operation_id,
             timeout_seconds=timeout_seconds,
         )
+
+    async def execute_selection_command(
+        self,
+        operation: _SelectionCommand,
+        *,
+        timeout_seconds: float,
+        new_operation_id: Callable[[], str],
+        run_admitted: Callable[[SnapshotT], Awaitable[_SelectionResultT]],
+        report_selection: Callable[[_SelectionCommand, SnapshotT], _SelectionResultT],
+        report_failure: Callable[[_SelectionCommand, str, int], _SelectionResultT],
+    ) -> _SelectionResultT:
+        """Serialize control changes, reads and the admitted operation."""
+        try:
+            if operation == "status":
+                snapshot = await self.snapshot_async(timeout_seconds=timeout_seconds)
+            elif operation == "enable":
+                snapshot = await self.enable_async(
+                    operation_id=new_operation_id(), timeout_seconds=timeout_seconds,
+                )
+            elif operation == "rollback":
+                snapshot = await self.rollback_async(
+                    operation_id=new_operation_id(), timeout_seconds=timeout_seconds,
+                )
+            else:
+                async with self.admitted_run_async(timeout_seconds=timeout_seconds) as snapshot:
+                    return await run_admitted(snapshot)
+            return report_selection(operation, snapshot)
+        except self._domain_error_type as error:
+            return report_failure(
+                operation, getattr(error, "code"), getattr(error, "selection_generation"),
+            )
 
     def _transition(
         self,

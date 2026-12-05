@@ -14,9 +14,6 @@ CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
-    CODING_ROOT / "package/product_worker_windows_reserved_settlement.py": {
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_windows_payload_inventory.py": {
         "loushang.harness.worker.payload._windows_stage_io",
         "loushang.harness.worker.contracts",
@@ -102,10 +99,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._preparation",
         "loushang.harness.worker.contracts",
     },
-    CODING_ROOT / "package/product_worker_no_effect_closure.py": {
-        "loushang.harness.worker.history._no_effect",
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_registered_payload_repair.py": {"loushang.harness.worker.history._retention", "loushang.harness.worker.journal", "loushang.harness.worker.payload._records", "loushang.harness.worker.payload._storage"},
     CODING_ROOT / "package/product_worker_registered_recovery.py": {
         "loushang.harness.worker.history._retention",
@@ -183,7 +176,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_windows_pending_host.py": {
         'loushang.harness.worker._ordinary_prepare',
-        'loushang.harness.worker.history._windows_product_journals',
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_session_composition.py": {
@@ -234,9 +226,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {
         'loushang.harness.worker.history._windows_stage_review_wire',
     },
-    CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py": {
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_history_checkpoint.py": {
         "loushang.harness.worker.history._checkpoint_commands",
         "loushang.harness.worker.history._checkpoint_history",
@@ -272,7 +261,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._snapshot",
         "loushang.harness.worker.history._snapshot_io",
-        "loushang.harness.worker._segmented_history",
         "loushang.harness.worker.history._read_v2",
     },
     CODING_ROOT / "package/product_worker_no_effect_archive_v2.py": {
@@ -321,19 +309,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_persisted_bases.py": {
         "loushang.harness.worker.history._windows_persisted",
     },
-    CODING_ROOT / "package/product_worker_gc_references.py": {"loushang.harness.worker.history._retention"},
-    CODING_ROOT / "package/product_worker_history_commit_v2.py": {
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_history_preflight_v2.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._publication",
-    },
-    CODING_ROOT / "package/product_worker_history_retire_v2.py": {
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_history_rotate_v2.py": {
-        "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_opt_in_owner.py": {
         "loushang.harness.worker.contracts",
@@ -345,12 +323,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker._windows_provisioning_journal",
     },
     CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_windows_partial_stage_retirement.py": {
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py": {
         "loushang.harness.worker.contracts",
     },
 }
@@ -509,10 +481,8 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     no_effect = fingerprints | {"no_effect_history_matches"}
     proof_members = {
         CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {"launch_matches_intent"},
-        CODING_ROOT / "package/product_worker_windows_crash_stage_retirement.py": fingerprints,
         CODING_ROOT / "package/product_worker_windows_reserved_review.py": no_effect,
         CODING_ROOT / "package/product_worker_windows_stage_retirement.py": fingerprints,
-        CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py": no_effect,
     }
     optional_retirement_proofs = {
         path
@@ -631,9 +601,10 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
 def test_c54_default_is_current_and_selection_is_exact() -> None:
     binding = _function_source(CANARY, "bind_coding_product_worker_canary")
     route = _function_source(CANARY_LIFECYCLE, "_classify_worker_attempt_route")
-    selected = _function_source(CANARY_LIFECYCLE, "_bind_selected_worker_components")
+    selected = _function_source(CANARY_LIFECYCLE, "_bind_product_worker_attempt")
     assert "policy: ProductWorkerActivationPolicyV1 | None = None" in binding
-    assert "_classify_worker_attempt_route(" in binding
+    assert "_bind_product_worker_attempt(" in binding
+    assert "_classify_worker_attempt_route(" in selected
     assert 'return "worker_product_missing", "current"' in route
     assert "product_id=CODING_PRODUCT_ID" in binding and "policy.product_id != product_id" in route
     assert "policy.enabled" in route
@@ -651,7 +622,8 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
 
 
 def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
-    session = _function_source(CANARY, "_validate_session")
+    binding = _function_source(CANARY, "bind_coding_product_worker_canary")
+    session = _function_source(CANARY_LIFECYCLE, "_validate_worker_attempt_session")
     locator_source = Path("src/loushang/harness/transcript/_attached_discovery.py")
     locator = _function_source(
         locator_source,
@@ -666,11 +638,9 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
         "CodingProductWorkerCanary",
         "receipt_for_entrypoint",
     )
-    for token in (
-        "validate_product_session",
-        "coding_product_worker_session_fingerprint",
-    ):
-        assert token in session
+    assert "validate_product_session" in session
+    assert "session_fingerprint=coding_product_worker_session_fingerprint" in binding
+    assert "fingerprint=session_fingerprint" in session
     assert "_read_worker_session_locator(" in session and "locator.revision" in (
         _function_source(locator_source, "_read_worker_session_locator")
     )

@@ -300,6 +300,45 @@ class PrivateDataDeletionJournal(
         )
         return events
 
+class PosixProductDeletionJournal(PrivateDataDeletionJournal[_TargetT, _EventT]):
+    """Apply the same Product target and identity policy on preview and execution."""
+
+    _posix_owner_id: str
+    _posix_capture: Callable[..., _TargetT]
+    _posix_tombstone_name: Callable[[_EventT], str]
+    _posix_receipt_id: Callable[
+        [PluginPrivateDataDeletionPlanV1, PluginPrivateDataDeletionConfirmationV1], str
+    ]
+
+    def preview_target(
+        self, key: PluginInstallationKeyV1, root: Path, *, private_base: Path
+    ) -> PluginPrivateDataDeletionPlanV1:
+        return self.preview_plan(
+            key,
+            owner_id=self._posix_owner_id,
+            capture_target=partial(self._posix_capture, root, private_base=private_base),
+        )
+
+    def execute_bound_posix(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        hold_target: Callable[[PluginInstallationKeyV1], AbstractContextManager[Path]],
+        private_base: Path,
+        io: PrivatePosixTreeIO,
+        confirmations: PluginPrivateDataConfirmationAuthorityPort,
+        desired_snapshot: Callable[[], PluginDesiredStateSnapshotV1],
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        return self.execute_confirmed_posix(
+            plan, confirmation, owner_id=self._posix_owner_id, io=io,
+            hold_target=hold_target, capture=partial(self._posix_capture, private_base=private_base),
+            confirmations=confirmations, desired_snapshot=desired_snapshot,
+            tombstone_name=self._posix_tombstone_name,
+            receipt_id=partial(self._posix_receipt_id, plan, confirmation),
+        )
+
+
 def _open_start(
     events: tuple[_EventT, ...],
 ) -> _EventT | None:

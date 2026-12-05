@@ -2,27 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path as Path
 
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.authorization import (
-    EffectiveExecutionProfile,
-    ExecutionProfileProvider,
+    EffectiveExecutionProfile,  # noqa: F401 (record annotation)
+    ExecutionProfileProvider,  # noqa: F401 (record annotation)
 )
 from loushang.harness.workspace.operations import (
-    ToolOperations,
+    ToolOperations,  # noqa: F401 (record annotation)
     WorkspaceOperationAdmission,
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkspaceOperations(WorkspaceOperationAdmission):
     """Constrain filesystem operations to one admitted Coding workspace."""
 
-    root: Path
-    operations: ToolOperations
-    execution_profile: EffectiveExecutionProfile
-    execution_profile_provider: ExecutionProfileProvider | None = None
     _profile_type_error = "Coding workspace operations require an EffectiveExecutionProfile"
 
 

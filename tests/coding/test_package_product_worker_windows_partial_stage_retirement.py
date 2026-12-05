@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from loushang.coding.package import (
-    product_worker_windows_partial_stage_retirement as retirement,
+    product_worker_windows_stage_retirement as retirement,
 )
 from loushang.coding.package.product_worker_windows_partial_stage_review import (
     CodingWindowsWorkerPartialStageReviewV1,
@@ -48,15 +48,15 @@ def test_windows_worker_partial_retirement_requires_all_exact_receipts(
         supervisor_revision=None,
         supervisor_process_settled=None,
     )
-    monkeypatch.setattr(type(retirement._operations.records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._operations.records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._operations.records), "read_root_intent", lambda *_: receipt
+        type(retirement._PARTIAL_STAGE.records), "read_root_intent", lambda *_: receipt
     )
     monkeypatch.setattr(
-        type(retirement._operations), "other_artifact", lambda *_: False
+        type(retirement._PARTIAL_STAGE), "other_artifact", lambda *_: False
     )
-    retirement._operations.require_completed(  # type: ignore[arg-type]
+    retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
         None, attempt
     )
 
@@ -68,11 +68,11 @@ def test_windows_worker_partial_retirement_requires_all_exact_receipts(
             retirement.CodingWindowsWorkerPartialStageRetirementError,
             match="coding_worker_partial_retirement_history_unverified",
         ):
-            retirement._operations.require_completed(  # type: ignore[arg-type]
+            retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
                 None, changed
             )
-    monkeypatch.setattr(type(retirement._operations.records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._PARTIAL_STAGE.records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerPartialStageRetirementError):
-        retirement._operations.require_completed(  # type: ignore[arg-type]
+        retirement._PARTIAL_STAGE.require_completed(  # type: ignore[arg-type]
             None, attempt
         )

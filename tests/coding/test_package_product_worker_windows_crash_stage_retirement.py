@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
+import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 import loushang.harness.package_product._windows_worker_retirement as retirement_owner
 import loushang.harness.package_product._worker_windows_attempt as worker_attempt
@@ -16,8 +16,8 @@ from loushang.coding.package.product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _current_after_verified_retirements_under_gc_guard,
 )
 
 
@@ -110,7 +110,7 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
             missing_proofs=state["missing"],
         ),
     )
-    operations = retirement._operations
+    operations = retirement._CRASH_STAGE
     monkeypatch.setattr(
         type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
@@ -244,10 +244,10 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
     monkeypatch.setattr(worker_attempt, "os", os_port)
     monkeypatch.setattr(worker_attempt, "WindowsPrivateDirectoryAcl", acl_guard)
     monkeypatch.setattr(
-        type(retirement._operations), "require_no_other", lambda *_a: None
+        type(retirement._CRASH_STAGE), "require_no_other", lambda *_a: None
     )
     monkeypatch.setattr(
-        type(retirement._operations),
+        type(retirement._CRASH_STAGE),
         "require_history",
         lambda *_a, stage_present, **_k: events.append("history." + str(stage_present)),
     )
@@ -256,15 +256,15 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         "windows_worker_stage_exists",
         lambda *_a: state["stage_present"],
     )
-    intents = retirement._operations.reviews.histories.intent_records
+    intents = retirement._CRASH_STAGE.reviews.histories.intent_records
     monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: object())
     monkeypatch.setattr(
         retirement,
-        "_operations",
+        "_CRASH_STAGE",
         replace(
-            retirement._operations,
+            retirement._CRASH_STAGE,
             reviews=SimpleNamespace(
-                histories=retirement._operations.reviews.histories,
+                histories=retirement._CRASH_STAGE.reviews.histories,
                 inspection=lambda: SimpleNamespace(require_direct=lambda *_a, **_k: None),
                 review_crash_under_guard=lambda *_a, **_k: state["current"],
             ),
@@ -272,12 +272,12 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         ),
     )
     monkeypatch.setattr(
-        type(retirement._operations.records.io),
+        type(retirement._CRASH_STAGE.records.io),
         "read_private_receipt",
         lambda _io, path, **_k: stored.get(path),
     )
     monkeypatch.setattr(
-        type(retirement._operations.records.io),
+        type(retirement._CRASH_STAGE.records.io),
         "write_private_receipt",
         lambda _io, *args, **kwargs: write_receipt(*args, **kwargs),
     )
@@ -285,21 +285,21 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
     product = Product()
     state["current"] = replace(review, native_revision=9)
     with pytest.raises(ValueError, match="stale"):
-        retirement.retire_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.retire(
             product, expected_review=review
         )
     assert stored == {}
     state["current"] = review
     with pytest.raises(RuntimeError, match="interrupted"):
-        retirement.retire_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.retire(
             product, expected_review=review
         )
-    records = retirement._operations.records
+    records = retirement._CRASH_STAGE.records
     assert records.start_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
     assert records.root_intent_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
     assert records.receipt_path(product, review.attempt_id) not in stored  # type: ignore[arg-type]
     events.clear()
-    result = retirement.retire_coding_windows_product_worker_crash_stage(
+    result = retirement._CRASH_STAGE.retire(
         product, expected_review=review
     )
     assert result.review_fingerprint == review.fingerprint
@@ -338,13 +338,13 @@ def test_windows_crash_retirement_admission_routes_settled_native_history(
     )
     observed: list[str] = []
     monkeypatch.setattr(
-        type(retirement._operations),
+        type(retirement._CRASH_STAGE),
         "require_completed",
         lambda self, _product, _attempt: observed.append("crash"),
     )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
     assert (
-        _current_after_verified_retirements_under_gc_guard(  # type: ignore[arg-type]
+        _HISTORY_INVENTORY.current_after_retirements(  # type: ignore[arg-type]
             product, (attempt,), attempt_id="b" * 32
         )
         == ()

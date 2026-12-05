@@ -7,15 +7,16 @@ from typing import Literal
 
 import pytest
 
-from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
-from loushang.coding.lsp._plugin_opt_in import (
-    CodingLspPluginOptInError,
-    CodingLspPluginOptInRequest,
-    assemble_coding_lsp_plugin_opt_in,
-    create_coding_lsp_default_plugin_opt_in_request,
-    prepare_coding_lsp_plugin_opt_in,
+from loushang.coding.composition.capability_plugins import (
+    CodingCapabilityPluginCompositionError,
+    CodingCapabilityPluginCompositionRequest,
+    create_coding_capability_plugin_composition_request,
+    prepare_coding_capability_plugin_composition,
 )
+from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
+from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
 from loushang.coding.lsp._provider_api import (
+    CODING_LSP_CAPABILITY_DEFINITION,
     CODING_LSP_TOOL_RUNTIME_FACET,
     CodingLspPluginConfigV1,
 )
@@ -69,6 +70,21 @@ from loushang.harness.workspace.process import (
     ProcessHandle,
     ProcessLaunchRequest,
 )
+
+
+def _prepare_lsp(request, *, config, **kwargs):
+    return prepare_coding_capability_plugin_composition(
+        request, configurations={"coding.lsp.default": config}, **kwargs
+    )
+
+
+def _assemble_lsp(request, *, workspace_binding, host_boot_id, tool_mode, clock, **kwargs):
+    return _prepare_lsp(request, clock=clock, **kwargs).bind_workspace(
+        workspace_binding,
+        host_boot_id=host_boot_id,
+        tool_modes={CODING_LSP_CAPABILITY_DEFINITION.capability_id: tool_mode},
+        clock=clock,
+    )
 
 
 @dataclass(slots=True)
@@ -197,11 +213,11 @@ class _ToolRegistrationPort:
 def test_product_opt_in_request_rejects_an_object_without_approval_owner_ports() -> (
     None
 ):
-    assert tuple(item.name for item in fields(CodingLspPluginOptInRequest)) == (
+    assert tuple(item.name for item in fields(CodingCapabilityPluginCompositionRequest)) == (
         "approval_owner",
     )
     with pytest.raises(TypeError, match="Approval owner"):
-        CodingLspPluginOptInRequest(approval_owner=object())  # type: ignore[arg-type]
+        CodingCapabilityPluginCompositionRequest(approval_owner=object())  # type: ignore[arg-type]
 
 
 def test_product_opt_in_composer_reaches_approved_session_inputs_without_start(
@@ -227,8 +243,8 @@ def test_product_opt_in_composer_reaches_approved_session_inputs_without_start(
         baseline_environment={"PATH": "/admitted/bin"},
     )
 
-    assembled = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=approval_owner),
+    assembled = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=approval_owner),
         session_id="session-test",
         config=config,
         package_materializer=materializer,
@@ -295,8 +311,8 @@ def test_product_opt_in_preparation_retries_failed_state_cleanup(
         if attempts == 1:
             raise OSError("injected transient state cleanup failure")
 
-    preparation = prepare_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=_ApprovalOwner(2_500)),
+    preparation = _prepare_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=_ApprovalOwner(2_500)),
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=tmp_path,
@@ -339,8 +355,8 @@ def test_product_opt_in_assembly_retries_failed_state_cleanup(tmp_path: Path) ->
         if attempts == 1:
             raise OSError("injected transient assembly cleanup failure")
 
-    assembled = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=_ApprovalOwner(2_500)),
+    assembled = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=_ApprovalOwner(2_500)),
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=tmp_path,
@@ -394,8 +410,8 @@ def test_product_opt_in_tool_owner_stages_complete_generation_and_retires_revers
         binding_input_fingerprint="4" * 64,
         source_id="coding-lsp-opt-in-test",
     )
-    assembled = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=_ApprovalOwner(now)),
+    assembled = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=_ApprovalOwner(now)),
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=tmp_path,
@@ -425,9 +441,11 @@ def test_product_opt_in_tool_owner_stages_complete_generation_and_retires_revers
             _lease=runtime_state.capture(),
         ),
     )
-    binding = assembled.tool_owner.bind(registration)
+    tool_owner = assembled.tool_owner_for("coding.lsp.default")
+    assert isinstance(tool_owner, CodingLspToolOwner)
+    binding = tool_owner.bind(registration)
     with pytest.raises(RuntimeError, match="already bound"):
-        assembled.tool_owner.bind(registration)
+        tool_owner.bind(registration)
 
     async def scenario() -> None:
         generations = await stage_session_capability_owner_generations(
@@ -494,8 +512,8 @@ def test_deferred_lsp_child_graph_selects_after_demand_and_retires(
             owner = _ApprovalOwner(now)
             owners.append(owner)
             assembled = await asyncio.to_thread(
-                assemble_coding_lsp_plugin_opt_in,
-                CodingLspPluginOptInRequest(approval_owner=owner),
+                _assemble_lsp,
+                CodingCapabilityPluginCompositionRequest(approval_owner=owner),
                 session_id="session-test",
                 config=CodingLspPluginConfigV1.from_runtime_inputs(
                     workspace_root=tmp_path,
@@ -512,7 +530,7 @@ def test_deferred_lsp_child_graph_selects_after_demand_and_retires(
                 tool_mode="on_demand",
                 clock=lambda: now,
             )
-            return assembled.capability_assembly, check_selection
+            return assembled, check_selection
 
         slot = DeferredCapabilitySlot(
             DeferredCapabilityDeclaration(
@@ -566,8 +584,8 @@ def test_deferred_lsp_child_graph_rolls_back_failed_tool_staging(
 
         async def assemble():
             assembled = await asyncio.to_thread(
-                assemble_coding_lsp_plugin_opt_in,
-                CodingLspPluginOptInRequest(approval_owner=_ApprovalOwner(2_500)),
+                _assemble_lsp,
+                CodingCapabilityPluginCompositionRequest(approval_owner=_ApprovalOwner(2_500)),
                 session_id="session-fail",
                 config=CodingLspPluginConfigV1.from_runtime_inputs(
                     workspace_root=tmp_path,
@@ -584,7 +602,7 @@ def test_deferred_lsp_child_graph_rolls_back_failed_tool_staging(
                 tool_mode="on_demand",
                 clock=lambda: 2_500,
             )
-            return assembled.capability_assembly, None
+            return assembled, None
 
         candidate = CodingDeferredLspGeneration(
             session_id="session-fail",
@@ -619,8 +637,8 @@ def test_product_opt_in_tool_owner_rolls_back_partial_staging(
     tmp_path: Path,
 ) -> None:
     now = 2_500
-    assembled = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=_ApprovalOwner(now)),
+    assembled = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=_ApprovalOwner(now)),
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=tmp_path,
@@ -659,7 +677,9 @@ def test_product_opt_in_tool_owner_rolls_back_partial_staging(
             _lease=runtime_state.capture(),
         ),
     )
-    binding = assembled.tool_owner.bind(registration)
+    tool_owner = assembled.tool_owner_for("coding.lsp.default")
+    assert isinstance(tool_owner, CodingLspToolOwner)
+    binding = tool_owner.bind(registration)
 
     async def scenario() -> None:
         with pytest.raises(RuntimeError, match="injected Tool staging failure"):
@@ -702,9 +722,9 @@ def test_product_opt_in_definition_denial_is_fail_closed(
         source_id="coding-lsp-opt-in-test",
     )
 
-    with pytest.raises(CodingLspPluginOptInError) as captured:
-        assemble_coding_lsp_plugin_opt_in(
-            CodingLspPluginOptInRequest(approval_owner=approval_owner),
+    with pytest.raises(CodingCapabilityPluginCompositionError) as captured:
+        _assemble_lsp(
+            CodingCapabilityPluginCompositionRequest(approval_owner=approval_owner),
             session_id="session-test",
             config=CodingLspPluginConfigV1.from_runtime_inputs(
                 workspace_root=tmp_path,
@@ -719,7 +739,7 @@ def test_product_opt_in_definition_denial_is_fail_closed(
             clock=lambda: now,
         )
 
-    assert captured.value.code == "coding_lsp_plugin_definition_denied"
+    assert captured.value.code == "coding_capability_plugin_definition_denied"
     assert approval_owner.definition_calls == 1
     assert approval_owner.activation_calls == 0
 
@@ -727,7 +747,7 @@ def test_product_opt_in_definition_denial_is_fail_closed(
 def test_product_opt_in_preserves_unknown_neutral_error_without_self_cause(
     tmp_path: Path,
 ) -> None:
-    failure = CodingLspPluginOptInError(
+    failure = CodingCapabilityPluginCompositionError(
         "injected unknown neutral failure",
         code="coding_capability_injected_unknown",
     )
@@ -751,9 +771,9 @@ def test_product_opt_in_preserves_unknown_neutral_error_without_self_cause(
             del journal, subject
             raise AssertionError("definition failure must stop activation")
 
-    with pytest.raises(CodingLspPluginOptInError) as captured:
-        prepare_coding_lsp_plugin_opt_in(
-            CodingLspPluginOptInRequest(approval_owner=UnknownFailureApprovalOwner()),
+    with pytest.raises(CodingCapabilityPluginCompositionError) as captured:
+        _prepare_lsp(
+            CodingCapabilityPluginCompositionRequest(approval_owner=UnknownFailureApprovalOwner()),
             session_id="session-test",
             config=CodingLspPluginConfigV1.from_runtime_inputs(
                 workspace_root=tmp_path,
@@ -790,9 +810,9 @@ def test_product_opt_in_activation_denial_is_fail_closed(
         source_id="coding-lsp-opt-in-test",
     )
 
-    with pytest.raises(CodingLspPluginOptInError) as captured:
-        assemble_coding_lsp_plugin_opt_in(
-            CodingLspPluginOptInRequest(approval_owner=approval_owner),
+    with pytest.raises(CodingCapabilityPluginCompositionError) as captured:
+        _assemble_lsp(
+            CodingCapabilityPluginCompositionRequest(approval_owner=approval_owner),
             session_id="session-test",
             config=CodingLspPluginConfigV1.from_runtime_inputs(
                 workspace_root=tmp_path,
@@ -807,7 +827,7 @@ def test_product_opt_in_activation_denial_is_fail_closed(
             clock=lambda: now,
         )
 
-    assert captured.value.code == "coding_lsp_plugin_activation_denied"
+    assert captured.value.code == "coding_capability_plugin_activation_denied"
     assert approval_owner.definition_calls == 1
     assert approval_owner.activation_calls == 1
 
@@ -833,8 +853,8 @@ def test_product_opt_in_reconstructs_with_fresh_exact_activation_evidence(
         baseline_environment={"PATH": "/admitted/bin"},
     )
     first_owner = _ApprovalOwner(now)
-    first = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=first_owner),
+    first = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=first_owner),
         session_id="session-test",
         config=config,
         package_materializer=materializer,
@@ -848,8 +868,8 @@ def test_product_opt_in_reconstructs_with_fresh_exact_activation_evidence(
     first.close()
 
     second_owner = _ApprovalOwner(now)
-    second = assemble_coding_lsp_plugin_opt_in(
-        CodingLspPluginOptInRequest(approval_owner=second_owner),
+    second = _assemble_lsp(
+        CodingCapabilityPluginCompositionRequest(approval_owner=second_owner),
         session_id="session-test",
         config=config,
         package_materializer=materializer,
@@ -874,8 +894,10 @@ def test_default_product_approval_owner_accepts_only_exact_lsp_closure(
     tmp_path: Path,
 ) -> None:
     now = 2_500
-    request = create_coding_lsp_default_plugin_opt_in_request(clock=lambda: now)
-    assembled = assemble_coding_lsp_plugin_opt_in(
+    request = create_coding_capability_plugin_composition_request(
+        clock=lambda: now, plugin_ids=frozenset({"coding.lsp.default"}),
+    )
+    assembled = _assemble_lsp(
         request,
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
@@ -909,16 +931,16 @@ def test_default_product_approval_owner_accepts_only_exact_lsp_closure(
         [decision] = journal.snapshot().decisions
         assert decision.decision_id == component_request.activation_decision_id
         assert decision.authorization.actor_id == "product:coding"
-        assert decision.authorization.source == ("coding-lsp-default-product-policy")
+        assert decision.authorization.source == ("coding-capability-plugin-product-policy")
         assert decision.subject.plugin_id == "coding.lsp.default"
         assert decision.subject.capability_id == "coding.lsp"
         assert isinstance(decision.subject, ContributionActivationApprovalSubject)
-        with pytest.raises(CodingLspPluginOptInError) as captured:
+        with pytest.raises(CodingCapabilityPluginCompositionError) as captured:
             request.approval_owner.approve_activation(
                 journal=journal,
                 subject=replace(decision.subject, provider_id="foreign"),
             )
-        assert captured.value.code == ("coding_lsp_default_activation_subject_rejected")
+        assert captured.value.code == ("coding_capability_activation_subject_rejected")
     finally:
         assembled.close()
 
@@ -927,8 +949,10 @@ def test_default_product_approval_spans_the_provider_admission_window(
     tmp_path: Path,
 ) -> None:
     now = [2_500]
-    assembled = assemble_coding_lsp_plugin_opt_in(
-        create_coding_lsp_default_plugin_opt_in_request(clock=lambda: now[0]),
+    assembled = _assemble_lsp(
+        create_coding_capability_plugin_composition_request(
+            clock=lambda: now[0], plugin_ids=frozenset({"coding.lsp.default"}),
+        ),
         session_id="session-test",
         config=CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=tmp_path,

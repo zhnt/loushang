@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
 from loushang.coding.lsp._provider_api import (
@@ -16,14 +16,7 @@ from loushang.coding.lsp.tools import (
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAdmissionRecord,
-)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
-from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityOwnerAuthorityGate,
-)
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     SessionToolRegistrationPort,
@@ -69,12 +62,6 @@ class CodingLspToolOwner(_ReservedToolPackOwner):
             code="coding_lsp_tool_generation_disposal_failed",
         )
     )
-
-    admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
-    mode: CapabilityMountMode
-    scope_id: str
-    _bound: bool = field(default=False, init=False, repr=False)
 
     def _tool_definitions(
         self, facets: CapabilityFacetSet

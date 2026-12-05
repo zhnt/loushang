@@ -56,6 +56,14 @@ from .product_worker_candidate import ProductWorkerNativeClosureFacts
 
 _N = TypeVar("_N", bound=_NativeDecision)
 _N_co = TypeVar("_N_co", bound=_NativeDecision, covariant=True)
+_ClosureCo = TypeVar("_ClosureCo", bound=ProductWorkerNativeClosureFacts, covariant=True)
+
+
+class _NativeClosureFactory(Protocol[_ClosureCo]):
+    def __call__(
+        self, *, native_platform: str, native_profile_catalog_revision: str,
+        containment_launcher_digest: str, containment_profile_digest: str,
+    ) -> _ClosureCo: ...
 
 
 class _ApprovalOwner(Protocol[_N_co]):
@@ -69,6 +77,8 @@ class _BackendReview(Protocol):
     @property
     def review_id(self) -> str: ...
 
+    def to_dict(self) -> dict[str, object]: ...
+
 
 _REQUIRED = frozenset(WINDOWS_LPAC_BACKEND_CODE_MEMBERS)
 
@@ -78,6 +88,7 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
 
     _product: WindowsLocalWheelProductSessionOwner
     _journal: WindowsNativeApprovalRecords[Any, _N]
+    _approval_material: type[_WindowsBackendMaterialMethods]
 
     def _bind_backend_approval(
         self,
@@ -87,6 +98,7 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
     ) -> None:
         material_type._require_current_product(product)
         self._product = product
+        self._approval_material = material_type
         self._journal = bind_windows_product_worker_journal(
             journal_type, product, NATIVE_APPROVAL_JOURNAL_NAME
         )
@@ -101,19 +113,26 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
         *,
         operation_id: str,
         expected_generation: int,
-        action: Literal["approve", "revoke"],
-        review: _BackendReview | None = None,
-        review_id: str | None = None,
+        release: tuple[bytes, str] | None,
     ) -> _N:
-        if action == "approve" and cast(_BackendReview, review).review_id != review_id:
-            raise ValueError("Windows Worker backend review changed")
+        approval = None
+        action: Literal["approve", "revoke"] = "revoke"
+        if release is not None:
+            loushang_wheel, review_id = release
+            review = self._approval_material._inspect_material(
+                self._product, loushang_wheel=loushang_wheel,
+            ).review
+            if review.review_id != review_id:
+                raise ValueError("Windows Worker backend review changed")
+            approval = review.approval
+            action = "approve"
         with WindowsProductWorkerHistoryAccess(self._product).decision_root(
             require_write=True
         ) as root:
             return self._journal.change(
                 directory_fd=root, operation_id=operation_id,
                 expected_generation=expected_generation, action=action,
-                approval=None if review is None else review.approval,
+                approval=approval,
             )
 
 
@@ -264,6 +283,25 @@ class _WindowsBackendInstalledMethods:
 
     def native_closure(self) -> ProductWorkerNativeClosureFacts:
         raise NotImplementedError
+
+    def _current_native_closure(self, closure_type: _NativeClosureFactory[_ClosureT]) -> _ClosureT:
+        """Project the retained backend and approving generation as native facts."""
+        approval = self.review.approval
+        return closure_type(
+            native_platform="windows-amd64",
+            native_profile_catalog_revision=(
+                f"h6-windows:{approval.catalog_sha256}:g{self.approval_generation}"
+            ),
+            containment_launcher_digest=approval.launcher_sha256,
+            containment_profile_digest=approval.profile_sha256,
+        )
+
+    @classmethod
+    def _review_release(
+        cls, product: WindowsLocalWheelProductSessionOwner, *, loushang_wheel: bytes,
+    ) -> _BackendReview:
+        """Review the same material that installation will recheck."""
+        return cls._material_type._inspect_material(product, loushang_wheel=loushang_wheel).review
 
     @classmethod
     def _install(

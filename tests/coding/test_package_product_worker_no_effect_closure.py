@@ -7,13 +7,11 @@ from dataclasses import replace
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
 )
-from loushang.coding.package.product_worker_no_effect_closure import (
-    is_coding_worker_no_effect_closure,
-)
 from loushang.coding.package.product_worker_receipt import CodingWorkerReceiptRecordV1
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateRecordV1,
 )
+from loushang.harness.worker.history._no_effect import is_no_effect_closure
 from loushang.harness.worker.history._retention import receipt_gate_reference_issue
 from tests.harness.worker.test_product_activation import _receipt
 
@@ -50,8 +48,8 @@ def test_no_effect_closure_requires_exact_c5_receipt_and_unreleased_gate() -> No
         current=True,
         no_effect=True,
     )
-    evidence = dict(gate=gate, activation=activation, supervisor=None, receipt=recorded)
-    assert is_coding_worker_no_effect_closure(**evidence)
+    evidence = dict(gate=gate, activation=activation, supervisor=None, receipt=recorded, product_id="coding")
+    assert is_no_effect_closure(**evidence)
     assert (
         receipt_gate_reference_issue(
             gate, recorded, None, "unobserved", activation, product_id="coding"
@@ -61,13 +59,13 @@ def test_no_effect_closure_requires_exact_c5_receipt_and_unreleased_gate() -> No
     assert receipt_gate_reference_issue(
         gate, recorded, None, "unobserved", product_id="coding"
     ) == "receipt_reference_gate_unbound"
-    assert not is_coding_worker_no_effect_closure(
+    assert not is_no_effect_closure(
         **{**evidence, "activation": replace(activation, no_effect=False)}
     )
-    assert not is_coding_worker_no_effect_closure(
+    assert not is_no_effect_closure(
         **{**evidence, "activation": replace(activation, phase="registered")}
     )
-    assert not is_coding_worker_no_effect_closure(
+    assert not is_no_effect_closure(
         **{**evidence, "activation": replace(activation, owner_generation=99)}
     )
-    assert not is_coding_worker_no_effect_closure(**{**evidence, "receipt": None})
+    assert not is_no_effect_closure(**{**evidence, "receipt": None})

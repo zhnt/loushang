@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, cast
 
 from loushang.harnesswork.types import WorkOperation, WorkRun, WorkRunSpec, WorkStepSpec
 
@@ -104,6 +104,18 @@ class GoalAssessment:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "proof", document(self.proof))
+
+
+def goal_assessment_validity(
+    state: GoalState, assessment: GoalAssessment, *, unresolved: bool, busy: bool,
+) -> str:
+    if unresolved or busy:
+        return "unknown"
+    if assessment.status == "satisfied":
+        return "current"
+    if assessment.status == "needs_user":
+        return cast(str, assessment.proof.get("validity", "unknown"))
+    return "outdated" if state.status == "completed" else "not_satisfied"
 
 
 class NextWorkPolicy(Protocol):

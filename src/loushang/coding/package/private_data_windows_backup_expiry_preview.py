@@ -14,17 +14,15 @@ from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpir
 from .private_data_windows_backup_expiry_journal import (
     _CodingWindowsExpiryEvidence,
 )
-from .private_data_windows_preview import _ARCH_TARGET_ACCESS
-from .private_data_windows_restore_journal import _hold_restore_history
+from .private_data_windows_restore_journal import _CodingRestoreHistoryPreview
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataBackupExpiryPreview(_CodingWindowsExpiryEvidence):
+class CodingWindowsArchPrivateDataBackupExpiryPreview(
+    _CodingWindowsExpiryEvidence, _CodingRestoreHistoryPreview,
+):
     layout: CodingPluginLifecycleStateLayout
     product: _WindowsPrivateDataProduct
-
-    def __post_init__(self) -> None:
-        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product, read_only=True)
 
     def preview(
         self,
@@ -34,11 +32,9 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview(_CodingWindowsExpiryEviden
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Bind exact Product, restore, archive, and independent confirmation."""
 
-        with _hold_restore_history(self.layout, self.product) as restore:
-            return self._plan_expiry(
-                restore, key, backup_id, confirmation_id,
-                snapshot=lambda: restore._capture_desired()[0],
-            )
+        return self._read_restore_history(
+            lambda restore: self._preview_expiry_from_history(restore, key, backup_id, confirmation_id),
+        )
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]

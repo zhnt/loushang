@@ -40,6 +40,26 @@ class _SessionStatsPort(Protocol):
     def get_branch(self) -> Sequence[AgentTranscriptRecord]: ...
 
 
+def read_session_context_usage(session: object) -> object | None:
+    getter = getattr(session, "get_context_usage", None)
+    return getter() if callable(getter) else None
+
+
+def read_session_usage_snapshot(session: object) -> dict[str, object | None]:
+    """Read current context and branch totals from the same Session."""
+    read_totals = getattr(session, "get_session_token_usage", None)
+    if callable(read_totals):
+        totals = read_totals()
+    else:
+        # Older structural Session adapters expose totals through the inspector.
+        composition = getattr(session, "_composition", None)
+        inspector = getattr(composition, "session_inspector", None)
+        build_stats = getattr(inspector, "build_session_stats", None)
+        stats = build_stats() if callable(build_stats) else None
+        totals = getattr(stats, "tokens", None)
+    return {"context": read_session_context_usage(session), "tokens": totals}
+
+
 def project_session_stats(
     *,
     agent: object,
@@ -140,4 +160,9 @@ def _latest_compaction_payload(
     return None
 
 
-__all__ = ["project_fork_candidates", "project_session_stats"]
+__all__ = [
+    "project_fork_candidates",
+    "project_session_stats",
+    "read_session_context_usage",
+    "read_session_usage_snapshot",
+]

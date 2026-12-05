@@ -99,6 +99,11 @@ class CapabilityRevisionSpec(Protocol):
     def requested_authorities(self) -> tuple[str, ...]: ...
 
 
+class _SelectedCapabilitySpec(Protocol):
+    @property
+    def plugin_id(self) -> str: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ProductSelectedRevisionPolicy:
     product_id: str
@@ -252,6 +257,55 @@ def select_builtin_and_external_ids(
     ):
         raise ValueError(f"{product_label} external data selection changed")
     return tuple(sorted((*builtin_ids, *external_ids))), external
+
+
+@dataclass(frozen=True, slots=True)
+class ProductSelectedRevisions:
+    """Admit a requested group before the existing revision owner takes custody."""
+
+    product_label: str
+    base_plugin_id: str
+    order_capabilities: Callable[[tuple[str, ...]], Iterable[_SelectedCapabilitySpec]]
+    read_policy: Callable[[], ProductSelectedRevisionPolicy]
+
+    def open_composition(
+        self,
+        runtime: PackageProductRuntimeBindingV1,
+        plugin_ids: tuple[str, ...],
+        *,
+        include_base: bool,
+        external_ids: tuple[str, ...] = (),
+    ) -> PluginRuntimeResolution:
+        invalid = f"{self.product_label} Product Capability selection is invalid"
+        if (
+            not isinstance(plugin_ids, tuple)
+            or not plugin_ids
+            or len(plugin_ids) != len(set(plugin_ids))
+        ):
+            raise ValueError(invalid)
+        selected = tuple(self.order_capabilities(plugin_ids))
+        if len(selected) != len(plugin_ids):
+            raise ValueError(invalid)
+        ordered_ids = tuple(spec.plugin_id for spec in selected)
+        if include_base:
+            ids, external = select_builtin_and_external_ids(
+                runtime, builtin_ids=(self.base_plugin_id, *ordered_ids),
+                external_ids=external_ids, product_label=self.product_label,
+            )
+            return self.open_selected(runtime, ids, external_data_plugin_ids=external)
+        return self.open_selected(runtime, ordered_ids)
+
+    def open_selected(
+        self,
+        runtime: PackageProductRuntimeBindingV1,
+        plugin_ids: tuple[str, ...],
+        *,
+        external_data_plugin_ids: frozenset[str] = frozenset(),
+    ) -> PluginRuntimeResolution:
+        return open_selected_resolution(
+            self.read_policy(), runtime, plugin_ids,
+            external_data_plugin_ids=external_data_plugin_ids,
+        )
 
 
 def open_selected_resolution(

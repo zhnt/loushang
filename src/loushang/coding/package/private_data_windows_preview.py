@@ -10,17 +10,12 @@ verification still need admission before this observation can authorize deletion
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataTargetAccess,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_windows import (
     SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
     SIMPLE_WINDOWS_FILE_ATTRIBUTES,
@@ -62,48 +57,26 @@ _native_io = PrivateWindowsTreeIO(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataReadPreview:
-    """Observe one exact Installation without creating or deleting its data."""
-
-    layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
-
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product)
-
-    def snapshot_for(
-        self, key: PluginInstallationKeyV1
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        return _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
-
-
 def _absent_windows_target_snapshot(
     root: Path,
 ) -> CodingArchPrivateDataTargetSnapshotV1:
     return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, None, ())
 
 
-def _capture_windows_target_snapshot(
-    root: Path, *, expected_root: tuple[int, int]
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    return capture_private_windows_tree(
-        root,
-        expected_root=expected_root,
-        io=_native_io,
-        shape=PrivateWindowsTreeShape(
-            root_directory=_ROOT_DIRECTORY,
-            child_names=_SESSION_NAME,
-            invalid_child_message="Windows Coding Arch private-data Session is invalid",
-            max_entries=_MAX_ENTRIES,
-            max_file_bytes=_MAX_FILE_BYTES,
-            max_total_bytes=_MAX_TOTAL_BYTES,
-        ),
-        make_member=CodingArchPrivateDataMemberV1,
-        project_snapshot=lambda identity, members: (
-            CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, identity, members)
-        ),
-    )
+_capture_windows_target_snapshot = partial(
+    capture_private_windows_tree,
+    io=_native_io,
+    make_shape=lambda: PrivateWindowsTreeShape(
+        root_directory=_ROOT_DIRECTORY,
+        child_names=_SESSION_NAME,
+        invalid_child_message="Windows Coding Arch private-data Session is invalid",
+        max_entries=_MAX_ENTRIES,
+        max_file_bytes=_MAX_FILE_BYTES,
+        max_total_bytes=_MAX_TOTAL_BYTES,
+    ),
+    make_member=CodingArchPrivateDataMemberV1,
+    project_snapshot=CodingArchPrivateDataTargetSnapshotV1.for_observed_root,
+)
 
 
 _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
@@ -114,15 +87,3 @@ _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
     absent=_absent_windows_target_snapshot,
 )
 _bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
-
-
-_require_no_named_directory_streams = _native_io.require_no_named_directory_streams
-
-
-_require_simple_windows_metadata = _native_io.require_simple_metadata
-
-
-_require_same_windows_metadata = _native_io.require_same_metadata
-
-
-__all__ = ["CodingWindowsArchPrivateDataReadPreview"]

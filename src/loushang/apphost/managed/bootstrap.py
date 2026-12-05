@@ -661,6 +661,24 @@ def run_managed_child_entry(
             endpoint.close()
 
 
+def _run_managed_child_process(
+    argv: Sequence[str] | None,
+    *,
+    product_id: str,
+    load_application: Callable[[], ManagedChildApplicationPreparation],
+) -> int:
+    """Expose a bounded failure after the managed child settles its resources."""
+    try:
+        return run_managed_child_entry(
+            sys.argv[1:] if argv is None else argv,
+            product_id=product_id,
+            load_application=load_application,
+        )
+    except Exception:
+        print("managed_process_failed", file=sys.stderr)
+        return 1
+
+
 def _outside_loop() -> None:
     try:
         asyncio.get_running_loop()

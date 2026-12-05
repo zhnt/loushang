@@ -9,21 +9,14 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
-from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.harness.journal import (
     SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
 )
-from loushang.harness.package_product._worker_history_access import (
-    posix_worker_activation_journal_path,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    has_worker_candidate_binding,
+from loushang.harness.package_product._posix_worker_journals import (
+    PosixProductStartGateJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.gated_start import (
@@ -40,14 +33,13 @@ from loushang.harness.worker.history._start_gate import (
     _StartGateRecordMethods,
 )
 from loushang.harness.worker.history._start_gate_store import (
-    StartGateHistory,
+    StartGateHistory as StartGateHistory,
 )
 
 from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
 )
-
-_FILE_NAME = "worker-start-gates.jsonl"
+from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 
 class CodingWorkerStartGateJournalError(WorkerOperationError):
@@ -67,7 +59,7 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
 )
 
 
-class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV1]):
+class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStartGateRecordV1]):
     """Coding admission and activation coordination over shared gate history."""
 
     _activation_missing_code = "coding_worker_start_gate_activation_history_missing"
@@ -75,30 +67,12 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
     _record_type = CodingWorkerStartGateRecordV1
     _record_codec = _CODEC
 
-    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        access = _CodingHistoryAccess.require(
-            product, product_id="coding", allow_subclasses=True,
-            unavailable="Coding Product owner is required",
-        )
-        self._product = product
-        path = access.state_root / _FILE_NAME
-        from .product_worker_history_read_v2 import _HISTORY_READER
-
-        super().__init__(
-            path,
-            access=access,
-            history_reader=_HISTORY_READER,
-            error_type=CodingWorkerStartGateJournalError,
-        )
-
-    def _require_append_admission(self) -> None:
-        if not has_worker_candidate_binding(self._product.policy):
-            raise ValueError("Coding Worker candidate Product owner is required")
-
-    def _activation_journal(self) -> CodingProductWorkerActivationStateJournal:
-        return CodingProductWorkerActivationStateJournal(
-            posix_worker_activation_journal_path(self._product)
-        )
+    _product_id = "coding"
+    _product_label = "Coding"
+    _candidate_required = "Coding Worker candidate Product owner is required"
+    _gate_error = CodingWorkerStartGateJournalError
+    _activation_type = CodingProductWorkerActivationStateJournal
+    _reader_for_product = staticmethod(_retained_snapshot_reader)
 
 
 __all__ = [

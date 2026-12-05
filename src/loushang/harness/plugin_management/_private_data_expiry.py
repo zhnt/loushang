@@ -84,6 +84,13 @@ class ExpiryPlan(PrivateDataRecordWire):
         ):
             raise ValueError(f"{self._label} backup expiry plan is invalid")
 
+    @classmethod
+    def require_installation(
+        cls, plan: object, key: PluginInstallationKeyV1, *, label: str
+    ) -> None:
+        if not isinstance(plan, cls) or plan.installation_key != key:
+            raise ValueError(f"{label} backup expiry plan is foreign")
+
     @property
     def fingerprint(self) -> str:
         return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
@@ -611,6 +618,19 @@ class PrivateDataExpiryJournal(
     def events(self) -> tuple[_EventT, ...]:
         with self._read_lock():
             return self._load(self._read_policy)
+
+    @staticmethod
+    def confirm_current(
+        plan: _PlanT, *,
+        plan_type: type[_PlanT],
+        preview: Callable[[PluginInstallationKeyV1, str, str], _PlanT],
+        open_journal: Callable[[], PrivateDataExpiryJournal[_PlanT, _ConfirmationT, _ArchiveT, _EventT]],
+        actor_id: str, policy_revision: str,
+    ) -> _ConfirmationT:
+        if not isinstance(plan, plan_type):
+            raise TypeError(f"{plan_type._label} backup expiry plan is required")
+        require_current_expiry_plan(plan, preview, label=plan_type._label)
+        return open_journal().confirm(plan, actor_id=actor_id, policy_revision=policy_revision)
 
     def confirm(
         self,

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import os
+import os as os  # Original module binding for staging fault injection.
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, Protocol
+from typing import ClassVar as ClassVar
 
 from loushang.coding.resume.history import CodingResumeRecentPage
 from loushang.coding.resume.history import (
@@ -19,27 +20,25 @@ from loushang.coding.resume.history import (
 from loushang.coding.resume.history import (
     read_coding_resume_snapshot as read_coding_resume_snapshot,
 )
-from loushang.foundation.platform_paths import resolve_platform_paths
+from loushang.foundation.platform_paths import (
+    resolve_platform_paths as resolve_platform_paths,
+)
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
 from loushang.harness.continuity import (
-    CallbackPreparedActivationLease,
-    ContinuityActivationPayload,
     ContinuityDeletionRecoveryAuthority,
-    ContinuityHub,
     ContinuityProviderDescriptor,
-    ContinuityProviderSourceDescriptor,
     ContinuityTarget,
-    ExperienceComposition,
     ExperienceDescriptor,
-    build_continuity_hub,
+)
+from loushang.harness.continuity import (
+    ContinuityHub as ContinuityHub,
 )
 from loushang.harness.continuity._binding_lifetime import (
+    ContinuityBindingProfile,
     _ContinuityBindingReservationLifetime,
     _ContinuityCompositionLifetime,
-    bind_continuity_plugin_generation,
-    shutdown_bound_continuity,
 )
 from loushang.harness.continuity._payload_staging import (
     _ContinuityPayloadStaging,
@@ -47,20 +46,27 @@ from loushang.harness.continuity._payload_staging import (
 from loushang.harness.continuity._payload_staging import (
     _PrivateContinuityPayload as _PrivateContinuityPayload,
 )
-from loushang.harness.continuity.composition import _bind_base_continuity_profile
 from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginGeneration,
-    ContinuityPluginGenerationAuthority,
+    ContinuityPluginGeneration as ContinuityPluginGeneration,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginGenerationAuthority as ContinuityPluginGenerationAuthority,
+)
+from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginInstanceFamilyAuthority,
-    ContinuityPluginPendingCleanup,
-    ContinuityPluginPublication,
     ResolvedContinuityPluginSelection,
 )
-from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginLifecycleError as ContinuityPluginLifecycleError,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginPendingCleanup as ContinuityPluginPendingCleanup,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginPublication as ContinuityPluginPublication,
+)
 from loushang.harness.runtime import (
     RuntimeCapabilityImplementation,
-    RuntimeProfileBinder,
-    RuntimeProfileBinding,
     RuntimeProfileLayer,
     RuntimeProfileLayerGrant,
 )
@@ -68,17 +74,11 @@ from loushang.harness.session._continuity_index import (
     _IndexedSessionContinuity,
     _IndexedSessionRuntime,
     _PreparedIndexedSession,
-    canonical_session_directory,
-)
-from loushang.harness.transcript import (
-    SessionSummary,
-)
-from loushang.harness.transcript.session_catalog import (
-    read_transcript_history_or_recent,
+    _StagedSessionContinuityActivation,
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.resume.history import CodingResumeHistoryPreview
+    from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
 
 CODING_CONTINUITY_PROVIDER_ID = "coding.sessions"
@@ -103,6 +103,7 @@ _INDEX_STATUS_DIAGNOSTICS = {
     ),
 }
 _MAX_CODING_CONTINUITY_IMPORT_BYTES = 64 * 1024 * 1024
+_CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
 _RUNTIME_BINDING_ATTRIBUTE = "_loushang_coding_continuity"
 
 
@@ -121,8 +122,12 @@ class CodingPreparedSessionOperation(_PreparedIndexedSession, Protocol):
 
 
 
-class CodingContinuityActivationBridge:
-    """Import portable bytes through Coding's canonical Session lifecycle."""
+class CodingContinuityActivationBridge(_StagedSessionContinuityActivation):
+    """Bind portable Continuity imports to the Coding runtime profile."""
+
+    _payload_staging = _CONTINUITY_PAYLOAD_STAGING
+    _maximum_import_bytes = _MAX_CODING_CONTINUITY_IMPORT_BYTES
+    _settlement_error_label = "Coding prepared Session"
 
     def __init__(
         self,
@@ -132,52 +137,11 @@ class CodingContinuityActivationBridge:
         fallback_cwd: str | Path | None = None,
         max_bytes: int = _MAX_CODING_CONTINUITY_IMPORT_BYTES,
     ) -> None:
-        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int):
-            raise TypeError("Coding continuity import limit must be an integer")
-        if not 1 <= max_bytes <= _MAX_CODING_CONTINUITY_IMPORT_BYTES:
-            raise ValueError("Coding continuity import limit is invalid")
-        self._runtime = runtime
-        temporary_path = Path(
-            temporary_root
-            if temporary_root is not None
-            else resolve_platform_paths().temporary / "continuity-import"
-        ).expanduser()
-        absolute = Path(os.path.abspath(temporary_path))
-        self._temporary_root = absolute.parent.resolve(strict=False) / absolute.name
-        self._fallback_cwd = (
-            None
-            if fallback_cwd is None
-            else str(Path(fallback_cwd).expanduser().resolve(strict=False))
-        )
-        self._max_bytes = max_bytes
-
-    async def prepare(
-        self,
-        target: ContinuityTarget,
-        payload: ContinuityActivationPayload,
-        source: ContinuityProviderSourceDescriptor,
-    ) -> CallbackPreparedActivationLease:
-        if not isinstance(target, ContinuityTarget):
-            raise TypeError("Coding continuity activation target is invalid")
-        if not isinstance(payload, ContinuityActivationPayload):
-            raise TypeError("Coding continuity activation payload is invalid")
-        if not isinstance(source, ContinuityProviderSourceDescriptor):
-            raise TypeError("Coding continuity activation source is invalid")
-        if source.provider_id != target.provider_id:
-            raise ValueError("Coding continuity activation source does not own target")
-        if payload.byte_size > self._max_bytes:
-            raise ValueError("Coding continuity activation exceeds Product limit")
-        return await CallbackPreparedActivationLease._from_staged_payload(
-            target=target,
-            payload=payload,
-            staging=_CONTINUITY_PAYLOAD_STAGING,
-            root=self._temporary_root,
-            prepare=lambda path: self._runtime.prepare_restore_session_operation(
-                path,
-                fallback_cwd=self._fallback_cwd,
-                missing_cwd="fallback" if self._fallback_cwd is not None else "error",
-            ),
-            settlement_error_label="Coding prepared Session",
+        super().__init__(
+            runtime,
+            temporary_root=temporary_root,
+            fallback_cwd=fallback_cwd,
+            max_bytes=max_bytes,
         )
 
 
@@ -200,6 +164,11 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
     _requires_messages = _INDEX_REQUIRES_MESSAGES
     _stale_target_error = StaleContinuityTargetError
     _index_status_diagnostics = _INDEX_STATUS_DIAGNOSTICS
+    _preview_history_bytes = 1024 * 1024
+    _preview_recent_type = CodingResumeRecentPage
+    _read_preview_header = staticmethod(lambda path: read_coding_resume_header(path))
+    _read_preview_snapshot = staticmethod(lambda path, *, max_bytes: read_coding_resume_snapshot(path, max_bytes=max_bytes))
+    _read_preview_recent = staticmethod(lambda path: read_coding_resume_recent_page(path))
 
     def __init__(
         self,
@@ -229,51 +198,18 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
             profile_version=1,
         )
 
-    async def _preview_history(
-        self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
-    ) -> tuple[str | None, bool]:
-        runtime = self._runtime
-        max_bytes = 1024 * 1024
+    @staticmethod
+    def _preview_runtime_type() -> type[AgentSessionRuntime]:
+        from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
-        async def read_history() -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-            from loushang.coding.runtime.agent_session_runtime import (
-                AgentSessionRuntime,
-            )
-
-            if isinstance(runtime, AgentSessionRuntime):
-                read_full = partial(
-                    AgentSessionRuntime.preview_resume_history, runtime, path, max_bytes=max_bytes,
-                )
-                return await read_transcript_history_or_recent(
-                    read_full, lambda: AgentSessionRuntime.preview_resume_recent_page(runtime, path),
-                )
-            return await read_transcript_history_or_recent(
-                partial(settled_io, read_coding_resume_snapshot, path, max_bytes=max_bytes),
-                lambda: settled_io(read_coding_resume_recent_page, path),
-            )
-
-        return await self._preview_transcript_history(
-            summary, rows,
-            read_header=lambda: settled_io(read_coding_resume_header, path),
-            read_history=read_history,
-            recent_page_type=CodingResumeRecentPage,
-        )
+        return AgentSessionRuntime
 
 
 @dataclass
 class CodingContinuityComposition(_ContinuityCompositionLifetime):
-    binding: RuntimeProfileBinding
-    binder: RuntimeProfileBinder
-    hub: ContinuityHub
-    plugin_publication: ContinuityPluginPublication | None = None
-    owned_cleanup: Callable[[], None] | None = None
-    runtime_owned: bool = False
-    binding_cwd: str | None = None
-    all_sessions: bool = False
-    configured_request_fingerprint: str | None = None
-    _core_shutdown: bool = False
-    _owned_cleanup_complete: bool = False
-    _shutdown: bool = False
+    """Coding's concrete Continuity binding and shutdown state."""
+
+    __annotations__ = _ContinuityCompositionLifetime.__annotations__.copy()
 
 
 async def resolve_coding_continuity_history_source(
@@ -282,32 +218,38 @@ async def resolve_coding_continuity_history_source(
 ) -> str | Path:
     """Resolve an admitted native Coding target for history-first Resume."""
 
-    if not isinstance(composition, CodingContinuityComposition):
-        raise TypeError("Coding continuity composition is invalid")
-    if not isinstance(target, ContinuityTarget):
-        raise TypeError("Coding continuity target is invalid")
-    if target.provider_id != CODING_CONTINUITY_PROVIDER_ID:
-        raise RuntimeError(
-            "History-first Resume requires a native Coding session target"
-        )
-    providers = tuple(
-        bound.provider
-        for bound in composition.hub.composition.continuity_providers
-        if bound.provider.descriptor.provider_id == CODING_CONTINUITY_PROVIDER_ID
+    return await CodingContinuityProvider.resolve_bound_history_source(
+        composition, target, composition_type=CodingContinuityComposition,
     )
-    if len(providers) != 1 or type(providers[0]) is not CodingContinuityProvider:
-        raise RuntimeError("Native Coding continuity authority is unavailable")
-    return await providers[0].resolve_history_source(target)
 
 
 @dataclass
 class _CodingContinuityBindingReservation(_ContinuityBindingReservationLifetime):
-    _base_cleanup_code: ClassVar[str] = "coding_continuity_base_cleanup_retryable"
-    binder: RuntimeProfileBinder | None = None
-    binding: RuntimeProfileBinding | None = None
-    generation: ContinuityPluginGeneration | None = None
-    construction_cleanup: ContinuityPluginPendingCleanup | None = None
-    generation_authority: ContinuityPluginGenerationAuthority | None = None
+    __annotations__ = _ContinuityBindingReservationLifetime.__annotations__.copy()
+    _base_cleanup_code = "coding_continuity_base_cleanup_retryable"
+
+
+_CONTINUITY_BINDING = ContinuityBindingProfile(
+    product_id=CODING_EXPERIENCE_ID,
+    implementation=CODING_CONTINUITY_IMPLEMENTATION,
+    implementation_version=CODING_CONTINUITY_IMPLEMENTATION_VERSION,
+    create_provider=lambda context, cwd, all_sessions: CodingContinuityProvider(
+        _require_runtime(context), cwd=cwd, all_sessions=all_sessions,
+    ),
+    describe_experience=lambda: ExperienceDescriptor(
+        experience_id=CODING_EXPERIENCE_ID,
+        label="Coding",
+        domain_ids=("coding",),
+        default_domain_id="coding",
+    ),
+    binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
+    composition_type=CodingContinuityComposition,
+    create_composition=CodingContinuityComposition,
+    reservation_type=_CodingContinuityBindingReservation,
+    label="Coding continuity",
+    cleanup_error_code="coding_continuity_binding_cleanup_retryable",
+    direct_extension_error="Coding continuity does not admit direct extension layers",
+)
 
 
 def bind_coding_continuity(
@@ -321,38 +263,10 @@ def bind_coding_continuity(
 ) -> CodingContinuityComposition:
     """Bind Product/OEM continuity packs once for one Coding runtime."""
 
-    layer_values = tuple(layers)
-    grant_values = tuple(grants)
-    implementation_values = tuple(implementations)
-    if any(layer.source == "extension" for layer in layer_values):
-        raise ValueError("Coding continuity does not admit direct extension layers")
-    cached = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    if isinstance(cached, CodingContinuityComposition):
-        if layer_values or grant_values or implementation_values:
-            raise RuntimeError(
-                "Coding continuity is already sealed for this Product runtime"
-            )
-        return cached
-    if cached is not None:
-        raise RuntimeError("Coding continuity binding or cleanup is already pending")
-
-    binder, binding, composition = _compose_coding_continuity_base(
-        runtime,
-        cwd=cwd,
-        all_sessions=all_sessions,
-        layers=layer_values,
-        grants=grant_values,
-        implementations=implementation_values,
+    return _CONTINUITY_BINDING.bind_base(
+        runtime, cwd=cwd, all_sessions=all_sessions,
+        layers=layers, grants=grants, implementations=implementations,
     )
-    result = CodingContinuityComposition(
-        binding=binding,
-        binder=binder,
-        hub=build_continuity_hub(composition),
-        binding_cwd=canonical_session_directory(cwd),
-        all_sessions=all_sessions,
-    )
-    _retain_coding_continuity(runtime, result)
-    return result
 
 
 async def bind_coding_plugin_continuity(
@@ -375,105 +289,25 @@ async def bind_coding_plugin_continuity(
 ) -> CodingContinuityComposition:
     """Bind Coding's canonical Provider with one approved Plugin generation."""
 
-    existing = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    if existing is not None:
-        raise RuntimeError(
-            "Coding continuity is already sealed for this Product runtime"
-        )
-    layer_values = tuple(layers)
-    if any(layer.source == "extension" for layer in layer_values):
-        raise ValueError("Coding continuity does not admit direct extension layers")
-    generation_authority = ContinuityPluginGenerationAuthority(
-        product_id=CODING_EXPERIENCE_ID,
-        runtime_id=runtime_id,
-    )
-    reservation = _CodingContinuityBindingReservation(
-        generation_authority=generation_authority,
-    )
-    return await bind_continuity_plugin_generation(
+    return await _CONTINUITY_BINDING.bind_plugins(
         runtime,
-        reservation,
-        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        generation_authority=generation_authority,
+        runtime_id=runtime_id,
         resolved_plugins=resolved_plugins,
         component_host=component_host,
         activation_decision_ids=activation_decision_ids,
         instance_family_authority=instance_family_authority,
         deletion_authority=deletion_authority,
-        compose_base=lambda: _compose_coding_continuity_base(
-            runtime,
-            cwd=cwd,
-            all_sessions=all_sessions,
-            layers=layer_values,
-            grants=tuple(grants),
-            implementations=tuple(implementations),
-        ),
         create_activation_bridge=partial(
             CodingContinuityActivationBridge,
             runtime,
             temporary_root=temporary_root,
             fallback_cwd=fallback_cwd,
         ),
-        make_composition=lambda binder, binding, publication: (
-            CodingContinuityComposition(
-                binding=binding,
-                binder=binder,
-                hub=publication.hub,
-                plugin_publication=publication,
-                owned_cleanup=owned_cleanup,
-                binding_cwd=canonical_session_directory(cwd),
-                all_sessions=all_sessions,
-            )
-        ),
-        label="Coding continuity",
-        cleanup_error_code="coding_continuity_binding_cleanup_retryable",
+        owned_cleanup=owned_cleanup, cwd=cwd, all_sessions=all_sessions,
+        layers=layers, grants=grants, implementations=implementations,
     )
 
 
-def _compose_coding_continuity_base(
-    runtime: CodingContinuityRuntimePort,
-    *,
-    cwd: str | Path | None,
-    all_sessions: bool,
-    layers: tuple[RuntimeProfileLayer, ...],
-    grants: tuple[RuntimeProfileLayerGrant, ...],
-    implementations: tuple[RuntimeCapabilityImplementation, ...],
-) -> tuple[RuntimeProfileBinder, RuntimeProfileBinding, ExperienceComposition]:
-    return _bind_base_continuity_profile(
-        product_id=CODING_EXPERIENCE_ID,
-        context=runtime,
-        implementation=CODING_CONTINUITY_IMPLEMENTATION,
-        implementation_version=CODING_CONTINUITY_IMPLEMENTATION_VERSION,
-        create_provider=lambda context: CodingContinuityProvider(
-            _require_runtime(context),
-            cwd=cwd,
-            all_sessions=all_sessions,
-        ),
-        describe_experience=lambda: ExperienceDescriptor(
-            experience_id=CODING_EXPERIENCE_ID,
-            label="Coding",
-            domain_ids=("coding",),
-            default_domain_id="coding",
-        ),
-        layers=layers,
-        grants=grants,
-        implementations=implementations,
-    )
-
-
-def _retain_coding_continuity(
-    runtime: CodingContinuityRuntimePort,
-    result: CodingContinuityComposition,
-) -> None:
-    try:
-        setattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, result)
-    except (AttributeError, TypeError):
-        pass
-    else:
-        result.runtime_owned = True
-
-
-_CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
 _write_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.write
 _remove_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.remove
 _write_private_continuity_payload_atomic = _CONTINUITY_PAYLOAD_STAGING.write_atomic
@@ -484,23 +318,14 @@ _supports_continuity_directory_handles = (
 
 
 async def shutdown_coding_continuity(runtime: object) -> None:
-    await shutdown_bound_continuity(
-        runtime,
-        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        composition_type=CodingContinuityComposition,
-        reservation_type=_CodingContinuityBindingReservation,
-        cleanup_error_message="Coding continuity binding cleanup remains retryable.",
-        cleanup_error_code="coding_continuity_binding_cleanup_retryable",
-    )
+    await _CONTINUITY_BINDING.shutdown(runtime)
 
 
 def get_coding_continuity_composition(
     runtime: object,
 ) -> CodingContinuityComposition | None:
     """Return the process-sealed composition without recomposing another scope."""
-
-    composition = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    return composition if isinstance(composition, CodingContinuityComposition) else None
+    return _CONTINUITY_BINDING.get(runtime)
 
 
 def supports_coding_continuity_secure_staging() -> bool:

@@ -8,19 +8,24 @@ checkpoint can then refuse an earlier topology revision on reopen.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal as Literal
 
-from loushang.harness.package_product._backup_topology import ProductBackupTopology
+from loushang.harness.package_product._backup_topology import (
+    ProductBackupTopology,
+    WorkerBackupAbsenceFields,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -31,14 +36,13 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from .legacy_windows_receipt import _receipt_io as _windows_receipt_io
 
-_ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _ARCH_BACKUP_KIND = "arch_private_data"
+_ARCH_BACKUP_KIND_ERROR = "Coding Arch backup kind is not admitted"
 _WORKER_BACKUP_KIND = "worker_attempt"
 _SUPPORTED_BACKUP_KINDS = (_ARCH_BACKUP_KIND,)
 _FILE_NAME = "coding-backup-types.json"
 _MAX_BYTES = 4096
 _MAX_INVENTORY = 131072
-_OWNER_REVISION = re.compile(r"coding-product-backup-types:[0-9a-f]{64}\Z")
 
 
 _TOPOLOGY = ProductBackupTopology(
@@ -79,25 +83,12 @@ def ensure_coding_product_backup_types(
     )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerBackupReferenceObservationV1:
+@compatibility_record
+class CodingWorkerBackupReferenceObservationV1(WorkerBackupAbsenceFields):
     """Product backup topology observation, with no pruning authority."""
 
-    attempt_id: str
-    owner_revision: str
-    worker_backup_supported: Literal[False]
-    references: tuple[()]
-
     def __post_init__(self) -> None:
-        if (
-            type(self.attempt_id) is not str
-            or _ATTEMPT.fullmatch(self.attempt_id) is None
-            or type(self.owner_revision) is not str
-            or _OWNER_REVISION.fullmatch(self.owner_revision) is None
-            or self.worker_backup_supported is not False
-            or self.references != ()
-        ):
-            raise ValueError("Coding Worker backup observation is invalid")
+        _TOPOLOGY.validate_worker_backup_absence(self)
 
 
 def require_coding_arch_backup_writer(
@@ -105,13 +96,14 @@ def require_coding_arch_backup_writer(
 ) -> None:
     """Bind every current Coding backup writer to the closed Arch kind."""
 
-    _TOPOLOGY.require_writer(product)
-    _require_arch_backup_kind()
+    _TOPOLOGY.require_writer(
+        product, kind=_ARCH_BACKUP_KIND, kind_error=_ARCH_BACKUP_KIND_ERROR,
+    )
 
 
-def _require_arch_backup_kind() -> None:
-    if _ARCH_BACKUP_KIND not in _SUPPORTED_BACKUP_KINDS:
-        raise ValueError("Coding Arch backup kind is not admitted")
+_require_arch_backup_kind = partial(
+    _TOPOLOGY.require_kind, _ARCH_BACKUP_KIND, error=_ARCH_BACKUP_KIND_ERROR,
+)
 
 
 def observe_coding_worker_backup_references_under_gc_guard(
@@ -126,14 +118,9 @@ def observe_coding_worker_backup_references_under_gc_guard(
     workspace copies or any future Worker backup kind.
     """
 
-    owner_revision = _TOPOLOGY.read_for_worker(product, attempt_id=attempt_id)
-    if _WORKER_BACKUP_KIND in _SUPPORTED_BACKUP_KINDS:
-        raise ValueError("Coding Worker backup references need an owner inventory")
-    return CodingWorkerBackupReferenceObservationV1(
-        attempt_id=attempt_id,
-        owner_revision=owner_revision,
-        worker_backup_supported=False,
-        references=(),
+    return _TOPOLOGY.observe_worker_backup_absence(
+        product, attempt_id=attempt_id, worker_kind=_WORKER_BACKUP_KIND,
+        observation=CodingWorkerBackupReferenceObservationV1,
     )
 
 

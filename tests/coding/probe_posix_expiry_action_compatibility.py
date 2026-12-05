@@ -197,21 +197,26 @@ def observe(case, base, monkeypatch):
     monkeypatch.setattr(os, "open", open_fd)
     monkeypatch.setattr(os, "close", close_fd)
     monkeypatch.setattr(os, "dup", dup_fd)
-    monkeypatch.setattr(code, "_bind_posix_arch_private_data", lambda *_: None)
-    monkeypatch.setattr(code, "_hold_posix_arch_private_data", lambda layout, product: offline(product))
     if hasattr(code, "_ROOTS"):
         roots_type = type(code._ROOTS)
         monkeypatch.setattr(roots_type, "require_posix_product", lambda *_: None)
         monkeypatch.setattr(
             roots_type, "hold_bound_posix_product", lambda self, product: offline(product)
         )
+    if hasattr(code, "_bind_posix_arch_private_data"):
+        monkeypatch.setattr(code, "_bind_posix_arch_private_data", lambda *_: None)
+    if hasattr(code, "_hold_posix_arch_private_data"):
+        monkeypatch.setattr(code, "_hold_posix_arch_private_data", lambda layout, product: offline(product))
     if restored_through_harness:
         monkeypatch.setattr(core.PosixPrivateDataRestore, "require_current_expiry_archive", pre_effect)
         monkeypatch.setattr(core.PosixPrivateDataRestore, "require_expiry_recovery", recovery)
     else:
         monkeypatch.setattr(cls, "_require_pre_effect_plan", pre_effect)
         monkeypatch.setattr(cls, "_require_recovery_authority", recovery)
-    monkeypatch.setattr(archive_binding, "_backup_parent", lambda layout, k: parent)
+    if hasattr(getattr(code, "_ROOTS", None), "open_posix_restore_archive"):
+        monkeypatch.setattr(type(code._ROOTS), "backup_parent", lambda *a: parent)
+    else:
+        monkeypatch.setattr(archive_binding, "_backup_parent", lambda layout, k: parent)
     monkeypatch.setattr(Journal, "_append", append)
     monkeypatch.setattr(core, "_rename_directory_noreplace", rename)
     monkeypatch.setattr(core, remove_name, remove)

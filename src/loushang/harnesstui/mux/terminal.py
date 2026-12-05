@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import sys
 from collections.abc import Awaitable, Callable
 from typing import TextIO
 
@@ -115,4 +116,8 @@ async def run_hosted_mux_shell(
         await (shell.close() if settlement is None else settlement())
 
 
-__all__ = ["run_hosted_mux_shell"]
+async def run_local_mux_terminal(shell: HostedMuxShellV1, output: TextIO) -> int:
+    return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
+
+
+__all__ = ["run_hosted_mux_shell", "run_local_mux_terminal"]

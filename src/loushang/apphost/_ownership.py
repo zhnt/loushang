@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import suppress
 from typing import (
@@ -18,8 +19,13 @@ from typing import (
 )
 
 from .contracts import (
+    AppHostCatalogInputV1,
     AppHostSessionLeaseV1,
+    AppHostShutdownBudgetV1,
+    AppHostShutdownReportV1,
     ProductProfileBindingV1,
+    ProductRegistrationV1,
+    ProfileRegistrationV1,
     SessionBindingKeyV1,
     SessionCandidateRefV1,
     SessionCreateRequestV1,
@@ -28,11 +34,6 @@ from .errors import CleanupIncompleteError
 
 if TYPE_CHECKING:
     from .catalog import AppHostCatalogV1
-    from .contracts import (
-        AppHostCatalogInputV1,
-        AppHostShutdownBudgetV1,
-        AppHostShutdownReportV1,
-    )
     from .runtime import AppHostRuntimeV1
 
 AsyncClose = Callable[[], Awaitable[None]]
@@ -345,6 +346,42 @@ async def _construct_product_apphost(
         raise
 
 
+async def _construct_explicit_product_host(
+    generation_id: str,
+    profiles: tuple[ProfileRegistrationV1, ...],
+    register: Callable[..., ProductRegistrationV1],
+    sessions: object,
+    product_factory: _ConstructionCloseOwner,
+    bind: Callable[..., _ConstructedT],
+    *,
+    cleanup_failure: RuntimeError,
+    construction_failure: RuntimeError,
+    join_owned: Callable[[asyncio.Task[None]], Awaitable[None]],
+) -> _ConstructedT:
+    """Register and bind the same Product factory under AppHost construction custody."""
+    def catalog_input() -> AppHostCatalogInputV1:
+        profile_ids = tuple(profile.descriptor.profile_id for profile in profiles)
+        registration = register(
+            supported_profile_ids=profile_ids,
+            product_factory=product_factory,
+        )
+        return AppHostCatalogInputV1(
+            generation_id=generation_id, products=(registration,), profiles=profiles,
+        )
+
+    return await _construct_product_apphost(
+        catalog_input,
+        sessions,
+        product_factory,
+        lambda runtime: bind(runtime=runtime, product_factory=product_factory),
+        cleanup_failure=cleanup_failure,
+        construction_failure=construction_failure,
+        close_runtime_on_failure=False,
+        join_owned=join_owned,
+        caught=(asyncio.CancelledError, Exception),
+    )
+
+
 async def _settle_failed_product_construction(
     runtime: AppHostRuntimeV1 | None,
     catalog: AppHostCatalogV1 | None,
@@ -417,7 +454,7 @@ _SettlementMode = Literal["close", "rollback"]
 _SettlementPhase = Literal["rollback_latch", "apphost_shutdown", "product_cleanup"]
 _LatchT = TypeVar("_LatchT")
 _LatchCo = TypeVar("_LatchCo", covariant=True)
-_EXPLICIT_PRODUCT_LIFECYCLE_SLOTS: tuple[str, ...] = ()
+_FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 
 
 class _ProductRollbackControl(Protocol[_LatchCo]):
@@ -427,7 +464,19 @@ class _ProductRollbackControl(Protocol[_LatchCo]):
 class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
     """Admission and ordered settlement for an explicitly composed Product."""
 
-    __slots__ = _EXPLICIT_PRODUCT_LIFECYCLE_SLOTS
+    __slots__ = (
+        "_accepting",
+        "_admission_lock",
+        "_control_lock",
+        "_control_mode",
+        "_control_task",
+        "_generation_id",
+        "_product_factory",
+        "_rollback_control",
+        "_rollback_latch",
+        "_runtime",
+        "_shutdown_budget",
+    )
     _product_id: ClassVar[str]
     _rollback_latch_type: type[_LatchT]
     _settlement_report_type: Callable[..., _ReportT]
@@ -441,7 +490,10 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
         product_factory: _ConstructionCloseOwner,
         rollback_control: _ProductRollbackControl[_LatchT],
         shutdown_budget: AppHostShutdownBudgetV1,
+        *,
+        generation_id: str,
     ) -> None:
+        self._generation_id = generation_id
         self._runtime = runtime
         self._product_factory = product_factory
         self._rollback_control = rollback_control
@@ -456,6 +508,10 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
     @property
     def accepting(self) -> bool:
         return self._accepting
+
+    @property
+    def generation_id(self) -> str:
+        return self._generation_id
 
     async def attach_resume(
         self,
@@ -625,6 +681,95 @@ def _require_product_admission_ports(
 def _require_session_catalog_methods(value: object, *, label: str) -> None:
     for name in ("list_identities", "open_candidate", "find_created_candidate", "create_candidate"):
         _require_async_method(value, name, label=label)
+
+
+def _validate_explicit_product_ports(
+    *, identifiers: tuple[tuple[str, object], ...], profiles: object,
+    admission_source: object, candidate_validator: object, attempt_factory: object,
+    sessions: object, rollback_control: object, shutdown_budget: object, label: str,
+) -> None:
+    for name, value in identifiers:
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value.encode("utf-8")) > 128
+            or any(character.isspace() for character in value)
+        ):
+            raise ValueError(f"{label} {name} is invalid")
+    if (
+        not isinstance(profiles, tuple)
+        or not profiles
+        or any(type(item) is not ProfileRegistrationV1 for item in profiles)
+    ):
+        raise TypeError(f"{label} profiles must be a non-empty exact tuple")
+    _require_product_admission_ports((admission_source,), candidate_validator, label=label)
+    descriptor = _method_descriptor(attempt_factory, "create_attempt")
+    if not callable(descriptor) or inspect.iscoroutinefunction(descriptor):
+        raise TypeError(f"{label} create_attempt port is invalid")
+    _require_session_catalog_methods(sessions, label=label)
+    _require_async_method(rollback_control, "latch_future_attempts", label=label)
+    if type(shutdown_budget) is not AppHostShutdownBudgetV1:
+        raise TypeError(f"{label} shutdown budget is invalid")
+
+
+def _validate_rollback_latch(
+    generation: int, fingerprints: tuple[str, ...], version: int, *,
+    limit: int, expected_version: int, label: str,
+) -> None:
+    if type(generation) is not int or generation < 1:
+        raise ValueError(f"{label} rollback generation is invalid")
+    if (
+        not isinstance(fingerprints, tuple)
+        or len(fingerprints) > limit
+        or any(
+            not isinstance(item, str) or _FINGERPRINT.fullmatch(item) is None
+            for item in fingerprints
+        )
+        or len(fingerprints) != len(set(fingerprints))
+        or fingerprints != tuple(sorted(fingerprints))
+    ):
+        raise ValueError(f"{label} rollback attempts are invalid")
+    if type(version) is not int or version != expected_version:
+        raise ValueError(f"{label} rollback latch is unsupported")
+
+
+def _validate_product_settlement_report(
+    mode: _SettlementMode, completed: bool, admission_fenced: bool,
+    rollback_latch: object, apphost_shutdown: AppHostShutdownReportV1 | None,
+    product_cleanup_complete: bool, failed_phases: tuple[_SettlementPhase, ...], version: int,
+    *, latch_type: type, expected_version: int, label: str,
+) -> None:
+    if mode not in {"close", "rollback"}:
+        raise ValueError(f"{label} settlement mode is invalid")
+    if type(completed) is not bool or type(admission_fenced) is not bool:
+        raise TypeError(f"{label} settlement booleans are invalid")
+    if type(product_cleanup_complete) is not bool:
+        raise TypeError(f"{label} cleanup result is invalid")
+    if rollback_latch is not None and type(rollback_latch) is not latch_type:
+        raise TypeError(f"{label} rollback result is invalid")
+    if apphost_shutdown is not None and type(apphost_shutdown) is not AppHostShutdownReportV1:
+        raise TypeError(f"{label} shutdown result is invalid")
+    canonical_order = ("rollback_latch", "apphost_shutdown", "product_cleanup")
+    allowed = set(canonical_order)
+    if (
+        not isinstance(failed_phases, tuple)
+        or any(item not in allowed for item in failed_phases)
+        or len(failed_phases) != len(set(failed_phases))
+        or failed_phases
+        != tuple(item for item in canonical_order if item in failed_phases)
+    ):
+        raise ValueError(f"{label} failed phases are invalid")
+    if mode == "close" and rollback_latch is not None:
+        raise ValueError("Normal close cannot claim a rollback latch")
+    rollback_settled = mode == "close" or rollback_latch is not None
+    expected_complete = _settlement_completed(
+        apphost_shutdown, blocked=bool(failed_phases),
+        ready=admission_fenced and product_cleanup_complete and rollback_settled,
+    )
+    if completed != expected_complete:
+        raise ValueError(f"{label} settlement completion is inconsistent")
+    if type(version) is not int or version != expected_version:
+        raise ValueError(f"{label} settlement report is unsupported")
 
 
 __all__: list[str] = []

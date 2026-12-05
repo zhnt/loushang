@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
+from pathlib import Path
 from re import fullmatch
-from typing import TYPE_CHECKING, Protocol, TypeGuard, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeGuard,
+    TypeVar,
+    cast,
+)
 
 from loushang.ai.types import UserMessage
 from loushang.foundation.json import JSONValue
@@ -59,6 +69,148 @@ if TYPE_CHECKING:
 
 _IDENTITY_FIELDS = {"version", "setId", "planFingerprint"}
 _MOUNT_MODES = frozenset({"disabled", "on_demand", "always"})
+
+
+CompositionPluginKind = Literal["resource", "capability_provider"]
+_COMPOSITION_PLUGIN_KINDS = frozenset({"resource", "capability_provider"})
+
+
+class _CompositionPluginRequestRecord:
+    """Validate and project an inert resource or capability request."""
+
+    __slots__ = ()
+    plugin_id: str
+    plugin_kind: CompositionPluginKind
+    required: bool
+    capability_id: str | None
+    mount_mode: CapabilityMountMode | None
+    _product_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        _require_normalized_plan_text(self.plugin_id, name=f"{self._product_label} composition Plugin id")
+        if self.plugin_kind not in _COMPOSITION_PLUGIN_KINDS:
+            raise ValueError(f"Unsupported {self._product_label} composition Plugin kind")
+        if type(self.required) is not bool:
+            raise TypeError(f"{self._product_label} composition Plugin required must be a bool")
+        if self.plugin_kind == "resource":
+            if self.capability_id is not None or self.mount_mode is not None:
+                raise ValueError(
+                    f"{self._product_label} Resource Plugin cannot declare a Capability mount"
+                )
+            return
+        if self.capability_id is None or self.mount_mode is None:
+            raise ValueError(
+                f"{self._product_label} Capability Provider request requires a Capability mount"
+            )
+        _require_normalized_plan_text(
+            self.capability_id,
+            name=f"{self._product_label} composition Capability id",
+        )
+        if self.mount_mode not in _MOUNT_MODES:
+            raise ValueError(f"Unsupported {self._product_label} composition Capability mount mode")
+        if self.mount_mode == "disabled":
+            raise ValueError(
+                "Disabled Capability Providers must be absent from the composition set"
+            )
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "capabilityId": self.capability_id,
+            "mountMode": self.mount_mode,
+            "pluginId": self.plugin_id,
+            "pluginKind": self.plugin_kind,
+            "required": self.required,
+        }
+
+
+_CompositionSetIdT = TypeVar("_CompositionSetIdT", bound=str)
+_CompositionPluginRequestT = TypeVar(
+    "_CompositionPluginRequestT", bound=_CompositionPluginRequestRecord,
+)
+
+
+class _CompositionSetPlanRecord(Generic[_CompositionSetIdT, _CompositionPluginRequestT]):
+    """Keep normalized composition and its fingerprint at the Session boundary."""
+
+    __slots__ = ()
+    set_id: _CompositionSetIdT
+    composition_chain: tuple[_CompositionSetIdT, ...]
+    plugin_requests: tuple[_CompositionPluginRequestT, ...]
+    kernel_prompt_revision: str
+    plan_version: int
+    _product_label: ClassVar[str]
+    _set_ids: ClassVar[frozenset[str]]
+    _minimal_set_id: ClassVar[str]
+    _request_type: ClassVar[type[_CompositionPluginRequestRecord]]
+    _schema_version: ClassVar[int]
+    _digest_domain: ClassVar[bytes]
+
+    def __post_init__(self) -> None:
+        if self.set_id not in self._set_ids:
+            raise ValueError(f"Unsupported {self._product_label} composition set")
+        chain = tuple(self.composition_chain)
+        if not chain or chain[0] != self._minimal_set_id or chain[-1] != self.set_id:
+            raise ValueError(
+                f"{self._product_label} composition chain must run from minimal to the selected set"
+            )
+        if len(chain) != len(set(chain)):
+            raise ValueError(f"{self._product_label} composition chain must not repeat a set")
+        requests = tuple(self.plugin_requests)
+        if any(
+            not isinstance(item, self._request_type) for item in requests
+        ):
+            raise TypeError(f"{self._product_label} composition Plugin requests have invalid type")
+        if requests != tuple(sorted(requests, key=lambda item: item.plugin_id)):
+            raise ValueError(f"{self._product_label} composition Plugin requests must be id-sorted")
+        plugin_ids = tuple(item.plugin_id for item in requests)
+        if len(plugin_ids) != len(set(plugin_ids)):
+            raise ValueError(f"{self._product_label} composition Plugin requests must be unique")
+        capability_ids = tuple(
+            item.capability_id for item in requests if item.capability_id is not None
+        )
+        if len(capability_ids) != len(set(capability_ids)):
+            raise ValueError(f"{self._product_label} composition Capability requests must be unique")
+        _require_normalized_plan_text(
+            self.kernel_prompt_revision,
+            name=f"{self._product_label} Kernel Prompt revision",
+        )
+        if self.plan_version != self._schema_version:
+            raise ValueError(f"Unsupported {self._product_label} composition-set plan version")
+        object.__setattr__(self, "composition_chain", chain)
+        object.__setattr__(self, "plugin_requests", requests)
+
+    @property
+    def fingerprint(self) -> str:
+        return composition_plan_fingerprint(
+            self.to_dict(include_fingerprint=False),
+            digest_domain=self._digest_domain,
+        )
+
+    def to_dict(self, *, include_fingerprint: bool = True) -> dict[str, object]:
+        document: dict[str, object] = {
+            "compositionChain": list(self.composition_chain),
+            "kernelPromptRevision": self.kernel_prompt_revision,
+            "planVersion": self.plan_version,
+            "pluginRequests": [item.to_dict() for item in self.plugin_requests],
+            "setId": self.set_id,
+        }
+        if include_fingerprint:
+            document["fingerprint"] = self.fingerprint
+        return document
+
+    def requested_preview(self) -> dict[str, object]:
+        """Expose the inert requested composition separately from observed state."""
+        document = self.to_dict()
+        return {
+            "setId": document["setId"],
+            "planFingerprint": document["fingerprint"],
+            "pluginRequests": document["pluginRequests"],
+        }
+
+
+def _require_normalized_plan_text(value: str, *, name: str) -> None:
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise ValueError(f"{name} must be a non-empty normalized string")
 
 
 def composition_plan_fingerprint(document: object, *, digest_domain: bytes) -> str:
@@ -359,6 +511,115 @@ def should_defer_mount(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class WorkspaceCapabilityStartup:
+    """The admitted eager and deferred Plugin selection for one startup."""
+
+    eager: frozenset[str]
+    deferred: frozenset[str]
+    eager_requests: tuple[tuple[str, bool], ...]
+
+    @property
+    def enabled(self) -> frozenset[str]:
+        return self.eager | self.deferred
+
+
+def select_workspace_capability_startup(
+    *,
+    requested: Collection[str],
+    modes: Mapping[str, CapabilityMountMode],
+    allow_workspace_tools: bool,
+    excluded: Collection[str],
+    may_defer: Collection[str],
+    legacy_disabled: Collection[str],
+    has_history: bool,
+    read_startup: Callable[[], Mapping[str, object] | None],
+) -> WorkspaceCapabilityStartup:
+    """Select mounts before startup can prepare any Plugin owner."""
+    enabled = frozenset(
+        plugin for plugin, mode in modes.items()
+        if allow_workspace_tools and plugin in requested and plugin not in excluded
+        and mode != "disabled"
+    )
+    on_demand = tuple(
+        plugin for plugin, mode in modes.items()
+        if mode == "on_demand" and plugin in enabled and plugin in may_defer
+    )
+    startup = read_startup() if has_history and on_demand else None
+    deferred = frozenset(
+        plugin for plugin in on_demand
+        if should_defer_mount(
+            plugin, enabled=True, mode="on_demand", has_history=has_history,
+            startup=startup, legacy_disabled=plugin in legacy_disabled,
+        )
+    )
+    eager = enabled - deferred
+    return WorkspaceCapabilityStartup(
+        eager, deferred, tuple((plugin, plugin in eager) for plugin in modes),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeCapabilityStartup:
+    """Apply the current mount policy to the startup facts displayed by Resume."""
+
+    historical_plugins: Mapping[str, str]
+    resolve_composition: Callable[[str], _CompositionSetPlanRecord]
+    minimal_set_id: str
+    read_mode: Callable[[object | None, str], CapabilityMountMode]
+    unsupported_composition: str
+
+    def requires_effects(
+        self,
+        plan_set_id: str,
+        settings_manager: object | None,
+        *,
+        tools_disabled: bool,
+        read_startup: Callable[[], Mapping[str, object] | None],
+    ) -> bool:
+        if tools_disabled or plan_set_id == self.minimal_set_id:
+            return False
+        historical = select_workspace_capability_startup(
+            requested=self.historical_plugins.keys(),
+            modes={
+                plugin: self.read_mode(settings_manager, capability)
+                for plugin, capability in self.historical_plugins.items()
+            },
+            allow_workspace_tools=True, excluded=(),
+            may_defer=self.historical_plugins.keys(), legacy_disabled=(),
+            # First input records an activation intent before Session startup.
+            has_history=True, read_startup=read_startup,
+        )
+        try:
+            plan = self.resolve_composition(plan_set_id)
+        except (TypeError, ValueError):
+            raise ValueError(self.unsupported_composition) from None
+        current = tuple(
+            self.read_mode(settings_manager, request.capability_id)
+            for request in plan.plugin_requests
+            if request.capability_id is not None
+            and request.plugin_id not in self.historical_plugins
+        )
+        return bool(historical.eager) or any(mode != "disabled" for mode in current)
+
+
+_StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT")
+
+
+def select_resume_startup_effect_owners(
+    session_dir: Path,
+    session_id: str,
+    *,
+    requires_effects: Callable[[], bool],
+    relative_state_path: Callable[[str], Path],
+    bind_owners: Callable[[str, Path], tuple[_StartupEffectOwnerT, ...]],
+) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
+    """Select inert obligations for the original Session's Plugin state scope."""
+    enabled = requires_effects()
+    state_root = session_dir / relative_state_path(session_id)
+    return state_root, bind_owners(session_id, state_root) if enabled else ()
+
+
 def composition_manifest_revision_evidence(
     selected: Iterable[PackageProductSelectedPluginManifestV1],
     *,
@@ -545,7 +806,13 @@ class _CompositionChoice(Protocol):
     def set_id(self) -> str: ...
 
 
+class _FingerprintedComposition(_CompositionChoice, Protocol):
+    @property
+    def fingerprint(self) -> str: ...
+
+
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
+_FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedComposition)
 _ServicesT = TypeVar("_ServicesT")
 
 
@@ -556,6 +823,15 @@ class CompositionStartupEvidence:
     header_key: str
     extension_type: str
     label: str
+
+    def write_header(
+        self, plan: _FingerprintedChoiceT, *,
+        resolve: Callable[[str], _FingerprintedChoiceT], noncanonical: str,
+    ) -> dict[str, JSONValue]:
+        """Project only a canonical Product choice into the original Header format."""
+        if resolve(plan.set_id) != plan:
+            raise ValueError(noncanonical)
+        return {self.header_key: composition_identity_fields(plan.set_id, plan.fingerprint)}
 
     def read_header(self, metadata: Mapping[str, object]) -> tuple[str, str] | None:
         return read_composition_header(
@@ -573,12 +849,51 @@ class CompositionStartupEvidence:
             require_current=require_current,
         )
 
+    def resolve_pinned_plan(
+        self, metadata: Mapping[str, object], *,
+        resolve: Callable[[str], _FingerprintedChoiceT],
+    ) -> _FingerprintedChoiceT | None:
+        identity = self.read_header(metadata)
+        if identity is None:
+            return None
+        set_id, fingerprint = identity
+        plan = resolve(set_id)
+        if plan.fingerprint != fingerprint:
+            raise ValueError(f"{self.label} composition plan has changed")
+        return plan
+
+    def read_current_receipt(
+        self, entries: Iterable[object], *,
+        resolve: Callable[[str], _FingerprintedComposition],
+    ) -> dict[str, object] | None:
+        def require_current(set_id: str, fingerprint: str) -> None:
+            try:
+                plan = resolve(set_id)
+            except ValueError as exc:
+                raise ValueError(f"{self.label} composition startup set is unknown") from exc
+            if plan.fingerprint != fingerprint:
+                raise ValueError(f"{self.label} composition startup plan has changed")
+
+        return self.read_receipt(entries, require_current=require_current)
+
     def fork_header(self, metadata: Mapping[str, object]) -> dict[str, JSONValue] | None:
         identity = self.read_header(metadata)
         if identity is None:
             # A legacy fork remains unproven until it has a pinned composition.
             return None
         return {self.header_key: composition_identity_fields(*identity)}
+
+    def require_canonical_plan(
+        self, plan: _FingerprintedChoiceT, *,
+        plan_type: type[_FingerprintedChoiceT],
+        resolve: Callable[[str], _FingerprintedChoiceT],
+    ) -> _FingerprintedChoiceT:
+        if not isinstance(plan, plan_type):
+            raise TypeError(f"{self.label} composition set is invalid")
+        canonical = resolve(plan.set_id)
+        if plan != canonical or plan.fingerprint != canonical.fingerprint:
+            raise ValueError(f"{self.label} composition set must be a canonical plan")
+        return canonical
 
     def prepare_startup_choice(
         self,

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
-from typing import Protocol
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.cli.plugin_management import is_plugin_terminal_string_list
 from loushang.harness.plugin_management.current_preview import (
@@ -12,6 +13,11 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
     project_plugin_current_preview,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+    )
 
 
 def format_plugin_current_preview(
@@ -28,6 +34,15 @@ def format_plugin_current_preview(
 
 class _ConfigurablePreviewQuery(PluginCurrentPreviewQueryPort, Protocol):
     def configured_capabilities(self) -> dict[str, str]: ...
+
+    @property
+    def layout(self) -> LegacyPluginLifecycleLayout: ...
+
+
+class _BindPreviewQuery(Protocol):
+    def __call__(
+        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
+    ) -> _ConfigurablePreviewQuery: ...
 
 
 def render_plugin_preview(preview: dict[str, object]) -> str:

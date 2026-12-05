@@ -6,7 +6,6 @@ discardable and never constitutes Writer, Plugin, Approval, or Worker authority.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,19 +26,30 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
+from loushang.coding.resume.history import (
+    MAX_CODING_RESUME_HISTORY_BYTES,
+    CodingResumeHistoryPreview,
+    read_coding_resume_snapshot,
+)
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._resume_continuation import (
-    checked_activation_plan_owner_refs,
-    project_activation_plan_identity,
-    require_activation_owner_reference,
-    require_activation_plan_workspace_root,
-    require_current_activation_plan_inputs,
-    resume_plan_matches_history,
+    ResumeActivationPlanner,
+    _ActivationOwnerInputRecord,
+    _ActivationOwnerSelectionRecord,
+    _SessionActivationPlanRecord,
 )
-
-_GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
-
+from loushang.harness.session._resume_continuation import (
+    checked_activation_plan_owner_refs as checked_activation_plan_owner_refs,
+)
+from loushang.harness.session._resume_continuation import (
+    project_activation_plan_identity as project_activation_plan_identity,
+)
+from loushang.harness.session._resume_continuation import (
+    require_activation_plan_workspace_root as require_activation_plan_workspace_root,
+)
+from loushang.harness.session._resume_continuation import (
+    resume_plan_matches_history as resume_plan_matches_history,
+)
 
 _ACTIVATION_PLAN_MAX_REFS = 64
 _ACTIVATION_PLAN_MAX_BYTES = 32 * 1024
@@ -56,58 +66,38 @@ class ResumePlanStaleError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class ActivationOwnerSelectionRefV1:
+class ActivationOwnerSelectionRefV1(_ActivationOwnerSelectionRecord):
     """Redacted reference to a selection computed by its original owner."""
 
-    owner_id: str
-    fingerprint: str
-    generation: str
-
-    def __post_init__(self) -> None:
-        require_activation_owner_reference(self)
-        if (
-            type(self.generation) is not str
-            or _GENERATION.fullmatch(self.generation) is None
-        ):
-            raise ValueError("activation owner generation is invalid")
-
 
 @dataclass(frozen=True, slots=True)
-class ActivationOwnerInputRefV1:
+class ActivationOwnerInputRefV1(_ActivationOwnerInputRecord):
     """Redacted input dependency only; it cannot prove a selected Resource."""
 
-    owner_id: str
-    fingerprint: str
-
-    def __post_init__(self) -> None:
-        require_activation_owner_reference(self, input_only=True)
-
-
-def _resume_domain_input_refs(
-    *, policy_digest: str, subject_digest: str
-) -> tuple[ActivationOwnerInputRefV1, ...]:
-    return (
-        ActivationOwnerInputRefV1(_POLICY_INPUT_OWNER, policy_digest),
-        ActivationOwnerInputRefV1(_SUBJECT_INPUT_OWNER, subject_digest),
-    )
-
 
 @dataclass(frozen=True, slots=True)
-class SessionActivationPlanV1:
+class SessionActivationPlanV1(
+    _SessionActivationPlanRecord[CodingResumeCompositionComparisonV1, ActivationOwnerInputRefV1, ActivationOwnerSelectionRefV1]
+):
     """Immutable Plan evidence awaiting live owner validation and admission."""
 
-    plan_id: str
-    session_id: str
-    selected_leaf_id: str | None
-    source_fingerprint: str
-    source_content_digest: str
-    ancestry_digest: str | None
-    workspace_root: str
     composition_comparison: CodingResumeCompositionComparisonV1
     owner_inputs: tuple[ActivationOwnerInputRefV1, ...]
     owner_selections: tuple[ActivationOwnerSelectionRefV1, ...]
-    status: Literal["needs_final_validation", "unavailable"]
-    schema_version: int = 1
+
+
+_activation_planner: ResumeActivationPlanner[
+    CodingResumeHistoryPreview, CodingCompositionSetPlan, ActivationOwnerInputRefV1, SessionActivationPlanV1
+] = ResumeActivationPlanner(
+    resolve=resolve_coding_composition_set, stale=ResumePlanStaleError,
+    compare=compare_coding_resume_composition, project_path=project_coding_activation_attempt_path_v2,
+    plan_type=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
+    read_history=read_coding_resume_snapshot, history_budget=MAX_CODING_RESUME_HISTORY_BYTES,
+    selection_type=ActivationOwnerSelectionRefV1,
+    policy_owner=_POLICY_INPUT_OWNER, subject_owner=_SUBJECT_INPUT_OWNER,
+    digest_domain=_PLAN_DIGEST_DOMAIN, label=_PLAN_LABEL,
+    max_bytes=_ACTIVATION_PLAN_MAX_BYTES, max_refs=_ACTIVATION_PLAN_MAX_REFS,
+)
 
 
 def build_session_activation_plan(
@@ -120,51 +110,9 @@ def build_session_activation_plan(
 ) -> SessionActivationPlanV1:
     """Aggregate historical facts and existing owner choices without effects."""
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs = checked_activation_plan_owner_refs(
-        owner_inputs,
-        ActivationOwnerInputRefV1,
-        type_error="activation Plan owner inputs are invalid",
-        order_error="activation Plan owner inputs must be sorted and unique",
-        budget=(_ACTIVATION_PLAN_MAX_REFS, "activation Plan owner inputs exceed their budget"),
-    )
-    selections = checked_activation_plan_owner_refs(
-        owner_selections,
-        ActivationOwnerSelectionRefV1,
-        type_error="activation Plan owner selections are invalid",
-        order_error="activation Plan owner selections must be sorted and unique",
-        budget=(_ACTIVATION_PLAN_MAX_REFS, "activation Plan owner selections exceed their budget"),
-    )
-    comparison = compare_coding_resume_composition(
-        history, current_composition
-    )
-    identity = project_activation_plan_identity(
-        history,
-        session_id=history.header_preview.header.conversation_id,
-        workspace_root=workspace_root,
-        comparison={
-            "originSetId": comparison.origin.set_id if comparison.origin else None,
-            "originFingerprint": (
-                comparison.origin.plan_fingerprint if comparison.origin else None
-            ),
-            "candidateSetId": comparison.candidate_set_id,
-            "candidateFingerprint": comparison.candidate_fingerprint,
-            "status": comparison.status,
-            "differenceCodes": list(comparison.difference_codes),
-            "reasonCodes": list(comparison.reason_codes),
-        },
-        inputs=inputs,
-        selections=selections,
-        project_path=project_coding_activation_attempt_path_v2,
-        digest_domain=_PLAN_DIGEST_DOMAIN,
-        label=_PLAN_LABEL,
-        max_bytes=_ACTIVATION_PLAN_MAX_BYTES,
-    )
-    return SessionActivationPlanV1(
-        **identity,
-        composition_comparison=comparison,
-        owner_inputs=inputs,
-        owner_selections=selections,
+    return _activation_planner.build(
+        history, current_composition, workspace_root=workspace_root,
+        owner_inputs=owner_inputs, owner_selections=owner_selections,
     )
 
 
@@ -183,25 +131,9 @@ def plan_coding_resume(
     handle, Resource receipt, selected Runtime, or execution authority.
     """
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs: tuple[ActivationOwnerInputRefV1, ...] = ()
-    if (
-        compare_coding_resume_composition(history, current_composition).status
-        != "unavailable"
-    ):
-        receipt = resource_loader.preview_catalog_input_receipt(
-            workspace_root, work_probe=work_probe
-        )
-        inputs = (
-            ActivationOwnerInputRefV1(
-                owner_id="resources.catalog", fingerprint=receipt.input_fingerprint
-            ),
-        )
-    return build_session_activation_plan(
-        history,
-        current_composition,
-        workspace_root=workspace_root,
-        owner_inputs=inputs,
+    return _activation_planner.plan(
+        history, current_composition, workspace_root=workspace_root,
+        resource_loader=resource_loader, work_probe=work_probe,
     )
 
 
@@ -225,28 +157,10 @@ async def plan_coding_resume_async(
     settlement; no Runtime, Writer, or selected Package escapes this entry.
     """
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs = _resume_domain_input_refs(
-        policy_digest=policy_digest, subject_digest=subject_digest
-    )
-    if (
-        compare_coding_resume_composition(history, current_composition).status
-        != "unavailable"
-    ):
-        fingerprint = await resource_loader.preview_catalog_input_fingerprint(
-            workspace_root,
-            subject_digest=subject_digest,
-            policy_digest=policy_digest,
-            max_work_units=max_work_units,
-            time_budget_seconds=time_budget_seconds,
-            priority=priority,
-        )
-        inputs += (ActivationOwnerInputRefV1("resources.catalog", fingerprint),)
-    return build_session_activation_plan(
-        history,
-        current_composition,
-        workspace_root=workspace_root,
-        owner_inputs=inputs,
+    return await _activation_planner.plan_async(
+        history, current_composition, workspace_root=workspace_root, resource_loader=resource_loader,
+        subject_digest=subject_digest, policy_digest=policy_digest, max_work_units=max_work_units,
+        time_budget_seconds=time_budget_seconds, priority=priority,
     )
 
 
@@ -256,21 +170,7 @@ def require_current_resume_plan_source(
 ) -> None:
     """Reject stale read evidence; live Writer and owner checks are separate."""
 
-    if not isinstance(plan, SessionActivationPlanV1):
-        raise TypeError(f"invalid {_PLAN_LABEL}")
-    current = resolve_coding_composition_set(
-        plan.composition_comparison.candidate_set_id,
-    )
-    if (
-        not resume_plan_matches_history(
-            plan, history, session_id=history.header_preview.header.conversation_id
-        )
-        or plan.composition_comparison
-        != compare_coding_resume_composition(history, current)
-    ):
-        raise ResumePlanStaleError(
-            f"{_PLAN_LABEL} source changed"
-        )
+    _activation_planner.require_current_source(plan, history)
 
 
 def require_current_resume_plan_inputs(
@@ -283,12 +183,7 @@ def require_current_resume_plan_inputs(
     references are only a cache-validity check; they do not admit execution.
     """
 
-    if not isinstance(plan, SessionActivationPlanV1):
-        raise TypeError(f"invalid {_PLAN_LABEL}")
-    require_current_activation_plan_inputs(
-        current_owner_inputs, ActivationOwnerInputRefV1,
-        recorded=lambda: plan.owner_inputs, label=_PLAN_LABEL, stale=ResumePlanStaleError,
-    )
+    _activation_planner.require_current_inputs(plan, current_owner_inputs)
 
 
 __all__ = [

@@ -22,6 +22,7 @@ from loushang.apphost.integrations.resource_access import (
     HostedResourceAccess,
     record_resource_ids,
 )
+from loushang.apphost.integrations.resource_tools import bind_hosted_session_tools
 from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
 from loushang.appserver.goal import GoalBatchObservationV1
 from loushang.appserver.method_work import (
@@ -33,12 +34,17 @@ from loushang.appserver.method_work import (
 )
 from loushang.appserver.protocol import (
     SessionEventKindV1,
+    SessionEventV1,
     SessionIdentityV1,
     TranscriptRecordKindV1,
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
-from loushang.harness.approval import ApprovalOutcome, InteractiveApprovalResolver
+from loushang.harness.approval import (
+    ApprovalOutcome,
+    DenyApprovalResolver,
+    InteractiveApprovalResolver,
+)
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -55,10 +61,17 @@ from loushang.harness.transcript.types import (
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
+    from loushang.apphost.integrations._goal_commands import _HostedGoalAttachment
     from loushang.apphost.integrations._resource_host_reference import (
         WorkspaceReferencePaths,
     )
+    from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.bootstrap_construction import (
+        _AttachedWorkspaceExecutionRoots,
+    )
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.runtime import WorkRuntime
@@ -246,6 +259,33 @@ class _EventProjection(Protocol):
     def truncated(self) -> bool: ...
 
 
+def require_hosted_snapshot_projection(snapshot: _SnapshotProjection, *, label: str) -> None:
+    if not isinstance(snapshot.title, str) or not snapshot.title.strip():
+        raise ValueError(f"{label} hosted snapshot title is invalid")
+    if type(snapshot.revision) is not int or snapshot.revision < 0:
+        raise ValueError(f"{label} hosted snapshot revision is invalid")
+    if type(snapshot.running) is not bool:
+        raise TypeError(f"{label} hosted snapshot running state is invalid")
+    if type(snapshot.truncated) is not bool:
+        raise TypeError(f"{label} hosted snapshot omission flag is invalid")
+    if any(type(item) is not TranscriptRecordV1 for item in snapshot.records):
+        raise TypeError(f"{label} hosted snapshot records are invalid")
+
+
+def require_hosted_event_projection(event: _EventProjection, *, label: str) -> None:
+    if type(event.kind) is not SessionEventKindV1:
+        raise TypeError(f"{label} hosted event kind is invalid")
+    if type(event.truncated) is not bool:
+        raise TypeError(f"{label} hosted event omission flag is invalid")
+    SessionEventV1(
+        session_id="projection",
+        cursor=1,
+        kind=event.kind,
+        text=event.text,
+        interaction_id=event.interaction_id,
+    )
+
+
 _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotProjection)
 
 
@@ -259,11 +299,21 @@ class _HostedHistoryDisplay(Generic[WriterHistoryT, _SnapshotT]):
         identity: SessionIdentityV1,
         history: WriterHistoryT,
         *,
+        product_id: str,
+        history_type: type[WriterHistoryT],
+        unavailable: type[RuntimeError],
         snapshot_type: Callable[..., _SnapshotT],
         read_pending_choice: Callable[
             [tuple[AgentTranscriptRecord, ...], str], UserChoicePromptV1 | None
         ],
     ) -> None:
+        if (
+            type(identity) is not SessionIdentityV1
+            or identity.product_id != product_id
+            or type(history) is not history_type
+            or identity.session_id != history.header_preview.header.conversation_id
+        ):
+            raise unavailable()
         self.identity = identity
         self._history = history
         self._closed = False
@@ -633,6 +683,15 @@ class _HostedApprovalPresentation:
 
 _LiveSessionT = TypeVar("_LiveSessionT", bound="AgentProductSession")
 _LiveEventT = TypeVar("_LiveEventT", bound=_EventProjection)
+_ResumeTranscriptT = TypeVar("_ResumeTranscriptT", bound="ProductTranscriptSession[Any, Any]")
+
+
+class _HostedResourceTranscript(Protocol):
+    @property
+    def session_dir(self) -> Path: ...
+
+    @property
+    def _hosted_workspace(self) -> WorkspaceReferencePaths | None: ...
 
 
 class _HostedLivePresentation(
@@ -645,14 +704,21 @@ class _HostedLivePresentation(
     _transcript_manager_type: type[ProductTranscriptSession[Any, Any]]
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
-    close_interactive_goal: Callable[[], Awaitable[None]]
 
     def __init__(
         self,
         session: _LiveSessionT,
         identity: SessionIdentityV1,
         approval: InteractiveApprovalResolver,
+        *,
+        goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]],
+        workspace: Path | None,
+        user_choice_enabled: bool,
+        resource_access: HostedResourceAccess | None,
+        resource_transcript: Callable[[_LiveSessionT], _HostedResourceTranscript],
     ) -> None:
+        self._resource_access = resource_access
+        self._resource_transcript = resource_transcript
         self._session = session
         self.identity = identity
         self._approval = approval
@@ -666,6 +732,20 @@ class _HostedLivePresentation(
             messages=self._title_messages,
         )
         self._execution_idle_for_goal: Callable[[], bool] | None = None
+        self._goal = goal_attachment(
+            session, identity,
+            workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
+            closing=lambda: self._close_task is not None,
+            execution_idle=lambda: self._execution_idle_for_goal is None or self._execution_idle_for_goal(),
+            title_pending=lambda: self._title.pending,
+        )
+        self.create_interactive_goal = self._goal.create_interactive_goal
+        self.interactive_goal_review = self._goal.interactive_goal_review
+        self.control_interactive_goal = self._goal.control_interactive_goal
+        self.interactive_goal_view = self._goal.interactive_goal_view
+        self.interactive_goal_status = self._goal.interactive_goal_status
+        self.close_interactive_goal = self._goal.close_interactive_goal
+        self._install_hosted_presenters(user_choice_enabled=user_choice_enabled)
 
     def _install_hosted_presenters(self, *, user_choice_enabled: bool = False) -> None:
         self._user_choice = self._user_choice_type()
@@ -676,14 +756,42 @@ class _HostedLivePresentation(
         if user_choice_enabled:
             self.enable_user_choice()
 
+    def create_resource_access(self) -> HostedResourceAccess:
+        """Reuse carried access or bind the live Session's original resource identity."""
+        if self._resource_access is None:
+            manager = self._resource_transcript(self._session)
+            self._resource_access = HostedResourceAccess(
+                self.identity.session_id, manager.session_dir,
+                self.canonical_records, manager._hosted_workspace,
+            )
+        return self._resource_access
+
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
+
+    def _require_current_resume_transcript(
+        self, manager_type: type[_ResumeTranscriptT], unavailable: type[RuntimeError],
+    ) -> _ResumeTranscriptT:
+        if self._close_task is not None:
+            raise unavailable()
+        manager = self._session.session_manager
+        if not isinstance(manager, manager_type) or manager.header.conversation_id != self.identity.session_id:
+            raise unavailable()
+        return manager
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._session.runtime.dispatch_event
 
     def enable_user_choice(self) -> None:
         self._user_choice.install(self._session)
+
+    @property
+    def goal_command_running(self) -> bool:
+        return self._goal.goal_command_running
+
+    @property
+    def execution_available(self) -> bool:
+        return self._goal.execution_available
 
     @property
     def execution_claimed(self) -> bool:
@@ -774,6 +882,33 @@ class _HostedDeferredPresentation(
     _event_type: _EventFactory[_LiveEventT]
     _approval: InteractiveApprovalResolver
     _resource_access: HostedResourceAccess
+    _tools: list[ToolDefinition] | None
+    _no_tools: NoToolsMode | None
+    _allowed_tool_names: list[str] | ToolSelection
+
+    def _start_detached_presentation(
+        self, identity: SessionIdentityV1, session_dir: Path, *,
+        workspace: _AttachedWorkspaceExecutionRoots | None,
+        read_history: Callable[[], Iterable[AgentTranscriptRecord]],
+        tools: list[ToolDefinition] | None,
+        resource_tools: bool,
+    ) -> None:
+        self._install_resume_resources(identity, session_dir, workspace, read_history)
+        self._tools, self._no_tools, self._allowed_tool_names = bind_hosted_session_tools(
+            self.create_resource_access() if resource_tools else self._resource_access,
+            tools, workspace=workspace, resource_tools=resource_tools,
+        )
+        self._approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
+        self._approval.open_session()
+        self._approval.set_request_presenter(
+            self._present_approval, dismisser=self._dismiss_approval,
+        )
+
+    async def _close_detached_presentation(
+        self, close_history: Callable[[], Awaitable[None]],
+    ) -> None:
+        self._approval.end_session()
+        await close_history()
 
     def _install_resume_resources(
         self, identity: SessionIdentityV1, session_dir: Path,

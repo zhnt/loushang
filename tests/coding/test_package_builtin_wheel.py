@@ -3,21 +3,18 @@ from __future__ import annotations
 import os
 import stat
 import zipfile
+from functools import partial
 from hashlib import sha256
 
 import pytest
 
 from loushang.coding.package.builtin_wheel import (
+    _INSTALLED_WHEELS,
     _PRODUCT_WHEEL_RECIPE,
     CODING_BASE_PRODUCT_WHEEL_FILENAME,
     _product_source_files,
     build_coding_base_product_wheel,
     build_coding_capability_product_wheel,
-    coding_builtin_product_local_wheel_policy,
-    inspect_posix_coding_base_product_wheel,
-    inspect_posix_coding_capability_product_wheels,
-    prepare_posix_coding_base_product_wheel,
-    prepare_posix_coding_capability_product_wheels,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.acquisition import (
     PackageAcquisitionBudgetV1,
@@ -30,6 +27,11 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageWheelVerifier,
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
+
+_prepare_base = partial(_INSTALLED_WHEELS.access_base, operation=_INSTALLED_WHEELS.files.publish_posix)
+_prepare_capabilities = partial(_INSTALLED_WHEELS.access_capabilities, operation=_INSTALLED_WHEELS.files.publish_posix)
+_inspect_base = partial(_INSTALLED_WHEELS.access_base, operation=_INSTALLED_WHEELS.files.inspect_posix)
+_inspect_capabilities = partial(_INSTALLED_WHEELS.access_capabilities, operation=_INSTALLED_WHEELS.files.inspect_posix)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX hardlink install")
@@ -53,23 +55,23 @@ def test_coding_base_product_wheel_is_private_repeatable_and_pinned(tmp_path):
     source_root = tmp_path / "sources"
     source_root.mkdir(mode=0o700)
 
-    prepared = prepare_posix_coding_base_product_wheel(source_root)
+    prepared = _prepare_base(source_root)
 
     assert prepared.path == source_root / CODING_BASE_PRODUCT_WHEEL_FILENAME
     assert prepared.path.read_bytes() == build_coding_base_product_wheel()
     assert prepared.artifact_digest == sha256(prepared.path.read_bytes()).hexdigest()
     assert stat.S_IMODE(prepared.path.stat().st_mode) == 0o600
-    assert prepare_posix_coding_base_product_wheel(source_root) == prepared
+    assert _prepare_base(source_root) == prepared
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source owner")
 def test_coding_base_product_wheel_refuses_changed_or_linked_existing_artifact(tmp_path):
     source_root = tmp_path / "sources"
     source_root.mkdir(mode=0o700)
-    prepared = prepare_posix_coding_base_product_wheel(source_root)
+    prepared = _prepare_base(source_root)
     prepared.path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed on disk"):
-        prepare_posix_coding_base_product_wheel(source_root)
+        _prepare_base(source_root)
     assert prepared.path.read_bytes() == b"changed"
 
     target = tmp_path / "target"
@@ -77,7 +79,7 @@ def test_coding_base_product_wheel_refuses_changed_or_linked_existing_artifact(t
     prepared.path.unlink()
     prepared.path.symlink_to(target)
     with pytest.raises(OSError):
-        prepare_posix_coding_base_product_wheel(source_root)
+        _prepare_base(source_root)
     assert target.read_bytes() == b"outside"
 
 
@@ -88,7 +90,7 @@ def test_coding_base_product_wheel_refuses_group_writable_source_root(tmp_path):
     source_root.chmod(0o770)
 
     with pytest.raises(ValueError, match="not private"):
-        prepare_posix_coding_base_product_wheel(source_root)
+        _prepare_base(source_root)
     assert not (source_root / CODING_BASE_PRODUCT_WHEEL_FILENAME).exists()
 
 
@@ -96,24 +98,24 @@ def test_coding_base_product_wheel_refuses_group_writable_source_root(tmp_path):
 def test_coding_capability_product_wheels_bind_exact_store_inputs(tmp_path):
     source_root = tmp_path / "sources"
     source_root.mkdir(mode=0o700)
-    base = prepare_posix_coding_base_product_wheel(source_root)
+    base = _prepare_base(source_root)
 
-    capabilities = prepare_posix_coding_capability_product_wheels(source_root)
+    capabilities = _prepare_capabilities(source_root)
 
-    assert tuple(item.plugin_id for item in capabilities) == (
+    assert tuple(spec.plugin_id for spec, _ in capabilities) == (
         "coding.arch.default",
         "coding.lsp.default",
     )
-    assert capabilities == prepare_posix_coding_capability_product_wheels(source_root)
-    policy = coding_builtin_product_local_wheel_policy(
+    assert capabilities == _prepare_capabilities(source_root)
+    base_policy = _INSTALLED_WHEELS.bind_base(
         base,
-        capabilities,
         project_scope_id="workspace:manifest",
         resolution_environment_fingerprint="a" * 64,
         policy_revision="coding-builtin:1",
         quota_profile_revision="quota:1",
         authority_id="coding-builtin-source",
     )
+    policy = _INSTALLED_WHEELS.extend_policy(base_policy, capabilities)
     assert tuple(item.plugin_id for item in policy.bindings) == (
         "coding.arch.default",
         "coding.base",
@@ -124,9 +126,10 @@ def test_coding_capability_product_wheels_bind_exact_store_inputs(tmp_path):
         and item.plugin_manifest_path is not None
         for item in policy.bindings
     )
-    for artifact in capabilities:
+    for spec, artifact in capabilities:
+        plugin_id = spec.plugin_id
         assert artifact.path.read_bytes() == build_coding_capability_product_wheel(
-            artifact.plugin_id
+            plugin_id
         )
         assert artifact.artifact_digest == sha256(artifact.path.read_bytes()).hexdigest()
         assert stat.S_IMODE(artifact.path.stat().st_mode) == 0o600
@@ -142,7 +145,7 @@ def test_coding_capability_product_wheels_bind_exact_store_inputs(tmp_path):
             files,
             manifest_logical_path=f"{package_root}/plugin.json",
         )
-        assert manifest.name == artifact.plugin_id
+        assert manifest.name == plugin_id
         assert any(
             item.contribution_execution_model == "in_process"
             for item in manifest.contribution_index.items
@@ -151,11 +154,11 @@ def test_coding_capability_product_wheels_bind_exact_store_inputs(tmp_path):
         candidate = PackageAcquisitionOwner(
             source_authority=policy.source_authority(),
             quarantine_store=PackageQuarantineStore(
-                tmp_path / f"quarantine-{artifact.plugin_id}"
+                tmp_path / f"quarantine-{plugin_id}"
             ),
         ).acquire(
             PackageAcquisitionRequestV1(
-                operation_id=f"operation:{artifact.plugin_id}",
+                operation_id=f"operation:{plugin_id}",
                 attempt_epoch=1,
                 node_id="root",
                 canonical_source_identity=source_identity,
@@ -179,10 +182,10 @@ def test_coding_capability_product_wheels_bind_exact_store_inputs(tmp_path):
         assert verified.evidence.artifact_digest == artifact.artifact_digest
         assert verified.evidence.record_verified
         verified.cleanup()
-    capabilities[0].path.write_bytes(b"changed")
+    capabilities[0][1].path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed on disk"):
-        prepare_posix_coding_capability_product_wheels(source_root)
-    assert capabilities[0].path.read_bytes() == b"changed"
+        _prepare_capabilities(source_root)
+    assert capabilities[0][1].path.read_bytes() == b"changed"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source owner")
@@ -190,19 +193,19 @@ def test_coding_builtin_wheel_inspection_is_read_only_and_exact(tmp_path):
     source_root = tmp_path / "sources"
     source_root.mkdir(mode=0o700)
     with pytest.raises(FileNotFoundError):
-        inspect_posix_coding_base_product_wheel(source_root)
+        _inspect_base(source_root)
     assert list(source_root.iterdir()) == []
 
-    base = prepare_posix_coding_base_product_wheel(source_root)
-    capabilities = prepare_posix_coding_capability_product_wheels(source_root)
+    base = _prepare_base(source_root)
+    capabilities = _prepare_capabilities(source_root)
     before = tuple((path.name, path.read_bytes()) for path in sorted(source_root.iterdir()))
-    assert inspect_posix_coding_base_product_wheel(source_root) == base
-    assert inspect_posix_coding_capability_product_wheels(source_root) == capabilities
+    assert _inspect_base(source_root) == base
+    assert _inspect_capabilities(source_root) == capabilities
     assert before == tuple(
         (path.name, path.read_bytes()) for path in sorted(source_root.iterdir())
     )
 
     base.path.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="changed on disk"):
-        inspect_posix_coding_base_product_wheel(source_root)
+        _inspect_base(source_root)
     assert base.path.read_bytes() == b"tampered"

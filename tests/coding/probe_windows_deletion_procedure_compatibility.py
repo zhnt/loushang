@@ -270,17 +270,21 @@ def observe(case, directory):
                 type(targets.roots), "installation_root", lambda _roots, _layout, _key: root,
             ))
             stack.enter_context(patch.object(confirmation_type, "is_confirmed", staticmethod(is_confirmed)))
-        for target_module, attr, value in (
-            (
-                module,
-                "coding_arch_installation_private_data_root",
+        if hasattr(type(owner), "_confirmation_type"):
+            stack.enter_context(patch.object(
+                type(owner), "_confirmation_type",
+                staticmethod(lambda _layout, _product: proof_owner),
+            ))
+        else:
+            stack.enter_context(patch.object(
+                module, "coding_arch_installation_private_data_root",
                 lambda _layout, _key: root,
-            ),
-            (
-                module,
-                "CodingWindowsArchPrivateDataConfirmationOwner",
+            ))
+            stack.enter_context(patch.object(
+                module, "CodingWindowsArchPrivateDataConfirmationOwner",
                 lambda _layout, _product: proof_owner,
-            ),
+            ))
+        for target_module, attr, value in (
             (
                 transaction_type,
                 "_capture_current",

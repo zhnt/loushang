@@ -2,27 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.coding.package.worker_preparation_inputs import (
     bind_pending_provider,
     bind_pending_session_inputs,
 )
-from loushang.harness.session._worker_provider import (
-    PendingWorkerSessionPolicy,
-    _PendingProviderInputs,
-)
+from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_posix_native_worker,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_payload import CodingProductWorkerPendingLaunchV1
-from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
-from .product_worker_resume import (
-    CodingWorkerResumeSettlementBinding,
-)
 
 
 class CodingWorkerPendingHostError(WorkerOperationError):
@@ -39,34 +30,19 @@ _PENDING_POLICY = PendingWorkerSessionPolicy(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingProductWorkerPendingHost(
-    _PendingProviderInputs[CodingWorkerProductReceiptOwner, CodingWorkerBaseCompositionPolicyBinding]
-):
-    receipt_owner: CodingWorkerProductReceiptOwner
-    pending_launch: CodingProductWorkerPendingLaunchV1
-    base_policy_binding: CodingWorkerBaseCompositionPolicyBinding
-    resume_settlement: CodingWorkerResumeSettlementBinding | None = None
-
-    prepare = bind_pending_provider(
-        policy=_PENDING_POLICY,
-        native_prepare=_prepare_posix_native_worker,
-    )
-    prepare.__module__ = __name__
-    prepare.__qualname__ = f"{__qualname__}.prepare"
-
-
 _PENDING_INPUTS = bind_pending_session_inputs(
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     pending_launch_type=CodingProductWorkerPendingLaunchV1,
-    host_type=CodingProductWorkerPendingHost,
+    prepare_host=bind_pending_provider(
+        policy=_PENDING_POLICY,
+        native_prepare=_prepare_posix_native_worker,
+    ),
     policy=_PENDING_POLICY,
 )
 prepare_coding_product_worker_pending_session_inputs = _PENDING_INPUTS.prepare
 
 
 __all__ = [
-    "CodingProductWorkerPendingHost",
     "CodingWorkerPendingHostError",
     "prepare_coding_product_worker_pending_session_inputs",
 ]

@@ -3,12 +3,12 @@ from __future__ import annotations
 import secrets
 import sys
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -16,6 +16,7 @@ from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.coding.arch._provider_api import (
     CodingArchPluginConfigV1,
 )
+from loushang.coding.composition import package_catalog
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     prepare_managed_coding_base_plugin_assembly,
@@ -24,25 +25,25 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_product import (
-    CodingBaseProductCompilation,
     compile_coding_base_product_selection,
 )
 from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
     CODING_LSP_CAPABILITY,
     coding_capability_mount_mode,
-    coding_lsp_should_defer,
 )
 from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
-    CodingCapabilityPluginCompositionPreparation,
     CodingResumePluginParents,
     coding_capability_plugin_failure_custodian,
     create_coding_capability_plugin_composition_request,
 )
 from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition as prepare_coding_capability_plugin_composition,
+)
+from loushang.coding.composition.external_data import (
+    compile_coding_selected_data_resources,
 )
 from loushang.coding.composition.invocation_profile import (
     CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
@@ -51,7 +52,6 @@ from loushang.coding.composition.invocation_profile import (
 )
 from loushang.coding.composition.managed_plugin_preparation import (
     _session_manager_plugin_owner_id,
-    prepare_deferred_capability,
     prepare_managed_plugins,
     session_plugin_lifecycle_layout,
 )
@@ -65,9 +65,7 @@ from loushang.coding.composition.product_capability_plugins import (
 )
 from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
-)
-from loushang.coding.composition.product_capability_plugins import (
-    prepare_coding_product_capability_plugin_composition as prepare_coding_product_capability_plugin_composition,
+    prepare_coding_product_capability_plugin_composition,
 )
 from loushang.coding.composition.provenance import (
     _COMPOSITION_STARTUP,
@@ -95,7 +93,6 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import (
-    ConfigPath,
     coding_lsp_config_paths,
     default_lsp_environment,
     discover_lsp_catalog,
@@ -149,7 +146,10 @@ from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import coding_default_active_tool_names
+from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
+from loushang.coding.resources.tool_pack import (
+    coding_default_active_tool_names as coding_default_active_tool_names,
+)
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
@@ -159,10 +159,7 @@ from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.bootstrap import (
-    create_standard_resource_bootstrap_runtime,
-)
-from loushang.harness.capabilities import (
-    StagedResourceCompositionCandidate,
+    create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
 )
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.config.agent import SettingsManager
@@ -171,27 +168,13 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.package_product._application_runtime import (
-    is_explicit_worker_plugin_id,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
 from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
     PackageProductRuntimeFactoryPort,
-    guard_unbound_factory,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.materializer import (
     GitPackageMaterializerBackend,
     resolve_session_package_install_root,
-)
-from loushang.harness.resources.packages.product_contract import (
-    PackageProductLifecycleInventoryPort,
-    PackageProductLifecycleMode,
-    PackageProductLifecycleOperationPort,
 )
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import (
@@ -203,7 +186,6 @@ from loushang.harness.session import (
     BootstrapServices,
     CreateAgentSessionResult,
     CwdBoundServicesAudit,
-    build_agent_product_session_runtime,
     build_standard_agent_session_result,
     create_standard_agent_bootstrap_services,
     normalize_no_tools,
@@ -216,7 +198,7 @@ from loushang.harness.session import (
     audit_cwd_bound_services as _audit_cwd_bound_services,
 )
 from loushang.harness.session import (
-    prepare_agent_session_services as prepare_standard_agent_session_services,
+    prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
 )
 from loushang.harness.session._cleanup import (
     ExplicitTemporaryDirectory as _ExplicitTemporaryDirectory,
@@ -224,38 +206,69 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._cleanup import (
     get_session_construction_cleanup as get_session_construction_cleanup,
 )
-from loushang.harness.session._cleanup import (
-    guard_session_construction_handoff,
-)
 from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
-    AgentProductSessionCompletion,
+    CapabilityStartupRoots,
+    CatalogSessionPackageEvidence,
+    FencedCatalogPreparation,
+    LegacyCatalogPreparation,
+    PackageStartupProfile,
+    _OrdinaryWorkerPreparer,
     bind_workspace_execution,
-    prepare_services_catalog_preview,
-    prepare_startup_tool_registry,
-    read_startup_legacy_disabled_plugins,
-    require_delegated_startup_authority,
-    require_package_product_catalog_route,
+    configure_session_skill_discovery,
+    prepare_root_session_startup_tools,
+    prepare_session_workspace_capability_startup,
+    require_ordinary_worker_runtime_selection,
+)
+from loushang.harness.session.bootstrap_construction import (
+    prepare_services_catalog_preview as prepare_services_catalog_preview,
+)
+from loushang.harness.session.bootstrap_services import (
+    build_ordinary_agent_product_session_runtime,
+    construct_standard_agent_session_result,
+    read_agent_session_extension_flags,
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
-from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
-    ProductPluginPlanSeed,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
-    initial_tool_names,
-    registered_tool_names,
+    initial_tool_names as initial_tool_names,
 )
-from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process.language_server_discovery import (
+    SessionLanguageServerDiscovery,
+)
+
+if TYPE_CHECKING:
+    from loushang.coding.composition.base_plugin import CodingBasePluginSessionAssembly
+    from loushang.coding.composition.base_product import (
+        CodingBaseProductSessionAssembly,
+    )
+    from loushang.coding.composition.capability_plugins import (
+        CodingCapabilityPluginCompositionAssembly,
+        CodingCapabilityPluginCompositionRequest,
+    )
+    from loushang.coding.composition.capability_specs import (
+        CodingCapabilityPluginConfig,
+    )
+    from loushang.coding.composition.external_data import (
+        CodingExternalDataProductCompilation,
+    )
+    from loushang.coding.package.product_worker_session_composition import (
+        CodingProductWorkerOrdinarySessionBinding,
+    )
+    from loushang.coding.package.product_worker_turn_tool import (
+        CodingWorkerTurnToolBinding,
+    )
+
 
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
@@ -315,67 +328,31 @@ def _create_agent_session_services(
         resource_catalog_source_policy
     )
 
-
-    def create_cwd_services(resolved_cwd: Path) -> BootstrapServices:
-        resolved_services = create_services(
-            ai_model_registry=ai_model_registry,
-            resource_loader=resource_loader,
-            settings_manager=settings_manager
-            or open_coding_workspace_settings(
-                resolved_cwd,
-                global_settings_path=global_settings_path,
-                project_settings_path=project_settings_path,
-            ),
-            exec_service=exec_service,
-            default_model=default_model,
-            thinking_level=thinking_level,
-            system_prompt=system_prompt,
-        )
-        resolved_services.resource_loader.configure_skill_discovery(
-            resolved_services.settings_manager.get_skill_discovery_max_depth()
-        )
-        return resolved_services
-
-    if services is not None:
-        services.resource_loader.configure_skill_discovery(
-            services.settings_manager.get_skill_discovery_max_depth()
-        )
-
-    return prepare_standard_agent_session_services(
+    return _CODING_AGENT_PRODUCT_CONSTRUCTION.prepare_standard_agent_session_services(
         cwd=cwd,
         services=services,
-        create_services=create_cwd_services,
-        service_overrides={
-            "ai_model_registry": ai_model_registry,
-            "resource_loader": resource_loader,
-            "settings_manager": settings_manager,
-            "exec_service": exec_service,
-            "default_model": default_model,
-        },
-        build_resource_bootstrap=lambda resolved_services: (
-            create_standard_resource_bootstrap_runtime(
-                create_extension_runtime=_CODING_AGENT_PRODUCT_CONSTRUCTION.create_extension_runtime,
-                diagnostics_service=resolved_services.diagnostics_service,
-            )
+        resource_loader_factory=DefaultResourceLoader,
+        open_workspace_settings=partial(
+            open_coding_workspace_settings,
+            global_settings_path=global_settings_path,
+            project_settings_path=project_settings_path,
         ),
-        get_resource_loader=lambda resolved_services: resolved_services.resource_loader,
+        ai_model_registry=ai_model_registry,
+        resource_loader=resource_loader,
+        settings_manager=settings_manager,
+        exec_service=exec_service,
+        default_model=default_model,
+        thinking_level=thinking_level,
+        system_prompt=system_prompt,
         resource_loader_options=resource_loader_options,
-        configure_resource_loader=lambda loader, options: loader.set_runtime_options(
-            **dict(options)
-        ),
-        prepare_catalog_projection=partial(
-            prepare_services_catalog_preview,
-            resources_admitted=(
-                resolved_source_policy.include_native_resources
-                or resolved_source_policy.include_package_resources
-                or resolved_source_policy.include_embedded_resources
-            ),
-            admission_failure=CodingResourceCatalogAdmissionError,
-            prepare_catalog=partial(
-                prepare_coding_catalog_projection, source_policy=resolved_source_policy,
-            ),
-        ),
         extension_flag_values=extension_flag_values,
+        resources_admitted=(
+            resolved_source_policy.include_native_resources
+            or resolved_source_policy.include_package_resources
+            or resolved_source_policy.include_embedded_resources
+        ),
+        admission_failure=CodingResourceCatalogAdmissionError,
+        prepare_catalog=partial(prepare_coding_catalog_projection, source_policy=resolved_source_policy),
     )
 
 
@@ -435,12 +412,9 @@ def _canonical_coding_composition_set(
 ) -> CodingCompositionSetPlan:
     if plan is None:
         return resolve_coding_composition_set()
-    if not isinstance(plan, CodingCompositionSetPlan):
-        raise TypeError("Coding Session composition set is invalid")
-    canonical = resolve_coding_composition_set(plan.set_id)
-    if plan != canonical or plan.fingerprint != canonical.fingerprint:
-        raise ValueError("Coding Session composition set must be a canonical plan")
-    return canonical
+    return _COMPOSITION_STARTUP.require_canonical_plan(
+        plan, plan_type=CodingCompositionSetPlan, resolve=resolve_coding_composition_set,
+    )
 
 
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:
@@ -460,12 +434,23 @@ _package_product_legacy_conflict = partial(
     "Package Product runtime cannot coexist with legacy Plugin inputs",
 )
 
+_PACKAGE_STARTUP = PackageStartupProfile(
+    base_plugin_id="coding.base",
+    standard_catalog=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+    empty_product_catalog=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+    worker_factories=(CodingSessionOwnedProductRuntimeFactory, CodingApplicationWorkerProductRuntimeFactory),
+    worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
+    legacy_conflict=_package_product_legacy_conflict,
+)
+
 
 class _CodingResumeBootstrapAdmission(
     ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1],
 ):
     __slots__ = ()
     _bootstrap_label = "Coding Resume"
+    _composition_type = CodingCompositionSetPlan
+    _resolve_composition = staticmethod(resolve_coding_composition_set)
     _plugin_parents_type = CodingResumePluginParents
     _ordinary_worker_error = CodingWorkerOrdinaryBootstrapError
     _unmaterialized_worker_code = "coding_worker_ordinary_transcript_not_materialized"
@@ -524,49 +509,18 @@ def _create_agent_session(
         effect_owner_ids=_resume_effect_owner_ids,
         worker_selected=worker_candidate_plugin_id is not None,
     )
-    if (
-        initial_resource_catalog_product_composition_assembly is not None
-        and not isinstance(
-            initial_resource_catalog_product_composition_assembly,
-            ProductCompositionAssemblyRequest,
-        )
-    ):
-        raise TypeError(
-            "initial Resource Catalog Product composition assembly is invalid"
-        )
+    _PACKAGE_STARTUP.require_catalog_request_shape(
+        initial_resource_catalog_product_composition_assembly,
+    )
     resource_catalog_source_policy = canonical_coding_resource_catalog_source_policy(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
     services = services or create_services()
 
-    def configure_session_skill_discovery() -> None:
-        services.resource_loader.configure_skill_discovery(
-            services.settings_manager.get_skill_discovery_max_depth()
-        )
-        hosted = session_manager._hosted_workspace
-        if hosted is None:
-            services.resource_loader.set_skill_workspace_boundary(None)
-            return
-        cwd_path = Path(session_manager.get_cwd()).resolve()
-        denied = tuple(root.resolve() for root in hosted.private_roots)
-        allowed = [
-            root.resolve()
-            for root in hosted.current_roots()
-            if cwd_path.is_relative_to(root.resolve())
-        ]
-        private = any(cwd_path.is_relative_to(root) for root in denied)
-        if not allowed and not private:
-            raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
-        services.resource_loader.set_skill_workspace_boundary(
-            max(allowed, key=lambda root: len(root.parts))
-            if allowed and not private
-            else None,
-            project_enabled=bool(allowed) and not private,
-            denied_roots=denied,
-        )
-
-    configure_session_skill_discovery()
+    configure_session_skill_discovery(
+        services, session_manager.get_cwd, session_manager._hosted_workspace,
+    )
     resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
         session_manager, _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
@@ -594,106 +548,34 @@ def _create_agent_session(
         if invocation_product_profile is not None
         else None
     )
-    if resolved_invocation_profile is not None:
-        if (
-            resolved_composition_set.set_id
-            != resolved_invocation_profile.composition_set_id
-        ):
-            raise ValueError(
-                "Coding agent invocation profile composition set is inconsistent"
-            )
-        if (
-            resource_catalog_source_policy
-            != resolved_invocation_profile.resource_catalog_source_policy
-        ):
-            raise ValueError(
-                "Coding agent invocation profile Resource policy is inconsistent"
-            )
-        if (
-            sandbox_workspace_writable
-            != resolved_invocation_profile.sandbox_workspace_writable
-        ):
-            raise ValueError(
-                "Coding agent invocation profile sandbox policy is inconsistent"
-            )
-    if (
-        resource_catalog_source_policy != CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-        and initial_resource_catalog_product_composition_assembly is not None
-    ):
-        raise ValueError(
-            "Custom Product composition requires the standard Resource policy"
-        )
+    _PACKAGE_STARTUP.require_catalog_request_policy(
+        initial_resource_catalog_product_composition_assembly,
+        source_policy=resource_catalog_source_policy,
+        composition_set_id=resolved_composition_set.set_id,
+        workspace_writable=sandbox_workspace_writable,
+        invocation=resolved_invocation_profile,
+        product_label="Coding",
+    )
     coding_kernel_prompt = _resolve_coding_kernel_prompt(resolved_composition_set)
     session_host_environment = LocalHostEnvironmentProbe().detect()
     requested_plugin_ids = {
         item.plugin_id for item in resolved_composition_set.plugin_requests
     }
-    if (
-        package_product_runtime_factory is not None
-        and resolved_composition_set.set_id == "coding-minimal"
-        and resource_catalog_source_policy
-        == CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ):
-        # The minimal composition requests no package plugins. Its default
-        # policy must not imply a second, legacy package resource route.
-        resource_catalog_source_policy = (
-            CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
-        )
-    product_base_requested = (
-        package_product_runtime_factory is not None
-        and "coding.base" in requested_plugin_ids
-    )
-    if worker_candidate_plugin_id is not None and (
-        sys.platform not in {"linux", "win32"}
-        or not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
-        or not product_base_requested
-        or not isinstance(
-            package_product_runtime_factory,
-            (
-                CodingSessionOwnedProductRuntimeFactory,
-                CodingApplicationWorkerProductRuntimeFactory,
-            ),
-        )
-        or not session_manager.is_persisted()
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_ordinary_explicit_selection_unavailable"
-        )
-    if worker_query_turn_tool and (
-        worker_candidate_plugin_id is None
-        or sys.platform not in {"linux", "win32"}
-        or session_host_environment.architecture.lower() not in {"x86_64", "amd64"}
-        or resolved_composition_set.set_id != "coding-standard"
-        or session_no_tools_mode is not None
-        or not session_manager.persist
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_query_turn_scope_unsupported"
-        )
-    require_package_product_catalog_route(
-        package_product_runtime_factory,
+    package_startup = _PACKAGE_STARTUP.select(
+        factory=package_product_runtime_factory, source_policy=resource_catalog_source_policy,
+        empty_composition=resolved_composition_set.set_id == "coding-minimal",
         requested_plugins=requested_plugin_ids,
-        product_base_requested=product_base_requested,
-        use_standard_catalog_policy=(
-            resource_catalog_source_policy == CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-        ),
-        include_package_resources=resource_catalog_source_policy.include_package_resources,
+        worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
+        platform=sys.platform, architecture=session_host_environment.architecture,
+        standard_composition=resolved_composition_set.set_id == "coding-standard",
+        no_tools=session_no_tools_mode, transcript=session_manager,
         legacy_materializer=package_materializer,
         custom_composition=initial_resource_catalog_product_composition_assembly,
-        conflict=_package_product_legacy_conflict,
+        delegated_profile=delegated_execution_profile,
+        allowed_tools=allowed_tool_names, approval=approval_resolver,
+        read_settings=lambda: services.settings_manager,
     )
-    enable_multiagent_tools = (
-        enable_multiagent
-        and allowed_tool_names is ToolSelection.ALL
-        and session_no_tools_mode is None
-    )
-    require_delegated_startup_authority(
-        delegated_execution_profile, allowed_tool_names, approval_resolver
-    )
-    legacy_disabled_plugin_ids = read_startup_legacy_disabled_plugins(
-        services.settings_manager, package_product_runtime_factory,
-        conflict=_package_product_legacy_conflict,
-    )
+    legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
         services.settings_manager,
         CODING_LSP_CAPABILITY,
@@ -702,129 +584,67 @@ def _create_agent_session(
         services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
-    resolved_lsp_environment = (
-        dict(lsp_baseline_environment)
-        if lsp_baseline_environment is not None
-        else default_lsp_environment()
+    lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
+        workspace=session_manager.get_cwd,
+        config_paths=lambda: coding_lsp_config_paths(
+            services.settings_manager, workspace_root=session_manager.get_cwd(),
+        ),
+        discover=lambda **options: discover_lsp_catalog(**options).definitions,
+        baseline_environment=lsp_baseline_environment,
+        explicit_definitions=lsp_definitions,
+        default_environment=default_lsp_environment,
     )
-    explicit_lsp_definitions = tuple(lsp_definitions)
-    has_workspace_tools = session_manager._hosted_workspace is None or bool(
-        session_manager._hosted_workspace.roots
-    )
-    lsp_enabled_for_session = (
-        "coding.lsp.default" in requested_plugin_ids
-        and (
-            resolved_invocation_profile is None
-            or resolved_invocation_profile.include_lsp_provider
-        )
-        and lsp_mode != "disabled"
-        and has_workspace_tools
-        and session_no_tools_mode != "all"
-    )
-    arch_enabled_for_session = (
-        "coding.arch.default" in requested_plugin_ids
-        and arch_mode != "disabled"
-        and has_workspace_tools
-        and session_no_tools_mode != "all"
-    )
-    historical_entries = session_manager.get_entries()
-    historical_startup = (
-        historical_startup_composition_record(historical_entries)
-        if historical_entries and lsp_enabled_for_session and lsp_mode == "on_demand"
-        else None
-    )
-    defer_lsp_for_session = coding_lsp_should_defer(
-        enabled=lsp_enabled_for_session,
-        mode=lsp_mode,
-        has_history=bool(historical_entries),
-        startup=historical_startup,
-        legacy_disabled="coding.lsp.default" in legacy_disabled_plugin_ids,
-    )
-    eager_lsp_enabled_for_session = (
-        lsp_enabled_for_session and not defer_lsp_for_session
-    )
-    eager_capability_plugins_enabled_for_session = (
-        eager_lsp_enabled_for_session or arch_enabled_for_session
-    )
-    capability_plugins_enabled_for_session = (
-        lsp_enabled_for_session or arch_enabled_for_session
+    capability_startup, restore_history = prepare_session_workspace_capability_startup(
+        hosted_workspace=session_manager._hosted_workspace, no_tools=session_no_tools_mode,
+        read_history=session_manager.get_entries, read_startup=historical_startup_composition_record,
+        requested=requested_plugin_ids,
+        modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
+        excluded=("coding.lsp.default",)
+        if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
+        may_defer=("coding.lsp.default",),
+        legacy_disabled=legacy_disabled_plugin_ids,
     )
     _CodingResumeBootstrapAdmission.require_startup_participation(
         plugin_parents=_resume_plugin_parents,
         effect_owner_ids=_resume_effect_owner_ids,
-        plugins_selected=eager_capability_plugins_enabled_for_session,
+        plugins_selected=bool(capability_startup.eager),
         worker_selected=worker_candidate_plugin_id is not None,
         changed=CodingResourceCatalogAdmissionError,
     )
-    if lsp_enabled_for_session and lsp_read_text is not None:
+    if "coding.lsp.default" in capability_startup.enabled and lsp_read_text is not None:
         raise ValueError("Coding LSP reads only through harness.workspace")
 
-    def read_lsp_definitions(
-        global_config: ConfigPath,
-        project_config: ConfigPath,
-    ) -> tuple[LspServerDefinition, ...]:
-        return discover_lsp_catalog(
-            workspace_root=session_manager.get_cwd(),
-            baseline_environment=resolved_lsp_environment,
-            explicit_definitions=explicit_lsp_definitions,
-            global_config_path=global_config,
-            project_config_path=project_config,
-        ).definitions
-
-    def lsp_configuration(
-        definitions: tuple[LspServerDefinition, ...],
-    ) -> CodingLspPluginConfigV1:
-        return CodingLspPluginConfigV1.from_runtime_inputs(
-            workspace_root=session_manager.get_cwd(),
-            definitions=definitions,
-            baseline_environment=resolved_lsp_environment,
-        )
-
-    def current_lsp_config_paths() -> tuple[ConfigPath, ConfigPath]:
-        return coding_lsp_config_paths(
-            services.settings_manager, workspace_root=session_manager.get_cwd()
-        )
-
-    initial_lsp_paths = current_lsp_config_paths()
-    resolved_lsp_definitions = (
-        read_lsp_definitions(*initial_lsp_paths)
-        if eager_lsp_enabled_for_session
-        else ()
+    initial_lsp_configuration, deferred_lsp_configuration = lsp_discovery.bind_configurations(
+        CodingLspPluginConfigV1.from_runtime_inputs, eager="coding.lsp.default" in capability_startup.eager,
     )
-    multiagent_types = None
-    resolved_append_system_prompt = tuple(append_system_prompt or ())
-    if enable_multiagent:
+
+    def load_subagent_profile():
         from loushang.coding.session.multiagent import (
             coding_agent_types,
             coding_multiagent_system_prompt,
         )
 
-        multiagent_types = coding_agent_types()
-        if enable_multiagent_tools:
-            resolved_append_system_prompt = (
-                *resolved_append_system_prompt,
-                coding_multiagent_system_prompt(
-                    multiagent_types,
-                    host_environment=session_host_environment,
-                ),
-            )
-    session_tool_registry = prepare_startup_tool_registry(
-        tool_registry, tools, WorkspaceToolRegistry, WorkspaceToolRegistry.register_tool,
-        create=capability_plugins_enabled_for_session,
-        clone=(lambda registry: registry.copy())
-        if capability_plugins_enabled_for_session or enable_multiagent_tools else None,
+        return coding_agent_types(), partial(
+            coding_multiagent_system_prompt, host_environment=session_host_environment,
+        )
+
+    startup_tools = prepare_root_session_startup_tools(
+        registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
+        no_tools=session_no_tools_mode, capability_plugins_enabled=bool(capability_startup.enabled),
+        append_system_prompt=append_system_prompt,
+        load_subagents=load_subagent_profile if enable_multiagent else None,
     )
-    construction_tools = None if tool_registry is None and session_tool_registry is not None else tools
-    resolved_package_materializer = (
-        None
-        if package_product_runtime_factory is not None
-        else package_materializer or _default_package_materializer(session_manager)
+    resolved_package_materializer = package_startup.resolve_materializer(
+        lambda: _default_package_materializer(session_manager),
     )
     session_id = session_manager.get_header().conversation_id
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
     )
-    managed = None
+
+    def coding_plugin_clock() -> int:
+        return time.time_ns() // 1_000_000
+
     use_managed_base = "coding.base" in requested_plugin_ids
     include_base_tools = session_no_tools_mode is None and (
         resolved_invocation_profile is None
@@ -842,630 +662,266 @@ def _create_agent_session(
         resolved_invocation_profile is None
         or resolved_invocation_profile.include_base_command_contribution
     )
-    if (
-        package_product_runtime_factory is None
-        and initial_resource_catalog_product_composition_assembly is None
-        and (use_managed_base or capability_plugins_enabled_for_session)
-    ):
-
-        def prepare_primary(
-            lifecycle: CodingPluginLifecycle,
-            selected_materializer: PackageMaterializer,
-            cleanup: Callable[[], None] | None,
-        ) -> CodingBasePluginAssembly | None:
-            return prepare_managed_coding_base_plugin_assembly(
-                resolved_composition_set,
-                session_id=session_id,
-                package_materializer=selected_materializer,
-                lifecycle=lifecycle,
-                legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
-                host_environment=session_host_environment,
-                include_tool_contribution=include_base_tools,
-                include_tool_claim_prompt=include_base_tool_claim,
-                include_skill_contribution=include_base_skills,
-                include_command_contribution=include_base_commands,
-                state_cleanup=cleanup,
-                session_owner_id=(_session_manager_plugin_owner_id(session_manager)),
-            )
-
-        # A configured settings runtime keeps Product desired state durable
-        # even when the Session itself has no persistent transcript.
-        managed = prepare_managed_plugins(
-            session_manager=session_manager,
-            services=services,
+    def prepare_primary(
+        lifecycle: CodingPluginLifecycle,
+        selected_materializer: PackageMaterializer,
+        cleanup: Callable[[], None] | None,
+    ) -> CodingBasePluginAssembly | None:
+        return prepare_managed_coding_base_plugin_assembly(
+            resolved_composition_set,
             session_id=session_id,
-            package_materializer=package_materializer,
-            resolved_package_materializer=resolved_package_materializer,
-            ephemeral_prefix=(
-                None
-                if session_manager.persist
-                or services.settings_manager.global_base_dir is not None
-                else "loushang-coding-plugin-"
-            ),
-            prepare_primary=prepare_primary if use_managed_base else None,
-            needs_eager=eager_capability_plugins_enabled_for_session,
-            needs_deferred=defer_lsp_for_session,
+            package_materializer=selected_materializer,
+            lifecycle=lifecycle,
+            legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
+            host_environment=session_host_environment,
+            include_tool_contribution=include_base_tools,
+            include_tool_claim_prompt=include_base_tool_claim,
+            include_skill_contribution=include_base_skills,
+            include_command_contribution=include_base_commands,
+            state_cleanup=cleanup,
+            session_owner_id=_session_manager_plugin_owner_id(session_manager),
         )
-    coding_base_plugin_assembly = managed.primary if managed is not None else None
-    deferred_lsp_management_state_cleanup = managed.deferred_cleanup if managed is not None else None
 
-    def coding_plugin_clock() -> int:
-        return time.time_ns() // 1_000_000
+    managed = prepare_managed_plugins(
+        session_manager=session_manager, services=services, session_id=session_id,
+        package_startup=package_startup,
+        capability_startup=capability_startup,
+        resolved_package_materializer=resolved_package_materializer,
+        ephemeral_prefix="loushang-coding-plugin-",
+        prepare_primary=prepare_primary if use_managed_base else None,
+        clock=coding_plugin_clock,
+    )
 
     initial_catalog = InitialCatalogHandoff(
-        services=services,
+        services=services, session_manager=session_manager,
+        host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
+        max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
+        max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
-        startup_tool_registry=session_tool_registry,
-        startup_tools=construction_tools,
+        startup_tools=startup_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        source_policy=resource_catalog_source_policy,
-        base_assembly=coding_base_plugin_assembly,
-        supplied=initial_resource_catalog_product_composition_assembly,
+        package_startup=package_startup,
+        managed=managed,
+        capability_startup=capability_startup,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
-            else resource_catalog_source_policy.include_package_resources
+            else package_startup.source_policy.include_package_resources
         ),
         clock=coding_plugin_clock,
-    )
-
-    requested_capabilities = (
-        ("coding.lsp.default", eager_lsp_enabled_for_session),
-        ("coding.arch.default", arch_enabled_for_session),
-    )
-
-    def prepare_capability_roots(*, fenced: bool, arch_enabled: bool) -> Path:
-        prefix = "loushang-coding-product-" if fenced else "loushang-coding-"
-        return initial_catalog.prepare_roots(
-            state_prefix=None if session_manager.persist else f"{prefix}capability-plugins-",
-            private_prefix=(
-                f"{prefix}arch-private-" if arch_enabled and not session_manager.persist else None
+        capability_roots=CapabilityStartupRoots(
+            persistent=session_manager.persist,
+            persistent_root=partial(
+                _coding_capability_plugin_state_root, session_manager, session_id=session_id,
             ),
-            persistent_root=lambda: _coding_capability_plugin_state_root(
-                session_manager, session_id=session_id
-            ),
+            temporary_prefix="loushang-coding-",
+            private_plugin_id="coding.arch.default",
+            private_directory="arch-private",
             directory_factory=_ExplicitTemporaryDirectory,
+        ),
+    )
+
+    coding_base_plugin_assembly = initial_catalog.base_assembly
+
+    capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
+        "coding.lsp.default": initial_lsp_configuration,
+    }
+    build_capability_configurations = partial(
+        initial_catalog.configure_startup_capabilities,
+        common=capability_configurations,
+        configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
+            workspace_root=cwd, private_data_root=root,
+        ),
+        legacy_private_path=Path("private-data", "coding-arch-default"),
+        product_private_root=lambda runtime: prepare_coding_product_arch_private_data_root(
+            session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
+        ),
+    )
+
+    legacy_catalog: LegacyCatalogPreparation[
+        CodingCapabilityPluginCompositionRequest, CodingCapabilityPluginConfig
+    ] = LegacyCatalogPreparation(
+        default_revision=_PRODUCT_POLICY_REVISION,
+        make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
+            clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
+        ),
+        management_disabled=lambda error: (
+            isinstance(error, CodingCapabilityPluginCompositionError)
+            and error.code == "coding_capability_plugins_management_disabled"
+        ),
+        open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
+            session_plugin_lifecycle_layout(session_manager), services.settings_manager,
+        ),
+    )
+
+    fenced_catalog = FencedCatalogPreparation(
+        compile_base=partial(
+            compile_coding_base_product_selection, composition_set=resolved_composition_set,
+            session_id=session_id, host_environment=session_host_environment,
+            include_tool_contribution=include_base_tools,
+            include_tool_claim_prompt=include_base_tool_claim,
+            include_skill_contribution=include_base_skills,
+            include_command_contribution=include_base_commands,
+        ),
+        compile_data=partial(
+            compile_coding_selected_data_resources,
+            composition_set=resolved_composition_set, session_id=session_id,
+        ),
+        prepare_capabilities=partial(
+            package_catalog._prepare_fenced_capabilities,
+            session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+        ),
+        require_capabilities=_resume_plugin_parents is not None,
+        private_cleanup_label="Coding Product Arch private-state cleanup",
+    )
+
+    def worker_preparer() -> _OrdinaryWorkerPreparer[
+        CodingBaseProductSessionAssembly, CodingProductWorkerOrdinarySessionBinding
+    ]:
+        from loushang.coding.package.product_worker_ordinary_bootstrap import (
+            prepare_coding_product_worker_ordinary_binding,
         )
 
-    def build_capability_configurations(
-        plugin_ids: Collection[str],
-        state_root: Path,
-        *,
-        product_runtime: PackageProductRuntimeBindingV1 | None = None,
-    ) -> dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]:
-        configurations: dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1] = {}
-        if "coding.lsp.default" in plugin_ids:
-            configurations["coding.lsp.default"] = lsp_configuration(
-                resolved_lsp_definitions
-            )
-        if "coding.arch.default" in plugin_ids:
-            workspace_root = session_manager.get_cwd()
-            if initial_catalog.private_root is not None:
-                private_data_root = Path(initial_catalog.private_root.name)
-            elif product_runtime is None:
-                private_data_root = state_root / "private-data" / "coding-arch-default"
-            else:
-                private_data_root = prepare_coding_product_arch_private_data_root(
-                    session_plugin_lifecycle_layout(session_manager),
-                    product_runtime,
-                    session_id=session_id,
+        return partial(
+            prepare_coding_product_worker_ordinary_binding,
+            session_manager=session_manager, clock=coding_plugin_clock,
+            resume_parent_context=_resume_worker_parent,
+        )
+
+    def make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
+        from loushang.coding.package.product_worker_turn_tool import (
+            CodingWorkerTurnToolBinding,
+        )
+
+        return CodingWorkerTurnToolBinding(plugin_id)
+
+    def construct_coding_session(
+        build: Callable[..., AgentSession],
+        capability_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None,
+        base_plugin_session_assembly: CodingBasePluginSessionAssembly | None,
+        product_base_session_assembly: CodingBaseProductSessionAssembly | None,
+        worker_ordinary_binding: CodingProductWorkerOrdinarySessionBinding | None,
+        worker_turn_tool: CodingWorkerTurnToolBinding | None,
+        evidence: CatalogSessionPackageEvidence[CodingExternalDataProductCompilation],
+    ) -> AgentSession:
+        return build(
+            coding_capability_plugin_assembly=capability_plugin_assembly,
+            coding_base_plugin_session_assembly=base_plugin_session_assembly,
+            coding_base_product_session_assembly=product_base_session_assembly,
+            coding_external_data_product_compilation=evidence.external,
+            coding_selected_capability_manifests=evidence.selected_capabilities,
+            coding_base_product_runtime_binding=evidence.runtime,
+            coding_product_desired_selections=evidence.desired,
+            coding_product_worker_ordinary_binding=worker_ordinary_binding,
+            coding_worker_turn_tool=worker_turn_tool,
+        )
+
+    create_session = initial_catalog.bind_catalog_workspace_session(
+        defaults=CODING_SESSION_TOOL_DEFAULTS,
+        allowed_tools=allowed_tool_names,
+        requested_active_tools=active_tool_names, has_model_override=model is not None,
+        bind_workspace=partial(
+            bind_workspace_execution, writable_workspace=sandbox_workspace_writable,
+            allow_host_access=True, delegated_execution_profile=delegated_execution_profile,
+            authority_factory=CodingExecutionAuthority, bind_runtime=bind_coding_sandbox_runtime,
+            operations_factory=CodingWorkspaceOperations, policy_evaluator=tool_policy_evaluator,
+            approval_resolver=approval_resolver,
+            provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
+            fingerprint_namespace="coding.workspace.standard.v1",
+        ),
+        tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
+        worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
+        session_type=partial(
+            AgentSession, session_manager=session_manager, session_start_event=session_start_event,
+            package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
+            approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
+            coding_base_plugin_assembly=coding_base_plugin_assembly,
+            coding_product_workspace_witness=product_workspace_witness,
+            coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
+            coding_composition_plan=resolved_composition_set,
+        ),
+        construct_product=construct_coding_session,
+        finish=partial(
+            initial_catalog.install_deferred_workspace_plugin,
+            generation=CodingDeferredLspGeneration,
+            tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            configure=deferred_lsp_configuration,
+            state_directory="deferred-lsp",
+            prepare_fenced=lambda runtime, configurations, root: (
+                prepare_coding_product_capability_plugin_composition(
+                    runtime, session_id=session_id, configurations=configurations,
+                    state_root=root, clock=coding_plugin_clock,
                 )
-            configurations["coding.arch.default"] = CodingArchPluginConfigV1.from_runtime_inputs(
-                workspace_root=workspace_root, private_data_root=private_data_root,
-            )
-        return configurations
-
-    def prepare_capability_plugins(
-        plan_seed: ProductPluginPlanSeed | None = None,
-    ) -> CodingCapabilityPluginCompositionPreparation | None:
-
-        initial_catalog.begin_once("Coding Capability Plugins were already prepared")
-        state_root = prepare_capability_roots(
-            fenced=False, arch_enabled=arch_enabled_for_session,
-        )
-        revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
-        plugin_ids = frozenset(
-            plugin_id for plugin_id, requested in requested_capabilities if requested
-        )
-        request = create_coding_capability_plugin_composition_request(
-            clock=coding_plugin_clock,
-            plugin_ids=plugin_ids,
-            product_policy_revision=_PRODUCT_POLICY_REVISION if revision is None else revision,
-        )
-        configurations = build_capability_configurations(plugin_ids, state_root)
-        assert managed is not None
-        try:
-            return managed.prepare_capabilities(
-                request,
-                configurations,
-                session_manager=session_manager,
-                session_id=session_id,
-                state_root=state_root,
-                clock=coding_plugin_clock,
-                legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-                management_cleanup=managed.eager_cleanup,
-                base=coding_base_plugin_assembly,
-                plan_seed=plan_seed,
-                state_cleanup=initial_catalog.state_cleanup,
-                private_state_cleanup=initial_catalog.private_cleanup,
-            )
-        except CodingCapabilityPluginCompositionError as error:
-            if error.code != "coding_capability_plugins_management_disabled":
-                raise
-            return None
-
-    selected_plugin_packages = (
-        coding_base_plugin_assembly.selected_package_inputs()
-        if coding_base_plugin_assembly is not None
-        else ()
-    )
-
-    def reconcile_compatibility() -> None:
-        compatibility = bind_coding_plugin_enablement_compatibility(
-            session_plugin_lifecycle_layout(session_manager),
-            services.settings_manager,
-        )
-        if compatibility is not None:
-            compatibility.reconcile()
-
-    legacy_catalog_clock = (
-        coding_plugin_clock
-        if coding_base_plugin_assembly is not None or capability_plugins_enabled_for_session
-        else None
-    )
-    prepare_initial_resource_catalog_projection = partial(
-        initial_catalog.prepare_legacy_catalog,
-        admission_error=CodingResourceCatalogAdmissionError,
-        record_failure=initial_catalog.record_admission_failure,
-        clock=legacy_catalog_clock,
-        compile_composition=partial(
-            initial_catalog.compile_legacy_composition,
-            prepare_capabilities=(
-                prepare_capability_plugins if eager_capability_plugins_enabled_for_session else None
+            ),
+            install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
+                slot, management_cleanup=cleanup,
             ),
         ),
-        reconcile_compatibility=reconcile_compatibility,
     )
 
-    def prepare_package_product_catalog_projection(
-        loader: ResourceLoader,
-        resolved_cwd: Path,
-        product_runtime: PackageProductRuntimeBindingV1,
-    ) -> ResourceBundle:
-        if not product_base_requested or initial_catalog.base is not None:
-            raise RuntimeError("Coding Product base Catalog was already prepared")
-
-        def prepare_capability_inputs(
-            enabled_ids: list[str],
-        ) -> tuple[Path, dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]]:
-            state_root = prepare_capability_roots(
-                fenced=True, arch_enabled="coding.arch.default" in enabled_ids,
-            )
-            return state_root, build_capability_configurations(
-                enabled_ids, state_root, product_runtime=product_runtime,
-            )
-
-        def compile_base(
-            selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
-        ) -> CodingBaseProductCompilation:
-            return compile_coding_base_product_selection(
-                selected,
-                resolved_composition_set,
-                installation_key=selected.snapshot.installation_key,
-                session_id=session_id,
-                host_environment=session_host_environment,
-                evaluated_at=evaluated_at,
-                include_tool_contribution=include_base_tools,
-                include_tool_claim_prompt=include_base_tool_claim,
-                include_skill_contribution=include_base_skills,
-                include_command_contribution=include_base_commands,
-            )
-
-        return initial_catalog.prepare_fenced_projection(
-            product_runtime,
-            loader,
-            cwd=resolved_cwd,
-            composition_set=resolved_composition_set,
-            requested_capabilities=requested_capabilities,
-            max_files=_CATALOG_MANIFEST_MAX_FILES,
-            max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-            compile_base=compile_base,
-            prepare_capability_inputs=prepare_capability_inputs,
-            resume_parents=_resume_plugin_parents,
+    def load_subagent_bindings():
+        from loushang.coding.session.multiagent import (
+            CodingSubagentFactory,
+            install_coding_multiagent_session,
         )
+        from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
 
-    def _create_session(
-        capability_runtime: StagedResourceCompositionCandidate,
-        side_question_binding: LegacySideQuestionBinding | None,
-        agent: Agent,
-        bundle: ResourceBundle,
-        extension_runner: ExtensionRunner,
-        registry: WorkspaceToolRegistry | None,
-        initial_active_tool_names: list[str] | None,
-        session_base_prompt: str,
-        session_no_tools_mode: NoToolsMode | None,
-        package_product_lifecycle: PackageProductLifecycleOperationPort | None,
-        package_product_inventory: PackageProductLifecycleInventoryPort | None,
-        package_product_lifecycle_mode: PackageProductLifecycleMode,
-    ) -> AgentProductSessionCompletion[AgentSession]:
-        catalog_selection = initial_catalog.catalog_selection
-        product_base_compilation = initial_catalog.base
-        product_base_runtime = catalog_selection.runtime
-
-        def prepare_resource_catalog_refresh(catalog_generation: int):
-            configure_session_skill_discovery()
-            return initial_catalog.prepare_catalog_refresh(
-                catalog_generation,
-                loader=services.resource_loader,
-                get_cwd=session_manager.get_cwd,
-                legacy_base_present=initial_catalog.base_assembly is not None,
-                compile_legacy=partial(
-                    initial_catalog.compile_legacy_composition, refresh=True
-                ),
-            )
-
-        bind_workspace = partial(
-            bind_workspace_execution,
-            services,
-            session_manager.get_cwd,
-            session_id=session_id,
-            writable_workspace=sandbox_workspace_writable,
-            allow_host_access=True,
-            hosted_workspace=session_manager._hosted_workspace,
-            delegated_execution_profile=delegated_execution_profile,
-            authority_factory=CodingExecutionAuthority,
-            bind_runtime=bind_coding_sandbox_runtime,
-            operations_factory=CodingWorkspaceOperations,
-            policy_evaluator=tool_policy_evaluator,
-            approval_resolver=approval_resolver,
-            audit_sink=initial_catalog.emit_workspace_audit,
-            provider_id="coding.workspace.standard",
-            source_id=CODING_PRODUCT_ID,
-            fingerprint_namespace="coding.workspace.standard.v1",
-            product_label="Coding",
+        return (
+            CodingSubagentFactory, install_coding_multiagent_session,
+            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
         )
-
-        with initial_catalog.hold_catalog_workspace(
-            bundle=bundle, bind_workspace=bind_workspace,
-            builtin=initial_catalog.builtin_preparation,
-            capability=initial_catalog.preparation,
-            legacy_base=initial_catalog.legacy_preparation,
-            product_base=product_base_compilation,
-            host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-            tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
-        ) as (
-            construct_catalog_session,
-            sandbox_runtime,
-            workspace_binding,
-            capability_plugin_assembly,
-            base_plugin_session_assembly,
-            product_base_session_assembly,
-        ):
-            worker_ordinary_binding = None
-            if worker_candidate_plugin_id is not None:
-                from loushang.coding.package.product_worker_ordinary_bootstrap import (
-                    prepare_coding_product_worker_ordinary_binding,
-                )
-
-                if product_base_session_assembly is None or product_base_runtime is None:
-                    raise CodingWorkerOrdinaryBootstrapError(
-                        "coding_worker_ordinary_base_product_unavailable"
-                    )
-                assert isinstance(
-                    package_product_runtime_factory,
-                    (
-                        CodingSessionOwnedProductRuntimeFactory,
-                        CodingApplicationWorkerProductRuntimeFactory,
-                    ),
-                )
-                worker_ordinary_binding = prepare_coding_product_worker_ordinary_binding(
-                    product_owner=package_product_runtime_factory.product_owner_for_worker(),
-                    runtime=product_base_runtime,
-                    session_manager=session_manager,
-                    plugin_id=worker_candidate_plugin_id,
-                    ordinary=product_base_session_assembly,
-                    clock=coding_plugin_clock,
-                    resume_parent_context=_resume_worker_parent,
-                )
-            worker_turn_tool = None
-            if worker_ordinary_binding is not None and worker_query_turn_tool:
-                from loushang.coding.package.product_worker_turn_tool import (
-                    CODING_WORKER_QUERY_TOOL_NAME,
-                    CodingWorkerTurnToolBinding,
-                )
-
-                assert worker_candidate_plugin_id is not None
-                assert worker_ordinary_binding.activation_receipt is not None
-                worker_turn_tool = CodingWorkerTurnToolBinding(worker_candidate_plugin_id)
-                if CODING_WORKER_QUERY_TOOL_NAME in registered_tool_names(registry):
-                    raise CodingWorkerOrdinaryBootstrapError(
-                        "coding_worker_query_tool_name_conflict"
-                    )
-
-            def construct_child_session(
-                initial_resource_catalog_bootstrap: Any | None = None,
-            ) -> AgentSession:
-                resolved_initial_active_tool_names = initial_active_tool_names
-                base = (
-                    product_base_compilation
-                    if product_base_compilation is not None
-                    else coding_base_plugin_assembly
-                )
-                if resolved_initial_active_tool_names is None and base is not None:
-                    base_tool_names = set(base.tool_names)
-                    resolved_initial_active_tool_names = initial_tool_names(
-                        coding_default_active_tool_names(base.host_environment),
-                        base_tool_names,
-                        registry,
-                    )
-                return AgentSession(
-                    agent=agent,
-                    session_manager=session_manager,
-                    initial_model_override=agent.model if model is not None else None,
-                    settings_manager=services.settings_manager,
-                    model_registry=services.model_registry,
-                    resource_loader=services.resource_loader,
-                    resource_bundle=bundle,
-                    extension_runner=extension_runner,
-                    tool_registry=registry,
-                    allowed_tool_names=[]
-                    if session_no_tools_mode == "all"
-                    else allowed_tool_names,
-                    active_tool_names=resolved_initial_active_tool_names,
-                    default_activate_new_tools=(
-                        session_no_tools_mode != "all" and active_tool_names is None
-                    ),
-                    show_empty_tool_prompt=session_no_tools_mode == "all",
-                    base_prompt=session_base_prompt,
-                    diagnostics_service=services.diagnostics_service,
-                    session_start_event=session_start_event,
-                    package_materializer=resolved_package_materializer,
-                    package_product_lifecycle=package_product_lifecycle,
-                    package_product_inventory=package_product_inventory,
-                    package_product_lifecycle_mode=package_product_lifecycle_mode,
-                    exec_service=sandbox_runtime.exec_service,
-                    output_capture_factory=output_capture_factory,
-                    approval_resolver=approval_resolver,
-                    tool_policy_evaluator=tool_policy_evaluator,
-                    capability_runtime=capability_runtime,
-                    side_question_binding=side_question_binding,
-                    sandbox_runtime=sandbox_runtime,
-                    coding_capability_plugin_assembly=capability_plugin_assembly,
-                    coding_base_plugin_assembly=coding_base_plugin_assembly,
-                    coding_base_plugin_session_assembly=(base_plugin_session_assembly),
-                    coding_base_product_session_assembly=(product_base_session_assembly),
-                    coding_external_data_product_compilation=initial_catalog.external,
-                    coding_selected_capability_manifests=(
-                        catalog_selection.capture_capabilities_without_base(
-                            max_files=_CATALOG_MANIFEST_MAX_FILES,
-                            max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-                        )
-                    ),
-                    coding_base_product_runtime_binding=product_base_runtime,
-                    coding_product_desired_selections=catalog_selection.desired,
-                    coding_product_workspace_witness=product_workspace_witness,
-                    coding_plugin_clock=coding_plugin_clock,
-                    delegated_execution_profile=delegated_execution_profile,
-                    workspace_capability_binding=workspace_binding,
-                    coding_product_worker_ordinary_binding=worker_ordinary_binding,
-                    coding_worker_turn_tool=worker_turn_tool,
-                    coding_composition_plan=resolved_composition_set,
-                    initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
-                    resource_catalog_refresh_bootstrap_factory=(
-                        prepare_resource_catalog_refresh
-                    ),
-                    resource_catalog_refresh_lock=(services.resource_catalog_refresh_lock),
-                )
-            def finish_child_session(session: AgentSession) -> None:
-                if defer_lsp_for_session:
-                    def build_deferred_lsp_config() -> CodingLspPluginConfigV1:
-                        return lsp_configuration(
-                            read_lsp_definitions(*current_lsp_config_paths())
-                        )
-
-                    build_deferred_lsp_assembly = partial(
-                        initial_catalog.bind_deferred_plugin,
-                        configure=build_deferred_lsp_config,
-                        state_prefix=lambda: (
-                            None
-                            if session_manager.persist
-                            else "loushang-coding-deferred-lsp-"
-                        ),
-                        persistent_root=lambda: (
-                            _coding_capability_plugin_state_root(
-                                session_manager, session_id=session_id
-                            )
-                            / "deferred-lsp"
-                        ),
-                        runtime=product_base_runtime,
-                        plugin_id="coding.lsp.default",
-                        max_files=_CATALOG_MANIFEST_MAX_FILES,
-                        max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-                        prepare=partial(
-                            prepare_deferred_capability,
-                            session_manager=session_manager,
-                            session_id=session_id,
-                            plugin_id="coding.lsp.default",
-                            managed=managed,
-                            runtime=product_base_runtime,
-                            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-                            clock=coding_plugin_clock,
-                        ),
-                        bind=lambda preparation: preparation.bind_workspace(
-                            workspace_binding=workspace_binding,
-                            host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-                            tool_modes={CODING_LSP_CAPABILITY: "on_demand"},
-                            clock=coding_plugin_clock,
-                        ),
-                    )
-
-                    CodingDeferredLspGeneration.install_selected(
-                        session,
-                        session_id=session_id,
-                        workspace_binding=workspace_binding,
-                        tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                        assemble=build_deferred_lsp_assembly,
-                        runtime=product_base_runtime,
-                        management_cleanup=deferred_lsp_management_state_cleanup,
-                        retain_cleanup=partial(setattr, session, "_deferred_lsp_management_cleanup"),
-                        install=partial(
-                            session.install_deferred_lsp_slot,
-                            management_cleanup=deferred_lsp_management_state_cleanup,
-                        ),
-                    )
-                if worker_turn_tool is not None:
-                    worker_turn_tool.bind_session(session)
-
-            return construct_catalog_session(construct_child_session, finish_child_session)
-
-    def finish_startup(session: AgentSession, audit: CwdBoundServicesAudit) -> None:
-        session.cwd_bound_services_audit = audit
-        if enable_multiagent:
-            from loushang.coding.session.multiagent import (
-                CodingSubagentFactory,
-                install_coding_multiagent_session,
-            )
-            from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
-
-            assert multiagent_types is not None
-            selected_capability_plugin_ids = (
-                frozenset(session._coding_capability_plugin_assembly.tool_owners)
-                if session._coding_capability_plugin_assembly is not None
-                else frozenset()
-            )
-            base: CodingBaseProductCompilation | CodingBasePluginAssembly | None = (
-                initial_catalog.base
-            )
-            if base is None:
-                base = coding_base_plugin_assembly
-            install_coding_multiagent_session(
-                session,
-                child_factory=CodingSubagentFactory(
-                    session_dir=session_manager.get_session_dir(),
-                    cwd=session_manager.get_cwd(),
-                    tool_registry=(session_tool_registry or WorkspaceToolRegistry()),
-                    default_model_provider=lambda: session.agent.model,
-                    services=services,
-                    approval_resolver=approval_resolver,
-                    host_environment=session_host_environment,
-                    selected_exact_tool_names=(
-                        *(base.tool_names if base is not None else ()),
-                        *(
-                            CODING_LSP_EXACT_OWNER_TOOL_NAMES
-                            if "coding.lsp.default" in selected_capability_plugin_ids
-                            else ()
-                        ),
-                        *(
-                            CODING_ARCH_EXACT_OWNER_TOOL_NAMES
-                            if "coding.arch.default" in selected_capability_plugin_ids
-                            else ()
-                        ),
-                    ),
-                    workspace_leases=CodingGitWorktreeLeasePort(
-                        cwd=session_manager.get_cwd(),
-                        exec_service=services.exec_service,
-                    ),
-                    runtime_builder=partial(
-                        _create_agent_session_runtime,
-                        stream_fn=stream_fn,
-                        agent_factory=agent_factory,
-                        tool_policy_evaluator=tool_policy_evaluator,
-                        composition_set=resolved_composition_set,
-                    ),
-                ),
-                agent_types=multiagent_types,
-                register_tools=enable_multiagent_tools,
-            )
 
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
         default_system_prompt=coding_kernel_prompt,
     )
-    with initial_catalog.guard_startup(
-        read_failure_custodian=coding_capability_plugin_failure_custodian,
-        management_cleanup=managed.eager_cleanup if managed is not None else None,
-        private_label="Coding Arch private-state cleanup",
-        before=(
-            "Deferred Coding LSP management-state cleanup",
-            deferred_lsp_management_state_cleanup,
-        ),
-        base_preparation=coding_base_plugin_assembly,
-    ):
-        result = construction_binding.construct(
-            services=services,
+    result = initial_catalog.construct_startup(
+        partial(
+            construction_binding.construct,
             package_materializer=resolved_package_materializer,
             package_product_runtime_factory=package_product_runtime_factory,
-            session_id=session_id,
-            package_product_workspace=session_manager.package_product_workspace(),
-            cwd=session_manager.get_cwd(),
             extension_flag_values=extension_flag_values,
-            catalog_authoritative=True,
-            prepare_catalog_bootstrap_projection=(
-                prepare_initial_resource_catalog_projection
-            ),
-            prepare_package_product_catalog_bootstrap_projection=(
-                prepare_package_product_catalog_projection
-                if product_base_requested
-                else None
-            ),
-            package_product_catalog_failure=(
-                (
-                    initial_catalog.record_admission_failure,
-                    "Coding Product runtime bootstrap cleanup",
-                )
-                if product_base_requested
-                else None
-            ),
-            selected_plugin_packages=selected_plugin_packages,
             explicit_system_prompt=system_prompt,
-            append_system_prompt=resolved_append_system_prompt,
             model=model,
             use_default_model=use_default_model,
             thinking_level=thinking_level,
-            tools=construction_tools,
-            tool_registry=session_tool_registry,
             allowed_tool_names=allowed_tool_names,
             active_tool_names=active_tool_names,
             no_tools=no_tools,
             stream_fn=stream_fn,
-            convert_to_llm=lambda messages: context_items_to_model_messages(
-                messages,
-                image_placeholder=(
-                    "Image reading is disabled."
-                    if services.settings_manager.get_block_images()
-                    else None
-                ),
-            ),
             agent_factory=agent_factory,
-            restore_history=bool(historical_entries),
-            session_factory=_create_session,
+            session_factory=create_session,
             set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
                 cast(list[dict[str, object]], scoped_models)
             ),
-            finish_startup=finish_startup,
-        )
+            finish_startup=partial(
+                initial_catalog.finish_root_session,
+                read_capability=lambda session: session._coding_capability_plugin_assembly,
+                exact_capability_tools={
+                    "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+                    "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
+                },
+                approval_resolver=approval_resolver, host_environment=session_host_environment,
+                runtime_builder=partial(
+                    _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
+                    tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
+                ),
+                load_subagents=load_subagent_bindings,
+            ),
+        ),
+        restore_history=restore_history,
+        blocked_image_placeholder="Image reading is disabled.",
+        configure_capabilities=build_capability_configurations,
+        legacy=legacy_catalog,
+        fenced=fenced_catalog,
+        read_failure_custodian=coding_capability_plugin_failure_custodian,
+        private_label="Coding Arch private-state cleanup",
+        deferred_label="Deferred Coding LSP management-state cleanup",
+    )
     return result.session
-
-
-def _select_direct_coding_product_factory(
-    manager: SessionManager,
-    *,
-    services: BootstrapServices | None,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-) -> PackageProductRuntimeFactoryPort | None:
-    selection = CodingFencedProductApplicationSelection(
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-    )
-    return selection.transfer_factory_for_session(
-        manager,
-        read_settings=lambda: None if services is None else services.settings_manager,
-        own_factory=CodingSessionOwnedProductRuntimeFactory,
-    )
 
 
 async def _create_resume_agent_session(
@@ -1497,30 +953,19 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
-    include_worker_candidates = CodingFencedProductApplicationSelection.require_resume_selection(
-        product_owner_selection,
-        worker_candidates,
-        worker_candidate_plugin_id,
-        require_selected_plugin=resume_worker_parent is not None,
-    )
-    composition = _canonical_coding_composition_set(composition_set)
-    admission = _CodingResumeBootstrapAdmission(
-        session_manager, attempt_id, composition, require_current_admission,
-    )
-    return await admission.construct(
-        acquire_factory=lambda: (
-            product_owner_selection.borrow_factory_for_session(
-                session_manager,
-                settings_manager=None if services is None else services.settings_manager,
-                include_worker=include_worker_candidates,
-            )
-            if product_owner_selection is not None
-            else _select_direct_coding_product_factory(
-                session_manager, services=services, windows_candidate=sys.platform == "win32",
-            )
+    return await _CodingResumeBootstrapAdmission.construct_candidate(
+        session_manager, attempt_id=attempt_id,
+        resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
+        current_admission=require_current_admission,
+        admit_factory=lambda: CodingFencedProductApplicationSelection.bind_resume_factory(
+            session_manager, selection=product_owner_selection,
+            worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
+            require_selected_plugin=resume_worker_parent is not None,
+            read_settings=lambda: None if services is None else services.settings_manager,
+            windows_candidate=lambda: sys.platform == "win32",
         ),
-        build=lambda selected_factory: _create_agent_session(
-            session_manager=session_manager, composition_set=composition,
+        build=lambda admission, selected_factory: _create_agent_session(
+            session_manager=session_manager, composition_set=admission.composition,
             composition_set_explicit=True, services=services, model=model,
             stream_fn=stream_fn, thinking_level=thinking_level, tools=tools,
             output_capture_factory=output_capture_factory,
@@ -1623,9 +1068,9 @@ def hold_ordinary_coding_session_factory(
     return _CodingResumeBootstrapAdmission.guard_ordinary_factory(
         session_manager, package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id,
-        acquire=lambda: _select_direct_coding_product_factory(
+        acquire=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
             session_manager,
-            services=services,
+            read_settings=lambda: None if services is None else services.settings_manager,
             worker_candidates=worker_candidate_plugin_id is not None,
             windows_candidate=sys.platform == "win32",
         ),
@@ -1661,12 +1106,9 @@ def create_agent_session_from_services(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    with guard_unbound_factory(package_product_runtime_factory):
-        extension_flag_values = (
-            agent_services.extension_runner.get_flag_values()
-            if agent_services.extension_runner is not None
-            else None
-        )
+    extension_flag_values = read_agent_session_extension_flags(
+        agent_services, factory=package_product_runtime_factory,
+    )
     return create_agent_session_result(
         session_manager=session_manager,
         model=model,
@@ -1729,46 +1171,42 @@ def create_agent_session_result(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    with guard_unbound_factory(package_product_runtime_factory):
-        resolved_services = services or create_services()
-    session = create_agent_session(
-        session_manager=session_manager,
-        model=model,
-        stream_fn=stream_fn,
-        system_prompt=system_prompt,
-        thinking_level=thinking_level,
-        tools=tools,
-        tool_registry=tool_registry,
-        allowed_tool_names=allowed_tool_names,
-        active_tool_names=active_tool_names,
-        no_tools=no_tools,
-        composition_set=composition_set,
-        services=resolved_services,
-        output_capture_factory=output_capture_factory,
-        agent_factory=agent_factory,
-        session_start_event=session_start_event,
-        package_materializer=package_materializer,
-        package_product_runtime_factory=package_product_runtime_factory,
-        worker_candidate_plugin_id=worker_candidate_plugin_id,
-        worker_query_turn_tool=worker_query_turn_tool,
-        resource_catalog_source_policy=resource_catalog_source_policy,
-        append_system_prompt=append_system_prompt,
-        extension_flag_values=extension_flag_values,
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-        enable_multiagent=enable_multiagent,
-        lsp_definitions=lsp_definitions,
-        lsp_baseline_environment=lsp_baseline_environment,
-        lsp_read_text=lsp_read_text,
+    return construct_standard_agent_session_result(
+        factory=package_product_runtime_factory,
+        resolve_services=lambda: services or create_services(),
+        construct=lambda resolved_services: create_agent_session(
+            session_manager=session_manager,
+            model=model,
+            stream_fn=stream_fn,
+            system_prompt=system_prompt,
+            thinking_level=thinking_level,
+            tools=tools,
+            tool_registry=tool_registry,
+            allowed_tool_names=allowed_tool_names,
+            active_tool_names=active_tool_names,
+            no_tools=no_tools,
+            composition_set=composition_set,
+            services=resolved_services,
+            output_capture_factory=output_capture_factory,
+            agent_factory=agent_factory,
+            session_start_event=session_start_event,
+            package_materializer=package_materializer,
+            package_product_runtime_factory=package_product_runtime_factory,
+            worker_candidate_plugin_id=worker_candidate_plugin_id,
+            worker_query_turn_tool=worker_query_turn_tool,
+            resource_catalog_source_policy=resource_catalog_source_policy,
+            append_system_prompt=append_system_prompt,
+            extension_flag_values=extension_flag_values,
+            approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator,
+            enable_multiagent=enable_multiagent,
+            lsp_definitions=lsp_definitions,
+            lsp_baseline_environment=lsp_baseline_environment,
+            lsp_read_text=lsp_read_text,
+        ),
+        read_audit=lambda session: session.cwd_bound_services_audit,
+        build_result=build_standard_agent_session_result,
     )
-    with guard_session_construction_handoff(session):
-        return build_standard_agent_session_result(
-            session,
-            resource_bundle=session.resource_bundle,
-            diagnostics_service=resolved_services.diagnostics_service,
-            session_id=session.session_id,
-            cwd_bound_services_audit=session.cwd_bound_services_audit,
-        )
 
 
 def _default_package_materializer(
@@ -1859,13 +1297,10 @@ def _create_agent_session_runtime(
     ),
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
 ) -> AgentSessionRuntime:
-    if worker_candidate_plugin_id is not None and (
-        not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
-        or not persist
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_ordinary_runtime_selection_invalid"
-        )
+    require_ordinary_worker_runtime_selection(
+        worker_candidate_plugin_id, persistent=persist,
+        failure=lambda: CodingWorkerOrdinaryBootstrapError("coding_worker_ordinary_runtime_selection_invalid"),
+    )
     resolved_invocation_profile = (
         canonical_coding_agent_invocation_product_profile(invocation_product_profile)
         if invocation_product_profile is not None
@@ -1888,79 +1323,66 @@ def _create_agent_session_runtime(
         windows_candidate=sys.platform == "win32",
     )
     resolved_composition_set = _canonical_coding_composition_set(composition_set)
-    return build_agent_product_session_runtime(
+
+    def construct(
+        session_manager: SessionManager,
+        session_services: BootstrapServices,
+        start_event: object | None,
+        product_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> AgentSession:
+        return _create_agent_session(
+            session_manager=session_manager,
+            model=model,
+            stream_fn=stream_fn,
+            system_prompt=system_prompt,
+            thinking_level=thinking_level,
+            tools=tools,
+            tool_registry=tool_registry,
+            allowed_tool_names=allowed_tool_names,
+            active_tool_names=active_tool_names,
+            no_tools=no_tools,
+            composition_set=resolved_composition_set,
+            composition_set_explicit=composition_set_explicit,
+            composition_choice_from_cli=composition_choice_from_cli,
+            services=session_services,
+            package_product_runtime_factory=product_factory,
+            worker_candidate_plugin_id=worker_candidate_plugin_id,
+            worker_query_turn_tool=worker_query_turn_tool,
+            agent_factory=agent_factory,
+            session_start_event=cast(SessionStartEvent | None, start_event),
+            append_system_prompt=append_system_prompt,
+            approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator,
+            enable_multiagent=enable_multiagent,
+            sandbox_workspace_writable=sandbox_workspace_writable,
+            delegated_execution_profile=delegated_execution_profile,
+            lsp_definitions=fixed_lsp_definitions,
+            lsp_baseline_environment=fixed_lsp_environment,
+            lsp_read_text=lsp_read_text,
+            resource_catalog_source_policy=resource_catalog_source_policy,
+            invocation_product_profile=resolved_invocation_profile,
+        )
+
+    return build_ordinary_agent_product_session_runtime(
         session_dir=Path(session_dir),
-        runtime_factory=partial(
-            AgentSessionRuntime,
-            owned_transcripts=sys.platform == "linux",
-            store_state_root=(
-                resolve_platform_home() / "state/session-stores"
-                if sys.platform == "linux"
-                else None
-            ),
-            enroll_legacy_shared_store=(
-                sys.platform == "linux"
-                and Path(session_dir).expanduser().resolve(strict=False)
-                == (resolve_platform_home() / "data/sessions").resolve(strict=False)
-            ),
-            product_owner_selection=product_owner_selection,
-            materialize_new_transcript=worker_candidate_plugin_id is not None,
-            new_session_header_metadata=composition_header_metadata(
-                resolved_composition_set
-            ),
-        ),
+        runtime_factory=partial(AgentSessionRuntime, product_owner_selection=product_owner_selection),
         fixed_services=fixed_services,
-        build_session=lambda session_manager, session_services, start_event: (
-            _CodingResumeBootstrapAdmission.construct_ordinary(
-                cast(SessionManager, session_manager),
-                acquire_factory=lambda: product_owner_selection.borrow_factory_for_session(
-                    cast(SessionManager, session_manager),
-                    settings_manager=session_services.settings_manager,
-                    include_worker=worker_candidate_plugin_id is not None,
-                ),
-                build=lambda product_factory: _create_agent_session(
-                    session_manager=cast(SessionManager, session_manager),
-                    model=model,
-                    stream_fn=stream_fn,
-                    system_prompt=system_prompt,
-                    thinking_level=thinking_level,
-                    tools=tools,
-                    tool_registry=tool_registry,
-                    allowed_tool_names=allowed_tool_names,
-                    active_tool_names=active_tool_names,
-                    no_tools=no_tools,
-                    composition_set=resolved_composition_set,
-                    composition_set_explicit=composition_set_explicit,
-                    composition_choice_from_cli=composition_choice_from_cli,
-                    services=session_services,
-                    package_product_runtime_factory=product_factory,
-                    worker_candidate_plugin_id=worker_candidate_plugin_id,
-                    worker_query_turn_tool=worker_query_turn_tool,
-                    agent_factory=agent_factory,
-                    session_start_event=cast(SessionStartEvent | None, start_event),
-                    append_system_prompt=append_system_prompt,
-                    approval_resolver=approval_resolver,
-                    tool_policy_evaluator=tool_policy_evaluator,
-                    enable_multiagent=enable_multiagent,
-                    sandbox_workspace_writable=sandbox_workspace_writable,
-                    delegated_execution_profile=delegated_execution_profile,
-                    lsp_definitions=fixed_lsp_definitions,
-                    lsp_baseline_environment=fixed_lsp_environment,
-                    lsp_read_text=lsp_read_text,
-                    resource_catalog_source_policy=resource_catalog_source_policy,
-                    invocation_product_profile=resolved_invocation_profile,
-                ),
-            )
-        ),
-        session_cwd=lambda manager: cast(SessionManager, manager).get_cwd(),
         services_factory=services_factory,
-        persist=persist,
         diagnostics_service=fixed_services.diagnostics_service,
-        on_non_persistent_session=lambda session: setattr(
-            session.agent,
-            "session_id",
-            None,
+        persist=persist,
+        owned_transcripts=sys.platform == "linux",
+        platform_home=resolve_platform_home,
+        materialize_new_transcript=worker_candidate_plugin_id is not None,
+        new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
+        session_cwd=lambda manager: manager.get_cwd(),
+        guard_factory=lambda manager, acquire: _CodingResumeBootstrapAdmission.guard_ordinary_factory(
+            manager, acquire=acquire,
         ),
+        borrow_factory=lambda manager, session_services: product_owner_selection.borrow_factory_for_session(
+            manager, settings_manager=session_services.settings_manager,
+            include_worker=worker_candidate_plugin_id is not None,
+        ),
+        build_session=construct,
     )
 
 

@@ -7,15 +7,14 @@ publishes archive bytes or creates a private-data root by itself.
 from __future__ import annotations
 
 import re
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataMutationJournal,
     WindowsProductRestoreEvidence,
+    WindowsProductRestoreHistoryPreview,
     _WindowsPrivateDataProduct,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -32,7 +31,6 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 
 from .installation_private_data import _windows_root_lineage
 from .legacy_windows_receipt import _MAX_RECEIPT_BYTES, _receipt_io
-from .private_data_backup_records import backup_parent
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
@@ -96,7 +94,6 @@ class _CodingWindowsRestoreEvidence(
     _tree_io = _native_io
     _targets = _ARCH_TARGET_ACCESS
     _restore_archive_io = _archive_io
-    _archive_parent_for = staticmethod(backup_parent)
     _deletion_journal = staticmethod(CodingWindowsArchPrivateDataDeletionTransaction)
 
 
@@ -132,15 +129,17 @@ class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
     state_fd: int
     _active: bool = field(default=True, init=False, repr=False, compare=False)
 
-    @property
-    def _state_root(self) -> Path:
-        return self.product.epoch_runtime.control_root / "product-state"
+    _state_root = WindowsProductRestoreEvidence._read_state_root
 
 
-def _hold_restore_history(
-    layout: CodingPluginLifecycleStateLayout, product: _WindowsPrivateDataProduct,
-) -> AbstractContextManager[_CodingWindowsRestoreReader]:
-    return _ARCH_TARGET_ACCESS.hold_history(layout, product, create=_CodingWindowsRestoreReader)
+class _CodingRestoreHistoryPreview(
+    WindowsProductRestoreHistoryPreview[
+        CodingPluginLifecycleStateLayout, CodingArchPrivateDataTargetSnapshotV1, _CodingWindowsRestoreReader
+    ]
+):
+    __slots__ = ()
+    _targets = _ARCH_TARGET_ACCESS
+    _restore_history_reader = staticmethod(_CodingWindowsRestoreReader)
 
 
 @dataclass(frozen=True, slots=True)

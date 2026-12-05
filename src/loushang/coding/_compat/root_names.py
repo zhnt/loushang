@@ -21,7 +21,6 @@ NAMES = {
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
     'loushang.coding._product_worker_canary': 'loushang.coding.hosted._worker_canary',
     'loushang.coding._resource_catalog_adapter': 'loushang.coding.resources.catalog',
-    'loushang.coding._resource_catalog_shadow': 'loushang.coding.resources.catalog_compatibility',
     'loushang.coding._resume_cleanup': 'loushang.coding.resume._cleanup',
     'loushang.coding._tool_authority': 'loushang.coding.resources.tool_authority',
     'loushang.coding._worker_history_access': 'loushang.coding.package.worker_history_access',
@@ -108,6 +107,7 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.adapters._goal_driver': 'loushang.harnesswork.integrations._calculator_verifier',
     'loushang.coding.plugin_manager.cli': 'loushang.coding.plugin_manager.binding',
     'loushang.coding.package.product_management_cli': 'loushang.coding.package.management_binding',
     'loushang.coding.package.product_worker_history_segments': 'loushang.harness.worker._segmented_history',

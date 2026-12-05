@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding.adapters._goal_repository import (
+    RepositoryDomain,
     RepositoryProfile,
-    _prepare_repository_repair_turn,
 )
 from loushang.coding.adapters._goal_repository_hosted_task import HostedRepositoryTask
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1, _finite_positive
@@ -55,28 +55,15 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
     def prepare(self, launch):
         self.validate_roots(launch)
         task = HostedRepositoryTask(self.manifest, self.expected_sha256)
-        config = task.config
-        temporary = Path(config["temporary_root"]).resolve()
-        roots = (
-            self.workspace,
-            self.data_root,
-            launch.application_root,
-            task.path.parent,
-            temporary,
-            *(s.session_dir for s in launch.scopes),
+        task.require_hosted_environment(
+            workspace=self.workspace, data_root=self.data_root,
+            application_root=launch.application_root,
+            session_roots=tuple(scope.session_dir for scope in launch.scopes),
+            interpreter=sys.executable,
         )
-        if task.root != self.workspace or any(
-            a.is_relative_to(b) or b.is_relative_to(a)
-            for i, a in enumerate(roots)
-            for b in roots[i + 1 :]
-        ):
-            raise ValueError("repository task and storage roots must not overlap")
-        if Path(config["python"]).resolve() != Path(sys.executable).resolve():
-            raise ValueError("task interpreter must be the trusted host interpreter")
-        if not temporary.is_dir():
-            raise ValueError("dedicated check temporary root required")
-        if _prepare_repository_repair_turn(
+        repair_turn = RepositoryDomain.prepare_repair_turn(
             task.path, task.root, lambda: "Validate protected Method"
-        ) is None:
+        )
+        if repair_turn is None:
             raise ValueError("hosted repository requires the single repair Method")
         return RepositoryProfile(task)

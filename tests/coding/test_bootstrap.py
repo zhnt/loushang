@@ -22,6 +22,7 @@ from loushang.ai.model import (
 )
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.tools.execution import direct_execution
 
 
@@ -235,7 +236,9 @@ def test_new_session_completes_plugin_recovery_without_a_preliminary_pass(
     # Exercise the managed Coding lifecycle on hosts that also support the
     # direct Product route (for example, Linux CI).
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", lambda *args, **kwargs: None
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        lambda *args, **kwargs: None,
     )
     events: list[str] = []
     original_reconcile = (
@@ -298,7 +301,9 @@ def test_explicit_worker_route_requires_materialized_transcript_before_product_s
         raise AssertionError("Unmaterialized Worker route selected Product")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_select_direct_coding_product_factory", forbidden_selection
+        coding_bootstrap.CodingFencedProductApplicationSelection,
+        "acquire_direct_factory_for_session",
+        forbidden_selection,
     )
     with pytest.raises(
         CodingWorkerOrdinaryBootstrapError,
@@ -341,7 +346,7 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.composition.plan import CODING_PRODUCT_ID
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
         CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     )
@@ -493,7 +498,7 @@ def test_package_product_runtime_rejects_incompatible_resource_policy_before_eff
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -584,7 +589,7 @@ def test_package_product_runtime_rejects_supplied_peer_materializer(
     from typing import Any, cast
 
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -624,7 +629,7 @@ def test_package_product_runtime_rejects_configured_legacy_sources_before_effect
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -825,8 +830,8 @@ def test_coding_session_mounts_workspace_and_rejects_process_cwd_outside_root(
             )
             nodes = {node.capability_id: node for node in snapshot.nodes}
             assert "coding.lsp" not in nodes
-            assert session._deferred_lsp_slot is not None
-            assert session._deferred_lsp_slot.state == "dormant"
+            assert session._deferred_tool_slot is not None
+            assert session._deferred_tool_slot.state == "dormant"
             assert tuple(
                 requirement.capability_id
                 for requirement in nodes["harness.model_input"].requirements
@@ -1163,8 +1168,8 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     from loushang.coding.session.manager import SessionManager
 
     prepared = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
     prepare_base = coding_bootstrap.prepare_managed_coding_base_plugin_assembly
 
     def capture_base(*args, **kwargs):
@@ -1207,17 +1212,17 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     assert len(prepared) == 1
     assert prepared[0].package.revision_handle.closed is True
     lifecycle = prepared[0].management_lease.lifecycle
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -1235,19 +1240,19 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
     from loushang.coding.session.manager import SessionManager
 
     captured_lifecycles = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
 
     def reject_base_assembly(*_args, **kwargs):
         lifecycle = kwargs["lifecycle"]
         captured_lifecycles.append(lifecycle)
-        startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+        startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
             lifecycle.layout,
             startup_id=lifecycle.startup_id,
         )
-        with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+        with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
             assert startup_lease_path in (
-                plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+                plugin_startup_runtime._PROCESS_STARTUP_LEASES
             )
         raise RuntimeError("injected base assembly failure")
 
@@ -1276,17 +1281,17 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         )
 
     [lifecycle] = captured_lifecycles
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -3173,7 +3178,7 @@ def test_create_agent_session_rejects_unverified_package_roots(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3293,7 +3298,7 @@ def test_create_agent_session_rejects_unverified_package_sources_with_filters(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3358,7 +3363,7 @@ def test_manifest_only_plugin_source_with_legacy_resources_fails_closed(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3563,7 +3568,7 @@ def test_create_agent_session_rejects_configured_remote_legacy_package_sources(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3736,7 +3741,7 @@ def test_create_agent_session_rejects_peer_exact_tool_publishers(
         create_agent_session,
         create_services,
     )
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.resources.tool_pack import create_coding_tool_definition
@@ -3850,8 +3855,8 @@ def test_create_agent_session_defaults_custom_tools_active_without_defaulting_al
     assert {"document_outline", "inspect_symbol"} <= {
         str(item["name"]) for item in session.get_all_tool_infos()
     }
-    assert session._deferred_lsp_slot is not None
-    assert session._deferred_lsp_slot.state == "dormant"
+    assert session._deferred_tool_slot is not None
+    assert session._deferred_tool_slot.state == "dormant"
     assert "- custom_tool:" not in session.agent.system_prompt
     assert "- grep:" in session.agent.system_prompt
 
@@ -5079,7 +5084,7 @@ def test_create_agent_session_records_startup_package_root_diagnostics(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -5268,3 +5273,70 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == invalid_plugin
     assert diagnostics[0].details == {"plugin_source": str(invalid_plugin)}
+
+
+@pytest.mark.usefixtures("legacy_coding_route")
+@pytest.mark.parametrize("failure", [None, "evidence", "constructor"])
+def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
+    tmp_path, monkeypatch, failure
+):
+    from loushang.coding.composition import bootstrap
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.session.manager import SessionManager
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductCatalogSelection,
+    )
+    from loushang.harness.session.bootstrap_construction import SessionStartupCustody
+
+    trace = []
+    session_arguments = SessionStartupCustody.session_arguments
+    capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
+    init_session = bootstrap.AgentSession.__init__
+
+    def prepare_arguments(self, **kwargs):
+        trace.append("workspace arguments")
+        return session_arguments(self, **kwargs)
+
+    def capture(self, **kwargs):
+        trace.append("package evidence")
+        if failure == "evidence":
+            raise RuntimeError("injected package evidence failure")
+        return capture_capabilities(self, **kwargs)
+
+    def initialize(self, **kwargs):
+        trace.append("session constructor")
+        if failure == "constructor":
+            raise RuntimeError("injected session constructor failure")
+        return init_session(self, **kwargs)
+
+    monkeypatch.setattr(SessionStartupCustody, "session_arguments", prepare_arguments)
+    monkeypatch.setattr(ProductCatalogSelection, "capture_capabilities_without_base", capture)
+    monkeypatch.setattr(bootstrap.AgentSession, "__init__", initialize)
+
+    async def scenario():
+        manager = await SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(tmp_path), persist=False
+        )
+        services = bootstrap.create_services(
+            settings_manager=SettingsManager(
+                ControlConfig(capabilities={"coding.lsp": "disabled", "coding.arch": "disabled"})
+            ),
+        )
+        active_leases = set(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
+        if failure is None:
+            session = bootstrap.create_agent_session(
+                session_manager=manager, model=_model(), services=services,
+            )
+            await session.dispose()
+        else:
+            with pytest.raises(RuntimeError, match="injected .* failure"):
+                bootstrap.create_agent_session(
+                    session_manager=manager, model=_model(), services=services,
+                )
+        assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
+
+    asyncio.run(scenario())
+    expected = ["workspace arguments", "package evidence"]
+    if failure != "evidence":
+        expected.append("session constructor")
+    assert trace == expected

@@ -22,11 +22,12 @@ from _hosted_product_child import scripted_stream
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.model import Capabilities, Model
+from loushang.apphost.local_application import _prepare_explicit_managed_local_launch
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.bootstrap import ManagedChildBootstrapV1
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
-from loushang.coding.hosted.local import CodingLocalCommandV1
-from loushang.coding.hosted.managed.bootstrap import create_coding_managed_launch
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
 from loushang.coding.hosted.managed.local import (
     CodingManagedLocalCommandV1,
     create_coding_managed_local_launch,
@@ -71,9 +72,11 @@ def run(root: Path, endpoint: socket.socket, bootstrap: ManagedChildBootstrapV1,
         )
         application = CodingManagedLocalCommandV1(canonical, model=model, stream_fn=held_stream, tools=[])
     else:
-        launch = create_coding_managed_launch(
-            invocation, application_id="coding.default", endpoint="workspace",
+        launch = _prepare_explicit_managed_local_launch(
+            invocation, product_id="coding", application_id="coding.default", endpoint="workspace",
             cwd_sessions=root / "cwd-sessions", home_sessions=root / "home-sessions",
+            session_discovery=False,
+            make_application=CodingHostedLaunchV1, make_local_launch=CodingLocalLaunchV1,
         )
         application = CodingLocalCommandV1(launch, model=model, stream_fn=held_stream, tools=[])
     owner = bootstrap.bind(application)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Never, cast
+from typing import cast
 
 from loushang.coding.arch.tool import (
     ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
@@ -23,14 +23,16 @@ from loushang.harness.capabilities.contracts import (
     CapabilityDefinition,
     CapabilityRequirement,
 )
-from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
+from loushang.harness.capabilities.import_graph_provider import (
+    ImportGraphProviderConfigCodec,
+    ImportGraphProviderConfiguration,
+    bind_import_graph_provider_bundle,
+    dispose_import_graph_provider_bundle,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleValue,
     CapabilityProviderContext,
-    bind_owned_bundle_facets,
-    require_owned_bundle_runtime,
-    require_provider_configuration,
-    require_provider_dependency_facets,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
@@ -41,16 +43,10 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.inspection import (
-    WorkspaceImportGraph,
     WorkspaceImportGraphAnalysisView,
     WorkspaceImportGraphDiagnosticsView,
     WorkspaceImportGraphToolView,
-)
-from loushang.harness.tools.workspace.import_graph.providers.python import (
-    WorkspacePythonReadPort,
-    WorkspacePythonSearchPort,
 )
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
@@ -61,16 +57,6 @@ CODING_ARCH_MAX_PRIVATE_STATE_QUOTA_BYTES = 1024 * 1024 * 1024
 CODING_ARCH_ANALYSIS_FACET = "analysis"
 CODING_ARCH_TOOL_RUNTIME_FACET = "tool-runtime"
 CODING_ARCH_DIAGNOSTICS_FACET = "diagnostics"
-
-_CONFIG_FIELDS = frozenset(
-    {
-        "configVersion",
-        "privateDataRoot",
-        "privateStateQuotaBytes",
-        "privateStateSchemaVersion",
-        "workspaceRoot",
-    }
-)
 
 CODING_ARCH_WORKSPACE_REQUIREMENT = CapabilityRequirement(
     capability="harness.workspace",
@@ -91,7 +77,7 @@ CODING_ARCH_CAPABILITY_DEFINITION = CapabilityDefinition(
     phase="final",
     authority_ceiling=frozenset({"filesystem"}),
 )
-CODING_ARCH_TOOL_RUNTIME_REQUIREMENT = CapabilityRequirement(
+CODING_ARCH_TOOL_RUNTIME_REQUIREMENT: CapabilityRequirement = CapabilityRequirement(
     capability=CODING_ARCH_CAPABILITY,
     facets=(CODING_ARCH_TOOL_RUNTIME_FACET,),
     compatible_contract=CapabilityContractRange.exact(1),
@@ -109,8 +95,17 @@ class CodingArchPluginConfigError(ValueError):
     code = "invalid_coding_arch_plugin_configuration"
 
 
+_CONFIG_CODEC = ImportGraphProviderConfigCodec(
+    label="Coding Arch",
+    version=CODING_ARCH_PLUGIN_CONFIG_VERSION,
+    schema_version=CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION,
+    max_quota_bytes=CODING_ARCH_MAX_PRIVATE_STATE_QUOTA_BYTES,
+    error=CodingArchPluginConfigError,
+)
+
+
 @dataclass(frozen=True, slots=True)
-class CodingArchPluginConfigV1:
+class CodingArchPluginConfigV1(ImportGraphProviderConfiguration):
     """Canonical Product-owned inputs retained by one Arch reservation."""
 
     workspace_root: Path
@@ -119,29 +114,7 @@ class CodingArchPluginConfigV1:
     private_state_schema_version: int = CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION
     config_version: int = CODING_ARCH_PLUGIN_CONFIG_VERSION
 
-    def __post_init__(self) -> None:
-        if self.config_version != CODING_ARCH_PLUGIN_CONFIG_VERSION:
-            _reject("Coding Arch Plugin configuration version is unsupported")
-        if (
-            self.private_state_schema_version
-            != CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION
-        ):
-            _reject("Coding Arch private-state schema version is unsupported")
-        workspace_root = _absolute_path(
-            self.workspace_root,
-            name="Coding Arch Plugin workspace root",
-        )
-        private_data_root = _absolute_path(
-            self.private_data_root,
-            name="Coding Arch Plugin private-data root",
-        )
-        quota = self.private_state_quota_bytes
-        if isinstance(quota, bool) or not isinstance(quota, int):
-            _reject("Coding Arch private-state quota must be an integer")
-        if not 1 <= quota <= CODING_ARCH_MAX_PRIVATE_STATE_QUOTA_BYTES:
-            _reject("Coding Arch private-state quota is out of range")
-        object.__setattr__(self, "workspace_root", workspace_root)
-        object.__setattr__(self, "private_data_root", private_data_root)
+    _codec = _CONFIG_CODEC
 
     @classmethod
     def from_runtime_inputs(
@@ -161,62 +134,15 @@ class CodingArchPluginConfigV1:
 
     @classmethod
     def from_mapping(cls, value: object) -> CodingArchPluginConfigV1:
-        document = require_provider_configuration(
-            value,
-            fields=_CONFIG_FIELDS,
-            name="Coding Arch Plugin configuration",
-            error=CodingArchPluginConfigError,
-        )
-        for field_name in ("configVersion", "privateStateSchemaVersion"):
-            field_value = document[field_name]
-            if isinstance(field_value, bool) or not isinstance(field_value, int):
-                _reject(f"Coding Arch Plugin {field_name} must be an integer")
-        workspace_root = document["workspaceRoot"]
-        private_data_root = document["privateDataRoot"]
-        if not isinstance(workspace_root, str) or not workspace_root:
-            _reject("Coding Arch Plugin workspace root must be a non-empty string")
-        if not isinstance(private_data_root, str) or not private_data_root:
-            _reject("Coding Arch Plugin private-data root must be a non-empty string")
-        try:
-            return cls(
-                workspace_root=Path(workspace_root),
-                private_data_root=Path(private_data_root),
-                private_state_quota_bytes=cast(
-                    int,
-                    document["privateStateQuotaBytes"],
-                ),
-                private_state_schema_version=cast(
-                    int,
-                    document["privateStateSchemaVersion"],
-                ),
-                config_version=cast(int, document["configVersion"]),
-            )
-        except CodingArchPluginConfigError:
-            raise
-        except (OSError, OverflowError, TypeError, ValueError) as exc:
-            raise CodingArchPluginConfigError(
-                f"Coding Arch Plugin configuration is invalid: {exc}"
-            ) from exc
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "configVersion": self.config_version,
-            "privateDataRoot": str(self.private_data_root),
-            "privateStateQuotaBytes": self.private_state_quota_bytes,
-            "privateStateSchemaVersion": self.private_state_schema_version,
-            "workspaceRoot": str(self.workspace_root),
-        }
+        return _CONFIG_CODEC.decode(value, construct=cls)
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchToolRuntimeCapabilityConsumer:
+class CodingArchToolRuntimeCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation view limited to the Arch Tool-runtime facet."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_ARCH_TOOL_RUNTIME_REQUIREMENT:
-            raise ValueError("Coding Arch Consumer received the wrong facet view")
+    _consumer_requirement = CODING_ARCH_TOOL_RUNTIME_REQUIREMENT
+    _consumer_label = "Coding Arch"
 
     @property
     def runtime(self) -> CodingArchToolRuntimePort:
@@ -227,14 +153,11 @@ class CodingArchToolRuntimeCapabilityConsumer:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchAnalysisCapabilityConsumer:
+class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
     """Exact-generation view limited to analysis and diagnostics facets."""
 
-    facets: CapabilityFacetSet
-
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_ARCH_ANALYSIS_REQUIREMENT:
-            raise ValueError("Coding Arch Consumer received the wrong facet view")
+    _consumer_requirement = CODING_ARCH_ANALYSIS_REQUIREMENT
+    _consumer_label = "Coding Arch"
 
     @property
     def analysis(self) -> object:
@@ -283,55 +206,22 @@ def create_coding_arch_provider(
 ) -> CapabilityBundleValue:
     """Construct one lazy Arch Bundle from exact Product inputs."""
 
-    if not isinstance(context, CapabilityProviderContext):
-        raise TypeError("Coding Arch Provider requires a Provider context")
-    if context.product_id != CODING_PRODUCT_ID:
-        raise ValueError("Coding Arch Provider is restricted to the Coding Product")
-    config = CodingArchPluginConfigV1.from_mapping(context.binding_inputs)
-    read, _, search = require_provider_dependency_facets(
-        context, CODING_ARCH_WORKSPACE_REQUIREMENT,
-        (
-            (WORKSPACE_READ_FACET, "read", ("exists", "is_file", "read_bytes")),
-            (WORKSPACE_LIST_FACET, "list", ("exists", "is_dir", "iterdir")),
-            (WORKSPACE_SEARCH_FACET, "search", ("exists", "is_file", "is_dir", "read_text", "walk_files")),
-        ),
-        label="Coding Arch Provider",
-    )
-    cache = ImportFactCache(
-        config.private_data_root
-        / f"import-facts-v{config.private_state_schema_version}.json",
-        max_bytes=config.private_state_quota_bytes,
-        private_writer=write_coding_arch_private_windows_snapshot,
-    )
-    owner = WorkspaceImportGraph(
-        workspace_root=config.workspace_root,
-        workspace_read=cast(WorkspacePythonReadPort, read),
-        workspace_search=cast(WorkspacePythonSearchPort, search),
-        cache=cache,
+    return bind_import_graph_provider_bundle(
+        context,
+        product_id=CODING_PRODUCT_ID,
+        product_label="Coding",
         label="Coding Arch",
+        workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
+        read_config=CodingArchPluginConfigV1.from_mapping,
+        private_writer=write_coding_arch_private_windows_snapshot,
+        views=_BUNDLE_VIEWS,
     )
-    return bind_owned_bundle_facets(owner, _BUNDLE_VIEWS)
 
 
 def dispose_coding_arch_provider(value: CapabilityBundleValue) -> None:
     """Dispose only the owner shared by the exact Arch Bundle facets."""
 
-    owner = require_owned_bundle_runtime(
-        value, _BUNDLE_VIEWS, label="Coding Arch Provider"
-    )
-    owner.dispose()
-
-
-def _absolute_path(value: object, *, name: str) -> Path:
-    if not isinstance(value, Path):
-        _reject(f"{name} must be a path")
-    if not value.is_absolute():
-        _reject(f"{name} must be absolute")
-    return value.resolve()
-
-
-def _reject(message: str) -> Never:
-    raise CodingArchPluginConfigError(message)
+    dispose_import_graph_provider_bundle(value, _BUNDLE_VIEWS, label="Coding Arch")
 
 
 __all__ = [

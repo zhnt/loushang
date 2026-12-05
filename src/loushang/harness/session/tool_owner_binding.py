@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -20,6 +20,7 @@ from loushang.harness.capabilities.contribution_admission import (
 from loushang.harness.capabilities.deferred_slot import (
     DeferredCapabilityDeclaration,
     DeferredCapabilitySlot,
+    PreparedDeferredCapability,
 )
 from loushang.harness.capabilities.graph_binding import RuntimeCapabilityGraphBinder
 from loushang.harness.capabilities.graph_planning import (
@@ -44,6 +45,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_WRITE_FACET,
 )
 from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
@@ -52,7 +54,7 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
-from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
 from loushang.harness.tools.workspace.factory import ToolsOptions
 from loushang.harness.workspace.exec import AuthorizedProcessExecBackend, ExecService
@@ -88,8 +90,13 @@ from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
 
 if TYPE_CHECKING:
+    from loushang.harness.diagnostics.service import DiagnosticsService
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductPluginCompositionAssembly,
     )
 
     from .agent_product import AgentProductSession
@@ -138,11 +145,36 @@ class DeferredToolRegistrationSlot:
         )
 
 
+_SelectedToolOwnerT = TypeVar("_SelectedToolOwnerT")
+
+
+class _PreparedCapabilityToolOwners(Protocol):
+    def tool_owner_for(self, plugin_id: str) -> object | None: ...
+
+
+def select_prepared_capability_tool_owner(
+    assembly: _PreparedCapabilityToolOwners | None,
+    plugin_id: str,
+    *,
+    owner_type: type[_SelectedToolOwnerT],
+    plugin_label: str,
+) -> _SelectedToolOwnerT | None:
+    """Take the admitted Tool owner for the exact installed Plugin."""
+    owner = assembly.tool_owner_for(plugin_id) if assembly is not None else None
+    if owner is not None and not isinstance(owner, owner_type):
+        raise TypeError(f"{plugin_label} Plugin selected an invalid Tool owner")
+    return owner
+
+
 @dataclass(frozen=True, slots=True)
 class PreparedOwnerBindings:
     generations: tuple[SessionCapabilityOwnerGenerationBinding, ...]
     command_registry: SessionCommandGenerationRegistry | None
     tool_slots: tuple[DeferredToolRegistrationSlot, ...]
+
+    def bind_tool_slots(self, controller: Callable[[], SessionToolRegistrationPort]) -> None:
+        for slot in self.tool_slots:
+            slot.bind(controller())
 
 
 _ToolOwnerBinding = tuple[
@@ -182,6 +214,92 @@ def prepare_session_owner_bindings(
     if base_slot is not None:
         slots.append(base_slot)
     return PreparedOwnerBindings(tuple(generations), command_registry, tuple(slots))
+
+
+class _RegistrationBase(Protocol):
+    @property
+    def host_environment(self) -> HostEnvironment: ...
+
+
+class _BaseOwnerPacks(Protocol):
+    @property
+    def tool(self) -> _WorkspaceToolPackOwner | None: ...
+    @property
+    def command(self) -> _StandardCommandPackOwner | None: ...
+
+
+class _ProductRegistrationBase(_RegistrationBase, Protocol):
+    def build_owners(
+        self, *, clock: Callable[[], int], tool_options: ToolsOptions,
+    ) -> _BaseOwnerPacks: ...
+
+
+class _RegistrationPluginAssembly(Protocol):
+    @property
+    def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
+
+
+_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound=_RegistrationBase)
+_LegacyRegistrationBaseContra = TypeVar(
+    "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
+)
+
+
+class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
+    def __call__(
+        self, base: _LegacyRegistrationBaseContra, assembly: ProductPluginCompositionAssembly,
+        /, *, clock: Callable[[], int], tool_options: ToolsOptions,
+    ) -> _BaseOwnerPacks: ...
+
+
+def prepare_catalog_owner_bindings(
+    *,
+    has_catalog_bootstrap: bool,
+    legacy_base: _LegacyRegistrationBaseT | None,
+    legacy_session: _RegistrationPluginAssembly | None,
+    capabilities: _RegistrationPluginAssembly | None,
+    product_base: _ProductRegistrationBase | None,
+    build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
+    base_slot: type[DeferredToolRegistrationSlot],
+    capability_packs: tuple[
+        tuple[_ReservedToolPackOwner | None, type[DeferredToolRegistrationSlot]], ...
+    ],
+    settings: object | None,
+    diagnostics: DiagnosticsService | None,
+    clock: Callable[[], int] | None,
+    product_label: str,
+) -> PreparedOwnerBindings:
+    """Prepare the selected base and Capability registrations for one Session."""
+    plugin_assembly = (
+        capabilities.plugin_assembly if capabilities is not None
+        else legacy_session.plugin_assembly if legacy_session is not None else None
+    )
+    base = product_base if product_base is not None else legacy_base
+    owners = None
+    if base is not None:
+        if clock is None or (product_base is None and plugin_assembly is None):
+            raise ValueError(f"{product_label} base owner inputs are unavailable")
+        options = ToolsOptions.for_session_owner(
+            settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
+        )
+        if product_base is not None:
+            owners = product_base.build_owners(clock=clock, tool_options=options)
+        else:
+            assert legacy_base is not None and plugin_assembly is not None
+            owners = build_legacy_base(
+                legacy_base, plugin_assembly, clock=clock, tool_options=options,
+            )
+    return prepare_session_owner_bindings(
+        require_command_registry=has_catalog_bootstrap or owners is not None,
+        base_tool=(
+            (owners.tool.bind, base_slot) if owners is not None and owners.tool is not None else None
+        ),
+        base_command=owners.command.bind if owners is not None and owners.command is not None else None,
+        capability_tools=tuple(
+            (owner.bind, slot) for owner, slot in capability_packs if owner is not None
+        ),
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class _ToolPackSourceInfo:
@@ -550,15 +668,15 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         raise NotImplementedError
 
 
+@dataclass(slots=True)
 class _ReservedToolPackOwner:
     """Validate and bind one reserved Tool pack using its Product's facts."""
 
-    __slots__ = ()
     admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
     mode: CapabilityMountMode
     scope_id: str
-    _bound: bool
+    _bound: bool = field(default=False, init=False, repr=False)
     _owner_id: ClassVar[str]
     _plugin_id: ClassVar[str]
     _contribution_id: ClassVar[str]
@@ -625,6 +743,55 @@ _DeferredAssemblyT = TypeVar(
     "_DeferredAssemblyT", bound=_PublishedCapabilityComposition
 )
 _DeferredAccessT = TypeVar("_DeferredAccessT")
+_DeferredCandidateT = TypeVar("_DeferredCandidateT", bound=PreparedDeferredCapability)
+
+
+async def activate_requested_deferred_tools(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    *,
+    requested_tools: Iterable[str],
+    capability_tools: Iterable[str],
+    is_allowed: Callable[[str], bool],
+    prepare_session: Callable[[], Awaitable[None]],
+    denied: str,
+) -> _DeferredCandidateT | None:
+    """Admit the requested capability tools before starting the retained slot."""
+    requested = set(requested_tools).intersection(capability_tools)
+    if slot is None or not requested:
+        return None
+    if any(not is_allowed(name) for name in requested):
+        raise ValueError(denied)
+    await prepare_session()
+    return await slot.activate(retry=slot.state == "failed")
+
+
+def include_dormant_tool_infos(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    infos: list[dict[str, object]],
+    *,
+    describe: Callable[[], Iterable[dict[str, object]]],
+    is_allowed: Callable[[str], bool],
+) -> list[dict[str, object]]:
+    """Describe advertised tools during dormancy without creating a generation."""
+    if slot is None or slot.active is not None:
+        return infos
+    known = {item.get("name") for item in infos}
+    return [
+        *infos,
+        *(item for item in describe() if item["name"] not in known and is_allowed(str(item["name"]))),
+    ]
+
+
+def describe_dormant_plugin_tools(
+    definitions: Iterable[ToolDefinition], *, plugin_id: str,
+) -> list[dict[str, object]]:
+    """Project the Plugin's advertised tools before it owns live registration."""
+    return [
+        project_tool_definition(
+            definition, SourceInfo(path=f"<{plugin_id}:{definition.name}>", source="plugin"),
+        )
+        for definition in definitions
+    ]
 
 
 @dataclass(slots=True)

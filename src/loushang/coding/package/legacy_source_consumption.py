@@ -4,18 +4,12 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _SourceConsumptionProtocol,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
 )
 
 from .legacy_installation_inventory import _read_legacy_inventory
 from .legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
     reopen_coding_legacy_installed_local_acceptance,
 )
 from .legacy_source_evidence import (
@@ -30,34 +24,6 @@ class CodingLegacySourceConsumptionError(RuntimeError):
     """The accepted old Source cannot be safely consumed or replayed."""
 
 
-def consume_coding_accepted_legacy_local_source(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    acceptance: CodingLegacyLocalAcceptanceV1,
-    settings: SettingsManager,
-) -> None:
-    """Record intent, clear exactly one old setting, then record completion.
-
-    A crash after intent or after the settings write can be replayed. An
-    unrecognized live settings change is never overwritten.
-    """
-
-    _consumption_protocol(lifecycle, epoch_runtime, acceptance, settings).consume()
-
-
-def coding_accepted_legacy_local_source_consumed(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    acceptance: CodingLegacyLocalAcceptanceV1,
-    settings: SettingsManager,
-) -> bool:
-    """Read-only proof that the reviewed old Source no longer selects Plugins."""
-
-    return _consumption_protocol(
-        lifecycle, epoch_runtime, acceptance, settings
-    ).consumed()
-
-
 _consumption_protocol = partial(
     _SourceConsumptionProtocol.from_snapshot,
     read_source=read_coding_legacy_source_evidence,
@@ -69,8 +35,5 @@ _consumption_protocol = partial(
     max_receipt_bytes=_MAX_RECEIPT_BYTES,
 )
 
-__all__ = [
-    "CodingLegacySourceConsumptionError",
-    "coding_accepted_legacy_local_source_consumed",
-    "consume_coding_accepted_legacy_local_source",
-]
+
+__all__ = ["CodingLegacySourceConsumptionError"]

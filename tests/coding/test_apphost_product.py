@@ -32,6 +32,7 @@ from loushang.apphost import (
 from loushang.coding.hosted._worker_canary import (
     CodingProductWorkerCanary,
     CodingProductWorkerCanaryStatusV1,
+    bind_coding_product_worker_canary,
 )
 from loushang.coding.hosted.product import (
     CodingAppHostProductBindingV1,
@@ -1144,3 +1145,19 @@ def test_g8_real_coding_canary_joins_and_closes_through_product_factory() -> Non
 def test_g8_concrete_canary_satisfies_attempt_port_shape() -> None:
     for name in ("receipt_for_entrypoint", "recover", "start", "close"):
         assert callable(getattr(CodingProductWorkerCanary, name))
+
+
+def test_g8_default_canary_keeps_current_owner_without_an_attempt() -> None:
+    canary = bind_coding_product_worker_canary()
+    assert canary.status.to_dict() == {
+        "attemptId": None,
+        "code": "coding_worker_product_missing",
+        "effectiveOwner": "current",
+        "ownerGeneration": None,
+        "readiness": "current",
+        "receiptFingerprint": None,
+        "requestedOwner": "current",
+        "required": False,
+        "statusVersion": 1,
+    }
+    assert canary.receipt_for_entrypoint("product") is None

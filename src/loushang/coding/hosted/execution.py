@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from secrets import token_hex
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
@@ -17,12 +16,8 @@ from loushang.apphost.integrations.session_control import (
 from loushang.apphost.integrations.session_control import (
     _HostedMethodPrompt as _HostedMethodPrompt,
 )
-from loushang.apphost.integrations.session_product import _owns_execution_projection
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionModelsV1,
-    SessionOpenSpecV1,
+from loushang.apphost.integrations.session_product import (
+    _owns_execution_projection as _owns_execution_projection,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
@@ -53,35 +48,6 @@ from .service_adapter import (
 )
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
 
-if TYPE_CHECKING:
-    from .application import (
-        CodingAppHostHostedSessionResolverV1,
-        _LeasedCodingHostedBinding,
-    )
-
-
-def _admit_execution_projection(
-    owner: _LeasedCodingHostedBinding, resolver: CodingAppHostHostedSessionResolverV1, request: SessionOpenSpecV1,
-) -> None:
-    """Select the managed Coding resolver before AppHost seals its lease."""
-    from .application import (
-        CodingAppHostHostedSessionResolverV1,
-        _LeasedCodingHostedBinding,
-    )
-
-    if type(owner) is not _LeasedCodingHostedBinding:
-        raise ValueError("invalid managed execution owner")
-    original = owner._binding.identity
-    if (
-        type(resolver) is not CodingAppHostHostedSessionResolverV1
-        or not resolver._managed_selection or not resolver._execution
-    ):
-        raise ValueError("invalid managed execution projection")
-    owner._seal_execution_projection(
-        request, original=original, runtime=resolver._runtime,
-        profile_id=resolver._profile_id, admits=resolver.admits,
-    )
-
 
 class CodingHostedExecutionSessionV1(
     _ExecutionSessionServiceAdapter[
@@ -109,23 +75,11 @@ class CodingHostedExecutionSessionV1(
         if owner is not None:
             from .application import _LeasedCodingHostedBinding
 
-            projected = (type(owner) is _LeasedCodingHostedBinding
-                         and _owns_execution_projection(owner, binding))
-            if (owner.control is not binding.control
-                    or (type(owner) is _LeasedCodingHostedBinding
-                        and owner._identity is not None and not projected)
-                    or owner.identity != binding.identity and not projected):
-                raise ValueError("execution close owner must own the exact Product binding")
-        self._product_binding = binding
-        if type(binding) is CodingRealHostedSessionV1:
-            binding.claim_execution(self._idle_for_interactive_goal)
-        try:
-            super().__init__(binding if owner is None else owner, execution_submission=type(binding) is CodingDeferredHostedSessionV1)
-        except BaseException:
-            if type(binding) is CodingRealHostedSessionV1:
-                binding.release_failed_execution_claim()
-            raise
-        self._start_execution_observation(binding)
+        super().__init__(
+            binding, owner=owner,
+            live=binding if type(binding) is CodingRealHostedSessionV1 else None,
+            lease_owner_type=_LeasedCodingHostedBinding if owner is not None else None,
+        )
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
@@ -134,19 +88,6 @@ class CodingHostedExecutionSessionV1(
         binding = self._product_binding
         active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
         return CodingHostedSessionCommands(active._session) if active is not None else None
-
-    async def _select_model(
-        self, model_id: str, thinking_level: str | None = None,
-    ) -> SessionModelsV1:
-        binding = self._product_binding
-        if isinstance(binding, CodingRealHostedSessionV1) and binding.goal_command_running:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        await binding.wait_for_title()
-        state = self._guard.state
-        if state is not None and not state.status.terminal:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return await super()._select_model(model_id, thinking_level)
-
 
 def _select_coding_execution_port(port: object) -> CodingHostedExecutionSessionV1 | None:
     return port if isinstance(port, CodingHostedExecutionSessionV1) else None
@@ -157,10 +98,9 @@ def create_coding_execution_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(),
 ) -> HostedExecutionServiceBindingV1:
     """Explicit composition selection; create a fresh value per application instance."""
-    return HostedExecutionServiceBindingV1(
-        application_id, service_instance_id or token_hex(16),
-        _select_coding_execution_port,
-        limits,
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, _select_coding_execution_port,
+        service_instance_id=service_instance_id, limits=limits,
     )
 
 

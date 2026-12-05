@@ -2,19 +2,25 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 from loushang.coding.package.installation_private_data import (
+    _ROOTS,
     prepare_coding_product_arch_private_data_root,
 )
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
+from loushang.coding.package.private_data_backup_sdk import (
+    open_coding_arch_private_data_backup_client,
+)
 from loushang.coding.package.private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
     CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
 )
 from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
@@ -30,7 +36,7 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX private-data preview")
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux private-data SDK preview")
 def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -62,12 +68,17 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
         scope_id=layout.scope_id,
         plugin_id="coding.arch.default",
     )
-    preview = CodingArchPrivateDataDeletionPreview(
-        layout, owner.runtime_owner.product_owner
-    )
-    absent = preview.plan_for(key)
+    client = open_coding_arch_private_data_backup_client(workspace)
+    offline = partial(_ROOTS.hold_posix_product, layout, owner.runtime_owner.product_owner)
+
+    def snapshot_for(key: PluginInstallationKeyV1) -> CodingArchPrivateDataTargetSnapshotV1:
+        with _ROOTS.hold_posix_target(layout, key, offline) as root:
+            return _capture_target_snapshot(root, private_base=layout.private_data_base)
+
+    absent = client.deletion_preview()
+    assert absent.installation_key == key
     assert absent.target_id.startswith("absent:")
-    absent_snapshot = preview.snapshot_for(key)
+    absent_snapshot = snapshot_for(key)
     assert (
         CodingArchPrivateDataTargetSnapshotV1.from_dict(absent_snapshot.to_dict())
         == absent_snapshot
@@ -92,14 +103,14 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
         marker = private_root / "cache.json"
         marker.write_text('{"v":1}', encoding="utf-8")
         with pytest.raises(ValueError, match="runtime is active"):
-            preview.plan_for(key)
+            client.deletion_preview()
     finally:
         runtime.dispose_runtime()
     try:
-        first = preview.plan_for(key)
+        first = client.deletion_preview()
         assert first.target_id.startswith("present:")
         assert first.target_id != absent.target_id
-        snapshot = preview.snapshot_for(key)
+        snapshot = snapshot_for(key)
         assert snapshot.target_id == first.target_id
         assert (
             CodingArchPrivateDataTargetSnapshotV1.from_dict(snapshot.to_dict())
@@ -115,7 +126,7 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
             CodingArchPrivateDataTargetSnapshotV1.from_dict(missing_parent)
         assert marker.read_text(encoding="utf-8") == '{"v":1}'
         marker.write_text('{"v":2}', encoding="utf-8")
-        second = preview.plan_for(key)
+        second = client.deletion_preview()
         assert second.target_id != first.target_id
         foreign = PluginInstallationKeyV1(
             product_id="coding",
@@ -124,10 +135,10 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
             plugin_id="coding.arch.default",
         )
         with pytest.raises(ValueError, match="Installation key changed"):
-            preview.plan_for(foreign)
+            snapshot_for(foreign)
         (private_root / "unsafe").symlink_to(tmp_path)
         with pytest.raises(ValueError, match="member is unsafe"):
-            preview.plan_for(key)
+            client.deletion_preview()
         assert marker.read_text(encoding="utf-8") == '{"v":2}'
     finally:
         owner.close()
@@ -164,7 +175,7 @@ def test_arch_private_data_preview_rejects_foreign_product_owner(
     )
     try:
         with pytest.raises(ValueError, match="owner is not bound"):
-            CodingArchPrivateDataDeletionPreview(
+            _ROOTS.require_posix_product(
                 foreign_layout, owner.runtime_owner.product_owner
             )
         assert not (foreign_layout.package_root / "installation-private-data").exists()

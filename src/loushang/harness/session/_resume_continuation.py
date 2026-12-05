@@ -18,6 +18,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -26,6 +27,7 @@ from typing import (
     Self,
     TypedDict,
     TypeVar,
+    Unpack,
     cast,
 )
 
@@ -52,13 +54,18 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
+from loushang.harness.permissions import PermissionProfilePolicyEvaluator
+from loushang.harness.policy.engine import PolicyEngine
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
 from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID,
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
+    _ResumeEffectOwnerFields,
     is_resume_digest,
     is_resume_identifier,
     native_resume_effect_owner_ids,
+    select_native_resume_parents,
     valid_resume_effect_codes,
 )
 from loushang.harness.transcript._resume_continuation import (
@@ -67,12 +74,17 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumeIntentRead,
     _ResumePlanRead,
     _ResumeProjector,
+    _ResumeViewHistory,
+    _ResumeViewProjectionT,
+    _ResumeWriterHistory,
+    resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
     _ResumeCompositionFacts,
     _ResumeCompositionOrigin,
     canonical_binding_bytes,
 )
+from loushang.harness.transcript.jsonl_file import load_agent_transcript_header
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,
@@ -81,6 +93,7 @@ from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harness.transcript.profile import create_transcript_branch_repository
 from loushang.harness.transcript.session_catalog import (
     capture_transcript_history_snapshot,
+    read_agent_transcript_bounded_preview,
 )
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -89,19 +102,90 @@ from .agent_product import AgentProductSession
 from .composition_evidence import (
     CompositionStartupEvidence,
     _CompositionChoice,
+    _FingerprintedComposition,
     composition_receipt_matches,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.approval import (
+        ApprovalConfirmation,
+        InteractiveApprovalResolver,
+    )
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductSessionSelection,
+        SelectionFailure,
+    )
+    from loushang.harness.resources.loader import ResourceLoader
+
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
 _HistoryHeaderT = TypeVar("_HistoryHeaderT", bound=_ResumeHistoryHeader)
 _HistoryPreviewT = TypeVar("_HistoryPreviewT")
+_HistoryBindingT = TypeVar("_HistoryBindingT")
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeHistoryPreviewRecord(Generic[_HistoryHeaderT, _HistoryBindingT, IntentT]):
+    """Read-only history and the evidence for the selected intent."""
+
+    header_preview: _HistoryHeaderT
+    records: tuple[AgentTranscriptRecord, ...]
+    selected_records: tuple[AgentTranscriptRecord, ...]
+    selected_leaf_id: str | None
+    startup: dict[str, object] | None
+    provenance_conflict: bool
+    binding_status: Literal["none", "bound", "unknown_version", "invalid"]
+    binding: _HistoryBindingT | None
+    selected_ancestry_digest: str | None
+    source_fingerprint: str
+    source_content_digest: str
+    activation_status: Literal["none", "pending", "unknown_version", "invalid"] = "none"
+    pending_activation_attempt: IntentT | None = None
+    pending_activation_record_id: str | None = None
+    status: Literal["preview"] = "preview"
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeRecentPageRecord(Generic[_HistoryHeaderT]):
+    """Bounded tail display with the original source fingerprint."""
+
+    header_preview: _HistoryHeaderT
+    records: tuple[AgentTranscriptRecord, ...]
+    source_fingerprint: str
+    bytes_read: int
+    status: Literal["unverified_tail_preview"] = "unverified_tail_preview"
+
+
+def read_resume_history_header(
+    path: str | Path, *,
+    inspect_header: Callable[[ConversationHeader], _HistoryHeaderT],
+) -> _HistoryHeaderT:
+    """Project the original Header with read-only transcript access."""
+    return inspect_header(load_agent_transcript_header(Path(path), read_only=True))
+
+
+def read_resume_recent_page(
+    path: str | Path, *, segment_bytes: int,
+    inspect_header: Callable[[ConversationHeader], _HistoryHeaderT],
+    construct: Callable[..., _HistoryPreviewT],
+) -> _HistoryPreviewT:
+    """Project a bounded transcript tail without selecting its ancestry."""
+    bounded = read_agent_transcript_bounded_preview(path, segment_bytes=segment_bytes)
+    return construct(
+        header_preview=inspect_header(bounded.header),
+        records=bounded.tail_records,
+        source_fingerprint=bounded.source_fingerprint,
+        bytes_read=bounded.bytes_read,
+    )
 
 
 def read_resume_history_preview(
     path: str | Path,
     *,
     max_bytes: int,
+    maximum_budget: int,
+    invalid_budget: str,
     selected_leaf_id: str | None,
     expected_source_fingerprint: str | None,
     label: str,
@@ -112,6 +196,8 @@ def read_resume_history_preview(
     construct: Callable[..., _HistoryPreviewT],
 ) -> _HistoryPreviewT:
     """Read one read-only branch preview with its original Product codecs."""
+    if type(max_bytes) is not int or not 1 <= max_bytes <= maximum_budget:
+        raise ValueError(invalid_budget)
     header, records, content_digest, fingerprint = capture_transcript_history_snapshot(
         path, max_bytes=max_bytes, expected_source_fingerprint=expected_source_fingerprint,
         label=label,
@@ -165,6 +251,37 @@ def require_activation_owner_reference(reference: _ActivationOwnerRef, *, input_
     if not is_resume_digest(reference.fingerprint):
         label = "input" if input_only else "owner"
         raise ValueError(f"activation {label} fingerprint is invalid")
+
+
+_ACTIVATION_GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
+
+
+@dataclass(frozen=True, slots=True)
+class _ActivationOwnerSelectionRecord:
+    """Selection identity observed by the original owner."""
+
+    owner_id: str
+    fingerprint: str
+    generation: str
+
+    def __post_init__(self) -> None:
+        require_activation_owner_reference(self)
+        if (
+            type(self.generation) is not str
+            or _ACTIVATION_GENERATION.fullmatch(self.generation) is None
+        ):
+            raise ValueError("activation owner generation is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class _ActivationOwnerInputRecord:
+    """A fingerprint of one dependency observed by its original owner."""
+
+    owner_id: str
+    fingerprint: str
+
+    def __post_init__(self) -> None:
+        require_activation_owner_reference(self, input_only=True)
 
 
 _RefT = TypeVar("_RefT", bound=_ActivationOwnerRef)
@@ -231,6 +348,76 @@ def require_native_resume_journal_writers(*, unavailable: Callable[[], Exception
         WorkerActivationStateJournalError,
     ) as error:
         raise unavailable() from error
+
+
+_InputOwnerT = TypeVar("_InputOwnerT", bound=_ResumeEffectOwnerFields)
+_PluginParentsT = TypeVar("_PluginParentsT", bound=_PluginResumeParentMethods)
+
+
+@dataclass(frozen=True, slots=True)
+class _AdmittedResumeWriterInputs(Generic[_PluginParentsT]):
+    plugin_parents: _PluginParentsT | None
+    worker_parent: ResumeEffectParentContextV1 | None
+    effect_owner_ids: frozenset[str] | None
+    required_capabilities: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeWriterAdmission(Generic[_PluginParentsT]):
+    """Negotiate the exact record writers and native participants before opening a transcript."""
+
+    writer_type: type[_ResumeContinuationTranscript]
+    plan_type: type[_ResumePlanRead]
+    plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT]
+    required_capabilities: frozenset[str]
+
+    def native_parents(
+        self, attempt: NativeResumeIntentEffects[_InputOwnerT], worker_plugin_id: str | None,
+    ) -> tuple[_PluginParentsT | None, ResumeEffectParentContextV1 | None]:
+        pair, worker = select_native_resume_parents(
+            attempt.effect_owners, effect_classes=attempt.effect_classes,
+            worker_candidate_id=worker_plugin_id, parent=attempt.parent_context,
+            unsupported=lambda: self.writer_type._resume_recovery_error("input.effect_owner_set_unsupported"),
+        )
+        return (self.plugin_parents(*pair) if pair is not None else None, worker)
+
+    def require_native_writers(self, writer: type[_ResumeContinuationTranscript]) -> None:
+        writer._require_resume_writer_capabilities(self.required_capabilities)
+        require_native_resume_journal_writers(
+            unavailable=lambda: self.writer_type._resume_recovery_error("writer.resume_protocol_unsupported"),
+        )
+
+    def prepare(
+        self, writer: type[_ResumeContinuationTranscript], plan: _ResumePlanRead, attempt: _ResumeIntentRead,
+        *, require_selection: Callable[[], object], worker_candidates: bool, worker_plugin_id: str | None,
+    ) -> _AdmittedResumeWriterInputs[_PluginParentsT]:
+        if not isinstance(writer, type) or not issubclass(writer, self.writer_type):
+            raise TypeError(f"{self.writer_type._resume_label} requires its original {self.writer_type.__name__} type")
+        records = self.writer_type._resume_records
+        attempt_writer = records.writer_for(attempt)
+        if isinstance(attempt, records.legacy_attempts.intent_type) and attempt_writer is None:
+            raise self.writer_type._resume_recovery_error("writer.resume_protocol_unsupported")
+        require_selection()
+        parents: _PluginParentsT | None = None
+        worker: ResumeEffectParentContextV1 | None = None
+        owners: frozenset[str] | None = None
+        if attempt_writer is records.versioned_attempts:
+            native = cast(NativeResumeIntentEffects[_ResumeEffectOwnerFields], attempt)
+            if worker_candidates and worker_plugin_id is None:
+                raise self.writer_type._resume_recovery_error("input.effect_owner_set_unsupported")
+            parents, worker = self.native_parents(native, worker_plugin_id)
+            self.require_native_writers(writer)
+            owners = frozenset(owner.owner_id for owner in native.effect_owners)
+        elif worker_plugin_id is not None:
+            raise self.writer_type._resume_recovery_error("input.effect_owner_set_unsupported")
+        if (
+            not isinstance(plan, self.plan_type) or not isinstance(attempt, records.legacy_attempts.intent_type)
+            or plan.status != "needs_final_validation" or not resume_intent_matches_plan(attempt, plan)
+        ):
+            raise ValueError(f"{self.writer_type._resume_label} attempt differs from its activation Plan")
+        return _AdmittedResumeWriterInputs(
+            parents, worker, owners, self.required_capabilities if owners is not None else frozenset(),
+        )
 
 
 def require_activation_plan_workspace_root(workspace_root: Path) -> None:
@@ -455,9 +642,343 @@ def project_activation_plan_identity(
     )
 
 
+class _DisplayedPlanHistory(_ActivationPlanHistory, _DisplayedResumeHistory, _ResumeWriterHistory, Protocol):
+    pass
+
+
+class _PlanCompositionComparison(_ResumeCompositionFacts, Protocol):
+    @property
+    def origin(self) -> _ResumeCompositionOrigin | None: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def candidate_set_id(self) -> str: ...
+    @property
+    def candidate_fingerprint(self) -> str: ...
+    @property
+    def reason_codes(self) -> tuple[str, ...]: ...
+
+
+class _RecordedActivationPlan(_ActivationSourcePlan, Protocol):
+    @property
+    def composition_comparison(self) -> _PlanCompositionComparison: ...
+    @property
+    def owner_inputs(self) -> Sequence[_ActivationOwnerRef]: ...
+    @property
+    def owner_selections(self) -> Sequence[_ActivationSelectionRef]: ...
+
+
+class _PlanInputRef(_ActivationOwnerRef, Protocol):
+    def __init__(self, owner_id: str, fingerprint: str) -> None: ...
+
+
+_PlanHistoryT = TypeVar("_PlanHistoryT", bound=_DisplayedPlanHistory)
+_PlanInputT = TypeVar("_PlanInputT", bound=_PlanInputRef)
+_ActivationPlanT = TypeVar("_ActivationPlanT", bound=_RecordedActivationPlan)
+_ResumeCompositionT = TypeVar("_ResumeCompositionT", bound=_FingerprintedComposition)
+_PlanComparisonT = TypeVar("_PlanComparisonT", bound=_PlanCompositionComparison)
+_PlanSelectionT = TypeVar("_PlanSelectionT", bound=_ActivationSelectionRef)
+
+
 @dataclass(frozen=True, slots=True)
-class ResumePermissionRequestBuilder:
-    """Build the exact Approval request from a Product-admitted Resume subject."""
+class _SessionActivationPlanRecord(Generic[_PlanComparisonT, _PlanInputT, _PlanSelectionT]):
+    """Bounded Plan evidence awaiting live admission and owner validation."""
+
+    plan_id: str
+    session_id: str
+    selected_leaf_id: str | None
+    source_fingerprint: str
+    source_content_digest: str
+    ancestry_digest: str | None
+    workspace_root: str
+    composition_comparison: _PlanComparisonT
+    owner_inputs: tuple[_PlanInputT, ...]
+    owner_selections: tuple[_PlanSelectionT, ...]
+    status: Literal["needs_final_validation", "unavailable"]
+    schema_version: int = 1
+
+
+_PlanHistoryCo = TypeVar("_PlanHistoryCo", bound=_DisplayedPlanHistory, covariant=True)
+
+
+class _ReadPlanHistory(Protocol[_PlanHistoryCo]):
+    def __call__(
+        self, path: Path, /, *, max_bytes: int, selected_leaf_id: str | None,
+        expected_source_fingerprint: str,
+    ) -> _PlanHistoryCo: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanInputT, _ActivationPlanT]):
+    """Observe original owners and assemble the same envelope for preview and Writer validation."""
+
+    resolve: Callable[[str], _ResumeCompositionT]
+    stale: type[ValueError]
+    compare: Callable[[_PlanHistoryT, _ResumeCompositionT], _PlanCompositionComparison]
+    project_path: _ResumeProjector[_ResumeIntentRead]
+    plan_type: type[_ActivationPlanT]
+    read_history: _ReadPlanHistory[_PlanHistoryT]
+    history_budget: int
+    input_type: type[_PlanInputT]
+    selection_type: type[_ActivationSelectionRef]
+    policy_owner: str
+    subject_owner: str
+    digest_domain: bytes
+    label: str
+    max_bytes: int
+    max_refs: int
+
+    def domain_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[_PlanInputT, ...]:
+        return (
+            self.input_type(self.policy_owner, policy_digest),
+            self.input_type(self.subject_owner, subject_digest),
+        )
+
+    def _bounded_refs(self, refs: Sequence[_RefT], ref_type: type[_RefT], name: str) -> tuple[_RefT, ...]:
+        label = f"activation Plan owner {name}"
+        return checked_activation_plan_owner_refs(
+            refs, ref_type, type_error=f"{label} are invalid",
+            order_error=f"{label} must be sorted and unique",
+            budget=(self.max_refs, f"{label} exceed their budget"),
+        )
+
+    def build(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        owner_inputs: Sequence[_ActivationOwnerRef] = (), owner_selections: Sequence[_ActivationSelectionRef] = (),
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs = self._bounded_refs(owner_inputs, self.input_type, "inputs")
+        selections = self._bounded_refs(owner_selections, self.selection_type, "selections")
+        comparison = self.compare(history, current)
+        identity = project_activation_plan_identity(
+            history, session_id=history.header_preview.header.conversation_id, workspace_root=workspace_root,
+            comparison={
+                "originSetId": comparison.origin.set_id if comparison.origin else None,
+                "originFingerprint": comparison.origin.plan_fingerprint if comparison.origin else None,
+                "candidateSetId": comparison.candidate_set_id,
+                "candidateFingerprint": comparison.candidate_fingerprint,
+                "status": comparison.status,
+                "differenceCodes": list(comparison.difference_codes),
+                "reasonCodes": list(comparison.reason_codes),
+            },
+            inputs=inputs, selections=selections, project_path=self.project_path,
+            digest_domain=self.digest_domain, label=self.label, max_bytes=self.max_bytes,
+        )
+        return cast(Callable[..., _ActivationPlanT], self.plan_type)(
+            **identity, composition_comparison=comparison, owner_inputs=inputs, owner_selections=selections,
+        )
+
+    def read_writer_history(
+        self, path: Path, plan: _RecordedActivationPlan,
+    ) -> _PlanHistoryT:
+        return self.read_history(
+            path, max_bytes=self.history_budget, selected_leaf_id=plan.selected_leaf_id,
+            expected_source_fingerprint=plan.source_fingerprint,
+        )
+
+    def require_current_inputs(
+        self, plan: _RecordedActivationPlan, current: Sequence[_ActivationOwnerRef],
+    ) -> None:
+        if not isinstance(plan, self.plan_type):
+            raise TypeError(f"invalid {self.label}")
+        require_current_activation_plan_inputs(
+            current, self.input_type, recorded=lambda: plan.owner_inputs,
+            label=self.label, stale=self.stale,
+        )
+
+    def require_current_plan(
+        self, plan: _RecordedActivationPlan, history: _PlanHistoryT,
+        current: Sequence[_ActivationOwnerRef],
+    ) -> None:
+        self.require_current_source(plan, history)
+        self.require_current_inputs(plan, current)
+
+    def require_current_source(self, plan: _RecordedActivationPlan, history: _PlanHistoryT) -> None:
+        if not isinstance(plan, self.plan_type):
+            raise TypeError(f"invalid {self.label}")
+        current = self.resolve(plan.composition_comparison.candidate_set_id)
+        if (
+            not resume_plan_matches_history(plan, history, session_id=history.header_preview.header.conversation_id)
+            or plan.composition_comparison != self.compare(history, current)
+        ):
+            raise self.stale(f"{self.label} source changed")
+
+    def rebuild(self, plan: _RecordedActivationPlan, history: _PlanHistoryT) -> _ActivationPlanT:
+        return self.build(
+            history, self.resolve(plan.composition_comparison.candidate_set_id),
+            workspace_root=Path(plan.workspace_root),
+            owner_inputs=plan.owner_inputs, owner_selections=plan.owner_selections,
+        )
+
+    def plan(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        resource_loader: ResourceLoader, work_probe: Callable[[], None] | None,
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs: tuple[_PlanInputT, ...] = ()
+        if self.compare(history, current).status != "unavailable":
+            receipt = resource_loader.preview_catalog_input_receipt(workspace_root, work_probe=work_probe)
+            inputs = (self.input_type("resources.catalog", receipt.input_fingerprint),)
+        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+
+    async def plan_async(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        resource_loader: ResourceLoader, subject_digest: str, policy_digest: str,
+        max_work_units: int, time_budget_seconds: float, priority: Literal["foreground", "background"],
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs = self.domain_inputs(policy_digest=policy_digest, subject_digest=subject_digest)
+        if self.compare(history, current).status != "unavailable":
+            fingerprint = await resource_loader.preview_catalog_input_fingerprint(
+                workspace_root, subject_digest=subject_digest, policy_digest=policy_digest,
+                max_work_units=max_work_units, time_budget_seconds=time_budget_seconds, priority=priority,
+            )
+            inputs += (self.input_type("resources.catalog", fingerprint),)
+        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+
+
+_InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
+_InputReferenceT = TypeVar("_InputReferenceT")
+_FirstResumeResultT = TypeVar("_FirstResumeResultT", covariant=True)
+_FirstResumeIntentT = TypeVar("_FirstResumeIntentT", bound=_ResumeIntentRead, covariant=True)
+_FirstResumeAttemptT = TypeVar("_FirstResumeAttemptT", bound=_ResumeIntentRead, contravariant=True)
+
+
+class FirstResumeInput(TypedDict, Generic[IntentT, _InputAttemptT]):
+    """Exact input and the current owner checks for its continuation."""
+
+    attempt: _InputAttemptT
+    input_record_id: str
+    created_at: datetime
+    require_current_admission: Callable[[IntentT], None]
+    require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None]
+
+
+class _FirstResumeContinuation(Protocol[_FirstResumeIntentT, _FirstResumeAttemptT, _FirstResumeResultT]):
+    def __call__(
+        self, **input: Unpack[FirstResumeInput[_FirstResumeIntentT, _FirstResumeAttemptT]],
+    ) -> Awaitable[_FirstResumeResultT]: ...
+
+
+class _DetachedResumeRecord(Protocol):
+    @property
+    def path(self) -> Path: ...
+
+
+_WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any])
+_DetachedWriterCo = TypeVar(
+    "_DetachedWriterCo", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any],
+    covariant=True,
+)
+
+
+class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
+    @property
+    def record(self) -> _DetachedResumeRecord: ...
+
+    @property
+    def manager_type(self) -> type[_DetachedWriterCo]: ...
+
+    @property
+    def writer_factory(self) -> object: ...
+
+
+async def _open_resume_writer(
+    manager_type: type[_WriterT],
+    session_file: str | Path,
+    *,
+    plan: _RecordedActivationPlan,
+    current_owner_inputs: Sequence[_ActivationOwnerRef],
+    writer_factory: object,
+    required_capabilities: frozenset[str] | None = None,
+    hosted_workspace: object | None = None,
+) -> _WriterT:
+    options: dict[str, object] = {}
+    if required_capabilities is not None:
+        options["required_writer_capabilities"] = required_capabilities
+    options["_factory"] = writer_factory
+    if hosted_workspace is not None:
+        options["_hosted_workspace"] = hosted_workspace
+    return await manager_type._load_resume_writer(
+        session_file, plan=plan, current_owner_inputs=current_owner_inputs, **options,
+    )
+
+
+async def open_detached_resume_writer(
+    source: _DetachedResumeInputSource[_DetachedWriterCo], plan: _RecordedActivationPlan,
+) -> _DetachedWriterCo:
+    """Open the original detached Writer using the same saved Plan and owner inputs."""
+    return await _open_resume_writer(
+        source.manager_type, source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+        writer_factory=source.writer_factory,
+    )
+
+
+async def prepare_first_resume_input(
+    plan: _RecordedActivationPlan, *,
+    prepare_epoch: Callable[[], str],
+    select_plugins: Callable[[], tuple[Path, tuple[_InputOwnerT, ...]]],
+    select_worker: Callable[[], _InputOwnerT] | None = None,
+    identify: Callable[[], tuple[str, str, _InputReferenceT]],
+    subject_digest: str, clock: Callable[[], int],
+    make_attempt: Callable[..., _InputAttemptT],
+    require_attempt: Callable[[IntentT], _InputAttemptT],
+    without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
+    with_plugins: Callable[
+        [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
+    ],
+    require_current: Callable[[_InputAttemptT], None],
+    created_at: Callable[[], datetime],
+    identify_record: Callable[[_InputReferenceT], str],
+    continue_input: _FirstResumeContinuation[IntentT, _InputAttemptT, _FirstResumeResultT],
+) -> _FirstResumeResultT:
+    """Prepare the first input and continue under the same effect and admission checks."""
+    epoch_fingerprint = prepare_epoch()
+    state_root, plugin_owners = select_plugins()
+    worker_owner = select_worker() if select_worker is not None else None
+    attempt_id, request_id, reference = identify()
+    owners = plugin_owners + (() if worker_owner is None else (worker_owner,))
+    external = native_resume_effect_owner_ids(plugins=False, worker=worker_owner is not None)
+    attempt = make_attempt(
+        attempt_id=attempt_id, request_id=request_id, session_id=plan.session_id,
+        original_leaf_id=plan.selected_leaf_id, ancestry_digest=plan.ancestry_digest,
+        plan_fingerprint=plan.plan_id, epoch_fingerprint=epoch_fingerprint,
+        subject_digest=subject_digest, effect_owners=tuple(sorted(owners, key=lambda item: item.identity)),
+    )
+
+    def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
+        current = require_attempt(observed)
+        if plugin_owners:
+            with_plugins(current, receipt, state_root, clock, external)
+        else:
+            without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
+
+    def admit(observed: IntentT) -> None:
+        require_current(require_attempt(observed))
+
+    timestamp = created_at()
+    return await continue_input(
+        attempt=attempt, input_record_id=identify_record(reference), created_at=timestamp,
+        require_current_admission=admit, require_current_epoch_settlement=settle,
+    )
+
+
+NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
+
+
+class _EmbeddedResumeApprovalSubject(Protocol):
+    def require_current_embedded_resume_subject(
+        self, attempt: _ResumeIntentRead, *, approval_owner: InteractiveApprovalResolver | None = None,
+    ) -> None: ...
+
+
+_HostedApprovalScopeT = TypeVar("_HostedApprovalScopeT")
+_HostedApprovalControlT = TypeVar("_HostedApprovalControlT")
+
+
+@dataclass(frozen=True, slots=True)
+class ResumePermissionRequestBuilder(Generic[IntentT, _HostedApprovalScopeT, _HostedApprovalControlT]):
+    """Check the original Resume ingress and bind its exact Approval request."""
 
     label: str
     capability: str
@@ -465,20 +986,46 @@ class ResumePermissionRequestBuilder:
     summary: str
     scope_domain: bytes
     request_domain: bytes
+    attempt_type: type[IntentT]
+    attempt_document: Callable[[IntentT], Mapping[str, object]]
+    embedded_label: str
+    embedded_actor: str
+    embedded_owner: str
+    embedded_root_type: Callable[[], type[_EmbeddedResumeApprovalSubject]]
+    hosted_owner: str
+    require_hosted_subject: Callable[[IntentT, _HostedApprovalScopeT | None, _HostedApprovalControlT | None], None]
 
     def request(
         self,
-        attempt_document: Callable[[], Mapping[str, object]],
+        attempt: IntentT,
         *,
         actor_id: str,
         action_id: str | None,
         expansion_codes: tuple[str, ...],
         execution_profile: EffectiveExecutionProfile | None,
         baseline_execution_profile: EffectiveExecutionProfile | None,
-        subject_owner: str | None,
-        policy_fingerprint: Callable[[], str] | None,
+        policy_evaluator: NativeResumePolicy | None,
+        hosted_subject_scope: _HostedApprovalScopeT | None,
+        hosted_subject_control: _HostedApprovalControlT | None,
+        embedded_subject_root: _EmbeddedResumeApprovalSubject | None,
     ) -> ApprovalRequest:
         label = self.label
+        if not isinstance(attempt, self.attempt_type):
+            raise TypeError(f"{label} confirmation requires an activation attempt")
+        subject_owner = None
+        if embedded_subject_root is not None:
+            if type(embedded_subject_root) is not self.embedded_root_type():
+                raise TypeError(f"{self.embedded_label} requires its original native Root")
+            if hosted_subject_scope is not None or hosted_subject_control is not None:
+                raise ValueError(f"{label} subject must have one original ingress")
+            if actor_id != self.embedded_actor:
+                raise PermissionError(f"{self.embedded_label} requires its original Root actor")
+            embedded_subject_root.require_current_embedded_resume_subject(attempt)
+            subject_owner = self.embedded_owner
+        if hosted_subject_scope is not None or hosted_subject_control is not None:
+            self.require_hosted_subject(attempt, hosted_subject_scope, hosted_subject_control)
+            subject_owner = self.hosted_owner
+
         if not valid_resume_effect_codes(expansion_codes, required=True):
             raise ValueError(f"{label} permission expansion codes are invalid")
         if execution_profile is None and baseline_execution_profile is not None:
@@ -491,13 +1038,13 @@ class ResumePermissionRequestBuilder:
             if len(expansion_codes) > 16:
                 raise ValueError(f"{label} permission expansion codes exceed their budget")
         arguments: dict[str, object] = {
-            **attempt_document(),
+            **self.attempt_document(attempt),
             "permissionExpansion": list(expansion_codes),
         }
         if subject_owner is not None:
             arguments["subjectOwner"] = subject_owner
-        if policy_fingerprint is not None:
-            arguments["policyConfigurationFingerprint"] = policy_fingerprint()
+        if policy_evaluator is not None:
+            arguments["policyConfigurationFingerprint"] = self._policy_fingerprint(policy_evaluator)
         if execution_profile is not None:
             scope, fingerprint = self._execution_scope(execution_profile)
             arguments["executionScope"] = scope
@@ -522,6 +1069,69 @@ class ResumePermissionRequestBuilder:
                 summary=self.summary,
             ),
         ))
+
+    def require_current_confirmation(
+        self,
+        confirmation: ApprovalConfirmation,
+        owner: InteractiveApprovalResolver,
+        *,
+        attempt: IntentT,
+        confirmed_attempt: IntentT,
+        actor_id: str,
+        expansion_codes: tuple[str, ...],
+        hosted_subject_scope: _HostedApprovalScopeT | None,
+        hosted_subject_control: _HostedApprovalControlT | None,
+        embedded_subject_root: _EmbeddedResumeApprovalSubject | None,
+        current_execution_profile: EffectiveExecutionProfile | None,
+        execution_profile: EffectiveExecutionProfile | None,
+        baseline_execution_profile: EffectiveExecutionProfile | None,
+        current_policy_evaluator: NativeResumePolicy | None,
+        policy_evaluator: NativeResumePolicy | None,
+    ) -> None:
+        """Recheck live subject and authority before borrowing the original approval."""
+        label = self.label
+        if attempt != confirmed_attempt:
+            raise PermissionError(f"{label} permission confirmation target changed")
+        if embedded_subject_root is not None:
+            embedded_subject_root.require_current_embedded_resume_subject(attempt, approval_owner=owner)
+        if hosted_subject_scope is not None or hosted_subject_control is not None:
+            self.require_hosted_subject(attempt, hosted_subject_scope, hosted_subject_control)
+        if (
+            current_execution_profile is not None
+            and type(current_execution_profile) is not EffectiveExecutionProfile
+        ) or (
+            execution_profile is not None and type(execution_profile) is not EffectiveExecutionProfile
+        ):
+            raise PermissionError(f"{label} execution scope is not a native profile")
+        if current_execution_profile != execution_profile:
+            raise PermissionError(f"{label} current execution scope is missing or changed")
+        if (current_policy_evaluator is None) != (policy_evaluator is None):
+            raise PermissionError(f"{label} current Policy is missing or unbound")
+        if (
+            current_policy_evaluator is not None
+            and policy_evaluator is not None
+            and self._policy_fingerprint(current_policy_evaluator)
+            != self._policy_fingerprint(policy_evaluator)
+        ):
+            raise PermissionError(f"{label} current Policy configuration changed")
+        expected = self.request(
+            attempt,
+            actor_id=actor_id,
+            action_id=confirmation.request.action_id,
+            expansion_codes=expansion_codes,
+            execution_profile=execution_profile,
+            baseline_execution_profile=baseline_execution_profile,
+            policy_evaluator=policy_evaluator,
+            hosted_subject_scope=hosted_subject_scope,
+            hosted_subject_control=hosted_subject_control,
+            embedded_subject_root=embedded_subject_root,
+        )
+        owner.require_current_confirmation(confirmation, request=expected)
+
+    def _policy_fingerprint(self, policy: NativeResumePolicy) -> str:
+        if type(policy) not in {PolicyEngine, PermissionProfilePolicyEvaluator}:
+            raise TypeError(f"{self.label} requires the original native Policy observation entry")
+        return policy.configuration_fingerprint()
 
     def _execution_scope(
         self, profile: EffectiveExecutionProfile,
@@ -562,16 +1172,12 @@ class _ResumeTranscriptLifecycle(Protocol):
     def sync_operation_scope(self) -> AbstractContextManager[None]: ...
 
 
-_ResumeCompositionT = TypeVar("_ResumeCompositionT")
-_ResumeCompositionContra = TypeVar("_ResumeCompositionContra", contravariant=True)
-
-
-class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
+class _ResumeBootstrapWriter(Protocol[IntentCo]):
     @property
     def _lifecycle_session(self) -> _ResumeTranscriptLifecycle: ...
-    def _require_resume_bootstrap_composition(
-        self, attempt_id: str, composition: _ResumeCompositionContra,
-    ) -> IntentCo: ...
+    def _require_committed_resume_plan(
+        self, attempt_id: str,
+    ) -> tuple[IntentCo, _RecordedActivationPlan]: ...
     def require_no_unsettled_resume_activation(self) -> None: ...
     def is_persisted(self) -> bool: ...
 
@@ -580,11 +1186,13 @@ class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
 class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     """Bind the original Writer and composition through an undelivered bootstrap."""
 
-    manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT]
+    manager: _ResumeBootstrapWriter[IntentT]
     attempt_id: str
     composition: _ResumeCompositionT
     current_admission: Callable[[IntentT], None]
     _bootstrap_label: ClassVar[str]
+    _composition_type: ClassVar[type[_FingerprintedComposition]]
+    _resolve_composition: ClassVar[Callable[[str], _FingerprintedComposition]]
     _plugin_parents_type: ClassVar[type[object]]
     _ordinary_worker_error: ClassVar[type[Exception]]
     _unmaterialized_worker_code: ClassVar[str]
@@ -592,7 +1200,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def require_startup_inputs(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         admission: ResumeBootstrapAdmission[_ResumeCompositionT, IntentT] | None,
         *,
         plugin_parents: object | None,
@@ -645,7 +1253,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def guard_ordinary_factory(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         factory: PackageProductRuntimeFactoryPort | None = None,
         *,
         acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
@@ -664,7 +1272,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     @classmethod
     def construct_ordinary(
         cls,
-        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        manager: _ResumeBootstrapWriter[IntentT],
         *,
         acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
@@ -673,15 +1281,51 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         with cls.guard_ordinary_factory(manager, acquire=acquire_factory) as factory:
             return build(factory)
 
+    @classmethod
+    async def construct_candidate(
+        cls,
+        manager: _ResumeBootstrapWriter[IntentT],
+        *,
+        attempt_id: str,
+        resolve_composition: Callable[[], _ResumeCompositionT],
+        current_admission: Callable[[IntentT], None],
+        admit_factory: Callable[[], Callable[[], PackageProductRuntimeFactoryPort | None]],
+        build: Callable[[Self, PackageProductRuntimeFactoryPort | None], _SessionT],
+        cleanup_error: type[ResumeContinuationCleanupFailure],
+    ) -> _SessionT:
+        """Bind Resume selection, Writer admission and the undelivered Session."""
+        acquire_factory = admit_factory()
+        composition = resolve_composition()
+        admission = cls(manager, attempt_id, composition, current_admission)
+
+        def admit() -> None:
+            admission.require(manager, composition)
+
+        with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
+            admission.require(manager, composition)
+            candidate = build(admission, factory)
+        async with cleanup_error.guard_candidate_handoff(
+            candidate, cleanup_note=f"{cls._bootstrap_label} candidate cleanup also failed: "
+        ):
+            admission.require(manager, composition)
+        return candidate
+
     def require(
-        self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        self, manager: _ResumeBootstrapWriter[IntentT],
         composition: _ResumeCompositionT,
     ) -> _ResumeCompositionT:
         label = self._bootstrap_label
         if manager is not self.manager or composition != self.composition:
             raise ValueError(f"{label} bootstrap admission belongs to another candidate")
         with manager._lifecycle_session.sync_operation_scope():
-            attempt = manager._require_resume_bootstrap_composition(self.attempt_id, composition)
+            attempt, plan = manager._require_committed_resume_plan(self.attempt_id)
+            if (
+                not isinstance(composition, self._composition_type)
+                or type(self)._resolve_composition(composition.set_id) != composition
+                or composition.set_id != plan.composition_comparison.candidate_set_id
+                or composition.fingerprint != plan.composition_comparison.candidate_fingerprint
+            ):
+                raise ValueError(f"{label} bootstrap composition differs from its Writer Plan")
             if not callable(self.current_admission) or inspect.iscoroutinefunction(self.current_admission):
                 raise TypeError(f"{label} bootstrap admission must be synchronous")
             invoke_current_admission(
@@ -689,25 +1333,6 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
                 invalid_return=f"{label} bootstrap admission must return None",
             )
         return composition
-
-    async def construct(
-        self,
-        *,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
-        cleanup_error: type[ResumeContinuationCleanupFailure],
-    ) -> _SessionT:
-        def admit() -> None:
-            self.require(self.manager, self.composition)
-
-        with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
-            self.require(self.manager, self.composition)
-            candidate = build(factory)
-        async with cleanup_error.guard_candidate_handoff(
-            candidate, cleanup_note=f"{self._bootstrap_label} candidate cleanup also failed: "
-        ):
-            self.require(self.manager, self.composition)
-        return candidate
 
 
 class _ResumeTranscript(Protocol[IntentCo]):
@@ -725,10 +1350,24 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def _require_committed_resume_input(
         self, attempt_id: str, record_id: str
     ) -> tuple[IntentCo, object]: ...
+    def _project_committed_resume_history_view(
+        self, attempt_id: str, record_id: str, *, target: Path,
+        history: _ResumeViewHistory, input_changed: Callable[[], bool],
+        project: Callable[[list[AgentTranscriptRecord]], _ResumeViewProjectionT],
+    ) -> _ResumeViewProjectionT: ...
     async def _verify_resume_publication_input(
         self, attempt_id: str, record_id: str
     ) -> IntentCo: ...
     def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None: ...
+
+
+class _SelectionWitness(Protocol):
+    def assert_current(self) -> None: ...
+
+
+class _DeferredSelectionSlot(Protocol):
+    @property
+    def active(self) -> _SelectionWitness | None: ...
 
 
 class _PublishedResumeInput(Protocol):
@@ -751,6 +1390,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
     _session_startup_evidence: ClassVar[CompositionStartupEvidence]
+    _product_session_selection: ProductSessionSelection
 
     @property
     def execution_available(self) -> bool:
@@ -791,6 +1431,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._desired_preflight_completed = False
+        self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()
         self._resume_runtime_preparation_lock = asyncio.Lock()
         self._resume_graph_attempt_id: str | None = None
@@ -816,6 +1458,28 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _require_current_runtime_selection(self) -> None:
         raise NotImplementedError
+
+    def _check_runtime_selection(
+        self,
+        workspace: _SelectionWitness | None,
+        read_slot: Callable[[], _DeferredSelectionSlot | None],
+        failure: SelectionFailure,
+    ) -> None:
+        if workspace is not None:
+            workspace.assert_current()
+        self._product_session_selection.require_current(
+            failure, check_desired=not self._desired_preflight_completed,
+        )
+        # Resolve the active generation after the package owners have been checked.
+        slot = read_slot()
+        active = slot.active if slot is not None else None
+        if active is not None:
+            from ..package_product._selected_plugin_revisions import (
+                translate_selection_failure,
+            )
+
+            with translate_selection_failure(failure, "deferred"):
+                active.assert_current()
 
     def _claim_runtime_owners(self) -> None:
         raise NotImplementedError
@@ -860,11 +1524,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _require_resume_worker_effect_settlement(self, attempt: IntentT) -> None:
         raise NotImplementedError
 
-    def _activate_prepared_runtime_tools(self) -> None:
-        raise NotImplementedError
-
     def _mark_runtime_preflight_complete(self) -> None:
-        raise NotImplementedError
+        self._desired_preflight_completed = True
 
     def _build_resume_composition_receipt(
         self, *, prepared_catalog_snapshot: object | None = None,
@@ -1227,7 +1888,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 self.agent.call_options = original_options
 
 
-_WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any])
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
 _ContinuationT = TypeVar("_ContinuationT")
@@ -1356,11 +2016,18 @@ async def prepare_resume_continuation(
     created_at: datetime,
     require_current_admission: Callable[[IntentT], None],
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
-    open_writer: Callable[[], Awaitable[_WriterT]],
-    build_session: Callable[[_WriterT], Awaitable[_SessionT]],
-    plugin_parents: _PluginResumeParentMethods | None,
+    writer_admission: ResumeWriterAdmission[_PluginParentsT],
+    manager_type: type[_WriterT],
+    session_file: str | Path,
+    plan: _RecordedActivationPlan,
+    current_owner_inputs: Sequence[_ActivationOwnerRef],
+    writer_factory: object,
+    hosted_workspace: object | None,
+    require_selection: Callable[[], object],
+    worker_candidates: bool,
+    worker_plugin_id: str | None,
+    build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
     prepare_plugin_state_root: Callable[[_WriterT], Path],
-    composition_comparison: _ResumeCompositionFacts,
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
     retained_cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -1369,6 +2036,12 @@ async def prepare_resume_continuation(
 ) -> _ContinuationT:
     """Commit initial input on the original Writer and publish its prepared Session."""
 
+    composition_comparison = plan.composition_comparison
+    admitted = writer_admission.prepare(
+        manager_type, plan, attempt, require_selection=require_selection,
+        worker_candidates=worker_candidates, worker_plugin_id=worker_plugin_id,
+    )
+    plugin_parents = admitted.plugin_parents
     if not is_resume_identifier(input_record_id):
         raise ValueError(f"{product_label} input record identity is invalid")
     if input_record_id == attempt.attempt_id:
@@ -1397,7 +2070,11 @@ async def prepare_resume_continuation(
     phase = "writer_preparation"
     current()
     try:
-        writer = manager = await open_writer()
+        writer = manager = await _open_resume_writer(
+            manager_type, session_file, plan=plan, current_owner_inputs=current_owner_inputs,
+            writer_factory=writer_factory, required_capabilities=admitted.required_capabilities,
+            hosted_workspace=hosted_workspace,
+        )
         with writer._lifecycle_session.sync_operation_scope():
             current()
             writer._require_fresh_resume_input(attempt, input_record_id)
@@ -1420,7 +2097,7 @@ async def prepare_resume_continuation(
             current()
 
         phase = "runtime_preparation"
-        prepared = session = await build_session(writer)
+        prepared = session = await build_session(writer, admitted)
         receipt = await prepared._prepare_resume_runtime_graph(
             attempt_id=attempt.attempt_id,
             require_current_admission=require_current_admission,

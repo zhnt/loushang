@@ -20,6 +20,10 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
+from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
+from loushang.harness.worker.history._windows_product_journals import (
+    WindowsActivationStateJournal,
+)
 from loushang.harness.worker.product_activation import _ActivationStateStore
 
 from .product_local_wheel_runtime import (
@@ -167,11 +171,43 @@ class _ProductActivationStoreCommands:
             )
 
 
+class PosixProductActivationStateStore(_ProductActivationStoreCommands):
+    """Product epoch/GC custody around the original C5 journal, with no new state."""
+
+    _product_id: str
+    _journal_type: type[SegmentedActivationJournal]
+    _invalid_product: str
+    _candidate_required: str
+    _journal: SegmentedActivationJournal
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(self._invalid_product)
+        require_current_worker_activation_product(
+            product, product_id=self._product_id, candidate_required=self._candidate_required
+        )
+        self._product = product
+        self._journal = bind_posix_product_worker_activation_journal(
+            self._journal_type, product, store_id=product.epoch_runtime.registry.store_id
+        )
+
+    @property
+    def path(self) -> Path:
+        return self._journal.path
+
+    @contextmanager
+    def _activation_custody(self) -> Iterator[None]:
+        with self._product.gc_gate.guard(require_write=True):
+            self._product.assert_root_gc_authority_current()
+            yield
+            self._product.assert_root_gc_authority_current()
+
+
 class WindowsProductActivationStateStore(_ProductActivationStoreCommands):
     """Bind C5 to the pinned Product journal that already holds native custody."""
 
     _product_id: str
-    _journal_type: Callable[[WindowsLocalWheelProductSessionOwner], _ActivationStateStore]
+    _journal_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsActivationStateJournal]
     _invalid_product: str
     _candidate_required: str
 
@@ -182,6 +218,15 @@ class WindowsProductActivationStateStore(_ProductActivationStoreCommands):
             product, product_id=self._product_id, candidate_required=self._candidate_required
         )
         self._journal = self._journal_type(product)
+
+    @classmethod
+    def require_recovered(
+        cls, product: WindowsLocalWheelProductSessionOwner, *, failure: Callable[[], RuntimeError],
+    ) -> None:
+        """Check pending launch eligibility through the original pinned C5 journal."""
+        WindowsActivationStateJournal.require_recovered(
+            lambda: cls._journal_type(product), failure=failure,
+        )
 
 
 @dataclass(frozen=True, slots=True)

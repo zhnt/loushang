@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, cast
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Literal,
+    NoReturn,
+    Protocol,
+    TypeVar,
+    cast,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.deferred_slot import (
@@ -13,9 +22,14 @@ if TYPE_CHECKING:
         PreparedDeferredCapability,
     )
     from loushang.harness.sandbox import SandboxExecutionRuntime
+    from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
+    from loushang.harness.session.product_composition_assembly import (
+        _WorkerOrdinarySessionBindingMethods,
+    )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
 
 from loushang.agent import Agent, ModelCallPreparation
+from loushang.agent.types import AgentToolResult
 from loushang.ai.api_registry import (
     APIRegistry,
     get_default_api_registry,
@@ -23,7 +37,7 @@ from loushang.ai.api_registry import (
 from loushang.ai.model import Capabilities, Model, ModelSelection
 from loushang.ai.options import CallOptions
 from loushang.ai.prepared_request import PreparedRequestLimits
-from loushang.ai.types import ImagePart
+from loushang.ai.types import ImagePart, TextPart, ToolCall
 from loushang.foundation.json import JSONValue
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -154,6 +168,7 @@ from loushang.harness.session.agent_adapter import (
 from loushang.harness.session.approval_interaction import (
     AgentSessionApprovalRuntime,
 )
+from loushang.harness.session.bootstrap_utils import registry_default_tool_profile
 from loushang.harness.session.capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
     SessionCapabilityComponentRequest,
@@ -249,7 +264,10 @@ from loushang.harness.session.turn_performance import TurnStartPerformanceRuntim
 from loushang.harness.session.workspace_capability_ports import (
     SessionWorkspaceCapabilityPorts,
 )
+from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.execution import DirectExecution, DirectToolContext
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.transcript import (
     BranchSummaryOutput,
     CompactionHookDecision,
@@ -258,6 +276,7 @@ from loushang.harness.transcript import (
     CompactionResult,
     ProductTranscriptSession,
 )
+from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.workspace.exec import ExecCaptureFactory, ExecService
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 
@@ -291,6 +310,109 @@ class FooterDataPort(Protocol):
     def set_available_provider_count(self, count: int) -> None: ...
 
     def dispose(self) -> None: ...
+
+
+class _WorkerQueryTool(Protocol):
+    @property
+    def plugin_id(self) -> str: ...
+
+    def definition(self) -> ToolDefinition: ...
+
+
+class _WorkerQuerySession(Protocol):
+    async def query_worker_symbol(self, symbol: str) -> str: ...
+
+
+class _WorkerSymbolQuery(Protocol):
+    async def query(self, *, symbol: str) -> str: ...
+
+
+class WorkerSymbolQueryToolExecution:
+    """Execute a selected Worker Tool exclusively through its bound Session."""
+
+    __slots__ = ("_session",)
+    plugin_id: str
+    _session: _WorkerQuerySession | None
+    _product_label: ClassVar[str]
+    _name: ClassVar[str]
+    _description: ClassVar[str]
+
+    @staticmethod
+    def _validate_symbol(symbol: str) -> str:
+        raise NotImplementedError
+
+    def bind_session(self, session: _WorkerQuerySession) -> None:
+        if self._session is not None:
+            raise RuntimeError(f"{self._product_label} Worker turn Tool is already bound")
+        self._session = session
+
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=self._name,
+            label="Worker symbol query",
+            description=self._description,
+            parameters={
+                "type": "object",
+                "properties": {
+                    "symbol": {
+                        "type": "string",
+                        "description": "Symbol name to query (up to 128 characters).",
+                    }
+                },
+                "required": ["symbol"],
+                "additionalProperties": False,
+            },
+            execution=DirectExecution(self),
+            execution_mode="sequential",
+        )
+
+    async def __call__(
+        self, call: ToolCall, context: DirectToolContext
+    ) -> AgentToolResult[Any]:
+        if set(call.arguments) != {"symbol"}:
+            raise ValueError(f"{self._product_label} Worker query requires exactly one symbol")
+        symbol = self._validate_symbol(call.arguments["symbol"])
+        session = self._session
+        if session is None:
+            raise RuntimeError(f"{self._product_label} Worker turn Tool has no Session owner")
+        result = await session.query_worker_symbol(symbol)
+        return AgentToolResult(
+            content=[TextPart(type="text", text=result)],
+            details={"pluginId": self.plugin_id, "symbol": symbol},
+        )
+
+
+_WorkerQueryToolT = TypeVar("_WorkerQueryToolT", bound=WorkerSymbolQueryToolExecution)
+_DeferredToolCandidateT = TypeVar("_DeferredToolCandidateT", bound="PreparedDeferredCapability")
+_WorkerSymbolConsumerT = TypeVar("_WorkerSymbolConsumerT", bound=_WorkerSymbolFacetConsumer)
+
+
+def capture_worker_symbol_consumer(
+    session: AgentProductSession, consumer_type: type[_WorkerSymbolConsumerT],
+) -> _WorkerSymbolConsumerT:
+    """Capture the selected Worker facet from the exact prepared Session graph."""
+    if not isinstance(session, AgentProductSession):
+        raise TypeError(f"{consumer_type._query_label} requires a Product Session")
+    return consumer_type(
+        session.capture_host_product_consumer(consumer_type._query_requirement)
+    )
+
+
+def prepare_worker_symbol_query_tool(
+    worker: _WorkerOrdinarySessionBindingMethods,
+    *,
+    plugin_id: str | None,
+    registry: WorkspaceToolRegistry | None,
+    create: Callable[[str], _WorkerQueryToolT],
+    name_conflict: Callable[[], Exception],
+) -> _WorkerQueryToolT:
+    """Admit a turn Tool for an already selected Worker generation."""
+    assert plugin_id is not None
+    assert worker.activation_receipt is not None
+    tool = create(plugin_id)
+    if tool._name in registered_tool_names(registry):
+        raise name_conflict()
+    return tool
 
 
 class _SessionBasePluginEvidence(_Closeable, Protocol):
@@ -360,9 +482,57 @@ class AgentProductSession(AgentSessionAdapterMixin):
     """Bind Product callbacks to the existing standard session runtimes."""
 
     resource_bundle: ResourceBundle | None
+    cwd_bound_services_audit: CwdBoundServicesAudit | None = None
 
+    _worker_turn_tool_lease: RegistrationLease | None = None
+    _worker_query_tool_name: str
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _sandbox_runtime: SandboxExecutionRuntime | None
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
+    _deferred_tool_management_cleanup: Callable[[], None] | None = None
+    _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
+    _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
+    @staticmethod
+    def _describe_deferred_tools() -> Iterable[dict[str, object]]:
+        return ()
+
+    def _retain_deferred_tool_cleanup(self, cleanup: Callable[[], None] | None) -> None:
+        self._deferred_tool_management_cleanup = cleanup
+
+    def _install_deferred_tool_slot(
+        self, slot: DeferredCapabilitySlot[_DeferredToolCandidateT], *,
+        capability_id: str, existing_owner: Callable[[], object | None],
+        management_cleanup: Callable[[], None] | None,
+        duplicate_owner: str, invalid_declaration: str,
+    ) -> None:
+        """Retain one deferred registration and its original management cleanup."""
+        if self._deferred_tool_slot is not None or existing_owner():
+            raise RuntimeError(duplicate_owner)
+        if slot.declaration.capability_id != capability_id:
+            raise ValueError(invalid_declaration)
+        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability]", slot)
+        self._retain_deferred_tool_cleanup(management_cleanup)
+
+    async def set_active_tools(self, tool_names: list[str]) -> None:
+        if self._deferred_tool_slot is not None:
+            from loushang.harness.session.tool_owner_binding import (
+                activate_requested_deferred_tools,
+            )
+
+            generation = await activate_requested_deferred_tools(
+                self._deferred_tool_slot,
+                requested_tools=tool_names,
+                capability_tools=self._deferred_tool_names,
+                is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+                prepare_session=self.prepare_model_call_runtime,
+                denied=self._deferred_tool_denied,
+            )
+            if generation is not None:
+                self._bind_deferred_tool_access(generation)
+        await super().set_active_tools(tool_names)
+
+    def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
+        raise NotImplementedError
 
     async def prompt(
         self,
@@ -894,11 +1064,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._installed_transport_requirement: bool | None = None
         self._extension_tool_registration_leases = []
         self._tool_registry = tool_registry
-        resolved_default_activation = (
-            active_tool_names is None
-            if default_activate_new_tools is None
-            else default_activate_new_tools
-        )
         if default_tool_profile is not None:
             if not isinstance(default_tool_profile, DefaultToolProfileSnapshot):
                 raise TypeError(
@@ -914,22 +1079,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 )
             self._default_tool_profile = default_tool_profile
         else:
-            static_default_names = tuple(
-                definition.name
-                for definition in (
-                    tool_registry.list_enabled_definitions()
-                    if tool_registry is not None
-                    else ()
-                )
-            )
-            self._default_tool_profile = DefaultToolProfileSnapshot(
+            self._default_tool_profile = registry_default_tool_profile(
+                tool_registry,
                 profile_id=f"{initial_profile.product_id}.tools.default",
-                profile_revision=0,
-                static_default_names=static_default_names,
-                automatic_selection_policy_fingerprint=(
-                    f"{initial_profile.product_id}.tools.legacy-auto.v1"
-                ),
-                automatic_selection_enabled=resolved_default_activation,
+                policy_fingerprint=f"{initial_profile.product_id}.tools.legacy-auto.v1",
+                active=active_tool_names, activate_new=default_activate_new_tools,
             )
         self.diagnostics_service = diagnostics_service
         self._package_materializer = package_materializer
@@ -1427,8 +1581,27 @@ class AgentProductSession(AgentSessionAdapterMixin):
             ),
         )
 
+    def get_all_tool_infos(self) -> list[dict[str, object]]:
+        return self._with_dormant_workspace_tools(super().get_all_tool_infos())
+
     def _get_command_tool_infos(self) -> list[dict[str, object]]:
-        return self._composition.tool_controller.get_available_tool_infos()
+        return self._with_dormant_workspace_tools(
+            self._composition.tool_controller.get_available_tool_infos()
+        )
+
+    def _with_dormant_workspace_tools(
+        self, infos: list[dict[str, object]],
+    ) -> list[dict[str, object]]:
+        if self._deferred_tool_slot is None:
+            return infos
+        from loushang.harness.session.tool_owner_binding import (
+            include_dormant_tool_infos,
+        )
+
+        return include_dormant_tool_infos(
+            self._deferred_tool_slot, infos, describe=self._describe_deferred_tools,
+            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+        )
 
     def get_context_usage(self):
         return serialize_context_usage_payload(super().get_context_usage())
@@ -1510,11 +1683,46 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 f"{owner} task; request disposal from the Session host"
             )
 
+    def _stage_worker_query_tool(
+        self,
+        tool: _WorkerQueryTool | None,
+        worker: _WorkerOrdinarySessionBindingMethods | None,
+        *,
+        product_id: str,
+    ) -> None:
+        """Hold the selected generation until the Session publishes or retires it."""
+        if tool is None:
+            return
+        assert worker is not None
+        receipt = worker.activation_receipt
+        assert receipt is not None
+        self._worker_turn_tool_lease = self._composition.tool_controller.stage_runtime_tool(
+            tool.definition(),
+            owner=RegistrationOwner(
+                owner_kind="product",
+                owner_id=product_id,
+                runtime_id=f"{self.session_manager.get_header().conversation_id}:{tool.plugin_id}:query",
+                generation=receipt.policy.owner_selection_generation,
+            ),
+        )
+
+    async def query_worker_symbol(self, symbol: str) -> str:
+        """Query the selected Worker through the prepared Session graph."""
+        await self.prepare_model_call_runtime()
+        return await self._bind_worker_symbol_consumer().query(symbol=symbol)
+
+    def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
+        raise NotImplementedError("Session does not provide a Worker query consumer")
+
+    def _activate_prepared_runtime_tools(self) -> None:
+        lease = self._worker_turn_tool_lease
+        if lease is not None and lease.state == "staged":
+            lease.activate()
+            self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
+
     async def _retire_session_profile_owners(
         self,
         *,
-        deferred_slot_attribute: str,
-        worker_tool_lease_attribute: str,
         base_plugin_assembly_attribute: str,
         base_owner_publication_attribute: str,
         capability_plugin_assembly_attribute: str,
@@ -1522,20 +1730,16 @@ class AgentProductSession(AgentSessionAdapterMixin):
         diagnostic_prefix: str,
     ) -> None:
         primary_error: BaseException | None = None
-        deferred_slot = cast(
-            "DeferredCapabilitySlot[PreparedDeferredCapability] | None",
-            getattr(self, deferred_slot_attribute, None),
-        )
+        deferred_slot = self._deferred_tool_slot
         if deferred_slot is not None:
             # Keep borrowed parent owners and retirement handles alive until
             # the original deferred candidate closes successfully.
             await deferred_slot.close()
-            deferred_cleanup = self._clear_deferred_profile_access()
+            self._clear_deferred_profile_access()
+            deferred_cleanup = self._deferred_tool_management_cleanup
             if deferred_cleanup is not None:
                 deferred_cleanup()
-        worker_tool_lease = cast(
-            "RegistrationLease | None", getattr(self, worker_tool_lease_attribute, None)
-        )
+        worker_tool_lease = self._worker_turn_tool_lease
         if worker_tool_lease is not None:
             try:
                 result = (
@@ -1548,12 +1752,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                         f"{diagnostic_prefix} Worker turn Tool retirement failed: {result.diagnostic_code or result.state}"
                     )
             except BaseException as exc:
-                if primary_error is None:
-                    primary_error = exc
-                else:
-                    primary_error.add_note(
-                        f"{diagnostic_prefix} Worker turn Tool retirement also failed: {exc}"
-                    )
+                primary_error = exc
         try:
             await AgentProductSession._dispose_session_runtime_profile(self)
         except BaseException as exc:
@@ -1649,7 +1848,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         if primary_error is not None:
             raise primary_error
 
-    def _clear_deferred_profile_access(self) -> Callable[[], None] | None:
+    def _clear_deferred_profile_access(self) -> None:
         raise NotImplementedError
 
     def _clear_retired_profile_access(self) -> None:

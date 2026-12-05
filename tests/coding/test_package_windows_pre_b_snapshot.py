@@ -17,6 +17,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from struct import pack_into
@@ -88,7 +89,7 @@ from loushang.coding.package.legacy_builtin_review import (
     review_coding_first_b_builtin_only,
 )
 from loushang.coding.package.legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory,
+    _read_legacy_inventory,
 )
 from loushang.coding.package.legacy_snapshot_member import (
     CodingFirstBLegacyStateObserver,
@@ -127,7 +128,7 @@ from loushang.coding.package.private_data_windows_deletion_owner import (
     CodingWindowsArchPrivateDataDeletionOwner,
 )
 from loushang.coding.package.private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _ARCH_TARGET_ACCESS,
 )
 from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
@@ -180,9 +181,6 @@ from loushang.coding.package.product_worker_windows_backend_release import (
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
-from loushang.coding.package.product_worker_windows_crash_c5_settlement import (
-    settle_coding_windows_product_worker_crash_c5,
-)
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     review_coding_windows_product_worker_crash_cleanup,
 )
@@ -194,16 +192,11 @@ from loushang.coding.package.product_worker_windows_crash_native_settlement impo
     settle_coding_windows_product_worker_crash_native,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
+    _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
-)
-from loushang.coding.package.product_worker_windows_crash_stage_retirement import (
-    retire_coding_windows_product_worker_crash_stage,
 )
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
     review_coding_windows_product_worker_crash_stage,
-)
-from loushang.coding.package.product_worker_windows_crash_supervisor_settlement import (
-    settle_coding_windows_product_worker_crash_supervisor,
 )
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
@@ -237,9 +230,6 @@ from loushang.coding.package.product_worker_windows_orphan_review import (
     repair_coding_windows_product_worker_clean_exit_orphan_runtime,
     review_coding_windows_product_worker_orphan_runtime,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_retirement import (
-    retire_coding_windows_product_worker_partial_stage,
-)
 from loushang.coding.package.product_worker_windows_partial_stage_review import (
     review_coding_windows_product_worker_partial_stage,
 )
@@ -271,6 +261,8 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_recovery_inventory,
 )
 from loushang.coding.package.product_worker_windows_stage_retirement import (
+    _CRASH_STAGE,
+    _PARTIAL_STAGE,
     retire_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_stage_review import (
@@ -1196,10 +1188,10 @@ def test_windows_arch_private_data_uses_product_selected_native_acl(
         windows_candidate=True,
     )
     try:
-        preview = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, owner.runtime_owner.product_owner
+        target = _ARCH_TARGET_ACCESS.preview(
+            lifecycle, owner.runtime_owner.product_owner, arch_key,
         )
-        assert preview.snapshot_for(arch_key).target_id.startswith("absent:")
+        assert target.target_id.startswith("absent:")
         assert not (lifecycle.package_root / "installation-private-data").exists()
         factory = owner.factory_for_session(manager)
         binding = factory.create(
@@ -1438,9 +1430,7 @@ def test_windows_arch_private_data_confirmation_accepts_absent_target(
         assert not coding_arch_installation_private_data_root(lifecycle, key).exists()
         product = owner.runtime_owner.product_owner
         journal = CodingWindowsArchPrivateDataDeletionJournal(lifecycle, product)
-        target = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, product
-        ).snapshot_for(key)
+        target = _ARCH_TARGET_ACCESS.preview(lifecycle, product, key)
         with journal.transaction() as transaction:
             with pytest.raises(ValueError, match="requires Product removal"):
                 transaction.record_start(plan, confirmation, target)
@@ -2121,9 +2111,9 @@ def test_windows_arch_private_data_reopens_same_installation_in_new_process(
             )
             first_cache = _write_native_arch_cache(first_root, workspace)
             with pytest.raises(ValueError, match="runtime is active"):
-                CodingWindowsArchPrivateDataReadPreview(
-                    lifecycle, owner.runtime_owner.product_owner
-                ).snapshot_for(arch_key)
+                _ARCH_TARGET_ACCESS.preview(
+                    lifecycle, owner.runtime_owner.product_owner, arch_key,
+                )
             assert (
                 CodingWindowsArchPrivateDataBackupOwner(
                     lifecycle, owner.runtime_owner.product_owner
@@ -2209,10 +2199,10 @@ finally:
         windows_candidate=True,
     )
     try:
-        preview = CodingWindowsArchPrivateDataReadPreview(
-            lifecycle, reopened_owner.runtime_owner.product_owner
+        preview = partial(
+            _ARCH_TARGET_ACCESS.preview, lifecycle, reopened_owner.runtime_owner.product_owner, arch_key,
         )
-        snapshot = preview.snapshot_for(arch_key)
+        snapshot = preview()
         assert snapshot.target_id.startswith("present:")
         assert {member.relative_path for member in snapshot.members} == {
             "sessions",
@@ -2376,13 +2366,13 @@ finally:
             stream.write(b"hidden private data")
         try:
             with pytest.raises(ValueError, match="named stream"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             os.remove(named_stream)
         directory_stream = _create_native_directory_stream(first_root.parent)
         try:
             with pytest.raises(ValueError, match="directory has a named stream"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             os.remove(directory_stream)
         kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)
@@ -2397,12 +2387,12 @@ finally:
         assert set_attributes(str(first_cache), original_attributes | 0x00000002)
         try:
             with pytest.raises(ValueError, match="attributes are unsupported"):
-                preview.snapshot_for(arch_key)
+                preview()
         finally:
             assert set_attributes(str(first_cache), original_attributes)
         _grant_windows_world_read(first_cache)
         with pytest.raises(OSError):
-            preview.snapshot_for(arch_key)
+            preview()
         assert backup.verify(arch_key, retained.backup_id) == retained
         assert backup.snapshot().records[0].status == "retained"
         archived_file = (
@@ -3419,7 +3409,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             != "process_settled"
         )
         with pytest.raises(ValueError, match="incomplete"):
-            settle_coding_windows_product_worker_crash_c5(
+            _recovery_program().settle_c5(
                 product, attempt_id=attempt_id
             )
         assert first.orphan_review.native_job_absent is True
@@ -3517,7 +3507,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 == c5_settled
             )
         else:
-            supervisor = settle_coding_windows_product_worker_crash_supervisor(
+            supervisor = _recovery_program().settle_supervisor(
                 product, expected_review=first
             )
             assert supervisor is not None and supervisor.process_settled
@@ -3538,7 +3528,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             stage_review = review_coding_windows_product_worker_crash_stage(
                 product, attempt_id=attempt_id
             )
-            retired = retire_coding_windows_product_worker_crash_stage(
+            retired = _CRASH_STAGE.retire(
                 product, expected_review=stage_review
             )
             assert retired.attempt_id == attempt_id
@@ -3547,14 +3537,14 @@ module["_exercise_windows_worker_wheel_transaction"](
                 return_value=False,
             ):
                 with pytest.raises(ValueError, match="incomplete"):
-                    settle_coding_windows_product_worker_crash_c5(
+                    _recovery_program().settle_c5(
                         product, attempt_id=attempt_id
                     )
-            c5_settled = settle_coding_windows_product_worker_crash_c5(
+            c5_settled = _recovery_program().settle_c5(
                 product, attempt_id=attempt_id
             )
             assert (
-                settle_coding_windows_product_worker_crash_c5(
+                _recovery_program().settle_c5(
                     product, attempt_id=attempt_id
                 )
                 == c5_settled
@@ -3903,18 +3893,12 @@ def _assert_windows_worker_retired_history_allows_gc(
         CodingWindowsWorkerC5SemanticBaseV1,
     )
     from loushang.coding.package.product_worker_windows_checkpoint import (
+        _HISTORY_COMMANDS,
         publish_coding_windows_worker_history_checkpoint,
         read_coding_windows_worker_history_checkpoint,
     )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_bases import (
-        publish_coding_windows_worker_history_bases,
-        read_coding_windows_worker_history_bases,
-    )
-    from loushang.coding.package.product_worker_windows_history_cutover_preflight import (
-        review_coding_windows_worker_history_cutover_candidate,
     )
     from loushang.coding.package.product_worker_windows_history_cutover_record import (
         WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
@@ -3938,6 +3922,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         review_coding_windows_worker_package_references,
     )
     from loushang.coding.package.product_worker_windows_persisted_bases import (
+        _PERSISTED_HISTORY,
         _read_coding_windows_worker_persisted_bases_under_gc_guard,
         read_coding_windows_worker_persisted_bases,
         read_coding_windows_worker_persisted_cutover,
@@ -3991,7 +3976,7 @@ def _assert_windows_worker_retired_history_allows_gc(
             partial_review = review_coding_windows_product_worker_partial_stage(
                 product, attempt_id=partial_attempt_id
             )
-            retire_coding_windows_product_worker_partial_stage(
+            _PARTIAL_STAGE.retire(
                 product, expected_review=partial_review
             )
             assert not (
@@ -4225,7 +4210,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint = publish_coding_windows_worker_history_checkpoint(product)
         assert read_coding_windows_worker_history_checkpoint(product) == checkpoint
         with pytest.raises(ValueError, match="base is absent"):
-            read_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage = product.state_root / "worker-history-base-opt-in-v1.json.stage"
         with (
             patch(
@@ -4234,17 +4219,17 @@ def _assert_windows_worker_retired_history_allows_gc(
             ),
             pytest.raises(OSError, match="injected base publication interruption"),
         ):
-            publish_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=True)
         assert base_stage.read_bytes() == joined.opt_in.to_bytes()
         with pytest.raises(ValueError, match="history stage remains"):
-            read_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage.write_bytes(b"changed")
         with pytest.raises(ValueError, match="base source changed"):
-            publish_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=True)
         assert not (product.state_root / "worker-history-base-receipt-v1.json").exists()
         base_stage.write_bytes(joined.opt_in.to_bytes())
-        assert publish_coding_windows_worker_history_bases(product) == checkpoint
-        assert read_coding_windows_worker_history_bases(product) == checkpoint
+        assert _HISTORY_COMMANDS.history_bases(product, publish=True) == checkpoint
+        assert _HISTORY_COMMANDS.history_bases(product, publish=False) == checkpoint
         assert not base_stage.exists()
         persisted = read_coding_windows_worker_persisted_bases(product)
         assert persisted.checkpoint == checkpoint
@@ -4254,7 +4239,9 @@ def _assert_windows_worker_retired_history_allows_gc(
         marker = CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
             persisted
         )
-        assert review_coding_windows_worker_history_cutover_candidate(product) == marker
+        assert _PERSISTED_HISTORY.review_cutover_candidate(
+            product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+        ) == marker
         base_path = product.state_root / "worker-history-base-opt-in-v1.json"
         base_bytes = base_path.read_bytes()
 
@@ -4270,14 +4257,18 @@ def _assert_windows_worker_retired_history_allows_gc(
                 ),
                 pytest.raises(ValueError, match="base"),
             ):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
         finally:
             base_path.write_bytes(base_bytes)
         marker_path = product.state_root / WINDOWS_WORKER_HISTORY_CUTOVER_NAME
         write_windows_private_receipt(marker_path, marker.to_bytes())
         try:
             with pytest.raises(ValueError, match="state owner is unrecognized"):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
             with pytest.raises(ValueError, match="state owner is unrecognized"):
                 read_coding_windows_worker_persisted_bases(product)
             assert read_coding_windows_worker_persisted_cutover(product) == (
@@ -4302,7 +4293,9 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint_stage.write_bytes(b"unpublished")
         try:
             with pytest.raises(ValueError, match="persisted stage remains"):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
             with pytest.raises(RuntimeError, match="unexpected stage"):
                 read_coding_windows_worker_history_checkpoint(product)
         finally:
@@ -4452,7 +4445,7 @@ module["_exercise_windows_worker_wheel_transaction"](
         )
         assert first.orphan_review.native_job_absent is True
         assert len(first.orphan_review.orphan_leases) == 1
-        supervisor = settle_coding_windows_product_worker_crash_supervisor(
+        supervisor = _recovery_program().settle_supervisor(
             product, expected_review=first
         )
         assert supervisor is not None and supervisor.process_settled
@@ -4479,7 +4472,7 @@ module["_exercise_windows_worker_wheel_transaction"](
         stage_review = review_coding_windows_product_worker_crash_stage(
             product, attempt_id=attempt_id
         )
-        retired = retire_coding_windows_product_worker_crash_stage(
+        retired = _CRASH_STAGE.retire(
             product, expected_review=stage_review
         )
         assert retired.attempt_id == attempt_id
@@ -6764,9 +6757,9 @@ from unittest.mock import patch
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _current_after_verified_retirements_under_gc_guard, inspect_coding_windows_product_worker_offline_recovery
+from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_partial_stage_retirement import retire_coding_windows_product_worker_partial_stage
+from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
 from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 
@@ -6787,28 +6780,28 @@ try:
         side_effect=OSError("injected partial directory interruption"),
     ):
         try:
-            retire_coding_windows_product_worker_partial_stage(
+            _PARTIAL_STAGE.retire(
                 product, expected_review=partial_review
             )
         except OSError as error:
             assert str(error) == "injected partial directory interruption"
         else:
             raise AssertionError("Partial retirement interruption was not observed")
-    partial_first = retire_coding_windows_product_worker_partial_stage(
+    partial_first = _PARTIAL_STAGE.retire(
         product, expected_review=partial_review
     )
-    partial_repeated = retire_coding_windows_product_worker_partial_stage(
+    partial_repeated = _PARTIAL_STAGE.retire(
         product, expected_review=partial_review
     )
     offline = inspect_coding_windows_product_worker_offline_recovery(product)
     attempt = next(item for item in offline.attempts if item.attempt_id == "7" * 32)
     partial_attempt = next(item for item in offline.attempts if item.attempt_id == "8" * 32)
     with product.gc_gate.read_guard():
-        historical = _current_after_verified_retirements_under_gc_guard(
+        historical = _HISTORY_INVENTORY.current_after_retirements(
             product, (attempt, partial_attempt), attempt_id="9" * 32
         )
         try:
-            _current_after_verified_retirements_under_gc_guard(
+            _HISTORY_INVENTORY.current_after_retirements(
                 product, offline.attempts, attempt_id="9" * 32
             )
         except CodingWindowsWorkerRecoveryAdmissionError:
@@ -7193,11 +7186,17 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 import loushang.coding.package.product_worker_windows_payload as payload_module
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
 from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _current_after_verified_retirements_under_gc_guard, _inspect_windows_worker_recovery_inventory_under_gc_guard, inspect_coding_windows_product_worker_offline_recovery
+from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_reserved_review import review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched
-from loushang.coding.package.product_worker_windows_reserved_settlement import settle_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_unlaunched_stage_retirement import retire_coding_windows_product_worker_settled_unlaunched_stage
+from loushang.coding.package.product_worker_windows_reserved_review import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    CodingWindowsWorkerReservedSettlementError,
+    review_coding_windows_product_worker_reserved_no_effect,
+    review_coding_windows_product_worker_settled_unlaunched,
+)
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
+from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
+from loushang.coding.package.product_worker_windows_stage_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 
 workspace = Path(sys.argv[1])
@@ -7211,16 +7210,23 @@ factory = None
 try:
     product = owner.runtime_owner.product_owner
     review = review_coding_windows_product_worker_reserved_no_effect(product, attempt_id="a" * 32)
-    settle_coding_windows_product_worker_reserved_no_effect(product, expected_review=review)
+    settle_windows_product_worker_reserved_no_effect(
+        product,
+        expected_review=review,
+        review_type=CodingWindowsWorkerReservedNoEffectReviewV1,
+        reviews=_STAGE_REVIEWS,
+        error_type=CodingWindowsWorkerReservedSettlementError,
+        error_prefix="coding_worker_reserved_settlement",
+    )
     after = {item.attempt_id: item for item in inspect_coding_windows_product_worker_offline_recovery(product).attempts}
     settled = after["a" * 32].native_phase == "settled" and after["a" * 32].native_revision == 2
     unlaunched = after["a" * 32].supervisor_phase is None
     retained = after["a" * 32].payload_directory_identity is not None
     with product.gc_gate.guard():
         try:
-            _current_after_verified_retirements_under_gc_guard(
+            _HISTORY_INVENTORY.current_after_retirements(
                 product,
-                _inspect_windows_worker_recovery_inventory_under_gc_guard(product),
+                _HISTORY_INVENTORY.inspect_inventory_under_guard(product),
                 attempt_id="b" * 32,
             )
         except CodingWindowsWorkerRecoveryAdmissionError as error:
@@ -7230,13 +7236,13 @@ try:
     unlaunched_review = review_coding_windows_product_worker_settled_unlaunched(product, attempt_id="a" * 32)
     with patch.object(WindowsStageRetirement, "delete_directory_if_empty", side_effect=OSError("injected unlaunched retirement interruption")):
         try:
-            retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
+            _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
         except OSError as error:
             assert "injected unlaunched retirement interruption" in str(error)
         else:
             raise AssertionError("Unlaunched retirement interruption was not observed")
-    retired = retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
-    assert retired == retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
+    retired = _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
+    assert retired == _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
     after_retirement = {item.attempt_id: item for item in inspect_coding_windows_product_worker_offline_recovery(product).attempts}
     assert after_retirement["a" * 32].payload_directory_identity is None
     factory = product.factory_for_session(
@@ -7373,7 +7379,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
             legacy_root_identity=fence.request.legacy_root_identity,
         )
         assert observation.state_digest == evidence.snapshot_tree_digest
-        inventory = read_coding_legacy_installation_inventory(lifecycle, product)
+        inventory = _read_legacy_inventory(lifecycle, product)
         assert inventory.first_fence_id == fence.fence_id
         assert inventory.inventory.active_local == ()
         assert inventory.inventory.builtin_intent == ()
@@ -7481,12 +7487,11 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     try:
         fence = product.cutover_result.fence
         assert fence is not None
-        inventory = read_coding_legacy_installation_inventory(lifecycle, product)
+        inventory = _read_legacy_inventory(lifecycle, product)
         assert inventory.first_fence_id == fence.fence_id
-        assert [
-            (item.plugin_id, item.desired_state)
-            for item in inventory.inventory.builtin_intent
-        ] == [("coding.arch.default", "installed_disabled")]
+        assert inventory.inventory.builtin_intent == (
+            ("coding.arch.default", "installed_disabled"),
+        )
         review = review_coding_first_b_builtin_only(
             lifecycle, product, settings_manager=settings
         )

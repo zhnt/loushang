@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
+from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -14,13 +13,13 @@ from loushang.apphost.local import (
 from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
+    _LocalLaunchFields,
     _validate_local_launch,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
 )
 from loushang.appserver.local_record import (
-    LocalConnectionDirectoryV1,
     LocalRecordScopeV1,
 )
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -31,15 +30,13 @@ from loushang.coding.hosted.bootstrap import (
 )
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
 
 
-@dataclass(frozen=True, slots=True)
-class CodingLocalLaunchV1:
+@compatibility_record
+class CodingLocalLaunchV1(_LocalLaunchFields):
     application: CodingHostedLaunchV1
-    connection_root: Path = field(repr=False)
-    endpoint: str
-    session_discovery: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         if type(self.session_discovery) is not bool:
@@ -98,33 +95,24 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._validate_launch(launch)
-        for timeout in (startup_timeout, settlement_timeout):
-            _require_budget(timeout)
-        self._launch = launch
         self._package_product_runtime_factory_for_session = (
             package_product_runtime_factory_for_session
         )
-        self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        self._attempt = self._create_attempt(
-            launch, model=model, stream_fn=stream_fn, tools=tools
+        super().__init__(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            validate_launch=self._validate_launch, require_budget=_require_budget,
+            make_attempt=lambda: self._create_attempt(
+                launch, model=model, stream_fn=stream_fn, tools=tools,
+            ),
         )
-        super().__init__(startup_timeout, settlement_timeout)
 
     def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
         if type(launch) is not CodingLocalLaunchV1:
             raise TypeError("local command requires admitted launch facts")
 
-    def _connection_instance(self) -> str | None:
-        return None
+    _session_execution = True
 
-    def _mux_management(self) -> bool:
-        return False
-
-    def _session_execution(self) -> bool:
-        return True
-
-    def _prepare_session_roots(self) -> None:
+    def _prepare_explicit_session_roots(self) -> None:
         assert type(self._launch) is CodingLocalLaunchV1
         prepare_coding_hosted_session_roots(self._launch.application)
 
@@ -148,9 +136,6 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
                 self._package_product_runtime_factory_for_session
             ),
         )
-
-    def _check_retry_budget(self, value: float) -> None:
-        _require_budget(value)
 
     _startup_error_prefix = "coding_local"
 

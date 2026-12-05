@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductCompilation,
@@ -16,10 +14,7 @@ from loushang.coding.composition.base_product import (
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
-    require_current_manifests,
+    ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -28,29 +23,22 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
-    ProductSelectedResourceInput,
-    project_selected_resource_inputs,
+    SelectedResourceCompilation,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.session.product_composition_assembly import (
     StandaloneProductDataSelection,
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingExternalDataProductCompilation:
-    product_composition: ProductCompositionCompilation
-    selected_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
+@compatibility_record
+class CodingExternalDataProductCompilation(SelectedResourceCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...]
 
-    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
-        return project_selected_resource_inputs(
-            self.product_composition.resource_admissions,
-            self.selected_manifests,
-            self.resource_bodies,
-        )
-
     def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
-        require_current_manifests(runtime, self.selected_manifests)
+        super(CodingExternalDataProductCompilation, self).assert_current(runtime)
 
 
 def compile_coding_external_data_product_selection(
@@ -62,34 +50,22 @@ def compile_coding_external_data_product_selection(
 ) -> CodingExternalDataProductCompilation:
     """Admit exact Product Store data roots without a base Plugin dependency."""
 
-    if not selected or tuple(sorted(item.manifest.name for item in selected)) != tuple(
-        item.manifest.name for item in selected
-    ):
-        raise ValueError("Product external data selections must be sorted and nonempty")
-    if len({item.manifest.name for item in selected}) != len(selected):
-        raise ValueError("Product external data Plugin identity is duplicated")
-    if not isinstance(composition_set, CodingCompositionSetPlan):
-        raise TypeError("Coding composition set is required")
-    if not isinstance(session_id, str) or not session_id.strip():
-        raise ValueError("Coding Product Session id is invalid")
-    if type(evaluated_at) is not int or evaluated_at < 0:
-        raise ValueError("Coding Product evaluation time is invalid")
-    _, composition, _ = _EXTERNAL_DATA_RESOURCES.compile(
+    return _EXTERNAL_DATA_RESOURCES.compile_standalone(
         selected,
-        lambda: StandaloneProductDataSelection(
+        lambda scope_id: StandaloneProductDataSelection(
             product_id=CODING_PRODUCT_ID,
-            scope_id=f"session:{session_id.strip()}",
+            scope_id=scope_id,
             policy_revision_prefix=(
                 f"coding-external-data-v1:{composition_set.set_id}:{composition_set.fingerprint}"
             ),
         ),
-        standalone=True,
+        composition_set=composition_set,
+        composition_type=CodingCompositionSetPlan,
+        product_label="Coding",
+        session_id=session_id,
         evaluated_at=evaluated_at,
-    )
-    return CodingExternalDataProductCompilation(
-        product_composition=composition,
-        selected_manifests=selected,
-        resource_bodies=_resource_bodies(None, composition, external_selected=selected),
+        capture_bodies=_resource_bodies,
+        make_result=CodingExternalDataProductCompilation,
     )
 
 

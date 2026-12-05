@@ -393,7 +393,30 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             if path == Path('src/loushang/coding/hosted/resume.py') else set()
         )
     }
-    assert consumers - optional_execution == {
+    shared_work = {
+        "resume.py": ("session_control", {"_HostedDeferredSession"}),
+        "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
+        "_goal_config.py": ("_foreground_launch", {"validate_foreground_goal_roots"}),
+        "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
+        "_goal_work.py": ("session_control", {"_HostedGoalCloseout"}),
+        "goal_review.py": ("_goal_commands", {"summarize_review"}),
+        "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
+    }
+    optional_work = {
+        path
+        for path in consumers
+        if path.parent == Path("src/loushang/coding/hosted")
+        and path.name in shared_work
+        and {
+            name.removeprefix("loushang.apphost.integrations.")
+            for name in _resolved_imports(path)
+            if name == "loushang.apphost" or name.startswith("loushang.apphost.")
+        } <= {
+            shared_work[path.name][0],
+            *(f"{shared_work[path.name][0]}.{symbol}" for symbol in shared_work[path.name][1]),
+        }
+    }
+    assert consumers - optional_execution - optional_work == {
         Path('src/loushang/coding/hosted/client_settings.py'),
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),

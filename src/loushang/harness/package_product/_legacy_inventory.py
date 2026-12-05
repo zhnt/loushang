@@ -224,6 +224,11 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     open_snapshot: Callable[[], _LegacyFirstSnapshot]
     read_source: Callable[[_LegacyFirstSnapshot, tuple[Path, Path]], _LegacySourceT]
     read_scope_id: Callable[[], str]
+    label: str
+    source_member: str
+    inventory_reader: Callable[[], LegacyInventoryReader]
+    operation_error: type[ValueError]
+    verify_sources: Callable[[object, tuple[str, ...]], object]
 
     def settings_paths(self) -> tuple[Path | None, Path | None]:
         return self.settings.global_settings_path, self.settings.project_settings_path
@@ -238,9 +243,10 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         return global_path, project_path
 
     def disabled_only(
-        self, *, label: str, review_error: type[ValueError],
+        self, *, review_error: type[ValueError],
         review_type: type[_DisabledReviewT],
     ) -> _DisabledReviewT:
+        label = self.label
         paths = self.require_settings_paths(
             self.settings_paths(), invalid=review_error(f"{label} legacy settings paths are unavailable")
         )
@@ -267,12 +273,9 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     def builtin_only(
         self,
         *,
-        label: str,
-        source_member: str,
         review_type: type[_BuiltinReviewT],
-        operation_error: type[ValueError],
-        inventory_reader: Callable[[], LegacyInventoryReader],
     ) -> _BuiltinReviewT:
+        label = self.label
         review_error = review_type._error_type
         paths = self.settings_paths()
         identity = legacy_review_fence_identity(
@@ -284,16 +287,16 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         reader = self.open_snapshot()
         classify_legacy_builtin_snapshot(
             reader.list_members,
-            _builtin_snapshot_members(source_member),
+            _builtin_snapshot_members(self.source_member),
             shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
-            operation_error=operation_error,
+            operation_error=self.operation_error,
             label=label,
         )
         source = self.read_source(reader, verified_paths)
         if source.classification.configured_source_keys:
             raise review_error(f"{label} first-B snapshot has configured Sources")
         self.epoch.assert_current()
-        evidence = inventory_reader().read(reader)
+        evidence = self.inventory_reader().read(reader)
         evidence.inventory.require_builtin_only(
             desired_digest=evidence.desired_journal_digest,
             removable_ids=review_type._removable_builtin_ids,
@@ -333,6 +336,25 @@ def legacy_record_digest(document: dict[str, object]) -> str:
 def legacy_operation_digest(*parts: str) -> str:
     """Encode the deployed NUL-separated identity of an old replay operation."""
     return sha256("\0".join(f"{part}" for part in parts).encode()).hexdigest()
+
+
+def legacy_fence_removal_operation_id(
+    first_fence_id: str,
+    plugin_id: str,
+    *,
+    builtin_ids: frozenset[str],
+    prefix: str,
+    domain: str,
+    invalid_identity: str,
+) -> str:
+    """Share a tombstone across independently reviewed installations."""
+    if (
+        not isinstance(first_fence_id, str)
+        or LEGACY_REVIEW_DIGEST.fullmatch(first_fence_id) is None
+        or plugin_id not in builtin_ids
+    ):
+        raise ValueError(invalid_identity)
+    return prefix + legacy_operation_digest(domain, first_fence_id, plugin_id)
 
 
 class LegacyReviewWireSelections(NamedTuple):
@@ -612,6 +634,7 @@ class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
+    _removal_operation_prefix: ClassVar[str]
     desired_journal_digest: str
 
     if TYPE_CHECKING:
@@ -621,6 +644,13 @@ class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
         def removed_builtin_ids(self) -> tuple[str, ...]: ...
         @property
         def review_version(self) -> int: ...
+
+    def removed_builtin_operation_id(self, plugin_id: str) -> str:
+        if plugin_id not in self.removed_builtin_ids:
+            raise ValueError("Builtin removal is not reviewed")
+        return self._removal_operation_prefix + legacy_operation_digest(
+            self.store_id, self.review_id, plugin_id
+        )
 
     @classmethod
     def _from_verified_inventory(

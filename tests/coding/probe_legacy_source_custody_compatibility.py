@@ -13,6 +13,7 @@ import shutil
 import zipfile
 from base64 import b64decode
 from contextlib import closing, contextmanager
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
@@ -39,6 +40,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
+)
+from loushang.harness.resources.packages.product_legacy_source_wheel import (
+    _reacquire_legacy_local_plugin_wheel,
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
@@ -214,9 +218,12 @@ def test_reacquire(monkeypatch, tmp_path, scenario):
         return real_candidate(*args, **kwargs)
 
     monkeypatch.setattr(module, "CodingLegacyLocalWheelCandidateV1", candidate)
+    reacquire = getattr(module, "reacquire_coding_legacy_local_plugin_wheel", None)
+    if reacquire is None:
+        reacquire = partial(_reacquire_legacy_local_plugin_wheel, record_type=candidate)
     try:
         try:
-            result = module.reacquire_coding_legacy_local_plugin_wheel(
+            result = reacquire(
                 source,
                 legacy_package_root=old_package,
                 staging_parent=staging,
@@ -311,10 +318,11 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
             source_root = product.policy.source_root
             before = product.desired_state.snapshot()
 
-    for artifact in wheel.inspect_posix_coding_capability_product_wheels(source_root):
-        assert artifact.path.read_bytes() == retained[artifact.plugin_id]
-        assert artifact.byte_count == len(retained[artifact.plugin_id])
-        assert artifact.artifact_digest == sha256(retained[artifact.plugin_id]).hexdigest()
+    inventory = wheel._INSTALLED_WHEELS
+    for spec, artifact in inventory.access_capabilities(source_root, inventory.files.inspect_posix):
+        assert artifact.path.read_bytes() == retained[spec.plugin_id]
+        assert artifact.byte_count == len(retained[spec.plugin_id])
+        assert artifact.artifact_digest == sha256(retained[spec.plugin_id]).hexdigest()
     with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
         product = app.runtime_owner.product_owner
         assert product.desired_state.snapshot() == before

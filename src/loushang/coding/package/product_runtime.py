@@ -5,11 +5,12 @@ from __future__ import annotations
 import json as json
 import os as os
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
-from threading import Lock
+from threading import Lock as Lock
+from typing import cast
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -27,8 +28,10 @@ from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     FencedProductSourceCatalogs,
+    FencedProductStateOwners,
     LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
+    ProductWorkspaceWitness,
     bind_fenced_product_session_owner,
     bind_product_workspace_witness,
     open_fenced_product_application,
@@ -39,30 +42,18 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
-    adopt_reviewed_product_plugins,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductRuntimeFactory,
+    PosixLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     PosixLocalWheelProductSessionOwner,
-    WindowsLocalWheelProductRuntimeFactory,
+    WindowsLocalWheelProductRuntimeFactory,  # noqa: F401 (constructor annotations)
     WindowsLocalWheelProductSessionOwner,
     _ApplicationWorkerProductRuntimeFactory,
     _SessionOwnedProductRuntimeFactory,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
-from loushang.harness.plugin_management.package_gc_binding import (
-    PluginPackageGcBindingJournal,
-)
-from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
-)
-from loushang.harness.plugin_management.private_data_confirmation import (
-    PluginPrivateDataConfirmationJournal,
-)
-from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -166,30 +157,13 @@ _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPackageProductStateOwners:
-    """Fresh B-only management journals, separate from pre-B replay state."""
+class CodingPackageProductStateOwners(
+    FencedProductStateOwners[CodingWorkerOptInJournal, CodingArchPrivateDataDeletionJournal]
+):
+    """Bind Coding's native journals to the shared fenced Product state."""
 
-    state_root: Path
-    gc_gate: PluginPackageGcReservationJournal
-    desired_state: PluginDesiredStateLedger
-    management: PluginManagementService
-    gc_bindings: PluginPackageGcBindingJournal
     worker_opt_in: CodingWorkerOptInJournal
-    private_data_confirmation: PluginPrivateDataConfirmationJournal
     private_data_deletion: CodingArchPrivateDataDeletionJournal
-
-
-def _require_runtime_owner(lifecycle: object, epoch_runtime: object) -> None:
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Package lifecycle layout is required")
-    if not isinstance(
-        epoch_runtime,
-        (
-            PackageProductPosixFencedRuntimeOwner,
-            PackageProductWindowsFencedRuntimeOwner,
-        ),
-    ):
-        raise TypeError("Coding Package Product epoch owner is required")
 
 
 def open_coding_package_product_state(
@@ -203,21 +177,15 @@ def open_coding_package_product_state(
 ) -> CodingPackageProductStateOwners:
     """Open durable Product owners only for this workspace's fenced Store."""
 
-    _require_runtime_owner(lifecycle, epoch_runtime)
     return open_fenced_product_management_state(
         epoch_runtime,
-        resolve_coding_package_epoch_layout(lifecycle),
-        scope_id=lifecycle.scope_id,
+        lifecycle,
+        layout_type=CodingPluginLifecycleStateLayout,
+        resolve_layout=resolve_coding_package_epoch_layout,
         worker_opt_in_journal=CodingWorkerOptInJournal,
         deletion_journal=CodingArchPrivateDataDeletionJournal,
         state_type=CodingPackageProductStateOwners,
-        validate_topology=partial(
-            ensure_coding_product_backup_types,
-            scope_id=lifecycle.scope_id,
-            epoch_runtime=epoch_runtime,
-            before_load=before_recovery,
-            require_current_admission=require_current_admission,
-        ),
+        validate_topology=ensure_coding_product_backup_types,
         before_recovery=before_recovery,
         require_current_admission=require_current_admission,
         product_label="Coding",
@@ -262,9 +230,6 @@ class CodingApplicationWorkerProductRuntimeFactory(
 
     _product_label = "Coding"
 
-    factory: (
-        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
-    )
     selection: CodingFencedProductApplicationSelection
 
 
@@ -277,17 +242,14 @@ class CodingFencedProductApplicationSelection(
     _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
     _session_manager_type = SessionManager
     _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
+    _session_owned_factory = staticmethod(
+        lambda factory, selection: CodingSessionOwnedProductRuntimeFactory(factory, selection),
+    )
 
     def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
         """Freeze the selected Product's original Worker C5 obligation."""
 
-        from .product_worker_resume import prepare_coding_worker_resume_effect_owner
-
-        with self._hold_selected_worker_product(workspace) as product:
-            return prepare_coding_worker_resume_effect_owner(
-                product_id=product.policy.product_id,
-                product_scope_id=product.policy.project_scope_id,
-            )
+        return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
     def _open_workspace_selection(
         self,
@@ -300,13 +262,10 @@ class CodingFencedProductApplicationSelection(
     ) -> FencedOrdinaryProductApplication[SessionManager] | LegacyProductWorkspace:
         from .pre_b_snapshot import _FRESH_BOOTSTRAP
 
-        lifecycle = resolve_coding_plugin_lifecycle_state_layout(
-            workspace, historical_origin=historical_origin,
-        )
         return _FRESH_BOOTSTRAP.select_session_workspace(
-            lifecycle, owner, workspace=workspace, scope_id=lifecycle.scope_id,
-            catalogs=_SOURCE_CATALOGS, settings_manager=settings_manager,
-            runtime_version=partial(version, "loushang"),
+            workspace, owner, historical_origin=historical_origin,
+            resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+            settings_manager=settings_manager,
             windows_candidate=self._windows_candidate,
             worker_candidates=self._worker_candidates,
             require_current_admission=require_current_admission,
@@ -319,33 +278,14 @@ class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory
 
     _product_label = "Coding"
 
-    factory: (
-        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
-    )
     selection: CodingFencedProductApplicationSelection
-    _binding_issued: bool = False
-    _lock: Lock = field(default_factory=Lock, repr=False)
+
 
 @dataclass(frozen=True, slots=True)
-class CodingProductWorkspaceWitnessV1:
-    """A Session's original Product workspace, checked by its admitting factory."""
+class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
+    """Pin the selected Coding Session workspace through its original factory."""
 
-    session_id: str
-    workspace: Path
-    _assert_current: Callable[[], None] = field(repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.session_id, str)
-            or not self.session_id
-            or not isinstance(self.workspace, Path)
-            or not self.workspace.is_absolute()
-            or not callable(self._assert_current)
-        ):
-            raise ValueError("Coding Product workspace witness is invalid")
-
-    def assert_current(self) -> None:
-        self._assert_current()
+    _product_label = "Coding"
 
 
 def bind_coding_product_workspace_witness(
@@ -399,15 +339,12 @@ def _open_installed_product(
     require_current_admission: Callable[[], None] | None = None,
 ) -> CodingFencedProductApplicationOwner:
     """Open the current Coding distribution with its deployed runtime protocol."""
-    return open_coding_fenced_product_application_owner(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=version("loushang"),
-        runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
+    from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
+    return cast(CodingFencedProductApplicationOwner, _FRESH_BOOTSTRAP.open_installed_application(
+        lifecycle, workspace=workspace, worker_candidates=worker_candidates,
+        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
+    ))
 
 
 def admit_coding_external_data_wheel(
@@ -482,21 +419,14 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
 ) -> CodingLegacyDisabledOnlyAcceptanceV1:
     """Install builtins from an explicitly accepted, fenced Source snapshot."""
 
-    return _adopt_coding_reviewed_plugins(
+    from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
+    return _FRESH_BOOTSTRAP.adopt_reviewed(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_disabled_only,
         reviewed_choices=lambda receipt: frozenset(receipt.review.reviewed_disabled_ids()),
     )
-
-
-_adopt_coding_reviewed_plugins = partial(
-    adopt_reviewed_product_plugins,
-    open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(*args, **kwargs),
-    resolve_roots=lambda layout: resolve_coding_package_epoch_layout(layout).fenced_runtime_open_kwargs(),
-    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-    history_label="Coding builtin-only Product",
-)
 
 
 _FRESH_INPUTS = FreshProductInputs(
@@ -593,36 +523,16 @@ def open_coding_builtin_product_runtime_owner(
     )
 
 
-def _open_coding_product_runtime(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner
-    | PackageProductWindowsFencedRuntimeOwner,
-    state: CodingPackageProductStateOwners,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    include_capabilities: bool,
-    include_worker_candidates: bool,
-) -> CodingPosixLocalWheelProductRuntimeOwner:
-    _require_runtime_owner(lifecycle, epoch_runtime)
-    if not isinstance(state, CodingPackageProductStateOwners):
-        raise TypeError("Coding Package Product state owners are required")
-    session_owner = bind_fenced_product_session_owner(
-        epoch_runtime,
-        lifecycle=lifecycle,
-        state=state,
-        workspace=workspace,
-        workspace_scope=lambda path: _workspace_scope_id(lifecycle.historical_origin or path),
-        source_catalogs=_SOURCE_CATALOGS,
-        include_capabilities=include_capabilities,
-        include_worker_candidates=include_worker_candidates,
-        actor_id="product:coding",
-        desired_policy_revision="coding-product-desired-policy:1",
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-    )
-    return CodingPosixLocalWheelProductRuntimeOwner(product_owner=session_owner)
+_open_coding_product_runtime = partial(
+    bind_fenced_product_session_owner,
+    layout_type=CodingPluginLifecycleStateLayout,
+    state_type=CodingPackageProductStateOwners,
+    bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
+    workspace_scope=_workspace_scope_id,
+    source_catalogs=_SOURCE_CATALOGS,
+    actor_id="product:coding",
+    desired_policy_revision="coding-product-desired-policy:1",
+)
 
 
 __all__ = [

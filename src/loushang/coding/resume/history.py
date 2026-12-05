@@ -28,14 +28,16 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.conversation import (
     ConversationRepository as ConversationRepository,
 )
-from loushang.harness.session._resume_continuation import read_resume_history_preview
-from loushang.harness.transcript.jsonl_file import (
-    load_agent_transcript_header,
+from loushang.harness.session._resume_continuation import (
+    _ResumeHistoryPreviewRecord,
+    _ResumeRecentPageRecord,
+    read_resume_history_header,
+    read_resume_history_preview,
+    read_resume_recent_page,
 )
 from loushang.harness.transcript.session_catalog import (
     read_agent_transcript_bounded_preview as read_agent_transcript_bounded_preview,
 )
-from loushang.harness.transcript.types import AgentTranscriptRecord
 
 MAX_CODING_RESUME_HISTORY_BYTES = 64 * 1024 * 1024
 
@@ -50,35 +52,23 @@ class CodingResumeHeaderPreview:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResumeHistoryPreview:
+class CodingResumeHistoryPreview(
+    _ResumeHistoryPreviewRecord[
+        CodingResumeHeaderPreview, CodingRuntimeBindingV1 | CodingRuntimeBindingV2, CodingActivationAttemptV1
+    ]
+):
     """A bounded read-only transcript snapshot, never an execution snapshot."""
 
     header_preview: CodingResumeHeaderPreview
-    records: tuple[AgentTranscriptRecord, ...]
-    selected_records: tuple[AgentTranscriptRecord, ...]
-    selected_leaf_id: str | None
-    startup: dict[str, object] | None
-    provenance_conflict: bool
-    binding_status: Literal["none", "bound", "unknown_version", "invalid"]
     binding: CodingRuntimeBindingV1 | CodingRuntimeBindingV2 | None
-    selected_ancestry_digest: str | None
-    source_fingerprint: str
-    source_content_digest: str
-    activation_status: Literal["none", "pending", "unknown_version", "invalid"] = "none"
     pending_activation_attempt: CodingActivationAttemptV1 | None = None
-    pending_activation_record_id: str | None = None
-    status: Literal["preview"] = "preview"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResumeRecentPage:
+class CodingResumeRecentPage(_ResumeRecentPageRecord[CodingResumeHeaderPreview]):
     """A bounded tail display; its records are not a selected ancestry."""
 
     header_preview: CodingResumeHeaderPreview
-    records: tuple[AgentTranscriptRecord, ...]
-    source_fingerprint: str
-    bytes_read: int
-    status: Literal["unverified_tail_preview"] = "unverified_tail_preview"
 
 
 def inspect_coding_resume_header(
@@ -86,9 +76,8 @@ def inspect_coding_resume_header(
 ) -> CodingResumeHeaderPreview:
     """Classify historical evidence without resolving the installed composition."""
 
-    runtime = CODING_TRANSCRIPT_RUNTIME.read_snapshot(header.metadata)
-    capability = CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
-        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="view"
+    runtime, capability = CODING_TRANSCRIPT_RUNTIME.read_historical_header_profiles(
+        header.metadata, capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
     )
     return CodingResumeHeaderPreview(
         header=header,
@@ -102,9 +91,7 @@ def inspect_coding_resume_header(
 def read_coding_resume_header(path: str | Path) -> CodingResumeHeaderPreview:
     """Read an admitted Session path without a Writer, repair, or lock file."""
 
-    return inspect_coding_resume_header(
-        load_agent_transcript_header(Path(path), read_only=True)
-    )
+    return read_resume_history_header(path, inspect_header=inspect_coding_resume_header)
 
 
 def read_coding_resume_snapshot(
@@ -116,13 +103,10 @@ def read_coding_resume_snapshot(
 ) -> CodingResumeHistoryPreview:
     """Read a bounded historical snapshot without acquiring transcript authority."""
 
-    if (
-        type(max_bytes) is not int
-        or not 1 <= max_bytes <= MAX_CODING_RESUME_HISTORY_BYTES
-    ):
-        raise ValueError("Coding Resume snapshot budget must be within 1 to 64 MiB")
     return read_resume_history_preview(
         path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        maximum_budget=MAX_CODING_RESUME_HISTORY_BYTES,
+        invalid_budget="Coding Resume snapshot budget must be within 1 to 64 MiB",
         expected_source_fingerprint=expected_source_fingerprint,
         label="Coding Resume", inspect_header=inspect_coding_resume_header,
         composition_identity=lambda preview: (
@@ -142,15 +126,9 @@ def read_coding_resume_recent_page(
 ) -> CodingResumeRecentPage:
     """Show recent decoded tail records without proving their selected branch."""
 
-    bounded = read_agent_transcript_bounded_preview(
-        path,
-        segment_bytes=segment_bytes,
-    )
-    return CodingResumeRecentPage(
-        header_preview=inspect_coding_resume_header(bounded.header),
-        records=bounded.tail_records,
-        source_fingerprint=bounded.source_fingerprint,
-        bytes_read=bounded.bytes_read,
+    return read_resume_recent_page(
+        path, segment_bytes=segment_bytes,
+        inspect_header=inspect_coding_resume_header, construct=CodingResumeRecentPage,
     )
 
 

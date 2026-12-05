@@ -19,11 +19,11 @@ from loushang.harness.worker.contracts import (
 )
 
 from .product_worker_capability import (
-    _bind_query_authority,
+    CodingProductWorkerCapabilityAuthority,
 )
 from .product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
-    bind_coding_worker_query_consumer,
+    CodingWorkerQueryCapabilityConsumer,
     validate_coding_worker_query_symbol,
 )
 from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
@@ -52,14 +52,6 @@ async def query_coding_product_worker(
 ) -> str:
     """Consume one bounded query from an installed Worker in a real Product Session."""
 
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker query requires a POSIX Product owner")
-    try:
-        symbol = validate_coding_worker_query_symbol(symbol)
-    except ValueError as exc:
-        raise CodingWorkerOperatorQueryError(
-            "coding_worker_query_symbol_invalid"
-        ) from exc
     return await _query_selected_worker_once(
         product=product,
         product_id=_QUERY_PRODUCT_ID,
@@ -68,13 +60,13 @@ async def query_coding_product_worker(
         transcript_type=SessionManager,
         open_receipt_owner=open_coding_product_selected_worker_receipt_owner,
         symbol=symbol,
+        validate_symbol=validate_coding_worker_query_symbol,
+        invalid_product="Coding Worker query requires a POSIX Product owner",
         plugin_id=plugin_id,
         composition=_WORKER_SESSION_COMPOSITION,
-        bind_authority=_bind_query_authority,
+        bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
         facet_id=CODING_WORKER_QUERY_FACET_ID,
-        query=lambda session, symbol: bind_coding_worker_query_consumer(session).query(
-            symbol=symbol
-        ),
+        consumer_type=CodingWorkerQueryCapabilityConsumer,
         prepare_inputs=prepare_coding_product_worker_session_inputs,
         clock=lambda: int(time.time()),
         eligibility_duration=300,

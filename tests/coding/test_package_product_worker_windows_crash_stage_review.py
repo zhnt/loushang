@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.coding.package.product_worker_windows_crash_stage_review as stage_review
+import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
@@ -159,7 +159,7 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         "_crash_settled_history_matches",
         lambda _r, *, repaired_lease: repaired_lease,
     )
-    operations = retirement._operations
+    operations = retirement._CRASH_STAGE
     monkeypatch.setattr(
         type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )

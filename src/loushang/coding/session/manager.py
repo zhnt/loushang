@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -28,11 +27,11 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
-    ResumePlanStaleError,
     SessionActivationPlanV1,
-    build_session_activation_plan,
-    require_current_resume_plan_inputs,
-    require_current_resume_plan_source,
+    _activation_planner,
+)
+from loushang.coding.resume.activation_plan import (
+    build_session_activation_plan as build_session_activation_plan,
 )
 from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
 from loushang.coding.resume.binding import (
@@ -42,10 +41,6 @@ from loushang.coding.resume.binding import (
 )
 from loushang.coding.resume.binding_v2 import (
     CodingRuntimeBindingV2,
-)
-from loushang.coding.resume.history import (
-    MAX_CODING_RESUME_HISTORY_BYTES,
-    read_coding_resume_snapshot,
 )
 from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
@@ -103,20 +98,12 @@ _LIFECYCLE = AgentTranscriptLifecycle(
 def _coding_header_metadata(
     runtime_profile: ResolvedRuntimeProfile,
 ) -> dict[str, JSONValue]:
-    capability_snapshot = CODING_CAPABILITY_PROFILE.snapshot()
-    return {
-        **CODING_TRANSCRIPT_RUNTIME.snapshot_metadata(runtime_profile),
-        CODING_CAPABILITY_PROFILE_METADATA_KEY: (
-            replace(
-                capability_snapshot,
-                capabilities=tuple(
-                    capability
-                    for capability in capability_snapshot.capabilities
-                    if capability.slot != SIDE_QUESTION_PROVIDER_SLOT.key
-                ),
-            ).to_json()
-        ),
-    }
+    return CODING_TRANSCRIPT_RUNTIME.header_profile_metadata(
+        runtime_profile,
+        capability_profile=CODING_CAPABILITY_PROFILE,
+        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
+        excluded_capability_slots=frozenset({SIDE_QUESTION_PROVIDER_SLOT.key}),
+    )
 
 
 def _validate_coding_restored_header(
@@ -124,18 +111,9 @@ def _validate_coding_restored_header(
     runtime_profile: ResolvedRuntimeProfile,
     persist: bool,
 ) -> None:
-    # The Header records the runtime that originally created the transcript.
-    # Restoring a readable transcript must not require today's runtime,
-    # capability, model, permission, or resource configuration to equal that
-    # historical snapshot.  Current execution authority is established by the
-    # new runtime after the history has been admitted.
-    CODING_TRANSCRIPT_RUNTIME.validate_snapshot(
-        header.metadata,
-        runtime_profile,
-        require_current=False,
-    )
-    CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
-        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="resume"
+    CODING_TRANSCRIPT_RUNTIME.validate_restored_header_profiles(
+        header.metadata, runtime_profile,
+        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
     )
 
 
@@ -169,20 +147,6 @@ class SessionManager(
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
 
-    _hosted_workspace: CodingHostedWorkspace | None = None
-    def get_cwd(self) -> str:
-        if self._hosted_workspace is not None:
-            return str(self._hosted_workspace.available_cwd())
-        return super().get_cwd()
-
-    def package_product_workspace(self) -> Path:
-        if self._hosted_workspace is not None:
-            return self._hosted_workspace.anchor
-        return Path(self.get_cwd())
-
-    def legacy_plugin_workspace(self) -> Path | None:
-        return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
-
     def _require_ordinary_input_policy(self, message: object) -> None:
         _COMPOSITION_STARTUP.require_input_ready(self, message)
 
@@ -211,55 +175,13 @@ class SessionManager(
         return await cls._load_verified_resume_writer(
             session_file,
             plan=plan,
-            plan_type=SessionActivationPlanV1,
+            plan_proof=_activation_planner,
+            current_owner_inputs=current_owner_inputs,
             required_writer_capabilities=required_writer_capabilities,
             factory=_factory,
-            require_plan_inputs=lambda: require_current_resume_plan_inputs(
-                plan, current_owner_inputs
-            ),
-            read_history=lambda path: read_coding_resume_snapshot(
-                path,
-                max_bytes=MAX_CODING_RESUME_HISTORY_BYTES,
-                selected_leaf_id=plan.selected_leaf_id,
-                expected_source_fingerprint=plan.source_fingerprint,
-            ),
-            require_plan_source=lambda history: require_current_resume_plan_source(
-                plan, history
-            ),
-            rebuild_plan=lambda history: build_session_activation_plan(
-                history,
-                resolve_coding_composition_set(
-                    plan.composition_comparison.candidate_set_id
-                ),
-                workspace_root=Path(plan.workspace_root),
-                owner_inputs=plan.owner_inputs,
-                owner_selections=plan.owner_selections,
-            ),
             validate_historical_header=_validate_coding_restored_header,
-            stale_error=ResumePlanStaleError,
-            workspace_cwd=str(_hosted_workspace.cwd) if _hosted_workspace is not None else None,
-            bind_workspace=lambda writer: setattr(writer, "_hosted_workspace", _hosted_workspace),
+            hosted_workspace=_hosted_workspace,
         )
-
-    def _require_resume_bootstrap_composition(
-        self,
-        attempt_id: str,
-        composition: CodingCompositionSetPlan,
-    ) -> CodingActivationAttemptV1:
-        """Match the current candidate to this Writer's definitely committed Plan."""
-
-        attempt, plan = self._require_committed_resume_plan(attempt_id)
-        if (
-            not isinstance(composition, CodingCompositionSetPlan)
-            or resolve_coding_composition_set(composition.set_id) != composition
-            or composition.set_id != plan.composition_comparison.candidate_set_id
-            or composition.fingerprint
-            != plan.composition_comparison.candidate_fingerprint
-        ):
-            raise ValueError(
-                "Coding Resume bootstrap composition differs from its Writer Plan"
-            )
-        return attempt
 
     @classmethod
     async def new_with_composition(
@@ -299,12 +221,9 @@ class SessionManager(
         admits retry, Runtime publication or model execution.
         """
 
-        if not isinstance(query, CodingResumeInputLookupQueryV1):
-            raise TypeError("Coding Resume lookup query is invalid")
-        observation = await self._lookup_resume_input_observation(
-            input_id=query.input_id, expected_digest=query.record_digest, max_records=65536,
+        return await self._lookup_resume_input(
+            query, query_type=CodingResumeInputLookupQueryV1, result=CodingResumeInputLookupResultV1,
         )
-        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
     @classmethod
     def _session_factory(

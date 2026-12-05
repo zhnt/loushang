@@ -9,7 +9,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TextIO
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
@@ -51,8 +51,10 @@ from loushang.harness.cli.model_listing import (
     list_model_entries,
 )
 from loushang.harness.cli.package_lifecycle import (
+    FencedPackageCliRoutes,
     PackageLifecycleError,
     PackageLifecycleRequest,
+    _FencedCliLayoutT,
     run_package_lifecycle,
 )
 from loushang.harness.cli.plugin_listing import (
@@ -105,6 +107,7 @@ if TYPE_CHECKING:
         AgentArgsT,
         AgentCliStatePreparationContext,
     )
+    from loushang.harness.cli.method_listing import MethodListingRequest
     from loushang.harness.scenario.cli import WorkflowCliRunner
 
 
@@ -176,35 +179,34 @@ async def run_agent_cli_early_operation(
 async def run_agent_cli_pre_runtime_operations(
     context: AgentCliStatePreparationContext[AgentArgsT],
     *,
-    open_plugin_management: Callable[[], PluginManagementCliBinding],
-    package_fenced: Callable[[], bool],
-    change_packages: Callable[[Literal["install", "update"], tuple[str, ...]], int],
-    uninstall_packages: Callable[[tuple[str, ...]], int],
+    open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
+    resolve_package_layout: Callable[[Path], _FencedCliLayoutT],
+    package_fenced: Callable[[_FencedCliLayoutT], bool],
+    package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
     capability_modes: Sequence[tuple[str, str]],
     workflow_path: str | None,
     workflow_runner: WorkflowCliRunner,
     format_error: Callable[[BaseException], str] = str,
 ) -> int | None:
     """Dispatch one-shot operations before acquiring a Session runtime."""
+    layout = resolve_package_layout(context.project_root)
     args = context.args
     if args.list_plugins and args.export is None:
         try:
-            records = list_plugin_records(open_plugin_management())
+            records = list_plugin_records(open_plugin_management(
+                context.project_root, getattr(context.services, "settings_manager", None),
+            ))
             context.stdout.write(format_plugin_records(records, args.list_plugins_format))
             return 0
         except (OSError, RuntimeError, ValueError) as error:
             context.stderr.write(f"Error: {error}\n")
             return 1
-    if package_fenced():
-        changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
-            ("install", args.install_packages),
-            ("update", args.update_packages),
-        )
-        for action, sources in changes:
-            if sources:
-                return change_packages(action, sources)
-        if args.uninstall_packages:
-            return uninstall_packages(args.uninstall_packages)
+    package_result = package_routes.run_selected(
+        layout, args, is_fenced=package_fenced, workspace=context.project_root,
+        stdout=context.stdout, stderr=context.stderr,
+    )
+    if package_result is not None:
+        return package_result
     if capability_modes:
         settings_manager = getattr(context.services, "settings_manager", None)
         apply_overrides = getattr(settings_manager, "apply_overrides", None)
@@ -538,6 +540,65 @@ async def run_standard_cli_operations(
     return await CliOperationSequence(
         compose_cli_operation_stages(stages, insertions)
     ).run(continue_after=frozenset({"export"}) if has_listing else frozenset())
+
+
+_VisibleMethodT = TypeVar("_VisibleMethodT")
+
+
+async def run_agent_cli_session_operations(
+    args: AgentCliArgs,
+    session: object,
+    services: object,
+    settings_manager: object | None,
+    *,
+    cwd: Path,
+    stdout: TextIO,
+    stderr: TextIO,
+    method_listing: MethodListingRequest,
+    discover_methods: Callable[[], Sequence[_VisibleMethodT]],
+    compile_plan: Callable[[_VisibleMethodT], object],
+    plugin_management: PluginManagementCliBinding | None = None,
+    evaluate_install_source: PolicyEvaluator | None = None,
+    on_policy_denied: PolicyDeniedHandler | None = None,
+    format_error: CliErrorFormatter = str,
+) -> int | None:
+    """Run the standard Session operations with Method and Package listings in order."""
+    from loushang.harness.cli.method_listing import run_method_listing_operation
+    from loushang.harness.cli.package_listing import (
+        run_session_package_listing_operation,
+    )
+
+    return await run_standard_cli_operations(
+        session, settings_manager, agent_standard_cli_operation_request(args),
+        stdout=stdout, stderr=stderr,
+        additional_listing_requested=args.list_packages or method_listing.requested,
+        plugin_management=plugin_management,
+        insertions=(
+            CliOperationInsertion(
+                CliOperationStage(
+                    "method_visibility",
+                    lambda: run_method_listing_operation(
+                        method_listing, discover_methods=discover_methods, compile_plan=compile_plan,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_skills",
+            ),
+            CliOperationInsertion(
+                CliOperationStage(
+                    "list_packages",
+                    lambda: run_session_package_listing_operation(
+                        args, session, services, cwd=cwd,
+                        stdout=stdout, stderr=stderr, format_error=format_error,
+                    ),
+                ),
+                target_operation_id="list_plugins",
+            ),
+        ),
+        evaluate_install_source=evaluate_install_source,
+        on_policy_denied=on_policy_denied,
+        format_error=format_error,
+    )
 
 
 def run_session_listing_operation(

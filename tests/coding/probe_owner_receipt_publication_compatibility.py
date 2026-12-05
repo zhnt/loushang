@@ -220,8 +220,8 @@ class Scenario:
                 return super().__getattribute__(name)
 
         session = object.__new__(ObservedSession)
-        session._deferred_lsp_slot = None
-        session._coding_worker_turn_tool_lease = None
+        session._deferred_tool_slot = None
+        session._worker_turn_tool_lease = None
         session._sandbox_runtime = None
         session._capability_graph_runtime = NS(
             is_closed=False, has_pending_retirements=False

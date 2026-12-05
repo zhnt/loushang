@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal.codec import decode_json_record
@@ -43,7 +44,10 @@ from ._installation_root_windows import (
     read_windows_private_target,
     require_unchanged_windows_target,
 )
-from ._private_data_journal import _WindowsPrivateEventHistory
+from ._private_data_journal import (
+    _WindowsPrivateEventHistory,
+    _WindowsPrivateEventLifetime,
+)
 from .private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -54,6 +58,7 @@ from .private_data_deletion import (
     _find_deletion_completion,
     _same_deletion_operation,
     _validate_deletion_sequence,
+    require_confirmed_deletion_command,
 )
 from .records import PluginInstallationKeyV1
 
@@ -106,11 +111,20 @@ class WindowsDeletionDomain(Protocol):
     def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None: ...
 
 
-class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT]):
+class _WindowsDeletionConfirmations(WindowsDeletionDomain, Protocol):
+    def is_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> bool: ...
+
+
+class WindowsPrivateDeletionTransaction(
+    _WindowsPrivateEventLifetime, _WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT],
+):
     __slots__ = ()
     state_root: Path
     state_fd: int
-    _active: bool
     _event_kind = "deletion"
     _owner_id: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
@@ -133,15 +147,24 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
     def _absent_target(self, root: Path) -> _TargetT:
         raise NotImplementedError
 
-    def _domain(self) -> WindowsDeletionDomain:
+    @property
+    def confirmations(self) -> _WindowsDeletionConfirmations | None:
         raise NotImplementedError
+
+    def _domain(self) -> WindowsDeletionDomain:
+        owner = self.confirmations
+        if owner is None:
+            raise ValueError(f"{self._label} deletion Product owner is absent")
+        return owner
 
     def _require_confirmation(
         self,
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> None:
-        raise NotImplementedError
+        owner = self.confirmations
+        if owner is None or owner.is_confirmed(plan, confirmation) is not True:
+            raise ValueError(f"{self._label} deletion confirmation is missing")
 
     def _receipt_id(
         self,
@@ -149,13 +172,6 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> str:
         raise NotImplementedError
-
-    def _close(self) -> None:
-        object.__setattr__(self, "_active", False)
-
-    def _require_active(self) -> None:
-        if not self._active:
-            raise ValueError(f"{self._label} deletion transaction is closed")
 
     @property
     def _state_root(self) -> Path:
@@ -172,6 +188,42 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
         event = _find_deletion_completion(self.events(), plan, confirmation)
         return None if event is None else event.receipt
+
+    @classmethod
+    def read_confirmed_receipt(
+        cls,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        root_for: Callable[[PluginInstallationKeyV1], Path],
+        transaction: Callable[[], AbstractContextManager[Self]],
+    ) -> PluginPrivateDataDeletionReceiptV1 | None:
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=cls._owner_id,
+            invalid=f"{cls._label} deletion command is invalid",
+        )
+        root_for(plan.installation_key)
+        with transaction() as active:
+            return active.receipt_for(plan, confirmation)
+
+    @classmethod
+    def delete_confirmed(
+        cls,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        root_for: Callable[[PluginInstallationKeyV1], Path],
+        require_confirmation_owner: Callable[[], object],
+        transaction: Callable[[], AbstractContextManager[Self]],
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=cls._owner_id,
+            invalid=f"{cls._label} deletion command is invalid",
+        )
+        root = root_for(plan.installation_key)
+        require_confirmation_owner()
+        with transaction() as active:
+            return active.execute(root, plan, confirmation)
 
     def execute(
         self,

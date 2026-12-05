@@ -167,9 +167,9 @@ def test_windows_crash_native_effect_requires_package_then_product_guards(
     monkeypatch.setattr(native_cleanup, "_rebuild_windows_lpac_cleanup_spec", lambda **_k: object())
     monkeypatch.setattr(native_cleanup, "observe_windows_worker_job_absent", lambda _n: True)
     monkeypatch.setattr(
-        backend_owner,
-        "read_coding_windows_worker_installed_backend_release",
-        lambda _p: SimpleNamespace(expectation="reviewed-backend"),
+        backend_owner.CodingWindowsWorkerInstalledBackendV1,
+        "_read",
+        staticmethod(lambda _p: SimpleNamespace(expectation="reviewed-backend")),
     )
     monkeypatch.setattr(
         native_cleanup,

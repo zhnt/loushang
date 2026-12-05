@@ -133,6 +133,197 @@ class CliProfile:
         )
 
 
+def method_work_arguments(
+    argument_namespace: str,
+    *,
+    method_help: str,
+    no_method_help: str,
+    prompt_steps_help: str,
+) -> tuple[CliArgumentSpec, ...]:
+    """Declare the Method and Work options for an opted-in Product."""
+    return (
+        CliArgumentSpec(
+            f"{argument_namespace}.method",
+            ("--method",),
+            "method",
+            owner="product",
+            help=method_help,
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.no_method",
+            ("--no-method",),
+            "no_method",
+            owner="product",
+            action="store_true",
+            help=no_method_help,
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.prompt_steps",
+            ("--prompt-steps", "-ps"),
+            "prompt_steps",
+            owner="product",
+            help=prompt_steps_help,
+        ),
+        CliArgumentSpec(f"{argument_namespace}.work_log", ("--work-log",), "work_log", owner="product"),
+        CliArgumentSpec(
+            f"{argument_namespace}.work_log_inspect",
+            ("--work-log-inspect",),
+            "work_log_inspect",
+            owner="product",
+            metavar="PATH",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.work_log_run",
+            ("--work-log-run",),
+            "work_log_run",
+            owner="product",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.work_log_inspect_format",
+            ("--work-log-inspect-format",),
+            "work_log_inspect_format",
+            owner="product",
+            choices=("text", "json", "plans", "plans-json"),
+            default="text",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.list_methods",
+            ("--list-methods",),
+            "list_methods",
+            owner="product",
+            action="store_true",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.list_methods_format",
+            ("--list-methods-format",),
+            "list_methods_format",
+            owner="product",
+            choices=("tsv", "json"),
+            default="tsv",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.show_method",
+            ("--show-method",),
+            "show_method",
+            owner="product",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.show_method_format",
+            ("--show-method-format",),
+            "show_method_format",
+            owner="product",
+            choices=("text", "json"),
+            default="text",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.show_method_plan",
+            ("--show-method-plan",),
+            "show_method_plan",
+            owner="product",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.show_method_plan_format",
+            ("--show-method-plan-format",),
+            "show_method_plan_format",
+            owner="product",
+            choices=("text", "json"),
+            default="text",
+        ),
+    )
+
+
+PLUGIN_MANAGEMENT_ROOT_OPTIONS = (
+    "--preview-current-plugins",
+    "--discover-local-plugins",
+    "--explain-plugin-operation",
+    "--repair-plugin-desired-operation",
+)
+
+
+def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpec, ...]:
+    """Declare the explicit installed Plugin preview, inventory and repair options."""
+    return (
+        CliArgumentSpec(
+            f"{argument_namespace}.preview_current_plugins",
+            ("--preview-current-plugins",),
+            "preview_current_plugins",
+            owner="product",
+            action="store_true",
+            help=(
+                "Show partial read-only installed Plugin composition evidence "
+                "as JSON (fenced Product only)."
+            ),
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_plugins",
+            ("--discover-local-plugins",),
+            "discover_local_plugins",
+            owner="product",
+            action="store_true",
+            help="List Product-declared local Plugins and native Resources without writes.",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_plugins_format",
+            ("--discover-local-plugins-format",),
+            "discover_local_plugins_format",
+            owner="product",
+            choices=("text", "json"),
+            default="text",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_query",
+            ("--discover-local-query",),
+            "discover_local_query",
+            owner="product",
+            default="",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_kind",
+            ("--discover-local-kind",),
+            "discover_local_kind",
+            owner="product",
+            choices=("all", "plugin", "skill", "prompt", "theme"),
+            default="all",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_source",
+            ("--discover-local-source",),
+            "discover_local_source",
+            owner="product",
+            choices=("all", "project_local", "user_global", "local", "builtin"),
+            default="all",
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.discover_local_limit",
+            ("--discover-local-limit",),
+            "discover_local_limit",
+            owner="product",
+            type=int,
+            default=200,
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.explain_plugin_operation",
+            ("--explain-plugin-operation",),
+            "explain_plugin_operation",
+            owner="product",
+            help=(
+                "Show partial read-only Package, handoff, and Management "
+                "evidence for one Plugin operation as JSON (fenced Product only)."
+            ),
+        ),
+        CliArgumentSpec(
+            f"{argument_namespace}.repair_plugin_desired_operation",
+            ("--repair-plugin-desired-operation",),
+            "repair_plugin_desired_operation",
+            owner="product",
+            help=(
+                "Resume one pending CLI-owned Plugin Desired State command "
+                "by its exact operation ID (fenced Product only)."
+            ),
+        ),
+    )
+
+
 def _argument(
     argument_id: str,
     *flags: str,

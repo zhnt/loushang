@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
 
+from loushang.apphost.local_application import _prepare_explicit_managed_local_launch
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedInstanceRefV1,
@@ -12,8 +14,17 @@ from loushang.apphost.managed.contracts import (
 )
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.paths import resolve_managed_admission_root
-from loushang.coding.hosted.managed.bootstrap import create_coding_managed_launch
+from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+from loushang.coding.hosted.local import CodingLocalLaunchV1
 from tests.apphost.test_managed_bootstrap import deployment as deployment
+
+_prepare_coding_test_launch = partial(
+    _prepare_explicit_managed_local_launch,
+    product_id="coding",
+    session_discovery=False,
+    make_application=CodingHostedLaunchV1,
+    make_local_launch=CodingLocalLaunchV1,
+)
 
 
 @pytest.fixture(name="tmp_path")
@@ -29,7 +40,7 @@ def invocation(deployment, tmp_path):
 
 def test_coding_launch_binds_exact_workspace_layout_and_explicit_session_roots(deployment, tmp_path):
     value = invocation(deployment, tmp_path)
-    launch = create_coding_managed_launch(
+    launch = _prepare_coding_test_launch(
         value, application_id="coding.default", endpoint="workspace",
         cwd_sessions=tmp_path / "cwd-sessions", home_sessions=tmp_path / "home-sessions",
         session_discovery=True,
@@ -57,7 +68,7 @@ def test_other_product_is_rejected_before_any_path_admission(deployment, tmp_pat
     monkeypatch.setattr(Path, "resolve", forbidden)
     for candidate in (None, other):
         with pytest.raises(ManagedContractError):
-            create_coding_managed_launch(candidate, application_id="coding.default", endpoint="workspace",
+            _prepare_coding_test_launch(candidate, application_id="coding.default", endpoint="workspace",
                                         cwd_sessions=tmp_path / "cwd", home_sessions=tmp_path / "home")
 
 
@@ -84,7 +95,7 @@ def test_explicit_session_roots_cannot_bypass_existing_disjoint_admission(deploy
     else:
         cwd = Path(getattr(deployment[4], mode))
     with pytest.raises(ValueError):
-        create_coding_managed_launch(invocation(deployment, tmp_path), application_id="coding.default",
+        _prepare_coding_test_launch(invocation(deployment, tmp_path), application_id="coding.default",
                                     endpoint="workspace", cwd_sessions=cwd, home_sessions=home)
 
 
@@ -94,7 +105,7 @@ def test_explicit_legacy_catalog_cannot_overlap_admission(deployment, tmp_path, 
     root = Path(resolve_managed_admission_root(value.namespace))
     selected = {"equal": root, "ancestor": root.parent.parent, "descendant": root / "sessions"}[relationship]
     with pytest.raises(ManagedContractError):
-        create_coding_managed_launch(
+        _prepare_coding_test_launch(
             value, application_id="coding.default", endpoint="workspace",
             cwd_sessions=selected, home_sessions=tmp_path / "other-sessions",
         )
@@ -103,5 +114,5 @@ def test_explicit_legacy_catalog_cannot_overlap_admission(deployment, tmp_path, 
 def test_explicit_scratch_is_not_a_session_root(deployment, tmp_path):
     value = replace(invocation(deployment, tmp_path), temporary_override=str(tmp_path / "scratch"))
     with pytest.raises(ManagedContractError):
-        create_coding_managed_launch(value, application_id="coding.default", endpoint="workspace",
+        _prepare_coding_test_launch(value, application_id="coding.default", endpoint="workspace",
                                     cwd_sessions=tmp_path / "scratch/hosts/sessions", home_sessions=tmp_path / "home")

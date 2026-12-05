@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
+from typing import TYPE_CHECKING, Protocol
+from typing import Literal as Literal
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_worker_policy import (
@@ -18,7 +19,6 @@ from loushang.coding.package.product_worker_policy import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
     coding_product_worker_session_fingerprint,
 )
-from loushang.harness.transcript._attached_discovery import _read_worker_session_locator
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -31,14 +31,16 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsLpacProductWorkerProfilePlan,
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
-    _bind_selected_worker_components,
-    _classify_worker_attempt_route,
+    _bind_product_worker_attempt,
     _ProductWorkerAttemptLifecycle,
-    _project_worker_attempt_status,
     _WorkerCleanupPort,
     _WorkerDomainPort,
     _WorkerReadiness,
+    _WorkerReadinessStatus,
     _WorkerRecoveryPort,
+)
+from loushang.harness.worker._product_attempt_lifecycle import (
+    _project_worker_attempt_status as _project_worker_attempt_status,
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationAuthorityPort,
@@ -88,57 +90,20 @@ class CodingProductWorkerCanaryError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingProductWorkerCanaryStatusV1:
+class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus):
     """Bounded pathless readiness projection for the Coding canary."""
 
-    code: str
     readiness: CodingWorkerCanaryReadiness
-    required: bool
-    requested_owner: Literal["current", "hosting"]
-    effective_owner: Literal["current", "hosting"]
-    receipt_fingerprint: str | None = None
-    attempt_id: str | None = None
-    owner_generation: int | None = None
     status_version: int = CODING_PRODUCT_WORKER_CANARY_VERSION
+    _status_label = "Coding Worker canary"
+    _expected_status_version = CODING_PRODUCT_WORKER_CANARY_VERSION
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.code, str) or not self.code:
-            raise ValueError("Coding Worker canary status code is invalid")
-        if self.readiness not in {
-            "current",
-            "selected",
-            "starting",
-            "ready",
-            "degraded",
-            "unavailable",
-            "rolled_back",
-        }:
-            raise ValueError("Coding Worker canary readiness is invalid")
-        if type(self.required) is not bool:
-            raise TypeError("Coding Worker canary requiredness must be boolean")
-        if self.requested_owner not in {"current", "hosting"} or (
-            self.effective_owner not in {"current", "hosting"}
-        ):
-            raise ValueError("Coding Worker canary owner is invalid")
-        if (self.receipt_fingerprint is None) != (self.attempt_id is None):
-            raise ValueError("Coding Worker canary attempt identity is incomplete")
-        if (self.attempt_id is None) != (self.owner_generation is None):
-            raise ValueError("Coding Worker canary generation identity is incomplete")
-        if self.status_version != CODING_PRODUCT_WORKER_CANARY_VERSION:
-            raise ValueError("Coding Worker canary status version is unsupported")
 
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "attemptId": self.attempt_id,
-            "code": self.code,
-            "effectiveOwner": self.effective_owner,
-            "ownerGeneration": self.owner_generation,
-            "readiness": self.readiness,
-            "receiptFingerprint": self.receipt_fingerprint,
-            "requestedOwner": self.requested_owner,
-            "required": self.required,
-            "statusVersion": self.status_version,
-        }
+# Retain the public field annotations after the dataclass has inherited defaults.
+CodingProductWorkerCanaryStatusV1.__annotations__ = {
+    **_WorkerReadinessStatus.__annotations__,
+    **CodingProductWorkerCanaryStatusV1.__annotations__,
+}
 
 
 class CodingProductWorkerCanaryDomainPort(_WorkerDomainPort, Protocol):
@@ -240,40 +205,21 @@ def bind_coding_product_worker_canary(
 ) -> CodingProductWorkerCanary:
     """Bind the sole explicit Coding Product canary; omission remains Current."""
 
-    inactive = _classify_worker_attempt_route(
-        policy,
-        receipt,
+    return _bind_product_worker_attempt(
+        attempt_type=CodingProductWorkerCanary,
         product_id=CODING_PRODUCT_ID,
-        has_start_gate=start_gate is not None,
-        reject=lambda reason: _raise("coding_worker_" + reason),
-        invalid_policy="Coding Worker canary requires typed Product policy",
-    )
-    if inactive is not None:
-        reason, readiness = inactive
-        return _current_canary(
-            code="coding_" + reason, policy=policy, readiness=readiness
-        )
-    assert policy is not None and receipt is not None
-    _validate_session(
-        policy,
+        product_label="Coding",
+        policy=policy,
         session_discovery=session_discovery,
         validate_product_session=validate_product_session,
-    )
-    from loushang.coding.package.product_worker_start_gate import (
-        CodingProductWorkerStartGate,
-        CodingWorkerStartGateError,
-    )
-
-    worker_request, native_profile, coordinator, session_port = _bind_selected_worker_components(
-        policy=policy,
+        session_fingerprint=coding_product_worker_session_fingerprint,
         posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
         windows_profile_id=CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
         failure=_canary_native_failure,
         error_code_prefix="coding_",
         receipt=receipt,
         start_gate=start_gate,
-        start_gate_type=CodingProductWorkerStartGate,
-        start_gate_error=CodingWorkerStartGateError,
+        start_gate_types=_coding_start_gate_types,
         authority=authority,
         evidence_authority=evidence_authority,
         trusted_evidence_authority_id=trusted_evidence_authority_id,
@@ -298,100 +244,15 @@ def bind_coding_product_worker_canary(
         host_identity=host_identity,
         boot_identity=boot_identity,
     )
-    return CodingProductWorkerCanary(
-        policy=policy,
-        receipt=receipt,
-        coordinator=coordinator,
-        supervisor=supervisor,
-        request=worker_request,
-        session_port=session_port,
-        native_profile=native_profile,
-        capability_binding=capability_binding,
-        capability_authority_reader=capability_authority_reader,
-        domain=domain,
-        cleanup=cleanup,
-        recovery=recovery,
-        host_identity=host_identity,
-        boot_identity=boot_identity,
-        status=_project_worker_attempt_status(
-            CodingProductWorkerCanaryStatusV1,
-            code="coding_worker_selected",
-            readiness="selected",
-            policy=policy,
-            receipt=receipt,
-            request=worker_request,
-            requested_owner="hosting",
-        ),
-        start_gate=start_gate,
-    )
 
 
-def _current_canary(
-    *,
-    code: str,
-    policy: ProductWorkerActivationPolicyV1 | None = None,
-    readiness: CodingWorkerCanaryReadiness = "current",
-) -> CodingProductWorkerCanary:
-    required = False if policy is None else policy.effective_required
-    requested_owner: Literal["current", "hosting"] = (
-        "current" if policy is None else policy.requested_owner
-    )
-    if readiness != "current":
-        requested_owner = "hosting"
-    return CodingProductWorkerCanary(
-        policy=policy,
-        receipt=None,
-        coordinator=None,
-        supervisor=None,
-        request=None,
-        session_port=None,
-        native_profile=None,
-        capability_binding=None,
-        capability_authority_reader=None,
-        domain=None,
-        cleanup=None,
-        recovery=None,
-        host_identity=None,
-        boot_identity=None,
-        status=CodingProductWorkerCanaryStatusV1(
-            code=code,
-            readiness=readiness,
-            required=required,
-            requested_owner=requested_owner,
-            effective_owner="current",
-        ),
+def _coding_start_gate_types() -> tuple[type[CodingProductWorkerStartGate], type[RuntimeError]]:
+    from loushang.coding.package.product_worker_start_gate import (
+        CodingProductWorkerStartGate,
+        CodingWorkerStartGateError,
     )
 
-
-def _validate_session(
-    policy: ProductWorkerActivationPolicyV1,
-    *,
-    session_discovery: SessionDiscoveryMetadata | None,
-    validate_product_session: Callable[[], None] | None,
-) -> None:
-    if policy.session_route == "selected" and not callable(validate_product_session):
-        _raise("coding_worker_session_product_evidence_missing")
-    if validate_product_session is not None:
-        if not callable(validate_product_session):
-            raise TypeError("Coding Worker Session validator is invalid")
-        try:
-            validate_product_session()
-        except BaseException as exc:
-            raise CodingProductWorkerCanaryError(
-                "Coding Worker Session Product profile was rejected",
-                code="coding_worker_session_product_mismatch",
-            ) from exc
-    if policy.session_route == "new":
-        if session_discovery is not None:
-            _raise("coding_worker_new_session_has_locator")
-        return
-    _read_worker_session_locator(
-        session_discovery,
-        policy.session_id,
-        fingerprint=coding_product_worker_session_fingerprint,
-        reject=lambda reason: _raise("coding_worker_" + reason),
-        expected=(policy.selected_locator_revision, policy.selected_locator_fingerprint),
-    )
+    return CodingProductWorkerStartGate, CodingWorkerStartGateError
 
 
 def _stable_reason(value: object) -> str:
@@ -402,13 +263,6 @@ def _stable_reason(value: object) -> str:
 
 def _canary_native_failure(message: str, code: str) -> CodingProductWorkerCanaryError:
     return CodingProductWorkerCanaryError(f"Coding {message}", code=code)
-
-
-def _raise(code: str) -> NoReturn:
-    raise CodingProductWorkerCanaryError(
-        "Coding Worker canary composition was rejected",
-        code=code,
-    )
 
 
 __all__ = [

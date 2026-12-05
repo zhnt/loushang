@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import json
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar, cast
 from uuid import uuid4
 
+from loushang.ai.model.selection import (
+    is_usable_model_selection,
+    normalize_model_selection,
+)
 from loushang.appserver.execution.goal_model import (
     ExecutionGoalStatusV1,
     InteractiveGoalCommandStatusV1,
@@ -16,10 +22,20 @@ from loushang.appserver.execution.goal_model import (
     InteractiveGoalReviewSubmissionV1,
     InteractiveGoalReviewV1,
     InteractiveGoalViewV1,
+    is_review_path,
+)
+from loushang.appserver.protocol import SessionIdentityV1
+from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.tasks import (
+    GoalTask,
+    changed_review_paths,
+    review_identity_digest,
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harnesswork.goal.controller import GoalController
+    from loushang.harnesswork.goal.records import GoalHistory
 
 
 _COMMAND_LIMIT = 256
@@ -31,7 +47,7 @@ class _GoalOwner(Protocol):
     def controller(self) -> GoalController: ...
 
 
-OwnerT = TypeVar("OwnerT", bound=_GoalOwner)
+OwnerT = TypeVar("OwnerT", bound=_GoalOwner, contravariant=True)
 
 
 class HostedGoalCommands(Generic[OwnerT]):
@@ -150,10 +166,11 @@ class HostedGoalCommands(Generic[OwnerT]):
 
     @staticmethod
     def _change_state(owner: OwnerT, goal_id: str, action: str, reason: str) -> None:
+        from loushang.harnesswork.integrations.goal_run import control_observed_goal
+
         state = owner.controller.query(goal_id)
-        owner.controller.control(
-            goal_id, action, command_id=f"hosted-{uuid4().hex}",
-            revision=state.revision, epoch=state.epoch, reason=reason,
+        control_observed_goal(
+            owner, goal_id, state, action, command_id=f"hosted-{uuid4().hex}", reason=reason,
         )
 
     async def _run(
@@ -195,15 +212,47 @@ class HostedGoalCommands(Generic[OwnerT]):
             await asyncio.shield(task)
 
 
-class _AttachedGoalOwner(_GoalOwner, Protocol):
+class _ReviewGoalOwner(_GoalOwner, Protocol):
+    async def review_basis(self, goal_id: str) -> str: ...
+
+    def review_check_status(self, goal_id: str, snapshot) -> tuple[int, bool]: ...
+
+
+class _AttachedGoalOwner(_ReviewGoalOwner, Protocol):
     @property
     def _closing(self) -> bool: ...
+
+    @classmethod
+    async def attach(cls, *, session: AgentProductSession) -> Self: ...
+
+    @staticmethod
+    def require_session_tools(session: AgentProductSession, workspace: Path) -> None: ...
+
+    async def create_task(
+        self, task: GoalTask, *, check_current: Callable[[], None],
+    ) -> str: ...
 
     async def close(self) -> None: ...
 
 
+async def summarize_review(owner: _ReviewGoalOwner, goal_id: str) -> InteractiveGoalReviewV1:
+    """Project the recorded review basis without exposing source content."""
+    identity = await owner.review_basis(goal_id)
+    snapshot = json.loads(identity)["inventory"]
+    state = owner.controller.query(goal_id)
+    initial = state.metadata["initial_inventory"]
+    if not isinstance(initial, Mapping):
+        raise GoalError("Goal creation inventory unavailable")
+    changed = changed_review_paths(snapshot.keys() | initial.keys(), snapshot, initial)
+    names = tuple(path for path in changed if is_review_path(path))[:100]
+    count, satisfied = owner.review_check_status(goal_id, snapshot)
+    return InteractiveGoalReviewV1(
+        goal_id, state.revision, state.epoch, review_identity_digest(identity), names,
+        len(changed) != len(names), count, satisfied,
+    )
+
+
 AttachedOwnerT = TypeVar("AttachedOwnerT", bound=_AttachedGoalOwner)
-_ReviewOwnerT = TypeVar("_ReviewOwnerT", bound=_AttachedGoalOwner)
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,32 +264,71 @@ class _InteractiveGoalStatus:
     execution_unresolved: bool
 
 
-class _HostedGoalAttachment(Generic[AttachedOwnerT]):
+_HostedGoalSessionT = TypeVar("_HostedGoalSessionT", bound="AgentProductSession")
+
+
+class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
     """Own a Goal attachment from construction through same-owner close retry."""
+
+    if TYPE_CHECKING:
+        @staticmethod
+        def _goal_type() -> type[AttachedOwnerT]: ...
+
+        @staticmethod
+        def _goal_construction_error() -> type[RuntimeError]: ...
+
+        def _read_goal_history(self) -> GoalHistory | None: ...
 
     def __init__(
         self,
         *,
         commands: HostedGoalCommands[AttachedOwnerT],
+        session: _HostedGoalSessionT,
+        identity: SessionIdentityV1,
+        workspace: Path,
         closing: Callable[[], bool],
+        execution_idle: Callable[[], bool],
+        title_pending: Callable[[], bool],
     ) -> None:
         self._goal_commands = commands
+        self._session = session
+        self.identity = identity
+        self._workspace = workspace
         self._closing = closing
+        self._execution_idle = execution_idle
+        self._title_pending = title_pending
         self._interactive_goal_owner: AttachedOwnerT | None = None
         self._interactive_goal_id: str | None = None
         self._interactive_goal_lock = asyncio.Lock()
 
-    def _require_interactive_goal_admission(self) -> None:
-        raise NotImplementedError
+    def _matches_goal_session(self) -> bool:
+        return (
+            self._session.session_id == self.identity.session_id
+            and Path(self._session.session_manager.get_cwd()).resolve() == self._workspace
+        )
 
-    async def _attach_goal(
-        self,
-        *,
-        open_owner: Callable[[], Awaitable[AttachedOwnerT]],
-        create_task: Callable[[AttachedOwnerT, Callable[[], None]], Awaitable[str]],
-        construction_error: type[RuntimeError],
-        check_current: Callable[[], None] | None,
+    def _require_interactive_goal_admission(self) -> None:
+        session = self._session
+        if self._closing() or not session.execution_available:
+            raise GoalError("Hosted Session is unavailable for an interactive Goal")
+        if not self._execution_idle():
+            raise GoalError("Hosted execution is busy, closing, or reserved for a fixed profile")
+        if self._title_pending():
+            raise GoalError("Hosted Session is finishing title generation")
+        if not is_usable_model_selection(normalize_model_selection(session.agent.model)):
+            raise GoalError("Interactive Goal requires the current Hosted model")
+        if not session.session_manager.is_persisted():
+            raise GoalError("Interactive Goal requires a persistent Transcript")
+        if not self._matches_goal_session():
+            raise GoalError("Interactive Goal requires the original Hosted Session and Workspace")
+
+    async def create_interactive_goal(
+        self, target: str, *, check_current: Callable[[], None] | None = None,
     ) -> _InteractiveGoalStatus:
+        """Bind the current Session and record one user target."""
+        construction_error = self._goal_construction_error()
+        goal_type = self._goal_type()
+        task = GoalTask(target)
         if self._interactive_goal_lock.locked():
             raise self._goal_commands._error("Interactive Goal ownership is already changing")
         async with self._interactive_goal_lock:
@@ -249,15 +337,12 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
                 check_current()
             if self._interactive_goal_owner is not None:
                 raise self._goal_commands._error("Hosted Session already owns an interactive Goal")
-            try:
-                owner = await open_owner()
-            except construction_error as error:
-                # The construction error carries the original owner for a close retry.
-                self._interactive_goal_owner = cast(
-                    AttachedOwnerT, getattr(error, "owner")
-                )
-                raise
-            self._interactive_goal_owner = owner
+            from loushang.harnesswork.integrations.goal_run import attach_goal_owner
+
+            owner = await attach_goal_owner(
+                lambda: goal_type.attach(session=self._session),
+                self._retain_interactive_goal_owner, construction_error,
+            )
 
             def check_publication() -> None:
                 self._require_interactive_goal_admission()
@@ -265,7 +350,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
                     check_current()
 
             try:
-                goal_id = await create_task(owner, check_publication)
+                goal_id = await owner.create_task(task, check_current=check_publication)
             except BaseException as error:
                 try:
                     await self._close_interactive_goal_locked()
@@ -274,6 +359,9 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
                 raise
             self._interactive_goal_id = goal_id
             return self._interactive_goal_status(owner, goal_id)
+
+    def _retain_interactive_goal_owner(self, owner: AttachedOwnerT) -> None:
+        self._interactive_goal_owner = owner
 
     def _review_available(self, owner: _GoalOwner, goal_id: str) -> bool:
         state = owner.controller.query(goal_id)
@@ -304,17 +392,51 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             review_available=self._review_available(owner, goal_id),
         )
 
-    def _require_goal_idle(self) -> None:
-        raise NotImplementedError
+    async def interactive_goal_view(self) -> InteractiveGoalViewV1:
+        goal_type = self._goal_type()
+        from loushang.harness.journal._owned_io import settled_io
+        from loushang.harness.session.execution_admission import (
+            SessionExecutionUnavailable,
+        )
+        from loushang.harnesswork.goal import GoalError
 
-    async def _read_attached_goal_review(
-        self,
-        goal_id: str,
-        *,
-        check_current: Callable[[], None],
-        review_owner: type[_ReviewOwnerT],
-        summarize: Callable[[_ReviewOwnerT, str], Awaitable[InteractiveGoalReviewV1]],
+        attached = self._attached_interactive_goal_view()
+        if attached is not None:
+            return attached
+        if not self._matches_goal_session() or not self._session.session_manager.is_persisted():
+            return InteractiveGoalViewV1("not_ready")
+        try:
+            history = await settled_io(self._read_goal_history)
+        except (GoalError, OSError):
+            # A creator may have acquired the original journal while this read was in flight.
+            attached = self._attached_interactive_goal_view()
+            if attached is not None:
+                return attached
+            raise
+        attached = self._attached_interactive_goal_view()
+        if attached is not None:
+            return attached
+        if history is not None and history.goals:
+            return InteractiveGoalViewV1("historical")
+        try:
+            self._require_interactive_goal_admission()
+            self._session.runtime.execution_admission.require_current()
+            goal_type.require_session_tools(self._session, self._workspace)
+        except (GoalError, SessionExecutionUnavailable):
+            return InteractiveGoalViewV1("not_ready")
+        return InteractiveGoalViewV1("ready")
+
+    def _require_goal_idle(self) -> None:
+        self._require_interactive_goal_admission()
+        admission = self._session.runtime.execution_admission
+        admission.require_current()
+        if admission.execution_reserved:
+            raise GoalError("Session already reserved")
+
+    async def interactive_goal_review(
+        self, goal_id: str, *, check_current: Callable[[], None],
     ) -> InteractiveGoalReviewV1:
+        review_owner = self._goal_type()
         if self._interactive_goal_lock.locked():
             raise self._goal_commands._error("current hosted Goal busy")
         async with self._interactive_goal_lock:
@@ -323,7 +445,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             if not isinstance(owner, review_owner) or not self._review_available(owner, goal_id):
                 raise self._goal_commands._error("current hosted Goal is not ready for review")
             check_current()
-            result = await summarize(owner, goal_id)
+            result = await summarize_review(owner, goal_id)
             self._current_goal_owner(goal_id)
             check_current()
             return result
@@ -396,3 +518,15 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
     @property
     def goal_command_running(self) -> bool:
         return self._goal_commands.running
+
+    @property
+    def execution_available(self) -> bool:
+        return (
+            not self.goal_command_running
+            and not self._interactive_goal_lock.locked()
+            and self._session.execution_available
+            and (
+                self._interactive_goal_owner is None
+                or not self._session.runtime.execution_admission.execution_reserved
+            )
+        )

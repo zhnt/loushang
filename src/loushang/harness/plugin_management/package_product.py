@@ -37,7 +37,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.commit_records import 
     VerifiedArtifactRefV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.committed_sets import (
-    PackageCommittedSetGcTombstoneV1,
     PackageCommittedSetJournal,
     PackageCommittedSetRecordV1,
 )
@@ -128,16 +127,10 @@ class CommittedSetPackageRevisionProjection:
     ) -> PluginPackageRevisionRefV1:
         if not isinstance(request, PackageDesiredStateCommitRequestV1):
             raise TypeError("Package desired-state commit request is required")
-        record = self.committed_sets.current(request.operation_id)
+        record, root_tombstoned = self.committed_sets.current_with_tombstone(request.operation_id)
         if record is None:
             raise ValueError("Package desired revision lacks a committed set")
-        return _project_committed_record(
-            request,
-            record,
-            root_tombstoned=self.committed_sets.is_tombstoned(
-                record.committed_set.root_ref.ref_id
-            ),
-        )
+        return _project_committed_record(request, record, root_tombstoned=root_tombstoned)
 
     def inventory_revision(self) -> int:
         return self.desired_state.snapshot().inventory_revision
@@ -869,29 +862,9 @@ class PackageProductSelectedRootReader:
             )
         binding = matches[0]
         request = binding.request
-        if read_only:
-            committed_events = self.committed_sets.read_events()
-            committed_record = next(
-                (
-                    event
-                    for event in committed_events
-                    if isinstance(event, PackageCommittedSetRecordV1)
-                    and event.operation_id == request.operation_id
-                ),
-                None,
-            )
-            root_tombstoned = any(
-                isinstance(event, PackageCommittedSetGcTombstoneV1)
-                and event.root_ref_id == request.root_ref.ref_id
-                for event in committed_events
-            )
-        else:
-            committed_record = self.committed_sets.current(request.operation_id)
-            root_tombstoned = (
-                self.committed_sets.is_tombstoned(request.root_ref.ref_id)
-                if committed_record is not None
-                else False
-            )
+        committed_record, root_tombstoned = self.committed_sets.current_with_tombstone(
+            request.operation_id, root_ref_id=request.root_ref.ref_id, read_only=read_only,
+        )
         try:
             projected = (
                 _project_committed_record(

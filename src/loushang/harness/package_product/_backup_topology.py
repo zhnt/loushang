@@ -14,9 +14,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 if TYPE_CHECKING:
+    from loushang.harness.plugin_management._private_data_backup_windows import (
+        WindowsPrivateArchiveIO,
+    )
     from loushang.harness.plugin_management._private_data_expiry import (
         ExpiryPlan,
         PrivateDataBackupExpiryConfirmationWire,
@@ -27,11 +30,13 @@ if TYPE_CHECKING:
         PluginBackupRetentionStatus,
     )
     from loushang.harness.plugin_management.private_data_backup import (
+        PrivateArchiveCodec,
         PrivateDataBackupReceiptWire,
+        S,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-    from loushang.harness.resources.packages._private_tree_windows import (
-        PrivateWindowsTreeIO,
+    from loushang.harness.resources.packages._private_tree_posix import (
+        PrivatePosixTreeIO,
     )
 
 from loushang.harness.journal._rooted_io import RootedFileIO
@@ -64,6 +69,30 @@ from ._legacy_runtime import _FencedRuntime
 from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
 _ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WorkerBackupAbsenceFields:
+    """Read-only evidence from a topology that admits no Worker backup writer."""
+
+    __slots__ = ()
+    attempt_id: str
+    owner_revision: str
+    worker_backup_supported: Literal[False]
+    references: tuple[()]
+
+
+_ObservationT = TypeVar("_ObservationT", bound=WorkerBackupAbsenceFields)
+_RetentionReceiptT = TypeVar("_RetentionReceiptT", bound="PrivateDataBackupReceiptWire")
+
+
+class _BackupRetentionLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+    @property
+    def private_data_base(self) -> Path: ...
+    @property
+    def package_root(self) -> Path: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -201,10 +230,19 @@ class ProductBackupTopology:
     def require_writer(
         self,
         product: _ProductSessionOwner,
+        *,
+        kind: str,
+        kind_error: str,
     ) -> None:
+        """Admit a writer against the observed Product topology and its kind."""
         self._require_product(product)
         with product.gc_gate.read_guard():
             self._read_product(product)
+        self.require_kind(kind, error=kind_error)
+
+    def require_kind(self, kind: str, *, error: str) -> None:
+        if kind not in self.supported_kinds():
+            raise ValueError(error)
 
     def read_for_worker(
         self,
@@ -218,6 +256,25 @@ class ProductBackupTopology:
             raise ValueError(f"{self.product_label} Worker backup attempt is invalid")
         product.assert_root_gc_authority_current()
         return self._read_product(product)
+
+    def observe_worker_backup_absence(
+        self, product: _ProductSessionOwner, *, attempt_id: str, worker_kind: str,
+        observation: Callable[[str, str, Literal[False], tuple[()]], _ObservationT],
+    ) -> _ObservationT:
+        """Attest absence only after reading the topology under the caller's GC guard."""
+        revision = self.read_for_worker(product, attempt_id=attempt_id)
+        if worker_kind in self.supported_kinds():
+            raise ValueError(f"{self.product_label} Worker backup references need an owner inventory")
+        return observation(attempt_id, revision, False, ())
+
+    def validate_worker_backup_absence(self, evidence: WorkerBackupAbsenceFields) -> None:
+        if (
+            type(evidence.attempt_id) is not str or _ATTEMPT_ID.fullmatch(evidence.attempt_id) is None
+            or type(evidence.owner_revision) is not str
+            or re.fullmatch(re.escape(self.revision_prefix) + r"[0-9a-f]{64}", evidence.owner_revision) is None
+            or evidence.worker_backup_supported is not False or evidence.references != ()
+        ):
+            raise ValueError(f"{self.product_label} Worker backup observation is invalid")
 
     def _read_product(
         self,
@@ -305,21 +362,40 @@ class BackupRetentionProjection:
     def read_posix(
         self,
         epoch: PackageProductPosixFencedRuntimeOwner,
-        key: PluginInstallationKeyV1,
+        layout: _BackupRetentionLayout,
         *,
-        read_expiry: Callable[[], tuple[PrivateDataBackupExpiryEventWire, ...]],
-        retained_receipts: Callable[[str | None], tuple[PrivateDataBackupReceiptWire, ...]],
+        installation_key: Callable[[str], PluginInstallationKeyV1],
+        parent_for: Callable[[PluginInstallationKeyV1], Path],
+        read_expiry: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]],
+        io: PrivatePosixTreeIO,
+        codec: PrivateArchiveCodec[S, _RetentionReceiptT],
         label: str,
     ) -> PluginBackupRetentionSnapshotV1:
-        """Project expiry and archive evidence under an already checked Product epoch."""
+        """Reopen expiry and archive evidence under the current Product epoch."""
+        from loushang.harness.plugin_management.private_data_backup import (
+            enumerate_private_archives,
+        )
+
+        epoch.assert_current()
+        key = installation_key(layout.scope_id)
+
         def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
-            events = read_expiry()
+            events = read_expiry(epoch.control_root / "product-state")
             return (events[-1] if events else None), True
+
+        def retained_receipts(
+            tombstone: str | None, _: PrivateDataBackupExpiryEventWire | None
+        ) -> tuple[_RetentionReceiptT, ...]:
+            parent = parent_for(key)
+            return enumerate_private_archives(
+                layout.private_data_base, parent, key, io=io, codec=codec,
+                allowed_tombstone=tombstone,
+            )
 
         status, receipt_id, receipts, trust = _observe_retention(
             key,
             read_latest=read_latest,
-            retained_receipts=lambda tombstone, _: retained_receipts(tombstone),
+            retained_receipts=retained_receipts,
             tombstone_name=self.tombstone_name,
             closed_archive_phases=("completed",),
             reappeared_error=f"{label} expired backup reappeared",
@@ -333,13 +409,12 @@ class BackupRetentionProjection:
     def read_windows(
         self,
         product: WindowsLocalWheelProductSessionOwner,
-        key: PluginInstallationKeyV1,
+        layout: _BackupRetentionLayout,
         *,
-        tree_io: PrivateWindowsTreeIO,
+        installation_key: Callable[[str], PluginInstallationKeyV1],
+        parent_for: Callable[[PluginInstallationKeyV1], Path],
+        archive: WindowsPrivateArchiveIO[S, _RetentionReceiptT],
         read_expiry: Callable[[Path, int], tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None]],
-        retained_receipts: Callable[
-            [str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
-        ],
         label: str,
     ) -> PluginBackupRetentionSnapshotV1:
         """Read one Product's complete receipt-backed retention under its GC scope."""
@@ -348,6 +423,8 @@ class BackupRetentionProjection:
             private_windows_directory,
         )
 
+        key = installation_key(layout.scope_id)
+
         def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
             state = product.desired_state.snapshot().installation(key)
             state_identity = inspect_windows_product_private_directory_identity(product.state_root)
@@ -355,7 +432,7 @@ class BackupRetentionProjection:
                 WindowsPrivateDirectoryAcl() as acl,
                 private_windows_directory(product.state_root, acl=acl) as fd,
             ):
-                if tree_io.directory_identity(fd) != state_identity:
+                if archive.io.directory_identity(fd) != state_identity:
                     raise ValueError(f"{label} expiry state changed")
                 events, staged = read_expiry(product.state_root, fd)
             current_identity = inspect_windows_product_private_directory_identity(product.state_root)
@@ -375,8 +452,10 @@ class BackupRetentionProjection:
             status, expiry_receipt_id, receipts, trust = _observe_retention(
                 key,
                 read_latest=read_latest,
-                retained_receipts=lambda tombstone, pending: retained_receipts(
-                    tombstone, pending.plan.backup_id if pending is not None else None
+                retained_receipts=lambda tombstone, pending: archive.retained_receipts(
+                    parent_for(key), key, package_root=lambda: layout.package_root,
+                    allowed_tombstone=tombstone,
+                    pending_backup_id=pending.plan.backup_id if pending is not None else None,
                 ),
                 tombstone_name=self.tombstone_name,
                 closed_archive_phases=("renamed", "completed"),

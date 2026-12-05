@@ -12,12 +12,14 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
 from importlib.metadata import PackageNotFoundError
 from operator import attrgetter
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
+    Generic,
     Literal,
     NamedTuple,
     Protocol,
@@ -61,12 +63,19 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product._legacy_runtime import (
         _FencedRuntime,
-        _LegacyStateRoots,
     )
     from loushang.harness.package_product._plugin_bootstrap import (
         FreshProductBootstrap,
         _CutoverReview,
         _FreshCutoverT,
+        _FreshWorkspaceLayout,
+    )
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PosixLocalWheelProductSessionOwner,
+    )
+    from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
+    from loushang.harness.plugin_management._private_data_records import (
+        PrivateDataRestorePlanWire,
     )
     from loushang.harness.plugin_management.application import (
         PluginManagementInstallationViewV1,
@@ -74,10 +83,16 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.desired_command import (
         PluginDesiredCommandAuthorityV1,
     )
+    from loushang.harness.plugin_management.private_data_confirmation import (
+        PluginPrivateDataConfirmationJournal,
+    )
+    from loushang.harness.plugin_management.private_data_deletion import (
+        PluginPrivateDataDeletionOwnerPort,
+    )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 _RecordT = TypeVar("_RecordT")
-_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_LegacyStateRoots")
+_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_FreshWorkspaceLayout")
 
 
 class PackageCutoverReviewRoute(NamedTuple):
@@ -188,7 +203,7 @@ def run_package_cutover_operator(
 
     def execute(workspace: Path) -> dict[str, object] | int:
         layout = resolve_layout(workspace)
-        epoch = bootstrap.resolve_epoch(layout)
+        epoch = bootstrap.cutover.resolve_epoch(layout)
         if action == "backup":
             return write_package_operator_result(inspect_backup(layout).to_dict())
         windows = os.name == "nt"
@@ -332,6 +347,10 @@ class _PrivateDataPlan(_PrivateDataRecord, Protocol):
 
 
 _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
+_RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
+_ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
+_ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
+_LayoutT = TypeVar("_LayoutT")
 
 
 class _PrivateDataRestoreOutcome(Protocol):
@@ -345,6 +364,32 @@ class _PrivateDataRestoreOutcome(Protocol):
     def restore_id(self) -> str: ...
 
 
+_RestoreWireT = TypeVar("_RestoreWireT", bound="PrivateDataRestorePlanWire")
+_ExpiryWireT = TypeVar("_ExpiryWireT", bound="ExpiryPlan")
+_DeletionJournalT = TypeVar("_DeletionJournalT")
+
+
+class _PosixPrivateDataRestoreCommands(Protocol[_RestorePlanContra]):
+    def _restore(
+        self,
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        *,
+        expected_plan: _RestorePlanContra,
+        operator_submission: bool,
+    ) -> _PrivateDataRestoreOutcome: ...
+
+
+class _PosixPrivateDataExpiryCommands(Protocol[_ExpiryPlanContra, _ExpiryConfirmationContra]):
+    def confirm(
+        self, plan: _ExpiryPlanContra, /, *, actor_id: str, policy_revision: str,
+    ) -> _PrivateDataRecord: ...
+
+    def expire(
+        self, plan: _ExpiryPlanContra, confirmation: _ExpiryConfirmationContra, /,
+    ) -> _PrivateDataRecord: ...
+
+
 class _PrivateDataAccess(Protocol):
     def status(self) -> _PrivateDataRecord: ...
     def retain(self) -> _PrivateDataRecord: ...
@@ -352,6 +397,238 @@ class _PrivateDataAccess(Protocol):
     def deletion_preview(self) -> _PrivateDataPlan: ...
     def restore_preview(self, backup_id: str, /) -> _PrivateDataPlan: ...
     def backup_expiry_preview(self, backup_id: str, confirmation_id: str, /) -> _PrivateDataPlan: ...
+
+
+class _PosixPrivateDataAccess(_PrivateDataAccess, Protocol):
+    def confirm_restore(self, backup_id: str, /) -> _PrivateDataRecord: ...
+    def verify_restore_confirmation(
+        self, backup_id: str, confirmation_id: str, /
+    ) -> _PrivateDataRecord: ...
+
+
+_WindowsPrivateDataAccessT = TypeVar("_WindowsPrivateDataAccessT", bound=_PrivateDataAccess)
+
+
+class _WindowsPrivateDataCommands(
+    _PrivateDataAccess,
+    Protocol[_RestorePlanContra, _ExpiryPlanContra, _ExpiryConfirmationContra],
+):
+    def restore(self, plan: _RestorePlanContra, /) -> _PrivateDataRestoreOutcome: ...
+    def restore_confirm(self, plan: _RestorePlanContra, /) -> _PrivateDataRecord: ...
+    def restore_confirm_verify(
+        self, plan: _RestorePlanContra, confirmation_id: str, /
+    ) -> _PrivateDataRecord: ...
+    def backup_expiry_confirm(
+        self, plan: _ExpiryPlanContra, /, *, actor_id: str, policy_revision: str
+    ) -> _PrivateDataRecord: ...
+    def backup_expire(
+        self, plan: _ExpiryPlanContra, confirmation: _ExpiryConfirmationContra, /
+    ) -> _PrivateDataRecord: ...
+    def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1: ...
+    def deletion_confirm(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        /,
+        *,
+        actor_id: str,
+        policy_revision: str,
+    ) -> object: ...
+    def delete_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        /,
+    ) -> _PrivateDataRecord: ...
+
+
+def private_data_operator_platform(
+    os_name: str, system_platform: str,
+) -> Literal["posix", "windows"] | None:
+    """Select an admitted private-data operator route for the native platform."""
+    if os_name == "nt":
+        return "windows"
+    if os_name == "posix" and system_platform.startswith("linux"):
+        return "posix"
+    return None
+
+
+def run_private_data_operator(
+    argv: Sequence[str] | None,
+    *,
+    product_label: str,
+    installation_name: str,
+    plugin_id: str,
+    platform: Callable[[], Literal["posix", "windows"] | None],
+    resolve_layout: Callable[[Path], _LayoutT],
+    open_posix: Callable[[Path], _PosixPrivateDataAccess],
+    open_windows: Callable[[Path, _LayoutT], _WindowsPrivateDataAccessT],
+    run_posix_action: Callable[[Path, _LayoutT, Namespace], dict[str, object]],
+    run_windows_action: Callable[[_WindowsPrivateDataAccessT, Namespace], dict[str, object]],
+) -> int:
+    """Run the standalone private-data CLI with the Product's admitted clients."""
+    label = f"{product_label} private-data"
+    parser = ArgumentParser(prog="loushang-plugin-private-data")
+    parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
+    parser.add_argument("--plugin-id", required=True, help=f"currently only {plugin_id}")
+    add_private_data_operator_commands(parser, installation_name=installation_name)
+    args = parser.parse_args(argv)
+
+    selected = platform()
+    if selected is None:
+        sys.stderr.write(f"{label} command refused: platform_unsupported\n")
+        return 1
+    if args.plugin_id != plugin_id:
+        sys.stderr.write(f"{label} command refused: plugin_type_unopened\n")
+        return 1
+
+    def execute(workspace: Path) -> dict[str, object]:
+        layout = resolve_layout(workspace)
+        if selected == "windows":
+            windows = open_windows(workspace, layout)
+            if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
+                return run_private_data_access(windows, args)
+            return run_windows_action(windows, args)
+        if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
+            return run_private_data_access(open_posix(workspace), args)
+        if args.action in {"restore-confirm", "restore-confirm-verify"}:
+            posix = open_posix(workspace)
+            return run_private_data_restore_confirmation(
+                args, target=args.backup_id, confirm=posix.confirm_restore,
+                verify=posix.verify_restore_confirmation,
+            )
+        return run_posix_action(workspace, layout, args)
+
+    return run_package_operator_command(
+        args.workspace,
+        execute,
+        not_directory=f"{product_label} workspace is not a directory",
+        refused=f"{label} command refused",
+        failure_reason="operation_refused",
+    )
+
+
+def run_posix_private_data_action(
+    workspace: Path,
+    layout: _LayoutT,
+    args: Namespace,
+    *,
+    product_label: str,
+    open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
+    installation_key: Callable[[_LayoutT], PluginInstallationKeyV1],
+    restore_owner: Callable[
+        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
+    ],
+    expiry_owner: Callable[
+        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
+    ],
+    deletion_owner: Callable[
+        [_LayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
+        PluginPrivateDataDeletionOwnerPort,
+    ],
+    deletion_journal: Callable[[Path], _DeletionJournalT],
+    records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
+    actor_id: Callable[[], str],
+) -> dict[str, object]:
+    """Execute a submitted mutation under its original POSIX Product fence."""
+    from loushang.harness.package_product._private_data_custody import (
+        hold_posix_private_data_product,
+    )
+    from loushang.harness.plugin_management.private_data_deletion import (
+        PluginPrivateDataDeletionCoordinator,
+    )
+    from loushang.harness.plugin_management.private_data_deletion_journal import (
+        bind_private_data_journals,
+    )
+
+    label = f"{product_label} private-data"
+    with hold_posix_private_data_product(
+        open_application(layout, workspace), error=f"{label} Product owner is unsupported",
+    ) as product:
+        if args.action == "restore":
+            key = installation_key(layout)
+            owner = restore_owner(layout, product)
+            plan = records.read_restore(args.plan_file, installation=key)
+            return run_private_data_restore(
+                args, plan,
+                restore=lambda accepted: owner._restore(
+                    key, accepted.backup_id, expected_plan=accepted, operator_submission=True,
+                ),
+                refused=records.restore_refused,
+            )
+        if args.action in {"backup-expiry-confirm", "backup-expire"}:
+            key = installation_key(layout)
+            expiry_plan = records.read_expiry(args.plan_file, installation=key)
+            expiry = expiry_owner(layout, product)
+            return run_private_data_expiry(
+                args, expiry_plan, confirm=expiry.confirm, expire=expiry.expire,
+                read_confirmation=records.read_expiry_confirmation, actor_id=actor_id,
+                policy_revision=records.expiry_policy_revision, refused=records.expiry_refused,
+            )
+
+        product.assert_root_gc_authority_current()
+        confirmations, deletion = bind_private_data_journals(product.state_root, deletion_journal)
+        coordinator = PluginPrivateDataDeletionCoordinator(
+            deletion_owner(layout, product, confirmations, deletion), confirmation_authority=confirmations,
+        )
+        key = installation_key(layout)
+        return run_private_data_deletion(
+            args, records,
+            preview=lambda: coordinator.preview(key),
+            record=lambda plan, confirmation: confirmations.record_confirmation(
+                plan, confirmation, actor_id=actor_id(), policy_revision=records.deletion_policy_revision,
+            ),
+            delete=coordinator.delete,
+            confirmation_prefix=records.deletion_confirmation_prefix,
+            label=label,
+            preview_first=True,
+            installation_key=key,
+        )
+
+
+def run_windows_private_data_action(
+    client: _WindowsPrivateDataCommands[_RestoreWireT, _ExpiryWireT, _RecordT],
+    args: Namespace,
+    *,
+    records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
+    read_confirmation_target: Callable[[Namespace], _RestoreWireT],
+    actor_id: str,
+    label: str,
+) -> dict[str, object]:
+    """Select the operation after the native client has been admitted."""
+    action = args.action
+    if action in {"restore-confirm", "restore-confirm-verify"}:
+        return run_private_data_restore_confirmation(
+            args, target=read_confirmation_target(args),
+            confirm=client.restore_confirm, verify=client.restore_confirm_verify,
+        )
+    if action == "restore":
+        return run_private_data_restore(
+            args, records.read_restore(args.plan_file),
+            restore=client.restore, refused=records.restore_refused,
+        )
+    if action in {"backup-expiry-confirm", "backup-expire"}:
+        return run_private_data_expiry(
+            args, records.read_expiry(args.plan_file),
+            confirm=client.backup_expiry_confirm, expire=client.backup_expire,
+            read_confirmation=records.read_expiry_confirmation,
+            actor_id=lambda: actor_id, policy_revision=records.expiry_policy_revision,
+            refused=records.expiry_refused,
+        )
+    if action in {"confirm", "delete"}:
+        return run_private_data_deletion(
+            args, records,
+            preview=client.deletion_preview,
+            record=lambda plan, confirmation: client.deletion_confirm(
+                plan, confirmation, actor_id=actor_id,
+                policy_revision=records.deletion_policy_revision,
+            ),
+            delete=client.delete_confirmed,
+            confirmation_prefix=records.deletion_confirmation_prefix,
+            label=label,
+            preview_first=False,
+        )
+    raise ValueError(f"{label} command action is invalid")
 
 
 def run_private_data_access(
@@ -511,11 +788,15 @@ class _PackageRepairOperatorResult(PackageRepairResultPort, Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
+class _PackageRepairOperatorClient(Protocol):
+    def perform(self, action: PackageRepairActionV1, operation_id: str) -> _PackageRepairOperatorResult: ...
+
+
 def run_package_repair_operator(
     argv: Sequence[str] | None,
     *,
     product_label: str,
-    perform: Callable[[str, PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    open_client: Callable[[str], _PackageRepairOperatorClient],
 ) -> int:
     """Parse explicit repair actions and report the exact operation result."""
     parser = ArgumentParser(prog="loushang-package-repair")
@@ -539,7 +820,7 @@ def run_package_repair_operator(
         action.add_argument("operation_id", help="exact Package operation ID")
     args = parser.parse_args(argv)
     try:
-        result = perform(args.workspace, args.action, args.operation_id)
+        result = open_client(args.workspace).perform(args.action, args.operation_id)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
         reason = package_operator_error_code(error, fallback="package_repair_unavailable")
         sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
@@ -549,9 +830,10 @@ def run_package_repair_operator(
 
 
 def execute_package_repair_terminal_command(
+    workspace: str | Path,
     text: str,
     *,
-    perform: Callable[[PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    open_client: Callable[[str | Path], _PackageRepairOperatorClient],
     result_type: type[_PackageRepairOperatorResult],
 ) -> HostActionResult:
     """Execute one explicit terminal repair without exposing Product details."""
@@ -567,7 +849,7 @@ def execute_package_repair_terminal_command(
         return HostActionResult(error_message="Usage: /plugins repair-package ACTION OPERATION_ID")
     action, operation_id = tokens[2:]
     try:
-        result = perform(cast(PackageRepairActionV1, action), operation_id)
+        result = open_client(workspace).perform(cast(PackageRepairActionV1, action), operation_id)
         if not isinstance(result, result_type) or result.operation_id != operation_id:
             raise ValueError("Package repair result changed identity")
         if action in PACKAGE_REPAIR_INSPECTIONS_V1:
@@ -643,6 +925,67 @@ class PackageOperatorRecordInput:
         return record
 
 
+@dataclass(frozen=True, slots=True)
+class PrivateDataOperatorProfile(
+    PackageOperatorRecordInput, Generic[_RestoreWireT, _ExpiryWireT, _RecordT]
+):
+    """Read the same operator documents through either native Product route."""
+
+    installation_label: str
+    restore_plan_type: type[_RestoreWireT]
+    expiry_plan_type: type[_ExpiryWireT]
+    decode_expiry_confirmation: Callable[[object], _RecordT]
+    deletion_policy_revision: str
+    expiry_policy_revision: str
+    deletion_confirmation_prefix: str
+
+    @property
+    def restore_refused(self) -> str:
+        return f"{self.installation_label} restore plan was not accepted"
+
+    @property
+    def expiry_refused(self) -> str:
+        return f"{self.installation_label} backup expiry plan was not accepted"
+
+    def read_restore(
+        self, path: str | Path, *, installation: PluginInstallationKeyV1 | None = None,
+    ) -> _RestoreWireT:
+        plan = self.read_plan(
+            path, "restorePlan", self.restore_plan_type.from_dict,
+            label=f"{self.installation_label} restore preview",
+        )
+        if installation is not None:
+            self.restore_plan_type._require_binding(
+                plan, key=lambda: installation, invalid=self.restore_refused,
+            )
+        return plan
+
+    def read_windows_restore_confirmation_target(self, args: Namespace) -> _RestoreWireT:
+        if args.plan_file is None:
+            raise ValueError(f"Windows {self.installation_label} restore confirmation needs its plan")
+        return self.restore_plan_type._require_binding(
+            self.read_restore(args.plan_file), backup_id=args.backup_id,
+            invalid=f"Windows {self.installation_label} restore plan is foreign",
+        )
+
+    def read_expiry(
+        self, path: str | Path, *, installation: PluginInstallationKeyV1 | None = None,
+    ) -> _ExpiryWireT:
+        plan = self.read_plan(
+            path, "backupExpiryPlan", self.expiry_plan_type.from_dict,
+            label=f"{self.installation_label} backup expiry preview",
+        )
+        if installation is not None:
+            self.expiry_plan_type.require_installation(plan, installation, label=self.installation_label)
+        return plan
+
+    def read_expiry_confirmation(self, path: Path) -> _RecordT:
+        return self.read(
+            path, "expiryConfirmation", self.decode_expiry_confirmation,
+            label=f"{self.installation_label} backup expiry confirmation",
+        )
+
+
 def run_package_operator_command(
     workspace: str,
     execute: Callable[[Path], dict[str, object] | int],
@@ -687,6 +1030,26 @@ def preflight_product_package_wheels(
         stderr.write(f"Error: {error}\n")
         return 1
     return None
+
+
+def require_fenced_or_fresh_package_workspace(
+    workspace: Path,
+    *,
+    services: object | None,
+    resolve_layout: Callable[[Path], _FencedCliLayoutT],
+    is_fenced: Callable[[_FencedCliLayoutT], bool],
+    require_fresh: Callable[..., None],
+) -> None:
+    """Keep Wheel preflight read-only until the Product admits its storage."""
+    from loushang.harness.config.agent import SettingsManager
+
+    layout = resolve_layout(workspace)
+    if not is_fenced(layout):
+        settings = getattr(services, "settings_manager", None)
+        require_fresh(
+            layout, workspace=workspace,
+            settings_manager=settings if isinstance(settings, SettingsManager) else None,
+        )
 
 
 def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
@@ -969,6 +1332,112 @@ def run_fenced_package_removals(
                 operation_id, evidence, expected_actor_id=authority.actor_id
             )
         return 1
+
+
+class _FencedPackageCliLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound=_FencedPackageCliLayout)
+
+
+@dataclass(frozen=True, slots=True)
+class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
+    """Bind one-shot CLI operations to an existing fenced Product owner."""
+
+    product_id: str
+    admit_source: Callable[[_FencedCliLayoutT, Path], _AdmittedPackageWheel]
+    open_application: Callable[[_FencedCliLayoutT, Path], FencedOrdinaryProductApplication]
+    open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
+    removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
+    operation_prefix: str
+    runtime_prefix: str
+    removal_namespace: str
+    removal_max_attempts: int
+    program: str
+    repair_program: str
+    gc_program: str
+
+    def run_selected(
+        self,
+        layout: _FencedCliLayoutT,
+        args: AgentCliArgs,
+        *,
+        is_fenced: Callable[[_FencedCliLayoutT], bool],
+        workspace: Path,
+        stdout: TextIO,
+        stderr: TextIO,
+    ) -> int | None:
+        """Dispatch a selected fenced mutation before Session startup."""
+        if not is_fenced(layout):
+            return None
+        changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
+            ("install", args.install_packages),
+            ("update", args.update_packages),
+        )
+        for action, sources in changes:
+            if sources:
+                return self.change(
+                    layout, action=action, sources=sources, workspace=workspace,
+                    scope=args.package_scope, stdout=stdout, stderr=stderr,
+                )
+        if args.uninstall_packages:
+            return self.remove(
+                layout, plugin_ids=args.uninstall_packages, workspace=workspace,
+                scope=args.package_scope, stdout=stdout, stderr=stderr,
+            )
+        return None
+
+    def change(
+        self, layout: _FencedCliLayoutT, *,
+        action: Literal["install", "update"], workspace: Path, sources: Sequence[str],
+        scope: str, stdout: TextIO, stderr: TextIO,
+    ) -> int:
+        if not accepts_fenced_package_cli_scope(action, scope, stderr):
+            return 1
+        return run_fenced_package_changes(
+            sources,
+            action=action,
+            admit_source=partial(self.admit_source, layout),
+            open_application=partial(self.open_application, layout, workspace),
+            management=self.open_management(layout),
+            product_id=self.product_id,
+            operation_prefix=self.operation_prefix,
+            runtime_prefix=self.runtime_prefix,
+            output=self.output(workspace, stdout, stderr),
+        )
+
+    def remove(
+        self, layout: _FencedCliLayoutT, *,
+        workspace: Path, plugin_ids: Sequence[str], scope: str, stdout: TextIO, stderr: TextIO,
+    ) -> int:
+        if not accepts_fenced_package_cli_scope("uninstall", scope, stderr):
+            return 1
+        return run_fenced_package_removals(
+            plugin_ids,
+            application=self.open_management(layout),
+            authority=self.removal_authority(layout.scope_id),
+            max_attempts=self.removal_max_attempts,
+            operation_id_for_revision=partial(self.removal_operation_id, layout.scope_id),
+            output=self.output(workspace, stdout, stderr),
+        )
+
+    def output(self, workspace: Path, stdout: TextIO, stderr: TextIO) -> FencedPackageOperatorOutput:
+        workspace_args = ("--workspace", str(workspace))
+        return FencedPackageOperatorOutput(
+            program=self.program,
+            explain_command=(self.program, "--explain-plugin-operation"),
+            repair_handoff_command=(self.repair_program, *workspace_args, "repair-handoff"),
+            repair_desired_command=(self.program, "--repair-plugin-desired-operation"),
+            gc_command=(self.gc_program, *workspace_args),
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+    def removal_operation_id(self, scope_id: str, plugin_id: str, revision: int) -> str:
+        identity = sha256(f"{self.removal_namespace}{scope_id}:{plugin_id}:{revision}".encode())
+        return f"cli-product-uninstall:{identity.hexdigest()}"
 
 
 class PackageLifecycleError(RuntimeError):

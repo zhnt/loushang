@@ -7,11 +7,13 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
-import loushang.coding.package.product_worker_windows_crash_supervisor_settlement as supervisor_settlement
+import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
+)
+from loushang.coding.package.product_worker_windows_crash_recovery import (
+    _recovery_program,
 )
 from loushang.harness.worker import WorkerLaunchIdentityV1
 from loushang.harness.worker.history._windows_product_journals import (
@@ -180,7 +182,7 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
     monkeypatch.setattr(
         recovery, "_crash_cleanup_history_matches", lambda _r: True
     )
-    operations = retirement._operations
+    operations = retirement._CRASH_STAGE
     monkeypatch.setattr(
         type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
@@ -189,7 +191,7 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
         operations.reviews,
         histories=histories,
     )
-    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
+    monkeypatch.setattr(retirement, "_CRASH_STAGE", replace(operations, reviews=reviews))
     monkeypatch.setattr(
         type(histories),
         "inspect_inventory_under_guard",
@@ -200,7 +202,7 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
         "observe_windows_worker_job_absent",
         lambda _job: events.append("job.absent") or True,
     )
-    settled = supervisor_settlement.settle_coding_windows_product_worker_crash_supervisor(
+    settled = _recovery_program().settle_supervisor(
         Product(), expected_review=review
     )
     assert settled is not None and settled.phase == "process_settled"

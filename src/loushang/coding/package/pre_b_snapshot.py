@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+from loushang.coding.package import product_runtime as _product_runtime
 from loushang.coding.package.epoch_layout import (
     CodingPackageEpochLayoutV1,
     resolve_coding_package_epoch_layout,
@@ -29,7 +30,6 @@ from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.source_snapshot import (
     hold_coding_pre_b_source_configuration as hold_coding_pre_b_source_configuration,
@@ -188,10 +188,12 @@ _FRESH_BOOTSTRAP = FreshProductBootstrap(
     label="Coding",
     policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    resolve_epoch=resolve_coding_package_epoch_layout,
-    inputs=_FRESH_INPUTS,
-    prepare=_SNAPSHOT_CUTOVER.prepare_and_commit,
-    open_application=open_coding_fenced_product_application_owner,
+    cutover=_SNAPSHOT_CUTOVER,
+    source_catalogs=_product_runtime._SOURCE_CATALOGS,
+    read_installed_version=lambda: _product_runtime.version("loushang"),
+    open_application=lambda *args, **kwargs: (
+        _product_runtime.open_coding_fenced_product_application_owner(*args, **kwargs)
+    ),
 )
 
 bind_disposable_coding_product_bootstrap = partial(

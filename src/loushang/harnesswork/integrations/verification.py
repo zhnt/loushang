@@ -6,7 +6,9 @@ import json
 import shlex
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import ClassVar, Protocol, TypeVar
+from uuid import uuid4
 
 from loushang.harness.artifacts import (
     SessionBlobHealth,
@@ -21,10 +23,11 @@ from loushang.harness.session.bash import (
     check_bash_verification_report,
 )
 from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
-from loushang.harnesswork.goal.records import GoalError
+from loushang.harnesswork.goal.contracts import GoalBasis, WorkCandidate
+from loushang.harnesswork.goal.records import GoalBatch, GoalError, canonical, plain
 from loushang.harnesswork.ports import WorkExecutionContext
 from loushang.harnesswork.run_projection import project_work_runs
-from loushang.harnesswork.runtime import UnknownWorkRunError
+from loushang.harnesswork.runtime import UnknownWorkRunError, WorkRuntime
 from loushang.harnesswork.types import (
     WorkCancellationOutcome,
     WorkOperation,
@@ -92,6 +95,40 @@ class VerificationProfile:
                 "stdin": stdin,
                 "cwd": cwd,
                 "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
+            },
+        )
+
+    def prepare_repository_check(
+        self,
+        basis: GoalBasis, snapshot: Mapping[str, object], *,
+        operation_id: str, check: str, package: Path, package_digest: str,
+        workspace: Path, read_python: Callable[[], str],
+    ) -> WorkCandidate:
+        """Bind the frozen task package to a check and its original Work identity."""
+        request = {
+            "package": str(package),
+            "package_sha256": package_digest,
+            "inventory": snapshot,
+            "check": check,
+            "identity": basis.work_identity(operation_id),
+        }
+        operation, spec = self.prepare_python_script(
+            operation_id=operation_id,
+            session_id=basis.header.session_id,
+            python=read_python(),
+            script=str(package.parent / "driver.py"),
+            stdin=canonical(request),
+            cwd=str(workspace),
+        )
+        return WorkCandidate(
+            basis,
+            operation,
+            spec,
+            {
+                "inventory": snapshot,
+                "basis": basis.identity,
+                "phase": "verification" if check == "all" else "check",
+                "check": check,
             },
         )
 
@@ -174,6 +211,74 @@ class VerificationEvidence:
             if len(outputs) != 1:
                 raise invalid("verification stdout stream ambiguous")
         return report_ref, outputs
+
+
+def validate_repository_check_result(result: object, check: object) -> None:
+    if (
+        not isinstance(result, dict)
+        or type(result.get("version")) is not int
+        or result["version"] != 1
+    ):
+        raise GoalError("unsupported repository result version")
+    rows = result.get("results")
+    names = ["contract", "regression" if check == "all" else check]
+    if (
+        not isinstance(rows, list)
+        or len(rows) != 2
+        or [r.get("name") for r in rows if isinstance(r, dict)] != names
+    ):
+        raise GoalError("incomplete repository check coverage")
+    for row in rows:
+        if (
+            set(row)
+            != {
+                "name",
+                "exit_code",
+                "collected",
+                "skipped",
+                "failed",
+                "errors",
+                "output",
+            }
+            or any(
+                type(row[k]) is not int for k in ("exit_code", "collected", "skipped")
+            )
+            or row["exit_code"] not in {0, 1}
+            or not 0 <= row["skipped"] < row["collected"]
+            or not isinstance(row["failed"], list)
+            or any(not isinstance(n, str) for n in row["failed"])
+            or (row["exit_code"] == 1) != bool(row["failed"])
+            or row["errors"] != []
+            or not isinstance(row["output"], str)
+            or (row["name"] == "contract" and row["skipped"] != 0)
+        ):
+            raise GoalError("repository check environment or collection unknown")
+
+
+def read_repository_check_result(
+    evidence: VerificationEvidence, blobs: SessionBlobStore, batch: GoalBatch, *,
+    package_digest: str, run_id: str,
+) -> dict[str, object]:
+    """Reopen, validate and associate the original protected check output."""
+    if evidence.passed is None:
+        raise GoalError("repository verification evidence unknown")
+    _, outputs = evidence.reopen_report_outputs(
+        blobs, decode_report=json.loads, invalid=GoalError,
+    )
+    result = json.loads("".join(blobs.read_bytes(ref).decode() for ref in outputs))
+    validate_repository_check_result(result, batch.source["check"])
+    if (
+        result["identity"] != batch.work_identity
+        or result["package_sha256"] != package_digest
+        or result["inventory"] != plain(batch.source["inventory"])
+        or result["current"] is not True
+        or result["check"] != batch.source["check"]
+    ):
+        raise GoalError("repository check identity mismatch")
+    passed = not any(row["failed"] for row in result["results"])
+    if passed != evidence.passed:
+        raise GoalError("repository check outcome mismatch")
+    return {**result, "passed": passed, "run_id": run_id}
 
 
 VerificationEvidenceT = TypeVar("VerificationEvidenceT", bound=VerificationEvidence)
@@ -382,3 +487,38 @@ class VerificationExecutor:
         self._evidence.publish_evidence(
             context, blob, role=role, session_id=operation.session_id,
         )
+
+
+class StandaloneVerificationWork(VerificationExecutor):
+    """Submit one verified command to a Work runtime using its original evidence log."""
+
+    _operation_id_prefix: ClassVar[str]
+
+    def __init__(
+        self,
+        *,
+        session: _VerificationSession,
+        blobs: SessionBlobStore,
+        event_log: EventLogBackend,
+    ) -> None:
+        super().__init__(session=session, blobs=blobs, event_log=event_log)
+        self.runtime = WorkRuntime(executor=self, event_log=event_log)
+
+    async def run(
+        self,
+        command: str,
+        *,
+        operation_id: str | None = None,
+        run_id: str | None = None,
+    ) -> WorkRun:
+        if not isinstance(command, str) or not command.strip():
+            raise ValueError("verification command must be non-empty")
+        operation_id = operation_id or f"{self._operation_id_prefix}{uuid4().hex}"
+        operation, spec = self._profile.prepare_command(
+            operation_id=operation_id,
+            session_id=self._session.session_id,
+            command=command,
+            run_id=run_id,
+        )
+        run = await self.runtime.accept(operation, spec=spec)
+        return await self.runtime.wait(run.run_id)

@@ -13,18 +13,22 @@ from typing import Literal
 
 from loushang.ai.types import UserMessage as UserMessage
 from loushang.coding.resume.activation_attempt import (
-    CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
+    _V1_ATTEMPT_RECORDS,
+    CodingActivationAttemptV1,
 )
 from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    prepare_coding_activation_attempt_record,
+    CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
 )
 from loushang.coding.resume.activation_attempt import (
     _encoded as _encoded,
 )
 from loushang.coding.resume.activation_attempt import (
+    prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
+)
+from loushang.coding.resume.activation_attempt import (
     validate_coding_activation_attempt_record as validate_coding_activation_attempt_record,
 )
+from loushang.coding.resume.activation_attempt_v2 import _V2_ATTEMPT_RECORDS
 from loushang.coding.resume.activation_attempt_v2 import (
     CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
 )
@@ -32,7 +36,7 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2 as CodingActivationAttemptV2,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
-    prepare_coding_activation_attempt_v2_record,
+    prepare_coding_activation_attempt_v2_record as prepare_coding_activation_attempt_v2_record,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
     validate_coding_activation_attempt_v2_record as validate_coding_activation_attempt_v2_record,
@@ -41,23 +45,26 @@ from loushang.coding.resume.binding import (
     _ANCESTRY_DOMAIN as _ANCESTRY_DOMAIN,
 )
 from loushang.coding.resume.binding import (
-    CODING_RUNTIME_BINDING_METADATA_KEY as CODING_RUNTIME_BINDING_METADATA_KEY,
-)
-from loushang.coding.resume.binding import (
+    _V1_INPUT_RECORDS,
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
-    prepare_coding_resume_user_record,
+)
+from loushang.coding.resume.binding import (
+    CODING_RUNTIME_BINDING_METADATA_KEY as CODING_RUNTIME_BINDING_METADATA_KEY,
+)
+from loushang.coding.resume.binding import (
+    prepare_coding_resume_user_record as prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding import (
     validate_coding_runtime_binding_record as validate_coding_runtime_binding_record,
 )
 from loushang.coding.resume.binding_v2 import (
-    CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+    _V2_INPUT_RECORDS,
+    CodingRuntimeBindingV2,
 )
 from loushang.coding.resume.binding_v2 import (
-    CodingRuntimeBindingV2,
-    prepare_coding_resume_v2_user_record,
+    CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
 )
 from loushang.coding.resume.binding_v2 import (
     _require_decoded_v2_binding as _require_decoded_v2_binding,
@@ -67,6 +74,9 @@ from loushang.coding.resume.binding_v2 import (
 )
 from loushang.coding.resume.binding_v2 import (
     decode_coding_runtime_binding_v2 as decode_coding_runtime_binding_v2,
+)
+from loushang.coding.resume.binding_v2 import (
+    prepare_coding_resume_v2_user_record as prepare_coding_resume_v2_user_record,
 )
 from loushang.coding.resume.binding_v2 import (
     validate_coding_resume_v2_user_record as validate_coding_resume_v2_user_record,
@@ -93,26 +103,20 @@ class CodingActivationAttemptProjectionV2:
 
 _RESUME_RECORDS = _ResumeRecordCodec(
     product_label="Coding",
-    legacy_intent_type=CodingActivationAttemptV1,
-    versioned_intent_type=CodingActivationAttemptV2,
+    legacy_attempts=_V1_ATTEMPT_RECORDS,
+    versioned_attempts=_V2_ATTEMPT_RECORDS,
     intent_extension_prefix="coding.activation-attempt/",
-    legacy_extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
-    versioned_extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
     legacy_binding_type=CodingRuntimeBindingV1,
     versioned_binding_type=CodingRuntimeBindingV2,
     binding_key_prefix="coding.runtimeBinding",
     legacy_binding_key=CODING_RUNTIME_BINDING_METADATA_KEY,
     versioned_binding_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
-    validate_legacy_attempt=validate_coding_activation_attempt_record,
-    validate_versioned_attempt=validate_coding_activation_attempt_v2_record,
-    prepare_legacy_attempt=prepare_coding_activation_attempt_record,
-    prepare_versioned_attempt=prepare_coding_activation_attempt_v2_record,
     inspect_legacy_binding=inspect_coding_runtime_binding,
     decode_versioned_binding=decode_coding_runtime_binding_v2,
-    prepare_legacy_input=prepare_coding_resume_user_record,
-    prepare_versioned_input=prepare_coding_resume_v2_user_record,
+    prepare_legacy_input=_V1_INPUT_RECORDS.prepare,
+    prepare_versioned_input=_V2_INPUT_RECORDS.prepare,
     payload_digest=coding_user_payload_digest,
-    verify_versioned_binding=_require_decoded_v2_binding,
+    verify_versioned_binding=_V2_INPUT_RECORDS.require_decoded,
     ancestry_domain=_ANCESTRY_DOMAIN,
     encode_history=_encoded,
     make_projection=CodingActivationAttemptProjectionV2,

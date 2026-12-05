@@ -7,13 +7,16 @@ module never opens a Session, reads files, calls a model or executes a tool.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from types import MappingProxyType
 from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
-from .contracts import GoalAssessment, GoalBasis, PolicyStop
+from .contracts import GoalAssessment, GoalBasis, GoalFacts, PolicyStop
+from .proposal import PlanningAction
 from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
@@ -26,6 +29,55 @@ TASK_LIMITS = {
     "repair_calls": 8,
     "provider_attempts": 1,
 }
+
+
+INTERACTIVE_TASK_ACTION_EVIDENCE = MappingProxyType({
+    "inspect": frozenset({"task_report"}),
+    "execute": frozenset({"task_report"}),
+    "verify": frozenset({"report", "validation"}),
+    "request_review": frozenset(),
+    "stop": frozenset(),
+})
+
+
+def decode_interactive_task_proposal(
+    raw, *, known_evidence, contract, decode, rejection: type[GoalError],
+):
+    """Admit only actions and check IDs in the original interactive task contract."""
+    checks = contract.get("checks", [])
+
+    class TaskAction(PlanningAction):
+        @classmethod
+        def parse(cls, name, targets):
+            if name not in INTERACTIVE_TASK_ACTION_EVIDENCE or not isinstance(targets, list):
+                raise rejection("unknown task action")
+            if name == "verify":
+                if len(targets) != 1 or targets[0] not in [
+                    f"check-{index + 1}" for index in range(len(checks))
+                ]:
+                    raise rejection("verify requires one configured check ID")
+            elif targets:
+                raise rejection("task action requires empty targets")
+            return cls(name, tuple(targets))
+
+        @property
+        def required_requirements(self):
+            return frozenset({"R1"})
+
+    return decode(
+        raw, known_evidence=known_evidence, action_type=TaskAction,
+        requirement_ids={"R1"}, expected_evidence=INTERACTIVE_TASK_ACTION_EVIDENCE,
+    )
+
+
+def review_identity_digest(identity: str) -> str:
+    return sha256(identity.encode()).hexdigest()
+
+
+def changed_review_paths(
+    paths: Iterable[str], snapshot: Mapping[str, object], initial: Mapping[str, object],
+) -> list[str]:
+    return [path for path in sorted(paths) if snapshot.get(path) != initial.get(path)]
 
 
 @dataclass(frozen=True)
@@ -302,6 +354,92 @@ class TrustedReviewRecord:
             ):
                 raise GoalError("same candidate already reviewed; conflicting review")
 
+    def assess_repository(
+        self, basis: GoalBasis, facts: GoalFacts, *,
+        read_inputs: Callable[[], tuple[object, ...]],
+        read_observations: Callable[[], tuple[list[dict[str, Any]], object, object, int, int, int]],
+        read_review_identity: Callable[[Mapping[str, Any]], Mapping[str, object]],
+        read_coverage: Callable[[], tuple[str, ...]],
+        invalid_limit: int, stalled_limit: int,
+    ) -> GoalAssessment:
+        """Assess only current verification and its exact review evidence."""
+        try:
+            snapshot, *_ = read_inputs()
+            if facts.busy or facts.unresolved:
+                return GoalAssessment(basis, "more_evidence", "work_busy_or_unresolved")
+            evidence, _, _, _, invalid, stalled = read_observations()
+            failures = [
+                row
+                for row in evidence
+                if row["phase"] == "planning_call_failure"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+            ]
+            reason = (
+                "planning_model_call_failed:" + failures[-1]["error_code"]
+                if failures
+                else basis.goal.reason
+            )
+            if failures or (
+                basis.goal.status == "paused"
+                and reason.startswith("planning_model_call_failed:")
+            ):
+                return GoalAssessment(
+                    basis, "needs_user", reason, proof={"validity": "current"}
+                )
+            result = self.current_verification(basis, evidence, snapshot)
+            reviews = [
+                row
+                for row in evidence
+                if row["phase"] == "review"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+                and row["result"]["identity"]["inventory"] == snapshot
+            ]
+            if any(row["result"]["decision"] == "rejected" for row in reviews):
+                return GoalAssessment(basis, "more_evidence", "review_rejected")
+            if result is not None and result["passed"]:
+                identity = read_review_identity(result)
+                approved = [
+                    row
+                    for row in reviews
+                    if row["result"]["identity"] == identity
+                    and row["result"]["decision"] == "approved"
+                ]
+                if not approved:
+                    return GoalAssessment(
+                        basis, "more_evidence", "review_required", proof=identity
+                    )
+                if len(approved) != 1:
+                    raise GoalError("ambiguous review")
+                return GoalAssessment(
+                    basis,
+                    "satisfied",
+                    "repository_contract_and_review_satisfied",
+                    coverage=read_coverage(),
+                    operations=(result["identity"]["operation_id"], approved[0]["id"]),
+                    proof={
+                        **identity,
+                        "review_operation_id": approved[0]["id"],
+                        "review_id": approved[0]["result"]["review_id"],
+                    },
+                )
+            if basis.goal.status == "completed":
+                return GoalAssessment(
+                    basis, "more_evidence", "repository_verification_required"
+                )
+            if invalid >= invalid_limit or stalled >= stalled_limit:
+                return GoalAssessment(basis, "needs_user", "repository_planning_limit")
+            return GoalAssessment(
+                basis, "more_evidence", "repository_verification_required"
+            )
+        except (ValueError, OSError, KeyError, StopIteration) as error:
+            return GoalAssessment(
+                basis,
+                "needs_user",
+                f"repository_evidence_unknown:{error}",
+                proof={"validity": "unknown"},
+            )
 
 def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):
     """Freeze the host-selected verification request before any Work is prepared."""
@@ -397,6 +535,69 @@ def batches_before_pending_intent(
     return batches
 
 
+def decode_closeout_budget_v1(
+    value: object, *, max_work_intents: int, max_planning_intents: int, invalid: str,
+) -> dict[str, int]:
+    """Read the two configured limits without changing the stored task document."""
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"version", "work_intents", "planning_intents"}
+        or type(value["version"]) is not int
+        or value["version"] != 1
+        or type(value["work_intents"]) is not int
+        or not 1 <= value["work_intents"] <= max_work_intents
+        or type(value["planning_intents"]) is not int
+        or not 1 <= value["planning_intents"] <= max_planning_intents
+    ):
+        raise GoalError(invalid)
+    return {"work_intents": value["work_intents"], "planning_intents": value["planning_intents"]}
+
+
+@dataclass(frozen=True, slots=True)
+class GoalPhaseBudget:
+    """Account for persisted Work and reserve the remaining phases of a command."""
+
+    phases: tuple[str, ...]
+    required_phases: Mapping[str, tuple[str, ...]]
+    blocked_by: Mapping[str, tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "required_phases", MappingProxyType(dict(self.required_phases)))
+        object.__setattr__(self, "blocked_by", MappingProxyType(dict(self.blocked_by)))
+
+    def remaining(
+        self, batches: Iterable[GoalBatch], limits: Mapping[str, int],
+    ) -> dict[str, int]:
+        """Report the signed remainder, including overspent historical phases."""
+        counts = dict.fromkeys(self.phases, 0)
+        for batch in batches:
+            phase = batch.source.get("phase")
+            if isinstance(phase, str) and phase in counts:
+                counts[phase] += 1
+        return {f"{phase}_intents": limits[f"{phase}_intents"] - count for phase, count in counts.items()}
+
+    def admits(
+        self, basis: GoalBasis, history: GoalHistory, limits: Mapping[str, int],
+        phase: str, own_operation: str | None = None,
+    ) -> bool:
+        batches = batches_before_pending_intent(
+            basis, history, own_operation,
+            lambda batch: batch.source.get("phase") == phase
+            and canonical(batch.source.get("basis")) == canonical(basis.identity),
+        )
+        if batches is None:
+            return False
+        remaining = self.remaining(batches, limits)
+        if any(remaining[f"{p}_intents"] < limits[f"{p}_intents"] for p in self.blocked_by.get(phase, ())):
+            return False
+        required = self.required_phases.get(phase, ())
+        return (
+            bool(required)
+            and basis.goal.limit - len(batches) >= len(required)
+            and all(remaining[f"{p}_intents"] >= count for p, count in Counter(required).items())
+        )
+
+
 def host_verification_has_capacity(
     basis, history, request, *, own_operation=None, minimum_slots,
 ):
@@ -420,6 +621,7 @@ def is_host_verification_replay(history, command_id, request):
 class TaskPolicy(BatchPlanningPolicy):
     """Domain mixin after BatchPlanningPolicy; no second proposal-selection loop."""
 
+    pending_review: tuple[str, bool, str] | None
     limits = TASK_LIMITS
     _observations = BatchPlanningPolicy._project_observations
 
@@ -452,6 +654,47 @@ class TaskPolicy(BatchPlanningPolicy):
         ):
             return PolicyStop("closeout_capacity_reserved")
         return await super().prepare(basis, facts)
+
+    def review_dependencies(self, basis, snapshot):
+        evidence = [
+            e
+            for e in self._observations(basis, self._facts())[0]
+            if e["revision"] == basis.goal.revision
+        ]
+        checks = []
+        for i in range(len(self.contract(basis)["checks"])):
+            found = [
+                e
+                for e in evidence
+                if e["phase"] == "verification"
+                and e["result"]["check"] == f"check-{i + 1}"
+                and e["result"]["inventory"] == snapshot
+            ]
+            if (
+                not found
+                or found[-1]["result"]["passed"] is not True
+                or found[-1]["status"] != "completed"
+            ):
+                raise GoalError(
+                    "required check missing or not passed for current files"
+                )
+            checks.append(found[-1]["id"])
+        return checks
+
+    def review_check_status(self, basis, snapshot) -> tuple[int, bool]:
+        count = len(self.contract(basis)["checks"])
+        try:
+            self.review_dependencies(basis, snapshot)
+        except GoalError:
+            return count, False
+        return count, True
+
+    def review_report(self, basis, snapshot):
+        expected, approved, reason = self.pending_review
+        if self.action_identity(basis, snapshot) != expected:
+            raise GoalError("review candidate changed")
+        checks = self.review_dependencies(basis, snapshot) if approved else []
+        return {"approved": approved, "reason": reason, "inventory": snapshot, "checks": checks}
 
     def confirm_resume(self, basis, facts):
         return not facts.busy and not facts.unresolved

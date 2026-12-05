@@ -9,9 +9,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Protocol, TypeVar
 
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_management.journal_codecs import (
@@ -47,15 +46,14 @@ from ._application_runtime import (
     require_current_product_admission,
 )
 from ._legacy_runtime import (
-    FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
+    LegacyProductSnapshotCutover,
     _FencedRuntime,
     _LegacyStateRoots,
     inspect_fresh_product_epoch,
     legacy_product_fence_exists,
     native_product_session_blocked,
     open_native_fenced_product_epoch,
-    prepare_legacy_product_cutover_roots,
     reopen_legacy_product_cutover,
 )
 from .product_local_wheel_runtime import (
@@ -70,7 +68,6 @@ from .product_runtime import (
 
 if TYPE_CHECKING:
     from ._legacy_inventory import LegacyBuiltinReviewRecord
-    from ._legacy_local_migration import FreshProductInputs
     from ._legacy_local_review import LegacyLocalReviewRecord
     from ._legacy_removed_review import LegacyRemovalReviewRecord
 
@@ -167,8 +164,23 @@ class _CutoverReview(Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_LegacyStateRoots)
+class _FreshWorkspaceLayout(_LegacyStateRoots, Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_FreshWorkspaceLayout)
+_FreshLayoutCo = TypeVar("_FreshLayoutCo", bound=_FreshWorkspaceLayout, covariant=True)
+
+
+class _FreshWorkspaceLayoutResolver(Protocol[_FreshLayoutCo]):
+    def __call__(
+        self, workspace: Path, /, *, historical_origin: Path | None
+    ) -> _FreshLayoutCo: ...
+
+
 _FreshCutoverT = TypeVar("_FreshCutoverT", bound=_FreshCutover)
+_ReceiptT = TypeVar("_ReceiptT")
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,10 +190,27 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     label: str
     policy: _PluginBootstrapPolicy
     runtime_protocol_epoch: int
-    resolve_epoch: Callable[[_FreshLayoutT], LegacyProductEpochLayout]
-    inputs: FreshProductInputs[_FreshLayoutT]
-    prepare: Callable[..., _FreshCutoverT]
+    cutover: LegacyProductSnapshotCutover[_FreshLayoutT, Any, Any, Any, _FreshCutoverT]
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
+    source_catalogs: FencedProductSourceCatalogs
+    read_installed_version: Callable[[], str]
+
+    def open_installed_application(
+        self,
+        layout: _FreshLayoutT,
+        *,
+        workspace: Path,
+        windows_candidate: bool = False,
+        worker_candidates: bool = False,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> FencedOrdinaryProductApplication[_SessionManagerT]:
+        """Open an application using the Product's installed runtime contract."""
+        return self.open_application(
+            layout, workspace=workspace, runtime_version=self.read_installed_version(),
+            runtime_protocol_epoch=self.runtime_protocol_epoch,
+            windows_candidate=windows_candidate, worker_candidates=worker_candidates,
+            require_current_admission=require_current_admission,
+        )
 
     def bind_disposable_workspace(
         self,
@@ -204,7 +233,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             self.first_cutover(
                 layout, settings, workspace=workspace,
                 namespace_id=secrets.token_hex(32) if namespace_id is None else namespace_id,
-                runtime_version=version("loushang") if runtime_version is None else runtime_version,
+                runtime_version=self.read_installed_version() if runtime_version is None else runtime_version,
                 runtime_protocol_epoch=self.runtime_protocol_epoch,
                 windows_candidate=windows_candidate,
             )
@@ -213,33 +242,31 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
 
     def select_session_workspace(
         self,
-        layout: _FreshLayoutT,
+        workspace: Path,
         owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
         *,
-        workspace: Path,
-        scope_id: str,
-        catalogs: FencedProductSourceCatalogs,
+        historical_origin: Path | None,
+        resolve_layout: _FreshWorkspaceLayoutResolver[_FreshLayoutT],
         settings_manager: SettingsManager | None,
-        runtime_version: Callable[[], str],
         windows_candidate: bool,
         worker_candidates: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
-        """Reuse exact Source evidence or settle startup before opening its owner."""
+        """Resolve one workspace layout and select its current Product owner."""
+        layout = resolve_layout(workspace, historical_origin=historical_origin)
         if owner is not None:
-            if catalogs.matches_selected_product(owner, scope_id=scope_id):
+            if self.source_catalogs.matches_selected_product(owner, scope_id=layout.scope_id):
                 return owner
         else:
             legacy = self.prepare_session_workspace(
                 layout, workspace=workspace, settings_manager=settings_manager,
-                runtime_version=runtime_version, windows_candidate=windows_candidate,
+                windows_candidate=windows_candidate,
                 require_current_admission=require_current_admission,
             )
             if legacy is not None:
                 return legacy
-        return self.open_application(
-            layout, workspace=workspace, runtime_version=runtime_version(),
-            runtime_protocol_epoch=self.runtime_protocol_epoch,
+        return self.open_installed_application(
+            layout, workspace=workspace,
             windows_candidate=windows_candidate, worker_candidates=worker_candidates,
             require_current_admission=require_current_admission,
         )
@@ -255,7 +282,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         windows_candidate: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> bool:
-        self.inputs.require_loaded(layout, settings)
+        self.cutover.inputs.require_loaded(layout, settings)
         with closing(self.open_application(
             layout, workspace=workspace, runtime_version=runtime_version,
             runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
@@ -290,7 +317,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         require_current_product_admission(
             require_current_admission, label=f"{self.label} Product"
         )
-        cutover = self.prepare(
+        cutover = self.cutover.prepare_and_commit(
             layout, settings, namespace_id=namespace_id, minimum_runtime_version=runtime_version,
             minimum_runtime_protocol_epoch=runtime_protocol_epoch, fresh_only=True,
         )
@@ -309,24 +336,25 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         *,
         workspace: Path,
         settings_manager: SettingsManager | None,
-        runtime_version: Callable[[], str],
         windows_candidate: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> LegacyProductWorkspace | None:
         """Select old storage or complete fresh startup under the selection lock."""
-        epoch = self.resolve_epoch(layout)
+        epoch = self.cutover.resolve_epoch(layout)
         legacy = LegacyProductWorkspace(epoch.control_root, layout.root, layout.package_root)
         native_blocked = native_product_session_blocked(windows_candidate=windows_candidate)
         initial = not legacy_product_fence_exists(legacy.control_root)
         if initial:
-            if native_blocked or self.inputs.needs_legacy(
+            if native_blocked or self.cutover.inputs.needs_legacy(
                 layout, workspace=workspace, settings_manager=settings_manager
             ):
                 require_current_product_admission(
                     require_current_admission, label=f"{self.label} Product"
                 )
                 return legacy
-            self.inputs.require_unopened(layout, workspace=workspace, settings_manager=settings_manager)
+            self.cutover.inputs.require_unopened(
+                layout, workspace=workspace, settings_manager=settings_manager,
+            )
         elif native_blocked:
             PackageEpochFenceJournal(
                 legacy.control_root / "epoch.jsonl", read_only=True
@@ -344,27 +372,27 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             if not workspace.is_dir():
                 raise ValueError(f"{self.label} Product workspace must be an existing directory")
         else:
-            roots = self.resolve_epoch(layout).fenced_runtime_open_kwargs()
+            roots = self.cutover.resolve_epoch(layout).fenced_runtime_open_kwargs()
             require_current_product_admission(
                 require_current_admission, label=f"{self.label} Product"
             )
             if not inspect_fresh_product_epoch(
-                roots, windows=windows, verify_snapshot=partial(self.inputs.verify_snapshot, layout)
+                roots, windows=windows,
+                verify_snapshot=partial(self.cutover.inputs.verify_snapshot, layout),
             ):
                 return None
-            with closing(self.open_application(
-                layout, workspace=workspace, runtime_version=runtime_version(),
-                runtime_protocol_epoch=self.runtime_protocol_epoch,
+            with closing(self.open_installed_application(
+                layout, workspace=workspace,
                 windows_candidate=windows_candidate,
                 require_current_admission=require_current_admission,
             )) as application:
                 if product_bootstrap_completed(application, policy=self.policy):
                     return None
 
-        global_path, project_path = self.inputs.settings_paths(workspace)
+        global_path, project_path = self.cutover.inputs.settings_paths(workspace)
         if settings_manager is not None:
             if initial:
-                self.inputs.require_loaded(layout, settings_manager, roots_may_be_absent=True)
+                self.cutover.inputs.require_loaded(layout, settings_manager, roots_may_be_absent=True)
             global_path = settings_manager.global_settings_path or global_path
             project_path = settings_manager.project_settings_path or project_path
         require_current_product_admission(
@@ -375,14 +403,61 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         )
         install: Callable[..., object] = self.install
         if initial:
-            namespace_id = self.inputs.namespace_id(self.resolve_epoch(layout).store_id)
+            namespace_id = self.cutover.inputs.namespace_id(self.cutover.resolve_epoch(layout).store_id)
             install = partial(self.first_cutover, namespace_id=namespace_id)
         install(
-            layout, settings, workspace=workspace, runtime_version=runtime_version(),
+            layout, settings, workspace=workspace, runtime_version=self.read_installed_version(),
             runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=windows_candidate,
             require_current_admission=require_current_admission,
         )
         return None
+
+    def adopt_reviewed(
+        self,
+        lifecycle: _FreshLayoutT,
+        settings_manager: SettingsManager,
+        *,
+        workspace: Path,
+        accepted_review_id: str,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        accept_review: Callable[..., _ReceiptT],
+        reviewed_choices: Callable[[_ReceiptT], ReviewedPluginChoices | frozenset[str]],
+        removal_label: str = "",
+        windows_candidate: bool = False,
+        native_candidate_label: str | None = None,
+    ) -> _ReceiptT:
+        """Release the acceptance epoch before applying reviewed Product choices."""
+        if native_candidate_label is not None:
+            if type(windows_candidate) is not bool:
+                raise TypeError(f"{native_candidate_label} must be explicit")
+            if os.name == "nt" and not windows_candidate:
+                raise RuntimeError(f"{native_candidate_label} is not admitted")
+            if os.name != "nt" and windows_candidate:
+                raise ValueError(f"{native_candidate_label} requires Windows")
+        roots = self.cutover.resolve_epoch(lifecycle).fenced_runtime_open_kwargs()
+        with hold_accepted_product_adoption(
+            open_epoch=partial(open_native_fenced_product_epoch, windows=windows_candidate, **roots),
+            accept_review=lambda owner: accept_review(
+                lifecycle, owner, settings_manager=settings_manager,
+                accepted_review_id=accepted_review_id,
+            ),
+            open_application=partial(
+                self.open_application, lifecycle, workspace=workspace,
+                runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+                windows_candidate=windows_candidate,
+            ),
+        ) as (receipt, application):
+            product = application.runtime_owner.product_owner
+            choices = reviewed_choices(receipt)
+            if isinstance(choices, ReviewedPluginChoices):
+                replay_reviewed_product_plugins(
+                    product, choices=choices, removal_label=removal_label, policy=self.policy,
+                    strict_history=True, history_label=f"{self.label} builtin-only Product",
+                )
+            else:
+                bootstrap_product_plugins(product, policy=self.policy, disabled_ids=choices)
+            return receipt
 
     def review_cutover(
         self,
@@ -397,7 +472,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         disabled_only: bool = False,
     ) -> dict[str, object]:
         """Read a legacy review, preparing its requested first fence when absent."""
-        namespace_id = self.inputs.namespace_id(epoch.store_id)
+        namespace_id = self.cutover.inputs.namespace_id(epoch.store_id)
         roots = epoch.fenced_runtime_open_kwargs()
         if first_settings is not None:
             if legacy_product_fence_exists(roots["control_root"]):
@@ -407,12 +482,9 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                 )
             else:
                 if disabled_only:
-                    prepare_legacy_product_cutover_roots(
-                        layout, resolve_epoch=partial(self.resolve_epoch, layout),
-                        label=f"{self.label} Package",
-                    )
-                    self.inputs.require_disabled_only_review(layout, first_settings)
-                attempt = self.prepare(
+                    self.cutover.prepare_roots(layout)
+                    self.cutover.inputs.require_disabled_only_review(layout, first_settings)
+                attempt = self.cutover.prepare_and_commit(
                     layout, first_settings, namespace_id=namespace_id,
                     minimum_runtime_version=runtime_version(),
                     minimum_runtime_protocol_epoch=self.runtime_protocol_epoch,
@@ -440,10 +512,10 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         replay_posix: Callable[..., None],
     ) -> str:
         """Fence a new workspace or continue the explicitly selected offline route."""
-        namespace_id = self.inputs.namespace_id(epoch.store_id)
+        namespace_id = self.cutover.inputs.namespace_id(epoch.store_id)
         has_fence = legacy_product_fence_exists(epoch.control_root)
         if not has_fence:
-            self.inputs.require_unopened(layout, workspace=workspace)
+            self.cutover.inputs.require_unopened(layout, workspace=workspace)
         settings = open_settings(workspace)
         if not has_fence:
             result = self.first_cutover(
@@ -453,14 +525,11 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             ).attempt.result
         else:
             posix_version = None if windows else runtime_version()
-            result = reopen_legacy_product_cutover(
-                **self.resolve_epoch(layout).fenced_runtime_open_kwargs(),
-                read_only=False, expected_namespace=namespace_id, label=f"{self.label} Product",
-            )
+            result = self.cutover.reopen(layout, expected_namespace=namespace_id)
             if windows:
                 if not inspect_fresh_product_epoch(
                     epoch.fenced_runtime_open_kwargs(), windows=True,
-                    verify_snapshot=partial(self.inputs.verify_snapshot, layout),
+                    verify_snapshot=partial(self.cutover.inputs.verify_snapshot, layout),
                 ):
                     raise RuntimeError(f"{self.label} Product fence is not a fresh cutover")
                 self._require_committed(result.disposition)
@@ -775,50 +844,3 @@ def replay_reviewed_product_plugins(
             policy=policy,
             enable=plugin_id not in choices.disabled_ids,
         )
-
-
-_ReceiptT = TypeVar("_ReceiptT")
-_AdoptionLayoutT = TypeVar("_AdoptionLayoutT")
-
-
-def adopt_reviewed_product_plugins(
-    lifecycle: _AdoptionLayoutT,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    resolve_roots: Callable[[_AdoptionLayoutT], FencedRuntimeOpenKwargs],
-    accept_review: Callable[..., _ReceiptT],
-    open_application: Callable[..., FencedOrdinaryProductApplication],
-    reviewed_choices: Callable[[_ReceiptT], ReviewedPluginChoices | frozenset[str]],
-    policy: _PluginBootstrapPolicy,
-    history_label: str,
-    removal_label: str = "",
-    windows_candidate: bool = False,
-) -> _ReceiptT:
-    """Release the acceptance epoch before applying reviewed Product choices."""
-    roots = resolve_roots(lifecycle)
-    with hold_accepted_product_adoption(
-        open_epoch=partial(open_native_fenced_product_epoch, windows=windows_candidate, **roots),
-        accept_review=lambda owner: accept_review(
-            lifecycle, owner, settings_manager=settings_manager,
-            accepted_review_id=accepted_review_id,
-        ),
-        open_application=partial(
-            open_application, lifecycle, workspace=workspace,
-            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-            windows_candidate=windows_candidate,
-        ),
-    ) as (receipt, application):
-        product = application.runtime_owner.product_owner
-        choices = reviewed_choices(receipt)
-        if isinstance(choices, ReviewedPluginChoices):
-            replay_reviewed_product_plugins(
-                product, choices=choices, removal_label=removal_label, policy=policy,
-                strict_history=True, history_label=history_label,
-            )
-        else:
-            bootstrap_product_plugins(product, policy=policy, disabled_ids=choices)
-        return receipt

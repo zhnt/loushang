@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from dataclasses import replace as replace
 from pathlib import Path
 
 from loushang.coding.composition.base_product import (
@@ -16,11 +17,11 @@ from loushang.coding.composition.base_product import (
     _resource_bodies as _resource_bodies,
 )
 from loushang.coding.composition.capability_plugins import (
+    _CAPABILITY_WORKSPACE,
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionPreparation,
     CodingResumePluginParents,
-    _prepare_capability_plugin_plan,
 )
 from loushang.coding.composition.capability_plugins import (
     _read_clock as _read_clock,
@@ -37,6 +38,7 @@ from loushang.coding.composition.capability_specs import (
 from loushang.coding.composition.capability_specs import (
     ordered_coding_capability_plugin_specs as ordered_coding_capability_plugin_specs,
 )
+from loushang.coding.package.product_revisions import _SELECTED_REVISIONS
 from loushang.coding.package.product_revisions import (
     open_coding_product_builtin_resolution as open_coding_product_builtin_resolution,
 )
@@ -59,9 +61,11 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.resources.packages._private_directory import (
     prepare_product_approval_state_root,
 )
-from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
+from loushang.harness.resources.plugins.authority import (
+    PluginRuntimeResolution as PluginRuntimeResolution,
+)
 from loushang.harness.session.product_composition_assembly import (
-    ProductPluginPlanSeed,
+    ProductPluginPlanSeed as ProductPluginPlanSeed,
 )
 
 _MAX_FILES = 64
@@ -106,24 +110,13 @@ class CodingBuiltinProductCompositionPreparation:
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingBuiltinProductSessionAssembly:
-        def complete(
-            capability_assembly: CodingCapabilityPluginCompositionAssembly,
-        ) -> CodingBuiltinProductSessionAssembly:
-            return CodingBuiltinProductSessionAssembly(
-                base_session=CodingBaseProductSessionAssembly(
-                    compilation=self.base_compilation,
-                    workspace_binding=workspace_binding,
-                    session_inputs=capability_assembly.session_inputs,
-                ),
-                capability_assembly=capability_assembly,
-            )
-
-        return self.capability_preparation._bind_workspace_provider(
-            workspace_binding,
-            host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
-            clock=clock,
-            complete=complete,
+        return CodingBaseProductSessionAssembly.bind_with_capabilities(
+            self.capability_preparation, workspace_binding,
+            read_base=lambda: self.base_compilation, host_boot_id=host_boot_id,
+            tool_modes=tool_modes, clock=clock,
+            combine=lambda base, capability: CodingBuiltinProductSessionAssembly(
+                base_session=base, capability_assembly=capability
+            ),
         )
 
     def close(self) -> None:
@@ -203,124 +196,23 @@ def _prepare_fenced_capabilities(
     CodingCapabilityPluginCompositionPreparation,
     CodingBuiltinProductCompositionPreparation | None,
 ]:
-    if base_compilation is not None and not isinstance(
-        base_compilation, CodingBaseProductCompilation
-    ):
-        raise TypeError("Coding Product base compilation is invalid")
-    if not isinstance(session_id, str) or not session_id.strip():
-        if base_compilation is None:
-            raise ValueError("Coding Product Capability Session id is invalid")
-        raise ValueError("Coding Product Session id is invalid")
-    if not isinstance(configurations, Mapping) or not configurations:
-        raise ValueError("Coding Product Capability configuration is invalid")
-    specs = ordered_coding_capability_plugin_specs(configurations)
-    if any(
-        not isinstance(configurations[spec.plugin_id], spec.configuration_type)
-        for spec in specs
-    ):
-        raise TypeError("Coding Product Capability configuration type is invalid")
-    if base_compilation is None and (
-        not isinstance(product_policy_revision, str) or not product_policy_revision
-    ):
-        raise ValueError("Coding Product Capability policy revision is invalid")
-    _read_clock(clock)
-    root = _prepare_product_approval_state_root(state_root)
-
-    selected_capability_ids = tuple(spec.plugin_id for spec in specs)
-
-    def open_runtime() -> PluginRuntimeResolution:
-        if base_compilation is None:
-            return open_coding_product_capability_resolution(
-                product_runtime, plugin_ids=selected_capability_ids
-            )
-        return open_coding_product_builtin_resolution(
-            product_runtime,
-            capability_plugin_ids=selected_capability_ids,
-            external_data_plugin_ids=external_data_plugin_ids,
-        )
-
-    capture = SelectedProductPreparationScope(
-        product_runtime=product_runtime,
-        open_runtime=open_runtime,
-        plugin_ids=selected_capability_ids if base_compilation is None else None,
-        maximum_files=lambda: _MAX_FILES,
-        maximum_bytes=lambda: _MAX_BYTES,
-        label="Coding Product Capability",
+    return _CAPABILITY_WORKSPACE.prepare_store(
+        product_runtime, base_compilation, base_type=CodingBaseProductCompilation,
+        prepare_state_root=lambda root: _prepare_product_approval_state_root(root),
+        external_ids=external_data_plugin_ids, configurations=configurations,
+        session_id=session_id, state_root=state_root, clock=clock, resume_parents=resume_parents,
+        policy_revision=product_policy_revision,
+        revisions=_SELECTED_REVISIONS,
+        maximum_files=lambda: _MAX_FILES, maximum_bytes=lambda: _MAX_BYTES,
+        base_plugin_id="coding.base", resource_policy=_EXTERNAL_DATA_RESOURCES,
+        missing_trust=_MISSING_SOURCE_TRUST,
+        approval_request=lambda ids, revision, trust: create_coding_capability_plugin_composition_request(
+            clock=clock, plugin_ids=ids, product_policy_revision=revision,
+            source_trust_policy_revision=trust,
+        ),
+        resource_bodies=_resource_bodies,
+        combine=CodingBuiltinProductCompositionPreparation,
     )
-    with capture as (runtime, selected):
-        seed, trust_revision, by_id, tool_authority, plugin_ids = (
-            ProductPluginPlanSeed.compile_selected_capability_plan(
-                runtime,
-                selected,
-                product_id="coding",
-                product_label="Coding",
-                scope_id=f"session:{session_id.strip()}",
-                policy_revision=product_policy_revision,
-                configured_plugin_ids=configurations,
-                configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-                allowed_authority_ceiling=("filesystem", "process"),
-                make_tool_authority=_tool_owner_authority,
-                base_plugin_id="coding.base",
-                base=(
-                    base_compilation._data_base_selection()
-                    if base_compilation is not None else None
-                ),
-                base_resource_admissions=(
-                    base_compilation.product_composition.resource_admissions
-                    if base_compilation is not None else ()
-                ),
-                resource_policy=_EXTERNAL_DATA_RESOURCES,
-                missing_trust=_MISSING_SOURCE_TRUST,
-            )
-        )
-        request = create_coding_capability_plugin_composition_request(
-            clock=clock,
-            plugin_ids=plugin_ids,
-            product_policy_revision=seed.plan.context.policy_revision,
-            source_trust_policy_revision=trust_revision,
-        )
-        base = by_id["coding.base"] if base_compilation is not None else None
-        external_selected = (
-            tuple(by_id[item] for item in external_data_plugin_ids)
-            if base is not None
-            else ()
-        )
-        capability_preparation = _prepare_capability_plugin_plan(
-            request,
-            seed,
-            runtime=runtime,
-            plugin_ids=plugin_ids,
-            tool_authority=tool_authority,
-            state_root=root,
-            clock=clock,
-            resume_parents=resume_parents,
-            fenced_owner_manifests=() if base is None else (base, *external_selected),
-        )
-        capability_preparation.selection_recheck = selected_runtime_recheck(runtime)
-        if base_compilation is None:
-            return None, capability_preparation, None
-        assert base is not None
-        product = capability_preparation.product
-        combined_base = replace(
-            base_compilation,
-            plan=capability_preparation.selection.plan,
-            product_composition=product.product_composition,
-            owner_bindings=product.request.contribution_request.owner_bindings,
-            resource_bodies=_resource_bodies(
-                base,
-                product.product_composition,
-                external_selected=external_selected,
-            ),
-            selected_capability_manifests=tuple(
-                by_id[plugin_id] for plugin_id in sorted(plugin_ids)
-            ),
-            selected_external_data_manifests=external_selected,
-        )
-        builtin = CodingBuiltinProductCompositionPreparation(
-            base_compilation=combined_base,
-            capability_preparation=capability_preparation,
-        )
-        return combined_base, capability_preparation, builtin
 
 
 __all__ = [

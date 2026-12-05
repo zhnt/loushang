@@ -121,6 +121,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     # Admit this consumer without requiring the optional module to exist.
     optional_shared = {
         Path("src/loushang/apphost/integrations/_continuity_preparation.py"),
+        # The existing installed foreground factory binds AppService options.
+        Path("src/loushang/apphost/integrations/_foreground_application.py"),
     }
     assert consumers - optional_shared == {
         CODING_ADAPTER,
@@ -134,12 +136,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
-        Path('src/loushang/coding/hosted/execution_goal.py'),
         Path('src/loushang/coding/hosted/resume.py'),
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_execution_work.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
-        Path("src/loushang/coding/hosted/workspace_catalog.py"),
         # Exact current-subject guard extracted from that same execution owner.
         Path("src/loushang/coding/resume/subject.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
@@ -156,18 +156,20 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     }
     assert {name for name in _imports(Path("src/loushang/apphost/managed/mux_probe.py"))
             if name.startswith("loushang.appservice")} == {"loushang.appservice.continuity"}
-    assert {name for name in _imports(canonical_catalog)
-            if name.startswith("loushang.appservice")} == {
-        "loushang.appservice.discovery_ports",
+    catalog_ports = {
+        name for name in _imports(canonical_catalog)
+        if name.startswith("loushang.appservice")
     }
-    for filename, ports in {
-        "apphost/integrations/_session_commands.py": {"execution_guard", "execution_contract"},
-        "coding/hosted/workspace_catalog.py": {"managed_mux"},
-    }.items():
-        path = Path("src/loushang") / filename
-        assert {name for name in _imports(path) if name.startswith("loushang.appservice")} == {
-            f"loushang.appservice.{port}" for port in ports
-        }
+    assert "loushang.appservice.discovery_ports" in catalog_ports
+    assert catalog_ports <= {
+        "loushang.appservice.discovery_ports",
+        "loushang.appservice.managed_mux",
+    }
+    commands = Path("src/loushang/apphost/integrations/_session_commands.py")
+    assert {name for name in _imports(commands) if name.startswith("loushang.appservice")} == {
+        "loushang.appservice.execution_guard",
+        "loushang.appservice.execution_contract",
+    }
     # The new capability is selected by its owner, never discovered by importing
     # a default Product or by altering the legacy Hosted Session port.
     for path in (
@@ -187,19 +189,36 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     request_factory = next(node for node in bootstrap.body
                            if isinstance(node, ast.FunctionDef)
                            and node.name == "_coding_foreground_request")
-    factory_calls = [node for node in ast.walk(bootstrap)
+    request_binding = next(node.value for node in request_factory.body
+                           if isinstance(node, ast.Return))
+    assert isinstance(request_binding, ast.Call)
+    assert ast.unparse(request_binding.func) == "_prepare_installed_foreground_request"
+    loader_argument = next(item.value for item in request_binding.keywords
+                           if item.arg == "load_default_execution")
+    loader = next(node for node in bootstrap.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == ast.unparse(loader_argument))
+    assert bootstrap_execution_imports <= set(ast.walk(loader))
+    assert any(isinstance(node, ast.Return)
+               and ast.unparse(node.value) == "create_coding_execution_service_binding"
+               for node in loader.body)
+    foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
+    prepare = next(node for node in foreground.body
+                   if isinstance(node, ast.FunctionDef)
+                   and node.name == "_prepare_installed_foreground_request")
+    factory_calls = [node for node in ast.walk(prepare)
                      if isinstance(node, ast.Call)
-                     and ast.unparse(node.func) == "create_coding_execution_service_binding"]
+                     and ast.unparse(node.func) == "default_execution"]
     assert len(factory_calls) == 1
     assert any(isinstance(node, ast.Assign)
                and isinstance(node.value, ast.IfExp)
                and node.value.body is factory_calls[0]
                and [ast.unparse(target) for target in node.targets] == ["execution"]
-               for node in request_factory.body)
-    request_return = next(node for node in request_factory.body
+               for node in prepare.body)
+    request_return = next(node for node in prepare.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
-    assert ast.unparse(request_return.value.func) == "CodingForegroundHostedApplicationRequestV1"
+    assert ast.unparse(request_return.value.func) == "make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
     assert isinstance(execution, ast.IfExp)
     assert ast.unparse(execution.body) == "execution"
@@ -230,12 +249,21 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         for statement in node.body for imported in ast.walk(statement)
         if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
     }
+    # AppHost now owns the execution branches and calls these lazy Product loaders.
+    loader_imports = {
+        imported for node in composition.body
+        if isinstance(node, ast.FunctionDef) and node.name in {
+            "_load_managed_execution_selector", "_load_execution_publisher",
+        }
+        for imported in ast.walk(node)
+        if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
+    }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
         ("_select_coding_execution_port",),
-        ("_admit_execution_projection", "create_leased_coding_execution_session"),
+        ("create_leased_coding_execution_session",),
     }
     assert len(execution_imports) == 2
-    assert execution_imports == guarded_imports
+    assert execution_imports == guarded_imports | loader_imports
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:

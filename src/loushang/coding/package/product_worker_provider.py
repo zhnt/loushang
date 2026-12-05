@@ -23,8 +23,7 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_query_consumer import (
-    CODING_WORKER_QUERY_DEFINITION,
-    CODING_WORKER_QUERY_PROVIDER_ID,
+    _CODING_WORKER_QUERY_PROFILE,
 )
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
@@ -72,15 +71,7 @@ class CodingWorkerBaseCompositionPolicyBinding(
 def coding_worker_query_capability_provider(plugin_id: str) -> CapabilityBundleProvider:
     """Describe the one Coding-owned query Provider selected by a Product receipt."""
 
-    if not isinstance(plugin_id, str) or not plugin_id:
-        raise ValueError("Coding Worker query Provider Plugin ID is invalid")
-    return CapabilityBundleProvider.for_definition(
-        CODING_WORKER_QUERY_DEFINITION,
-        provider_id=CODING_WORKER_QUERY_PROVIDER_ID,
-        implementation_version=1,
-        source_id=f"plugin:{plugin_id}",
-        selection_rule="product-selected-canary",
-    )
+    return _CODING_WORKER_QUERY_PROFILE.provider_for(plugin_id)
 
 
 def prepare_coding_selected_worker_provider_candidate(

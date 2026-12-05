@@ -34,8 +34,8 @@ from loushang.coding.package.legacy_review import (
     review_coding_legacy_installed_local_source,
 )
 from loushang.coding.package.legacy_skill_cutover_admission import (
+    _DATA_ADMISSION,
     admit_coding_single_legacy_skill_snapshot,
-    require_coding_fenced_single_legacy_data,
 )
 from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
 from loushang.coding.package.product_runtime import (
@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             review_coding_legacy_installed_local_source,
             policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
         ),
-        require_local=require_coding_fenced_single_legacy_data,
+        require_local=_DATA_ADMISSION.require_live_source,
         admit_local=admit_coding_single_legacy_skill_snapshot,
         adopt_local=adopt_coding_legacy_local_data_review,
         replay_posix=replay_coding_posix_legacy_product_cutover,

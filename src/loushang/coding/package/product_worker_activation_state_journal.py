@@ -14,16 +14,15 @@ from loushang.harness.worker.activation_state_journal import (
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
+from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 
 class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
     def __init__(
         self, path: Path, *, scope_id: str | None = None, store_id: str | None = None
     ) -> None:
-        from .product_worker_history_read_v2 import _HISTORY_READER
-
         super().__init__(
-            path, scope_id=scope_id, store_id=store_id, history_reader=_HISTORY_READER
+            path, scope_id=scope_id, store_id=store_id, history_reader=_retained_snapshot_reader()
         )
 
     def retained_attempts_read_only(

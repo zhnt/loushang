@@ -2,7 +2,7 @@
 
 This layer serializes the original start/rollback/recover/close program. It
 neither selects a Product nor creates authority, a second state machine, native
-resources or durable facts. Domain error/status projection stays at the caller.
+resources or durable facts. Products supply the labels, error types and policy.
 """
 
 from __future__ import annotations
@@ -11,8 +11,12 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from dataclasses import dataclass, replace
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_hex
 from typing import (
-    TYPE_CHECKING,
+    Any,
     Generic,
     Literal,
     NoReturn,
@@ -22,8 +26,21 @@ from typing import (
     cast,
 )
 
+from loushang.harness.transcript._attached_discovery import _read_worker_session_locator
+from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.hosting.contracts import ChildSessionHostingPort
+from loushang.hosting.process_probe import (
+    ProcessHostFactory as ProcessHostFactory,
+)
+from loushang.hosting.process_probe import (
+    ProcessProbe,
+    ProcessProbeOutputError,
+    ProcessProbeResultError,
+    python_module_probe_request,
+)
 
+from .. import _worker_probe_child
+from ..runtime._owned_tasks import _UnpublishedProductOwners
 from ._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
     _bind_posix_static_contained_product_worker_profile,
@@ -51,12 +68,68 @@ from .product_activation import (
 from .session import ManagedWorkerSessionLaunchPort
 from .supervisor import WorkerSupervisor
 
-if TYPE_CHECKING:
-    from ..runtime._owned_tasks import _UnpublishedProductOwners
-
 _WorkerReadiness = Literal[
     "current", "selected", "starting", "ready", "degraded", "unavailable", "rolled_back"
 ]
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerReadinessStatus:
+    """Bounded readiness facts shared by Worker activation and Hosted joins."""
+
+    code: str
+    readiness: _WorkerReadiness
+    required: bool
+    requested_owner: Literal["current", "hosting"]
+    effective_owner: Literal["current", "hosting"]
+    receipt_fingerprint: str | None = None
+    attempt_id: str | None = None
+    owner_generation: int | None = None
+    status_version: int = 1
+
+    _status_label = "Worker"
+    _expected_status_version = 1
+
+    def __post_init__(self) -> None:
+        label = self._status_label
+        if not isinstance(self.code, str) or not self.code:
+            raise ValueError(f"{label} status code is invalid")
+        if self.readiness not in {
+            "current",
+            "selected",
+            "starting",
+            "ready",
+            "degraded",
+            "unavailable",
+            "rolled_back",
+        }:
+            raise ValueError(f"{label} readiness is invalid")
+        if type(self.required) is not bool:
+            raise TypeError(f"{label} requiredness must be boolean")
+        if self.requested_owner not in {"current", "hosting"} or (
+            self.effective_owner not in {"current", "hosting"}
+        ):
+            raise ValueError(f"{label} owner is invalid")
+        if (self.receipt_fingerprint is None) != (self.attempt_id is None):
+            raise ValueError(f"{label} attempt identity is incomplete")
+        if (self.attempt_id is None) != (self.owner_generation is None):
+            raise ValueError(f"{label} generation identity is incomplete")
+        if self.status_version != self._expected_status_version:
+            raise ValueError(f"{label} status version is unsupported")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "attemptId": self.attempt_id,
+            "code": self.code,
+            "effectiveOwner": self.effective_owner,
+            "ownerGeneration": self.owner_generation,
+            "readiness": self.readiness,
+            "receiptFingerprint": self.receipt_fingerprint,
+            "requestedOwner": self.requested_owner,
+            "required": self.required,
+            "statusVersion": self.status_version,
+        }
+
 
 
 class _LifecycleStatus(Protocol):
@@ -67,8 +140,296 @@ class _LifecycleStatus(Protocol):
 
 
 _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
-_CandidateKeyT = TypeVar("_CandidateKeyT")
+_AttemptT = TypeVar("_AttemptT", bound="_ProductWorkerAttemptLifecycle[Any]")
+class _WorkerProductKey(Protocol):
+    @property
+    def product_id(self) -> str: ...
+
+    @property
+    def session_id(self) -> str: ...
+
+
+_CandidateKeyT = TypeVar("_CandidateKeyT", bound=_WorkerProductKey)
 _ActivationBindingT = TypeVar("_ActivationBindingT")
+
+
+_NATIVE_PROBE_DIGESTS = {
+    name: sha256(f"loushang-apphost-canary:{name}".encode("ascii")).hexdigest()
+    for name in (
+        "plugin",
+        "reservation",
+        "declaration",
+        "configuration",
+        "locator",
+        "native-policy",
+    )
+}
+
+
+def _native_probe_policy(
+    *,
+    product_id: str,
+    session_id: str,
+    selection_generation: int,
+) -> ProductWorkerActivationPolicyV1:
+    return ProductWorkerActivationPolicyV1(
+        product_id=product_id,
+        product_runtime_id=f"g10-runtime-{session_id}",
+        product_scope_id=f"g10.session.{session_id}",
+        session_id=session_id,
+        session_route="selected",
+        selected_locator_fingerprint=_NATIVE_PROBE_DIGESTS["locator"],
+        selected_locator_revision=_NATIVE_PROBE_DIGESTS["locator"],
+        plugin_id="apphost-canary",
+        plugin_revision_digest=_NATIVE_PROBE_DIGESTS["plugin"],
+        contribution_id="native-probe",
+        reservation_fingerprint=_NATIVE_PROBE_DIGESTS["reservation"],
+        declaration_fingerprint=_NATIVE_PROBE_DIGESTS["declaration"],
+        worker_configuration_fingerprint=_NATIVE_PROBE_DIGESTS["configuration"],
+        declared_required=True,
+        effective_required=True,
+        enabled=True,
+        allowed_product_ids=(product_id,),
+        allowed_contribution_ids=("native-probe",),
+        requested_owner="hosting",
+        owner_selection_generation=selection_generation,
+        no_fallback=True,
+        native_profile_id="native-canary-v1",
+        native_profile_catalog_revision="g10-native-catalog-v1",
+        allowed_native_profile_ids=("native-canary-v1",),
+        expected_native_policy_closure_fingerprint=_NATIVE_PROBE_DIGESTS["native-policy"],
+        product_policy_revision=f"g10-control-{selection_generation}",
+        kill_switch_generation=max(0, selection_generation - 1),
+    )
+
+
+_ProbeStatusT = TypeVar("_ProbeStatusT", bound=_WorkerReadinessStatus)
+
+
+class _NativeWorkerProbeAttempt(Generic[_ProbeStatusT]):
+    """Own one disposable receipt, native probe and their settlement."""
+
+    __slots__ = (
+        "_cwd",
+        "_failure_code",
+        "_nonce",
+        "_probe",
+        "_receipt",
+        "_status",
+        "_timeout_seconds",
+    )
+
+    _status_type: type[_ProbeStatusT]
+    _error_type: type[RuntimeError]
+    _error: Callable[[str], RuntimeError]
+    _code_prefix: str
+    _attempt_fingerprint_domain: bytes
+
+    def __init__(
+        self,
+        *,
+        policy: Callable[[], ProductWorkerActivationPolicyV1],
+        selection_generation: int,
+        cwd: Path,
+        timeout_seconds: float,
+        probe: ProcessProbe,
+    ) -> None:
+        self._nonce = token_hex(16)
+        self._receipt = ProductWorkerActivationReceiptV1(
+            policy=policy(), issue_sequence=1, issue_nonce=token_hex(16),
+        )
+        make_status: Callable[..., _ProbeStatusT] = self._status_type
+        self._status = make_status(
+            code=f"{self._code_prefix}selected",
+            readiness="selected",
+            required=True,
+            requested_owner="hosting",
+            effective_owner="hosting",
+            receipt_fingerprint=self._receipt.fingerprint,
+            attempt_id=self._nonce,
+            owner_generation=selection_generation,
+        )
+        self._cwd = cwd
+        self._timeout_seconds = timeout_seconds
+        self._probe = probe
+        self._failure_code: str | None = None
+
+    @property
+    def status(self) -> _ProbeStatusT:
+        return self._status
+
+    @property
+    def failure_code(self) -> str | None:
+        return self._failure_code
+
+    @property
+    def attempt_fingerprint(self) -> str:
+        return sha256(self._attempt_fingerprint_domain + self._nonce.encode("ascii")).hexdigest()
+
+    def receipt_for_entrypoint(self, entrypoint: str) -> ProductWorkerActivationReceiptV1 | None:
+        return self._receipt if entrypoint == "product" else None
+
+    async def recover(self) -> tuple[str, ...]:
+        return ("no_prior_owner_adopted",)
+
+    def _failed(self, reason: str) -> RuntimeError:
+        self._failure_code = self._code_prefix + reason
+        return self._error(self._failure_code)
+
+    async def start(self, *, correlation_id: str) -> _ProbeStatusT:
+        if not correlation_id or self._probe.closed:
+            raise self._failed("attempt_invalid")
+        request = python_module_probe_request(
+            _worker_probe_child.__name__, (self._nonce,), cwd=self._cwd,
+        )
+        if request is None:
+            raise self._failed("python_unavailable")
+        try:
+            await self._probe.run_exact_line(
+                request,
+                line=_worker_probe_child.response_line(self._nonce).encode("ascii"),
+                timeout_seconds=self._timeout_seconds,
+            )
+        except ProcessProbeOutputError as error:
+            raise self._failed(f"protocol_{error.reason}") from None
+        except ProcessProbeResultError as error:
+            raise self._failed(error.reason) from None
+        except TimeoutError as error:
+            raise self._failed("timeout") from error
+        except self._error_type as error:
+            self._failure_code = getattr(error, "code")
+            raise
+        except asyncio.CancelledError:
+            self._failure_code = f"{self._code_prefix}cancelled"
+            raise
+        except BaseException as error:
+            raise self._failed("hosting_unavailable") from error
+        self._status = replace(self._status, code=f"{self._code_prefix}ready", readiness="ready")
+        return self._status
+
+    async def close(self) -> None:
+        if not await self._probe.close():
+            raise self._failed("cleanup_incomplete") from None
+
+
+_ProbeAttemptT = TypeVar("_ProbeAttemptT", bound=_NativeWorkerProbeAttempt[Any])
+_ProbeReportT = TypeVar("_ProbeReportT")
+
+
+class _ProbeReceiptBinding(Protocol):
+    @property
+    def receipt_fingerprint(self) -> str: ...
+
+
+class _NativeWorkerProbeRun(Generic[_ProbeAttemptT, _ProbeReportT]):
+    """Retain the admitted native attempt and report its settled evidence."""
+
+    __slots__ = (
+        "_attempt", "_attempt_type", "_cwd", "_probe", "_product_id", "_report",
+        "_selection_generation", "_timeout_seconds",
+    )
+    locator_revision = _NATIVE_PROBE_DIGESTS["locator"]
+
+    def __init__(
+        self,
+        *,
+        product_id: str,
+        selection_generation: int,
+        cwd: Path,
+        timeout_seconds: float,
+        process_host_factory: ProcessHostFactory,
+        attempt_type: type[_ProbeAttemptT],
+        report: Callable[..., _ProbeReportT],
+        max_output_bytes: int,
+        max_transitions: int,
+    ) -> None:
+        self._probe = ProcessProbe(
+            process_host_factory, max_output_bytes=max_output_bytes, max_transitions=max_transitions,
+        )
+        self._attempt_type = attempt_type
+        self._product_id = product_id
+        self._report = report
+        self._selection_generation = selection_generation
+        self._cwd = cwd
+        self._timeout_seconds = timeout_seconds
+        self._attempt: _ProbeAttemptT | None = None
+
+    def _error(self, reason: str) -> RuntimeError:
+        attempt_type = self._attempt_type
+        return attempt_type._error(attempt_type._code_prefix + reason)
+
+    def bind_attempt(
+        self,
+        *,
+        admit_candidate: Callable[[], bool],
+        session_id: str,
+    ) -> _ProbeAttemptT:
+        if self._attempt is not None or not admit_candidate():
+            raise self._error("attempt_invalid")
+        attempt = self._attempt_type(
+            policy=lambda: _native_probe_policy(
+                product_id=self._product_id, session_id=session_id,
+                selection_generation=self._selection_generation,
+            ),
+            selection_generation=self._selection_generation,
+            cwd=self._cwd,
+            timeout_seconds=self._timeout_seconds,
+            probe=self._probe,
+        )
+        self._attempt = attempt
+        return attempt
+
+    def cleanup_failure(self) -> RuntimeError:
+        return self._error("cleanup_incomplete")
+
+    def complete(self, binding: _ProbeReceiptBinding) -> _ProbeReportT:
+        if self._attempt is None:
+            raise self._error("attempt_missing")
+        backend = self._probe.require_observed_backend("published", "exited", "closed")
+        return self._outcome(
+            "ready", self._attempt_type._code_prefix + "ready",
+            receipt_fingerprint=binding.receipt_fingerprint, backend=backend,
+        )
+
+    def failed(self, error: BaseException, cleanup_complete: bool) -> _ProbeReportT:
+        attempt = self._attempt
+        prefix = self._attempt_type._code_prefix
+        if not cleanup_complete:
+            code = prefix + "cleanup_incomplete"
+        elif attempt is not None and attempt.failure_code is not None:
+            code = attempt.failure_code
+        elif isinstance(error, self._attempt_type._error_type):
+            code = getattr(error, "code")
+        elif isinstance(error, ProcessProbeResultError):
+            code = prefix + error.reason
+        else:
+            code = prefix + "runtime_unavailable"
+        return self._outcome(
+            "failed",
+            code,
+            receipt_fingerprint=None if attempt is None else attempt._receipt.fingerprint,
+            backend=self._probe.backend_id(),
+        )
+
+    def _outcome(
+        self,
+        state: Literal["ready", "failed"],
+        code: str,
+        *,
+        receipt_fingerprint: str | None,
+        backend: str | None,
+    ) -> _ProbeReportT:
+        attempt = self._attempt
+        return self._report(
+            operation="run",
+            state=state,
+            code=code,
+            selection_generation=self._selection_generation,
+            receipt_fingerprint=receipt_fingerprint,
+            attempt_fingerprint=None if attempt is None else attempt.attempt_fingerprint,
+            hosting_backend_id=backend,
+            hosting_transitions=tuple(self._probe.transitions),
+        )
 
 
 def _project_worker_attempt_status(
@@ -203,6 +564,121 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
             self._closed = True
             self._status_owner = None
 
+
+
+_JoinedRuntimeT = TypeVar("_JoinedRuntimeT")
+
+
+class _ProductWorkerRuntimeJoin(Generic[_StatusT]):
+    """Own one explicitly selected Worker's handoff and retained cleanup."""
+
+    __slots__ = ("_correlation_id_factory", "_create_attempt", "_unpublished")
+    _join_attempt_type: type[_BoundProductWorkerAttempt[_StatusT]]
+    _join_error_type: type[RuntimeError]
+    _join_product_id: str
+    _join_label: str
+
+    def __init__(
+        self, attempt_factory: object, *, correlation_id_factory: Callable[[], str] | None,
+    ) -> None:
+        create_attempt = getattr(attempt_factory, "create_attempt", None)
+        if not callable(create_attempt) or inspect.iscoroutinefunction(create_attempt):
+            raise TypeError(f"{self._join_label} attempt factory must be synchronous")
+        if correlation_id_factory is not None and not callable(correlation_id_factory):
+            raise TypeError(f"{self._join_label} correlation id factory is invalid")
+        self._create_attempt = create_attempt
+        self._correlation_id_factory = correlation_id_factory or (lambda: token_hex(16))
+        self._unpublished = _UnpublishedProductOwners[_BoundProductWorkerAttempt[_StatusT]]()
+
+    @property
+    def pending_cleanup_count(self) -> int:
+        return self._unpublished.pending_count
+
+    async def _create_worker_runtime(
+        self, *,
+        read_candidate: Callable[[], tuple[_CandidateKeyT, object]],
+        require_receipt: Callable[[ProductWorkerActivationReceiptV1, _CandidateKeyT], None],
+        bind_status: Callable[
+            [_CandidateKeyT, ProductWorkerActivationReceiptV1, _StatusT], _ActivationBindingT
+        ],
+        runtime_type: Callable[[_BoundProductWorkerAttempt[_StatusT], _ActivationBindingT], _JoinedRuntimeT],
+    ) -> _JoinedRuntimeT:
+        await self.settle_pending_cleanup()
+        key, opaque = read_candidate()
+        attempt_type = self._join_attempt_type
+        if key.product_id != self._join_product_id:
+            raise attempt_type._failure("product_mismatch")
+        raw = self._create_attempt(binding_key=key, opaque_session_binding=opaque)
+        try:
+            owner = attempt_type(raw)
+        except BaseException:
+            raise attempt_type._failure("attempt_unowned") from None
+        binding = await owner.activate_unpublished(
+            self._unpublished, key, require_receipt=require_receipt, bind_status=bind_status,
+            correlation_id_factory=self._correlation_id_factory,
+            product_error=self._join_error_type,
+        )
+        return runtime_type(owner, binding)
+
+    async def settle_pending_cleanup(self) -> None:
+        if not await self._unpublished.retry_cleanup():
+            raise self._join_attempt_type._failure("cleanup_incomplete")
+
+    async def close(self) -> None:
+        await self.settle_pending_cleanup()
+
+
+class _JoinedWorkerStatus(_LifecycleStatus, Protocol):
+    @property
+    def code(self) -> str: ...
+
+    @property
+    def receipt_fingerprint(self) -> str | None: ...
+
+    @property
+    def attempt_id(self) -> str | None: ...
+
+    @property
+    def owner_generation(self) -> int | None: ...
+
+    @property
+    def required(self) -> bool: ...
+
+    @property
+    def requested_owner(self) -> str: ...
+
+
+def _require_worker_join_receipt(
+    receipt: ProductWorkerActivationReceiptV1, key: _WorkerProductKey, *,
+    failure: Callable[[str], RuntimeError],
+) -> None:
+    policy = receipt.policy
+    if (
+        policy.product_id != key.product_id
+        or policy.session_id != key.session_id
+        or not policy.enabled
+        or policy.requested_owner != "hosting"
+        or not policy.no_fallback
+    ):
+        raise failure("receipt_mismatch")
+
+
+def _require_worker_join_status(
+    receipt: ProductWorkerActivationReceiptV1, status: _JoinedWorkerStatus, *,
+    failure: Callable[[str], RuntimeError],
+) -> None:
+    policy = receipt.policy
+    if (
+        status.receipt_fingerprint != receipt.fingerprint
+        or status.attempt_id is None
+        or status.owner_generation != policy.owner_selection_generation
+        or status.required != policy.effective_required
+        or status.requested_owner != "hosting"
+        or status.effective_owner != "hosting"
+        or status.readiness not in {"ready", "degraded"}
+        or (policy.effective_required and status.readiness != "ready")
+    ):
+        raise failure("status_mismatch")
 
 
 class _StartGatePort(_ProductGatePort, Protocol):
@@ -341,17 +817,56 @@ def _classify_worker_attempt_route(
     return None
 
 
-def _bind_selected_worker_components(
-    *,
+def _validate_worker_attempt_session(
     policy: ProductWorkerActivationPolicyV1,
+    *,
+    session_discovery: SessionDiscoveryMetadata | None,
+    validate_product_session: Callable[[], None] | None,
+    session_fingerprint: Callable[[SessionDiscoveryMetadata], str],
+    invalid_validator: str,
+    failure: Callable[[str, str], RuntimeError],
+    reject: Callable[[str], NoReturn],
+) -> None:
+    if policy.session_route == "selected" and not callable(validate_product_session):
+        reject("session_product_evidence_missing")
+    if validate_product_session is not None:
+        if not callable(validate_product_session):
+            raise TypeError(invalid_validator)
+        try:
+            validate_product_session()
+        except BaseException as exc:
+            raise failure(
+                "Worker Session Product profile was rejected", "worker_session_product_mismatch"
+            ) from exc
+    if policy.session_route == "new":
+        if session_discovery is not None:
+            reject("new_session_has_locator")
+        return
+    _read_worker_session_locator(
+        session_discovery,
+        policy.session_id,
+        fingerprint=session_fingerprint,
+        reject=reject,
+        expected=(policy.selected_locator_revision, policy.selected_locator_fingerprint),
+    )
+
+
+def _bind_product_worker_attempt(
+    *,
+    attempt_type: type[_AttemptT],
+    product_id: str,
+    product_label: str,
+    policy: ProductWorkerActivationPolicyV1 | None,
+    receipt: ProductWorkerActivationReceiptV1 | None,
+    session_discovery: SessionDiscoveryMetadata | None,
+    validate_product_session: Callable[[], None] | None,
+    session_fingerprint: Callable[[SessionDiscoveryMetadata], str],
     posix_profile_id: str,
     windows_profile_id: str,
     failure: Callable[[str, str], RuntimeError],
     error_code_prefix: str,
-    receipt: ProductWorkerActivationReceiptV1,
     start_gate: _StartGatePort | None,
-    start_gate_type: type[_StartGatePort],
-    start_gate_error: type[RuntimeError],
+    start_gate_types: Callable[[], tuple[type[_StartGatePort], type[RuntimeError]]],
     authority: ProductWorkerActivationAuthorityPort | None,
     evidence_authority: object | None,
     trusted_evidence_authority_id: str | None,
@@ -375,19 +890,37 @@ def _bind_selected_worker_components(
     recovery: _WorkerRecoveryPort | None,
     host_identity: str | None,
     boot_identity: str | None,
-) -> tuple[
-    ManagedWorkerLaunchRequestV1,
-    ProductWorkerNativeProfilePort,
-    ProductWorkerActivationCoordinator,
-    WorkerSessionOwnerRouter,
-]:
-    """Validate and bind the native profile, activation authority and exact route."""
+) -> _AttemptT:
+    """Classify, verify and bind one attempt to its original lifecycle owner."""
 
     def binding_failure(message: str, reason: str) -> RuntimeError:
         return failure(message, error_code_prefix + reason)
 
     def reject(reason: str) -> NoReturn:
         raise binding_failure("Worker canary composition was rejected", reason)
+
+    def reject_session(reason: str) -> NoReturn:
+        reject("worker_" + reason)
+
+    inactive = _classify_worker_attempt_route(
+        policy, receipt, product_id=product_id, has_start_gate=start_gate is not None,
+        reject=reject_session,
+        invalid_policy=f"{product_label} Worker canary requires typed Product policy",
+    )
+    if inactive is not None:
+        reason, readiness = inactive
+        return attempt_type._for_current_owner(
+            code=error_code_prefix + reason, policy=policy, readiness=readiness,
+        )
+
+    assert policy is not None and receipt is not None
+    _validate_worker_attempt_session(
+        policy, session_discovery=session_discovery,
+        validate_product_session=validate_product_session, session_fingerprint=session_fingerprint,
+        invalid_validator=f"{product_label} Worker Session validator is invalid",
+        failure=binding_failure, reject=reject_session,
+    )
+    start_gate_type, start_gate_error = start_gate_types()
 
     if policy.native_profile_id not in (posix_profile_id, windows_profile_id):
         reject("worker_native_profile_unsupported")
@@ -597,7 +1130,32 @@ def _bind_selected_worker_components(
         ),
         activation=WorkerHostingActivationV1(owner="hosting"),
     )
-    return request, native_profile, coordinator, session_port
+    return attempt_type(
+        policy=policy,
+        receipt=receipt,
+        coordinator=coordinator,
+        supervisor=supervisor,
+        request=request,
+        session_port=session_port,
+        native_profile=native_profile,
+        capability_binding=capability_binding,
+        capability_authority_reader=capability_authority_reader,
+        domain=domain,
+        cleanup=cleanup,
+        recovery=recovery,
+        host_identity=host_identity,
+        boot_identity=boot_identity,
+        status=_project_worker_attempt_status(
+            attempt_type._status_type,
+            code=error_code_prefix + "worker_selected",
+            readiness="selected",
+            policy=policy,
+            receipt=receipt,
+            request=request,
+            requested_owner="hosting",
+        ),
+        start_gate=start_gate,
+    )
 
 
 class _ActivationAdmissionLease(Protocol):
@@ -650,6 +1208,40 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         self._adapter: CapabilityQueryWorkerAdapter | None = None
         self._operation_lock = asyncio.Lock()
         self._closed = False
+
+    @classmethod
+    def _for_current_owner(
+        cls, *, policy: ProductWorkerActivationPolicyV1 | None, code: str,
+        readiness: _WorkerReadiness,
+    ) -> Self:
+        """Represent a classified current route and its original readiness."""
+        required = False if policy is None else policy.effective_required
+        requested_owner: Literal["current", "hosting"] = (
+            "current" if policy is None else policy.requested_owner
+        )
+        if readiness != "current":
+            requested_owner = "hosting"
+        make_status: Callable[..., _StatusT] = cls._status_type
+        return cls(
+            policy=policy,
+            receipt=None,
+            coordinator=None,
+            supervisor=None,
+            request=None,
+            session_port=None,
+            native_profile=None,
+            capability_binding=None,
+            capability_authority_reader=None,
+            domain=None,
+            cleanup=None,
+            recovery=None,
+            host_identity=None,
+            boot_identity=None,
+            status=make_status(
+                code=code, readiness=readiness, required=required,
+                requested_owner=requested_owner, effective_owner="current",
+            ),
+        )
 
     @property
     def status(self) -> _StatusT:

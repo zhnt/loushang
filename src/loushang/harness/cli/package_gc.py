@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from loushang.harness.cli.package_lifecycle import run_package_operator_command
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductRootGcCommandV1,
 )
@@ -104,6 +108,51 @@ class PackageGcOperator:
     repair_policy: str
     operation_domain: bytes
     operation_prefix: str
+
+    def run(
+        self,
+        argv: Sequence[str] | None,
+        *,
+        product_label: str,
+        admit_windows_candidate: bool,
+        open_application: Callable[[Path, bool, bool], FencedOrdinaryProductApplication],
+        posix_history: Callable[
+            [PosixLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
+        ],
+        windows_history: Callable[
+            [WindowsLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
+        ],
+    ) -> int:
+        """Run the standalone offline operator, including the native route check."""
+        parser = argparse.ArgumentParser(prog="loushang-package-gc")
+        parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
+        parser.add_argument("--windows-candidate", action="store_true", help=argparse.SUPPRESS)
+        parser.add_argument("--worker-candidates", action="store_true", help=argparse.SUPPRESS)
+        add_package_gc_commands(parser)
+        args = parser.parse_args(argv)
+
+        refused = f"{product_label} Package GC refused"
+        if os.name == "nt":
+            platform_admitted = args.windows_candidate and admit_windows_candidate
+        else:
+            platform_admitted = sys.platform.startswith("linux") and not args.windows_candidate
+        if not platform_admitted:
+            sys.stderr.write(f"{refused}: package_gc_platform_unsupported\n")
+            return 1
+
+        def execute(workspace: Path) -> dict[str, object]:
+            application = open_application(workspace, args.windows_candidate, args.worker_candidates)
+            return self.execute_in_application(
+                application, args, posix_history=posix_history, windows_history=windows_history,
+            )
+
+        return run_package_operator_command(
+            args.workspace,
+            execute,
+            not_directory=f"{product_label} workspace must be a directory",
+            refused=refused,
+            failure_reason=lambda error: getattr(error, "code", None) or str(error),
+        )
 
     def authorizes(
         self, review: PackageDependencyGcRepairReviewV1, target: PackageDependencyGcTargetV1

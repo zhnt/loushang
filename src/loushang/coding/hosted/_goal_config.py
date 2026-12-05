@@ -5,6 +5,9 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.apphost.integrations._foreground_launch import (
+    validate_foreground_goal_roots,
+)
 from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
 from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
 
@@ -32,13 +35,7 @@ class CodingHostedGoalV1:
             raise ValueError("invalid hosted Goal deadline")
 
     def validate_roots(self, launch) -> None:
-        if launch.workspace != self.workspace:
-            raise ValueError("Goal workspace must match hosted workspace")
-        roots = (self.workspace, self.data_root, launch.application_root,
-                 *(scope.session_dir for scope in launch.scopes))
-        if any(a.is_relative_to(b) or b.is_relative_to(a)
-               for i, a in enumerate(roots) for b in roots[i + 1:]):
-            raise ValueError("Goal workspace and record roots must not overlap")
+        validate_foreground_goal_roots(self.workspace, self.data_root, launch)
 
 
 class HostedGoalSetup:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Callable
+from pathlib import Path
 
 
 class LaunchdJobError(RuntimeError):
@@ -41,3 +43,22 @@ class LaunchdUserJob:
         if _launchctl("print", self._domain) != 0:
             raise LaunchdJobError("management_unavailable")
         return "not_running"
+
+
+def require_stopped_legacy_user_job(
+    marker: Path,
+    *,
+    make_label: Callable[[], str],
+    job_factory: Callable[[str], LaunchdUserJob],
+    failure: Callable[[str], Exception],
+) -> None:
+    """Fence a replacement while the marker's prior user job is registered."""
+    if not marker.exists():
+        return
+    label = make_label()
+    try:
+        job_state = job_factory(label).observe()
+    except LaunchdJobError as error:
+        raise failure(str(error)) from error
+    if job_state != "not_running":
+        raise failure("legacy_service_active")

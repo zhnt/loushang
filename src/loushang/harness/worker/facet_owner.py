@@ -7,14 +7,20 @@ in-process Provider binding spec cannot represent a local Worker.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
-from loushang.harness.capabilities.contracts import CapabilityDefinition
+from loushang.harness.capabilities.contracts import (
+    CapabilityContractRange,
+    CapabilityDefinition,
+    CapabilityRequirement,
+)
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
+    CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
 )
+from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
@@ -127,4 +133,92 @@ class CapabilityWorkerFacetOwnerPolicy:
         )
 
 
-__all__ = ["CapabilityWorkerFacetOwnerError", "CapabilityWorkerFacetOwnerPolicy"]
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WorkerSymbolQueryProfile:
+    """One sealed read-only Worker facet with an exact Provider and owner policy."""
+
+    capability_id: str
+    owner_id: str
+    facet_id: str
+    provider_id: str
+    policy_revision: str
+    selection_rule: str
+    label: str
+    max_result_chars: int
+    definition: CapabilityDefinition = field(init=False)
+    requirement: CapabilityRequirement = field(init=False)
+
+    def __post_init__(self) -> None:
+        definition = CapabilityDefinition(
+            capability_id=self.capability_id,
+            owner_id=self.owner_id,
+            contract_version=1,
+            facets=(self.facet_id,),
+            scope="session",
+            refresh_boundary="sealed",
+            phase="final",
+            authority_ceiling=frozenset(),
+        )
+        object.__setattr__(self, "definition", definition)
+        object.__setattr__(
+            self, "requirement", CapabilityRequirement(
+                capability=definition.capability_id,
+                facets=definition.facets,
+                compatible_contract=CapabilityContractRange.exact(definition.contract_version),
+            ),
+        )
+
+    def provider_for(self, plugin_id: str) -> CapabilityBundleProvider:
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError(f"{self.label} Provider Plugin ID is invalid")
+        return CapabilityBundleProvider.for_definition(
+            self.definition, provider_id=self.provider_id, implementation_version=1,
+            source_id=f"plugin:{plugin_id}", selection_rule=self.selection_rule,
+        )
+
+    def owner_authority(self) -> CapabilityProviderOwnerAuthority:
+        return CapabilityProviderOwnerAuthority(
+            CapabilityProviderOwnerPolicy(
+                capability_id=self.capability_id,
+                owner_id=self.owner_id,
+                policy_revision=self.policy_revision,
+                revocation_epoch=0,
+                allowed_provider_ids=(self.provider_id,),
+                allowed_source_trust_classes=("local-worker-candidate",),
+                authority_ceiling=(),
+                allowed_execution_models=("local_worker",),
+            )
+        )
+
+    def decode_text(self, value: object) -> str:
+        if type(value) is not dict or set(value) != {"text"}:
+            raise ValueError(f"{self.label} result is invalid")
+        result = value["text"]
+        if not isinstance(result, str) or not result or len(result) > self.max_result_chars:
+            raise ValueError(f"{self.label} text is invalid")
+        return result
+
+    def bind_owner(
+        self,
+        *,
+        binding: CapabilityWorkerBindingV1,
+        provider_owner: CapabilityProviderOwnerAuthority,
+        current_owner_snapshot: Callable[[], CapabilityProviderOwnerSnapshot],
+        decoder: Callable[[object], object],
+    ) -> CapabilityWorkerFacetOwnerPolicy:
+        if provider_owner.policy != self.owner_authority().policy:
+            raise ValueError(f"{self.label} owner policy is not approved")
+        return CapabilityWorkerFacetOwnerPolicy(
+            definition=self.definition,
+            provider_owner=provider_owner,
+            binding=binding,
+            facet_decoders={self.facet_id: decoder},
+            current_owner_snapshot=current_owner_snapshot,
+        )
+
+
+__all__ = [
+    "CapabilityWorkerFacetOwnerError",
+    "CapabilityWorkerFacetOwnerPolicy",
+    "WorkerSymbolQueryProfile",
+]

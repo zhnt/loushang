@@ -28,6 +28,7 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -42,6 +43,7 @@ from loushang.harness.continuity import (
     ContinuityQuery,
     consume_prepared_activation,
 )
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.plugin_authoring.capability_provider import (
     PluginSymbolReference,
 )
@@ -191,8 +193,8 @@ def test_product_continuity_without_legacy_configuration_skips_old_writer(
         reject_old_owner,
     )
     monkeypatch.setattr(
-        continuity_bootstrap_module,
-        "_hold_process_startup_lease",
+        type(plugin_lifecycle_module._MANAGEMENT_STARTUP),
+        "hold",
         reject_old_owner,
     )
     composition = asyncio.run(
@@ -271,7 +273,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     original_compatibility = (
         continuity_bootstrap_module.bind_coding_plugin_enablement_compatibility
     )
-    original_materializer = continuity_bootstrap_module._coding_continuity_materializer
+    original_materializer = CodingPluginLifecycleStateLayout.open_package_materializer
 
     def assert_registered(stage: str) -> None:
         owner = PackagePosixPreFenceRegistrationOwner(
@@ -286,7 +288,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     def compatibility_spy(*_args: object) -> None:
         assert_registered("compatibility")
 
-    def materializer_spy(_layout: CodingContinuityStateLayout) -> None:
+    def materializer_spy(_layout: CodingPluginLifecycleStateLayout, _type: type[PackageMaterializer]) -> None:
         assert_registered("materializer")
         raise RuntimeError("stop before package materialization")
 
@@ -296,8 +298,8 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
         compatibility_spy,
     )
     monkeypatch.setattr(
-        continuity_bootstrap_module,
-        "_coding_continuity_materializer",
+        CodingPluginLifecycleStateLayout,
+        "open_package_materializer",
         materializer_spy,
     )
     runtime = _Runtime(tmp_path / "sessions")
@@ -354,8 +356,8 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
         original_compatibility,
     )
     monkeypatch.setattr(
-        continuity_bootstrap_module,
-        "_coding_continuity_materializer",
+        CodingPluginLifecycleStateLayout,
+        "open_package_materializer",
         original_materializer,
     )
 
@@ -417,7 +419,7 @@ def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
         with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
             assert len(live.active_registration_ids) == 1
     finally:
-        plugin_lifecycle_module._release_process_startup_lease(
+        plugin_lifecycle_module._MANAGEMENT_STARTUP.release(
             common_layout,
             startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID,
         )
@@ -429,8 +431,6 @@ def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
 def test_private_state_root_rejects_symlink_without_chmodding_target(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.composition.continuity import _prepare_private_state_layout
-
     target = tmp_path / "shared-target"
     target.mkdir(mode=0o755)
     link = tmp_path / "state-link"
@@ -442,7 +442,7 @@ def test_private_state_root_rejects_symlink_without_chmodding_target(
     )
 
     with pytest.raises(CodingContinuityBootstrapError) as caught:
-        _prepare_private_state_layout(layout)
+        layout.prepare_private_state()
 
     assert caught.value.code == "coding_continuity_state_permissions_failed"
     assert target.stat().st_mode & 0o777 == 0o755
@@ -451,12 +451,10 @@ def test_private_state_root_rejects_symlink_without_chmodding_target(
 def test_private_state_layout_tightens_every_application_owned_ancestor(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.composition.continuity import _prepare_private_state_layout
-
     layout = _test_layout(tmp_path / "state", tmp_path / "workspace")
     previous_umask = os.umask(0o002)
     try:
-        _prepare_private_state_layout(layout)
+        layout.prepare_private_state()
     finally:
         os.umask(previous_umask)
 
@@ -470,8 +468,6 @@ def test_private_state_layout_tightens_every_application_owned_ancestor(
 def test_private_state_layout_rejects_an_intermediate_symlink(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.composition.continuity import _prepare_private_state_layout
-
     layout = _test_layout(tmp_path / "state", tmp_path / "workspace")
     target = tmp_path / "shared-target"
     target.mkdir(mode=0o755)
@@ -482,7 +478,7 @@ def test_private_state_layout_rejects_an_intermediate_symlink(
     )
 
     with pytest.raises(CodingContinuityBootstrapError) as caught:
-        _prepare_private_state_layout(layout)
+        layout.prepare_private_state()
 
     assert caught.value.code == "coding_continuity_state_permissions_failed"
     assert target.stat().st_mode & 0o777 == 0o755
@@ -1012,8 +1008,10 @@ def test_removed_continuity_tombstone_never_reinspects_configured_source(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.composition import continuity as continuity_bootstrap
     from loushang.harness.session.plugin_lifecycle import _continuity_installed_plugins
+    from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+        InstalledContinuityLifecycle,
+    )
 
     async def scenario() -> None:
         marker = tmp_path / "removed-plugin.log"
@@ -1034,7 +1032,13 @@ def test_removed_continuity_tombstone_never_reinspects_configured_source(
         assert first.plugin_publication is not None
         await shutdown_coding_continuity(first_runtime)
 
-        lifecycle = continuity_bootstrap._build_lifecycle(layout)
+        lifecycle = InstalledContinuityLifecycle.open(
+            layout.instance_runtime,
+            lambda security: build_coding_plugin_lifecycle(
+                layout.plugin_layout(CodingPluginLifecycleStateLayout),
+                security_acceptances=security,
+            ),
+        )
         snapshot = lifecycle.common.desired.snapshot()
         [installed] = snapshot.installations
         removed = lifecycle.common.management.submit(
@@ -1411,10 +1415,10 @@ def test_bootstrap_failure_is_redacted_and_explicit_retry_succeeds(
         )
 
         def held_retry_startup_leases() -> tuple[Path, ...]:
-            with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+            with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
                 return tuple(
                     lease_path
-                    for lease_path in plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+                    for lease_path in plugin_startup_runtime._PROCESS_STARTUP_LEASES
                     if lease_path.is_relative_to(retry_layout.root)
                 )
 

@@ -4259,11 +4259,9 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp._provider_api import CodingLspPluginConfigV1
     from loushang.coding.package.builtin_wheel import (
+        _INSTALLED_WHEELS,
         CODING_BASE_PRODUCT_WHEEL_FILENAME,
         build_coding_base_product_wheel,
-        coding_base_product_local_wheel_policy,
-        prepare_posix_coding_base_product_wheel,
-        prepare_posix_coding_capability_product_wheels,
     )
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.package.pre_b_snapshot import (
@@ -4283,7 +4281,7 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
         CodingResourceCatalogAdmissionError,
     )
@@ -4341,9 +4339,9 @@ def _exercise_posix_local_wheel_product_composition(
         CODING_BASE_PRODUCT_WHEEL_FILENAME if checked_in_base else WHEEL_FILENAME
     )
     if checked_in_base:
-        artifact = prepare_posix_coding_base_product_wheel(source_root)
+        artifact = _INSTALLED_WHEELS.access_base(source_root, _INSTALLED_WHEELS.files.publish_posix)
         assert artifact.path == source
-        assert artifact == prepare_posix_coding_base_product_wheel(source_root)
+        assert artifact == _INSTALLED_WHEELS.access_base(source_root, _INSTALLED_WHEELS.files.publish_posix)
         payload = source.read_bytes()
         assert payload == build_coding_base_product_wheel()
         assert artifact.artifact_digest == sha256(payload).hexdigest()
@@ -4372,7 +4370,7 @@ def _exercise_posix_local_wheel_product_composition(
         shared_source.write_bytes(shared_payload)
     environment = _closure_environment()
     if checked_in_base:
-        policy = coding_base_product_local_wheel_policy(
+        policy = _INSTALLED_WHEELS.bind_base(
             artifact,
             project_scope_id="workspace:manifest",
             resolution_environment_fingerprint=environment.fingerprint,
@@ -4775,8 +4773,8 @@ def _exercise_posix_local_wheel_product_composition(
             assert product_source_root == unsafe_source_root
             assert stat.S_IMODE(product_source_root.stat().st_mode) == 0o700
             assert epoch_runtime.prepare_product_source_root() == product_source_root
-            product_artifact = prepare_posix_coding_base_product_wheel(
-                product_source_root
+            product_artifact = _INSTALLED_WHEELS.access_base(
+                product_source_root, _INSTALLED_WHEELS.files.publish_posix,
             )
             assert product_artifact.artifact_digest == artifact.artifact_digest
             foreign_workspace = tmp_path / "foreign-product-owner-workspace"
@@ -6160,7 +6158,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     opaque_session_binding=claimed.opaque_binding,
                                 )
                             assert (
-                                len(hosted_factory._product_owner_selection._owners)
+                                len(hosted_factory._construction.runtime_selection._owners)
                                 == 1
                             )
                             assert (
@@ -6530,7 +6528,7 @@ def _exercise_posix_local_wheel_product_composition(
                     "prompts/standard.md",
                     "skills/standard/SKILL.md",
                 }
-                from loushang.coding.resources.catalog_compatibility import (
+                from loushang.coding.resources.catalog import (
                     build_coding_initial_resource_catalog_adapter,
                 )
                 from loushang.harness.resources._catalog_input_receipt import (
@@ -7240,14 +7238,13 @@ def _exercise_posix_local_wheel_product_composition(
                     PluginInstallationKeyV1,
                 )
 
-                capability_artifacts = prepare_posix_coding_capability_product_wheels(
-                    product_source_root
-                )
-                configured_artifact = next(
-                    artifact
-                    for artifact in capability_artifacts
-                    if artifact.plugin_id == "coding.arch.default"
-                )
+                capability_artifacts = {
+                    spec.plugin_id: artifact
+                    for spec, artifact in _INSTALLED_WHEELS.access_capabilities(
+                        product_source_root, _INSTALLED_WHEELS.files.publish_posix,
+                    )
+                }
+                configured_artifact = capability_artifacts["coding.arch.default"]
                 configured_settings = workspace / ".loushang" / "product-sources.json"
                 configured_settings.write_text(
                     json.dumps({"packages": [str(configured_artifact.path)]}),
@@ -7329,11 +7326,7 @@ def _exercise_posix_local_wheel_product_composition(
                         ).current(configured_operation_id)
                         is not None
                     )
-                    cli_artifact = next(
-                        artifact
-                        for artifact in capability_artifacts
-                        if artifact.plugin_id == "coding.lsp.default"
-                    )
+                    cli_artifact = capability_artifacts["coding.lsp.default"]
                     with patch.object(
                         configured_session,
                         "install_package",
@@ -7541,7 +7534,7 @@ def _exercise_posix_local_wheel_product_composition(
 
                 combined_runtime = compose_builtin_product(product_state)
                 try:
-                    for capability_artifact in capability_artifacts:
+                    for capability_id, capability_artifact in capability_artifacts.items():
                         if capability_artifact not in (
                             configured_artifact,
                             cli_artifact,
@@ -7549,7 +7542,7 @@ def _exercise_posix_local_wheel_product_composition(
                             capability_outcome = combined_runtime.lifecycle.route(
                                 PackageProductLifecycleIntentV1(
                                     operation_id=(
-                                        f"operation:product-{capability_artifact.plugin_id}"
+                                        f"operation:product-{capability_id}"
                                     ),
                                     action="install",
                                     source=str(capability_artifact.path),
@@ -7564,17 +7557,17 @@ def _exercise_posix_local_wheel_product_composition(
                             product_id="coding",
                             installation_scope="workspace",
                             scope_id=policy.project_scope_id,
-                            plugin_id=capability_artifact.plugin_id,
+                            plugin_id=capability_id,
                         )
                         capability_enablement = management.submit(
                             PluginManagementCommandV1(
                                 action="enable",
                                 mutation=PluginDesiredStateMutationV1(
                                     operation_id=(
-                                        f"operation:enable-{capability_artifact.plugin_id}"
+                                        f"operation:enable-{capability_id}"
                                     ),
                                     idempotency_key=(
-                                        f"request:enable-{capability_artifact.plugin_id}"
+                                        f"request:enable-{capability_id}"
                                     ),
                                     expected_inventory_revision=(
                                         desired.snapshot().inventory_revision
@@ -7591,17 +7584,17 @@ def _exercise_posix_local_wheel_product_composition(
                         assert capability_enablement.result.disposition == "succeeded"
                         selected_capability = (
                             combined_runtime.capture_selected_plugin_manifest_for(
-                                capability_artifact.plugin_id,
+                                capability_id,
                                 max_files=64,
                                 max_total_bytes=1024 * 1024,
                             )
                         )
                         assert (
                             selected_capability.verified_manifest().name
-                            == capability_artifact.plugin_id
+                            == capability_id
                         )
                         definition_path = (
-                            capability_artifact.plugin_id.replace(".", "_")
+                            capability_id.replace(".", "_")
                             + "/definition.py"
                         )
                         with zipfile.ZipFile(capability_artifact.path) as wheel:
@@ -7685,23 +7678,23 @@ def _exercise_posix_local_wheel_product_composition(
                         finally:
                             builtin_revisions.close()
                         selected_capabilities = []
-                        for capability_artifact in capability_artifacts:
+                        for capability_id, capability_artifact in capability_artifacts.items():
                             selected_capability = (
                                 reopened_builtin.capture_selected_plugin_manifest_for(
-                                    capability_artifact.plugin_id,
+                                    capability_id,
                                     max_files=64,
                                     max_total_bytes=1024 * 1024,
                                 )
                             )
                             assert (
                                 selected_capability.verified_manifest().name
-                                == capability_artifact.plugin_id
+                                == capability_id
                             )
                             selected_capabilities.append(selected_capability)
                             package = next(
                                 item
                                 for item in product_capabilities.packages
-                                if item.manifest.name == capability_artifact.plugin_id
+                                if item.manifest.name == capability_id
                             )
                             assert (
                                 package.content_digest
@@ -7710,13 +7703,13 @@ def _exercise_posix_local_wheel_product_composition(
                             binding = next(
                                 item
                                 for item in product_capabilities.bindings
-                                if item.plugin_id == capability_artifact.plugin_id
+                                if item.plugin_id == capability_id
                             )
                             assert binding.source_identity == (
                                 selected_capability.snapshot.package_revision.package_source_identity
                             )
                             definition_path = (
-                                capability_artifact.plugin_id.replace(".", "_")
+                                capability_id.replace(".", "_")
                                 + "/definition.py"
                             )
                             with pytest.raises(PluginRevisionError) as wheel_path:
@@ -7735,7 +7728,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 relative_path="definition.py",
                                 module_name=(
                                     "coding_product_probe_"
-                                    + capability_artifact.plugin_id.replace(".", "_")
+                                    + capability_id.replace(".", "_")
                                 ),
                                 host_api_prefixes=(
                                     "loushang.plugin",
@@ -8007,8 +8000,8 @@ def _exercise_posix_local_wheel_product_composition(
                                     default_builtin_session.prepare_model_call_runtime()
                                 )
                             assert default_builtin_session._coding_capability_plugin_assembly is None
-                            assert default_builtin_session._deferred_lsp_slot is not None
-                            assert default_builtin_session._deferred_lsp_slot.state == "dormant"
+                            assert default_builtin_session._deferred_tool_slot is not None
+                            assert default_builtin_session._deferred_tool_slot.state == "dormant"
                             assert (
                                 default_builtin_session._coding_base_product_compilation.plan.selected_plugin_ids
                                 == ("coding.base",)
@@ -8147,8 +8140,8 @@ def _exercise_posix_local_wheel_product_composition(
                             assert set(
                                 architecture_session._coding_capability_plugin_assembly.tool_owners
                             ) == {"coding.arch.default"}
-                            assert architecture_session._deferred_lsp_slot is not None
-                            assert architecture_session._deferred_lsp_slot.state == "dormant"
+                            assert architecture_session._deferred_tool_slot is not None
+                            assert architecture_session._deferred_tool_slot.state == "dormant"
                         finally:
                             if architecture_session is not None:
                                 asyncio.run(architecture_session.dispose())

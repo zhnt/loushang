@@ -13,9 +13,7 @@ from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
     prepare_coding_product_arch_private_data_root,
 )
-from loushang.coding.package.management_binding import (
-    build_coding_fenced_product_management_cli_ports,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
@@ -364,9 +362,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         )
         assert backup.retain(key) == receipt
         assert backup.snapshot().records[0].status == "retained"
-        projection = build_coding_fenced_product_management_cli_ports(
-            layout
-        ).queries.snapshot(
+        projection = _ProductCliOwner(layout).bind_ports().queries.snapshot(
             PluginManagementQueryV1(
                 correlation_id="arch-backup-retention",
                 product_id="coding",
@@ -462,9 +458,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
         assert backup.snapshot().records[0].status == "unknown"
         with pytest.raises(ValueError, match="backup file size changed"):
             restore.restore(key, receipt.backup_id)
-        projection = build_coding_fenced_product_management_cli_ports(
-            layout
-        ).queries.snapshot(
+        projection = _ProductCliOwner(layout).bind_ports().queries.snapshot(
             PluginManagementQueryV1(
                 correlation_id="arch-backup-tamper",
                 product_id="coding",
@@ -633,9 +627,7 @@ def test_arch_backup_retention_survives_source_deletion_and_detects_tampering(
             retention = backup.snapshot().records[0]
             assert retention.status == "expired"
             assert retention.expiry_receipt_id == expiry_receipt.receipt_id
-            projected = build_coding_fenced_product_management_cli_ports(
-                layout
-            ).queries.snapshot(
+            projected = _ProductCliOwner(layout).bind_ports().queries.snapshot(
                 PluginManagementQueryV1(
                     correlation_id="arch-backup-expired",
                     product_id="coding",

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TypeVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
@@ -26,6 +29,7 @@ from loushang.hosting.contracts import (
     ProcessStderrMode,
     ProcessStdinMode,
     ProcessStdoutMode,
+    ProcessStreamSpec,
 )
 
 T = TypeVar("T")
@@ -39,6 +43,20 @@ class HostedLaunchDiagnosticsV1:
     forced_exit: bool
     stderr_bytes: int
     stderr_truncated: bool
+
+
+def build_foreground_stdio_child_launch(
+    *, module: str, arguments: tuple[str, ...], cwd: Path,
+) -> ProcessLaunchRequest:
+    """Bind the child to the current installed interpreter and owned stdio."""
+    return ProcessLaunchRequest(
+        (sys.executable, "-I", "-m", module, *arguments),
+        str(cwd),
+        tuple(sorted(os.environ.items())),
+        ProcessStreamSpec(
+            ProcessStdinMode.PIPE, ProcessStdoutMode.PIPE, ProcessStderrMode.CAPTURE_TAIL,
+        ),
+    )
 
 
 def _failed(task: asyncio.Task[object]) -> bool:

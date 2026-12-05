@@ -2,15 +2,33 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import re
+import subprocess
+import sys
 from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Mapping
+from collections.abc import (
+    Callable,
+    Coroutine,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from itertools import combinations
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
 
 from ..managed.paths import _overlaps, _overlaps_session_storage
 
+if TYPE_CHECKING:
+    from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+
+    from ._canonical_transcript_catalog import CanonicalTranscriptScope
+
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
+LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
 
 
 def add_foreground_launch_arguments(
@@ -43,6 +61,107 @@ def resolve_foreground_launch_arguments(
         args.cwd_sessions.expanduser().resolve(),
         args.home_sessions.expanduser().resolve(),
     )
+
+
+class _ForegroundLaunch(Protocol):
+    def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
+
+
+_LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
+_CommandT = TypeVar("_CommandT")
+_BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
+
+
+def add_foreground_stdio_selection(
+    parser: ArgumentParser, *, allow_discovery: bool,
+) -> None:
+    parser.add_argument(
+        "--describe", action="store_true",
+        help="print path-free scope selectors without starting or writing state",
+    )
+    if allow_discovery:
+        parser.add_argument(
+            "--session-discovery", action="store_true",
+            help="explicitly select the bounded session-discovery wire profile",
+        )
+        parser.add_argument(
+            "--session-execution", action="store_true",
+            help="explicitly select stable session-execution submission",
+        )
+
+
+def admit_foreground_stdio_options(
+    parser: ArgumentParser, args: Namespace, *,
+    build_launch: _BuildLaunch[_LaunchT], allow_discovery: bool,
+) -> tuple[_LaunchT, bool, bool, bool]:
+    try:
+        launch = build_launch(*resolve_foreground_launch_arguments(args))
+    except (ValueError, OSError):
+        parser.error("invalid hosted launch configuration")
+    return (
+        launch, args.describe,
+        args.session_discovery if allow_discovery else False,
+        args.session_execution if allow_discovery else False,
+    )
+
+
+def run_foreground_stdio_entry(
+    launch: _LaunchT, *, describe: bool, discovery: bool, execution: bool,
+    build_command: Callable[[_LaunchT, bool, bool], _CommandT],
+    run_command: Callable[[_CommandT], int],
+) -> int:
+    if describe:
+        from loushang.appserver.protocol.connection_profile import (
+            _stdio_connection_profile,
+        )
+
+        profile = _stdio_connection_profile(discovery, execution)
+        print(json.dumps(launch.describe(profile=profile), ensure_ascii=False, sort_keys=True))
+        return 0
+    try:
+        command = build_command(launch, discovery, execution)
+    except Exception:
+        print("hosted_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_command(command)
+
+
+def run_foreground_terminal_entry(
+    argv: Sequence[str] | None, *, program: str, description: str,
+    default_application_id: str, started_at: float,
+    load_launch: Callable[[], _BuildLaunch[_LaunchT]],
+    build_command: Callable[[_LaunchT, str, float], _CommandT],
+    run_command: Callable[[_CommandT, TextIO], int],
+) -> int:
+    parser = ArgumentParser(prog=program, description=description)
+    add_foreground_launch_arguments(
+        parser, default_application_id=default_application_id, application_id_last=True,
+    )
+    parser.add_argument("--mux", default="main", help="select this mux, creating it only if absent")
+    parser.add_argument("--describe", action="store_true", help="path-free selectors without startup")
+    args = parser.parse_args(argv)
+    output = sys.stdout
+    if not args.describe and (not sys.stdin.isatty() or not output.isatty()):
+        parser.error("interactive foreground client requires terminal input and output")
+    try:
+        from loushang.appserver.protocol import MuxSelectorV1
+        from loushang.appserver.protocol.connection_profile import (
+            AppConnectionProfileV1,
+        )
+
+        create_launch = load_launch()
+        MuxSelectorV1(name=args.mux)
+        launch = create_launch(*resolve_foreground_launch_arguments(args))
+        if args.describe:
+            value = launch.describe(profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION)
+            value.update(exitEndsApplication=True, mux=args.mux)
+            print(json.dumps(value, ensure_ascii=True, sort_keys=True))
+            return 0
+        command = build_command(launch, args.mux, started_at)
+    except Exception:
+        print("hosted_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_command(command, output)
 
 
 def add_local_mux_arguments(
@@ -108,6 +227,82 @@ def require_local_mux_arguments(
         parser.error("interactive attach requires terminal input and output")
 
 
+def add_local_mux_service_arguments(
+    commands: _SubParsersAction[ArgumentParser], foreground: ArgumentParser,
+) -> None:
+    foreground.add_argument(
+        "--systemd", action="store_true", help="signal readiness to the systemd user manager",
+    )
+    service = commands.add_parser("service", help="control the local AppHost service")
+    service.add_argument("operation", choices=LOCAL_MUX_SERVICE_OPERATIONS)
+    service.add_argument("--json", action="store_true", help="return the local service state as JSON")
+    service.add_argument("--instance", help="require this running instance for stop or restart")
+
+
+def take_systemd_notification_socket(
+    environment: MutableMapping[str, str], *, platform: str,
+) -> str | None:
+    address = environment.pop("NOTIFY_SOCKET", "")
+    return address if platform == "linux" and address.startswith(("/", "@")) else None
+
+
+def admit_local_mux_notification(
+    parser: ArgumentParser, args: Namespace, *,
+    platform: str, take_socket: Callable[[], str | None],
+) -> str | None:
+    if not args.systemd:
+        return None
+    if args.describe or platform != "linux":
+        parser.error("--systemd requires a Linux service launch without --describe")
+    address = take_socket()
+    if address is None:
+        parser.error("--systemd requires the systemd notification socket")
+    return address
+
+
+def run_local_mux_service_entry(
+    parser: ArgumentParser, args: Namespace, *,
+    logs: Callable[[], int], control: Callable[[str, str | None, bool], int],
+) -> int:
+    if args.connection_root is not None or args.endpoint is not None:
+        parser.error("service uses the local managed AppHost")
+    if args.instance is not None and (
+        args.operation not in {"stop", "restart"} or re.fullmatch(r"[0-9a-f]{32}", args.instance) is None
+    ):
+        parser.error("--instance requires a lowercase hexadecimal instance ID and stop or restart")
+    try:
+        if args.operation == "logs":
+            if args.json:
+                parser.error("service logs does not accept --json")
+            return logs()
+        return control(args.operation, args.instance, args.json)
+    except KeyboardInterrupt:
+        return 130
+
+
+def run_local_mux_service_control(
+    operation: str, expected: str | None, *, as_json: bool, platform: str, command_name: str,
+    control: Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
+    service_error: type[RuntimeError],
+) -> int:
+    try:
+        if platform in {"linux", "darwin", "win32"}:
+            reply = asyncio.run(control(operation, expected))
+        else:
+            raise service_error("platform_unsupported")
+    except service_error as error:
+        reply = {"state": "unknown", "errorCode": str(error)}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        reply = {"state": "unknown", "errorCode": "management_unavailable"}
+    if as_json:
+        print(json.dumps(reply, ensure_ascii=True))
+    elif "errorCode" in reply:
+        print(f"{command_name} service: {reply['errorCode']}", file=sys.stderr)
+    else:
+        print(reply["state"])
+    return int("errorCode" in reply)
+
+
 def _validate_application_launch_roots(
     application_id: str,
     host_root: Path,
@@ -131,6 +326,65 @@ def _validate_application_launch_roots(
         for left, right in combinations((application_root, *session_roots), 2)
     ):
         raise ValueError(overlap_error)
+
+
+def describe_foreground_launch(
+    profile: AppConnectionProfileV1,
+    *,
+    product_id: str,
+    application_id: str,
+    read_scopes: Callable[[], Sequence[CanonicalTranscriptScope]],
+) -> dict[str, object]:
+    """Project the admitted scope selectors without preparing their directories."""
+    from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+
+    if type(profile) is not AppConnectionProfileV1:
+        raise ValueError("invalid hosted connection profile")
+    return {
+        "profile": profile.value,
+        "productId": product_id,
+        "applicationId": application_id,
+        "scopes": [
+            {"scope": scope.scope.value, "scopeFingerprint": scope.fingerprint}
+            for scope in read_scopes()
+        ],
+    }
+
+
+def prepare_foreground_session_roots(roots: Iterable[Path]) -> None:
+    """Prepare the admitted Session directories in launch order."""
+    from loushang.harness.machine_resources import prepare_private_directory_chain
+
+    for root in roots:
+        prepare_private_directory_chain(root)
+
+
+class _GoalLaunchScope(Protocol):
+    @property
+    def session_dir(self) -> Path: ...
+
+
+class _ForegroundGoalLaunch(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def application_root(self) -> Path: ...
+
+    @property
+    def scopes(self) -> Sequence[_GoalLaunchScope]: ...
+
+
+def validate_foreground_goal_roots(
+    workspace: Path, data_root: Path, launch: _ForegroundGoalLaunch,
+) -> None:
+    """Fence a Goal to its foreground workspace and separate its durable state."""
+    if launch.workspace != workspace:
+        raise ValueError("Goal workspace must match hosted workspace")
+    roots = (workspace, data_root, launch.application_root,
+             *(scope.session_dir for scope in launch.scopes))
+    if any(_overlaps(left, right) for left, right in combinations(roots, 2)):
+        raise ValueError("Goal workspace and record roots must not overlap")
 
 
 def validate_managed_application_launch(

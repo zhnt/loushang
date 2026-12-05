@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from typing import Generic, Literal, Protocol, TypeVar, cast
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
-from loushang.harness.diagnostics.types import DiagnosticDraft
+from loushang.harness.diagnostics.types import (
+    DiagnosticDraft,
+    DiagnosticLevel,
+    DiagnosticSource,
+)
 from loushang.harness.plugin_management import (
     PluginInstallationKeyV1,
     PluginInstanceLeaseFamilyV1,
@@ -24,11 +28,17 @@ from ._membership import (
 )
 from ._owner_lease import _SessionOwnerLease
 
+if TYPE_CHECKING:
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        SelectionError,
+        SelectionPhase,
+    )
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PackageProductSelectedPluginManifestV1,
+    )
+
+
 LeaseT = TypeVar("LeaseT", bound=_SessionOwnerLease)
-
-
-class _CloseState(Protocol):
-    _closed: bool
 
 
 class _ManagementChange(Protocol):
@@ -69,6 +79,111 @@ def plugin_management_restart_diagnostic(
     )
 
 
+class _ManagedCapabilitySelection(Protocol):
+    def evaluate_management_changes(self) -> Mapping[str, _ManagementChange]: ...
+
+
+class _ManagedBaseSelection(Protocol):
+    def evaluate_management_change(self) -> _ManagementChange | None: ...
+
+
+class _RestartError(Protocol):
+    def __call__(self, message: str, *, code: str) -> BaseException: ...
+
+
+class _RecordRestartDiagnostic(Protocol):
+    def __call__(self, draft: DiagnosticDraft, /, *, source: DiagnosticSource, level: DiagnosticLevel) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SessionPluginRestartPolicy:
+    """Report stale pinned Plugin selections at the existing Session preflight."""
+
+    product_label: str
+    code_prefix: str
+    base_plugin_id: str
+    deferred_label: str
+    base_error: _RestartError
+    capability_error: _RestartError
+
+    def require_management_current(
+        self,
+        capabilities: _ManagedCapabilitySelection | None,
+        base: _ManagedBaseSelection | None,
+        *,
+        record: _RecordRestartDiagnostic,
+    ) -> None:
+        capability_code = f"{self.code_prefix}_capability_management_restart_required"
+        restart = plugin_management_restart_diagnostic(
+            capability_changes=capabilities.evaluate_management_changes() if capabilities is not None else {},
+            read_base_change=base.evaluate_management_change if base is not None else None,
+            base_plugin_id=self.base_plugin_id,
+            capability_code=capability_code,
+            base_code=f"{self.code_prefix}_base_management_restart_required",
+        )
+        if restart is None:
+            return
+        record(restart, source="session", level="error")
+        if restart.code == capability_code:
+            raise self.capability_error(
+                f"Active {self.product_label} Session requires restart after Capability Plugin management change",
+                code=restart.code,
+            )
+        raise self.base_error(
+            f"Active {self.product_label} Session requires restart after {self.base_plugin_id} change",
+            code=restart.code,
+        )
+
+    def selection_failure(
+        self,
+        phase: SelectionPhase,
+        error: SelectionError,
+        selected: PackageProductSelectedPluginManifestV1 | None,
+        *,
+        record: _RecordRestartDiagnostic,
+    ) -> BaseException:
+        label = self.product_label
+        prefix = f"Active {label} Session requires restart after "
+        if phase == "worker":
+            return ValueError(f"{label} Worker selection changed before Session preparation")
+        if phase == "desired":
+            return self.capability_error(
+                f"{prefix}Product Desired State change",
+                code=f"{self.code_prefix}_product_desired_restart_required",
+            )
+        if phase == "base":
+            code = f"{self.code_prefix}_base_product_restart_required"
+            record(
+                DiagnosticDraft(
+                    code=code,
+                    message=f"{self.base_plugin_id} Product selection changed; the active Session must restart.",
+                    details={"causeCode": error.code},
+                ),
+                source="session",
+                level="error",
+            )
+            return self.base_error(f"{prefix}Product selection change", code=code)
+
+        code = f"{self.code_prefix}_capability_product_restart_required"
+        if phase == "capability":
+            assert selected is not None
+            record(
+                DiagnosticDraft(
+                    code=code,
+                    message=f"{selected.manifest.name} Product selection changed; the active Session must restart.",
+                    details={"pluginId": selected.manifest.name, "causeCode": error.code},
+                ),
+                source="session",
+                level="error",
+            )
+            changed = "Product Capability selection change"
+        elif phase == "deferred":
+            changed = f"deferred {self.deferred_label} Product selection change"
+        else:
+            changed = "Product selection change"
+        return self.capability_error(prefix + changed, code=code)
+
+
 @dataclass(frozen=True, init=False, repr=False, eq=False)
 class _PluginManagementChangeFields:
     __slots__ = ()
@@ -105,16 +220,17 @@ class _PluginManagementChangeFields:
 _ManagementChangeT = TypeVar("_ManagementChangeT", bound=_PluginManagementChangeFields)
 
 
+@dataclass(slots=True, repr=False, eq=False)
 class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
-    __slots__ = ()
-    lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT]
-    family: PluginInstanceLeaseFamilyV1
+    lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT] = field(repr=False)
     installation_key: PluginInstallationKeyV1
+    family: PluginInstanceLeaseFamilyV1
     package_revision: PluginPackageRevisionRefV1
     instance_revision_ref: PluginInstanceRevisionRef
-    _session_owner_lease: LeaseT
-    _closed: bool
-    _membership_policy: _MembershipPolicy
+    owner_contributions: tuple[tuple[str, tuple[str, ...]], ...]
+    _session_owner_lease: LeaseT = field(repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
+    _membership_policy: ClassVar[_MembershipPolicy]
 
     def _project_management_change(
         self, result_type: type[_ManagementChangeT],
@@ -206,5 +322,4 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
             )
         self.lifecycle.release_session_family_and_reconcile(self.family)
         self._session_owner_lease.__exit__(None, None, None)
-        state: _CloseState = self
-        state._closed = True
+        self._closed = True

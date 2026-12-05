@@ -13,6 +13,8 @@ from .legacy_classification import (
     CodingLegacySourceConfigurationV1,
     classify_coding_legacy_source_configuration,
 )
+from .legacy_installation_inventory import _legacy_inventory_reader
+from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
 from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _source_projection
 
@@ -45,6 +47,8 @@ _source_evidence = LegacySourceEvidenceReader(
     record_type=CodingLegacySourceEvidenceV1,
     error_type=CodingLegacySourceEvidenceError,
     maximum_bytes=_MAX_PROJECTION_BYTES,
+    inventory_reader=_legacy_inventory_reader,
+    operation_error=CodingLegacyOperationEvidenceError,
 )
 read_coding_legacy_source_evidence = _source_evidence.read
 parse_coding_legacy_source_evidence = _source_evidence.parse

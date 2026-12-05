@@ -15,15 +15,14 @@ from typing import cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
+    _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.hosted.catalog import (
-    _METADATA_KEY,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
-    _Candidate,
-    _coding_hosted_record,
+    _CodingHostedCandidateBinding,
     _Record,
     _scope_fingerprint,
 )
@@ -41,11 +40,15 @@ _MAX_STORE_OBSERVATIONS = 8
 
 class CodingManagedSessionCatalogV1(
     _ManagedCanonicalTranscriptCatalogMethods[
-        _Record, _Candidate, ResolvedRuntimeProfile, RuntimeProfileBinding
+        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
+        ResolvedRuntimeProfile, RuntimeProfileBinding,
     ],
     CodingHostedSessionCatalogV1,
 ):
     """Reuse the existing owned lifecycle for two views of one physical root."""
+
+    _managed_continuity_domain = "coding.managed.continuity/v1"
+    _managed_legacy_fingerprint = staticmethod(_scope_fingerprint)
 
     def _maximum_store_observations(self) -> int:
         return _MAX_STORE_OBSERVATIONS
@@ -61,32 +64,13 @@ class CodingManagedSessionCatalogV1(
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
         ), owned_transcripts=True, store_state_root=store_state_root, store_root_observed=self._root_observed)
 
-    def _project_catalog_record(
-        self,
-        scope: CanonicalTranscriptScope,
-        path: Path,
-        before: str,
-        header: ConversationHeader,
-    ) -> _Record | None:
-        scope = cast(CodingHostedScopeV1, scope)
-        identity, compatibility, operation = self._managed_record_identity(
-            scope, header, metadata_key=_METADATA_KEY,
-            continuity_domain="coding.managed.continuity/v1",
-            legacy_fingerprint=_scope_fingerprint,
-            registered_fingerprint=(
-                lambda original: replace(scope, scope=original).fingerprint
-            ) if scope.workspace_id is not None else None,
-        )
-        compatible = True
-        try:
-            _validate_coding_restored_header(
-                header, _resolve_coding_binding_input(True), True
-            )
-        except (TypeError, ValueError):
-            compatible = False
-        return _coding_hosted_record(
-            scope, path, before, header, identity, compatibility, operation,
-            compatible=compatible,
-        )
+    def _registered_managed_fingerprint(
+        self, scope: CanonicalTranscriptScope, original: SessionScopeV1,
+    ) -> str:
+        return replace(cast(CodingHostedScopeV1, scope), scope=original).fingerprint
+
+    def _validate_managed_header(self, header: ConversationHeader) -> None:
+        _validate_coding_restored_header(header, _resolve_coding_binding_input(True), True)
+
 
 __all__ = ["CodingManagedSessionCatalogV1"]

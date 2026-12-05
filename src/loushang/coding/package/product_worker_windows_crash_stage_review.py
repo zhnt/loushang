@@ -25,9 +25,9 @@ def review_coding_windows_product_worker_crash_stage(
     product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWindowsWorkerCrashStageReviewV1:
     """Capture a fully settled crash stage while Package leases are quiescent."""
-    from .product_worker_windows_crash_stage_retirement import _operations
+    from .product_worker_windows_stage_retirement import _CRASH_STAGE
 
-    return _operations.review_offline(product, attempt_id=attempt_id)
+    return _CRASH_STAGE.review_offline(product, attempt_id=attempt_id)
 
 
 __all__ = [

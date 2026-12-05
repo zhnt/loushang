@@ -7,9 +7,11 @@ are deleted. Durable Product receipts permit exact retry after either effect.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._private_data_custody import (
+    WindowsProductBackupExpiryOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -18,48 +20,27 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
-    require_expiry_acceptance,
 )
 from .private_data_windows_backup_expiry_journal import (
     CodingWindowsArchBackupExpiryJournal,
+    CodingWindowsArchBackupExpiryTransaction,
 )
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataBackupExpiryOwner:
+class CodingWindowsArchPrivateDataBackupExpiryOwner(
+    WindowsProductBackupExpiryOwner[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+        CodingArchPrivateDataBackupExpiryReceiptV1,
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
 
-    def __post_init__(self) -> None:
-        CodingWindowsArchBackupExpiryJournal(self.layout, self.product)
-
-    def confirm(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-        with CodingWindowsArchBackupExpiryJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            return transaction.confirm(
-                plan, actor_id=actor_id, policy_revision=policy_revision
-            )
-
-    def expire(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        require_expiry_acceptance(plan, confirmation, label="Windows Coding Arch")
-        with CodingWindowsArchBackupExpiryJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            return cast(
-                CodingArchPrivateDataBackupExpiryReceiptV1,
-                transaction.execute_expiry(plan, confirmation),
-            )
+    _journal_type = CodingWindowsArchBackupExpiryJournal
+    _transaction_type = CodingWindowsArchBackupExpiryTransaction
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryOwner"]
