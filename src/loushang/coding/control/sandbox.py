@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable as Callable
 from pathlib import Path
 
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     ExecutionProfileProvider,
@@ -11,7 +11,9 @@ from loushang.harness.authorization import (
 from loushang.harness.authorization.execution_profile import WorkspaceExecutionSelection
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.environment import HostEnvironmentProbe
-from loushang.harness.permissions import PermissionProfileSnapshot
+from loushang.harness.permissions import (
+    PermissionProfileSnapshot,  # noqa: F401 (record annotation)
+)
 from loushang.harness.sandbox import (
     SandboxBackendRegistry,
     SandboxExecutionRuntime,
@@ -29,27 +31,14 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git import git_workspace_access_roots
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingExecutionAuthority(WorkspaceExecutionSelection):
     """Live user selection within immutable Product and delegated ceilings."""
 
-    workspace_root: Path
-    workspace_profile: EffectiveExecutionProfile
-    ceiling: EffectiveExecutionProfile
-    permission_snapshot: Callable[[], PermissionProfileSnapshot]
-    current_workspace_roots: Callable[[], tuple[Path, ...]] | None = None
 
-
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingSandboxScopePolicy(WorkspaceSandboxScopePolicy):
     """Derive one usable process scope from a Coding session workspace."""
-
-    workspace_root: Path
-    writable_workspace: bool = True
-    _readable_roots: tuple[Path, ...] = field(init=False, repr=False)
-    _writable_roots: tuple[Path, ...] = field(init=False, repr=False)
-    execution_profile: EffectiveExecutionProfile | None = None
-    execution_profile_provider: ExecutionProfileProvider | None = None
 
     _workspace_roots = staticmethod(git_workspace_access_roots)
     _product_label = "Coding"

@@ -91,6 +91,7 @@ class ToolOperations(
     pass
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class WorkspaceOperationAdmission:
     """Apply the live execution ceiling before delegating a file operation."""
 
@@ -99,7 +100,7 @@ class WorkspaceOperationAdmission:
     root: Path
     operations: ToolOperations
     execution_profile: EffectiveExecutionProfile
-    execution_profile_provider: ExecutionProfileProvider | None
+    execution_profile_provider: ExecutionProfileProvider | None = None
     _profile_type_error = "workspace operations require an EffectiveExecutionProfile"
 
     def __post_init__(self) -> None:

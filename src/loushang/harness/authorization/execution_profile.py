@@ -65,6 +65,7 @@ class ExecutionProfileProvider(Protocol):
     def __call__(self) -> EffectiveExecutionProfile: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class WorkspaceExecutionSelection:
     """Select file and process authority within one immutable deployment ceiling."""
 
