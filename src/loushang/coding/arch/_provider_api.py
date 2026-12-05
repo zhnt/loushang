@@ -77,7 +77,7 @@ CODING_ARCH_CAPABILITY_DEFINITION = CapabilityDefinition(
     phase="final",
     authority_ceiling=frozenset({"filesystem"}),
 )
-CODING_ARCH_TOOL_RUNTIME_REQUIREMENT = CapabilityRequirement(
+CODING_ARCH_TOOL_RUNTIME_REQUIREMENT: CapabilityRequirement = CapabilityRequirement(
     capability=CODING_ARCH_CAPABILITY,
     facets=(CODING_ARCH_TOOL_RUNTIME_FACET,),
     compatible_contract=CapabilityContractRange.exact(1),

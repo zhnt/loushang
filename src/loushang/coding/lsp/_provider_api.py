@@ -77,7 +77,7 @@ CODING_LSP_CAPABILITY_DEFINITION = CapabilityDefinition(
     phase="final",
     authority_ceiling=frozenset({"filesystem", "process"}),
 )
-CODING_LSP_TOOL_RUNTIME_REQUIREMENT = CapabilityRequirement(
+CODING_LSP_TOOL_RUNTIME_REQUIREMENT: CapabilityRequirement = CapabilityRequirement(
     capability=CODING_LSP_CAPABILITY_DEFINITION.capability_id,
     facets=(CODING_LSP_TOOL_RUNTIME_FACET,),
     compatible_contract=CapabilityContractRange.exact(
