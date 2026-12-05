@@ -14,10 +14,7 @@ from typing import Any
 
 from loushang.agent.types import AgentToolResult
 from loushang.ai.types import AssistantMessage, TextPart, Usage, UserMessage
-from loushang.coding.resources.tool_pack import (
-    coding_workspace_tool_profile,
-    register_coding_builtin_tools,
-)
+from loushang.coding.resources.tool_pack import coding_workspace_tool_profile
 from loushang.coding.session.multiagent import (
     CodingSubagentFactory,
     coding_agent_types,
@@ -77,6 +74,7 @@ from tests.coding.tui_support.playback import (
     ScreenTuiLoopPlayback,
     ScreenTuiScenario,
 )
+from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
 _PROMPT = "派生3个子agent，每个计算1到100之间的随机值，主agent计算平均值"
 _PRIOR_PROMPT = "MULTIAGENT_PLAYBACK_PRIOR_PROMPT"
@@ -1804,7 +1802,7 @@ def _child_approval_playback() -> object:
             return ExecResult(exit_code=0, stdout="published\n")
 
         root_registry = WorkspaceToolRegistry()
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             root_registry,
             exec_service=ExecService(backend=exec_backend),
         )
@@ -1831,7 +1829,7 @@ def _child_approval_playback() -> object:
             assert isinstance(peer_registry, WorkspaceToolRegistry)
             assert peer_registry.list_definitions() == []
             catalog_registry = WorkspaceToolRegistry()
-            register_coding_builtin_tools(
+            register_coding_fixture_tools(
                 catalog_registry,
                 exec_service=exec_service,
             )
@@ -2040,7 +2038,7 @@ def _concurrent_child_approval_playback() -> object:
             return ExecResult(exit_code=0, stdout="deleted\n")
 
         root_registry = WorkspaceToolRegistry()
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             root_registry,
             exec_service=ExecService(backend=exec_backend),
         )
@@ -2064,7 +2062,7 @@ def _concurrent_child_approval_playback() -> object:
                 ),
             )
             catalog_registry = WorkspaceToolRegistry()
-            register_coding_builtin_tools(
+            register_coding_fixture_tools(
                 catalog_registry,
                 exec_service=exec_service,
             )

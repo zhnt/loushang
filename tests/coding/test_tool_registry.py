@@ -79,11 +79,11 @@ def test_registry_register_tool_accepts_explicitly_bound_decorated_tool() -> Non
 
 
 def test_tool_registry_exposes_builtin_tool_family() -> None:
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     registry = WorkspaceToolRegistry()
-    register_coding_builtin_tools(registry)
+    register_coding_fixture_tools(registry)
 
     assert [definition.name for definition in registry.list_definitions()] == [
         "bash",
@@ -107,12 +107,12 @@ def test_tool_registry_exposes_builtin_tool_family() -> None:
 
 
 def test_tool_registry_selects_powershell_tool_for_windows_target() -> None:
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.harness.environment import HostEnvironment
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     registry = WorkspaceToolRegistry()
-    register_coding_builtin_tools(
+    register_coding_fixture_tools(
         registry,
         host_environment=HostEnvironment(
             os_family="windows",
@@ -131,12 +131,12 @@ def test_tool_registry_selects_powershell_tool_for_windows_target() -> None:
 
 
 def test_registry_resolves_harness_contributions_without_mutating_state() -> None:
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.harness.tools.contribution import ToolPackDefinition
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     registry = WorkspaceToolRegistry()
-    register_coding_builtin_tools(registry)
+    register_coding_fixture_tools(registry)
     registry.disable_tool("bash")
 
     result = registry.resolve_contributions(
@@ -669,11 +669,11 @@ def test_tool_factory_does_not_download_external_tools_by_default(tmp_path) -> N
 
 
 def test_register_builtin_tools_reuses_factory_but_keeps_legacy_order() -> None:
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = _bind_workspace_scope(ToolRegistry())
@@ -691,11 +691,11 @@ def test_register_builtin_tools_reuses_factory_but_keeps_legacy_order() -> None:
 
 
 def test_register_builtin_tools_uses_harness_pack_resolver(monkeypatch) -> None:
-    import loushang.coding.resources.tool_pack as builtins
     import loushang.harness.tools.workspace.registry as registry_module
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     calls: list[dict[str, object]] = []
     real_resolver = registry_module.resolve_tool_contributions
@@ -713,7 +713,7 @@ def test_register_builtin_tools_uses_harness_pack_resolver(monkeypatch) -> None:
     monkeypatch.setattr(registry_module, "resolve_tool_contributions", spy_resolver)
 
     registry = ToolRegistry()
-    builtins.register_coding_builtin_tools(registry)
+    register_coding_fixture_tools(registry)
 
     assert len(calls) == 1
     assert [
@@ -745,11 +745,11 @@ def test_register_builtin_tools_forwards_external_tool_policy_to_read_only_tools
 ) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     fake_fd = tmp_path / "fd"
@@ -795,14 +795,14 @@ def test_register_builtin_tools_forwards_external_tool_policy_to_read_only_tools
 def test_bash_tool_uses_policy_and_exec(tmp_path) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class RecordingPolicyEngine:
         def __init__(self) -> None:
@@ -847,12 +847,12 @@ def test_bash_tool_uses_policy_and_exec(tmp_path) -> None:
 def test_bash_tool_invokes_canonical_policy_once(tmp_path) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class CountingPolicyEngine:
@@ -885,14 +885,14 @@ def test_bash_tool_invokes_canonical_policy_once(tmp_path) -> None:
 def test_bash_tool_accepts_pi_style_shell_command_string(tmp_path) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class RecordingPolicyEngine:
         def __init__(self) -> None:
@@ -1294,14 +1294,14 @@ def test_bash_tool_rejects_runtime_values_that_do_not_match_schema() -> None:
 def test_bash_tool_truncates_large_output_with_shared_tail_policy(tmp_path) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):
@@ -1568,11 +1568,11 @@ def test_bash_tool_raises_for_invalid_command_and_env_shapes(tmp_path) -> None:
 
     import pytest
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class RecordingPolicyEngine:
@@ -1629,13 +1629,13 @@ def test_bash_tool_policy_decisions_do_not_record_runtime_diagnostics(tmp_path) 
 
     import pytest
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     class SequencedPolicyEngine:
@@ -1690,15 +1690,15 @@ def test_bash_tool_exec_timeout_does_not_record_runtime_diagnostics(tmp_path) ->
 
     import pytest
 
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):
@@ -1736,11 +1736,11 @@ def test_bash_tool_timeout_error_includes_buffered_output(tmp_path) -> None:
 
     import pytest
 
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):
@@ -1760,7 +1760,7 @@ def test_bash_tool_timeout_error_includes_buffered_output(tmp_path) -> None:
     async def scenario() -> None:
         registry = _bind_workspace_scope(WorkspaceToolRegistry())
         diagnostics_service = DiagnosticsService()
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             registry,
             exec_service=TimeoutExecService(),
             diagnostics_service=diagnostics_service,
@@ -1789,10 +1789,10 @@ def test_bash_tool_exec_exception_does_not_record_runtime_diagnostics_and_rerais
 ) -> None:
     import asyncio
 
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.harness.diagnostics import DiagnosticsService
     from loushang.harness.policy import PolicyDecision
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     class AllowingPolicyEngine:
         def evaluate(self, subject):
@@ -1807,7 +1807,7 @@ def test_bash_tool_exec_exception_does_not_record_runtime_diagnostics_and_rerais
     async def scenario() -> None:
         diagnostics_service = DiagnosticsService()
         registry = _bind_workspace_scope(WorkspaceToolRegistry())
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             registry,
             exec_service=FailingExecService(),
             diagnostics_service=diagnostics_service,

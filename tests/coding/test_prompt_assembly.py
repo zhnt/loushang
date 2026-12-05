@@ -62,12 +62,12 @@ def test_assemble_prompt_returns_prompt_assembly() -> None:
     from pathlib import Path
 
     from loushang.coding.prompt import assemble_prompt
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = ToolRegistry()
@@ -232,11 +232,11 @@ def test_assemble_prompt_keeps_legacy_tool_prompt_argument() -> None:
 
 def test_assemble_prompt_prefers_explicit_tool_prompt_over_tools() -> None:
     from loushang.coding.prompt import assemble_prompt
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
+    )
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
     )
 
     registry = ToolRegistry()

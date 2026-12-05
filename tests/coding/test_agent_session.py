@@ -1485,9 +1485,6 @@ def test_agent_session_execute_bash_uses_extension_user_bash_operations(
     from pathlib import Path
 
     from loushang.agent import Agent
-    from loushang.coding.resources.tool_pack import (
-        register_coding_builtin_tools as register_builtin_tools,
-    )
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.extensions.agent import ExtensionRunner, LoadedExtension
@@ -1495,6 +1492,9 @@ def test_agent_session_execute_bash_uses_extension_user_bash_operations(
         WorkspaceToolRegistry as ToolRegistry,
     )
     from loushang.harness.workspace.exec import ExecOutputChunk, ExecRequest, ExecResult
+    from tests.coding.workspace_tool_support import (
+        register_coding_fixture_tools as register_builtin_tools,
+    )
 
     class RecordingOperations:
         def __init__(self) -> None:
