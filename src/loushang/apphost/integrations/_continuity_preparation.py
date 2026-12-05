@@ -1,7 +1,7 @@
 """Fixed preparation for the existing Product continuity attempt object.
 
-The concrete Product attempt keeps its original slots, dependencies and state.
-This optional implementation adds no owner instance or second lifecycle engine.
+The attempt owns its state, dependent resources and settlement from preparation
+through publication.
 """
 
 from __future__ import annotations
@@ -24,16 +24,17 @@ from loushang.appservice.continuity_file import JsonFileApplicationContinuitySto
 from loushang.foundation._owned_tasks import _join_failure_first
 
 from .._ownership import _settle_failed_product_construction
-from ..application import HostedApplicationError
+from ..application import HostedApplicationError, _require_hosted_timeouts
 from ..catalog import AppHostCatalogV1
 from ..continuity import (
-    _CONTINUITY_ATTEMPT_SLOTS,
     HostedApplicationContinuityActivationV1,
     HostedApplicationContinuityAttemptV1,
     HostedApplicationContinuityRequestV1,
     HostedApplicationContinuityRuntimeV1,
     _ContinuityAttemptLifecycle,
     _join_runtime,
+    _require_continuity_identities,
+    _require_continuity_store,
     create_hosted_application_continuity_attempt,
 )
 from ..runtime import AppHostRuntimeV1
@@ -73,9 +74,41 @@ class _ProductContinuityRequest(Generic[ForegroundT]):
     store: ApplicationContinuityStoreV1 = field(repr=False)
     phase_timeout_seconds: float = 10.0
 
+    _foreground_type: ClassVar[type[_ForegroundApplicationInput]]
+    _continuity_label: ClassVar[str]
+    _foreground_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        label = self._continuity_label
+        if type(self.activation) is not HostedApplicationContinuityActivationV1:
+            raise TypeError(f"{label} requires explicit activation")
+        if type(self.foreground) is not self._foreground_type:
+            raise TypeError(f"invalid {self._foreground_label} request")
+        _require_continuity_identities(
+            self.application_id, self.owner_epoch, self.foreground.managed_mux, label=label,
+        )
+        _require_continuity_store(self.store, label=label)
+        _require_hosted_timeouts(self.phase_timeout_seconds, label=label)
+
 
 class _ProductContinuityAttempt(_ContinuityAttemptLifecycle, Generic[ForegroundT]):
-    __slots__ = _CONTINUITY_ATTEMPT_SLOTS
+    __slots__ = (
+        "_catalog",
+        "_close_lock",
+        "_close_task",
+        "_closed",
+        "_continuity",
+        "_continuity_runtime",
+        "_lease",
+        "_open_lock",
+        "_open_task",
+        "_product_factory",
+        "_request",
+        "_runtime",
+        "_settled",
+        "_transferred",
+    )
+
     _request: _ProductContinuityRequest[ForegroundT]
     _product_factory: _ForegroundProductOwner
     _foreground_binding: _ForegroundApplicationBinding[ForegroundT]
