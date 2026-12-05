@@ -135,9 +135,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0 if result.valid else 1
     if args.command == "validate-coding-wheel":
-        validation_report = validate_coding_data_wheel(args.path)
-        print(json.dumps(validation_report, ensure_ascii=False, sort_keys=True))
-        return 0 if validation_report["valid"] else 1
+        return _DATA_AUTHOR_CLI.validate_artifact(args.path)
     if args.command == _WORKER_COMMAND:
         return run_worker_wheel_command(
             parser, args, default_tag=_WORKER_TAGS.__getitem__,

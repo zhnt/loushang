@@ -44,7 +44,7 @@ class DataWheelAuthorCli:
     product_label: str
     profiles: tuple[DataWheelCommand, ...]
     create_scaffold: Callable[..., _SourceScaffold]
-    validate_wheel: Callable[[Path], dict[str, object]]
+    validate_wheel: Callable[[str | Path], dict[str, object]]
     validation_entry: str
     install_command: Callable[[Path], list[str]]
 
@@ -86,6 +86,11 @@ class DataWheelAuthorCli:
             if action == "build":
                 return self._build(parser, args, profile)
         return None
+
+    def validate_artifact(self, path: str | Path) -> int:
+        report = self.validate_wheel(path)
+        _print_report(report)
+        return 0 if report["valid"] else 1
 
     def _profile_name(self, profile: DataWheelCommand) -> str:
         return f"{self.product_id}-data-{profile.kind}-v1"
