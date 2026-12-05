@@ -1,8 +1,8 @@
 """Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import replace
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -13,7 +13,9 @@ from uuid import uuid4
 from loushang.agent.model_transport import prepared_request_conformant
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
+from loushang.harness.events import RuntimeEvent
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
+from loushang.harness.session import response_proof as _proof
 from loushang.harness.session.call_allowance import ModelCallAllowance
 from loushang.harness.session.response_proof import ResponseBoundary
 from loushang.harness.transcript.jsonl_file import (
@@ -39,6 +41,7 @@ from loushang.harnesswork.goal.records import (
     canonical,
     plain,
 )
+from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
 from loushang.harnesswork.integrations.fixed_verification_goal import (
     FixedVerificationGoalPolicy,
 )
@@ -54,6 +57,7 @@ from loushang.harnesswork.integrations.session import (
 from loushang.harnesswork.integrations.session_goal import (
     CheckedGoalReportWork,
     build_goal_report_candidate,
+    publish_goal_operation_report,
 )
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -321,22 +325,53 @@ def inspect_profile_goal(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class PlanningResponseProof:
+    """Apply the same response proof policy at capture and replay."""
+
+    max_attempts: Callable[[], int | None]
+    proof_error: Callable[[_proof.ResponseProofError], Exception]
+
+    def capture(
+        self, manager, boundary: ResponseBoundary, *, session_id: str,
+        prompt: str, events: Sequence[RuntimeEvent],
+    ) -> tuple[bytes, dict[str, object]]:
+        try:
+            return _proof.capture_response(
+                manager, boundary, session_id=session_id, prompt=prompt, events=events,
+                max_attempts=self.max_attempts(),
+            )
+        except _proof.ResponseProofError as error:
+            raise self.proof_error(error) from error
+
+    def verify(
+        self, manager, proof: Mapping[str, object], *, session_id: str, prompt: str, raw: bytes,
+    ) -> None:
+        try:
+            _proof.verify_response(
+                manager, proof, session_id=session_id, prompt=prompt, raw=raw,
+                max_attempts=self.max_attempts(),
+            )
+        except _proof.ResponseProofError as error:
+            raise self.proof_error(error) from error
+
+
 class PlanningWork:
     def __init__(
-        self, delegate, *, session, read_transcript, model_failed, prompt, input_ref,
-        known_evidence, parser, capture_response, write_response, publish_report,
-        rejection_error,
+        self, delegate, *, session, blobs: SessionBlobStore, allowance, prompt, input_ref,
+        known_evidence, parser, response_proof: PlanningResponseProof,
+        write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
+        evidence: WorkEvidenceCodec, rejection_error: type[Exception],
     ):
         self.delegate, self.session = delegate, session
-        self._read_transcript, self._model_failed = read_transcript, model_failed
+        self.blobs, self.allowance = blobs, allowance
         self.prompt, self.input_ref = prompt, input_ref
         self.known_evidence, self.parser = tuple(known_evidence), parser
-        self._capture_response = capture_response
-        self._write_response, self._publish_report = write_response, publish_report
+        self._proof, self._write_blob, self._evidence = response_proof, write_blob, evidence
         self.rejection_error = rejection_error
 
     async def execute(self, operation, context):
-        manager = self._read_transcript()
+        manager = self.session.session_manager
         boundary = ResponseBoundary.capture(manager)
         events = []
 
@@ -355,16 +390,18 @@ class PlanningWork:
             "input_ref": self.input_ref,
         }
         try:
-            if self._model_failed():
+            if self.allowance.failed:
                 raise self.rejection_error("planning model allowance failed")
-            raw, proof = self._capture_response(
+            raw, proof = self._proof.capture(
                 manager,
                 boundary,
                 session_id=operation.session_id,
                 prompt=self.prompt,
                 events=events,
             )
-            report["response_ref"] = self._write_response(operation, raw)
+            report["response_ref"] = self._write_blob(
+                self.blobs, raw, f"{operation.operation_id}/response.txt"
+            )
             report["response_proof"] = proof
             proposal = self.parser(raw, known_evidence=self.known_evidence)
             report["proposal"] = proposal.data()
@@ -372,7 +409,10 @@ class PlanningWork:
         except self.rejection_error as error:
             report["proposal"] = None
             report["rejection"] = str(error)
-        self._publish_report(operation, context, report)
+        publish_goal_operation_report(
+            self.blobs, operation, context, report, role="goal_planning_report",
+            evidence=self._evidence, write_blob=self._write_blob,
+        )
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)
@@ -549,6 +589,14 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
     """Bind Goal plans to the admitted Session through the domain's Work ports."""
 
     transcript_source: WorkTranscriptSource | None = None
+    _planning_response_proof: PlanningResponseProof
+
+    def verify_planning_reply(self, batch, report, content, raw):
+        self._planning_response_proof.verify(
+            self.session.session_manager, report["response_proof"],
+            session_id=self.session.session_id,
+            prompt=self.make_prompt(batch.operation_id, content), raw=raw,
+        )
 
     def _scope_session_work(self, executor, *, phase, step_aliases=None):
         return self._scoped_work_type(
@@ -633,7 +681,7 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
             source=self.transcript_source,
         )
         scoped = self._scope_session_work(original, phase="planning")
-        executor = self._planning_work_type(
+        executor = PlanningWork(
             scoped,
             session=self.session,
             blobs=self.blobs,
@@ -642,6 +690,10 @@ class SessionBatchPlanningPolicy(BatchPlanningPolicy):
             input_ref=input_ref,
             known_evidence=[item["id"] for item in evidence],
             parser=self.parse_proposal,
+            response_proof=self._planning_response_proof,
+            write_blob=self._write_planning_blob,
+            evidence=self._evidence_codec,
+            rejection_error=self.rejection_error,
         )
         self.prepared[operation_id] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(

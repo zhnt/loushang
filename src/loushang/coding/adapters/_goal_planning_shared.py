@@ -8,8 +8,8 @@ from loushang.harnesswork.integrations.planning import (
 )
 
 from ._goal_calculator import put, read
-from ._goal_planning_response import verify_response
-from ._goal_planning_work import PlanningWork, ScopedSessionWork
+from ._goal_planning_response import RESPONSE_PROOF
+from ._goal_planning_work import ScopedSessionWork
 from ._goal_proposal import (
     LIMITS,
     ProposalRejected,
@@ -38,7 +38,7 @@ class BatchPlanningPolicy(SessionBatchPlanningPolicy):
     _read_planning_manifest = staticmethod(read)
     _evidence_codec = EVIDENCE_CODEC
     _scoped_work_type = ScopedSessionWork
-    _planning_work_type = PlanningWork
+    _planning_response_proof = RESPONSE_PROOF
 
     def planning_material(self, snapshot):
         return {}
@@ -55,10 +55,3 @@ class BatchPlanningPolicy(SessionBatchPlanningPolicy):
 
     def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
         return self._implementation(basis, proposal, snapshot, *context, evidence)
-
-    def verify_planning_reply(self, batch, report, content, raw):
-        verify_response(
-            self.session.session_manager, report["response_proof"],
-            session_id=self.session.session_id,
-            prompt=self.make_prompt(batch.operation_id, content), raw=raw,
-        )
