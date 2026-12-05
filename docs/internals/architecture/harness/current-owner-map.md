@@ -12773,3 +12773,36 @@ with in-degree one and out-degree ten. Coding has 110 internal edges
 and 39,633 directory lines plus 545 external lines, for 40,178 attributed
 lines. This is 19,289 below fixed main and 25,178 above target.
 Full P1–P4 acceptance remains open.
+
+### Configured Continuity Plugin startup custody
+
+The Coding CLI and TUI still call the configured Continuity entry. That
+entry passes the existing Plugin management startup owner to Harness.
+Harness claims and releases the process registration on the original
+branches, reconciles compatibility before reading the selection again,
+and carries the same workspace layout into Package materializer and
+security journal construction. The existing installed lifecycle takes
+over before asynchronous recovery and publication. Coding supplies its
+workspace layout type, materializer type, approval policy, and error codes.
+[Harness startup and installed lifecycle](../../../../src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py)
+[Coding configured entry](../../../../src/loushang/coding/composition/continuity.py)
+
+The Coding startup hold and release forwards, default materializer and
+lifecycle wrappers, and obsolete directory preparation wrappers have
+exited. The configured entry and retry signatures, historical module
+identity, and durable record schemas are preserved.
+
+The same 44 targeted cases passed in `4103a8a7b` and `ae3f0fb4c`.
+They cover registration before compatibility and materialization, fenced
+refusal, recovery after failed startup, configured Plugin restart and
+tombstone replay, CLI Resume cleanup, and cancellation during Plugin
+binding. Scoped Ruff and mypy passed. This is Linux evidence.
+
+Coding removed 89 production lines and added seven. Harness removed 45
+and added 43. No compatibility adapter was added. The system is down 84
+lines in `ae3f0fb4c`. Composition has 4,567 lines and degrees 12 in and
+14 out. Plugin management has 1,637 lines and degrees five in and five
+out. Both degree pairs match the baseline with all import classes included.
+Coding now has 39,551 directory lines plus 545
+externally attributed lines, for 40,096 attributed lines. This is 19,371
+below fixed main and 25,096 above target. Full P1–P4 acceptance remains open.
