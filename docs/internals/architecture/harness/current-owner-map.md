@@ -12237,3 +12237,34 @@ has 40,718 directory lines and 545 external lines, for 41,263 total. This
 is 18,204 below fixed main and 26,263 above target. The internal Coding
 graph retains 110 edges. Full P1–P4, native platforms and final ownership
 review remain open.
+
+### Optional Agent CLI arguments and preflight routing
+
+Harness CLI now declares the typed arguments for its installed Method,
+Work and Plugin operations alongside its existing grammar. It projects the
+Method and Work launch intent, builds the profile parser in the requested
+positional order, and detects removed aliases before the positional
+delimiter. Coding supplies the invocation Profile, accepted composition
+choices, reserved options and diagnostic text. The original Coding
+argument class still exposes the same nominal fields.
+[Agent CLI operation arguments](../../../../src/loushang/harness/cli/agent_args.py)
+[Launch selection](../../../../src/loushang/harness/cli/launch.py)
+[Profile parser](../../../../src/loushang/harness/cli/parser.py)
+[Coding grammar binding](../../../../src/loushang/coding/cli/args.py)
+
+The same 63 non-live Linux argument and startup cases passed before and
+after `2b226f89b`. They include removed options, prompt input, management
+route precedence, early screen selection and cold entry. Four more CLI
+cases passed for fixed Method and Work log JSON output, Plugin preview
+refusal without writes and explicit prompt preservation. Direct
+comparisons matched the constructor, raw and resolved annotations,
+field order, pickle bytes, help, usage, parsed values and launch plans.
+Scoped Ruff and mypy passed.
+
+Coding removed 83 lines and added 28 for grammar and nominal bindings,
+for 55 net fewer. Harness gained 91 lines and production Python gained
+36 overall. CLI has 2,771 physical lines with in-degree two and
+out-degree 16. Coding has 40,663 directory lines and 545 externally
+attributed lines, or 41,208 total. This is 18,259 below fixed main and
+26,208 above target. There are 110 internal Coding edges. Full P1–P4,
+remaining native platforms and final ownership review remain open.
