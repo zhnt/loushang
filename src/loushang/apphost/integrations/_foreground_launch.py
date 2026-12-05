@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import subprocess
 import sys
@@ -373,6 +374,37 @@ class _ForegroundGoalLaunch(Protocol):
 
     @property
     def scopes(self) -> Sequence[_GoalLaunchScope]: ...
+
+
+def validate_foreground_goal_configuration(
+    workspace: Path, data_root: Path, *,
+    budgets: Iterable[tuple[int, int]],
+    validate_deadline: Callable[[], None],
+) -> None:
+    """Admit launch roots and process budgets before creating any Goal resources."""
+    for path in (workspace, data_root):
+        if not isinstance(path, Path) or not path.is_absolute() or path != path.resolve():
+            raise ValueError("Goal paths must be canonical")
+    for value, maximum in budgets:
+        if type(value) is not int or not 1 <= value <= maximum:
+            raise ValueError("invalid hosted Goal budget")
+    validate_deadline()
+
+
+def validate_foreground_goal_deadline(
+    deadline: float, *, maximum: float | None = None,
+    closeout_reserve: float | None = None,
+) -> None:
+    """Check either a fixed deadline cap or the time reserved for closeout."""
+    try:
+        valid = type(deadline) in (int, float) and math.isfinite(deadline) and deadline > 0
+    except OverflowError:
+        valid = False
+    if maximum is not None:
+        if not valid or deadline > maximum:
+            raise ValueError("invalid hosted Goal deadline")
+    elif not valid or type(closeout_reserve) not in (int, float) or not 0 <= closeout_reserve < deadline:
+        raise ValueError("invalid repository Goal deadline or closeout reserve")
 
 
 def validate_foreground_goal_roots(
