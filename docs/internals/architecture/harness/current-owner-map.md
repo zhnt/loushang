@@ -12144,3 +12144,35 @@ Coding has 40,777 directory lines and 545 external lines, or 41,322 total.
 This is 18,145 below fixed main and 26,322 above target. The internal Coding
 graph retains 110 edges. Full P1–P4, remaining native platform evidence,
 and the final ownership review remain open.
+
+### Hosted read-only history evidence and Writer refresh
+
+AppHost's existing canonical catalog now validates a model outcome query
+before obtaining a revision-fenced history snapshot and calling the
+Transcript observer. The shared history display validates the exact
+Product, history type and Session identity before projecting records.
+When a detached model or thinking-level update appends a record, the
+original Resume source uses its bound reader to verify that the display
+matches the retained Writer, replaces the display and closes the old one.
+Transcript supplies the source-bearing history contract used by the
+catalog and detached control. Coding retains its public methods, history
+type, codec, preview budget and presentation constructor.
+[Canonical history catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Detached display](../../../../src/loushang/apphost/integrations/_session_projection.py)
+[Hosted product binding](../../../../src/loushang/coding/hosted/catalog.py)
+
+The same 25 non-live Linux nodes passed before and after the handoff in
+`d9171d4a4` and the annotation correction in `23c2c834c`. They cover
+legacy and owned candidates, detached display without Writer acquisition,
+model outcome preview, stale revision refusal, original Writer retention,
+display replacement and close, and create idempotency. The catalog probe
+matched its public types, signatures and annotations byte for byte.
+Scoped Ruff and mypy passed. The annotation correction uses the existing
+Harness Workspace type for detached control.
+
+Coding removed 22 lines and added 11 binding lines, reducing Hosted to
+4,538 lines. AppHost gained 19 lines and Harness gained five, for 13
+additional production lines overall. Coding has 40,766 directory lines
+plus 545 external lines, or 41,311 total. This is 18,156 below fixed main
+and 26,311 above target. The internal Coding graph retains 110 edges.
+Full P1–P4, native platforms and the final ownership review remain open.
