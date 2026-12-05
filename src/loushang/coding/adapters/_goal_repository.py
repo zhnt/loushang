@@ -37,8 +37,8 @@ from loushang.harnesswork.integrations.verification import (
 from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
+from ._goal_proposal import _DECODER, Action, ProposalRejected, _strings, parse_proposal
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
-from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
@@ -90,6 +90,13 @@ EVIDENCE = {
     "verify_all": frozenset({"report", "validation"}),
     "stop": frozenset(),
 }
+_INVALID_TARGETS = "invalid repository targets"
+_NO_SCOPE: tuple[tuple[str, ...], str, int | None] = ((), "verify_all/stop require empty targets", 0)
+_ACTION_SCOPES: dict[str, tuple[tuple[str, ...], str, int | None]] = {
+    "inspect": (("reader", "operations", "tests"), _INVALID_TARGETS, None),
+    "implement": (("reader", "tests"), _INVALID_TARGETS, None),
+    "check": (("reader", "regression"), _INVALID_TARGETS, 1),
+}
 
 
 def validate_check_result(result, check):
@@ -100,24 +107,10 @@ def validate_check_result(result, check):
 class RepositoryAction(Action):
     @classmethod
     def parse(cls, name, targets):
-        selected = tuple(sorted(_strings(targets)))
+        selected = _strings(targets)
         if not isinstance(name, str) or name not in EVIDENCE:
             raise ProposalRejected("unknown repository action")
-        allowed = {
-            "inspect": {"reader", "operations", "tests"},
-            "implement": {"reader", "tests"},
-            "check": {"reader", "regression"},
-        }
-        if name in allowed:
-            if (
-                not selected
-                or not set(selected) <= allowed[name]
-                or (name == "check" and len(selected) != 1)
-            ):
-                raise ProposalRejected("invalid repository targets")
-        elif selected:
-            raise ProposalRejected("verify_all/stop require empty targets")
-        return cls(name, selected)
+        return cls(name, _DECODER.action_targets(selected, *_ACTION_SCOPES.get(name, _NO_SCOPE)))
 
     @property
     def required_requirements(self):

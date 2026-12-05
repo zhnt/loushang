@@ -17,6 +17,13 @@ from loushang.harnesswork.goal.records import canonical
 POLICY_ID = "coding-calculator-model-planning/v1"
 TARGETS = frozenset({"subtraction", "clamp"})
 REQUIREMENT_IDS = frozenset({"R-SUB", "R-CLAMP", "R-FILES"})
+_FOCUS_SCOPE = (TARGETS, "unknown or empty inspection/check targets", None)
+_NO_SCOPE: tuple[Collection[str], str, int | None] = ((), "verify_all/stop do not take targets", 0)
+_ACTION_SCOPES: dict[str, tuple[Collection[str], str, int | None]] = {
+    "inspect": _FOCUS_SCOPE,
+    "check": _FOCUS_SCOPE,
+    "repair": (("calculator",), "repair requires whole-calculator scope", 1),
+}
 EXPECTED_EVIDENCE = {
     "inspect": frozenset({"goal_inspection_report"}),
     "check": frozenset({"report", "validation"}),
@@ -47,16 +54,8 @@ class Action(PlanningAction):
         name = _text(name)
         if name not in EXPECTED_EVIDENCE:
             raise ProposalRejected("unknown planning action")
-        selected = tuple(sorted(_strings(targets)))
-        if name in {"inspect", "check"}:
-            if not selected or not set(selected) <= TARGETS:
-                raise ProposalRejected("unknown or empty inspection/check targets")
-        elif name == "repair":
-            if selected != ("calculator",):
-                raise ProposalRejected("repair requires whole-calculator scope")
-        elif selected:
-            raise ProposalRejected("verify_all/stop do not take targets")
-        return cls(name, selected)
+        scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
+        return cls(name, _DECODER.action_targets(_strings(targets), *scope))
 
     @property
     def required_requirements(self) -> frozenset[str]:

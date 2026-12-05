@@ -87,6 +87,19 @@ class PlanningProposalDecoder(Generic[_ProposalT]):
             raise self.rejection("duplicate proposal array entry")
         return result
 
+    def action_targets(
+        self, targets: tuple[str, ...], allowed: Collection[str], error: str,
+        exact_count: int | None = None,
+    ) -> tuple[str, ...]:
+        """Validate a decoded target scope and return its canonical order."""
+        if (
+            bool(targets) != bool(allowed)
+            or not set(targets).issubset(allowed)
+            or (exact_count is not None and len(targets) != exact_count)
+        ):
+            raise self.rejection(error)
+        return tuple(sorted(targets))
+
     def decode(
         self, raw: bytes, *, known_evidence: Collection[str], action_type,
         requirement_ids: set[str] | frozenset[str], expected_evidence: Mapping[str, Collection[str]],
