@@ -163,7 +163,9 @@ from loushang.harness.bootstrap import (
 )
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.diagnostics.types import StartupCheckResult
+from loushang.harness.diagnostics.runtime_provenance import (
+    observe_startup_runtime_identity,
+)
 from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
@@ -1208,18 +1210,6 @@ def _coding_capability_plugin_state_root(
     return session_manager.get_session_dir() / relative_path
 
 
-def _source_identity_startup_check(cwd: str) -> StartupCheckResult:
-    return StartupCheckResult(
-        name="executable_source_identity",
-        ok=True,
-        code="executable_source_identity",
-        level="info",
-        message="Executable and import source identity captured.",
-        source_path=Path(__file__).resolve(strict=False),
-        details=coding_runtime_identity(cwd=cwd),
-    )
-
-
 _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
     Agent,
     AgentSession,
@@ -1229,7 +1219,10 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
     product_id=CODING_PRODUCT_ID,
     bind_capabilities=partial(prepare_session_resource_candidate, CODING_CAPABILITY_PROFILE),
     create_extension_runtime=lambda bundle: ExtensionRunner(bundle.extensions),
-    source_identity_check=_source_identity_startup_check,
+    source_identity_check=partial(
+        observe_startup_runtime_identity, source_path=Path(__file__),
+        collect_identity=lambda cwd: coding_runtime_identity(cwd=cwd),
+    ),
     list_tool_definitions=lambda runner: runner.list_tool_definitions(),
     get_tool_source_info=lambda runner, name: runner.get_tool_source_info(name),
     resolve_session_capability_profile=lambda runner: (

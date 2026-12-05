@@ -7,8 +7,9 @@ component facts without importing a Product, plugin, or terminal UI package.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol, runtime_checkable
 
@@ -17,6 +18,8 @@ from loushang.foundation.observability.identity import (
     RuntimeIdentityProfile,
     format_profiled_runtime_identity_text,
 )
+
+from .types import StartupCheckResult
 
 RuntimeProvenanceScope = Literal["installation", "runtime"]
 RUNTIME_PROVENANCE_SCHEMA_VERSION = 1
@@ -129,6 +132,24 @@ def compose_runtime_provenance(
         }
     )
     return identity
+
+
+def observe_startup_runtime_identity(
+    cwd: str,
+    *,
+    source_path: Path,
+    collect_identity: Callable[[str], dict[str, object]],
+) -> StartupCheckResult:
+    """Capture the standard executable and import observation at startup."""
+    return StartupCheckResult(
+        name="executable_source_identity",
+        ok=True,
+        code="executable_source_identity",
+        level="info",
+        message="Executable and import source identity captured.",
+        source_path=source_path.resolve(strict=False),
+        details=collect_identity(cwd),
+    )
 
 
 def format_profiled_runtime_provenance_text(
