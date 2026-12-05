@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TextIO
 
@@ -54,12 +55,7 @@ def early_screen_project_root(
     argv: tuple[str, ...], *, stdin: TextIO, stdout: TextIO, cwd: str | Path | None = None
 ) -> Path | None:
     """Probe the Coding grammar before opening a conversation screen."""
-
-    def parse(argv: tuple[str, ...]) -> CliArgs | None:
-        if removed_legacy_resource_option(argv) is not None:
-            return None
-        return parse_args(argv, allow_unknown=True)
-
     return resolve_screen_startup_workspace(
-        argv, parse=parse, launch_plan=_cli_launch_plan, stdin=stdin, stdout=stdout, cwd=cwd
+        argv, parse=partial(parse_args, allow_unknown=True), launch_plan=_cli_launch_plan,
+        removed_option=removed_legacy_resource_option, stdin=stdin, stdout=stdout, cwd=cwd,
     )

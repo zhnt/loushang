@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, TextIO
 
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
-from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harnesstui.conversation.startup_host import (
-    PreparedScreenCliRunner,
     StartupOutput,
-    run_screen_first_agent_cli,
+    run_bound_screen_first_cli,
 )
 
 if TYPE_CHECKING:
@@ -34,6 +32,18 @@ def screen_startup_eligible(
     return check(args, plan, stdin=stdin, stdout=stdout)
 
 
+def _load_cli():
+    from loushang.coding.cli.application import run_cli
+
+    return run_cli
+
+
+def _load_tui():
+    from loushang.coding.ui.mode import run_coding_tui
+
+    return run_coding_tui
+
+
 async def run_screen_first_cli(
     raw_argv: tuple[str, ...],
     *,
@@ -44,21 +54,7 @@ async def run_screen_first_cli(
     project_root: Path,
     cwd: str | Path | None,
 ) -> int:
-    async def prepare(run_prepared: PreparedScreenCliRunner[CliArgs]) -> int:
-        if binding is not None:
-            assert host_binding is not None and host_runners is not None
-            return await run_prepared(binding, host_binding, host_runners)
-
-        from loushang.coding.cli.application import run_cli
-
-        return await run_cli(raw_argv, cwd=cwd, _prepared_screen_runner=run_prepared)
-
-    async def run_tui(**kwargs: Any) -> int:
-        from loushang.coding.ui.mode import run_coding_tui
-
-        return await run_coding_tui(**kwargs)
-
-    return await run_screen_first_agent_cli(
+    return await run_bound_screen_first_cli(
         raw_argv,
         app=ScreenCodingTuiApp(
             model_label=None,
@@ -66,9 +62,8 @@ async def run_screen_first_cli(
             branch=None,
             session_label=None,
         ),
-        prepare_cli=prepare,
-        run_tui=run_tui,
-        lifecycle=binding.host_lifecycle if binding else ProductHostLifecycle.resolve(),
+        binding=binding, host_binding=host_binding, host_runners=host_runners,
+        load_cli=_load_cli, load_tui=_load_tui,
         cwd=cwd,
     )
 

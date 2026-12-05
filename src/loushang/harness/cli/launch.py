@@ -197,12 +197,15 @@ def resolve_screen_startup_workspace(
     stdin: TextIO,
     stdout: TextIO,
     cwd: str | Path | None = None,
+    removed_option: Callable[[tuple[str, ...]], str | None] | None = None,
 ) -> Path | None:
     """Probe the Product grammar quietly and resolve an eligible screen workspace."""
     if not stream_is_tty(stdin) or not stream_is_tty(stdout):
         return None
     try:
         with redirect_stderr(StringIO()):
+            if removed_option is not None and removed_option(argv) is not None:
+                return None
             args = parse(argv)
     except SystemExit:
         return None
