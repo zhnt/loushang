@@ -403,7 +403,10 @@ def validate_foreground_goal_deadline(
     if maximum is not None:
         if not valid or deadline > maximum:
             raise ValueError("invalid hosted Goal deadline")
-    elif not valid or type(closeout_reserve) not in (int, float) or not 0 <= closeout_reserve < deadline:
+    elif not valid or not (
+        (type(closeout_reserve) is int or type(closeout_reserve) is float)
+        and 0 <= closeout_reserve < deadline
+    ):
         raise ValueError("invalid repository Goal deadline or closeout reserve")
 
 
