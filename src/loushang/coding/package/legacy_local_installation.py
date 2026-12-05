@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Self
 
+from loushang.harness.package_product._application_runtime import (
+    open_fenced_product_settlement_reader,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
     _LegacyLocalInstallationResult,
@@ -15,6 +19,7 @@ from loushang.harness.plugin_management.records import (
 )
 
 from ..control.settings_store import open_coding_workspace_settings
+from .epoch_layout import CodingPluginLifecycleStateLayout
 from .legacy_binding_catalog import CodingLegacyLocalBindingCatalog
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES,
@@ -26,9 +31,9 @@ from .legacy_local_acceptance import (
 from .legacy_review import _reviewed_local_builtin_choices
 from .legacy_skill_cutover_admission import _DATA_ADMISSION
 from .legacy_source_consumption import _consumption_protocol
-from .product_preview import CodingFencedProductReadOnlyPreviewOwner
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    _SOURCE_CATALOGS,
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     open_coding_fenced_product_application_owner,
 )
@@ -58,7 +63,11 @@ _LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
     install_policy=_INSTALL_POLICY,
     reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(accepted.review),
     bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-    open_preview=CodingFencedProductReadOnlyPreviewOwner.open,
+    open_manifests=partial(
+        open_fenced_product_settlement_reader,
+        layout_type=CodingPluginLifecycleStateLayout,
+        source_catalogs=_SOURCE_CATALOGS,
+    ),
     policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
     product_label="Coding",

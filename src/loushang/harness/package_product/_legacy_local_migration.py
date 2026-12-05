@@ -93,7 +93,6 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
-    PackageProductLocalWheelPolicy,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     hold_legacy_product_projection_root,
@@ -104,6 +103,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
+    _FencedProductManifestCustody,
     hold_accepted_product_adoption,
 )
 from ._legacy_inventory import (
@@ -153,7 +153,6 @@ from ._plugin_bootstrap import (
     route_project_package,
 )
 from .product_local_wheel_runtime import (
-    _LocalWheelSelectedManifestReader,
     local_wheel_product_desired_command,
 )
 from .product_runtime import hold_local_wheel_product_runtime
@@ -1755,7 +1754,7 @@ class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
     install_policy: _LegacyLocalInstallPolicy
     reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
-    open_preview: Callable[[_LayoutT], AbstractContextManager[_LegacyAdoptionPreview]]
+    open_manifests: Callable[[_LayoutT], _FencedProductManifestCustody]
     policy_revision: str
     trust_classes: Collection[str]
     product_label: str
@@ -1934,12 +1933,12 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
             )
         if accepted is None or not consumed:
             return False
-        with self.product.open_preview(self.layout) as preview:
+        with self.product.open_manifests(self.layout) as manifests:
             return _verify_settled_legacy_local_installation(
                 accepted,
-                desired=preview.selected_manifests.root_reader.desired_state,
-                epoch_runtime=preview.epoch_runtime,
-                bindings=preview.policy.bindings,
+                desired=manifests.selected_manifests.root_reader.desired_state,
+                epoch_runtime=manifests.epoch_runtime,
+                bindings=manifests.policy.bindings,
                 scope_id=self.layout.scope_id,
                 plugin_id=self.plugin_id,
                 source_trust_class=self.product.install_policy.source_trust(resource_kind),
@@ -2813,17 +2812,6 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
             error_type=self.error_type,
         )
         return self.record_type(raw, classification, digest)
-
-
-class _LegacyAdoptionPreview(Protocol):
-    @property
-    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
-
-    @property
-    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
-
-    @property
-    def policy(self) -> PackageProductLocalWheelPolicy: ...
 
 
 def _verify_settled_legacy_local_installation(
