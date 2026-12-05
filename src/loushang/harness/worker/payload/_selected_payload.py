@@ -57,13 +57,15 @@ class _PayloadContent(Protocol):
     def digest(self) -> str: ...
 
 
-class _MaterializedPayload(Protocol[_NativeT]):
+class _LaunchPayload(Protocol):
     @property
     def attempt_id(self) -> str: ...
 
     @property
     def runtime(self) -> WorkerRuntimeBindingV1: ...
 
+
+class _MaterializedPayload(_LaunchPayload, Protocol[_NativeT]):
     @property
     def native_material(self) -> _NativeT: ...
 
@@ -151,6 +153,45 @@ def require_current_pending_launch(
         or supervisor().next_supervisor_epoch(pending.identity) != supervisor_epoch
     ):
         raise error_type(f"{error_prefix}_pending_launch_changed")
+
+
+def build_selected_payload_launch_request(
+    *,
+    receipt: ProductWorkerActivationReceiptV1,
+    payload: _LaunchPayload,
+    read_owner_id: Callable[[], str],
+    supervisor_epoch: int,
+    pending_launch: _PendingPayload | None,
+    verify_current: Callable[[], None],
+    stale_errors: tuple[type[Exception], ...],
+    stale_message: str,
+) -> ManagedWorkerLaunchRequestV1:
+    """Create the request after admission and translate late selection failures."""
+
+    def validate_current() -> None:
+        try:
+            verify_current()
+        except (*stale_errors, WorkerBindingError, WorkerSupervisorJournalError) as exc:
+            raise WorkerBindingError(
+                stale_message, code="worker_product_selection_stale"
+            ) from exc
+
+    identity = (
+        pending_launch.identity
+        if pending_launch is not None
+        else worker_identity_from_receipt(
+            receipt=receipt,
+            owner_id=read_owner_id(),
+            attempt_id=payload.attempt_id,
+            supervisor_epoch=supervisor_epoch,
+            session_nonce=secrets.token_hex(32),
+        )
+    )
+    return ManagedWorkerLaunchRequestV1(
+        identity=identity,
+        runtime=payload.runtime,
+        validate_current=validate_current,
+    )
 
 
 @contextmanager
@@ -335,47 +376,31 @@ def bind_selected_payload_request(
                 error_prefix=error_prefix,
             )
 
-    def validate_current() -> None:
-        try:
-            with guard(False):
-                current, current_native, current_owner_id = (
-                    authority.current_runtime_binding(receipt)
-                )
-                if (
-                    current.digest != payload_lease.runtime.executable_digest
-                    or current_native != payload_lease.native_material
-                    or current_owner_id != owner_id
-                ):
-                    raise storage.error_type(f"{error_prefix}_binding_mismatch")
-                payload_lease.runtime.verify()
-                attempt = supervisor().status(payload_lease.attempt_id)
-                if attempt is not None and attempt.terminal:
-                    raise storage.error_type(f"{error_prefix}_attempt_settled")
-        except (
-            receipt_error_type,
-            storage.error_type,
-            WorkerBindingError,
-            WorkerSupervisorJournalError,
-        ) as exc:
-            raise WorkerBindingError(
-                stale_message, code="worker_product_selection_stale"
-            ) from exc
+    def verify_current() -> None:
+        with guard(False):
+            current, current_native, current_owner_id = (
+                authority.current_runtime_binding(receipt)
+            )
+            if (
+                current.digest != payload_lease.runtime.executable_digest
+                or current_native != payload_lease.native_material
+                or current_owner_id != owner_id
+            ):
+                raise storage.error_type(f"{error_prefix}_binding_mismatch")
+            payload_lease.runtime.verify()
+            attempt = supervisor().status(payload_lease.attempt_id)
+            if attempt is not None and attempt.terminal:
+                raise storage.error_type(f"{error_prefix}_attempt_settled")
 
-    identity = (
-        pending_launch.identity
-        if pending_launch is not None
-        else worker_identity_from_receipt(
-            receipt=receipt,
-            owner_id=owner_id,
-            attempt_id=payload_lease.attempt_id,
-            supervisor_epoch=supervisor_epoch,
-            session_nonce=secrets.token_hex(32),
-        )
-    )
-    return ManagedWorkerLaunchRequestV1(
-        identity=identity,
-        runtime=payload_lease.runtime,
-        validate_current=validate_current,
+    return build_selected_payload_launch_request(
+        receipt=receipt,
+        payload=payload_lease,
+        read_owner_id=lambda: owner_id,
+        supervisor_epoch=supervisor_epoch,
+        pending_launch=pending_launch,
+        verify_current=verify_current,
+        stale_errors=(receipt_error_type, storage.error_type),
+        stale_message=stale_message,
     )
 
 
