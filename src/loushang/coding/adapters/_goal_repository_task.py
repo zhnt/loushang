@@ -18,6 +18,7 @@ from loushang.harnesswork.integrations.repository_task import (
 )
 
 inventory = observe_git_inventory
+REPOSITORY_REQUIREMENT_IDS = frozenset(f"RC-0{i}" for i in range(1, 7))
 
 
 def require_repository_closeout_budget(value: object, *, invalid: str) -> dict[str, int]:

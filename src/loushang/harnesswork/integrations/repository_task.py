@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from os import stat_result
 from pathlib import Path
 from types import MappingProxyType
+from typing import ClassVar
 
 from loushang.harness.workspace.git import observe_git_inventory
 from loushang.harness.workspace.inspection import (
@@ -113,6 +114,10 @@ class RepositoryTaskInputs:
 class FrozenRepositoryTaskInputs(RepositoryTaskInputs):
     """Admit the strict Hosted task and hold its frozen workspace sources."""
 
+    _hosted_requirement_ids: ClassVar[frozenset[str]]
+    _hosted_requirement_error: ClassVar[str]
+    _decode_hosted_closeout_budget: ClassVar[Callable[[object], Mapping[str, int]]]
+
     def __init__(self, manifest, expected_digest):
         self.path = manifest.resolve()
         self.digest = expected_digest
@@ -201,11 +206,17 @@ class FrozenRepositoryTaskInputs(RepositoryTaskInputs):
         return self.read_files(self.readable, self.snapshot())
 
 
-    def _require_hosted_requirements(self, rows) -> None:
-        raise NotImplementedError
+    def _require_hosted_requirements(self, rows: list[dict[str, object]]) -> None:
+        required = self._hosted_requirement_ids
+        if len(rows) != len(required) or {row["id"] for row in rows} != required:
+            raise GoalError(self._hosted_requirement_error)
+        for row in rows:
+            text = row["text"]
+            if not isinstance(text, str) or not text.strip():
+                raise GoalError("invalid requirement text")
 
     def _require_closeout_budget(self, budget: object) -> None:
-        raise NotImplementedError
+        self._decode_hosted_closeout_budget(budget)
 
     def require_hosted_environment(
         self, *, workspace: Path, data_root: Path, application_root: Path,

@@ -41,6 +41,7 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
+from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
 from ._goal_store import open_goal_transcript_reader
@@ -83,7 +84,6 @@ def _repository_limits(task: RepositoryTask):
     )
 
 
-REQUIREMENTS = frozenset(f"RC-0{i}" for i in range(1, 7))
 EVIDENCE = {
     "inspect": frozenset({"repository_report"}),
     "implement": frozenset({"method_execution"}),
