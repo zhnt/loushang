@@ -808,12 +808,13 @@ def bind_agent_session_multiagent(
     agent_types: AgentTypeRegistry,
     agent_type_hints: Mapping[str, str] | None = None,
     register_tools: bool = False,
+    product_label: str = "Agent",
 ) -> SessionMultiAgentRuntime:
     """Bind the shared control plane to one standard live Agent session."""
 
     bound = cast(Any, session)
     if getattr(bound, "multiagent_runtime", None) is not None:
-        raise RuntimeError("Agent multi-agent runtime is already installed")
+        raise RuntimeError(f"{product_label} multi-agent runtime is already installed")
     input_facade = build_agent_session_input_facade(bound)
     runtime = SessionMultiAgentRuntime(
         control=MultiAgentControl(agent_types=agent_types),
