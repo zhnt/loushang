@@ -18,7 +18,6 @@ from loushang.apphost import (
     OpenedProductCandidateV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
-    SessionCreateRequestV1,
     SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
@@ -369,19 +368,6 @@ class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
     open_candidate = CodingHostedSessionCatalogV1._open_existing_history
-
-
-def _create_identity(request: SessionCreateRequestV1) -> str:
-    return _HOSTED_IDENTITY.create_identity(request)
-
-
-def _hosted_header_identity(
-    header: ConversationHeader, *, scope: SessionScopeV1, fingerprint: str,
-) -> tuple[SessionIdentityV1, str, str]:
-    """Validate the original v1 identity independently of a selection view."""
-    return _HOSTED_IDENTITY.header_identity(
-        header, scope=scope, fingerprint=fingerprint, error=CodingHostedCatalogError,
-    )
 
 
 __all__ = [
