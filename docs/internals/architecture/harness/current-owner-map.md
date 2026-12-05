@@ -11938,7 +11938,7 @@ over the existing Harness owners. The name scan alone does not remove
 the compatibility obligation. It gives no evidence that the Harness
 execution bodies are duplicated in Coding.
 [Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
-[Reserved settlement](../../../../src/loushang/coding/package/product_worker_windows_reserved_settlement.py)
+[Reserved settlement](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Windows base history owner](../../../../src/loushang/harness/package_product/_windows_worker_history.py)
 
 ### Dedicated Linux ordinary Worker gate
@@ -12701,3 +12701,32 @@ adapter was added. Package has 12,943 lines, in-degree 12 and out-degree
 seven. Coding has 110 internal edges and 39,775 directory
 lines and 545 external lines, for 40,320 attributed lines. This is 19,147
 below fixed main and 25,320 above target. Full P1–P4 acceptance remains open.
+
+### Worker native release and reserved settlement command retirement
+
+The Linux installed release reader and the release review, install and
+repair regressions now use the same Harness custody object and Coding
+release configuration. The old native-install module previously cloned that
+configuration with an equivalent installed-version lookup. Windows native
+reservation acceptance now calls the Harness no-effect settlement command
+directly. It supplies the same reserved review class, Product inspection
+owner and error policy. The reserved settlement exception now lives with
+the Coding review. Both forwarding modules and both historical root
+imports have exited. Release manifests, receipts and provisioning records
+continue to use the original formats.
+[Linux release custody](../../../../src/loushang/harness/package_product/_linux_worker_native_release.py)
+[Windows reservation settlement](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
+
+Before and after, the same 131 cases pass, including the archived Linux
+release traces and the Windows reservation record checks. Seven controlled
+Windows command comparisons also match the review, offline lock, pinned
+root, refusal and compare-and-swap traces. The existing architecture
+checks, scoped Ruff and mypy pass. The Windows-native retirement route
+collects and skips on Linux.
+
+Coding removed 95 production lines and added five. Harness added zero,
+and the system is down 90 lines in `f2428d78a`. No compatibility adapter
+was added. Package has 12,853 lines, in-degree 12 and out-degree seven.
+Coding has 110 internal edges and 39,685 directory lines plus 545 external
+lines, for 40,230 attributed lines. This is 19,237 below fixed main and
+25,230 above target. Full P1–P4 acceptance remains open.

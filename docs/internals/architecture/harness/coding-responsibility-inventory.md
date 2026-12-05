@@ -373,7 +373,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `package_product_worker_history_v2_names.py` | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | 5d504179e35a | 4 | 07827bde40ad |
 | [package_product_worker_installed_native.py](../../../../src/loushang/coding/package/product_worker_installed_native.py) | C07 | 472 | M | C07 插件 Worker 执行/持久化/恢复；A204中性facts基类无新存储，实际领域DTO与policy保Code | aff4fbe827bd | 154 | 2c973ddc952f |
 | [package_product_worker_native_approval.py](../../../../src/loushang/coding/package/product_worker_native_approval.py) | C07 | 473 | M | 原 Rooted IO／PackageProduct GC 完整作用域；保候选信任政策、名义 approval 与 codec | 1236a4a09d28 | 155 | 0a69fee0c6c0 |
-| [package_product_worker_native_install.py](../../../../src/loushang/coding/package/product_worker_native_install.py) | C07 | 440 | M | C07 插件 Worker 执行/持久化/恢复 | f8df22d51d92 | 74 | 6c1d9e1548fc |
+| `package_product_worker_native_install.py`（已删除） | C07 | 440 | M | C07 插件 Worker 执行/持久化/恢复 | f8df22d51d92 | 74 | 6c1d9e1548fc |
 | [package_product_worker_native_release.py](../../../../src/loushang/coding/package/product_worker_native_release.py) | C07 | 201 | M | C07 插件 Worker 执行/持久化/恢复 | 6de1cf22207c | 77 | 4952bf70b4b7 |
 | [package_product_worker_no_effect_archive_v2.py](../../../../src/loushang/coding/package/product_worker_no_effect_archive_v2.py) | C07 | 262 | M | C07 插件 Worker 执行/持久化/恢复 | b3710a5bd2ef | 74 | c8b82cab8cd8 |
 | `package_product_worker_no_effect_closure.py`（已删除） | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | b7b1f104aa6c | 31 | bd9fbeede423 |
@@ -450,7 +450,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_windows_receipt_journal.py](../../../../src/loushang/coding/package/product_worker_windows_receipt_journal.py) | C07 | 358 | M | A204公开名义门面保Code，实际执行原Windows Records公共程序；codec/profile保原 | 1e3b227fb315 | 47 | cfff3f4b67f7 |
 | [package_product_worker_windows_recovery_inventory.py](../../../../src/loushang/coding/package/product_worker_windows_recovery_inventory.py) | C07 | 948 | M | 库存／引用／GC观察／离线快照八入口归原Journal family；保原名义事实、Code产品Profile及循环依赖下的退休绑定 | b27d4837686b | 263 | b70e0a158be7 |
 | [package_product_worker_windows_reserved_review.py](../../../../src/loushang/coding/package/product_worker_windows_reserved_review.py) | C07 | 498 | M | C07 插件 Worker 执行/持久化/恢复 | da4173eeec8e | 211 | 93ff24b3df72 |
-| [package_product_worker_windows_reserved_settlement.py](../../../../src/loushang/coding/package/product_worker_windows_reserved_settlement.py) | C07 | 148 | M | C07 插件 Worker 执行/持久化/恢复 | 2b51f84d3792 | 73 | 3593d00fb79e |
+| `package_product_worker_windows_reserved_settlement.py`（已删除） | C07 | 148 | M | C07 插件 Worker 执行/持久化/恢复 | 2b51f84d3792 | 73 | 3593d00fb79e |
 | [package_product_worker_windows_stage_retirement.py](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py) | C07 | 819 | M | 原完整退休 owner 接管公开准入；保名义 receipt/schema、产品标识与固定接线 | 3ff0e86ef425 | 143 | 8615c1842c7a |
 | [package_product_worker_windows_stage_review.py](../../../../src/loushang/coding/package/product_worker_windows_stage_review.py) | C07 | 562 | M | C07 插件 Worker 执行/持久化/恢复 | 6ea1c3b1a359 | 183 | 8884bea8ee19 |
 | [package_product_worker_windows_supervisor_base.py](../../../../src/loushang/coding/package/product_worker_windows_supervisor_base.py) | C07 | 282 | M | C07 插件 Worker 执行/持久化/恢复 | 7b61d5a66355 | 84 | 720019d37f19 |
