@@ -499,6 +499,14 @@ Harness Plugin Authoring 校验 Wheel 的文件名、目标平台及标签，并
 收据或载荷。该运行与后续小批修改重叠，记录为 P1 的实测缺口。Windows 原生验收
 仍需独立证据。
 
+以 `e5c023330` 的生产树串行复跑
+`test_explicit_worker_public_coding_session_reaches_installed_product`，1 项通过，
+总耗时 990.513 秒。用例从公开入口启动已安装的 Worker，覆盖切换为 V2 历史后再次
+查询、独立进程中止后重开与结清，以及模拟先前启动周期的结清。崩溃注入子进程保持
+原 90 秒时限。复跑期间生产、测试和工作流 Git 树完全一致。JUnit 证据为
+`p1-public-linux-fence-e5c023330.xml`。这一结果补齐上述 Linux 公开用例，Windows
+原生验证和 P1 其余验收分别记录。
+
 ### 围栏日志的正常读取复用 Journal 重复键检测
 
 原生 Worker 读取 Product 围栏时，完整日志现在由现有 JSONL 读取器一次读取并
