@@ -13188,9 +13188,9 @@ public lifecycle declarations have the same values and signatures.
 
 The same ten lease cases passed at the baseline and on the implementation,
 including last-owner release, concurrent replacement, unlock failure,
-startup orphan proof and failed startup cleanup. Seven SDK facade cases
-passed at the baseline. The SDK comparison on the implementation is
-running. Scoped Ruff and mypy passed.
+startup orphan proof and failed startup cleanup. The same seven SDK facade
+cases passed on both revisions, including concurrent bootstrap, cold
+imports and historical pickle identities. Scoped Ruff and mypy passed.
 
 Coding removed 26 production Python lines and added one. Harness production
 source was unchanged. The existing tests added four net lines to observe
