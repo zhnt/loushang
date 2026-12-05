@@ -16,6 +16,7 @@ from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.coding.arch._provider_api import (
     CodingArchPluginConfigV1,
 )
+from loushang.coding.composition import package_catalog
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     prepare_managed_coding_base_plugin_assembly,
@@ -24,7 +25,6 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_product import (
-    CodingBaseProductCompilation,
     compile_coding_base_product_selection,
 )
 from loushang.coding.composition.capabilities import (
@@ -41,6 +41,9 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition as prepare_coding_capability_plugin_composition,
+)
+from loushang.coding.composition.external_data import (
+    compile_coding_selected_data_resources,
 )
 from loushang.coding.composition.invocation_profile import (
     CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
@@ -165,9 +168,6 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
@@ -212,6 +212,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     CapabilityStartupRoots,
     CatalogSessionPackageEvidence,
+    FencedCatalogPreparation,
     PackageStartupProfile,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
@@ -570,7 +571,6 @@ def _create_agent_session(
         read_settings=lambda: services.settings_manager,
     )
     resource_catalog_source_policy = package_startup.source_policy
-    product_base_requested = package_startup.product_base_requested
     worker_startup = package_startup.worker
     legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
@@ -681,15 +681,12 @@ def _create_agent_session(
 
     managed = prepare_managed_plugins(
         session_manager=session_manager, services=services, session_id=session_id,
-        use_fenced_package=package_product_runtime_factory is not None,
-        has_supplied_catalog=initial_resource_catalog_product_composition_assembly is not None,
+        package_startup=package_startup,
         capability_startup=capability_startup,
-        package_materializer=package_materializer,
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix="loushang-coding-plugin-",
         prepare_primary=prepare_primary if use_managed_base else None,
         clock=coding_plugin_clock,
-        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
     )
 
     initial_catalog = InitialCatalogHandoff(
@@ -706,7 +703,7 @@ def _create_agent_session(
         source_policy=resource_catalog_source_policy,
         managed=managed,
         capability_startup=capability_startup,
-        supplied=initial_resource_catalog_product_composition_assembly,
+        supplied=package_startup.supplied_catalog,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
@@ -757,30 +754,29 @@ def _create_agent_session(
         ),
     )
 
-    def compile_base(
-        selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
-    ) -> CodingBaseProductCompilation:
-        return compile_coding_base_product_selection(
-            selected,
-            resolved_composition_set,
-            installation_key=selected.snapshot.installation_key,
-            session_id=session_id,
-            host_environment=session_host_environment,
-            evaluated_at=evaluated_at,
-            include_tool_contribution=include_base_tools,
-            include_tool_claim_prompt=include_base_tool_claim,
-            include_skill_contribution=include_base_skills,
-            include_command_contribution=include_base_commands,
-        )
-
-    prepare_package_product_catalog_projection = (
-        initial_catalog.bind_fenced_projection(
-            composition_set=resolved_composition_set,
-            compile_base=compile_base,
+    prepare_package_product_catalog_projection = initial_catalog.bind_fenced_startup_catalog(
+        package_startup,
+        FencedCatalogPreparation(
+            compile_base=partial(
+                compile_coding_base_product_selection, composition_set=resolved_composition_set,
+                session_id=session_id, host_environment=session_host_environment,
+                include_tool_contribution=include_base_tools,
+                include_tool_claim_prompt=include_base_tool_claim,
+                include_skill_contribution=include_base_skills,
+                include_command_contribution=include_base_commands,
+            ),
+            compile_data=partial(
+                compile_coding_selected_data_resources,
+                composition_set=resolved_composition_set, session_id=session_id,
+            ),
             configure_capabilities=build_capability_configurations,
-            resume_parents=_resume_plugin_parents,
-        )
-        if product_base_requested else None
+            prepare_capabilities=partial(
+                package_catalog._prepare_fenced_capabilities,
+                session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+            ),
+            require_capabilities=_resume_plugin_parents is not None,
+            private_cleanup_label="Coding Product Arch private-state cleanup",
+        ),
     )
 
     def worker_preparer() -> _OrdinaryWorkerPreparer[

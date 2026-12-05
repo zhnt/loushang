@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from functools import partial
+from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
@@ -31,11 +32,15 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.bootstrap_construction import (
     ManagedCapabilityStartupState,
     ManagedPluginStartup,
+    PackageStartupSelection,
     prepare_managed_plugin_startup,
     session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
+
+if TYPE_CHECKING:
+    from loushang.coding.resources.catalog import CodingResourceCatalogSourcePolicy
 
 _MANAGED_PACKAGE_AUTHORITY_MISMATCH = (
     "Durable Coding base package storage must use the canonical workspace authority",
@@ -70,16 +75,13 @@ def prepare_managed_plugins(
     *,
     session_manager: SessionManager,
     services: BootstrapServices,
-    use_fenced_package: bool,
-    has_supplied_catalog: bool,
+    package_startup: PackageStartupSelection[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer],
     capability_startup: WorkspaceCapabilityStartup,
     session_id: str,
-    package_materializer: CodingPackageMaterializer | None,
     resolved_package_materializer: CodingPackageMaterializer | None,
     ephemeral_prefix: str,
     prepare_primary: _PreparePrimary | None,
     clock: Callable[[], int],
-    legacy_disabled_plugin_ids: frozenset[str],
 ) -> ManagedPluginPreparation | None:
     def prepare_capability(
         lifecycle: CodingPluginLifecycle,
@@ -94,7 +96,7 @@ def prepare_managed_plugins(
             configurations=configurations,
             package_materializer=materializer,
             lifecycle=lifecycle,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            legacy_disabled_plugin_ids=package_startup.legacy_disabled,
             session_owner_id=_session_manager_plugin_owner_id(session_manager),
             management_state_cleanup=state.management_cleanup,
             state_root=state.state_root,
@@ -108,13 +110,12 @@ def prepare_managed_plugins(
     message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
     return prepare_managed_plugin_startup(
         session_manager=session_manager, services=services,
-        use_fenced_package=use_fenced_package, has_supplied_catalog=has_supplied_catalog,
+        package_startup=package_startup,
         capability_startup=capability_startup,
         resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
         resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
         build_lifecycle=build_coding_plugin_lifecycle,
         materializer_type=CodingPackageMaterializer,
-        package_materializer=package_materializer,
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix=ephemeral_prefix,
         prepare_primary=prepare_primary,

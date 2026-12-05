@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
-from pathlib import Path
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
@@ -14,24 +12,22 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_resource_plan_seed,
 )
 from loushang.coding.composition.base_product import (
-    CODING_BASE_PLUGIN_ID,
     CodingBaseProductCompilation,
 )
 from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionPreparation,
     CodingCapabilityPluginCompositionRequest,
-    CodingResumePluginParents,
 )
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
-    compile_coding_selected_data_resources,
 )
 from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation,
-    _prepare_fenced_capabilities,
 )
-from loushang.coding.composition.sets import CodingCompositionSetPlan
+from loushang.coding.composition.product_capability_plugins import (
+    _prepare_fenced_capabilities as _prepare_fenced_capabilities,
+)
 from loushang.coding.resources.catalog import (
     _PACKAGE_COMPILER,
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
@@ -43,15 +39,8 @@ from loushang.coding.resources.catalog import (
 from loushang.coding.resources.catalog import (
     prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
-)
 from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogBasePreparer,
-    PackageProductCatalogBootstrapProjectionPreparer,
     SessionStartupCustody,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -90,33 +79,3 @@ class InitialCatalogHandoff(
         CodingBasePluginAssembly, CodingBasePluginSessionPreparation
     ] = field(default=prepare_coding_base_plugin_session, init=False)
     _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
-
-    def bind_fenced_projection(
-        self,
-        *,
-        composition_set: CodingCompositionSetPlan,
-        compile_base: Callable[
-            [PackageProductSelectedPluginManifestV1, int], CodingBaseProductCompilation
-        ],
-        configure_capabilities: Callable[
-            [Collection[str], Path, PackageProductRuntimeBindingV1],
-            Mapping[str, CodingCapabilityPluginConfig],
-        ],
-        resume_parents: CodingResumePluginParents | None,
-    ) -> PackageProductCatalogBootstrapProjectionPreparer:
-        return partial(
-            self.prepare_fenced_catalog,
-            base_plugin_id=CODING_BASE_PLUGIN_ID,
-            require_capabilities=resume_parents is not None,
-            compile_base=compile_base,
-            compile_data=partial(
-                compile_coding_selected_data_resources,
-                composition_set=composition_set, session_id=self.session_id,
-            ),
-            configure_capabilities=configure_capabilities,
-            prepare_capabilities=partial(
-                _prepare_fenced_capabilities,
-                session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
-            ),
-            private_cleanup_label="Coding Product Arch private-state cleanup",
-        )

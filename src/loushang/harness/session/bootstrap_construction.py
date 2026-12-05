@@ -192,6 +192,7 @@ if TYPE_CHECKING:
         WorkspaceLeasePort,
     )
     from loushang.harness.permissions import PermissionProfileSnapshot
+    from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog.bootstrap_projection import (
         ResourceCatalogBootstrapResult,
@@ -1727,14 +1728,12 @@ def prepare_managed_plugin_startup(
     *,
     session_manager: _ManagedStartupSession,
     services: BootstrapServices,
-    use_fenced_package: bool,
-    has_supplied_catalog: bool,
+    package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
     capability_startup: WorkspaceCapabilityStartup,
     resolve_persistent_layout: Callable[..., _LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
     materializer_type: type[_MaterializerT],
-    package_materializer: _MaterializerT | None,
     resolved_package_materializer: _MaterializerT | None,
     ephemeral_prefix: str,
     prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT | None] | None,
@@ -1753,11 +1752,12 @@ def prepare_managed_plugin_startup(
 ] | None:
     """Hand off the original startup lease and temporary root, or recover both."""
     if (
-        use_fenced_package
-        or has_supplied_catalog
+        package_startup.factory is not None
+        or package_startup.supplied_catalog is not None
         or (prepare_primary is None and not capability_startup.enabled)
     ):
         return None
+    package_materializer = package_startup.supplied_materializer
     session_persistent = session_manager.persist
     diagnostics_service = services.diagnostics_service
     # Configured settings retain durable Desired State even with a temporary transcript.
@@ -2056,11 +2056,12 @@ class _OrdinaryWorkerStartup:
 @dataclass(frozen=True, slots=True)
 class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     source_policy: _CatalogPolicyT
-    product_base_requested: bool
+    base_plugin_id: str | None
     worker: _OrdinaryWorkerStartup | None
     legacy_disabled: frozenset[str]
     factory: PackageProductRuntimeFactoryPort | None
     supplied_materializer: _MaterializerT | None
+    supplied_catalog: ProductCompositionAssemblyRequest | None
 
     def resolve_materializer(
         self, make_default: Callable[[], _MaterializerT],
@@ -2163,7 +2164,8 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
         return PackageStartupSelection(
-            source_policy, with_base, worker, legacy_disabled, factory, legacy_materializer,
+            source_policy, self.base_plugin_id if with_base else None,
+            worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
 
 
@@ -2269,6 +2271,39 @@ class CatalogSessionPackageEvidence(Generic[_CatalogDataT]):
     runtime: PackageProductRuntimeBindingV1 | None
     selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...]
     desired: tuple[PackageProductPluginDesiredSelectionV1, ...]
+
+
+_FencedBaseCo = TypeVar("_FencedBaseCo", bound=_CatalogBaseCompilation, covariant=True)
+
+
+class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
+    def __call__(
+        self, selected: PackageProductSelectedPluginManifestV1, /, *,
+        installation_key: PluginInstallationKeyV1, evaluated_at: int,
+    ) -> _FencedBaseCo: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FencedCatalogPreparation(
+    Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+            _BuiltinPreparationT],
+):
+    compile_base: _FencedBaseCompiler[_CatalogBaseT]
+    compile_data: Callable[
+        [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
+        tuple[_CatalogBaseT | None, _CatalogDataT | None],
+    ]
+    configure_capabilities: Callable[
+        [Collection[str], Path, PackageProductRuntimeBindingV1],
+        Mapping[str, _StartupConfigurationT],
+    ]
+    prepare_capabilities: Callable[
+        [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
+         Mapping[str, _StartupConfigurationT], tuple[str, ...]],
+        tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
+    ]
+    require_capabilities: bool
+    private_cleanup_label: str
 
 
 class _CatalogStartupSession(_ManagedStartupSession, Protocol):
@@ -2430,6 +2465,22 @@ class SessionStartupCustody(
                 raise
             return None
 
+    def bind_fenced_startup_catalog(
+        self,
+        startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
+        preparation: FencedCatalogPreparation[
+            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+            _BuiltinPreparationT,
+        ],
+    ) -> PackageProductCatalogBootstrapProjectionPreparer | None:
+        """Use the base Plugin admitted by Package startup for the Store projection."""
+        base_plugin_id = startup.base_plugin_id
+        if base_plugin_id is None:
+            return None
+        return partial(
+            self.prepare_fenced_catalog, base_plugin_id=base_plugin_id, preparation=preparation,
+        )
+
     def prepare_fenced_catalog(
         self,
         loader: ResourceLoader,
@@ -2437,22 +2488,10 @@ class SessionStartupCustody(
         runtime: PackageProductRuntimeBindingV1,
         *,
         base_plugin_id: str,
-        require_capabilities: bool,
-        compile_base: Callable[[PackageProductSelectedPluginManifestV1, int], _CatalogBaseT],
-        compile_data: Callable[
-            [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
-            tuple[_CatalogBaseT | None, _CatalogDataT | None],
+        preparation: FencedCatalogPreparation[
+            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+            _BuiltinPreparationT,
         ],
-        configure_capabilities: Callable[
-            [Collection[str], Path, PackageProductRuntimeBindingV1],
-            Mapping[str, _StartupConfigurationT],
-        ],
-        prepare_capabilities: Callable[
-            [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
-             Mapping[str, _StartupConfigurationT], tuple[str, ...]],
-            tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
-        ],
-        private_cleanup_label: str,
     ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         if self.base is not None:
@@ -2469,11 +2508,16 @@ class SessionStartupCustody(
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base, external = compile_data(None, capture_manifests(external_ids), self.clock())
+                base, external = preparation.compile_data(
+                    None, capture_manifests(external_ids), self.clock(),
+                )
         else:
             (selected,) = capture_manifests((base_plugin_id,))
             evaluated_at = self.clock()
-            base = compile_base(selected, evaluated_at)
+            base = preparation.compile_base(
+                selected, installation_key=selected.snapshot.installation_key,
+                evaluated_at=evaluated_at,
+            )
             receipt = self.require_catalog_input(loader, cwd)
 
         enabled, selections = observe_requested_plugins(
@@ -2481,12 +2525,12 @@ class SessionStartupCustody(
         )
         if enabled:
             state_root = self._prepare_capability_roots(enabled, fenced=True)
-            configuration = configure_capabilities(enabled, state_root, runtime)
+            configuration = preparation.configure_capabilities(enabled, state_root, runtime)
             try:
                 external_ids = (
                     runtime.selected_external_data_plugin_ids() if base is not None else ()
                 )
-                base, self.preparation, builtin = prepare_capabilities(
+                base, self.preparation, builtin = preparation.prepare_capabilities(
                     runtime, base, state_root, configuration, external_ids,
                 )
             except BaseException as error:
@@ -2496,20 +2540,22 @@ class SessionStartupCustody(
                     state_label = f"{self.product_label} Product Capability state cleanup"
                     steps = (
                         (state_label, self.state_cleanup),
-                        (private_cleanup_label, self.private_cleanup),
+                        (preparation.private_cleanup_label, self.private_cleanup),
                     )
                     run_cleanup_steps(
                         error, ((label, step) for label, step in steps if step is not None)
                     )
                 raise
             self.attach_cleanup(self.preparation)
-        elif require_capabilities:
+        elif preparation.require_capabilities:
             raise self.admission_failure(("resume_plugin_participation_changed",))
         elif base is not None:
             assert evaluated_at is not None
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base, external = compile_data(base, capture_manifests(external_ids), evaluated_at)
+                base, external = preparation.compile_data(
+                    base, capture_manifests(external_ids), evaluated_at,
+                )
 
         if receipt is None:
             receipt = self.require_catalog_input(loader, cwd)
