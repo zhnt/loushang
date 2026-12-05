@@ -37,7 +37,9 @@ from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
 )
-from .private_data_backup_records import backup_parent as _backup_parent  # noqa: F401 (historical probe import)
+from .private_data_backup_records import (
+    backup_parent as _backup_parent,  # noqa: F401 (historical probe import)
+)
 from .private_data_deletion_preview import _MAX_TOTAL_BYTES as _MAX_READ_BYTES
 from .private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
