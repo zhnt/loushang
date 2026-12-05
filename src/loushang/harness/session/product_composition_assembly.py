@@ -176,6 +176,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
+        SelectedResourceCompilation,
     )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.distribution_evidence import (
@@ -248,43 +249,20 @@ class _SessionWorkspaceWitness(Protocol):
 _PreparedCapabilityT = TypeVar("_PreparedCapabilityT", bound=_PreparedCapabilitySession)
 
 
-def admit_session_assembly_types(
+def admit_prepared_product_session(
     *,
+    base: _PreparedBaseSession | None,
     capabilities: _PreparedCapabilityT | None,
     legacy_capabilities: _PreparedCapabilityT | None,
     legacy_base: object | None,
     legacy_session: object | None,
-    product_base: object | None,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
     legacy_session_type: type[object],
     product_base_type: type[object],
-    product_label: str,
-) -> _PreparedCapabilityT | None:
-    """Choose one admitted assembly before observing any Product owners."""
-    if capabilities is not None and legacy_capabilities is not None:
-        raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
-    selected = capabilities or legacy_capabilities
-    for value, expected, label in (
-        (selected, capability_type, "Capability Plugin assembly"),
-        (legacy_base, legacy_base_type, "base Plugin assembly"),
-        (legacy_session, legacy_session_type, "base Plugin Session assembly"),
-        (product_base, product_base_type, "base Product Session assembly"),
-    ):
-        if value is not None and not isinstance(value, expected):
-            raise TypeError(f"{product_label} {label} is invalid")
-    if product_base is not None and any((legacy_base, legacy_session)):
-        raise ValueError(f"{product_label} base Product cannot mix Plugin session routes")
-    return selected
-
-
-def admit_prepared_product_session(
-    *,
-    base: _PreparedBaseSession | None,
-    capabilities: _PreparedCapabilitySession | None,
     runtime: PackageProductRuntimeBindingV1 | None,
     selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...],
-    select_external: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]],
+    external: SelectedResourceCompilation[Any] | None,
     desired_selections: tuple[PackageProductPluginDesiredSelectionV1, ...],
     worker: _WorkerOrdinarySessionBindingMethods | None,
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
@@ -294,13 +272,26 @@ def admit_prepared_product_session(
     workspace_witness_type: type[_SessionWorkspaceWitness],
     has_peer_materializer: bool,
     has_catalog_bootstrap: bool,
-    has_uncomposed_legacy_base: bool,
     plugin_clock: Callable[[], int] | None,
     get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
-) -> ProductSessionSelection:
-    """Admit an exact prepared graph and pin its Package Product evidence."""
+) -> tuple[_PreparedCapabilityT | None, ProductSessionSelection]:
+    """Admit one prepared Session graph and pin its exact Package Product evidence."""
+    if capabilities is not None and legacy_capabilities is not None:
+        raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
+    capabilities = capabilities or legacy_capabilities
+    for value, expected, label in (
+        (capabilities, capability_type, "Capability Plugin assembly"),
+        (legacy_base, legacy_base_type, "base Plugin assembly"),
+        (legacy_session, legacy_session_type, "base Plugin Session assembly"),
+        (base, product_base_type, "base Product Session assembly"),
+    ):
+        if value is not None and not isinstance(value, expected):
+            raise TypeError(f"{product_label} {label} is invalid")
+    if base is not None and any((legacy_base, legacy_session)):
+        raise ValueError(f"{product_label} base Product cannot mix Plugin session routes")
+
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
     )
@@ -316,7 +307,9 @@ def admit_prepared_product_session(
         )
     if needs_worker_receipt and (worker is None or worker.activation_receipt is None):
         raise ValueError(f"{product_label} Worker turn Tool requires a selected Worker receipt")
-    selected_external = select_external()
+    selected_external = (
+        external.selected_manifests if base is None and external is not None else ()
+    )
     selected_worker = worker.selected_worker_manifest if worker is not None else None
     if (
         base is not None
@@ -381,11 +374,11 @@ def admit_prepared_product_session(
         ):
             raise ValueError(f"{product_label} Product workspace witness changed Session")
         workspace_witness.assert_current()
-    if has_uncomposed_legacy_base and capabilities is None:
+    if legacy_base is not None and legacy_session is None and capabilities is None:
         raise ValueError(f"{product_label} base Plugin requires one Session composition")
     if plugin_clock is not None and not callable(plugin_clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
-    return pinned
+    return capabilities, pinned
 
 
 def claim_prepared_session_owners(

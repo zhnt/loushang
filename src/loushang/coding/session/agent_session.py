@@ -177,7 +177,6 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
-    admit_session_assembly_types,
     claim_prepared_session_owners,
 )
 from loushang.harness.session.resource_refresh_gate import (
@@ -349,30 +348,20 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         resource_catalog_refresh_bootstrap_factory: Any | None = None,
         resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None = None,
     ) -> None:
-        capability_plugin_assembly = admit_session_assembly_types(
+        worker = coding_product_worker_ordinary_binding
+        capability_plugin_assembly, product_selection = admit_prepared_product_session(
+            base=coding_base_product_session_assembly,
             capabilities=coding_capability_plugin_assembly,
             legacy_capabilities=coding_lsp_plugin_assembly,
             legacy_base=coding_base_plugin_assembly,
             legacy_session=coding_base_plugin_session_assembly,
-            product_base=coding_base_product_session_assembly,
             capability_type=CodingCapabilityPluginCompositionAssembly,
             legacy_base_type=CodingBasePluginAssembly,
             legacy_session_type=CodingBasePluginSessionAssembly,
             product_base_type=CodingBaseProductSessionAssembly,
-            product_label="Coding",
-        )
-        worker = coding_product_worker_ordinary_binding
-        product_selection = admit_prepared_product_session(
-            base=coding_base_product_session_assembly,
-            capabilities=capability_plugin_assembly,
             runtime=coding_base_product_runtime_binding,
             selected_capabilities=coding_selected_capability_manifests,
-            select_external=lambda: (
-                coding_external_data_product_compilation.selected_manifests
-                if coding_base_product_session_assembly is None
-                and coding_external_data_product_compilation is not None
-                else ()
-            ),
+            external=coding_external_data_product_compilation,
             desired_selections=coding_product_desired_selections,
             worker=worker,
             worker_type=_worker_binding_type,
@@ -382,10 +371,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            has_uncomposed_legacy_base=(
-                coding_base_plugin_assembly is not None
-                and coding_base_plugin_session_assembly is None
-            ),
             plugin_clock=coding_plugin_clock,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
