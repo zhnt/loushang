@@ -13051,3 +13051,32 @@ out-degree ten. Coding has 39,176 directory lines plus 545 attributed
 externally, for 39,721. That is 19,746 below fixed main and 24,721 above
 target. The 27 Coding groups retain 110 internal edges. Full P1–P4
 acceptance and the final attribution review remain open.
+
+### Continuity portable import and native history authority
+
+The Harness staged Session bridge now validates the Product byte limit and
+serves the portable activation entry itself. It uses the existing private
+staging and prepared activation lifetime. Coding supplies its limit,
+staging label and settlement label. The existing indexed Session provider
+also selects the exact native provider in the bound composition before
+resolving a current history reference. The Coding history entry delegates
+that selection directly.
+
+The same 37 Linux cases passed at `1a116c1db` and after the change.
+The one environment-dependent case skipped on both revisions because
+secure directory-relative staging is available. The explicit bootstrap
+refusal with that capability disabled passed. Existing controlled probes
+matched the frozen handoff observations for success, cancellation, failed
+preparation and retryable cleanup. Public constructor, prepare and history
+signatures matched, as did four invalid constructor limit observations.
+Scoped Ruff and mypy passed.
+[Harness Continuity Session bridge](../../../../src/loushang/harness/session/_continuity_index.py)
+[Coding Continuity profile](../../../../src/loushang/coding/session/continuity.py)
+
+In `cc3b158b5`, Coding removed 38 production Python lines and added eight.
+Harness gained 35 net lines, for five more lines system-wide. There is no
+added compatibility adapter. Session has 1,849 lines, in-degree nine and
+out-degree ten. Coding has 39,146 directory lines and 545 attributed
+elsewhere, for 39,691. This is 19,776 below fixed main and 24,691 above
+the target. The 27 Coding groups retain 110 internal edges. Full P1–P4
+acceptance and final attribution remain open.
