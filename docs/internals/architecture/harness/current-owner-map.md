@@ -12110,3 +12110,37 @@ has 40,865 directory lines plus 545 externally attributed lines for
 41,410 total. This is 18,057 below fixed main and 26,410 above target.
 The graph retains 110 internal Coding edges. Full P1–P4, remaining
 native platforms and the final ownership review remain open.
+
+### Resume history screen verification and recovery
+
+HarnessTUI's existing history action host now owns the displayed history,
+one observed input identity, the preparation scope, and the retained
+recovery result. It selects the display records for a verified branch or a
+read-only tail and asks the original Transcript Writer to verify the
+committed input before switching to the live Session. A failed first input
+refreshes the original Root read entry, verifies the displayed branch,
+and uses the Transcript model outcome observation before restoring the
+screen. The same action host owns cleanup and refuses another input after
+a recovery boundary. Coding supplies its nominal history and input types,
+Resume preparer, presentation Profile, and live action host.
+[Shared history action host](../../../../src/loushang/harnesstui/conversation/agent_application.py)
+[Original Writer contract](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Coding history screen entry](../../../../src/loushang/coding/interaction/resume_history.py)
+
+The same 11 non-live Linux cases passed at the baseline and at the final
+source. They cover read-only tail, the first durable input and its model
+result, denial, revocation, cancellation, stale target, event rebind
+failure and ambiguous transport. Two existing architecture checks passed.
+The intermediate source `243912197` dropped the retained result and failed
+three existing recovery assertions. `d0694922d` put the result back on the
+shared action host and restored all three cases. Scoped Ruff and mypy
+passed.
+
+Coding removed 100 lines and added 12 for the existing product binding,
+for 88 net fewer. Harness Session added seven lines to its Writer contract.
+HarnessTUI added 99 net lines and production source increased by 18 overall.
+Interaction has 470 physical lines, with in-degree four and out-degree four.
+Coding has 40,777 directory lines and 545 external lines, or 41,322 total.
+This is 18,145 below fixed main and 26,322 above target. The internal Coding
+graph retains 110 edges. Full P1–P4, remaining native platform evidence,
+and the final ownership review remain open.
