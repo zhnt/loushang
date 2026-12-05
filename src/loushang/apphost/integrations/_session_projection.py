@@ -299,11 +299,21 @@ class _HostedHistoryDisplay(Generic[WriterHistoryT, _SnapshotT]):
         identity: SessionIdentityV1,
         history: WriterHistoryT,
         *,
+        product_id: str,
+        history_type: type[WriterHistoryT],
+        unavailable: type[RuntimeError],
         snapshot_type: Callable[..., _SnapshotT],
         read_pending_choice: Callable[
             [tuple[AgentTranscriptRecord, ...], str], UserChoicePromptV1 | None
         ],
     ) -> None:
+        if (
+            type(identity) is not SessionIdentityV1
+            or identity.product_id != product_id
+            or type(history) is not history_type
+            or identity.session_id != history.header_preview.header.conversation_id
+        ):
+            raise unavailable()
         self.identity = identity
         self._history = history
         self._closed = False

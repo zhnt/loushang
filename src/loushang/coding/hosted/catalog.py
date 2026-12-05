@@ -221,6 +221,9 @@ class CodingHostedResumeSourceV1(
     _closed: bool = False
     _candidate_error = CodingHostedCatalogError
     _history_type = CodingResumeHistoryPreview
+    _history_read_limit = _MAX_TRANSCRIPT_BYTES
+    _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
+    _history_display_factory = staticmethod(_hosted_history_display_type)
 
     @property
     def history(self) -> CodingResumeHistoryPreview:
@@ -231,10 +234,7 @@ class CodingHostedResumeSourceV1(
 
     async def refresh_after_model_change(self, manager: SessionManager) -> None:
         """Refresh the detached view from the original Writer before releasing it."""
-        await self._replace_history_after_writer_update(
-            manager, read=read_coding_resume_snapshot, max_bytes=_MAX_TRANSCRIPT_BYTES,
-            bind=_hosted_history_display_type(),
-        )
+        await self._replace_history_after_writer_update(manager)
 
 
 class CodingHostedHistoryCandidateBindingV1(
@@ -393,12 +393,7 @@ class CodingHostedSessionCatalogV1(
     async def delete_session_history(self, identity: SessionIdentityV1) -> None:
         await super().delete_session_history(identity)
 
-    def _read_history_snapshot(
-        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
-    ) -> CodingResumeHistoryPreview:
-        return read_coding_resume_snapshot(
-            path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-        )
+    _read_history_snapshot = staticmethod(read_coding_resume_snapshot)
 
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
@@ -410,12 +405,11 @@ class CodingHostedSessionCatalogV1(
         is rejected; no cached display, Writer or executable Runtime is used.
         """
 
-        if type(query) is not CodingResumeInputLookupQueryV1:
-            raise TypeError("invalid Coding Resume outcome query")
-        history = await self.preview_history_snapshot(
-            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        return await self._preview_history_outcome(
+            reference, query, query_type=CodingResumeInputLookupQueryV1,
+            invalid_query="invalid Coding Resume outcome query", max_bytes=max_bytes,
+            selected_leaf_id=selected_leaf_id, observe=observe_coding_resume_model_outcome,
         )
-        return observe_coding_resume_model_outcome(history, query)
 
 
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):

@@ -183,7 +183,7 @@ from loushang.harness.session.model_selection import (
     model_choice_data_from_details,
 )
 from loushang.harness.transcript._resume_continuation import (
-    _ResumeWriterHistory,
+    _SourcedResumeHistory,
     observe_detached_resume_input,
 )
 from loushang.harnesswork.integrations.session import _RetainedSessionPlan
@@ -2748,14 +2748,6 @@ _HostedWriterInputT = TypeVar(
 )
 
 
-class _HostedDetachedHistory(_ResumeWriterHistory, Protocol):
-    @property
-    def source_fingerprint(self) -> str: ...
-
-    @property
-    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
-
-
 class _HostedDetachedDisplay(Protocol):
     @property
     def context(self) -> AgentTranscriptContext: ...
@@ -2766,7 +2758,7 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
     def record(self) -> CanonicalTranscriptRecord: ...
 
     @property
-    def history(self) -> _HostedDetachedHistory: ...
+    def history(self) -> _SourcedResumeHistory: ...
 
     @property
     def history_binding(self) -> _HostedDetachedDisplay: ...

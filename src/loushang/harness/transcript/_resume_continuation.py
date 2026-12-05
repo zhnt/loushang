@@ -127,6 +127,11 @@ class _ResumeViewHistory(_ResumeWriterHistory, Protocol):
     def selected_ancestry_digest(self) -> str | None: ...
 
 
+class _SourcedResumeHistory(_ResumeWriterHistory, Protocol):
+    @property
+    def source_fingerprint(self) -> str: ...
+
+
 def require_resume_history_extension(
     displayed: _ResumeWriterHistory, refreshed: _ResumeWriterHistory,
 ) -> None:

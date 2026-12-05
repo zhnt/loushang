@@ -95,15 +95,10 @@ class CodingHostedHistoryBindingV1(
     def __init__(
         self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
     ) -> None:
-        if (
-            type(identity) is not SessionIdentityV1
-            or identity.product_id != "coding"
-            or type(history) is not CodingResumeHistoryPreview
-            or identity.session_id != history.header_preview.header.conversation_id
-        ):
-            raise CodingHostedCatalogError()
         super().__init__(
             identity, history,
+            product_id="coding", history_type=CodingResumeHistoryPreview,
+            unavailable=CodingHostedCatalogError,
             snapshot_type=CodingHostedSnapshotProjectionV1,
             read_pending_choice=pending_choice_from_transcript,
         )

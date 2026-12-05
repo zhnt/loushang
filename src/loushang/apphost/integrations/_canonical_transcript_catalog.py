@@ -117,14 +117,13 @@ if TYPE_CHECKING:
         PackageProductRuntimeFactoryPort,
     )
     from loushang.harness.policy import PolicyEvaluator
-    from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
-        WriterHistoryT,
         _ResumeWriterHistory,
+        _SourcedResumeHistory,
     )
 
 
@@ -405,11 +404,13 @@ BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
 BindingT = TypeVar("BindingT", bound=_AsyncBinding)
 ClaimedT = TypeVar("ClaimedT")
-HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
+HistoryT = TypeVar("HistoryT", bound="_SourcedResumeHistory")
 HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
 DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
 ResumeSourceT = TypeVar("ResumeSourceT")
+_HistoryQueryT = TypeVar("_HistoryQueryT")
+_HistoryOutcomeT = TypeVar("_HistoryOutcomeT")
 
 
 class _BackgroundResumeBinding(Protocol):
@@ -490,6 +491,11 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     _closed: bool
     _candidate_error: ClassVar[type[RuntimeError]]
     _history_type: type[HistoryT]
+    _history_read_limit: ClassVar[int]
+    _history_snapshot_reader: Callable[..., HistoryT]
+
+    def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
+        raise NotImplementedError
 
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
@@ -527,20 +533,17 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     async def _replace_history_after_writer_update(
         self,
         manager: ProductTranscriptSession,
-        *,
-        read: Callable[..., WriterHistoryT],
-        max_bytes: int,
-        bind: Callable[[SessionIdentityV1, WriterHistoryT], BindingT],
     ) -> None:
         from loushang.harness.transcript._resume_continuation import (
             read_history_after_writer_update,
         )
 
+        bind = self._history_display_factory()
         previous = self.history_binding
         history = await read_history_after_writer_update(
             self.record.path,
             manager,
-            read=partial(read, max_bytes=max_bytes),
+            read=partial(self._history_snapshot_reader, max_bytes=self._history_read_limit),
             current_header=lambda: self.record.header,
             error=self._candidate_error,
         )
@@ -1696,6 +1699,20 @@ class _CanonicalResumeHistoryCatalog(
         ):
             raise self._catalog_error()
         return history
+
+    async def _preview_history_outcome(
+        self, reference: SessionCandidateRefV1, query: _HistoryQueryT, *,
+        query_type: type[_HistoryQueryT], invalid_query: str,
+        max_bytes: int, selected_leaf_id: str | None,
+        observe: Callable[[HistoryT, _HistoryQueryT], _HistoryOutcomeT],
+    ) -> _HistoryOutcomeT:
+        """Observe exact model evidence from the current read-only source."""
+        if type(query) is not query_type:
+            raise TypeError(invalid_query)
+        history = await self.preview_history_snapshot(
+            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        )
+        return observe(history, query)
 
     async def open_history_binding(
         self, reference: SessionCandidateRefV1, *, max_bytes: int,
