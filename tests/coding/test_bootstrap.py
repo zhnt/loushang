@@ -5273,7 +5273,7 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
 
 
 @pytest.mark.usefixtures("legacy_coding_route")
-@pytest.mark.parametrize("failure", [None, "evidence", "constructor"])
+@pytest.mark.parametrize("failure", [None, "selected_packages", "evidence", "constructor"])
 def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
     tmp_path, monkeypatch, failure
 ):
@@ -5286,9 +5286,17 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
     from loushang.harness.session.bootstrap_construction import SessionStartupCustody
 
     trace = []
+    selected_packages = SessionStartupCustody.selected_base_packages
     session_arguments = SessionStartupCustody.session_arguments
     capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
     init_session = bootstrap.AgentSession.__init__
+
+    def read_selected_packages(self):
+        assert self.base_assembly is not None
+        trace.append("selected packages")
+        if failure == "selected_packages":
+            raise RuntimeError("injected selected packages failure")
+        return selected_packages(self)
 
     def prepare_arguments(self, **kwargs):
         trace.append("workspace arguments")
@@ -5306,6 +5314,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
             raise RuntimeError("injected session constructor failure")
         return init_session(self, **kwargs)
 
+    monkeypatch.setattr(SessionStartupCustody, "selected_base_packages", read_selected_packages)
     monkeypatch.setattr(SessionStartupCustody, "session_arguments", prepare_arguments)
     monkeypatch.setattr(ProductCatalogSelection, "capture_capabilities_without_base", capture)
     monkeypatch.setattr(bootstrap.AgentSession, "__init__", initialize)
@@ -5333,7 +5342,9 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
         assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
 
     asyncio.run(scenario())
-    expected = ["workspace arguments", "package evidence"]
-    if failure != "evidence":
-        expected.append("session constructor")
+    expected = ["selected packages"]
+    if failure != "selected_packages":
+        expected.extend(("workspace arguments", "package evidence"))
+        if failure != "evidence":
+            expected.append("session constructor")
     assert trace == expected

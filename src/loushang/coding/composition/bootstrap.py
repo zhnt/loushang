@@ -675,16 +675,6 @@ def _create_agent_session(
             session_owner_id=_session_manager_plugin_owner_id(session_manager),
         )
 
-    managed = prepare_managed_plugins(
-        session_manager=session_manager, services=services, session_id=session_id,
-        package_startup=package_startup,
-        capability_startup=capability_startup,
-        resolved_package_materializer=resolved_package_materializer,
-        ephemeral_prefix="loushang-coding-plugin-",
-        prepare_primary=prepare_primary if use_managed_base else None,
-        clock=coding_plugin_clock,
-    )
-
     initial_catalog = InitialCatalogHandoff(
         services=services, session_manager=session_manager,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
@@ -697,7 +687,6 @@ def _create_agent_session(
         startup_tools=startup_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         package_startup=package_startup,
-        managed=managed,
         capability_startup=capability_startup,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
@@ -716,8 +705,6 @@ def _create_agent_session(
             directory_factory=_ExplicitTemporaryDirectory,
         ),
     )
-
-    coding_base_plugin_assembly = initial_catalog.base_assembly
 
     capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
         "coding.lsp.default": initial_lsp_configuration,
@@ -802,6 +789,7 @@ def _create_agent_session(
     ) -> AgentSession:
         return build(
             coding_capability_plugin_assembly=capability_plugin_assembly,
+            coding_base_plugin_assembly=initial_catalog.base_assembly,
             coding_base_plugin_session_assembly=base_plugin_session_assembly,
             coding_base_product_session_assembly=product_base_session_assembly,
             coding_external_data_product_compilation=evidence.external,
@@ -831,7 +819,6 @@ def _create_agent_session(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-            coding_base_plugin_assembly=coding_base_plugin_assembly,
             coding_product_workspace_witness=product_workspace_witness,
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=resolved_composition_set,
@@ -904,6 +891,16 @@ def _create_agent_session(
                 ),
                 load_subagents=load_subagent_bindings,
             ),
+        ),
+        prepare_managed=partial(
+            prepare_managed_plugins,
+            session_manager=session_manager, services=services, session_id=session_id,
+            package_startup=package_startup,
+            capability_startup=capability_startup,
+            resolved_package_materializer=resolved_package_materializer,
+            ephemeral_prefix="loushang-coding-plugin-",
+            prepare_primary=prepare_primary if use_managed_base else None,
+            clock=coding_plugin_clock,
         ),
         restore_history=restore_history,
         blocked_image_placeholder="Image reading is disabled.",

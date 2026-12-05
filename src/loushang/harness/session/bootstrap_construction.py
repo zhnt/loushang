@@ -2420,7 +2420,7 @@ class SessionStartupCustody(
     capability_startup: WorkspaceCapabilityStartup
     managed: _ManagedCatalogStartup[
         _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
-    ] | None = field(repr=False)
+    ] | None = field(default=None, init=False, repr=False)
     include_configured: bool
     legacy_packages: CatalogPackageCompiler
     legacy_base_refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None]
@@ -2889,7 +2889,6 @@ class SessionStartupCustody(
     ]:
         """Combine the configured Agent and the staged Catalog on their original owners."""
         manager = self.session_manager
-        legacy_tools = self.base_assembly
 
         def create(
             capability_runtime, side_question_binding, agent, bundle, extension_runner,
@@ -2910,7 +2909,7 @@ class SessionStartupCustody(
                 arguments = self.session_arguments(
                     defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
-                    base_tools=product_base if product_base is not None else legacy_tools,
+                    base_tools=product_base if product_base is not None else self.base_assembly,
                     registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
@@ -3213,6 +3212,11 @@ class SessionStartupCustody(
         self,
         construct: Callable[..., _StartupResultT],
         *,
+        prepare_managed: Callable[
+            [], _ManagedCatalogStartup[
+                _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
+            ] | None,
+        ],
         restore_history: bool,
         blocked_image_placeholder: str,
         configure_capabilities: _ConfigureCatalogCapabilities[_StartupConfigurationT],
@@ -3226,26 +3230,27 @@ class SessionStartupCustody(
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
-        prepare_capabilities = (
-            partial(
-                self.prepare_managed_startup_capabilities,
-                default_revision=legacy.default_revision,
-                make_request=legacy.make_request, configure=configure_capabilities,
-                management_disabled=legacy.management_disabled,
-            )
-            if self.capability_startup.eager else None
-        )
-        base_plugin_id = self.package_startup.base_plugin_id
-        prepare_fenced = (
-            partial(
-                self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
-                configure=configure_capabilities, preparation=fenced,
-            )
-            if base_plugin_id is not None else None
-        )
-        selected_plugin_packages = self.selected_base_packages()
-        session_manager = self.session_manager
+        self.managed = prepare_managed()
         try:
+            prepare_capabilities = (
+                partial(
+                    self.prepare_managed_startup_capabilities,
+                    default_revision=legacy.default_revision,
+                    make_request=legacy.make_request, configure=configure_capabilities,
+                    management_disabled=legacy.management_disabled,
+                )
+                if self.capability_startup.eager else None
+            )
+            base_plugin_id = self.package_startup.base_plugin_id
+            prepare_fenced = (
+                partial(
+                    self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
+                    configure=configure_capabilities, preparation=fenced,
+                )
+                if base_plugin_id is not None else None
+            )
+            selected_plugin_packages = self.selected_base_packages()
+            session_manager = self.session_manager
             from loushang.harness.transcript.profile import (
                 context_items_to_model_messages,
             )
