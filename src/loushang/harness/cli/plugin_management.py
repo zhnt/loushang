@@ -287,6 +287,10 @@ class _FencedManagementOwner(Protocol):
     def bind_ports(self) -> PluginManagementApplicationPorts: ...
 
 
+class _LegacyCompatibilityWriter(Protocol):
+    def reconcile(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     """Bind the existing read or command route to one observed workspace."""
@@ -304,7 +308,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     bind_legacy_commands: Callable[
         [_WorkspaceLayoutT, PluginSourceProjectionSourcePort, _LegacyCliFinish], PluginManagementCliBinding
     ]
-    bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], Callable[[], None] | None]
+    bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], _LegacyCompatibilityWriter | None]
     workspace_changed: Callable[[], Exception]
 
     def bind(
@@ -406,7 +410,8 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
         return self.operations.bind_legacy_commands(self.layout, self.source, finish)
 
     def bind_legacy_compatibility(self) -> Callable[[], None] | None:
-        return self.operations.bind_legacy_compatibility(self.layout, self.settings)
+        writer = self.operations.bind_legacy_compatibility(self.layout, self.settings)
+        return None if writer is None else writer.reconcile
 
 
 class _WorkspaceManagementScope(Protocol):

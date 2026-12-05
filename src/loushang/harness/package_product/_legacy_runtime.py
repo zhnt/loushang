@@ -24,6 +24,7 @@ from typing import (
     TypedDict,
     TypeVar,
     Unpack,
+    cast,
 )
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
@@ -1339,6 +1340,15 @@ class LegacyPluginManagementStartup(Generic[_LegacyStartupLayoutT]):
             ),
             finish_ports=finish_ports,
         )
+
+    def finish_command_binding(
+        self,
+        layout: _LegacyStartupLayoutT,
+        source: PluginSourceProjectionSourcePort,
+        finish: Callable[[PluginManagementApplicationPorts], _LegacyAssemblyT],
+    ) -> _LegacyAssemblyT:
+        """Publish the command binding before relinquishing startup custody."""
+        return cast(_LegacyAssemblyT, self.assemble(layout, source=source, finish_ports=finish))
 
 
 def _hold_process_startup_lease(
