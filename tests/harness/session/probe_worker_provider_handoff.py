@@ -262,10 +262,16 @@ async def _scenario(tmp_path: Path, case: str) -> None:
 
     receipt_owner = object()
     pending_launch = SimpleNamespace(identity=request.identity)
-    prepare = Prepared._bind_pending_prepare(
+    pending = Prepared._bind_pending_session_inputs(
+        definition=definition,
+        expected_provider_owner=lambda: owner,
+        base_policy_type=_BasePolicyGuard,
+        receipt_owner_type=type(receipt_owner),
+        pending_launch_type=type(pending_launch),
+        resume_settlement_type=type(resume_settlement),
+        prepare_session_inputs=lambda **_: pytest.fail("test supplies admitted graph inputs"),
         native_prepare=native,
         bind_authority=bind_authority,
-        capability_id=definition.capability_id,
         facet_id="hover",
         parent_failure=RuntimeError,
         require_recovered=lambda _owner: preflight.append("recovery"),
@@ -279,7 +285,7 @@ async def _scenario(tmp_path: Path, case: str) -> None:
         ),
     )
     task = asyncio.create_task(
-        prepare(
+        pending.prepare_host(
             SimpleNamespace(
                 receipt_owner=receipt_owner,
                 receipt=receipt,
