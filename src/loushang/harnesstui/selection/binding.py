@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from loushang.harness.session.model_selection import (
     ModelChoiceData,
@@ -22,6 +21,7 @@ from loushang.harness.session.model_selection import (
     select_reasoning_level,
     split_session_model_reasoning_query,
 )
+from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
 from loushang.harnesstui.selection.catalog import (
     ModelChoice,
     ModelChoiceIdentity,
@@ -53,9 +53,6 @@ from loushang.tui import (
     CompletionProvider,
     SelectItem,
 )
-
-if TYPE_CHECKING:
-    from loushang.harnesstui.conversation.screen_app import ScreenConversationApp
 
 ApplyModelSelection = Callable[
     [object],
