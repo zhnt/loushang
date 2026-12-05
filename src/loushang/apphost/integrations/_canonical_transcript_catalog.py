@@ -102,6 +102,7 @@ from loushang.harness.transcript.store_admission import (
     TranscriptStoreAdmission,
     _TranscriptStoreCatalogObservations,
 )
+from loushang.harness.workspace.hosted import HostedWorkspace
 from loushang.harness.workspace.inspection import inspect_workspace
 
 if TYPE_CHECKING:
@@ -635,7 +636,6 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         tools: list[ToolDefinition] | None,
         allowed: list[str] | None,
         model: Model | ModelSelection | None,
-        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
         services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: Callable[
@@ -657,7 +657,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         identity = self.record.identity
         async with self.construct_with_writer() as manager:
             approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
-            resources = workspace.bind_resources(manager, identity=identity, bind_workspace=bind_workspace)
+            resources = workspace.bind_resources(manager, identity=identity)
             selected_tools, no_tools, allowed_names = bind_hosted_session_tools(
                 resources, tools, workspace=workspace.attached,
                 resource_tools=workspace.resource_tools, allowed=allowed,
@@ -786,20 +786,7 @@ def require_hosted_construction_candidate(
     return binding
 
 
-class _HostedConstructionWorkspace(Protocol):
-    @property
-    def cwd(self) -> Path: ...
-    @property
-    def project_cwd(self) -> Path | None: ...
-    @property
-    def roots(self) -> tuple[Path, ...]: ...
-    @property
-    def private_roots(self) -> tuple[Path, ...]: ...
-    @property
-    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
-
-
-_HostedWorkspaceT = TypeVar("_HostedWorkspaceT", bound=_HostedConstructionWorkspace)
+_HostedWorkspaceT = TypeVar("_HostedWorkspaceT", bound=HostedWorkspace)
 _HostedScopeT = TypeVar("_HostedScopeT", bound=CanonicalTranscriptScope)
 
 
@@ -814,11 +801,10 @@ class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
 
     def bind_resources(
         self, manager: ManagerT, *, identity: SessionIdentityV1,
-        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
     ) -> HostedResourceAccess:
         from .resource_access import HostedResourceAccess
 
-        bind_workspace(manager, self.attached)
+        manager._bind_hosted_workspace(self.attached)
         return HostedResourceAccess(
             identity.session_id, manager.session_dir, lambda: manager.entries, self.attached,
         )
@@ -885,7 +871,6 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         tools: list[ToolDefinition] | None,
         model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
-        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: Callable[
             [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
@@ -921,7 +906,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         writable = cast(_CanonicalWritableCandidateBinding[RecordT, ManagerT], candidate)
         return await writable.construct_hosted_session(
             workspace=workspace, tools=tools, allowed=allowed_tools, model=model,
-            services_factory=services_factory, bind_workspace=bind_workspace,
+            services_factory=services_factory,
             runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
             hold_runtime_factory=hold_runtime_factory, build=build_writable, project=project_writable,
         )

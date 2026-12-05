@@ -243,7 +243,6 @@ class CodingRealHostedSessionFactoryV1:
             active_tools=self._session_active_tools, allowed_tools=self._session_allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
             tools=self._tools, model=self._model, services_factory=self._services_factory,
-            bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
             runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._default_product_factory_for_session,
             hold_runtime_factory=hold_ordinary_coding_session_factory,

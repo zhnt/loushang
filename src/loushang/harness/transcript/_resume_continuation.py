@@ -34,6 +34,7 @@ from loushang.harness.conversation import (
     StoreCommitOutcomeUnknown,
 )
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.workspace.hosted import HostedWorkspace
 
 from ._resume_records import (
     _HistoricalBinding,
@@ -391,10 +392,10 @@ class _ResumeContinuationTranscript(
             [ConversationHeader, BindingInputT, bool], None
         ],
         stale_error: type[ValueError],
-        workspace_cwd: str | None = None,
-        bind_workspace: Callable[[Self], None] | None = None,
+        hosted_workspace: HostedWorkspace | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
+        workspace_cwd = str(hosted_workspace.cwd) if hosted_workspace is not None else None
         cls._require_resume_writer_capabilities(required_writer_capabilities)
         if factory is None:
             factory = cls._factory_for_persistence(True)
@@ -435,8 +436,7 @@ class _ResumeContinuationTranscript(
             ):
                 raise stale_error(changed)
             writer._resume_writer_plan = plan
-            if bind_workspace is not None:
-                bind_workspace(writer)
+            writer._bind_hosted_workspace(hosted_workspace)
 
         return await cls._construct_product(
             factory,

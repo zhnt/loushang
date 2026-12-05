@@ -154,20 +154,6 @@ class SessionManager(
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
 
-    _hosted_workspace: CodingHostedWorkspace | None = None
-    def get_cwd(self) -> str:
-        if self._hosted_workspace is not None:
-            return str(self._hosted_workspace.available_cwd())
-        return super().get_cwd()
-
-    def package_product_workspace(self) -> Path:
-        if self._hosted_workspace is not None:
-            return self._hosted_workspace.anchor
-        return Path(self.get_cwd())
-
-    def legacy_plugin_workspace(self) -> Path | None:
-        return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
-
     def _require_ordinary_input_policy(self, message: object) -> None:
         _COMPOSITION_STARTUP.require_input_ready(self, message)
 
@@ -214,8 +200,7 @@ class SessionManager(
             rebuild_plan=lambda history: _activation_planner.rebuild(plan, history),
             validate_historical_header=_validate_coding_restored_header,
             stale_error=ResumePlanStaleError,
-            workspace_cwd=str(_hosted_workspace.cwd) if _hosted_workspace is not None else None,
-            bind_workspace=lambda writer: setattr(writer, "_hosted_workspace", _hosted_workspace),
+            hosted_workspace=_hosted_workspace,
         )
 
     @classmethod
