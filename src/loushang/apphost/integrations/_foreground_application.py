@@ -232,8 +232,11 @@ class _ForegroundApplicationInput:
     workspaces: HostedWorkspacePort | None = field(default=None, repr=False)
 
     if TYPE_CHECKING:
-        session_owner: HostedApplicationProductOwnerV1 | None
-        managed_mux: ManagedMuxServiceBindingV1 | None
+        @property
+        def session_owner(self) -> HostedApplicationProductOwnerV1 | None: ...
+
+        @property
+        def managed_mux(self) -> ManagedMuxServiceBindingV1 | None: ...
 
     def _require_scoped_work_configuration(
         self, *, method: object, method_type: type[object],
