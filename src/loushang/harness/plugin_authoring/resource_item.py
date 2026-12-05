@@ -167,11 +167,16 @@ class AuthoredResourceWheelProfile:
         )
 
 
-def publish_authored_resource_wheel(
-    directory: str | Path, plugin_id: str, version: str, wheel: bytes,
-) -> Path:
-    """Publish the same data Wheel filename through the SDK and CLI."""
-    return write_new_wheel(Path(directory), _authored_resource_wheel_filename(plugin_id, version), wheel)
+    def publish(
+        self, directory: str | Path, plugin_id: str, version: str,
+        contribution_id: str, name: str, document: bytes,
+    ) -> tuple[Path, bytes]:
+        """Publish a fresh Wheel and return the exact bytes written."""
+        artifact = self.build(plugin_id, version, contribution_id, name, document)
+        wheel = write_new_wheel(
+            Path(directory), _authored_resource_wheel_filename(plugin_id, version), artifact,
+        )
+        return wheel, artifact
 
 
 def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:

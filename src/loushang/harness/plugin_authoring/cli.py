@@ -13,7 +13,7 @@ from typing import Protocol
 from loushang.harness.resources.packages._wheel_archive import write_new_wheel
 
 from .input_capture import OPENED_DOCUMENT, VISIBLE_FILE, capture_authoring_input
-from .resource_item import publish_authored_resource_wheel
+from .resource_item import AuthoredResourceWheelProfile
 
 
 class _SourceScaffold(Protocol):
@@ -35,7 +35,7 @@ class DataWheelCommand:
     build_help: str
     description: str
     default_name: Callable[[Path], str]
-    build: Callable[..., bytes]
+    wheel_profile: AuthoredResourceWheelProfile
     validate: bool = True
 
 
@@ -134,13 +134,9 @@ class DataWheelAuthorCli:
                 changed_during_read=f"{label} source exceeds 1 MiB",
             )
             name = getattr(args, f"{kind}_name") or profile.default_name(source)
-            artifact = profile.build(
-                plugin_id=args.plugin_id, version=args.version,
-                contribution_id=args.contribution_id or f"{name}-{kind}",
-                **{f"{kind}_name": name, f"{kind}_document": body},
-            )
-            wheel = publish_authored_resource_wheel(
-                args.output_dir, args.plugin_id, args.version, artifact,
+            wheel, artifact = profile.wheel_profile.publish(
+                args.output_dir, args.plugin_id, args.version,
+                args.contribution_id or f"{name}-{kind}", name, body,
             )
         except (OSError, ValueError) as error:
             parser.error(str(error))

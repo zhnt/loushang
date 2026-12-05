@@ -13,7 +13,6 @@ from typing import Protocol
 
 from loushang.harness.plugin_authoring.resource_item import (
     AuthoredResourceWheelProfile,
-    publish_authored_resource_wheel,
 )
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
@@ -115,14 +114,10 @@ def write_coding_data_skill_wheel(
 ) -> Path:
     """Write a new wheel without replacing an existing author artifact."""
 
-    wheel = build_coding_data_skill_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        contribution_id=contribution_id,
-        skill_name=skill_name,
-        skill_document=skill_document,
+    path, _ = _SKILL.publish(
+        directory, plugin_id, version, contribution_id, skill_name, skill_document,
     )
-    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
+    return path
 
 
 def write_coding_data_prompt_wheel(
@@ -136,14 +131,10 @@ def write_coding_data_prompt_wheel(
 ) -> Path:
     """Write a new Prompt wheel without replacing an existing artifact."""
 
-    wheel = build_coding_data_prompt_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        contribution_id=contribution_id,
-        prompt_name=prompt_name,
-        prompt_document=prompt_document,
+    path, _ = _PROMPT.publish(
+        directory, plugin_id, version, contribution_id, prompt_name, prompt_document,
     )
-    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
+    return path
 
 
 def write_coding_data_theme_wheel(
@@ -157,14 +148,10 @@ def write_coding_data_theme_wheel(
 ) -> Path:
     """Write a new Theme wheel without replacing an existing artifact."""
 
-    wheel = build_coding_data_theme_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        contribution_id=contribution_id,
-        theme_name=theme_name,
-        theme_document=theme_document,
+    path, _ = _THEME.publish(
+        directory, plugin_id, version, contribution_id, theme_name, theme_document,
     )
-    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
+    return path
 
 
 __all__ = [
