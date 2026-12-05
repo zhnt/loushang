@@ -7,7 +7,6 @@ from typing import TextIO
 
 from loushang.coding.cli.args import (
     CliArgs,
-    package_mutation_option_requested,
     parse_args,
     plugin_management_option_requested,
     removed_legacy_resource_option,
@@ -21,7 +20,10 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.launch import (
     screen_startup_eligible as screen_startup_eligible,
 )
-from loushang.harness.cli.parser import dispatch_root_command
+from loushang.harness.cli.parser import (
+    dispatch_root_command,
+    package_mutation_option_requested,
+)
 
 
 async def run_early_apphost_command(

@@ -145,6 +145,15 @@ def root_option_requested(
     return False
 
 
+def package_mutation_option_requested(argv: tuple[str, ...]) -> bool:
+    """Detect Wheel mutation arguments for the raw preflight route."""
+    return any(
+        argument.partition("=")[0]
+        in {"--install-package", "--update-package", "--uninstall-package"}
+        for argument in argv
+    )
+
+
 def build_parser(
     profile: CliProfile,
     *,

@@ -14,6 +14,9 @@ from loushang.harness.cli.method_listing import (
     MethodListingRequest,
     rewrite_method_subcommands,
 )
+from loushang.harness.cli.parser import (
+    package_mutation_option_requested as package_mutation_option_requested,
+)
 from loushang.harness.cli.parser import root_option_requested
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
@@ -146,14 +149,6 @@ def plugin_repair_option_requested(argv: tuple[str, ...]) -> bool:
 
 def plugin_management_option_requested(argv: tuple[str, ...]) -> bool:
     return root_option_requested(argv, CODING_CLI_PROFILE, _PLUGIN_MANAGEMENT_OPTIONS)
-
-
-def package_mutation_option_requested(argv: tuple[str, ...]) -> bool:
-    return any(
-        argument.partition("=")[0]
-        in {"--install-package", "--update-package", "--uninstall-package"}
-        for argument in argv
-    )
 
 
 def parse_args(

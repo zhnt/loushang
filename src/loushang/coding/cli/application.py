@@ -24,7 +24,6 @@ from loushang.coding.cli.args import (
     CliArgs,
     ExtensionFlag,
     help_text,
-    package_mutation_option_requested,
     parse_args,
     plugin_management_option_requested,
     removed_legacy_resource_option,
@@ -179,7 +178,10 @@ from loushang.harness.cli.host_operations import (
 from loushang.harness.cli.package_lifecycle import (
     require_fenced_or_fresh_package_workspace,
 )
-from loushang.harness.cli.parser import RootCommandRoute
+from loushang.harness.cli.parser import (
+    RootCommandRoute,
+    package_mutation_option_requested,
+)
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
