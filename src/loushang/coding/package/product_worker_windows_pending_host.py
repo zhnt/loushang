@@ -2,27 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 
 from loushang.coding.package.worker_preparation_inputs import (
     bind_pending_provider,
     bind_pending_session_inputs,
 )
-from loushang.harness.session._worker_provider import (
-    PendingWorkerSessionPolicy,
-    _PendingProviderInputs,
-)
+from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_windows_native_worker,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_activation_state import CodingWindowsWorkerActivationStateStore
-from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
-from .product_worker_resume import (
-    CodingWorkerResumeSettlementBinding,
-)
 from .product_worker_windows_payload import CodingWindowsProductWorkerPendingLaunchV1
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
@@ -47,31 +39,17 @@ _require_windows_host_c5_recovered = partial(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsProductWorkerPendingHost(
-    _PendingProviderInputs[CodingWindowsWorkerProductReceiptOwner, CodingWorkerBaseCompositionPolicyBinding]
-):
-    receipt_owner: CodingWindowsWorkerProductReceiptOwner
-    pending_launch: CodingWindowsProductWorkerPendingLaunchV1
-    base_policy_binding: CodingWorkerBaseCompositionPolicyBinding
-    resume_settlement: CodingWorkerResumeSettlementBinding | None = None
-
-    prepare = bind_pending_provider(
+_PENDING_INPUTS = bind_pending_session_inputs(
+    receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
+    pending_launch_type=CodingWindowsProductWorkerPendingLaunchV1,
+    prepare_host=bind_pending_provider(
         policy=_PENDING_POLICY,
         native_prepare=_prepare_windows_native_worker,
         require_recovered=partial(
             CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered,
             failure=_recovery_required,
         ),
-    )
-    prepare.__module__ = __name__
-    prepare.__qualname__ = f"{__qualname__}.prepare"
-
-
-_PENDING_INPUTS = bind_pending_session_inputs(
-    receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
-    pending_launch_type=CodingWindowsProductWorkerPendingLaunchV1,
-    host_type=CodingWindowsProductWorkerPendingHost,
+    ),
     policy=_PENDING_POLICY,
     require_bound_receipt_owner=True,
 )
@@ -79,7 +57,6 @@ prepare_coding_windows_product_worker_pending_session_inputs = _PENDING_INPUTS.p
 
 
 __all__ = [
-    "CodingWindowsProductWorkerPendingHost",
     "CodingWindowsWorkerPendingHostError",
     "prepare_coding_windows_product_worker_pending_session_inputs",
 ]
