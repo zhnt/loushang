@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
@@ -107,7 +107,7 @@ from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
 from loushang.harness.capabilities.tools import ToolSelection
-from loushang.harness.commands import normalize_command_name
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
@@ -552,14 +552,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_root=workspace_root,
         )
 
-    def list_commands(self) -> list[object]:
-        commands = list(super().list_commands())
-        if not any(
-            getattr(command, "name", None) == LSP_SESSION_COMMAND_NAME
-            for command in commands
-        ):
-            commands.append(lsp_session_command_descriptor())
-        return commands
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        return {LSP_SESSION_COMMAND_NAME: (lsp_session_command_descriptor, self.execute_lsp_command)}
 
     def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
         from loushang.coding.package.product_worker_query_consumer import (
@@ -567,16 +563,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
 
         return bind_coding_worker_query_consumer(self)
-
-    async def execute_command_async(
-        self,
-        invocation_name: str,
-        args: str,
-    ) -> object | None:
-        await self.prepare_model_call_runtime()
-        if normalize_command_name(invocation_name) == LSP_SESSION_COMMAND_NAME:
-            return await self.execute_lsp_command(args)
-        return await self.commands.execute_command_async(invocation_name, args)
 
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(
