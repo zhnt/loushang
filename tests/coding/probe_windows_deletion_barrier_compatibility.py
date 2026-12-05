@@ -38,7 +38,7 @@ def observe(case, patch):
         "loushang.coding.package.private_data_windows_restore_journal"
     )
     code = importlib.import_module(
-        "loushang.coding.package.private_data_windows_backup_expiry_recovery"
+        "loushang.harness.plugin_management._private_data_expiry_windows"
     )
     key = PluginInstallationKeyV1("coding", "workspace", "scope", "coding.arch.default")
     foreign = PluginInstallationKeyV1(
@@ -246,8 +246,9 @@ def observe(case, patch):
         restore = Restore()
     error = None
     try:
-        code.require_windows_arch_backup_expiry_recovery_authority(
-            layout, product, restore, plan
+        code.require_windows_expiry_recovery_authority(
+            layout, product, restore, plan,
+            plan_type=CodingArchPrivateDataBackupExpiryPlanV1, label="Windows Coding Arch",
         )
     except Exception as exc:
         error = [type(exc).__name__, str(exc)]

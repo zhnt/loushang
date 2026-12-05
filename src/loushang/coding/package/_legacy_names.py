@@ -58,7 +58,6 @@ NAMES = frozenset(
         "private_data_windows_backup_expiry_journal",
         "private_data_windows_backup_expiry_owner",
         "private_data_windows_backup_expiry_preview",
-        "private_data_windows_backup_expiry_recovery",
         "private_data_windows_confirmation",
         "private_data_windows_deletion_journal",
         "private_data_windows_deletion_owner",

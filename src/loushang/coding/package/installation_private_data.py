@@ -86,7 +86,6 @@ def prepare_coding_product_arch_private_data_root(
     )
 
 
-_bind_posix_arch_private_data = _ROOTS.require_posix_product
 
 
 def inspect_coding_windows_arch_installation_root(

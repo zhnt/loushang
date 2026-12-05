@@ -11,11 +11,13 @@ from typing import cast
 
 import pytest
 
-import loushang.coding.package.private_data_windows_backup_expiry_recovery as recovery
 import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
 import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
+)
+from loushang.coding.package.private_data_windows_backup_expiry_journal import (
+    CodingWindowsArchBackupExpiryTransaction,
 )
 from loushang.coding.package.private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
@@ -175,36 +177,23 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
         lambda self, event, restore_plan: publication,
     )
 
-    recovery.require_windows_arch_backup_expiry_recovery_authority(
-        layout_mock, product_mock, restore, plan
-    )
+    expiry = CodingWindowsArchBackupExpiryTransaction(layout_mock, product_mock, restore)
+    expiry._require_recovery_authority(plan)
     with pytest.raises(ValueError, match="restore owner changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock,
-            cast(WindowsLocalWheelProductSessionOwner, SimpleNamespace()),
-            restore,
-            plan,
-        )
+        foreign_product = cast(WindowsLocalWheelProductSessionOwner, SimpleNamespace())
+        replace(expiry, product=foreign_product)._require_recovery_authority(plan)
     current.target_id = "present:" + "0" * 64
     with pytest.raises(ValueError, match="restored bytes changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore, plan
-        )
+        expiry._require_recovery_authority(plan)
     current.target_id = plan.restored_target_id
     desired.inventory_revision = 4
     with pytest.raises(ValueError, match="Desired State changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore, plan
-        )
+        expiry._require_recovery_authority(plan)
     desired.inventory_revision = 3
     deletion_receipt.receipt_id = "arch-deletion:foreign"
     with pytest.raises(ValueError, match="confirmation changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore, plan
-        )
+        expiry._require_recovery_authority(plan)
     deletion_receipt.receipt_id = confirmation.deletion_receipt_id
     publication.stage_identity = (1, 6, stat.S_IFDIR | 0o700, 0, 1)
     with pytest.raises(ValueError, match="root binding changed"):
-        recovery.require_windows_arch_backup_expiry_recovery_authority(
-            layout_mock, product_mock, restore, plan
-        )
+        expiry._require_recovery_authority(plan)
