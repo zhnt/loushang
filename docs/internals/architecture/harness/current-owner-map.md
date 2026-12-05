@@ -11567,3 +11567,31 @@ gained two, for 56 additional production lines. Coding Diagnostics has
 lines and 576 external lines, for 41,844 attributed lines. That is 17,623
 below fixed main and 26,844 above target. The 110 internal dependency edges
 remain. Full P1–P4 and the remaining native platform routes remain open.
+
+### Arch and LSP Consumer and Tool registration custody
+
+Harness Capability Graph now validates the exact requirement for the
+Arch and LSP Consumer views. The existing Harness Tool pack owner
+initializes and retains their single-bind registration state with the
+admission, authority gate and scope it already uses to stage and retire
+the generation. Harness import graph Provider configuration now
+normalizes and serializes the Arch input fields through its existing
+codec. Coding retains the nominal records, capabilities, Tool factories,
+errors, and quota policy.
+[Capability Consumer view](../../../../src/loushang/harness/capabilities/graph_runtime.py)
+[Tool pack owner](../../../../src/loushang/harness/session/tool_owner_binding.py)
+
+At baseline `37ed7d0df`, 30 focused Linux cases passed. The migration
+passed the same 30 and two existing architecture checks. Coverage includes
+publication, the Arch-only route, Workspace-backed LSP Tools, partial
+staging rollback, and reverse generation retirement. Seven constructor
+signatures and dataclass field shapes, four rejection messages and the
+Arch configuration round-trip matched. Scoped Ruff and mypy passed.
+
+Coding removed 68 lines and added 23. Harness gained 34 net lines, for
+11 fewer production lines. Coding Arch has 676 lines, in-degree four and
+out-degree two. LSP has 1,929 lines, in-degree six and out-degree one.
+Coding has 41,223 directory lines and 576 external lines, for 41,799
+attributed lines. That is 17,668 below fixed main and 26,799 above target.
+The 110 internal dependency edges remain. Full P1–P4 and the remaining
+native platform routes remain open.
