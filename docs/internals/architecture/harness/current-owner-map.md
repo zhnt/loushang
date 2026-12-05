@@ -13022,3 +13022,32 @@ seven. Coding has 39,195 directory lines and 545 attributed outside the
 directory, for 39,740, which is 19,727 below fixed main and 24,740 above
 target. The 27 Coding groups retain 110 internal edges. Full P1–P4
 acceptance and the final attribution review remain open.
+
+### Hosted Resume activation input custody
+
+AppHost's existing deferred Session binding now retains the admission-time
+workspace policy, user-choice eligibility, model transport, output capture
+factory and Product selection. It combines those inputs with its existing
+approval owner and resource view when it publishes the original Session
+after the first committed Resume input. It loads workspace model previews
+through the existing Harness model resolver. Coding supplies its
+continuation, Plugin-selection and presentation recipes. Its duplicate
+activation input forwarding, live-presentation closure and thin model
+loader have exited. Constructor and activation signatures match the
+baseline. Scoped Ruff and mypy passed.
+[AppHost deferred binding](../../../../src/loushang/apphost/integrations/session_control.py)
+[Coding Resume profile](../../../../src/loushang/coding/hosted/resume.py)
+
+The same 26 targeted cases passed at `01e3e56d2` and after the change.
+They cover first-input activation without replay, detached history and
+Writer transfer, scoped rejection, model preview, and managed reconnect.
+Runtime evidence is from Linux, including controlled cross-platform
+selection. No new native platform evidence was collected.
+
+In `12ae798b7`, Coding removed 24 production Python lines and added
+five. AppHost gained 15 net lines, for a system reduction of four. No
+compatibility adapter was added. Hosted has 4,287 lines, in-degree one and
+out-degree ten. Coding has 39,176 directory lines plus 545 attributed
+externally, for 39,721. That is 19,746 below fixed main and 24,721 above
+target. The 27 Coding groups retain 110 internal edges. Full P1–P4
+acceptance and the final attribution review remain open.
