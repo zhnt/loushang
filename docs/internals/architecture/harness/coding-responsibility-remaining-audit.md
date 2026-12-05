@@ -81,6 +81,20 @@ Coding Session 的 Catalog 继续承担基础工具发布。仓库中旧名称�
 [工具 Profile](../../../../src/loushang/coding/resources/tool_pack.py)
 [测试夹具](../../../../tests/coding/workspace_tool_support.py)
 
+### TUI 子代理审批回放恢复
+
+`650aad6b1` 使单子代理审批回放在绘制审批面板后发送原有按键，并在提示任务
+结清后结束输入。按键仍走原终端解码和审批分派，保留原 2 秒等待、审批对象、
+工具调用、权限结清、渲染和资源释放断言。共享回放器复用原输入读取端口，
+也保留固定时间脚本入口。
+
+原失败用例与并发审批用例均通过。37 项既有定向回归及 1 项临时诊断复验通过，
+临时探针已删除。系统物理 Python 行数增加 3 行至 666,827，增量位于
+HarnessTUI 测试回放器。测试源码增加 25 行，Coding 的 38,368 行归属量持平。
+本次补齐这一审批回放证据。
+[共享回放器](../../../../src/loushang/harnesstui/testing/screen_loop_playback.py)
+[子代理审批场景](../../../../tests/coding/tui_support/scenarios/multiagent.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
