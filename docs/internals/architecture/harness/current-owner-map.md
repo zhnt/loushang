@@ -13172,3 +13172,31 @@ out-degree seven. Coding has 39,100 directory lines and 545 attributed
 elsewhere, or 39,645 lines. This is 19,822 below the fixed main baseline
 and 24,645 above the target. The graph retains 110 internal edges. Full
 P1–P4 acceptance, native evidence and final attribution remain open.
+
+### Plugin startup and Session lease ownership
+
+At `989cb2e87`, Coding binds the existing Session membership path resolver
+directly to the Harness Package startup owner. Coding's local forwards for
+the two lease tables, their two locks, the startup and Session lease
+paths, and the managed Plugin Session-owner lock were removed. The
+existing recovery, concurrency and cold-import tests access the owners
+that use those locks and tables. The startup path namespaces and the
+public lifecycle declarations have the same values and signatures.
+[Package startup owner](../../../../src/loushang/harness/package_product/_legacy_runtime.py)
+[Session lease owner](../../../../src/loushang/harness/session/plugin_lifecycle/_owner_lease.py)
+[Coding lifecycle binding](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+
+The same ten lease cases passed at the baseline and on the implementation,
+including last-owner release, concurrent replacement, unlock failure,
+startup orphan proof and failed startup cleanup. Seven SDK facade cases
+passed at the baseline. The SDK comparison on the implementation is
+running. Scoped Ruff and mypy passed.
+
+Coding removed 26 production Python lines and added one. Harness production
+source was unchanged. The existing tests added four net lines to observe
+the original owners. Composition has 4,542 lines, in-degree 12 and
+out-degree 14. Plugin Manager has 1,609 lines, in-degree five and out-degree
+five. The Coding directory has 39,075 lines and 545 attributed elsewhere,
+or 39,620 attributed lines. This is 19,847 below fixed main and 24,620 above
+target. The 110 internal edges, full P1–P4 acceptance and final attribution
+carry forward.
