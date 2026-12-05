@@ -792,6 +792,20 @@ Coding 减 7 行，Harness 增 21 行，系统净增 14 行。Coding 归属为 3
 行，较固定基线少 21,469 行，距目标还差 22,998 行。
 [Harness 来源诊断](../../../../src/loushang/harness/diagnostics/runtime_provenance.py)
 
+### 子代理的空历史与重复安装准入
+
+`c73c731e9` 让无历史配方和会话 fork 使用 Harness Multi-Agent 同一份空
+历史构造。原请求历史等级、水位和空结果诊断沿各自路径传入。Harness Session
+统一拒绝重复安装，保留现有运行时和 Coding 错误文案。Coding 继续决定角色、
+工具范围、模型和提示词。原 Coding 公开签名沿用，Harness 增加可选的产品标签。
+
+前后同一组 11 项用例通过，覆盖历史分支、无历史配方、根队列复用、工具注册和
+隐藏通知。重复安装断言核对错误和原运行时身份。Ruff 和定向 mypy 通过。
+Coding 减 7 行，Harness 增 5 行，系统净减 2 行。测试增加 8 行。Coding
+归属 37,970 行，较固定基线少 21,497 行，距目标还差 22,970 行。
+[历史构造](../../../../src/loushang/harness/multiagent/context.py)
+[会话安装](../../../../src/loushang/harness/session/multiagent.py)
+
 ### Session 工作区服务与组合准入
 
 普通 SDK、CLI 新建和恢复、Hosted 新建与恢复沿原构造入口进入 Harness Session。
