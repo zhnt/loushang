@@ -6,39 +6,20 @@ the Source, admit the Wheel, select its revision, and issue a Worker receipt.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
-from zipfile import ZIP_DEFLATED
 
+from loushang.harness.plugin_authoring.worker_wheel import (
+    build_local_worker_candidate_wheel,
+)
 from loushang.harness.resources.packages._wheel_archive import (
-    distribution_wheel_headers,
-    pack_distribution_wheel,
+    require_author_wheel_identity,
     write_new_wheel,
 )
-from loushang.harness.resources.plugins.declarations import (
-    PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
-    PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
-    PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION,
-    PluginContributionIndex,
-    PluginContributionReservation,
-    PluginDeclaration,
-    PluginDeclarationDocument,
-    PluginDeclarationDocumentCodec,
-    PluginDeclarationSource,
-    PluginLocalWorkerConfiguration,
-)
-from loushang.harness.resources.plugins.engine import required_plugin_engine_features
 from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutablePlatform,
-    verify_worker_native_executable_format,
 )
 
-_PLUGIN_ID = re.compile(r"[a-z][a-z0-9]*\Z")
-_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
-_DEPENDENCY_PIN = re.compile(
-    r"(?P<name>[a-z][a-z0-9]*(?:-[a-z0-9]+)*)==(?P<version>[0-9]+(?:\.[0-9]+){0,2})\Z"
-)
 _LINUX_TAG = re.compile(r"py3-none-(?:linux|manylinux_[0-9]+_[0-9]+)_x86_64\Z")
 _WINDOWS_TAG = "py3-none-win_amd64"
 _MAX_TREE_BYTES = 16 * 1024 * 1024
@@ -51,10 +32,7 @@ def coding_local_worker_candidate_wheel_filename(
 ) -> str:
     """Return the exact Wheel filename after bounded author-input validation."""
 
-    if not isinstance(plugin_id, str) or _PLUGIN_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding Worker Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding Worker version must be numeric")
+    require_author_wheel_identity(plugin_id, version, label="Coding Worker")
     if not isinstance(wheel_tag, str) or not wheel_tag:
         raise ValueError("Coding Worker Wheel tag is invalid")
     filename = f"{plugin_id}-{version}-{wheel_tag}.whl"
@@ -88,86 +66,13 @@ def build_coding_local_worker_candidate_wheel(
             raise ValueError("Coding Worker Windows Wheel tag is unsupported")
     else:
         raise ValueError("Coding Worker native platform is unsupported")
-    if type(dependencies) is not tuple or (
-        dependency is not None and dependencies
-    ):
-        raise ValueError("Coding Worker dependency inputs conflict")
-    pins = (dependency,) if dependency is not None else dependencies
-    if len(pins) > 3 or any(type(pin) is not str for pin in pins):
-        raise ValueError("Coding Worker dependency pins exceed Product limit")
-    names: set[str] = set()
-    for pin in pins:
-        match = _DEPENDENCY_PIN.fullmatch(pin)
-        if match is None or match["name"] == plugin_id or match["name"] in names:
-            raise ValueError("Coding Worker dependencies need distinct exact pins")
-        names.add(match["name"])
-    pins = tuple(sorted(pins))
-    verify_worker_native_executable_format(executable, platform=native_platform)
-    configuration = PluginLocalWorkerConfiguration(
-        entrypoint="worker/bin/query-worker",
-        protocol="capability.query",
-        protocol_version=1,
-    )
-    reservation = PluginContributionReservation(
-        contribution_id=contribution_id,
-        kind="capability_provider",
-        owner=owner_id,
-        declaration_source=PluginDeclarationSource.document(
-            "declarations/providers.json",
-            schema_version=PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
-        ),
-        contribution_execution_model="local_worker",
-        requested_authorities=(),
-        worker_configuration=configuration,
-        index_version=PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
-    )
-    index = PluginContributionIndex(
-        items=(reservation,), version=PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION
-    )
-    declaration = PluginDeclaration(
-        plugin_id=plugin_id,
-        contribution_id=contribution_id,
-        kind="capability_provider",
-        owner=owner_id,
-        reservation_fingerprint=reservation.fingerprint,
-        source_descriptor_fingerprint=reservation.source_descriptor_fingerprint,
-        source_kind="document",
+    return build_local_worker_candidate_wheel(
+        plugin_id=plugin_id, version=version, contribution_id=contribution_id,
+        owner_id=owner_id, native_platform=native_platform, wheel_tag=wheel_tag,
+        executable=executable, dependency=dependency, dependencies=dependencies, max_pins=3,
+        entrypoint="worker/bin/query-worker", protocol="capability.query", protocol_version=1,
         payload={"querySchema": "loushang.capability-query/read-only/v1"},
-        ir_version=PLUGIN_LOCAL_WORKER_DECLARATION_IR_VERSION,
-        contribution_execution_model="local_worker",
-        worker_configuration=configuration,
-    )
-    files = {
-        f"{plugin_id}/plugin.json": json.dumps(
-            {
-                "contributionIndex": index.to_dict(),
-                "engine": {
-                    "apiVersion": 1,
-                    "declarationIrVersion": 3,
-                    "requiredFeatures": sorted(required_plugin_engine_features(index)),
-                },
-                "manifestVersion": 1,
-                "name": plugin_id,
-                "packageRoot": ".",
-                "version": version,
-            },
-            separators=(",", ":"),
-            sort_keys=True,
-        ).encode("utf-8"),
-        f"{plugin_id}/declarations/providers.json": PluginDeclarationDocumentCodec.encode_bytes(
-            PluginDeclarationDocument(
-                declarations=(declaration,),
-                document_version=PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
-            )
-        ),
-        f"{plugin_id}/{configuration.entrypoint}": executable,
-    }
-    return pack_distribution_wheel(
-        files, distribution=plugin_id, version=version, requires_dist=pins,
-        wheel_metadata=distribution_wheel_headers(
-            "loushang-worker-candidate", purelib=False, tag=wheel_tag,
-        ),
-        compression=ZIP_DEFLATED,
+        label="Coding Worker",
         tree_limit=(_MAX_TREE_BYTES, "Coding Worker extracted tree exceeds Product limit"),
         artifact_limit=(_MAX_WHEEL_BYTES, "Coding Worker Wheel exceeds current Product Source limit"),
     )

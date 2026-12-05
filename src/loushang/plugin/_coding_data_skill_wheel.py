@@ -6,9 +6,12 @@ authority for a wheel at installation time.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
+from loushang.harness.plugin_authoring.resource_item import (
+    require_author_markdown_document,
+    require_authored_resource_wheel,
+)
 from loushang.harness.resources.packages._wheel_archive import (
     distribution_wheel_headers,
     pack_distribution_wheel,
@@ -18,11 +21,6 @@ from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
 
-_SIMPLE_ID = re.compile(r"[a-z][a-z0-9]*\Z")
-_SKILL_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
-_PROMPT_NAME = _SKILL_NAME
-_THEME_NAME = _SKILL_NAME
-_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_WHEEL_FILENAME = 180
 _MAX_TREE_BYTES = 1024 * 1024
@@ -42,23 +40,12 @@ def build_coding_data_skill_wheel(
     Resource kind other than Skill. Product rechecks the final wheel and scope.
     """
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Skill Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Skill version must be numeric")
-    if not isinstance(skill_name, str) or _SKILL_NAME.fullmatch(skill_name) is None:
-        raise ValueError("Coding data Skill name must be lowercase ASCII")
-    if len(skill_name) > 255:
-        raise ValueError("Coding data Skill name exceeds wheel path component budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Skill wheel filename exceeds Product limit")
-    if not isinstance(skill_document, bytes) or not skill_document:
-        raise ValueError("Coding data Skill document must be nonempty bytes")
-    try:
-        skill_document.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Coding data Skill document must be UTF-8") from exc
-
+    require_authored_resource_wheel(
+        plugin_id, version, skill_name, label="Coding data Skill",
+        name_budget=(255, "Coding data Skill name exceeds wheel path component budget"),
+        filename_limit=_MAX_WHEEL_FILENAME,
+    )
+    require_author_markdown_document(skill_document, label="Coding data Skill")
     return _build_resource_wheel(
         plugin_id=plugin_id,
         version=version,
@@ -105,22 +92,12 @@ def build_coding_data_prompt_wheel(
 ) -> bytes:
     """Build one inert Prompt wheel for Coding Product's Prompt gate."""
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Prompt Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Prompt version must be numeric")
-    if not isinstance(prompt_name, str) or _PROMPT_NAME.fullmatch(prompt_name) is None:
-        raise ValueError("Coding data Prompt name must be lowercase ASCII")
-    if len(prompt_name) > 252:
-        raise ValueError("Coding data Prompt name exceeds wheel path component budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Prompt wheel filename exceeds Product limit")
-    if not isinstance(prompt_document, bytes) or not prompt_document:
-        raise ValueError("Coding data Prompt document must be nonempty bytes")
-    try:
-        prompt_document.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Coding data Prompt document must be UTF-8") from exc
+    require_authored_resource_wheel(
+        plugin_id, version, prompt_name, label="Coding data Prompt",
+        name_budget=(252, "Coding data Prompt name exceeds wheel path component budget"),
+        filename_limit=_MAX_WHEEL_FILENAME,
+    )
+    require_author_markdown_document(prompt_document, label="Coding data Prompt")
     return _build_resource_wheel(
         plugin_id=plugin_id,
         version=version,
@@ -143,16 +120,11 @@ def build_coding_data_theme_wheel(
 ) -> bytes:
     """Build one style-only Theme wheel for Coding's explicit TUI selection."""
 
-    if not isinstance(plugin_id, str) or _SIMPLE_ID.fullmatch(plugin_id) is None:
-        raise ValueError("Coding data Theme Plugin ID must be simple lowercase ASCII")
-    if not isinstance(version, str) or _VERSION.fullmatch(version) is None:
-        raise ValueError("Coding data Theme version must be numeric")
-    if not isinstance(theme_name, str) or _THEME_NAME.fullmatch(theme_name) is None:
-        raise ValueError("Coding data Theme name must be lowercase ASCII")
-    if len(theme_name) > 64:
-        raise ValueError("Coding data Theme name exceeds selection budget")
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > _MAX_WHEEL_FILENAME:
-        raise ValueError("Coding data Theme wheel filename exceeds Product limit")
+    require_authored_resource_wheel(
+        plugin_id, version, theme_name, label="Coding data Theme",
+        name_budget=(64, "Coding data Theme name exceeds selection budget"),
+        filename_limit=_MAX_WHEEL_FILENAME,
+    )
     parse_theme_document_v1(theme_document)
     return _build_resource_wheel(
         plugin_id=plugin_id,

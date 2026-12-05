@@ -15,6 +15,9 @@ from loushang.harness.plugin_authoring.reservations import (
     _authoring_reservation_view,
     _PluginAuthoringReservationView,
 )
+from loushang.harness.resources.packages._wheel_archive import (
+    require_author_wheel_identity,
+)
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
 )
@@ -57,6 +60,38 @@ _RESOURCE_ITEM_LOCATOR_KINDS = frozenset({"directory", "file"})
 _MEDIA_TYPE = re.compile(
     r"[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*"
 )
+
+
+_AUTHOR_RESOURCE_NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
+
+
+def require_authored_resource_wheel(
+    plugin_id: str,
+    version: str,
+    name: str,
+    *,
+    label: str,
+    name_budget: tuple[int, str],
+    filename_limit: int,
+) -> None:
+    """Check bounded data-Wheel paths before decoding the Resource body."""
+    require_author_wheel_identity(plugin_id, version, label=label)
+    if not isinstance(name, str) or _AUTHOR_RESOURCE_NAME.fullmatch(name) is None:
+        raise ValueError(f"{label} name must be lowercase ASCII")
+    if len(name) > name_budget[0]:
+        raise ValueError(name_budget[1])
+    if len(f"{plugin_id}-{version}-py3-none-any.whl") > filename_limit:
+        raise ValueError(f"{label} wheel filename exceeds Product limit")
+
+
+def require_author_markdown_document(document: bytes, *, label: str) -> None:
+    """Check byte form before authoring a raw Markdown Resource."""
+    if not isinstance(document, bytes) or not document:
+        raise ValueError(f"{label} document must be nonempty bytes")
+    try:
+        document.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{label} document must be UTF-8") from exc
 
 
 @dataclass(frozen=True, slots=True)

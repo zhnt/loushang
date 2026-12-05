@@ -4,12 +4,24 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import stat
 import zipfile
 from base64 import urlsafe_b64encode
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
+
+_AUTHOR_PLUGIN_ID = re.compile(r"[a-z][a-z0-9]*\Z")
+_AUTHOR_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
+
+
+def require_author_wheel_identity(plugin_id: str, version: str, *, label: str) -> None:
+    """Validate the identifier and numeric version used by bounded author profiles."""
+    if not isinstance(plugin_id, str) or _AUTHOR_PLUGIN_ID.fullmatch(plugin_id) is None:
+        raise ValueError(f"{label} Plugin ID must be simple lowercase ASCII")
+    if not isinstance(version, str) or _AUTHOR_VERSION.fullmatch(version) is None:
+        raise ValueError(f"{label} version must be numeric")
 
 
 def distribution_wheel_headers(
