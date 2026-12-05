@@ -271,7 +271,4 @@ __all__ = ["SessionManager"]
 CODING_SESSION_TRANSCRIPT_LIFECYCLE = _LIFECYCLE
 CODING_SESSION_TRANSCRIPT_FACTORY = _FACTORY
 coding_session_header_metadata = _coding_header_metadata
-resolve_coding_session_binding_input = _resolve_coding_binding_input
-validate_coding_session_restored_header = _validate_coding_restored_header
 bind_owned_coding_session_manager = _bind_owned_session_manager
-create_owned_coding_session_factory = _create_owned_session_factory

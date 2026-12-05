@@ -1828,7 +1828,9 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             raise ValueError("managed views require one canonical root and workspace")
 
     def _validate_managed_header(self, header: ConversationHeader) -> None:
-        raise NotImplementedError
+        factory = self._owned_factory
+        assert factory is not None
+        factory._restored_binding_input(header, persist=True)
 
     def _project_catalog_record(
         self, scope: CanonicalTranscriptScope, path: Path, revision: str,

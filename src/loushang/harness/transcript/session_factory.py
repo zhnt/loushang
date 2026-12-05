@@ -356,12 +356,17 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             await self._discard_failed_owned(owner, error)
             raise
 
+    def _restored_binding_input(self, header: ConversationHeader, *, persist: bool) -> BindingInputT:
+        """Apply the writer's original profile admission without opening a transcript."""
+        binding_input = self._resolve_binding_input(persist)
+        self._validate_restored_header(header, binding_input, persist)
+        return binding_input
+
     @asynccontextmanager
     async def _owned_source(
         self, context: AgentTranscriptLifecycleContext,
     ) -> AsyncIterator[AgentTranscriptLifecycleSession[ProductBindingT]]:
-        binding_input = self._resolve_binding_input(True)
-        self._validate_restored_header(context.header, binding_input, True)
+        binding_input = self._restored_binding_input(context.header, persist=True)
         owner = self._prepare_owned(context, binding_input)
         try:
             source = await owner.restore()
@@ -460,8 +465,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         if type(context) is not AgentTranscriptLifecycleContext:
             raise TypeError("invalid transcript lifecycle context")
         self._accepting(persist=context.persist)
-        binding_input = self._resolve_binding_input(context.persist)
-        self._validate_restored_header(context.header, binding_input, context.persist)
+        binding_input = self._restored_binding_input(context.header, persist=context.persist)
         if self._owned_product_id is not None:
             return await self._construct_owned(context, binding_input, restore=True, _projection=_projection)
         return await self._lifecycle.restore(context, binding_input)
@@ -660,8 +664,7 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
             raise ValueError(
                 "bundle import with blobs requires persistent session storage"
             )
-        binding_input = self._resolve_binding_input(persist)
-        self._validate_restored_header(bundle.header, binding_input, persist)
+        binding_input = self._restored_binding_input(bundle.header, persist=persist)
         cwd = (
             str(cwd_override)
             if cwd_override is not None
