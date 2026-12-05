@@ -226,6 +226,17 @@ composition set、可启用插件、资源策略和产品 Session 类型。
 [恢复候选](../../../../src/loushang/harness/session/_resume_continuation.py)
 [Catalog 交接](../../../../src/loushang/harness/session/bootstrap_construction.py)
 
+### 启动时的语言服务器读取准入
+
+`de448a820` 将旧读取器的拒绝归入 Harness 语言服务器发现。Coding 提供已选的
+启用状态和原用户错误文本。拒绝仍在恢复准入之后、读取 LSP 配置之前发生。
+同一个组件继续冻结启动配置，并在延迟启动时重新读取当前配置。
+
+24 组源码前后对照覆盖启用、延迟、禁用及读取失败，配置结果、调用次序和错误一致。
+Coding 净减 1 行，Harness 增加 5 行，系统生产 Python 净增 4 行。
+Coding 归属 38,294 行，较固定基线减少 21,173 行，距目标还差 23,294 行。
+[语言服务器发现](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
