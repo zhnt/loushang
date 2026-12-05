@@ -344,13 +344,15 @@ class ConversationScreenLoopPlayback(Generic[ScreenAppT]):
         should_exit: ShouldExit | None = None,
         is_local_command: LocalCommandPredicate | None = None,
         terminal_mode_factory: TerminalModeFactory | None = None,
+        input_chunk_reader: InputChunkReader | None = None,
     ) -> ConversationScreenLoopPlaybackResult[ScreenAppT]:
+        if chunks and input_chunk_reader is not None:
+            raise ValueError("playback accepts either timed chunks or an input reader")
         scripted_chunks = tuple(_coerce_chunk(chunk) for chunk in chunks)
         stdout = StringIO()
         stdin = StringIO("")
-        input_chunk_reader = (
-            TimedInputChunkReader(scripted_chunks) if scripted_chunks else None
-        )
+        if scripted_chunks:
+            input_chunk_reader = TimedInputChunkReader(scripted_chunks)
         exit_code: int = asyncio.run(
             self._runner(
                 app=self.app,

@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, TextIO
 
 from loushang.agent.types import AgentToolResult
 from loushang.ai.types import AssistantMessage, TextPart, Usage, UserMessage
@@ -1872,6 +1872,12 @@ def _child_approval_playback() -> object:
         )
         caller = AgentCaller(control.root_ref)
         approval_payloads: list[dict[str, object]] = []
+        input_chunks: asyncio.Queue[str] = asyncio.Queue()
+        input_chunks.put_nowait("run child approval\r")
+        approval_keys = ("s", "y", "\x1b")
+
+        async def read_input_chunk(_stdin: TextIO) -> str:
+            return await input_chunks.get()
 
         async def on_approval(payload: dict[str, object]) -> bool:
             action_id = payload.get("action_id")
@@ -1891,6 +1897,7 @@ def _child_approval_playback() -> object:
         def present(payload: dict[str, object]) -> None:
             approval_payloads.append(dict(payload))
             _open_approval_payload(manager, payload)
+            input_chunks.put_nowait(approval_keys[len(approval_payloads) - 1])
 
         resolver.set_request_presenter(
             present,
@@ -1981,14 +1988,16 @@ def _child_approval_playback() -> object:
             await runtime.close_agent(caller=caller, target=sibling.path)
             await runtime.dispose()
 
+        async def run_prompt(text: str) -> None:
+            try:
+                await handle_prompt(text)
+            finally:
+                input_chunks.put_nowait("")
+
         result = playback.run(
-            (0.00, "run child approval\r"),
-            (0.10, "s"),
-            (0.25, "y"),
-            (0.40, "\x1b"),
-            (0.55, ""),
-            handle_prompt=handle_prompt,
+            handle_prompt=run_prompt,
             handle_surface_intent=manager.handle_surface_intent,
+            input_chunk_reader=read_input_chunk,
         )
 
         assert result.exit_code == 0, result.text
