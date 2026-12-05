@@ -13371,3 +13371,30 @@ selector, native configuration and deadline. Linux P1 acceptance remains
 open.
 [Installed Worker test and stage markers](../../../../tests/coding/test_package_worker_candidate_wheel.py)
 [Session readiness and startup publication](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+### Goal creation and planning Profile selection
+
+At `d7746d526`, the existing HarnessWork Session lifetime selects the default
+or supplied planning Profile for opening and attaching a Goal. The lifetime
+also selects the corresponding Work limit, metadata, and requirements before
+creation, at the same points where it checks the durable command and selects
+metadata for replay. Coding supplies its default policy factories, limits and
+requirements and retains the original `CodingGoal.create` entry.
+[Shared Goal Session lifetime](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+[Coding Goal profile](../../../../src/loushang/coding/adapters/goal.py)
+
+Eleven Linux cases passed on both revisions, covering the existing public
+signatures, bounded model planning, Repository Goal epoch and replay,
+current Session attachment and hosted creation at the journal boundary.
+Both runs skipped the existing case marked for host runtime. In a separate
+probe, fixed Goal creation and repeat submission used the same retained
+receipt and did not regenerate metadata. The captured durable requests
+matched after normalizing the two execution-time blob timestamps. Scoped
+Ruff and mypy passed.
+
+Coding removed 40 production lines and added 22. HarnessWork removed 16 and
+added 31, for a system production reduction of three lines. Adapters has
+1,949 lines with in-degree four and out-degree four. Coding has 39,002
+directory lines and 545 attributed elsewhere, or 39,547 lines. This is 19,920
+below fixed main and 24,547 above target. The Coding graph retains the same
+110 internal edges. Full P1–P4 acceptance and final attribution remain open.
