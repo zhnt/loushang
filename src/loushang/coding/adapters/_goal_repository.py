@@ -11,6 +11,7 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
+from loushang.harnesswork.goal.proposal import canonical_action_targets
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     GoalPhaseBudget,
@@ -37,8 +38,8 @@ from loushang.harnesswork.integrations.verification import (
 from ._goal_calculator import put, read
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
-from ._goal_proposal import _DECODER, Action, ProposalRejected, _strings, parse_proposal
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
+from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
@@ -110,7 +111,8 @@ class RepositoryAction(Action):
         selected = _strings(targets)
         if not isinstance(name, str) or name not in EVIDENCE:
             raise ProposalRejected("unknown repository action")
-        return cls(name, _DECODER.action_targets(selected, *_ACTION_SCOPES.get(name, _NO_SCOPE)))
+        scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
+        return cls(name, canonical_action_targets(selected, *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self):

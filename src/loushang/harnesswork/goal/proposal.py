@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -37,6 +37,20 @@ class PlanningAction:
 
 
 _ActionT = TypeVar("_ActionT", bound=PlanningAction)
+
+
+def canonical_action_targets(
+    targets: Sequence[str], allowed: Collection[str], error: str,
+    exact_count: int | None, *, rejection: type[ValueError],
+) -> tuple[str, ...]:
+    """Validate a decoded target scope and return its canonical order."""
+    if (
+        bool(targets) != bool(allowed)
+        or (exact_count is not None and len(targets) != exact_count)
+        or any(target not in allowed for target in targets)
+    ):
+        raise rejection(error)
+    return tuple(sorted(targets))
 
 
 @dataclass(frozen=True)
@@ -86,19 +100,6 @@ class PlanningProposalDecoder(Generic[_ProposalT]):
         if len(result) != len(set(result)):
             raise self.rejection("duplicate proposal array entry")
         return result
-
-    def action_targets(
-        self, targets: tuple[str, ...], allowed: Collection[str], error: str,
-        exact_count: int | None = None,
-    ) -> tuple[str, ...]:
-        """Validate a decoded target scope and return its canonical order."""
-        if (
-            bool(targets) != bool(allowed)
-            or not set(targets).issubset(allowed)
-            or (exact_count is not None and len(targets) != exact_count)
-        ):
-            raise self.rejection(error)
-        return tuple(sorted(targets))
 
     def decode(
         self, raw: bytes, *, known_evidence: Collection[str], action_type,

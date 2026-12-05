@@ -11,6 +11,7 @@ from loushang.harnesswork.goal.proposal import (
     PlanningAction,
     PlanningProposal,
     PlanningProposalDecoder,
+    canonical_action_targets,
 )
 from loushang.harnesswork.goal.records import canonical
 
@@ -55,7 +56,7 @@ class Action(PlanningAction):
         if name not in EXPECTED_EVIDENCE:
             raise ProposalRejected("unknown planning action")
         scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
-        return cls(name, _DECODER.action_targets(_strings(targets), *scope))
+        return cls(name, canonical_action_targets(_strings(targets), *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self) -> frozenset[str]:

@@ -16,7 +16,7 @@ from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
 from .contracts import GoalAssessment, GoalBasis, GoalFacts, PolicyStop
-from .proposal import PlanningAction
+from .proposal import PlanningAction, canonical_action_targets
 from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
@@ -52,13 +52,12 @@ def decode_interactive_task_proposal(
             if name not in INTERACTIVE_TASK_ACTION_EVIDENCE or not isinstance(targets, list):
                 raise rejection("unknown task action")
             if name == "verify":
-                if len(targets) != 1 or targets[0] not in [
-                    f"check-{index + 1}" for index in range(len(checks))
-                ]:
-                    raise rejection("verify requires one configured check ID")
-            elif targets:
-                raise rejection("task action requires empty targets")
-            return cls(name, tuple(targets))
+                allowed = tuple(f"check-{index + 1}" for index in range(len(checks))) if len(targets) == 1 else ()
+                message, count = "verify requires one configured check ID", 1
+            else:
+                allowed = ()
+                message, count = "task action requires empty targets", 0
+            return cls(name, canonical_action_targets(targets, allowed, message, count, rejection=rejection))
 
         @property
         def required_requirements(self):
