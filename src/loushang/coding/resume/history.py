@@ -87,9 +87,8 @@ def inspect_coding_resume_header(
 ) -> CodingResumeHeaderPreview:
     """Classify historical evidence without resolving the installed composition."""
 
-    runtime = CODING_TRANSCRIPT_RUNTIME.read_snapshot(header.metadata)
-    capability = CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
-        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="view"
+    runtime, capability = CODING_TRANSCRIPT_RUNTIME.read_historical_header_profiles(
+        header.metadata, capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
     )
     return CodingResumeHeaderPreview(
         header=header,

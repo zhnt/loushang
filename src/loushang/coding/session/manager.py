@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -106,20 +105,12 @@ _LIFECYCLE = AgentTranscriptLifecycle(
 def _coding_header_metadata(
     runtime_profile: ResolvedRuntimeProfile,
 ) -> dict[str, JSONValue]:
-    capability_snapshot = CODING_CAPABILITY_PROFILE.snapshot()
-    return {
-        **CODING_TRANSCRIPT_RUNTIME.snapshot_metadata(runtime_profile),
-        CODING_CAPABILITY_PROFILE_METADATA_KEY: (
-            replace(
-                capability_snapshot,
-                capabilities=tuple(
-                    capability
-                    for capability in capability_snapshot.capabilities
-                    if capability.slot != SIDE_QUESTION_PROVIDER_SLOT.key
-                ),
-            ).to_json()
-        ),
-    }
+    return CODING_TRANSCRIPT_RUNTIME.header_profile_metadata(
+        runtime_profile,
+        capability_profile=CODING_CAPABILITY_PROFILE,
+        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
+        excluded_capability_slots=frozenset({SIDE_QUESTION_PROVIDER_SLOT.key}),
+    )
 
 
 def _validate_coding_restored_header(
@@ -127,18 +118,9 @@ def _validate_coding_restored_header(
     runtime_profile: ResolvedRuntimeProfile,
     persist: bool,
 ) -> None:
-    # The Header records the runtime that originally created the transcript.
-    # Restoring a readable transcript must not require today's runtime,
-    # capability, model, permission, or resource configuration to equal that
-    # historical snapshot.  Current execution authority is established by the
-    # new runtime after the history has been admitted.
-    CODING_TRANSCRIPT_RUNTIME.validate_snapshot(
-        header.metadata,
-        runtime_profile,
-        require_current=False,
-    )
-    CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
-        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="resume"
+    CODING_TRANSCRIPT_RUNTIME.validate_restored_header_profiles(
+        header.metadata, runtime_profile,
+        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
     )
 
 
