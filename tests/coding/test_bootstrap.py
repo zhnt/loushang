@@ -5286,6 +5286,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
     from loushang.harness.session.bootstrap_construction import SessionStartupCustody
 
     trace = []
+    startup_roots = []
     selected_packages = SessionStartupCustody.selected_base_packages
     session_arguments = SessionStartupCustody.session_arguments
     capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
@@ -5293,6 +5294,9 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
 
     def read_selected_packages(self):
         assert self.base_assembly is not None
+        root = self.base_assembly.management_lease.lifecycle.layout.root
+        assert root.is_dir()
+        startup_roots.append(root)
         trace.append("selected packages")
         if failure == "selected_packages":
             raise RuntimeError("injected selected packages failure")
@@ -5342,6 +5346,8 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
         assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
 
     asyncio.run(scenario())
+    [startup_root] = startup_roots
+    assert not startup_root.exists()
     expected = ["selected packages"]
     if failure != "selected_packages":
         expected.extend(("workspace arguments", "package evidence"))
