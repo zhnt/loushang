@@ -18,9 +18,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.session.product_composition_assembly import (
-    _OrdinaryWorkerPlatform as _OrdinaryWorkerPlatform,
-)
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
 from .product_worker_pending_host import _PENDING_INPUTS as _POSIX_PENDING

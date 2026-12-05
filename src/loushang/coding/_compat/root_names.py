@@ -16,7 +16,6 @@ NAMES = {
     'loushang.coding._hosted_method_work': 'loushang.coding.hosted._method_work',
     'loushang.coding._hosted_repository_config': 'loushang.coding.hosted._repository_config',
     'loushang.coding._hosted_repository_work': 'loushang.coding.hosted._repository_work',
-    'loushang.coding._hosted_work_observation': 'loushang.coding.hosted._work_observation',
     'loushang.coding._invocation_product_profile': 'loushang.coding.composition.invocation_profile',
     'loushang.coding._product_capability_plugin_composition': 'loushang.coding.composition.product_capability_plugins',
     'loushang.coding._product_worker_canary': 'loushang.coding.hosted._worker_canary',
