@@ -729,6 +729,11 @@ Catalog 失败释放、Hosted Writer 平台分支、Continuity 重试、切换 C
 普通与限域交付、拒绝替代绑定、工厂失败和取消时的顺序。
 [AppHost 前台交付所有者](../../../../src/loushang/apphost/integrations/session_control.py)
 
+迁移前启动的回归和候选回归均通过同一批 74 项。覆盖真实 Hosted Goal 与 Method、
+创建后恢复与关闭、租约替换拒绝、执行适配器构造失败及 G11 边界。前一轮的行为测试
+在收集阶段已载入原适配器，尾部 G11 源码读取与实现提交时间重叠。候选整轮使用提交后
+的生产源码。定向 Ruff、mypy 与文档检查通过。
+
 Coding 净减 12 行，AppHost 净增 14 行，系统生产 Python 净增 2 行，无新增兼容层。
 Coding 归属 38,126 行，其中目录内 37,605 行、目录外 521 行。较固定基线少
 21,341 行，较本地 `main` 少 1,265 行，距目标还差 23,126 行。
