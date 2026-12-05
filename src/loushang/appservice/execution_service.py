@@ -44,6 +44,7 @@ from .execution_registry import (
 from .execution_snapshot import (
     ExecutionDeliveryV1,
     ExecutionSnapshotBufferV1,
+    _ExecutionSnapshotAttachment,
     capture_execution_snapshot,
 )
 from .ports import HostedSessionPortV1
@@ -94,24 +95,6 @@ class HostedExecutionServiceBindingV1:
         )
 
 
-@dataclass(slots=True)
-class _Stream:
-    buffer: ExecutionSnapshotBufferV1
-    unsubscribe_content: Callable[[], None]
-    unsubscribe_metadata: Callable[[], None]
-    closed: bool = False
-
-    def close(self) -> None:
-        if self.closed:
-            return
-        self.closed = True
-        self.buffer.invalidate()
-        try:
-            self.unsubscribe_content()
-        finally:
-            self.unsubscribe_metadata()
-
-
 class ScopedExecutionClientV1(_ScopedInteractiveGoal):
     """Borrowed capability; every operation proves current controller authority.
 
@@ -121,7 +104,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
 
     def __init__(self, scope: ScopedAppServicePortV1, registry: ExecutionRegistryV1) -> None:
         self._scope, self._registry = scope, registry
-        self._streams: dict[tuple[str, str], _Stream] = {}
+        self._streams: dict[tuple[str, str], _ExecutionSnapshotAttachment] = {}
 
     @property
     def service_instance_id(self) -> str:
@@ -254,7 +237,7 @@ class ScopedExecutionClientV1(_ScopedInteractiveGoal):
         except BaseException:
             unsubscribe_content()
             raise
-        stream = _Stream(buffer, unsubscribe_content, unsubscribe_metadata)
+        stream = _ExecutionSnapshotAttachment(buffer, unsubscribe_content, unsubscribe_metadata)
         self._streams[key] = stream
 
         def read_view():
