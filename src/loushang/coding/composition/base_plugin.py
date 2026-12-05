@@ -120,6 +120,15 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
     owner_revision=lambda owner: f"coding-base-{owner}-owner-v1",
     admission_ttl_seconds=_ADMISSION_TTL_SECONDS,
     tool_owner_id="tools.workspace",
+    composition_type=CodingCompositionSetPlan,
+    missing_request=lambda: CodingBasePluginAssemblyError(
+        "The selected Coding composition set does not request coding.base",
+        code="coding_base_not_requested",
+    ),
+    invalid_request=lambda: CodingBasePluginAssemblyError(
+        "The Coding base request does not match the reserved Product policy",
+        code="coding_base_request_mismatch",
+    ),
 )
 
 def _owner_bindings(
@@ -224,8 +233,6 @@ def prepare_coding_base_plugin_assembly(
 ) -> CodingBasePluginAssembly:
     """Publish and plan the checked-in data-only package without live owners."""
 
-    if not isinstance(composition_set, CodingCompositionSetPlan):
-        raise TypeError("Coding base assembly requires a composition-set plan")
     return CodingBasePluginAssembly.prepare_published_base(
         policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
         materializer_type=CodingPackageMaterializer, host_environment=host_environment,
@@ -234,7 +241,7 @@ def prepare_coding_base_plugin_assembly(
             include_tool_contribution, include_tool_claim_prompt,
             include_skill_contribution, include_command_contribution,
         ),
-        require_requested_base=lambda: _validate_base_request(composition_set),
+        composition=composition_set,
         source_root=lambda: coding_base_plugin_root(),
         revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
         fingerprint=lambda: composition_set.fingerprint,
@@ -302,8 +309,6 @@ def prepare_managed_coding_base_plugin_assembly(
 ) -> CodingBasePluginAssembly | None:
     """Intersect the Product request with one durable management snapshot."""
 
-    if not isinstance(composition_set, CodingCompositionSetPlan):
-        raise TypeError("Managed Coding base assembly requires a composition set")
     return CodingBasePluginAssembly.prepare_managed_base(
         policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
         materializer_type=CodingPackageMaterializer, lifecycle=lifecycle,
@@ -313,7 +318,7 @@ def prepare_managed_coding_base_plugin_assembly(
             include_tool_contribution, include_tool_claim_prompt,
             include_skill_contribution, include_command_contribution,
         ),
-        require_requested_base=lambda: _validate_base_request(composition_set),
+        composition=composition_set,
         source_root=lambda: coding_base_plugin_root(),
         revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
         fingerprint=lambda: composition_set.fingerprint,
@@ -409,8 +414,8 @@ def prepare_coding_base_product_plan(
     """Build an inert Coding plan from one Product-selected data-only root."""
 
     return _BASE_PLUGIN.compile_store_plan(
-        selected, require_composition_type=lambda: _require_base_composition_type(composition_set),
-        require_requested_base=lambda: _validate_base_request(composition_set),
+        selected,
+        composition=composition_set,
         installation_key=installation_key, session_id=session_id, host_environment=host_environment,
         contributions=_BaseContributions(
             include_tool_contribution, include_tool_claim_prompt,
@@ -433,31 +438,6 @@ def prepare_coding_base_product_plan(
             code="coding_base_product_selection_mismatch",
         ),
     )
-
-
-def _require_base_composition_type(composition_set: CodingCompositionSetPlan) -> None:
-    if not isinstance(composition_set, CodingCompositionSetPlan):
-        raise TypeError("Coding base requires a composition-set plan")
-
-
-def _validate_base_request(composition_set: CodingCompositionSetPlan) -> None:
-    requests = {item.plugin_id: item for item in composition_set.plugin_requests}
-    base_request = requests.get(_PLUGIN_ID)
-    if base_request is None:
-        raise CodingBasePluginAssemblyError(
-            "The selected Coding composition set does not request coding.base",
-            code="coding_base_not_requested",
-        )
-    if (
-        base_request.plugin_kind != "resource"
-        or not base_request.required
-        or base_request.capability_id is not None
-        or base_request.mount_mode is not None
-    ):
-        raise CodingBasePluginAssemblyError(
-            "The Coding base request does not match the reserved Product policy",
-            code="coding_base_request_mismatch",
-        )
 
 
 __all__ = [

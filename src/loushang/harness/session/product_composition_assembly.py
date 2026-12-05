@@ -131,6 +131,7 @@ from loushang.harness.session.capability_composition_inputs import (
     validate_session_capability_composition_closure,
 )
 from loushang.harness.session.composition_evidence import (
+    _CompositionSetPlanRecord,
     _capture_worker_startup_selection,
     read_composition_receipt,
 )
@@ -1661,13 +1662,14 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         host_environment: HostEnvironment | None,
         detect_host: Callable[[], HostEnvironment],
         selected: BasePluginContributionSelection,
-        require_requested_base: Callable[[], None],
+        composition: object,
         source_root: Callable[[], Path],
         revision_base: Callable[[], str],
         fingerprint: Callable[[], str],
     ) -> Self:
         """Publish the checked-in base and transfer its revision to the compiled selection."""
         label = f"{policy.product_label} base"
+        plan = policy.require_composition(composition, f"{label} assembly requires a composition-set plan")
         if not isinstance(package_materializer, materializer_type):
             raise TypeError(f"{label} assembly requires {materializer_type.__name__}")
         if host_environment is not None and not isinstance(host_environment, HostEnvironment):
@@ -1678,7 +1680,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         )
         normalized = policy.require_session_id(session_id)
         environment = host_environment or detect_host()
-        require_requested_base()
+        policy.require_requested_base(plan)
         return PluginResolutionAuthority().prepare_from_sources(
             (PluginSource(path=source_root()),), binding_store=package_materializer,
             adopt=partial(
@@ -1702,7 +1704,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         host_environment: HostEnvironment | None,
         detect_host: Callable[[], HostEnvironment],
         selected: BasePluginContributionSelection,
-        require_requested_base: Callable[[], None],
+        composition: object,
         source_root: Callable[[], Path],
         revision_base: Callable[[], str],
         fingerprint: Callable[[], str],
@@ -1717,6 +1719,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         )
 
         label = f"Managed {policy.product_label} base"
+        plan = policy.require_composition(composition, f"{label} assembly requires a composition set")
         if not isinstance(package_materializer, materializer_type):
             raise TypeError(f"{label} assembly requires a materializer")
         if not isinstance(lifecycle, lifecycle_type):
@@ -1728,7 +1731,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         policy.require_boolean_flags(
             ("Skill selection", selected.skills), ("Command selection", selected.commands),
         )
-        require_requested_base()
+        policy.require_requested_base(plan)
         normalized = policy.require_session_id(session_id)
         environment = host_environment or detect_host()
 
@@ -1799,6 +1802,27 @@ class ProductBasePluginPolicy:
     owner_revision: Callable[[str], str]
     admission_ttl_seconds: int
     tool_owner_id: str
+    composition_type: type[_CompositionSetPlanRecord]
+    missing_request: Callable[[], Exception]
+    invalid_request: Callable[[], Exception]
+
+    def require_composition(self, value: object, message: str) -> _CompositionSetPlanRecord:
+        if not isinstance(value, self.composition_type):
+            raise TypeError(message)
+        return value
+
+    def require_requested_base(self, composition: _CompositionSetPlanRecord) -> None:
+        requests = {item.plugin_id: item for item in composition.plugin_requests}
+        base_request = requests.get(self.plugin_id)
+        if base_request is None:
+            raise self.missing_request()
+        if (
+            base_request.plugin_kind != "resource"
+            or not base_request.required
+            or base_request.capability_id is not None
+            or base_request.mount_mode is not None
+        ):
+            raise self.invalid_request()
 
     def require_session_id(self, value: str) -> str:
         label = f"{self.product_label} Session id"
@@ -1818,8 +1842,7 @@ class ProductBasePluginPolicy:
         self,
         selected: PackageProductSelectedPluginManifestV1,
         *,
-        require_composition_type: Callable[[], None],
-        require_requested_base: Callable[[], None],
+        composition: object,
         installation_key: PluginInstallationKeyV1,
         session_id: str,
         host_environment: HostEnvironment,
@@ -1841,7 +1864,7 @@ class ProductBasePluginPolicy:
         label = f"{self.product_label} base"
         if not isinstance(selected, PackageProductSelectedPluginManifestV1):
             raise TypeError(f"{label} requires Product-selected Plugin evidence")
-        require_composition_type()
+        plan = self.require_composition(composition, f"{label} requires a composition-set plan")
         if not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} requires a host environment")
         if not isinstance(installation_key, PluginInstallationKeyV1):
@@ -1852,7 +1875,7 @@ class ProductBasePluginPolicy:
             product_id=self.product_id,
             plugin_id=self.plugin_id,
             trust_class=self.trust_class,
-            require_requested_base=require_requested_base,
+            require_requested_base=partial(self.require_requested_base, plan),
             untrusted=untrusted,
             mismatch=mismatch,
         )
