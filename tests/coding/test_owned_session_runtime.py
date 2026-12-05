@@ -16,6 +16,7 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 from loushang.coding.session import manager as managers
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
+from tests.harness.transcript.conftest import tmp_path as tmp_path
 from tests.harness.transcript.test_readonly_store import snapshot
 from tests.harness.transcript.test_writer_images import message
 from tests.harness.transcript.test_writer_lease import busy, lease
