@@ -15,7 +15,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, asynccontextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -186,17 +186,6 @@ class CanonicalTranscriptRecord(Protocol):
     def header(self) -> ConversationHeader: ...
     @property
     def compatible(self) -> bool: ...
-
-
-@dataclass(frozen=True, slots=True)
-class _CanonicalHostedRecord:
-    projection: SessionIdentityProjectionV1
-    identity: SessionIdentityV1
-    scope: CanonicalTranscriptScope
-    path: Path = field(repr=False)
-    operation_id: str
-    header: ConversationHeader
-    compatible: bool = True
 
 
 def canonical_discovery_scope(scope: SessionScopeV1) -> SessionDiscoveryScope:
@@ -497,26 +486,19 @@ class _CanonicalHistoryCandidateBinding(
             self._binding = None
 
 
-@dataclass(slots=True)
-class _CanonicalResumeSource(
-    Generic[RecordT, BindingT, HistoryT, ManagerT, BindingInputT, ProductBindingT],
-):
+class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     """Retain the detached view across a verified update by its original Writer."""
+
+    __slots__ = ()
 
     record: RecordT
     history_binding: BindingT
-    manager_type: type[ManagerT]
-    writer_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]
-    _require_accepting: Callable[[], None] = field(repr=False)
-    _closed: bool = False
+    _require_accepting: Callable[[], None]
+    _closed: bool
     _candidate_error: ClassVar[type[RuntimeError]]
-    _history_type: ClassVar[type]
+    _history_type: type[HistoryT]
     _history_read_limit: ClassVar[int]
-
-    def _history_snapshot_reader(
-        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
-    ) -> HistoryT:
-        raise NotImplementedError
+    _history_snapshot_reader: Callable[..., HistoryT]
 
     def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
         raise NotImplementedError
@@ -537,6 +519,9 @@ class _CanonicalResumeSource(
 
     @property
     def history(self) -> HistoryT:
+        return self._read_display_history()
+
+    def _read_display_history(self) -> HistoryT:
         if self._closed:
             raise self._candidate_error()
         history = getattr(self.history_binding, "resume_history", None)
@@ -553,8 +538,10 @@ class _CanonicalResumeSource(
         ):
             raise self._candidate_error()
 
-    async def refresh_after_model_change(self, manager: ManagerT) -> None:
-        """Refresh the detached view from the original Writer before releasing it."""
+    async def _replace_history_after_writer_update(
+        self,
+        manager: ProductTranscriptSession,
+    ) -> None:
         from loushang.harness.transcript._resume_continuation import (
             read_history_after_writer_update,
         )
@@ -568,12 +555,13 @@ class _CanonicalResumeSource(
             current_header=lambda: self.record.header,
             error=self._candidate_error,
         )
-        self.history_binding = bind(self.record.identity, history)
+        # Storage belongs to the concrete slotted Product record.
+        self.history_binding = bind(self.record.identity, history)  # type: ignore[misc]
         await previous.close()
 
     async def close(self) -> None:
         if not self._closed:
-            self._closed = True
+            self._closed = True  # type: ignore[misc]
             await self.history_binding.close()
 
 

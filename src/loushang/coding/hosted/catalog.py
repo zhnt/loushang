@@ -18,15 +18,16 @@ from loushang.apphost import (
     OpenedProductCandidateV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
+    SessionCreateRequestV1,
     SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
+    SessionIdentityProjectionV1,
 )
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
     _CanonicalHistoryCandidateBinding,
     _CanonicalHostedIdentityPolicy,
-    _CanonicalHostedRecord,
     _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
@@ -39,6 +40,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     validate_canonical_transcript_scope,
 )
 from loushang.appserver.protocol import (
+    SessionIdentityV1,
     SessionScopeV1,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
@@ -160,6 +162,17 @@ class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
     _hosted_catalog_error = CodingHostedCatalogError
 
 
+@dataclass(frozen=True, slots=True)
+class _Record:
+    projection: SessionIdentityProjectionV1
+    identity: SessionIdentityV1
+    scope: CodingHostedScopeV1
+    path: Path = field(repr=False)
+    operation_id: str
+    header: ConversationHeader
+    compatible: bool = True
+
+
 def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
     from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
@@ -167,32 +180,46 @@ def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
 
 
 class CodingHostedCandidateBindingV1(
-    _CanonicalWritableCandidateBinding[_CanonicalHostedRecord, SessionManager]
+    _CanonicalWritableCandidateBinding[_Record, SessionManager]
 ):
     """One already-open transcript; Product Session construction takes it once."""
 
     _candidate_error = CodingHostedCatalogError
 
 
+@dataclass(slots=True)
 class CodingHostedResumeSourceV1(
-    _CanonicalResumeSource[
-        _CanonicalHostedRecord, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview,
-        SessionManager, ResolvedRuntimeProfile, RuntimeProfileBinding,
-    ],
+    _CanonicalResumeSource[_Record, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview],
 ):
     """Transferred read view plus the original catalog's Resume Writer owner."""
 
-    __slots__ = ()
+    record: _Record
+    history_binding: CodingHostedHistoryBindingV1
+    manager_type: type[SessionManager]
+    writer_factory: AgentTranscriptSessionFactory[
+        ResolvedRuntimeProfile,
+        RuntimeProfileBinding,
+    ]
+    _require_accepting: Callable[[], None] = field(repr=False)
+    _closed: bool = False
     _candidate_error = CodingHostedCatalogError
     _history_type = CodingResumeHistoryPreview
     _history_read_limit = _MAX_TRANSCRIPT_BYTES
     _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
     _history_display_factory = staticmethod(_hosted_history_display_type)
 
+    @property
+    def history(self) -> CodingResumeHistoryPreview:
+        return self._read_display_history()
+
+    async def refresh_after_model_change(self, manager: SessionManager) -> None:
+        """Refresh the detached view from the original Writer before releasing it."""
+        await self._replace_history_after_writer_update(manager)
+
 
 class CodingHostedHistoryCandidateBindingV1(
     _CanonicalHistoryCandidateBinding[
-        _CanonicalHostedRecord, CodingHostedSessionBindingV1, SessionManager,
+        _Record, CodingHostedSessionBindingV1, SessionManager,
         ResolvedRuntimeProfile, RuntimeProfileBinding,
     ]
 ):
@@ -201,7 +228,7 @@ class CodingHostedHistoryCandidateBindingV1(
     _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
 
     def __init__(
-        self, record: _CanonicalHostedRecord, binding: CodingHostedSessionBindingV1,
+        self, record: _Record, binding: CodingHostedSessionBindingV1,
         require_accepting: Callable[[], None],
         *,
         manager_type: type[SessionManager],
@@ -246,7 +273,7 @@ class CodingHostedCandidateValidatorV1:
 
 class CodingHostedSessionCatalogV1(
     _CanonicalResumeHistoryCatalog[
-        _CanonicalHostedRecord, _CanonicalTranscriptCandidate[_CanonicalHostedRecord, _CodingHostedCandidateBinding],
+        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
         ResolvedRuntimeProfile, RuntimeProfileBinding,
         CodingResumeHeaderPreview, CodingResumeHistoryPreview,
         CodingHostedSessionBindingV1, _CodingHostedCandidateBinding,
@@ -255,7 +282,7 @@ class CodingHostedSessionCatalogV1(
     """Canonical create/resume owner over exact injected transcript directories."""
 
     _hosted_identity = _HOSTED_IDENTITY
-    _hosted_record_type = _CanonicalHostedRecord
+    _hosted_record_type = _Record
     _history_header = staticmethod(inspect_coding_resume_header)
     _history_display_factory = staticmethod(_hosted_history_display_type)
     _candidate_type = _CanonicalTranscriptCandidate
@@ -278,13 +305,13 @@ class CodingHostedSessionCatalogV1(
 
     def _candidate_from_manager(
         self,
-        record: _CanonicalHostedRecord,
+        record: _Record,
         manager: ProductTranscriptSession[
             ResolvedRuntimeProfile, RuntimeProfileBinding
         ],
         *,
         created: bool = False,
-    ) -> _CanonicalTranscriptCandidate[_CanonicalHostedRecord, _CodingHostedCandidateBinding]:
+    ) -> _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding]:
         return self._wrap_candidate(
             record,
             CodingHostedCandidateBindingV1(record, cast(SessionManager, manager), created=created),
@@ -342,6 +369,19 @@ class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
     open_candidate = CodingHostedSessionCatalogV1._open_existing_history
+
+
+def _create_identity(request: SessionCreateRequestV1) -> str:
+    return _HOSTED_IDENTITY.create_identity(request)
+
+
+def _hosted_header_identity(
+    header: ConversationHeader, *, scope: SessionScopeV1, fingerprint: str,
+) -> tuple[SessionIdentityV1, str, str]:
+    """Validate the original v1 identity independently of a selection view."""
+    return _HOSTED_IDENTITY.header_identity(
+        header, scope=scope, fingerprint=fingerprint, error=CodingHostedCatalogError,
+    )
 
 
 __all__ = [

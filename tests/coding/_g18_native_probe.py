@@ -1353,8 +1353,8 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
     from loushang.apphost import SessionCreateRequestV1
     from loushang.appservice.continuity import decode_application_continuity_record
     from loushang.coding.hosted.catalog import (
-        _HOSTED_IDENTITY,
         CODING_HOSTED_COMPATIBILITY_ID,
+        _create_identity,
     )
     from loushang.harness.conversation.stores.file import (
         _build_store_head,
@@ -1452,7 +1452,7 @@ def validate_recovery_seed(root, scope_name, *, opaque_input=False):
         "operationId": hosted["operationId"],
     }
     assert (
-        _HOSTED_IDENTITY.create_identity(
+        _create_identity(
             SessionCreateRequestV1(
                 "coding",
                 scope.fingerprint,
