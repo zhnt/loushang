@@ -226,6 +226,24 @@ composition set、可启用插件、资源策略和产品 Session 类型。
 [恢复候选](../../../../src/loushang/harness/session/_resume_continuation.py)
 [Catalog 交接](../../../../src/loushang/harness/session/bootstrap_construction.py)
 
+### 应用 Writer 与只读预览工厂
+
+`1c26cb2ef` 将普通会话的应用 Writer 工厂构造归入既有 Harness Session Runtime，
+由它核对所有权选项并从产品模板开出工厂。普通启动和后续 Resume 使用同一个 Harness
+Transcript 绑定操作，将应用工厂与独立的只读预览工厂安装到产品会话类型。Coding
+提供会话类型、产品标识和编解码模板。迁移前后的类型名称、继承和入口签名一致，
+模板、工厂隔离及只读 Header 和快照配置也逐项一致。
+
+普通 Writer 基线有四项因工作区祖先目录允许组写入而被权限守卫拒绝。`f920701c5`
+让该测试模块复用原生 Transcript 的私有目录夹具，继续使用受管 pytest 路线和原有
+Writer 准入规则。
+[会话 Runtime 所有者](../../../../src/loushang/harness/session/agent_product_runtime.py)
+[Transcript 工厂绑定](../../../../src/loushang/harness/transcript/product_session.py)
+
+Coding 净减 4 行，Harness 增 20 行，系统生产 Python 净增 16 行。Coding 归属
+38,094 行，其中目录内 37,573 行、目录外 521 行。较固定基线少 21,373 行，
+较本地 `main` 少 1,297 行，距目标还差 23,094 行。
+
 ### 启动时的语言服务器读取准入
 
 `de448a820` 将旧读取器的拒绝归入 Harness 语言服务器发现。Coding 提供已选的
