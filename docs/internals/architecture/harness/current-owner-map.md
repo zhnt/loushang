@@ -12638,3 +12638,37 @@ and out-degree seven. Coding has 110 internal edges and 39,939 directory
 lines plus 545 external lines, for 40,484 attributed lines. This is
 18,983 below fixed main and 25,484 above the target. Full P1–P4 acceptance
 remains open.
+
+### Bound Windows target preview and fenced Package CLI routes
+
+The existing Harness target reader now binds the Windows Product before
+resolving Installation paths and then holds the same offline read fence.
+The production deletion confirmation plan uses that reader directly.
+Coding supplies the Arch shape, bound root inspection, input limits and
+snapshot schema. The old Coding preview class has exited. The native
+regressions call the bound target reader directly.
+[Harness target reader](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+[Coding Arch target profile](../../../../src/loushang/coding/package/private_data_windows_preview.py)
+
+The fenced Coding CLI passes one unchanged Product profile to the Harness
+install, update and removal routes. The old forwarding functions, their
+output and operation-ID aliases, and the historical root module import
+have exited. The active CLI flags, operation inputs and record codecs
+continue to use the existing owner.
+[Harness CLI routes](../../../../src/loushang/harness/cli/package_lifecycle.py)
+[Coding CLI route profile](../../../../src/loushang/coding/package/product_cli.py)
+
+All 108 controlled preview and archive cases and both real CLI regressions
+pass before and after these changes. A separate six-case comparison matches
+the plan, snapshot, error and fence release traces for accepted targets,
+foreign Installation or Product inputs, and read failure. The three native
+Windows cases collect and skip on Linux. Scoped Ruff, mypy and the
+removed-import check pass.
+
+Coding removed 87 production lines and added two. Harness source is net
+zero and the system is down 85 lines across `2102cd62d` and `c3ff8f720`.
+No compatibility adapter was added. Package has 13,022 lines, in-degree 12
+and out-degree seven. The Coding graph has 110 internal edges. Coding has
+39,854 directory lines and 545 externally attributed lines, for 40,399
+attributed lines. This is 19,068 below fixed main and 25,399 above target.
+Full P1–P4 acceptance remains open.
