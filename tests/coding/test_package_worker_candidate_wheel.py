@@ -710,6 +710,9 @@ def _require_independent_registered_worker_crash(
     assert child.returncode == 0, child.stderr
 
 
+_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS = 90
+
+
 def _verify_independent_ordinary_worker_turn_crash_recovery(
     *,
     workspace: Path,
@@ -738,6 +741,9 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                     sys.executable,
                     "-c",
                     (
+                        "import faulthandler; "
+                        f"faulthandler.dump_traceback_later({_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS // 3}, "
+                        "repeat=True); "
                         "from tests.coding.test_package_worker_candidate_wheel "
                         "import _run_independent_ordinary_worker_turn_crash; "
                         "import sys; "
@@ -750,12 +756,13 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                timeout=90,
+                timeout=_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS,
                 check=False,
             )
         except subprocess.TimeoutExpired as error:
             raise AssertionError(
-                "Independent ordinary Worker crash exceeded its 90 second deadline; "
+                "Independent ordinary Worker crash exceeded its "
+                f"{_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS} second deadline; "
                 f"stdout={error.stdout!r}; stderr={error.stderr!r}"
             ) from error
         assert child.returncode == 0, child.stderr
