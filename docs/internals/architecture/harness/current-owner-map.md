@@ -11842,3 +11842,32 @@ removed. They also checked that replay preserved the fence bytes and that
 the default command left existing files intact. Removing the old input
 format from this route would change an exercised Product contract.
 [Public cutover regression](../../../../tests/coding/test_package_cutover_cli.py)
+
+### Resume bootstrap composition admission
+
+The embedded and hosted Resume construction paths share Session bootstrap
+admission. Under the original Writer's synchronous operation scope, Harness
+now reads the definitely committed Plan, verifies the current canonical
+composition against the recorded set and fingerprint, then invokes the
+Product admission callback. Coding supplies the composition type and
+resolver. Transcript continues to prove the committed intent and Plan.
+[Shared bootstrap admission](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Coding bootstrap binding](../../../../src/loushang/coding/composition/bootstrap.py)
+
+The baseline passed 83 Linux nodes. The candidate reran 55 of those nodes
+covering Writer history and lock acquisition, wrong composition, revocation
+before and after construction, cancellation, publication and cleanup retry.
+All 55 matched the baseline outcomes. Ten direct observations also matched
+outcomes, error messages and the order of Writer access, admission and scope
+release. A follow-up static resolver fix in `bdf53f3d1` matched all ten
+observations and all eight bootstrap nodes. Ruff and mypy passed for the
+three changed files with imported mypy diagnostics suppressed. The broader
+mypy invocation also reported diagnostics in untouched Agent and Coding
+dependencies.
+
+Commit `a64bd39a9` removed 20 lines from the Coding Writer and added two
+Product bindings. Harness gained seven net lines, for eleven fewer
+production lines. There is no added compatibility adapter or parallel
+verification path. Coding has 41,025 directory lines and 545 external
+lines, or 41,570 attributed lines. This is 17,897 below fixed main and
+26,570 above the target. Full P1–P4 and native acceptance remain open.
