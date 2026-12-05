@@ -143,6 +143,7 @@ def bind_conversation_hotkeys(
     read_capabilities: Callable[[], ConversationInputCapabilities] = ConversationInputCapabilities,
 ) -> Callable[[], str]:
     """Read the current Session settings and live input state when help is shown."""
+
     def current_hotkeys() -> str:
         settings = getattr(read_session(), "settings_manager", None)
         read_keybindings = getattr(settings, "get_keybindings", None)
@@ -237,24 +238,9 @@ def _format_key(key: str, *, separator: str = "+") -> str:
         "left": "Left",
         "right": "Right",
     }
-    modifiers = {
-        "ctrl": "Ctrl",
-        "shift": "Shift",
-        "alt": "Alt",
-        "super": "Super",
-    }
-    parts = key.split("+")
-    if len(parts) == 1:
-        return names.get(key, key.upper() if len(key) == 1 else key.title())
-    return separator.join(
-        [
-            *(modifiers.get(part, part.title()) for part in parts[:-1]),
-            names.get(
-                parts[-1],
-                parts[-1].upper() if len(parts[-1]) == 1 else parts[-1].title(),
-            ),
-        ]
-    )
+    *modifiers, last = key.split("+")
+    display = names.get(last, last.upper() if len(last) == 1 else last.title())
+    return separator.join([*(part.title() for part in modifiers), display])
 
 
 __all__ = [
