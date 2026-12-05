@@ -74,28 +74,10 @@ def commit_coding_windows_product_worker_launch_intent(
     )
 
 
-def read_coding_windows_product_worker_launch_intent(
-    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWindowsWorkerLaunchIntentV1 | None:
-    """Read one committed intent without creating or repairing its receipt."""
-
-    return _INTENT_RECORDS.read(product, attempt_id=attempt_id)
-
-
-def inspect_coding_windows_product_worker_launch_intents(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> tuple[CodingWindowsWorkerLaunchIntentV1, ...]:
-    """Strictly inventory all committed intents and unpublished stages."""
-
-    return _INTENT_RECORDS.inspect(product)
-
-
 __all__ = [
     "CodingWindowsWorkerLaunchIntentError",
     "CodingWindowsWorkerLaunchIntentV1",
     "commit_coding_windows_product_worker_launch_intent",
-    "inspect_coding_windows_product_worker_launch_intents",
-    "read_coding_windows_product_worker_launch_intent",
 ]
 
 

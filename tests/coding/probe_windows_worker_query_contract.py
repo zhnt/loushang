@@ -441,22 +441,16 @@ def test_payload_and_native_share_original_gc_read_program(
         return facts
 
     if kind == "payload":
-        target = payload.inspect_coding_windows_product_worker_payload_attempts
         monkeypatch.setattr(
             recovery,
             "_HISTORY_INVENTORY",
             replace(recovery._HISTORY_INVENTORY, inspect_payload_stages=inspect),
         )
+        target = recovery._HISTORY_INVENTORY.inspect_payloads
         unavailable = "Windows Worker payload inventory requires a Product owner"
     else:
-        from loushang.coding.package import (
-            product_worker_windows_provisioning as native,
-        )
-
-        target = native.inspect_coding_windows_product_worker_provisioning_attempts
-        leaf = "inspect_windows_worker_provisioning_attempts"
-        module = native if hasattr(native, leaf) else recovery_owner
-        monkeypatch.setattr(module, leaf, inspect)
+        target = recovery._HISTORY_INVENTORY.inspect_native
+        monkeypatch.setattr(recovery_owner, "inspect_windows_worker_provisioning_attempts", inspect)
         unavailable = "Windows Worker Product recovery inventory is unavailable"
     monkeypatch.setattr(
         product_queries, "os", SimpleNamespace(name="posix" if case == "platform" else "nt")

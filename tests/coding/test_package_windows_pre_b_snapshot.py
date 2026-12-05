@@ -206,11 +206,10 @@ from loushang.coding.package.product_worker_windows_installed_backend import (
     read_coding_windows_worker_installed_backend_release,
 )
 from loushang.coding.package.product_worker_windows_launch_intent import (
+    _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
     commit_coding_windows_product_worker_launch_intent,
-    inspect_coding_windows_product_worker_launch_intents,
-    read_coding_windows_product_worker_launch_intent,
 )
 from loushang.coding.package.product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -237,12 +236,8 @@ from loushang.coding.package.product_worker_windows_payload import (
     materialize_coding_windows_product_worker_payload,
     plan_coding_windows_product_worker_pending_launch,
 )
-from loushang.coding.package.product_worker_windows_payload_inventory import (
-    inspect_coding_windows_product_worker_payload_attempts,
-)
 from loushang.coding.package.product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-    open_coding_windows_product_worker_provisioning_state_store,
+    CodingWindowsProductWorkerProvisioningStateStore,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
     open_coding_windows_product_selected_worker_receipt_owner,
@@ -252,6 +247,7 @@ from loushang.coding.package.product_worker_windows_receipt_journal import (
     CodingWindowsWorkerReceiptJournal,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAdmissionError,
     inspect_coding_windows_product_worker_attempt_gc_observations,
     inspect_coding_windows_product_worker_attempt_references,
@@ -3127,7 +3123,7 @@ def _assert_windows_product_worker_provisioning_state(
     with pytest.raises(ValueError, match="requires enabled Hosting policy"):
         replace(receipt, policy=replace(policy, enabled=False))
     with pytest.raises(ValueError, match="provisioning binding is invalid"):
-        open_coding_windows_product_worker_provisioning_state_store(
+        CodingWindowsProductWorkerProvisioningStateStore(
             product,
             runtime=product_runtime,
             selected=selected,
@@ -3136,7 +3132,7 @@ def _assert_windows_product_worker_provisioning_state(
             plan=plan,
         )
     with pytest.raises(ValueError, match="provisioning binding is invalid"):
-        open_coding_windows_product_worker_provisioning_state_store(
+        CodingWindowsProductWorkerProvisioningStateStore(
             product,
             runtime=product_runtime,
             selected=selected,
@@ -3144,7 +3140,7 @@ def _assert_windows_product_worker_provisioning_state(
             worker_request=request,
             plan=plan,
         )
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product,
         runtime=product_runtime,
         selected=selected,
@@ -3164,7 +3160,7 @@ def _assert_windows_product_worker_provisioning_state(
         "witness": None,
     }
     assert store.compare_and_swap(expected_revision=0, document=document)
-    inventory = inspect_coding_windows_product_worker_provisioning_attempts(product)
+    inventory = _HISTORY_INVENTORY.inspect_native(product)
     expected_attempts = {identity.attempt_id}
     if prior_settled_attempt_id is not None:
         expected_attempts.add(prior_settled_attempt_id)
@@ -3188,7 +3184,7 @@ def _assert_windows_product_worker_provisioning_state(
         assert prior_attempt.phase == "settled"
         assert not prior_attempt.unsettled
         assert prior_attempt.settlement_fingerprint is not None
-    reopened = open_coding_windows_product_worker_provisioning_state_store(
+    reopened = CodingWindowsProductWorkerProvisioningStateStore(
         product,
         runtime=product_runtime,
         selected=selected,
@@ -5589,7 +5585,7 @@ finally:
                         )
                         attempt_id = history[-1].attempt_id
                         provisioning = (
-                            inspect_coding_windows_product_worker_provisioning_attempts(
+                            _HISTORY_INVENTORY.inspect_native(
                                 worker_product
                             )
                         )
@@ -5665,7 +5661,7 @@ finally:
                         )
                     )
                     assert (
-                        inspect_coding_windows_product_worker_payload_attempts(
+                        _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                         == ()
@@ -5782,7 +5778,7 @@ finally:
                     assert pending.receipt_fingerprint == receipt.fingerprint
                     assert pending.identity.attempt_id == "7" * 32
                     assert (
-                        inspect_coding_windows_product_worker_payload_attempts(
+                        _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                         == ()
@@ -5842,7 +5838,7 @@ finally:
                         receipt.policy.expected_native_policy_closure_fingerprint
                     )
                     with pytest.raises(ValueError, match="launch intent is invalid"):
-                        open_coding_windows_product_worker_provisioning_state_store(
+                        CodingWindowsProductWorkerProvisioningStateStore(
                             worker_product,
                             runtime=runtime,
                             selected=selected,
@@ -5895,12 +5891,12 @@ finally:
                         payload_lease=lease,
                     )
                     assert (
-                        read_coding_windows_product_worker_launch_intent(
+                        _INTENT_RECORDS.read(
                             worker_product, attempt_id="7" * 32
                         )
                         == launch_intent
                     )
-                    assert inspect_coding_windows_product_worker_launch_intents(
+                    assert _INTENT_RECORDS.inspect(
                         worker_product
                     ) == (launch_intent,)
                     with pytest.raises(
@@ -5924,7 +5920,7 @@ finally:
                         with pytest.raises(
                             ValueError, match="launch intent is invalid"
                         ):
-                            open_coding_windows_product_worker_provisioning_state_store(
+                            CodingWindowsProductWorkerProvisioningStateStore(
                                 worker_product,
                                 runtime=runtime,
                                 selected=selected,
@@ -5941,7 +5937,7 @@ finally:
                     )
                     assert {
                         item.attempt_id
-                        for item in inspect_coding_windows_product_worker_payload_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                     } == {"7" * 32}
@@ -5956,7 +5952,7 @@ finally:
                             attempt_id="7" * 32,
                         )
                     native_store = (
-                        open_coding_windows_product_worker_provisioning_state_store(
+                        CodingWindowsProductWorkerProvisioningStateStore(
                             worker_product,
                             runtime=runtime,
                             selected=selected,
@@ -6075,7 +6071,7 @@ finally:
                     )
                     settled_attempt = next(
                         item
-                        for item in inspect_coding_windows_product_worker_provisioning_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_native(
                             worker_product
                         )
                         if item.attempt_id == "7" * 32
@@ -6196,7 +6192,7 @@ finally:
                             )
                     assert {
                         item.attempt_id
-                        for item in inspect_coding_windows_product_worker_payload_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                     } == {"7" * 32, "8" * 32}
@@ -6531,7 +6527,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
 from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
-from loushang.coding.package.product_worker_windows_provisioning import inspect_coding_windows_product_worker_provisioning_attempts
+from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from loushang.coding.package.product_worker_windows_receipt import read_coding_windows_product_worker_receipt_record
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
 from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
@@ -6566,7 +6562,7 @@ try:
     assert str(owner.runtime_owner.product_owner.state_root) == sys.argv[4], (
         "Worker Product state root changed across processes"
     )
-    attempts = inspect_coding_windows_product_worker_provisioning_attempts(
+    attempts = _HISTORY_INVENTORY.inspect_native(
         owner.runtime_owner.product_owner
     )
     recovery = inspect_coding_windows_product_worker_recovery_inventory(
@@ -6906,7 +6902,7 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
 from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_provisioning import open_coding_windows_product_worker_provisioning_state_store
+from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
@@ -6968,7 +6964,7 @@ try:
         request=request, payload_lease=lease,
     )
     plan = receipt_owner.plan_current_native_attempt(receipt, request)
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product, runtime=runtime, selected=selected, receipt=receipt,
         worker_request=request, plan=plan,
     )
@@ -7088,7 +7084,7 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
 from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_provisioning import open_coding_windows_product_worker_provisioning_state_store
+from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
@@ -7135,7 +7131,7 @@ try:
         request=request, payload_lease=lease,
     )
     plan = receipt_owner.plan_current_native_attempt(receipt, request)
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product, runtime=runtime, selected=selected, receipt=receipt,
         worker_request=request, plan=plan,
     )
