@@ -74,6 +74,10 @@ _QueryT = TypeVar("_QueryT", covariant=True)
 _WorkspaceClientT = TypeVar("_WorkspaceClientT", bound=_WorkspaceClient)
 _PinnedClientT = TypeVar("_PinnedClientT", bound=_PinnedWorkspaceClient)
 _CommandClientT = TypeVar("_CommandClientT", bound=_LocalCommandClient)
+_DesiredClientT = TypeVar("_DesiredClientT", bound=_LocalCommandClient)
+_RepairClientT = TypeVar("_RepairClientT", bound=_LocalCommandClient)
+_PreviewQueryT = TypeVar("_PreviewQueryT")
+_ExplanationQueryT = TypeVar("_ExplanationQueryT")
 
 
 class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
@@ -172,4 +176,55 @@ class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
         return open_query(client.workspace, workspace_guard=client.assert_workspace_current)
 
 
-__all__ = ["LegacyRpcHandler", "RpcWorkspaceScope", "legacy_rpc_routes"]
+class RpcWorkspaceManagementScope(
+    Generic[_PinnedClientT, _DesiredClientT, _RepairClientT, _PreviewQueryT, _ExplanationQueryT],
+):
+    """Bind every management route to one admitted Session workspace."""
+
+    def __init__(
+        self,
+        *,
+        witness_attribute: str,
+        witness_type: type[_SessionWorkspaceWitness],
+        unavailable: Callable[[], Exception],
+        open_management: Callable[[Path], _PinnedClientT],
+        open_desired: Callable[[Path], _DesiredClientT],
+        open_package_repair: Callable[[Path], _RepairClientT],
+        open_preview: OpenWorkspaceQuery[_PreviewQueryT],
+        open_explanation: OpenWorkspaceQuery[_ExplanationQueryT],
+    ) -> None:
+        self._scope = RpcWorkspaceScope[_PinnedClientT](unavailable=unavailable)
+        self._witness_attribute = witness_attribute
+        self._witness_type = witness_type
+        self._open_management = open_management
+        self._open_desired = open_desired
+        self._open_package_repair = open_package_repair
+        self._open_preview = open_preview
+        self._open_explanation = open_explanation
+
+    def _read_witness(self, session: object) -> _SessionWorkspaceWitness | None:
+        witness = getattr(session, self._witness_attribute, None)
+        return witness if isinstance(witness, self._witness_type) else None
+
+    def bind_session(self, session: object) -> None:
+        self._scope.bind_session(
+            session, read_witness=self._read_witness, open_client=self._open_management,
+        )
+
+    def bind_management(self, cwd: str) -> _PinnedClientT:
+        return self._scope.client_for(cwd)
+
+    def bind_desired(self, cwd: str) -> _DesiredClientT:
+        return self._scope.command_for(cwd, self._open_desired)
+
+    def bind_package_repair(self, cwd: str) -> _RepairClientT:
+        return self._scope.command_for(cwd, self._open_package_repair)
+
+    def bind_preview(self, cwd: str) -> _PreviewQueryT:
+        return self._scope.query_for(cwd, self._open_preview)
+
+    def bind_explanation(self, cwd: str) -> _ExplanationQueryT:
+        return self._scope.query_for(cwd, self._open_explanation)
+
+
+__all__ = ["LegacyRpcHandler", "RpcWorkspaceManagementScope", "RpcWorkspaceScope", "legacy_rpc_routes"]

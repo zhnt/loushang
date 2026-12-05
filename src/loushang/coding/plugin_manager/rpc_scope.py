@@ -26,42 +26,29 @@ from loushang.coding.plugin_manager.read_sdk import (
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client as open_coding_plugin_management_read_client,
 )
-from loushang.harness.host.rpc.routing import RpcWorkspaceScope
+from loushang.harness.host.rpc.routing import RpcWorkspaceManagementScope
 
 
-class CodingPluginRpcSessionScope:
-    """Pin the current RPC Session's workspace before a Product command runs."""
+class CodingPluginRpcSessionScope(
+    RpcWorkspaceManagementScope[
+        CodingPluginManagementReadClientV1, CodingPluginDesiredRpcClientV1,
+        CodingPackageRepairRpcClientV1, CodingCurrentPreviewQuery,
+        CodingPluginOperationExplanationQuery,
+    ],
+):
+    """Supply Coding's witness and scoped factories to the Harness RPC owner."""
 
     def __init__(self) -> None:
-        self._scope = RpcWorkspaceScope[CodingPluginManagementReadClientV1](unavailable=_unavailable)
-
-    def bind_session(self, session: object) -> None:
-        """Replace the pin on each Host Session bind; invalid input stays dark."""
-
-        self._scope.bind_session(
-            session, read_witness=_workspace_witness,
-            open_client=open_coding_plugin_management_read_client,
+        super().__init__(
+            witness_attribute="coding_product_workspace_witness",
+            witness_type=CodingProductWorkspaceWitnessV1,
+            unavailable=_unavailable,
+            open_management=open_coding_plugin_management_read_client,
+            open_desired=bind_coding_plugin_desired_rpc_client,
+            open_package_repair=bind_coding_package_repair_rpc_client,
+            open_preview=bind_coding_current_preview_query,
+            open_explanation=bind_coding_plugin_operation_explanation_query,
         )
-
-    def bind_management(self, cwd: str) -> CodingPluginManagementReadClientV1:
-        return self._scope.client_for(cwd)
-
-    def bind_desired(self, cwd: str) -> CodingPluginDesiredRpcClientV1:
-        return self._scope.command_for(cwd, bind_coding_plugin_desired_rpc_client)
-
-    def bind_package_repair(self, cwd: str) -> CodingPackageRepairRpcClientV1:
-        return self._scope.command_for(cwd, bind_coding_package_repair_rpc_client)
-
-    def bind_preview(self, cwd: str) -> CodingCurrentPreviewQuery:
-        return self._scope.query_for(cwd, bind_coding_current_preview_query)
-
-    def bind_explanation(self, cwd: str) -> CodingPluginOperationExplanationQuery:
-        return self._scope.query_for(cwd, bind_coding_plugin_operation_explanation_query)
-
-
-def _workspace_witness(session: object) -> CodingProductWorkspaceWitnessV1 | None:
-    witness = getattr(session, "coding_product_workspace_witness", None)
-    return witness if isinstance(witness, CodingProductWorkspaceWitnessV1) else None
 
 
 def _unavailable() -> CodingPluginManagementReadSdkError:
