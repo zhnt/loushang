@@ -11,7 +11,7 @@ import pytest
 
 from loushang.coding.control import SettingsManager
 from loushang.coding.package.source_snapshot import (
-    hold_coding_pre_b_source_configuration,
+    _source_projection,
 )
 
 
@@ -36,7 +36,7 @@ def test_source_projection_preserves_real_scope_values_and_file_evidence(
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    with hold_coding_pre_b_source_configuration(
+    with _source_projection.hold(
         manager,
         global_settings_path=global_path,
         project_settings_path=project_path,
@@ -81,7 +81,7 @@ def test_source_projection_rejects_session_override_even_when_empty(
     )
     manager.update_settings(scope="session", plugin_sources=())
     with pytest.raises(ValueError, match="session Source overrides"):
-        with hold_coding_pre_b_source_configuration(
+        with _source_projection.hold(
             manager,
             global_settings_path=global_path,
             project_settings_path=project_path,
@@ -101,7 +101,7 @@ def test_source_projection_refuses_ambiguous_persistent_json(
         project_settings_path=project_path,
     )
     with pytest.raises(ValueError, match="strict JSON"):
-        with hold_coding_pre_b_source_configuration(
+        with _source_projection.hold(
             manager,
             global_settings_path=global_path,
             project_settings_path=project_path,
@@ -121,7 +121,7 @@ def test_source_projection_refuses_unmapped_future_source_setting(
         project_settings_path=project_path,
     )
     with pytest.raises(ValueError, match="unmapped key"):
-        with hold_coding_pre_b_source_configuration(
+        with _source_projection.hold(
             manager,
             global_settings_path=global_path,
             project_settings_path=project_path,
@@ -151,7 +151,7 @@ def test_source_projection_holds_persistent_writer_locks_through_cutover_scope(
         writer.update_settings(scope="project", plugin_sources=("/plugins/new",))
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        with hold_coding_pre_b_source_configuration(
+        with _source_projection.hold(
             reader,
             global_settings_path=global_path,
             project_settings_path=project_path,

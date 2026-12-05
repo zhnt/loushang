@@ -28,9 +28,6 @@ from loushang.coding.package.product_runtime import (
     _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
 )
-from loushang.coding.package.source_snapshot import (
-    hold_coding_pre_b_source_configuration as hold_coding_pre_b_source_configuration,
-)
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )

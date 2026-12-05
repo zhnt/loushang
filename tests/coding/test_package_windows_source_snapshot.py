@@ -17,8 +17,7 @@ from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.package.source_snapshot import (
-    hold_coding_pre_b_source_configuration,
-    read_coding_settings_patch_without_writes,
+    _source_projection,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -47,7 +46,7 @@ def test_windows_settings_read_accepts_a_previously_modified_file(
     raw = b'{"theme":"dark"}\n'
     path.write_bytes(raw)
 
-    assert read_coding_settings_patch_without_writes(path) == (
+    assert _source_projection.read_patch(path) == (
         True,
         sha256(raw).hexdigest(),
         {"theme": "dark"},
@@ -72,7 +71,7 @@ def test_windows_source_projection_pins_real_settings_and_private_bytes(
         project_settings_path=project_path,
     )
 
-    with hold_coding_pre_b_source_configuration(
+    with _source_projection.hold(
         manager,
         global_settings_path=global_path,
         project_settings_path=project_path,
@@ -139,7 +138,7 @@ def test_windows_source_projection_refuses_session_override_before_creation(
     manager.update_settings(scope="session", plugin_sources=())
 
     with pytest.raises(ValueError, match="session Source overrides"):
-        with hold_coding_pre_b_source_configuration(
+        with _source_projection.hold(
             manager,
             global_settings_path=global_path,
             project_settings_path=project_path,

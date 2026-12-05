@@ -2,17 +2,8 @@
 
 from __future__ import annotations
 
-import os
-from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager
-from pathlib import Path
-
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _LegacySourceProjection,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover import (
-    _hold_windows_private_cutover_directory,
 )
 
 _LEGACY_DISABLE_SETTING = "disabled_plugins"
@@ -50,53 +41,3 @@ _source_projection = _LegacySourceProjection(
         "package_sources",
     ),
 )
-
-
-def hold_coding_pre_b_source_configuration(
-    settings_manager: SettingsManager,
-    *,
-    global_settings_path: Path,
-    project_settings_path: Path,
-    projection_parent: Path,
-) -> AbstractContextManager[Path]:
-    """Hold the frozen Source projection through the complete cutover scope."""
-    return _source_projection.hold(
-        settings_manager,
-        global_settings_path=global_settings_path,
-        project_settings_path=project_settings_path,
-        projection_parent=projection_parent,
-    )
-
-
-def read_coding_settings_patch_without_writes(
-    path: Path,
-) -> tuple[bool, str | None, dict[str, object]]:
-    """Read a settings patch before a Product owner creates its first lock."""
-    return _source_projection.read_patch(path)
-
-
-@contextmanager
-def hold_coding_windows_private_cutover_directory(
-    parent_path: Path,
-    *,
-    prefix: str,
-    projection_contents: bytes | None = None,
-) -> Iterator[Path]:
-    """Hold one exact-ACL Windows temporary cutover directory until empty."""
-
-    if os.name != "nt" or not prefix.startswith("coding-pre-b-"):
-        raise ValueError("Coding Windows cutover directory is unavailable")
-    with _hold_windows_private_cutover_directory(
-        parent_path,
-        prefix=prefix,
-        projection_name=_PROJECTION_NAME,
-        projection_label="Coding Source projection",
-        projection_contents=projection_contents,
-    ) as directory:
-        yield directory
-
-
-__all__ = [
-    "hold_coding_pre_b_source_configuration",
-    "hold_coding_windows_private_cutover_directory",
-]

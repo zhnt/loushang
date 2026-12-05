@@ -18,7 +18,7 @@ from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.package.source_snapshot import (
-    hold_coding_pre_b_source_configuration,
+    _source_projection,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -146,7 +146,7 @@ def test_classification_consumes_locked_persistent_source_projection(
     )
     lifecycle, package = _members(tmp_path)
 
-    with hold_coding_pre_b_source_configuration(
+    with _source_projection.hold(
         manager,
         global_settings_path=global_path,
         project_settings_path=project_path,
