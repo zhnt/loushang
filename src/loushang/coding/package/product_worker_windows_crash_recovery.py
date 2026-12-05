@@ -30,11 +30,11 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
     from . import product_worker_windows_crash_cleanup_review as cleanup
     from . import product_worker_windows_crash_lease_repair as lease
     from . import product_worker_windows_crash_native_settlement as native
-    from . import product_worker_windows_crash_stage_retirement as retirement
     from . import product_worker_windows_installed_backend as backend
     from .product_worker_activation_state import (
         open_coding_windows_product_worker_activation_state_store,
     )
+    from .product_worker_windows_stage_retirement import _CRASH_STAGE
 
     return WindowsProductWorkerCrashRecovery(
         record_type=lease.CodingWindowsWorkerCrashLeaseRepairReviewV1,
@@ -45,7 +45,7 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
         settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,
         evidence_type=evidence.CodingWindowsWorkerCleanupEvidenceAuthority,
         state_store=open_coding_windows_product_worker_activation_state_store,
-        stage_retirement=retirement._operations,
+        stage_retirement=_CRASH_STAGE,
     )
 
 

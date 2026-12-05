@@ -194,9 +194,6 @@ from loushang.coding.package.product_worker_windows_crash_recovery import (
     _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
-from loushang.coding.package.product_worker_windows_crash_stage_retirement import (
-    retire_coding_windows_product_worker_crash_stage,
-)
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
     review_coding_windows_product_worker_crash_stage,
 )
@@ -232,9 +229,6 @@ from loushang.coding.package.product_worker_windows_orphan_review import (
     repair_coding_windows_product_worker_clean_exit_orphan_runtime,
     review_coding_windows_product_worker_orphan_runtime,
 )
-from loushang.coding.package.product_worker_windows_partial_stage_retirement import (
-    retire_coding_windows_product_worker_partial_stage,
-)
 from loushang.coding.package.product_worker_windows_partial_stage_review import (
     review_coding_windows_product_worker_partial_stage,
 )
@@ -266,6 +260,8 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_recovery_inventory,
 )
 from loushang.coding.package.product_worker_windows_stage_retirement import (
+    _CRASH_STAGE,
+    _PARTIAL_STAGE,
     retire_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_stage_review import (
@@ -3533,7 +3529,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             stage_review = review_coding_windows_product_worker_crash_stage(
                 product, attempt_id=attempt_id
             )
-            retired = retire_coding_windows_product_worker_crash_stage(
+            retired = _CRASH_STAGE.retire(
                 product, expected_review=stage_review
             )
             assert retired.attempt_id == attempt_id
@@ -3981,7 +3977,7 @@ def _assert_windows_worker_retired_history_allows_gc(
             partial_review = review_coding_windows_product_worker_partial_stage(
                 product, attempt_id=partial_attempt_id
             )
-            retire_coding_windows_product_worker_partial_stage(
+            _PARTIAL_STAGE.retire(
                 product, expected_review=partial_review
             )
             assert not (
@@ -4477,7 +4473,7 @@ module["_exercise_windows_worker_wheel_transaction"](
         stage_review = review_coding_windows_product_worker_crash_stage(
             product, attempt_id=attempt_id
         )
-        retired = retire_coding_windows_product_worker_crash_stage(
+        retired = _CRASH_STAGE.retire(
             product, expected_review=stage_review
         )
         assert retired.attempt_id == attempt_id
@@ -6764,7 +6760,7 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
-from loushang.coding.package.product_worker_windows_partial_stage_retirement import retire_coding_windows_product_worker_partial_stage
+from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
 from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 
@@ -6785,17 +6781,17 @@ try:
         side_effect=OSError("injected partial directory interruption"),
     ):
         try:
-            retire_coding_windows_product_worker_partial_stage(
+            _PARTIAL_STAGE.retire(
                 product, expected_review=partial_review
             )
         except OSError as error:
             assert str(error) == "injected partial directory interruption"
         else:
             raise AssertionError("Partial retirement interruption was not observed")
-    partial_first = retire_coding_windows_product_worker_partial_stage(
+    partial_first = _PARTIAL_STAGE.retire(
         product, expected_review=partial_review
     )
-    partial_repeated = retire_coding_windows_product_worker_partial_stage(
+    partial_repeated = _PARTIAL_STAGE.retire(
         product, expected_review=partial_review
     )
     offline = inspect_coding_windows_product_worker_offline_recovery(product)
@@ -7195,7 +7191,7 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import Co
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_reserved_review import review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched
 from loushang.coding.package.product_worker_windows_reserved_settlement import settle_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_unlaunched_stage_retirement import retire_coding_windows_product_worker_settled_unlaunched_stage
+from loushang.coding.package.product_worker_windows_stage_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 
 workspace = Path(sys.argv[1])
@@ -7228,13 +7224,13 @@ try:
     unlaunched_review = review_coding_windows_product_worker_settled_unlaunched(product, attempt_id="a" * 32)
     with patch.object(WindowsStageRetirement, "delete_directory_if_empty", side_effect=OSError("injected unlaunched retirement interruption")):
         try:
-            retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
+            _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
         except OSError as error:
             assert "injected unlaunched retirement interruption" in str(error)
         else:
             raise AssertionError("Unlaunched retirement interruption was not observed")
-    retired = retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
-    assert retired == retire_coding_windows_product_worker_settled_unlaunched_stage(product, expected_review=unlaunched_review)
+    retired = _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
+    assert retired == _UNLAUNCHED_STAGE.retire(product, expected_review=unlaunched_review)
     after_retirement = {item.attempt_id: item for item in inspect_coding_windows_product_worker_offline_recovery(product).attempts}
     assert after_retirement["a" * 32].payload_directory_identity is None
     factory = product.factory_for_session(

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
+import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
@@ -182,7 +182,7 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
     monkeypatch.setattr(
         recovery, "_crash_cleanup_history_matches", lambda _r: True
     )
-    operations = retirement._operations
+    operations = retirement._CRASH_STAGE
     monkeypatch.setattr(
         type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
@@ -191,7 +191,7 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
         operations.reviews,
         histories=histories,
     )
-    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
+    monkeypatch.setattr(retirement, "_CRASH_STAGE", replace(operations, reviews=reviews))
     monkeypatch.setattr(
         type(histories),
         "inspect_inventory_under_guard",

@@ -12,6 +12,7 @@ from typing import Literal as Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
+    WindowsWorkerRetirementProofs,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -55,11 +56,6 @@ from .product_worker_windows_supervisor_journal import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product._windows_worker_recovery import (
-        _CompleteWindowsRetirement,
-        _WindowsRetirementProof,
-    )
-
     from .product_worker_windows_orphan_review import (
         CodingWindowsWorkerOrphanRuntimeReviewV1,
     )
@@ -132,26 +128,10 @@ class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
     pass
 
 
-def _load_special_retirements() -> tuple[
-    _WindowsRetirementProof, _WindowsRetirementProof, _WindowsRetirementProof
-]:
-    from . import (
-        product_worker_windows_crash_stage_retirement as crash,
-    )
-    from . import (
-        product_worker_windows_partial_stage_retirement as partial,
-    )
-    from . import (
-        product_worker_windows_unlaunched_stage_retirement as unlaunched,
-    )
+def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
+    from .product_worker_windows_stage_retirement import _retirement_proofs
 
-    return partial._operations, crash._operations, unlaunched._operations
-
-
-def _complete_retirement() -> _CompleteWindowsRetirement:
-    from .product_worker_windows_stage_retirement import _operations
-
-    return _operations
+    return _retirement_proofs()
 
 
 __all__ = [
@@ -201,12 +181,11 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
     reference_type=CodingWindowsWorkerAttemptReferenceV1,
     observation_type=CodingWindowsWorkerAttemptGcObservationV1,
-    complete_retirement=_complete_retirement,
+    retirement_proofs=_load_retirement_proofs,
     inspect_payload_stages=inspect_windows_worker_payload_stages,
     intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
     error_prefix="coding_worker",
-    load_special_retirements=_load_special_retirements,
 )
 
 

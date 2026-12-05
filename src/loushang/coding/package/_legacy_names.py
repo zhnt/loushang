@@ -133,7 +133,6 @@ NAMES = frozenset(
         "product_worker_windows_crash_lease_repair",
         "product_worker_windows_crash_native_settlement",
         "product_worker_windows_crash_recovery",
-        "product_worker_windows_crash_stage_retirement",
         "product_worker_windows_crash_stage_review",
         "product_worker_windows_desired_references",
         "product_worker_windows_gc_history",
@@ -151,7 +150,6 @@ NAMES = frozenset(
         "product_worker_windows_opt_in_owner",
         "product_worker_windows_orphan_review",
         "product_worker_windows_package_references",
-        "product_worker_windows_partial_stage_retirement",
         "product_worker_windows_partial_stage_review",
         "product_worker_windows_payload",
         "product_worker_windows_payload_inventory",
@@ -169,7 +167,6 @@ NAMES = frozenset(
         "product_worker_windows_stage_review",
         "product_worker_windows_supervisor_base",
         "product_worker_windows_supervisor_journal",
-        "product_worker_windows_unlaunched_stage_retirement",
         "source_snapshot",
     )
 )

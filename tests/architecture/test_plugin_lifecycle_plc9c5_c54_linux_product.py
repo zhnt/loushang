@@ -328,12 +328,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
         "loushang.harness.worker.contracts",
     },
-    CODING_ROOT / "package/product_worker_windows_partial_stage_retirement.py": {
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py": {
-        "loushang.harness.worker.contracts",
-    },
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")
 DOCUMENT = Path(
@@ -490,10 +484,8 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     no_effect = fingerprints | {"no_effect_history_matches"}
     proof_members = {
         CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {"launch_matches_intent"},
-        CODING_ROOT / "package/product_worker_windows_crash_stage_retirement.py": fingerprints,
         CODING_ROOT / "package/product_worker_windows_reserved_review.py": no_effect,
         CODING_ROOT / "package/product_worker_windows_stage_retirement.py": fingerprints,
-        CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py": no_effect,
     }
     optional_retirement_proofs = {
         path

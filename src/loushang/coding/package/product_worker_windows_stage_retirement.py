@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsWorkerRetirementProofs,
+)
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerCompleteStageRetirement,
 )
@@ -22,6 +25,15 @@ from loushang.harness.worker.history._windows_recovery import (
 )
 
 from .legacy_windows_receipt import _receipt_io
+from .product_worker_windows_crash_stage_review import (
+    CodingWindowsWorkerCrashStageReviewV1,
+)
+from .product_worker_windows_partial_stage_review import (
+    CodingWindowsWorkerPartialStageReviewV1,
+)
+from .product_worker_windows_reserved_review import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+)
 from .product_worker_windows_stage_review import (
     _STAGE_REVIEWS,
     CodingWindowsWorkerStageReviewV1,
@@ -29,6 +41,14 @@ from .product_worker_windows_stage_review import (
 
 
 class CodingWindowsWorkerStageRetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerPartialStageRetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerUnlaunchedRetirementError(WorkerOperationError):
     pass
 
 
@@ -66,4 +86,23 @@ _operations = WindowsProductWorkerCompleteStageRetirement(
 )
 
 
+_PARTIAL_STAGE = _operations.partial_stage(
+    CodingWindowsWorkerPartialStageReviewV1,
+    error_type=CodingWindowsWorkerPartialStageRetirementError,
+    error_prefix="coding_worker_partial_retirement",
+)
+_CRASH_STAGE = _operations.crash_stage(CodingWindowsWorkerCrashStageReviewV1)
+_UNLAUNCHED_STAGE = _operations.unlaunched_stage(
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    error_type=CodingWindowsWorkerUnlaunchedRetirementError,
+    error_prefix="coding_worker_unlaunched_retirement",
+)
+
 retire_coding_windows_product_worker_complete_stage = _operations.retire
+
+
+def _retirement_proofs() -> WindowsWorkerRetirementProofs:
+    return WindowsWorkerRetirementProofs(
+        partial=_PARTIAL_STAGE, crash=_CRASH_STAGE, unlaunched=_UNLAUNCHED_STAGE,
+        complete=_operations,
+    )
