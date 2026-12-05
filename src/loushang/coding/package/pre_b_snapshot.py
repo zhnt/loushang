@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
+from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package import product_runtime as _product_runtime
 from loushang.coding.package.epoch_layout import (
     resolve_coding_lifecycle_pre_b_members as resolve_coding_lifecycle_pre_b_members,
@@ -84,6 +85,9 @@ _FRESH_BOOTSTRAP = FreshProductBootstrap(
 bind_disposable_coding_product_bootstrap = partial(
     _FRESH_BOOTSTRAP.bind_disposable_workspace,
     layout_for=resolve_coding_plugin_lifecycle_state_layout,
+    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
+        workspace, global_settings_path=global_path,
+    ),
 )
 
 

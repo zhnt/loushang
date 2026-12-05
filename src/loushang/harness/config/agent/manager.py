@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
-from typing import Any, Literal, cast
+from typing import Any, Literal, Self, cast
 
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import ModelSelection
@@ -165,6 +165,31 @@ class PreviewSettingsReader:
 
 class SettingsManager:
     """Manage the standard settings shared by Agent-backed products."""
+
+    @classmethod
+    def for_workspace(
+        cls,
+        workspace: Path | None,
+        *,
+        default_global_path: Callable[[], Path],
+        default_project_path: Callable[[Path], Path],
+        global_settings_path: str | Path | None = None,
+        project_settings_path: str | Path | None = None,
+    ) -> Self:
+        """Open the layered settings using explicit overrides or Product paths."""
+        global_path = (
+            Path(global_settings_path)
+            if global_settings_path is not None
+            else default_global_path()
+        )
+        if project_settings_path is not None:
+            project_settings_path = Path(project_settings_path)
+        elif workspace:
+            project_settings_path = default_project_path(workspace)
+        return cls(
+            global_settings_path=global_path,
+            project_settings_path=project_settings_path,
+        )
 
     def __init__(
         self,

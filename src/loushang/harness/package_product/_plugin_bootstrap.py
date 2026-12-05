@@ -225,16 +225,14 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         workspace: Path,
         *,
         layout_for: Callable[[Path], _FreshLayoutT],
+        open_settings: Callable[[Path, Path], SettingsManager],
         namespace_id: str | None = None,
         runtime_version: str | None = None,
         windows_candidate: bool = False,
     ) -> tuple[SettingsManager, Callable[[], None]]:
         """Bind an isolated workspace for the original Product cutover."""
         layout = layout_for(workspace)
-        settings = SettingsManager(
-            global_settings_path=root / "global-settings.json",
-            project_settings_path=workspace / ".loushang" / "settings.json",
-        )
+        settings = open_settings(workspace, root / "global-settings.json")
 
         def bootstrap() -> None:
             self.first_cutover(
