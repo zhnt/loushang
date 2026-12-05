@@ -12046,3 +12046,35 @@ handoff input. Coding has 40,960 directory lines and 545 attributed
 external lines, or 41,505 total. This is 17,962 below fixed main and 26,505
 above target. The graph retains 110 internal Coding edges. Full P1–P4 and
 native acceptance remain open.
+
+### Live Resume input lookup and historical model outcome
+
+The active Session now delegates query validation, bounded evidence
+selection and typed result construction to the original Harness Transcript
+Writer. The same operation can check a retained staged input against the
+underlying store. Historical observation delegates the nominal input check,
+record limit, binding refusal and selected-path correlation to the existing
+Transcript record codec. It only correlates the first main invocation for
+the exact V1 input. Coding supplies the input digest namespace, Product
+identity and original nominal classes. AppHost retains the active versus
+detached selection, read authorization and transport binding.
+[Writer input lookup](../../../../src/loushang/harness/transcript/_resume_continuation.py)
+[Historical outcome reader](../../../../src/loushang/harness/transcript/_resume_records.py)
+[Coding input contracts](../../../../src/loushang/coding/resume/input_lookup.py)
+
+The same 26 non-live Linux cases passed before and after `ac5abfd97`.
+They include lookup after restart, duplicate input, digest mismatch,
+cancelled and failed model outcomes, Hosted binding, and stale history
+candidate refusal. Direct observations matched public signatures, class
+annotations, field order, slots and pickle bytes. Invalid query and
+history types, invalid and unknown binding status, and the record limit
+at 65,536 and 65,537 also matched. Scoped Ruff and mypy passed.
+
+The Coding portion removed 31 lines and added 18 for nominal compatibility,
+imports and delegation, for 13 net fewer. Harness added 70 net lines,
+including the shared query and result fields, typed observation inputs
+and result binding. Production Python gained 57 lines overall. Coding
+has 40,947 directory lines and 545 externally attributed lines, or
+41,492 total. This is 17,975 below fixed main and 26,492 above target.
+The graph retains 110 internal Coding edges. Full P1–P4, the remaining
+native platform routes and the final ownership review remain open.
