@@ -144,6 +144,17 @@ Coding 目录为 37,790 行，目录外归属 521 行，共 38,311 行。较固�
 21,156 行，距 15,000 行还有 23,311 行。
 [AppHost 身份策略](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
 
+在 `0ca7fa2f4` 复核 P3 的冻结用例，Hosted Work 的 48 项和恢复准备交接的 37 项
+全部通过。Catalog 的两个旧探针合计 22 项通过、44 项失败。四个有代表性的场景
+正常完成，事件计数一致，冻结轨迹中仍有当前 scope 新增字段、创建身份路径和 source ID
+差异。原冻结结果保持原样，以上差异仍计入 Catalog 整体验收缺口。
+
+`a52743e69` 将 Continuity 的存储布局观察改为沿继承链读取真实字段。原探针曾只读
+Coding 子类这一层，AppHost 接管字段后该层为空。现有字段、无实例字典、接口签名和
+原清理轨迹仍以同一份冻结夹具核对，全部 23 项通过。当前逻辑工作区通过 3 项生产入口
+回归，覆盖目录丢失、重新绑定和删除。
+[Continuity 冻结探针](../../../../tests/coding/probe_hosted_continuity_prefix_compatibility.py)
+
 ### 普通和一次性工作区共用设置装配
 
 `d1cb19147` 将全局与项目设置的覆盖顺序、Path 归一化和 SettingsManager 构造
@@ -813,6 +824,20 @@ Coding 归属 38,126 行，其中目录内 37,605 行、目录外 521 行。较�
 三条路径共 759 组迁移前后对照一致。定向 Ruff 与 mypy 通过。
 计算器与仓库的候选回归 38 项通过，覆盖严格 JSON、拒绝、重试及历史提案重放。
 最终候选的交互式 Goal 与兼容回归 15 项通过，包含 TUI 和 Hosted 生产入口。
+
+### Hosted Repository Goal 的冻结清单准入
+
+`7b667c085` 将 Hosted 任务的需求集合、正文和必需预算检查归入原 HarnessWork
+任务准入，`2dbc50f68` 通过任务类型读取预算解码器。独立的产品 Profile 提供
+需求 ID、拒绝文案和限额，提案和 Hosted 准入复用同一套 ID。清单摘要、需求校验、
+预算和工作区读取沿用原顺序。16 组修改前后对照的签名、接纳、拒绝类型和文案一致，
+包含需求重复、错误预算及多项输入同时无效。相同的 24 项仓库回归在迁移前后通过，
+最终解码器调用形式另通过真实 Hosted 成功和预算缺失拒绝两项回归。
+[HarnessWork 任务准入](../../../../src/loushang/harnesswork/integrations/repository_task.py)
+
+Coding 净减 2 行，HarnessWork 净增 11 行，系统生产 Python 净增 9 行。Coding
+归属 38,092 行，其中目录内 37,571 行、目录外 521 行。较固定基线少 21,375 行，
+较本地 `main` 少 1,299 行，距目标还差 23,092 行。
 
 ### Package Product 直接从接纳记录推导旧插件状态
 
