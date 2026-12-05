@@ -115,7 +115,6 @@ from loushang.harnesswork.types import (
     WorkRunSpec,
     WorkStepSpec,
 )
-from loushang.method.runtime import resolve_method_policy
 
 if TYPE_CHECKING:
     from loushang.harness.extensions.runner import ExtensionRunner
@@ -2092,6 +2091,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
 
     _allowances: dict[str, PlanningModelAllowance]
     _task_allowance_type: ClassVar[type[PlanningModelAllowance]]
+    _select_task_method: ClassVar[Callable[[str | None, object], str | None]]
 
     @property
     def _task_policy(self) -> _InteractiveTaskPolicy:
@@ -2132,12 +2132,7 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
             ):
                 raise GoalError("finish or abandon the current Goal before creating another")
             contract = task.data()
-            method_policy = resolve_method_policy(
-                explicit_method=task.method,
-                disabled=False,
-                settings_manager=self._session.settings_manager,
-            )
-            method = method_policy.selected_method if method_policy.mode != "off" else None
+            method = self._select_task_method(task.method, self._session.settings_manager)
             contract["method"] = method
             policy = self._task_policy
             contract["method_identity"] = policy.method_identity(method)

@@ -10,13 +10,15 @@ from types import MappingProxyType, SimpleNamespace
 from typing import Any, TypeVar, cast
 from uuid import uuid4
 
-from loushang.agent.model_transport import prepared_request_conformant
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harness.session import response_proof as _proof
-from loushang.harness.session.call_allowance import ModelCallAllowance
+from loushang.harness.session.call_allowance import (
+    ModelCallAllowance,
+    conforming_default_stream,
+)
 from loushang.harness.session.response_proof import ResponseBoundary
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileLayout,
@@ -77,18 +79,12 @@ class PlanningModelAllowance(ModelCallAllowance):
     @classmethod
     def from_stream(cls, delegate, *, total_limit=None, max_output_tokens=None, checkpoint=None):
         """Bind the existing Session transport without replacing its authority."""
-        from loushang.ai.api import stream as standard_stream
-
-        if delegate is standard_stream:
-            @prepared_request_conformant
-            async def standard_delegate(model, context, options=None):
-                return await delegate(model, context, options)
-
-            transport = standard_delegate
-        else:
-            transport = delegate
         owner = cls.__new__(cls)
-        owner._initialize(transport, total_limit=total_limit, max_output_tokens=max_output_tokens)
+        owner._initialize(
+            conforming_default_stream(delegate),
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+        )
         owner._checkpoint = checkpoint
         return owner
 
