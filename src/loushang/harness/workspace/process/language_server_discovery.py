@@ -71,7 +71,7 @@ def language_server_config_paths(
     """Read the active settings roots before opening any server declarations."""
     global_base = getattr(settings_manager, "global_base_dir", None)
     project_base = getattr(settings_manager, "project_base_dir", None)
-    global_config = Path(global_base) / "lsp.json" if global_base is not None else False
+    global_config: ConfigPath = Path(global_base) / "lsp.json" if global_base is not None else False
     project_config = Path(project_base) / "lsp.json" if project_base is not None else default_project()
     return global_config, project_config
 
