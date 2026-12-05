@@ -156,7 +156,7 @@ def register_worker_wheel_command(
     *,
     name: str,
     native_platforms: tuple[str, ...],
-    dependency_limit: int,
+    dependency_help: str,
 ) -> None:
     worker = commands.add_parser(
         name,
@@ -172,7 +172,7 @@ def register_worker_wheel_command(
     worker.add_argument("--wheel-tag")
     worker.add_argument(
         "--dependency", action="append", default=[],
-        help=f"exact project==version candidate dependency (up to {dependency_limit})",
+        help=dependency_help,
     )
     worker.add_argument("--output-dir", default="dist")
 

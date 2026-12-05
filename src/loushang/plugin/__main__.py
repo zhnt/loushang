@@ -101,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _DATA_AUTHOR_CLI.register(commands)
     register_worker_wheel_command(
         commands, name=_WORKER_COMMAND, native_platforms=tuple(_WORKER_TAGS),
-        dependency_limit=3,
+        dependency_help="exact project==version candidate dependency (up to three)",
     )
     args = parser.parse_args(argv)
     author_status = _DATA_AUTHOR_CLI.dispatch(parser, args)
