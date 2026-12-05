@@ -14,6 +14,7 @@ from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.product_worker_activation_state import (
+    CodingWindowsWorkerActivationStateStore,
     open_coding_windows_product_worker_activation_state_store,
 )
 from loushang.coding.package.product_worker_windows_activation_state_journal import (
@@ -24,7 +25,7 @@ from loushang.coding.package.product_worker_windows_gc_history import (
 )
 from loushang.coding.package.product_worker_windows_pending_host import (
     CodingWindowsWorkerPendingHostError,
-    _require_windows_host_c5_recovered,
+    _recovery_required,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     inspect_coding_windows_product_worker_offline_recovery,
@@ -96,7 +97,9 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
             journal = CodingWindowsWorkerActivationStateJournal(product)
             assert journal.load() is None
             assert journal.load_with_presence_read_only() == (False, None)
-            _require_windows_host_c5_recovered(product)
+            CodingWindowsWorkerActivationStateStore.require_recovered(
+                product, failure=_recovery_required,
+            )
             assert journal.retained_attempts_read_only() == ()
             assert not any(
                 name.startswith("worker-activation-state")
@@ -117,7 +120,9 @@ def test_windows_product_c5_state_reopens_and_refuses_complete_record_loss(
                     journal._prepare_lock(root, acl)
             assert journal.load_with_presence_read_only() == (True, None)
             with pytest.raises(CodingWindowsWorkerPendingHostError) as existing_c5:
-                _require_windows_host_c5_recovered(product)
+                CodingWindowsWorkerActivationStateStore.require_recovered(
+                    product, failure=_recovery_required,
+                )
             assert existing_c5.value.code == (
                 "coding_worker_pending_c5_owner_requires_recovery"
             )

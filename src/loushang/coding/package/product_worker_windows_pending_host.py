@@ -13,7 +13,6 @@ from loushang.harness.worker._ordinary_prepare import (
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
-from .product_worker_activation_state import CodingWindowsWorkerActivationStateStore
 from .product_worker_windows_payload import CodingWindowsProductWorkerPendingLaunchV1
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
@@ -33,9 +32,6 @@ _PENDING_POLICY = PendingWorkerSessionPolicy(
 
 
 _recovery_required = partial(_PENDING_POLICY.failure, "c5_owner_requires_recovery")
-_require_windows_host_c5_recovered = partial(
-    CodingWindowsWorkerActivationStateStore.require_recovered, failure=_recovery_required,
-)
 
 
 _PENDING_INPUTS = bind_pending_session_inputs(
