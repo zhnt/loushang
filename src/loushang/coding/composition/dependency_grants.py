@@ -6,8 +6,7 @@ from pathlib import Path
 
 from loushang.coding import _plugins as _coding_plugin_sources
 from loushang.harness.resources.packages.materializer import (
-    collect_source_identities,
-    resolve_exact_source_grant,
+    ExactSourceDependencyGrantResolver,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     resolve_installed_product_root,
@@ -57,7 +56,7 @@ def coding_plugin_distribution_evidence_resolver() -> (
     return InstalledPythonDistributionEvidenceResolver(allow_editable=True)
 
 
-class CoDistributedPluginDependencyGrantResolver:
+class CoDistributedPluginDependencyGrantResolver(ExactSourceDependencyGrantResolver):
     """Recognize only Coding's exact checked-in executable Plugin sources."""
 
     def __init__(
@@ -77,20 +76,8 @@ class CoDistributedPluginDependencyGrantResolver:
                 coding_arch_source,
                 "coding_arch_plugin_source_mismatch",
             )
-        self._source_identities = collect_source_identities(
-            sources, source_label=_SOURCE_LABEL
-        )
-
-    def resolve(
-        self,
-        *,
-        plugin_id: str,
-        source_identity: str,
-    ) -> tuple[str, ...]:
-        return resolve_exact_source_grant(
-            self._source_identities,
-            plugin_id=plugin_id,
-            source_identity=source_identity,
+        super().__init__(
+            sources,
             distribution=_LOUSHANG_DISTRIBUTION,
             source_label=_SOURCE_LABEL,
         )
