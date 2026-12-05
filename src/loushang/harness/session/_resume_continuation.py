@@ -122,6 +122,39 @@ IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
 _HistoryHeaderT = TypeVar("_HistoryHeaderT", bound=_ResumeHistoryHeader)
 _HistoryPreviewT = TypeVar("_HistoryPreviewT")
+_HistoryBindingT = TypeVar("_HistoryBindingT")
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeHistoryPreviewRecord(Generic[_HistoryHeaderT, _HistoryBindingT, IntentT]):
+    """Read-only history and the evidence for the selected intent."""
+
+    header_preview: _HistoryHeaderT
+    records: tuple[AgentTranscriptRecord, ...]
+    selected_records: tuple[AgentTranscriptRecord, ...]
+    selected_leaf_id: str | None
+    startup: dict[str, object] | None
+    provenance_conflict: bool
+    binding_status: Literal["none", "bound", "unknown_version", "invalid"]
+    binding: _HistoryBindingT | None
+    selected_ancestry_digest: str | None
+    source_fingerprint: str
+    source_content_digest: str
+    activation_status: Literal["none", "pending", "unknown_version", "invalid"] = "none"
+    pending_activation_attempt: IntentT | None = None
+    pending_activation_record_id: str | None = None
+    status: Literal["preview"] = "preview"
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeRecentPageRecord(Generic[_HistoryHeaderT]):
+    """Bounded tail display with the original source fingerprint."""
+
+    header_preview: _HistoryHeaderT
+    records: tuple[AgentTranscriptRecord, ...]
+    source_fingerprint: str
+    bytes_read: int
+    status: Literal["unverified_tail_preview"] = "unverified_tail_preview"
 
 
 def read_resume_history_header(
@@ -218,6 +251,37 @@ def require_activation_owner_reference(reference: _ActivationOwnerRef, *, input_
     if not is_resume_digest(reference.fingerprint):
         label = "input" if input_only else "owner"
         raise ValueError(f"activation {label} fingerprint is invalid")
+
+
+_ACTIVATION_GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
+
+
+@dataclass(frozen=True, slots=True)
+class _ActivationOwnerSelectionRecord:
+    """Selection identity observed by the original owner."""
+
+    owner_id: str
+    fingerprint: str
+    generation: str
+
+    def __post_init__(self) -> None:
+        require_activation_owner_reference(self)
+        if (
+            type(self.generation) is not str
+            or _ACTIVATION_GENERATION.fullmatch(self.generation) is None
+        ):
+            raise ValueError("activation owner generation is invalid")
+
+
+@dataclass(frozen=True, slots=True)
+class _ActivationOwnerInputRecord:
+    """A fingerprint of one dependency observed by its original owner."""
+
+    owner_id: str
+    fingerprint: str
+
+    def __post_init__(self) -> None:
+        require_activation_owner_reference(self, input_only=True)
 
 
 _RefT = TypeVar("_RefT", bound=_ActivationOwnerRef)
@@ -612,6 +676,26 @@ _PlanHistoryT = TypeVar("_PlanHistoryT", bound=_DisplayedPlanHistory)
 _PlanInputT = TypeVar("_PlanInputT", bound=_PlanInputRef)
 _ActivationPlanT = TypeVar("_ActivationPlanT", bound=_RecordedActivationPlan)
 _ResumeCompositionT = TypeVar("_ResumeCompositionT", bound=_FingerprintedComposition)
+_PlanComparisonT = TypeVar("_PlanComparisonT", bound=_PlanCompositionComparison)
+_PlanSelectionT = TypeVar("_PlanSelectionT", bound=_ActivationSelectionRef)
+
+
+@dataclass(frozen=True, slots=True)
+class _SessionActivationPlanRecord(Generic[_PlanComparisonT, _PlanInputT, _PlanSelectionT]):
+    """Bounded Plan evidence awaiting live admission and owner validation."""
+
+    plan_id: str
+    session_id: str
+    selected_leaf_id: str | None
+    source_fingerprint: str
+    source_content_digest: str
+    ancestry_digest: str | None
+    workspace_root: str
+    composition_comparison: _PlanComparisonT
+    owner_inputs: tuple[_PlanInputT, ...]
+    owner_selections: tuple[_PlanSelectionT, ...]
+    status: Literal["needs_final_validation", "unavailable"]
+    schema_version: int = 1
 
 
 _PlanHistoryCo = TypeVar("_PlanHistoryCo", bound=_DisplayedPlanHistory, covariant=True)

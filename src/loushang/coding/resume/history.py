@@ -29,6 +29,8 @@ from loushang.harness.conversation import (
     ConversationRepository as ConversationRepository,
 )
 from loushang.harness.session._resume_continuation import (
+    _ResumeHistoryPreviewRecord,
+    _ResumeRecentPageRecord,
     read_resume_history_header,
     read_resume_history_preview,
     read_resume_recent_page,
@@ -36,7 +38,6 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.transcript.session_catalog import (
     read_agent_transcript_bounded_preview as read_agent_transcript_bounded_preview,
 )
-from loushang.harness.transcript.types import AgentTranscriptRecord
 
 MAX_CODING_RESUME_HISTORY_BYTES = 64 * 1024 * 1024
 
@@ -51,35 +52,23 @@ class CodingResumeHeaderPreview:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResumeHistoryPreview:
+class CodingResumeHistoryPreview(
+    _ResumeHistoryPreviewRecord[
+        CodingResumeHeaderPreview, CodingRuntimeBindingV1 | CodingRuntimeBindingV2, CodingActivationAttemptV1
+    ]
+):
     """A bounded read-only transcript snapshot, never an execution snapshot."""
 
     header_preview: CodingResumeHeaderPreview
-    records: tuple[AgentTranscriptRecord, ...]
-    selected_records: tuple[AgentTranscriptRecord, ...]
-    selected_leaf_id: str | None
-    startup: dict[str, object] | None
-    provenance_conflict: bool
-    binding_status: Literal["none", "bound", "unknown_version", "invalid"]
     binding: CodingRuntimeBindingV1 | CodingRuntimeBindingV2 | None
-    selected_ancestry_digest: str | None
-    source_fingerprint: str
-    source_content_digest: str
-    activation_status: Literal["none", "pending", "unknown_version", "invalid"] = "none"
     pending_activation_attempt: CodingActivationAttemptV1 | None = None
-    pending_activation_record_id: str | None = None
-    status: Literal["preview"] = "preview"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingResumeRecentPage:
+class CodingResumeRecentPage(_ResumeRecentPageRecord[CodingResumeHeaderPreview]):
     """A bounded tail display; its records are not a selected ancestry."""
 
     header_preview: CodingResumeHeaderPreview
-    records: tuple[AgentTranscriptRecord, ...]
-    source_fingerprint: str
-    bytes_read: int
-    status: Literal["unverified_tail_preview"] = "unverified_tail_preview"
 
 
 def inspect_coding_resume_header(

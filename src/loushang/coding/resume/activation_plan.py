@@ -6,7 +6,6 @@ discardable and never constitutes Writer, Plugin, Approval, or Worker authority.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,7 +34,9 @@ from loushang.coding.resume.history import (
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._resume_continuation import (
     ResumeActivationPlanner,
-    require_activation_owner_reference,
+    _ActivationOwnerInputRecord,
+    _ActivationOwnerSelectionRecord,
+    _SessionActivationPlanRecord,
 )
 from loushang.harness.session._resume_continuation import (
     checked_activation_plan_owner_refs as checked_activation_plan_owner_refs,
@@ -49,9 +50,6 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session._resume_continuation import (
     resume_plan_matches_history as resume_plan_matches_history,
 )
-
-_GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
-
 
 _ACTIVATION_PLAN_MAX_REFS = 64
 _ACTIVATION_PLAN_MAX_BYTES = 32 * 1024
@@ -68,49 +66,24 @@ class ResumePlanStaleError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class ActivationOwnerSelectionRefV1:
+class ActivationOwnerSelectionRefV1(_ActivationOwnerSelectionRecord):
     """Redacted reference to a selection computed by its original owner."""
 
-    owner_id: str
-    fingerprint: str
-    generation: str
-
-    def __post_init__(self) -> None:
-        require_activation_owner_reference(self)
-        if (
-            type(self.generation) is not str
-            or _GENERATION.fullmatch(self.generation) is None
-        ):
-            raise ValueError("activation owner generation is invalid")
-
 
 @dataclass(frozen=True, slots=True)
-class ActivationOwnerInputRefV1:
+class ActivationOwnerInputRefV1(_ActivationOwnerInputRecord):
     """Redacted input dependency only; it cannot prove a selected Resource."""
 
-    owner_id: str
-    fingerprint: str
-
-    def __post_init__(self) -> None:
-        require_activation_owner_reference(self, input_only=True)
-
 
 @dataclass(frozen=True, slots=True)
-class SessionActivationPlanV1:
+class SessionActivationPlanV1(
+    _SessionActivationPlanRecord[CodingResumeCompositionComparisonV1, ActivationOwnerInputRefV1, ActivationOwnerSelectionRefV1]
+):
     """Immutable Plan evidence awaiting live owner validation and admission."""
 
-    plan_id: str
-    session_id: str
-    selected_leaf_id: str | None
-    source_fingerprint: str
-    source_content_digest: str
-    ancestry_digest: str | None
-    workspace_root: str
     composition_comparison: CodingResumeCompositionComparisonV1
     owner_inputs: tuple[ActivationOwnerInputRefV1, ...]
     owner_selections: tuple[ActivationOwnerSelectionRefV1, ...]
-    status: Literal["needs_final_validation", "unavailable"]
-    schema_version: int = 1
 
 
 _activation_planner: ResumeActivationPlanner[
