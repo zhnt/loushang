@@ -131,8 +131,8 @@ from loushang.harness.session.capability_composition_inputs import (
     validate_session_capability_composition_closure,
 )
 from loushang.harness.session.composition_evidence import (
-    _CompositionSetPlanRecord,
     _capture_worker_startup_selection,
+    _CompositionSetPlanRecord,
     read_composition_receipt,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
