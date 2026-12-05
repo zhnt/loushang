@@ -130,6 +130,7 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
         APPHOST / "integrations/_session_projection.py": {
             "SessionEventKindV1",
+            "SessionEventV1",
             "SessionIdentityV1",
             "TranscriptRecordKindV1",
             "TranscriptRecordV1",
@@ -141,6 +142,9 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
     }
     hosted_contract_values = {
+        APPHOST / "integrations/_fixed_method.py": {
+            "method_work": {"method_identifier"},
+        },
         APPHOST / "integrations/resource_tools.py": {
             "protocol": {"AppServiceError"},
         },
