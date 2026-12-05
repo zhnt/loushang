@@ -19,9 +19,11 @@ from typing import (
     cast,
 )
 
-from loushang.foundation.observability import log_context
 from loushang.harness.approval import ApprovalOutcome
 from loushang.harness.continuity import StableContinuityReference
+from loushang.harness.diagnostics.observability_runtime import (
+    session_interaction_log_context,
+)
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.presentation import RenderableToolDefinition
 from loushang.harness.session import (
@@ -366,7 +368,7 @@ class AgentScreenSessionBinding:
                 action_host=controls.action_host,
                 build_surface=controls.build_surface,
                 startup=startup,
-                interaction_context=log_context(
+                interaction_context=session_interaction_log_context(
                     session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
                 ),
                 profile=profile,
@@ -1160,7 +1162,7 @@ class AgentPlainConversationApplicationBinding:
         startup = await load_startup()
         return cls(
             session=session, renderer=renderer, startup=startup,
-            interaction_context=log_context(
+            interaction_context=session_interaction_log_context(
                 session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
             ),
             build_app=lambda renderer, emit: build_app(startup, renderer, emit),
