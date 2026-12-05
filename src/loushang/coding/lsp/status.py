@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
-)
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.workspace.process.language_server_supervision import (
     LanguageServerRuntimeStatus,
     LanguageServerSessionStatus,

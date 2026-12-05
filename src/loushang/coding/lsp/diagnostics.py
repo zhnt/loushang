@@ -10,12 +10,10 @@ from typing import Protocol
 
 from loushang.coding.lsp.model import CodeDiagnostic, CodeRange, LspProtocolError
 from loushang.coding.lsp.positions import parse_lsp_range, to_public_range
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.diagnostics.language_server import (
     LanguageServerDiagnosticInbox,
     LanguageServerDiagnosticSnapshot,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
 )
 
 DEFAULT_MAX_DIAGNOSTIC_DOCUMENTS = 128

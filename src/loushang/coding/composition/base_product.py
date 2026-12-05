@@ -31,6 +31,7 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.coding.package.legacy_data_trust import (
     permits_external_data_owner as permits_external_data_owner,
 )
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
@@ -51,9 +52,6 @@ from loushang.harness.resource_catalog.product_snapshot_source import (
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     capture_selected_resource_bodies as capture_selected_resource_bodies,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
 )
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,

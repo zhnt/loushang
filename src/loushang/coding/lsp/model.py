@@ -7,10 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.diagnostics.language_server import LanguageServerDiagnostic
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
-)
 from loushang.harness.workspace.process.language_server_config import (
     LanguageServerDefinition,
 )
