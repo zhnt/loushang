@@ -12871,3 +12871,34 @@ Coding has 39,347 directory lines plus 545 attributed outside the directory,
 for 39,892, which is 19,575 below fixed main and 24,892 above target. The
 27 Coding groups still have 110 internal import edges. Full P1–P4 acceptance
 remains open.
+
+### Direct Session Product factory ownership
+
+The existing fenced Product selection now constructs the one-Session
+selection, transfers the factory with its owner, and settles either owner
+when startup refuses it. Ordinary direct startup and Hosted fallback call
+that operation through the existing Writer guard. Detached Resume uses it
+only when there is no admitted application selection; when an application
+selection exists, Resume borrows its factory. Worker admission still requires
+its original application owner on the Resume route. Coding supplies the
+nominal factory type, platform selection, and session settings. The old
+private Coding selection method and separate shared transfer step have
+exited.
+[Harness factory selection](../../../../src/loushang/harness/package_product/_application_runtime.py)
+[Coding Writer admission](../../../../src/loushang/coding/composition/bootstrap.py)
+
+The same 13 targeted cases passed before and after on Linux, covering
+ordinary startup, Hosted legacy settings and retryable cleanup, and
+Resume success, application-owner revocation and cancellation. Eight
+controlled traces match factory selection, lease transfer, legacy close,
+failure cleanup order and the original error notes. Scoped Ruff and mypy
+passed. There is no new native Windows evidence.
+
+Coding removed 23 lines and added six. Harness added six net lines and no
+compatibility adapter was added. The system is down 11 lines in
+`e11a64129`. Composition has 4,547 lines, in-degree 12 and out-degree 14.
+Package has 12,715 lines, in-degree 12 and out-degree seven. The Coding
+directory has 39,330 physical Python lines plus 545 externally attributed
+lines, for 39,875. That is 19,592 below fixed main and 24,875 above target.
+There are 110 internal component import edges. Full P1–P4 acceptance
+remains open.
