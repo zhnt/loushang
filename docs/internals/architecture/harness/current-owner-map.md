@@ -11732,3 +11732,27 @@ Coding removed 30 lines and added 11. Harness added 44 net lines, for
 Resume has 2,019. Coding totals 41,078 directory lines plus 545 externally
 attributed lines, or 41,623 in total. That is 17,844 below fixed main and
 26,623 above target. Full P1–P4 and native acceptance remain open.
+
+### Package startup Catalog preflight
+
+The existing Harness Package startup profile now checks the supplied Catalog
+assembly type before service preparation. After composition resolution, it
+matches the admitted invocation's composition, Resource policy and sandbox
+mode, then checks the custom assembly against the standard source policy.
+These checks run before host probing, Package selection and Plugin preparation.
+Coding still selects the canonical invocation and source policies.
+[Harness Package startup profile](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[Coding Session startup](../../../../src/loushang/coding/composition/bootstrap.py)
+
+Baseline `d000a64d1` passed 12 focused Linux cases. With the implementation in
+`e0723fbec` and request type import in `b4dd105b7`, the same 12 and one
+additional test that reaches real custom Catalog assembly passed. These
+cover legacy conflict refusal, unbound Package lease release and ordinary
+Package activation. All 108 paired preflight outcomes matched, including
+the order and messages of 83 refusals. Scoped Ruff and mypy passed.
+
+Coding removed 39 lines and added 11. Harness gained 45 lines, for a net
+increase of 17 production lines. Composition has 4,699 lines. Coding
+has 41,050 directory lines and 545 externally attributed lines, or 41,595
+total. This is 17,872 below fixed main and 26,595 above target. Full P1–P4
+and native acceptance remain open.
