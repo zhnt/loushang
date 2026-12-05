@@ -229,9 +229,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {
         'loushang.harness.worker.history._windows_stage_review_wire',
     },
-    CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py": {
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_history_checkpoint.py": {
         "loushang.harness.worker.history._checkpoint_commands",
         "loushang.harness.worker.history._checkpoint_history",

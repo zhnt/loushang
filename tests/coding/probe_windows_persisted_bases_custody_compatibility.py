@@ -24,9 +24,6 @@ import loushang.harness.resources.packages._private_receipts_windows as receipt_
 from loushang.coding.package.product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
 )
-from loushang.coding.package.product_worker_windows_history_cutover_preflight import (
-    review_coding_windows_worker_history_cutover_candidate,
-)
 from loushang.coding.package.product_worker_windows_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
@@ -419,7 +416,9 @@ def observe(spec, monkeypatch):
                     history.WindowsProductWorkerHistoryCommands,
                     "checkpoint_under_guard", reprove_checkpoint,
                 )
-                outcome = review_coding_windows_worker_history_cutover_candidate(product)
+                outcome = code._PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
             elif spec.get("under"):
                 outcome = (
                     code._read_coding_windows_worker_persisted_bases_under_gc_guard(

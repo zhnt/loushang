@@ -180,9 +180,6 @@ from loushang.coding.package.product_worker_windows_backend_release import (
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
-from loushang.coding.package.product_worker_windows_crash_c5_settlement import (
-    settle_coding_windows_product_worker_crash_c5,
-)
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     review_coding_windows_product_worker_crash_cleanup,
 )
@@ -194,6 +191,7 @@ from loushang.coding.package.product_worker_windows_crash_native_settlement impo
     settle_coding_windows_product_worker_crash_native,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
+    _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
 from loushang.coding.package.product_worker_windows_crash_stage_retirement import (
@@ -201,9 +199,6 @@ from loushang.coding.package.product_worker_windows_crash_stage_retirement impor
 )
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
     review_coding_windows_product_worker_crash_stage,
-)
-from loushang.coding.package.product_worker_windows_crash_supervisor_settlement import (
-    settle_coding_windows_product_worker_crash_supervisor,
 )
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
@@ -3419,7 +3414,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             != "process_settled"
         )
         with pytest.raises(ValueError, match="incomplete"):
-            settle_coding_windows_product_worker_crash_c5(
+            _recovery_program().settle_c5(
                 product, attempt_id=attempt_id
             )
         assert first.orphan_review.native_job_absent is True
@@ -3517,7 +3512,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 == c5_settled
             )
         else:
-            supervisor = settle_coding_windows_product_worker_crash_supervisor(
+            supervisor = _recovery_program().settle_supervisor(
                 product, expected_review=first
             )
             assert supervisor is not None and supervisor.process_settled
@@ -3547,14 +3542,14 @@ module["_exercise_windows_worker_wheel_transaction"](
                 return_value=False,
             ):
                 with pytest.raises(ValueError, match="incomplete"):
-                    settle_coding_windows_product_worker_crash_c5(
+                    _recovery_program().settle_c5(
                         product, attempt_id=attempt_id
                     )
-            c5_settled = settle_coding_windows_product_worker_crash_c5(
+            c5_settled = _recovery_program().settle_c5(
                 product, attempt_id=attempt_id
             )
             assert (
-                settle_coding_windows_product_worker_crash_c5(
+                _recovery_program().settle_c5(
                     product, attempt_id=attempt_id
                 )
                 == c5_settled
@@ -3903,18 +3898,12 @@ def _assert_windows_worker_retired_history_allows_gc(
         CodingWindowsWorkerC5SemanticBaseV1,
     )
     from loushang.coding.package.product_worker_windows_checkpoint import (
+        _HISTORY_COMMANDS,
         publish_coding_windows_worker_history_checkpoint,
         read_coding_windows_worker_history_checkpoint,
     )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
-    )
-    from loushang.coding.package.product_worker_windows_history_bases import (
-        publish_coding_windows_worker_history_bases,
-        read_coding_windows_worker_history_bases,
-    )
-    from loushang.coding.package.product_worker_windows_history_cutover_preflight import (
-        review_coding_windows_worker_history_cutover_candidate,
     )
     from loushang.coding.package.product_worker_windows_history_cutover_record import (
         WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
@@ -3938,6 +3927,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         review_coding_windows_worker_package_references,
     )
     from loushang.coding.package.product_worker_windows_persisted_bases import (
+        _PERSISTED_HISTORY,
         _read_coding_windows_worker_persisted_bases_under_gc_guard,
         read_coding_windows_worker_persisted_bases,
         read_coding_windows_worker_persisted_cutover,
@@ -4225,7 +4215,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint = publish_coding_windows_worker_history_checkpoint(product)
         assert read_coding_windows_worker_history_checkpoint(product) == checkpoint
         with pytest.raises(ValueError, match="base is absent"):
-            read_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage = product.state_root / "worker-history-base-opt-in-v1.json.stage"
         with (
             patch(
@@ -4234,17 +4224,17 @@ def _assert_windows_worker_retired_history_allows_gc(
             ),
             pytest.raises(OSError, match="injected base publication interruption"),
         ):
-            publish_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=True)
         assert base_stage.read_bytes() == joined.opt_in.to_bytes()
         with pytest.raises(ValueError, match="history stage remains"):
-            read_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage.write_bytes(b"changed")
         with pytest.raises(ValueError, match="base source changed"):
-            publish_coding_windows_worker_history_bases(product)
+            _HISTORY_COMMANDS.history_bases(product, publish=True)
         assert not (product.state_root / "worker-history-base-receipt-v1.json").exists()
         base_stage.write_bytes(joined.opt_in.to_bytes())
-        assert publish_coding_windows_worker_history_bases(product) == checkpoint
-        assert read_coding_windows_worker_history_bases(product) == checkpoint
+        assert _HISTORY_COMMANDS.history_bases(product, publish=True) == checkpoint
+        assert _HISTORY_COMMANDS.history_bases(product, publish=False) == checkpoint
         assert not base_stage.exists()
         persisted = read_coding_windows_worker_persisted_bases(product)
         assert persisted.checkpoint == checkpoint
@@ -4254,7 +4244,9 @@ def _assert_windows_worker_retired_history_allows_gc(
         marker = CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
             persisted
         )
-        assert review_coding_windows_worker_history_cutover_candidate(product) == marker
+        assert _PERSISTED_HISTORY.review_cutover_candidate(
+            product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+        ) == marker
         base_path = product.state_root / "worker-history-base-opt-in-v1.json"
         base_bytes = base_path.read_bytes()
 
@@ -4270,14 +4262,18 @@ def _assert_windows_worker_retired_history_allows_gc(
                 ),
                 pytest.raises(ValueError, match="base"),
             ):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
         finally:
             base_path.write_bytes(base_bytes)
         marker_path = product.state_root / WINDOWS_WORKER_HISTORY_CUTOVER_NAME
         write_windows_private_receipt(marker_path, marker.to_bytes())
         try:
             with pytest.raises(ValueError, match="state owner is unrecognized"):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
             with pytest.raises(ValueError, match="state owner is unrecognized"):
                 read_coding_windows_worker_persisted_bases(product)
             assert read_coding_windows_worker_persisted_cutover(product) == (
@@ -4302,7 +4298,9 @@ def _assert_windows_worker_retired_history_allows_gc(
         checkpoint_stage.write_bytes(b"unpublished")
         try:
             with pytest.raises(ValueError, match="persisted stage remains"):
-                review_coding_windows_worker_history_cutover_candidate(product)
+                _PERSISTED_HISTORY.review_cutover_candidate(
+                    product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
+                )
             with pytest.raises(RuntimeError, match="unexpected stage"):
                 read_coding_windows_worker_history_checkpoint(product)
         finally:
@@ -4452,7 +4450,7 @@ module["_exercise_windows_worker_wheel_transaction"](
         )
         assert first.orphan_review.native_job_absent is True
         assert len(first.orphan_review.orphan_leases) == 1
-        supervisor = settle_coding_windows_product_worker_crash_supervisor(
+        supervisor = _recovery_program().settle_supervisor(
             product, expected_review=first
         )
         assert supervisor is not None and supervisor.process_settled
