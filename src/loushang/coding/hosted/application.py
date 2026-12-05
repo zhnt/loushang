@@ -13,8 +13,6 @@ from loushang.apphost import (
     AppHostRuntimeV1,
     AppHostShutdownBudgetV1,  # noqa: F401 (foreground request annotation)
     ProductCandidateValidatorV1,  # noqa: F401 (foreground request annotation)
-    ProductProfileBindingV1,
-    ProfileLeaseV1,
     SessionBindingKeyV1,
     SessionIdentityCatalogPortV1,
 )
@@ -28,7 +26,6 @@ from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
     HostedApplicationRuntimeV1,
 )
-from loushang.apphost.contracts import _STABLE_ID
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
@@ -40,8 +37,8 @@ from loushang.apphost.integrations.session_control import (
     _LeasedForegroundBindingMethods,
 )
 from loushang.apphost.integrations.session_product import (
-    _BorrowedProfileLease,
     _ForegroundProductFactory,
+    _ForegroundProfileFactory,
 )
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
@@ -162,22 +159,22 @@ class CodingForegroundProductFactoryV1(_ForegroundProductFactory[CodingHostedSes
         super().__init__(factory, session_owner=session_owner)
 
 
-class CodingHostedProfileFactoryV1:
+def _coding_execution_claimed(binding: object) -> bool:
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
+    return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
+
+
+class CodingHostedProfileFactoryV1(_ForegroundProfileFactory):
     """Bind the borrowed foreground Session view to one AppHost profile lease."""
 
     __slots__ = ("_profile_id",)
+    _product_label = "Coding"
+    _invalid_binding_code = "coding_hosted_profile_invalid"
+    _execution_claimed = staticmethod(_coding_execution_claimed)
 
     def __init__(self, profile_id: str = CODING_HOSTED_APPLICATION_PROFILE_ID) -> None:
-        if not isinstance(profile_id, str) or _STABLE_ID.fullmatch(profile_id) is None:
-            raise ValueError("Coding hosted profile identity is invalid")
-        self._profile_id = profile_id
-
-    async def bind_profile(self, runtime: ProductProfileBindingV1) -> ProfileLeaseV1:
-        return _BorrowedProfileLease.from_foreground(
-            self._profile_id, runtime, label="Coding",
-            invalid=lambda: RuntimeError("coding_hosted_profile_invalid"),
-            execution_claimed=_coding_execution_claimed,
-        )
+        super().__init__(profile_id)
 
 
 class _LeasedCodingHostedBinding(
@@ -232,9 +229,7 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     _cleanup_error = "coding_foreground_cleanup_incomplete"
     _lease_owner_type = _LeasedCodingHostedBinding
 
-    @staticmethod
-    def _execution_claimed(binding: object) -> bool:
-        return _coding_execution_claimed(binding)
+    _execution_claimed = staticmethod(_coding_execution_claimed)
 
     def __init__(
         self,
@@ -342,12 +337,6 @@ _FOREGROUND_BINDING = _ForegroundApplicationBinding(
     make_resolver=_coding_hosted_resolver,
     cleanup_failure="coding_foreground_cleanup_incomplete",
 )
-
-
-def _coding_execution_claimed(binding: object) -> bool:
-    from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-    return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
 
 
 __all__ = [
