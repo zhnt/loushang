@@ -11922,7 +11922,13 @@ resolve inheritance or prove safe removal. An isolated import of the two
 POSIX orphan review prototypes used the existing compatible-record helper.
 The registered review's API reflection, permissive-value behavior, and
 pickle round-trip observations matched the same three baseline cases.
-The gated review needs its own value comparison before adoption.
+An expanded prototype also moved the opt-in field declarations to the
+existing base in the published constructor order. Representative gated
+review and opt-in values matched baseline signatures, resolved constructor
+annotations, dataclass fields, slots, repr, positional match data, and
+protocol-4 pickle bytes. The opt-in dictionary and decode round trip
+matched as well. The isolated import evidence covers selected values.
+The checked-in implementation and production source counts are unchanged.
 
 A separate token scan found ten Package files, totaling 316 lines, whose
 module names occur nowhere else in production outside the retained legacy
