@@ -572,21 +572,13 @@ def _run_coding_current_preview_cli(
         query = bind_coding_current_preview_query(project_root, workspace_guard=workspace_guard)
         return query.layout, query
 
-    def describe_composition(selected_set: str) -> dict[str, object]:
-        plan = resolve_coding_composition_set(selected_set)
-        return {
-            "setId": plan.set_id,
-            "planFingerprint": plan.fingerprint,
-            "pluginRequests": [item.to_dict() for item in plan.plugin_requests],
-        }
-
     return run_plugin_current_preview(
         bind_query=bind_query,
         product_id=CODING_PRODUCT_ID,
         composition_set=args.composition_set,
         preview_composition_set=args.preview_composition_set,
         choose_composition=resolve_cli_composition_choice,
-        describe_composition=describe_composition,
+        describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
         workspace_guard=workspace_guard,
         coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
         settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),

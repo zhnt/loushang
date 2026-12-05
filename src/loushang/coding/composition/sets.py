@@ -18,7 +18,9 @@ from loushang.coding.composition.capabilities import (
 )
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
-    composition_plan_fingerprint,
+    CompositionPluginKind,
+    _CompositionPluginRequestRecord,
+    _CompositionSetPlanRecord,
 )
 
 CODING_COMPOSITION_SET_PLAN_VERSION = 1
@@ -30,16 +32,15 @@ CodingCompositionSetId = Literal[
     "coding-standard",
     "coding-architecture",
 ]
-CodingCompositionPluginKind = Literal["resource", "capability_provider"]
+CodingCompositionPluginKind = CompositionPluginKind
 
 _COMPOSITION_SET_IDS = frozenset(
     {"coding-minimal", "coding-standard", "coding-architecture"}
 )
-_PLUGIN_KINDS = frozenset({"resource", "capability_provider"})
 
 
 @dataclass(frozen=True, order=True, slots=True)
-class CodingCompositionPluginRequest:
+class CodingCompositionPluginRequest(_CompositionPluginRequestRecord):
     """One inert first-party Plugin request from a Coding composition set."""
 
     plugin_id: str
@@ -48,45 +49,13 @@ class CodingCompositionPluginRequest:
     capability_id: str | None = None
     mount_mode: CapabilityMountMode | None = None
 
-    def __post_init__(self) -> None:
-        _require_nonempty(self.plugin_id, name="Coding composition Plugin id")
-        if self.plugin_kind not in _PLUGIN_KINDS:
-            raise ValueError("Unsupported Coding composition Plugin kind")
-        if type(self.required) is not bool:
-            raise TypeError("Coding composition Plugin required must be a bool")
-        if self.plugin_kind == "resource":
-            if self.capability_id is not None or self.mount_mode is not None:
-                raise ValueError(
-                    "Coding Resource Plugin cannot declare a Capability mount"
-                )
-            return
-        if self.capability_id is None or self.mount_mode is None:
-            raise ValueError(
-                "Coding Capability Provider request requires a Capability mount"
-            )
-        _require_nonempty(
-            self.capability_id,
-            name="Coding composition Capability id",
-        )
-        if self.mount_mode not in {"disabled", "on_demand", "always"}:
-            raise ValueError("Unsupported Coding composition Capability mount mode")
-        if self.mount_mode == "disabled":
-            raise ValueError(
-                "Disabled Capability Providers must be absent from the composition set"
-            )
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "capabilityId": self.capability_id,
-            "mountMode": self.mount_mode,
-            "pluginId": self.plugin_id,
-            "pluginKind": self.plugin_kind,
-            "required": self.required,
-        }
+    _product_label = "Coding"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingCompositionSetPlan:
+class CodingCompositionSetPlan(
+    _CompositionSetPlanRecord[CodingCompositionSetId, CodingCompositionPluginRequest]
+):
     """Canonical, flattened Product request with set-expansion provenance."""
 
     set_id: CodingCompositionSetId
@@ -95,63 +64,12 @@ class CodingCompositionSetPlan:
     kernel_prompt_revision: str = CODING_KERNEL_PROMPT_REVISION
     plan_version: int = CODING_COMPOSITION_SET_PLAN_VERSION
 
-    def __post_init__(self) -> None:
-        if self.set_id not in _COMPOSITION_SET_IDS:
-            raise ValueError("Unsupported Coding composition set")
-        chain = tuple(self.composition_chain)
-        if not chain or chain[0] != "coding-minimal" or chain[-1] != self.set_id:
-            raise ValueError(
-                "Coding composition chain must run from minimal to the selected set"
-            )
-        if len(chain) != len(set(chain)):
-            raise ValueError("Coding composition chain must not repeat a set")
-        requests = tuple(self.plugin_requests)
-        if any(
-            not isinstance(item, CodingCompositionPluginRequest) for item in requests
-        ):
-            raise TypeError("Coding composition Plugin requests have invalid type")
-        if requests != tuple(sorted(requests, key=lambda item: item.plugin_id)):
-            raise ValueError("Coding composition Plugin requests must be id-sorted")
-        plugin_ids = tuple(item.plugin_id for item in requests)
-        if len(plugin_ids) != len(set(plugin_ids)):
-            raise ValueError("Coding composition Plugin requests must be unique")
-        capability_ids = tuple(
-            item.capability_id for item in requests if item.capability_id is not None
-        )
-        if len(capability_ids) != len(set(capability_ids)):
-            raise ValueError("Coding composition Capability requests must be unique")
-        _require_nonempty(
-            self.kernel_prompt_revision,
-            name="Coding Kernel Prompt revision",
-        )
-        if self.plan_version != CODING_COMPOSITION_SET_PLAN_VERSION:
-            raise ValueError("Unsupported Coding composition-set plan version")
-        object.__setattr__(self, "composition_chain", chain)
-        object.__setattr__(self, "plugin_requests", requests)
-
-    @property
-    def fingerprint(self) -> str:
-        return composition_plan_fingerprint(
-            self.to_dict(include_fingerprint=False),
-            digest_domain=_COMPOSITION_PLAN_DIGEST_DOMAIN,
-        )
-
-    def to_dict(self, *, include_fingerprint: bool = True) -> dict[str, object]:
-        document: dict[str, object] = {
-            "compositionChain": list(self.composition_chain),
-            "kernelPromptRevision": self.kernel_prompt_revision,
-            "planVersion": self.plan_version,
-            "pluginRequests": [item.to_dict() for item in self.plugin_requests],
-            "setId": self.set_id,
-        }
-        if include_fingerprint:
-            document["fingerprint"] = self.fingerprint
-        return document
-
-
-def _require_nonempty(value: str, *, name: str) -> None:
-    if not isinstance(value, str) or not value.strip() or value != value.strip():
-        raise ValueError(f"{name} must be a non-empty normalized string")
+    _product_label = "Coding"
+    _set_ids = _COMPOSITION_SET_IDS
+    _minimal_set_id = "coding-minimal"
+    _request_type = CodingCompositionPluginRequest
+    _schema_version = CODING_COMPOSITION_SET_PLAN_VERSION
+    _digest_domain = _COMPOSITION_PLAN_DIGEST_DOMAIN
 
 
 _CODING_BASE = CodingCompositionPluginRequest(
