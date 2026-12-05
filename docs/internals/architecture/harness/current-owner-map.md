@@ -11954,7 +11954,38 @@ lane's non-live selector and its dedicated native-runtime configuration.
 [Installed Worker cases](../../../../tests/coding/test_package_worker_candidate_wheel.py)
 
 The archived 166-node Linux comparison remains recorded with its four
-scope skips. The successful ordinary Session case above supplies separate
-host-runtime evidence for one of those nodes. The other three archived
-registered orphan and V2 recovery variants, Windows/macOS native routes,
-and full P1–P4 acceptance remain open.
+scope skips. On the same source, all three dedicated Linux host-runtime
+recovery nodes passed. They cover exact pre-effect orphan recovery and
+active V2 history reopen both with mixed pre-V2 history and with active V2
+history. The successful ordinary Session case and these three recovery
+nodes provide supplemental host-runtime evidence for all four archived
+skips. Windows/macOS native routes and full P1–P4 acceptance remain open.
+
+### Worker review and opt-in declarations
+
+In `5a751aa4d`, the existing Worker History and Package Product owners
+now supply the shared fields for POSIX registered orphan review, gated
+orphan review and opt-in values. The original Coding classes retain
+their type names, Product-typed fields, validation policy and wire schema
+bindings. The exclusive recovery, history and journal operations
+continue to go through their existing owners.
+[Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
+[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
+
+On Linux, the same 197 targeted nodes had 196 passes and one existing
+failure against a historical internal API reflection fixture on both
+revisions. The failed fixture predates the bound Harness recovery methods
+and the moved activation state access owner. Its expected specification
+and the current reflected results were left in place. A direct comparison
+matched registered review API and values, gated review and opt-in
+constructor reflection, nominal value behavior, protocol-4 pickle bytes,
+and the opt-in dictionary and decode result. Scoped Ruff and mypy passed.
+
+Coding removed 31 lines and added eight, for 23 net fewer. Harness gained
+three lines and production source declined by 20. The existing compatible
+record helper was reused and no new adapter was added. Coding has 41,002
+directory lines and 545 external lines, or 41,547 attributed lines.
+It is 17,920 below fixed main and 26,547 above target. The native Linux
+evidence above is for the preceding production source. Full P1–P4 and
+Windows/macOS acceptance remain open.
