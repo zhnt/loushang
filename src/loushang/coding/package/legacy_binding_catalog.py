@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Literal
 
-from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.package_product._legacy_local_migration import (
     LegacyLocalBindingRecord,
 )
@@ -62,11 +61,6 @@ class CodingLegacyLocalBindingCatalog(
     _max_wheel_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
     _wheel_filename_pattern = LEGACY_SOURCE_WHEEL_FILENAME
     _acceptance_type = CodingLegacyLocalAcceptanceV1
-    _duplicate_key_hook = staticmethod(
-        _unique_json_object_hook(
-            lambda: "Legacy Product binding has duplicate JSON keys"
-        )
-    )
 
 __all__ = [
     "CodingLegacyBindingError",
