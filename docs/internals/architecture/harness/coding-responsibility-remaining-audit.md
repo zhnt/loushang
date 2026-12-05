@@ -261,6 +261,23 @@ Coding 归属 38,288 行，较固定基线减少 21,179 行，距目标还差 23
 [HarnessWork 会话归属](../../../../src/loushang/harnesswork/integrations/session_goal.py)
 [Coding Goal 配置](../../../../src/loushang/coding/adapters/goal.py)
 
+### Windows 备份保留和验证入口
+
+`dd03843c9` 让 Windows 备份候选客户端直接使用原 Harness Package Product
+所有者的保留和验证方法。Coding 的两处私有所有者转发退出。入口继续接收原参数，
+包括验证的 `backup_id_value` 关键字。产品记录类型、备份种类、历史检查、
+离线锁、归档恢复和过期规则沿用原实现。
+
+同一组 48 项既有定向用例前后全部通过，涵盖归档读写、部分发布、描述符释放、
+过期状态投影和 CLI。归档动作探针直接观察 Harness 的实际验证方法，冻结期望
+保持一致。Ruff 和定向 mypy 通过。此批证据来自模拟 Windows IO，
+原生 Windows 备份和恢复仍待相应平台验收。
+
+Coding 和系统生产 Python 各净减 12 行，Harness 生产源码净变化为 0，
+测试源码净增 1 行。Coding 归属 38,276 行，较固定基线少 21,191 行，
+距目标还差 23,276 行。
+[Windows 备份所有者](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
