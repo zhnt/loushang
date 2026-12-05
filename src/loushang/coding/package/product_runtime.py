@@ -10,6 +10,7 @@ from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock as Lock
+from typing import cast
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -338,15 +339,12 @@ def _open_installed_product(
     require_current_admission: Callable[[], None] | None = None,
 ) -> CodingFencedProductApplicationOwner:
     """Open the current Coding distribution with its deployed runtime protocol."""
-    return open_coding_fenced_product_application_owner(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=version("loushang"),
-        runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
+    from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
+    return cast(CodingFencedProductApplicationOwner, _FRESH_BOOTSTRAP.open_installed_application(
+        lifecycle, workspace=workspace, worker_candidates=worker_candidates,
+        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
+    ))
 
 
 def admit_coding_external_data_wheel(

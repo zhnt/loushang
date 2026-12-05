@@ -9,7 +9,6 @@ from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, NamedTuple, Protocol, TypeVar
 
@@ -196,6 +195,23 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     source_catalogs: FencedProductSourceCatalogs
     read_installed_version: Callable[[], str]
 
+    def open_installed_application(
+        self,
+        layout: _FreshLayoutT,
+        *,
+        workspace: Path,
+        windows_candidate: bool = False,
+        worker_candidates: bool = False,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> FencedOrdinaryProductApplication[_SessionManagerT]:
+        """Open an application using the Product's installed runtime contract."""
+        return self.open_application(
+            layout, workspace=workspace, runtime_version=self.read_installed_version(),
+            runtime_protocol_epoch=self.runtime_protocol_epoch,
+            windows_candidate=windows_candidate, worker_candidates=worker_candidates,
+            require_current_admission=require_current_admission,
+        )
+
     def bind_disposable_workspace(
         self,
         root: Path,
@@ -217,7 +233,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             self.first_cutover(
                 layout, settings, workspace=workspace,
                 namespace_id=secrets.token_hex(32) if namespace_id is None else namespace_id,
-                runtime_version=version("loushang") if runtime_version is None else runtime_version,
+                runtime_version=self.read_installed_version() if runtime_version is None else runtime_version,
                 runtime_protocol_epoch=self.runtime_protocol_epoch,
                 windows_candidate=windows_candidate,
             )
@@ -244,14 +260,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         else:
             legacy = self.prepare_session_workspace(
                 layout, workspace=workspace, settings_manager=settings_manager,
-                runtime_version=self.read_installed_version, windows_candidate=windows_candidate,
+                windows_candidate=windows_candidate,
                 require_current_admission=require_current_admission,
             )
             if legacy is not None:
                 return legacy
-        return self.open_application(
-            layout, workspace=workspace, runtime_version=self.read_installed_version(),
-            runtime_protocol_epoch=self.runtime_protocol_epoch,
+        return self.open_installed_application(
+            layout, workspace=workspace,
             windows_candidate=windows_candidate, worker_candidates=worker_candidates,
             require_current_admission=require_current_admission,
         )
@@ -321,7 +336,6 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         *,
         workspace: Path,
         settings_manager: SettingsManager | None,
-        runtime_version: Callable[[], str],
         windows_candidate: bool,
         require_current_admission: Callable[[], None] | None,
     ) -> LegacyProductWorkspace | None:
@@ -367,9 +381,8 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
                 verify_snapshot=partial(self.cutover.inputs.verify_snapshot, layout),
             ):
                 return None
-            with closing(self.open_application(
-                layout, workspace=workspace, runtime_version=runtime_version(),
-                runtime_protocol_epoch=self.runtime_protocol_epoch,
+            with closing(self.open_installed_application(
+                layout, workspace=workspace,
                 windows_candidate=windows_candidate,
                 require_current_admission=require_current_admission,
             )) as application:
@@ -393,7 +406,7 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             namespace_id = self.cutover.inputs.namespace_id(self.cutover.resolve_epoch(layout).store_id)
             install = partial(self.first_cutover, namespace_id=namespace_id)
         install(
-            layout, settings, workspace=workspace, runtime_version=runtime_version(),
+            layout, settings, workspace=workspace, runtime_version=self.read_installed_version(),
             runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=windows_candidate,
             require_current_admission=require_current_admission,
         )
