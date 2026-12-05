@@ -13111,3 +13111,33 @@ No compatibility adapter was added. Package has 12,613 lines, in-degree
 39,677. This is 19,790 below fixed main and 24,677 above target. The graph
 retains 110 internal Coding edges. Full P1–P4 acceptance and final
 attribution remain open.
+
+### Resume Plan proof shared by the cache and original Writer
+
+The existing Harness Session planner now performs owner-input comparison
+for both cached Plans and Writer acquisition. Transcript takes the same
+typed proof, validates the original inputs, reads the exact selected
+history within the Product budget, and reconstructs the Plan before
+acquiring the Writer. The original Transcript code still owns the Writer,
+its locks, cleanup and acquisition-time history recheck. Coding supplies
+its Plan and input record types, history reader and budget, and historical
+Header policy. The separate Coding Writer validation closures exited.
+[Shared Session Plan proof](../../../../src/loushang/harness/session/_resume_continuation.py)
+[Original Transcript Writer acquisition](../../../../src/loushang/harness/transcript/_resume_continuation.py)
+[Coding Writer binding](../../../../src/loushang/coding/session/manager.py)
+
+The same 32 Linux cases passed at `9c57ec5f4` and at the final
+implementation. They exercise stale history, Resource edits and owner-input
+changes, background cancellation and cleanup, legacy Writer identity and
+Hosted handoff. The nine public Plan declarations and the Coding Writer
+signature match the baseline. Scoped Ruff and mypy passed.
+
+Across `d6a281a41` and `f6d9b1b22`, Coding removed 43 production
+Python lines and added 13. Harness gained 51 net lines, for 21 more lines
+system-wide. The increase includes the typed proof between Harness
+Session and Transcript, through which both consumers use one set of
+validation rules. No compatibility adapter was added. Coding has 39,102
+directory lines and 545 attributed elsewhere, for 39,647, which is
+19,820 below fixed main and 24,647 above target. The 27 Coding groups
+retain 110 internal edges. Full P1–P4 acceptance and final attribution
+remain open.
