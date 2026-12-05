@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryEvidence,
     LegacyInventoryReader,

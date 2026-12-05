@@ -171,6 +171,15 @@ class LegacyPluginLifecycleLayout:
     def _workspace_digest(cls, workspace: Path) -> str:
         return sha256(cls._workspace_digest_domain + os.fsencode(str(workspace))).hexdigest()
 
+    @staticmethod
+    def _scope_id_for_digest(digest: str) -> str:
+        return f"workspace:{digest}"
+
+    @classmethod
+    def workspace_scope_id(cls, workspace: Path) -> str:
+        """Project the same workspace identity used by the durable layout."""
+        return cls._scope_id_for_digest(cls._workspace_digest(workspace))
+
     @classmethod
     def matches_workspace(
         cls, workspace: object, layout: object,
@@ -237,7 +246,7 @@ class LegacyPluginLifecycleLayout:
             private_state_base=private_state_base,
             package_root=package_root,
             private_data_base=private_data_base,
-            scope_id=f"workspace:{digest}",
+            scope_id=cls._scope_id_for_digest(digest),
             desired_state=root / "desired-state.jsonl",
             management_operations=root / "management-operations.jsonl",
             retirement_intents=root / "retirement-intents.jsonl",

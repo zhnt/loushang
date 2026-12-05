@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyProductReplay,
 )

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     CodingPluginLifecycleStateLayout,
 )
 from loushang.coding.plugin_manager.lifecycle import (

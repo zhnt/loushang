@@ -13,12 +13,26 @@ from pathlib import Path
 from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.package.epoch_layout import (
+    CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
+)
+from loushang.coding.package.epoch_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.coding.package.epoch_layout import (
+    matches_coding_workspace_layout as matches_coding_workspace_layout,
+)
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.coding.package.epoch_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.plugin_manager.owner_generations import (
     CodingOwnerGenerationEvidenceEventV1,
     CodingOwnerGenerationEvidenceLedger,
     CodingOwnerGenerationFamilyEvidence,
 )
-from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.journal import (
     JournalLoadPolicy as JournalLoadPolicy,
 )
@@ -178,17 +192,6 @@ _MEMBERSHIP_POLICY = _MembershipPolicy(
 )
 
 
-@compatibility_record
-class CodingPluginLifecycleStateLayout(_legacy_runtime.LegacyPluginLifecycleLayout):
-    """One workspace namespace for every Coding Plugin Installation."""
-
-    # Keep the deployed Continuity namespace so existing journals stay reachable.
-    _workspace_digest_domain = b"loushang.coding-continuity-workspace/v1\0"
-    _state_workspace_path = ("plugins", "coding", "continuity", "workspaces")
-    _data_workspace_path = ("plugins", "coding", "workspaces")
-    _session_namespace = "coding-lifecycle"
-
-
 _MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
     policy=_STARTUP_POLICY,
     lease_path=_MEMBERSHIP_POLICY.startup_path,
@@ -291,40 +294,6 @@ class CodingPluginSessionLease(
 @compatibility_record
 class CodingPluginManagementChange(_PluginManagementChangeFields):
     pass
-
-
-def _workspace_scope_id(workspace: Path) -> str:
-    return f"workspace:{CodingPluginLifecycleStateLayout._workspace_digest(workspace)}"
-
-
-def resolve_coding_plugin_lifecycle_state_layout(
-    cwd: str | Path,
-    *,
-    platform_paths: PlatformPaths | None = None,
-    historical_origin: Path | None = None,
-) -> CodingPluginLifecycleStateLayout:
-    return CodingPluginLifecycleStateLayout._for_workspace(
-        cwd,
-        platform_paths=platform_paths,
-        historical_origin=historical_origin,
-    )
-
-
-def matches_coding_workspace_layout(workspace: object, layout: object) -> bool:
-    """Check the deployed Product layout after canonical workspace admission."""
-    return CodingPluginLifecycleStateLayout.matches_workspace(
-        workspace, layout, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-    )
-
-
-def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
-    session_dir: str | Path,
-    *,
-    cwd: str | Path,
-) -> CodingPluginLifecycleStateLayout:
-    """Bind non-persistent Sessions to disposable management evidence."""
-
-    return CodingPluginLifecycleStateLayout._for_disposable_session(session_dir, cwd=cwd)
 
 
 def build_coding_plugin_lifecycle(

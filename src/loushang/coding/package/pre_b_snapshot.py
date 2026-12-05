@@ -12,6 +12,7 @@ from loushang.coding.package.epoch_layout import (
 )
 from loushang.coding.package.epoch_layout import (
     resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.package.epoch_layout import (
     resolve_coding_package_pre_b_store_members as resolve_coding_package_pre_b_store_members,
@@ -27,9 +28,6 @@ from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._legacy_runtime import (
     LegacyProductSnapshotCutover,

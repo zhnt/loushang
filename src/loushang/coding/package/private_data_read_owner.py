@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._private_data_custody import (

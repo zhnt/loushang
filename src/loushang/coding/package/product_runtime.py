@@ -12,13 +12,13 @@ from pathlib import Path
 from threading import Lock as Lock
 from typing import cast
 
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
