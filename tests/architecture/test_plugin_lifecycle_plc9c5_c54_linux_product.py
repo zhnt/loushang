@@ -267,7 +267,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._snapshot",
         "loushang.harness.worker.history._snapshot_io",
-        "loushang.harness.worker._segmented_history",
         "loushang.harness.worker.history._read_v2",
     },
     CODING_ROOT / "package/product_worker_no_effect_archive_v2.py": {
