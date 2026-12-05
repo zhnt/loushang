@@ -89,6 +89,7 @@ _HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
     compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
     metadata_key=_METADATA_KEY,
     create_namespace="coding.hosted.create/v1",
+    workspace_namespace="coding.workspace.scope/v1",
     filename_prefix="hosted-",
     format_id="coding.jsonl",
 )
@@ -117,7 +118,7 @@ class CodingHostedScopeV1:
     def fingerprint(self) -> str:
         return canonical_hosted_scope_fingerprint(
             self, path_fingerprint=_scope_fingerprint,
-            workspace_namespace="coding.workspace.scope/v1",
+            workspace_namespace=_HOSTED_IDENTITY.workspace_namespace,
         )
 
     @property

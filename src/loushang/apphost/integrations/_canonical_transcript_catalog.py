@@ -157,6 +157,8 @@ class CanonicalTranscriptScope(Protocol):
     def source_id(self) -> str: ...
     @property
     def workspace_id(self) -> str | None: ...
+    @property
+    def historical_origin(self) -> bool: ...
 
 
 def session_identity_matches_open(
@@ -219,6 +221,13 @@ def canonical_transcript_scope_fingerprint(
     return sha256("\0".join(parts).encode()).hexdigest()
 
 
+def _registered_workspace_fingerprint(
+    scope: SessionScopeV1, workspace_id: str, *, namespace: str,
+) -> str:
+    document = f"{namespace}\0{scope.value}\0{workspace_id}"
+    return sha256(document.encode()).hexdigest()
+
+
 def canonical_hosted_scope_fingerprint(
     scope: CanonicalTranscriptScope, *,
     path_fingerprint: Callable[[SessionScopeV1, Path, str], str],
@@ -226,8 +235,9 @@ def canonical_hosted_scope_fingerprint(
 ) -> str:
     """Identify a registered workspace view or its original path-bound scope."""
     if scope.workspace_id is not None:
-        document = f"{workspace_namespace}\0{scope.scope.value}\0{scope.workspace_id}"
-        return sha256(document.encode()).hexdigest()
+        return _registered_workspace_fingerprint(
+            scope.scope, scope.workspace_id, namespace=workspace_namespace,
+        )
     return path_fingerprint(scope.scope, scope.session_dir, str(scope.cwd))
 
 
@@ -350,6 +360,7 @@ class _CanonicalHostedIdentityPolicy:
     compatibility_id: str
     metadata_key: str
     create_namespace: str
+    workspace_namespace: str
     filename_prefix: str
     format_id: str
 
@@ -1812,11 +1823,6 @@ class _ManagedCanonicalTranscriptCatalogMethods(
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
             raise ValueError("managed views require one canonical root and workspace")
 
-    def _registered_managed_fingerprint(
-        self, scope: CanonicalTranscriptScope, original: SessionScopeV1,
-    ) -> str:
-        raise NotImplementedError
-
     def _validate_managed_header(self, header: ConversationHeader) -> None:
         raise NotImplementedError
 
@@ -1824,13 +1830,7 @@ class _ManagedCanonicalTranscriptCatalogMethods(
         self, scope: CanonicalTranscriptScope, path: Path, revision: str,
         header: ConversationHeader,
     ) -> RecordT | None:
-        identity, compatibility, operation = self._managed_record_identity(
-            scope, header, metadata_key=self._hosted_identity.metadata_key,
-            continuity_domain=self._managed_continuity_domain,
-            legacy_fingerprint=self._managed_legacy_fingerprint,
-            registered_fingerprint=(lambda original: self._registered_managed_fingerprint(scope, original))
-            if scope.workspace_id is not None else None,
-        )
+        identity, compatibility, operation = self._managed_record_identity(scope, header)
         compatible = True
         try:
             self._validate_managed_header(header)
@@ -1844,13 +1844,9 @@ class _ManagedCanonicalTranscriptCatalogMethods(
         self,
         scope: CanonicalTranscriptScope,
         header: ConversationHeader,
-        *,
-        metadata_key: str,
-        continuity_domain: str,
-        legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str],
-        registered_fingerprint: Callable[[SessionScopeV1], str] | None,
     ) -> tuple[SessionIdentityV1, str, str]:
         """Recognize both original Hosted creates and ordinary shared-store histories."""
+        metadata_key = self._hosted_identity.metadata_key
         error = self._catalog_error_class()
         cwd = header.metadata.get("cwd")
         if (
@@ -1870,10 +1866,16 @@ class _ManagedCanonicalTranscriptCatalogMethods(
                 original = SessionScopeV1(raw.get("scope"))
             except (TypeError, ValueError):
                 raise error() from None
-            fingerprint = (
-                registered_fingerprint(original) if registered_fingerprint is not None
-                else legacy_fingerprint(original, scope.session_dir, cwd)
-            )
+            workspace_id = scope.workspace_id
+            if workspace_id is None:
+                fingerprint = self._managed_legacy_fingerprint(original, scope.session_dir, cwd)
+            else:
+                validate_canonical_transcript_scope(
+                    original, scope.session_dir, scope.cwd, historical_origin=scope.historical_origin,
+                )
+                fingerprint = _registered_workspace_fingerprint(
+                    original, workspace_id, namespace=self._hosted_identity.workspace_namespace,
+                )
             return read_canonical_create_identity(
                 header, scope=original, fingerprint=fingerprint,
                 product_id=self._product_id(), metadata_key=metadata_key,
@@ -1886,12 +1888,12 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             product_id = self._product_id()
             continuity = sha256(
                 "\x00".join(
-                    (continuity_domain, product_id, str(scope.session_dir), session_id)
+                    (self._managed_continuity_domain, product_id, str(scope.session_dir), session_id)
                 ).encode("utf-8")
             ).hexdigest()
             identity = SessionIdentityV1(
                 product_id, continuity, session_id, SessionScopeV1.USER_HOME,
-                legacy_fingerprint(SessionScopeV1.USER_HOME, scope.session_dir, cwd),
+                self._managed_legacy_fingerprint(SessionScopeV1.USER_HOME, scope.session_dir, cwd),
             )
         except (ValueError, UnicodeError):
             raise error() from None
