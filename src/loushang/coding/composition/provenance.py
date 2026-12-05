@@ -10,10 +10,7 @@ from loushang.coding.composition.sets import (
     resolve_coding_composition_set,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.session.composition_evidence import (
-    CompositionStartupEvidence,
-    composition_identity_fields,
-)
+from loushang.harness.session.composition_evidence import CompositionStartupEvidence
 
 CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
 CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
@@ -34,14 +31,10 @@ class CodingCompositionProvenanceV1:
 
 
 def composition_header_metadata(plan: CodingCompositionSetPlan) -> dict[str, JSONValue]:
-    canonical = resolve_coding_composition_set(plan.set_id)
-    if canonical != plan:
-        raise ValueError("Coding composition header requires a canonical plan")
-    return {
-        CODING_COMPOSITION_HEADER_KEY: composition_identity_fields(
-            plan.set_id, plan.fingerprint
-        )
-    }
+    return _COMPOSITION_STARTUP.write_header(
+        plan, resolve=resolve_coding_composition_set,
+        noncanonical="Coding composition header requires a canonical plan",
+    )
 
 
 def historical_composition_provenance(
@@ -56,20 +49,16 @@ def historical_composition_provenance(
 def pinned_composition_plan(metadata: Mapping[str, object]) -> CodingCompositionSetPlan | None:
     """Resolve an exact current plan for the legacy writable startup gate."""
 
-    evidence = historical_composition_provenance(metadata)
-    if evidence is None:
-        return None
-    plan = resolve_coding_composition_set(evidence.set_id)
-    if plan.fingerprint != evidence.plan_fingerprint:
-        raise ValueError("Coding Session composition plan has changed")
-    return plan
+    return _COMPOSITION_STARTUP.resolve_pinned_plan(
+        metadata, resolve=resolve_coding_composition_set,
+    )
 
 
 def startup_composition_record(entries: Iterable[object]) -> dict[str, object] | None:
     """Read a receipt for the existing exact-current writable startup gate."""
 
-    return _COMPOSITION_STARTUP.read_receipt(
-        entries, require_current=_require_current_composition_plan,
+    return _COMPOSITION_STARTUP.read_current_receipt(
+        entries, resolve=resolve_coding_composition_set,
     )
 
 
@@ -79,15 +68,6 @@ def historical_startup_composition_record(
     """Decode a historical receipt without consulting the current set registry."""
 
     return _COMPOSITION_STARTUP.read_receipt(entries)
-
-
-def _require_current_composition_plan(set_id: str, plan_fingerprint: str) -> None:
-    try:
-        canonical = resolve_coding_composition_set(set_id)
-    except ValueError as exc:
-        raise ValueError("Coding Session composition startup set is unknown") from exc
-    if canonical.fingerprint != plan_fingerprint:
-        raise ValueError("Coding Session composition startup plan has changed")
 
 
 __all__ = [

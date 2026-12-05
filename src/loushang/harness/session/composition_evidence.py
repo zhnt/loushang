@@ -806,7 +806,13 @@ class _CompositionChoice(Protocol):
     def set_id(self) -> str: ...
 
 
+class _FingerprintedComposition(_CompositionChoice, Protocol):
+    @property
+    def fingerprint(self) -> str: ...
+
+
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
+_FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedComposition)
 _ServicesT = TypeVar("_ServicesT")
 
 
@@ -817,6 +823,15 @@ class CompositionStartupEvidence:
     header_key: str
     extension_type: str
     label: str
+
+    def write_header(
+        self, plan: _FingerprintedChoiceT, *,
+        resolve: Callable[[str], _FingerprintedChoiceT], noncanonical: str,
+    ) -> dict[str, JSONValue]:
+        """Project only a canonical Product choice into the original Header format."""
+        if resolve(plan.set_id) != plan:
+            raise ValueError(noncanonical)
+        return {self.header_key: composition_identity_fields(plan.set_id, plan.fingerprint)}
 
     def read_header(self, metadata: Mapping[str, object]) -> tuple[str, str] | None:
         return read_composition_header(
@@ -834,12 +849,51 @@ class CompositionStartupEvidence:
             require_current=require_current,
         )
 
+    def resolve_pinned_plan(
+        self, metadata: Mapping[str, object], *,
+        resolve: Callable[[str], _FingerprintedChoiceT],
+    ) -> _FingerprintedChoiceT | None:
+        identity = self.read_header(metadata)
+        if identity is None:
+            return None
+        set_id, fingerprint = identity
+        plan = resolve(set_id)
+        if plan.fingerprint != fingerprint:
+            raise ValueError(f"{self.label} composition plan has changed")
+        return plan
+
+    def read_current_receipt(
+        self, entries: Iterable[object], *,
+        resolve: Callable[[str], _FingerprintedComposition],
+    ) -> dict[str, object] | None:
+        def require_current(set_id: str, fingerprint: str) -> None:
+            try:
+                plan = resolve(set_id)
+            except ValueError as exc:
+                raise ValueError(f"{self.label} composition startup set is unknown") from exc
+            if plan.fingerprint != fingerprint:
+                raise ValueError(f"{self.label} composition startup plan has changed")
+
+        return self.read_receipt(entries, require_current=require_current)
+
     def fork_header(self, metadata: Mapping[str, object]) -> dict[str, JSONValue] | None:
         identity = self.read_header(metadata)
         if identity is None:
             # A legacy fork remains unproven until it has a pinned composition.
             return None
         return {self.header_key: composition_identity_fields(*identity)}
+
+    def require_canonical_plan(
+        self, plan: _FingerprintedChoiceT, *,
+        plan_type: type[_FingerprintedChoiceT],
+        resolve: Callable[[str], _FingerprintedChoiceT],
+    ) -> _FingerprintedChoiceT:
+        if not isinstance(plan, plan_type):
+            raise TypeError(f"{self.label} composition set is invalid")
+        canonical = resolve(plan.set_id)
+        if plan != canonical or plan.fingerprint != canonical.fingerprint:
+            raise ValueError(f"{self.label} composition set must be a canonical plan")
+        return canonical
 
     def prepare_startup_choice(
         self,

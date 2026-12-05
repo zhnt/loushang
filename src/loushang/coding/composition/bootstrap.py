@@ -406,12 +406,9 @@ def _canonical_coding_composition_set(
 ) -> CodingCompositionSetPlan:
     if plan is None:
         return resolve_coding_composition_set()
-    if not isinstance(plan, CodingCompositionSetPlan):
-        raise TypeError("Coding Session composition set is invalid")
-    canonical = resolve_coding_composition_set(plan.set_id)
-    if plan != canonical or plan.fingerprint != canonical.fingerprint:
-        raise ValueError("Coding Session composition set must be a canonical plan")
-    return canonical
+    return _COMPOSITION_STARTUP.require_canonical_plan(
+        plan, plan_type=CodingCompositionSetPlan, resolve=resolve_coding_composition_set,
+    )
 
 
 def _resolve_coding_kernel_prompt(plan: CodingCompositionSetPlan) -> str:
