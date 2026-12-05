@@ -135,7 +135,10 @@ from loushang.appserver.resume_model import (
 )
 from loushang.appservice import HostedSessionEventListenerV1, HostedSessionPortV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
-from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
+from loushang.appservice.discovery_ports import (
+    HostedSessionDiscoveryScopeV1,
+    require_admitted_scopes,
+)
 from loushang.appservice.execution_contract import (
     ExecutionContentEventV1,
     ExecutionObservationV1,
@@ -1476,11 +1479,29 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         operation_id_factory: Callable[[], str],
         admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
         managed_selection: bool,
+        require_managed_selection: Callable[
+            [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
+        ],
+        execution: bool,
+        method: object,
+        method_type: type[object],
         publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
         publish_scoped: Callable[[LeasedBindingT], HostedSessionPortV1] | None,
-        load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]] | None,
+        load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]],
         managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
+        from loushang.apphost.runtime import AppHostRuntimeV1
+
+        if type(runtime) is not AppHostRuntimeV1:
+            raise TypeError(f"{self._product_label} hosted resolver AppHost Runtime is invalid")
+        if not callable(operation_id_factory):
+            raise TypeError(f"{self._product_label} hosted resolver operation factory is invalid")
+        require_admitted_scopes(admitted_scopes, self._product_id)
+        require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
+        if type(execution) is not bool:
+            raise TypeError(f"invalid {self._product_label} execution activation")
+        if method is not None and (type(method) is not method_type or not execution):
+            raise ValueError("invalid hosted Method resolver configuration")
         self._runtime = runtime
         self._sessions = sessions
         self._profile_id = profile_id
@@ -1490,7 +1511,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._open_consumed = False
         self._publish_session = publish_session
         self._publish_scoped = publish_scoped
-        self._load_execution = load_execution
+        self._load_execution = load_execution if execution else None
         self._managed_resolver_type = managed_resolver_type
 
     def _workspace_catalog(self) -> _ForegroundWorkspaceCatalog | None:

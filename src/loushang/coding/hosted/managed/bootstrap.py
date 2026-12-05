@@ -31,7 +31,10 @@ from loushang.appservice.continuity_file import (
     JsonFileApplicationContinuityStoreV1 as JsonFileApplicationContinuityStoreV1,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.coding.hosted.application import CODING_MANAGED_APPLICATION_PROFILE_ID
+from loushang.coding.hosted.application import (
+    _MANAGED_CATALOG,
+    CODING_MANAGED_APPLICATION_PROFILE_ID,
+)
 from loushang.coding.hosted.bootstrap import (
     CodingHostedLaunchV1,
     _create_coding_attempt,
@@ -81,15 +84,9 @@ def create_coding_managed_attempt(
     ) = None,
 ) -> CodingHostedContinuityAttemptV1:
     """Prepare the owned Product application; no daemon/default-path effects."""
-    if type(launch) is not CodingManagedApplicationLaunchV1 or type(session_discovery) is not bool:
-        raise TypeError("invalid managed application launch")
-    if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
-                                    or managed_mux.application_id != launch.application_id):
-        raise ValueError("managed Mux binding does not match application")
-    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-    catalog = CodingWorkspaceCatalog._for_managed_application(
-        launch.application_root, launch.session_root, launch.store_state_root, model=model,
+    catalog = _MANAGED_CATALOG.prepare_launch_catalog(
+        launch, launch_type=CodingManagedApplicationLaunchV1, session_discovery=session_discovery,
+        managed_mux=managed_mux, model=model,
     )
     return _create_coding_attempt(
         application_root=launch.application_root, application_id=launch.application_id,

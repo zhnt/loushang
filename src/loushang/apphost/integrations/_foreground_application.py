@@ -7,7 +7,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
+from pathlib import Path
+from secrets import token_hex
+from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar
 
 from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
@@ -54,6 +56,8 @@ from ..contracts import (
 from ..runtime import AppHostRuntimeV1
 
 if TYPE_CHECKING:
+    from loushang.ai.model import Model, ModelSelection
+
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 
@@ -63,7 +67,8 @@ class _ForegroundCatalogScopes(Protocol):
 
 
 class _InstalledForegroundCatalog(
-    _ForegroundCatalogScopes, SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1, Protocol
+    _ForegroundCatalogScopes, SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1,
+    HostedApplicationProductOwnerV1, Protocol,
 ):
     pass
 
@@ -81,8 +86,25 @@ def _foreground_discovery_scopes(
     )
 
 
-class _LoadableForegroundWorkspaceCatalog(Protocol):
+class _LoadableForegroundWorkspaceCatalog(HostedWorkspacePort, Protocol):
     async def load(self) -> None: ...
+
+    @classmethod
+    def _for_managed_application(
+        cls, application_root: Path, session_root: Path, store_state_root: Path | None,
+        *, model: Model | ModelSelection | None = None,
+    ) -> Self: ...
+
+
+class _ManagedApplicationLaunch(Protocol):
+    @property
+    def application_id(self) -> str: ...
+    @property
+    def application_root(self) -> Path: ...
+    @property
+    def session_root(self) -> Path: ...
+    @property
+    def store_state_root(self) -> Path | None: ...
 
 
 _WorkspaceCatalogT = TypeVar("_WorkspaceCatalogT", bound=_LoadableForegroundWorkspaceCatalog)
@@ -94,6 +116,23 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
     profile_id: str
     canonical_type: Callable[[], type[_ForegroundCatalogScopes]]
     workspace_type: Callable[[], type[_WorkspaceCatalogT]]
+
+    def prepare_launch_catalog(
+        self, launch: _ManagedApplicationLaunch, *, launch_type: type[_ManagedApplicationLaunch],
+        session_discovery: bool, managed_mux: ManagedMuxServiceBindingV1 | None,
+        model: Model | ModelSelection | None,
+    ) -> _WorkspaceCatalogT:
+        """Validate the launch before preparing its original workspace catalog."""
+        if type(launch) is not launch_type or type(session_discovery) is not bool:
+            raise TypeError("invalid managed application launch")
+        if managed_mux is not None and (
+            type(managed_mux) is not ManagedMuxServiceBindingV1
+            or managed_mux.application_id != launch.application_id
+        ):
+            raise ValueError("managed Mux binding does not match application")
+        return self.workspace_type()._for_managed_application(
+            launch.application_root, launch.session_root, launch.store_state_root, model=model,
+        )
 
     def require_selection(
         self, enabled: bool, sessions: object, profile_id: str,
@@ -126,17 +165,19 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
 def _prepare_installed_foreground_request(
     *, product_id: str, profile_id: str, generation_id: str, application_id: str,
     compatibility_id: str, catalog: _InstalledForegroundCatalog,
-    session_discovery: bool, workspaces: HostedWorkspacePort | None,
-    session_owner: HostedApplicationProductOwnerV1 | None,
+    session_discovery: bool, owned_transcripts: bool,
+    workspace_catalog: Callable[[object], _WorkspaceCatalogT | None],
     installed_version: Callable[[], str],
     make_candidate_validator: Callable[[], ProductCandidateValidatorV1],
-    make_session_factory: Callable[[], object],
+    make_session_factory: Callable[[_WorkspaceCatalogT | None], object],
     load_default_execution: Callable[[], _ExecutionFactory],
     execution_factory: _ExecutionFactory | None,
     make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1],
     make_request: Callable[..., _InstalledRequestT],
 ) -> _InstalledRequestT:
     """Bind installed Product identities and optional capabilities before activation."""
+    workspaces = workspace_catalog(catalog)
+
     def current_scopes() -> tuple[HostedSessionDiscoveryScopeV1, ...]:
         return _foreground_discovery_scopes(product_id, catalog)
 
@@ -165,10 +206,10 @@ def _prepare_installed_foreground_request(
         workspaces=workspaces,
         discovery=discovery,
         admitted_scopes=admitted_scopes,
-        session_factory=make_session_factory(),
+        session_factory=make_session_factory(workspaces),
         execution=execution if execution_factory is None else execution_factory(application_id),
         shutdown_budget=make_shutdown_budget(),
-        session_owner=session_owner,
+        session_owner=catalog if owned_transcripts else None,
         profile_id=profile_id,
     )
 
@@ -267,6 +308,38 @@ class _ForegroundApplicationInput:
             and not callable(self.service_id_factory)
         ):
             raise TypeError(f"{label} ID factory is invalid")
+
+    def _admit_foreground_configuration(
+        self, *, product_id: str, product_label: str,
+        method: object, method_type: type[object], goal: object, goal_type: type[object],
+        managed_selection: bool,
+        require_managed_selection: Callable[
+            [bool, object, str, tuple[HostedSessionDiscoveryScopeV1, ...] | None], None
+        ],
+        load_managed_execution_selector: Callable[[], object],
+    ) -> None:
+        self._require_scoped_work_configuration(
+            method=method, method_type=method_type, goal=goal, goal_type=goal_type,
+        )
+        require_managed_selection(
+            managed_selection, self.sessions, self.profile_id, self.admitted_scopes,
+        )
+        if managed_selection and self.session_owner is not self.sessions:
+            raise ValueError("managed Session catalog must retain its shutdown owner")
+        execution = self.execution
+        if managed_selection and execution is not None:
+            select_execution = load_managed_execution_selector()
+            if (
+                type(execution) is not HostedExecutionServiceBindingV1
+                or execution.select_port is not select_execution
+                or method is not None or goal is not None
+            ):
+                raise ValueError(f"managed selection requires the {product_label} execution adapter")
+        if self.managed_mux is not None and (
+            type(self.managed_mux) is not ManagedMuxServiceBindingV1 or not managed_selection
+        ):
+            raise ValueError(f"managed Mux requires managed {product_label} selection")
+        self._require_foreground_application_input(product_id=product_id, product_label=product_label)
 
     def _foreground_application_catalog(
         self,
@@ -383,11 +456,19 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
         )
 
 
+_ScopedCatalogT = TypeVar("_ScopedCatalogT", bound=_InstalledForegroundCatalog)
+
+
 async def _open_scoped_foreground_application(
-    open_foreground: Callable[[], Awaitable[HostedApplicationRuntimeV1]],
+    *,
+    make_catalog: Callable[[], _ScopedCatalogT],
+    prepare_request: Callable[[_ScopedCatalogT, str], _InstalledRequestT],
+    open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]],
     prepare_session_roots: Callable[[], None],
 ) -> HostedApplicationRuntimeV1:
     """Publish the original application only after its scoped clients are ready."""
-    application = await open_foreground()
+    catalog = make_catalog()
+    request = prepare_request(catalog, token_hex(16))
+    application = await open_foreground(request)
     await application._publish_client_scopes(prepare_session_roots)
     return application

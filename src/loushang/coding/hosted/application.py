@@ -47,7 +47,6 @@ from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     HostedSessionDiscoveryScopeV1,
-    require_admitted_scopes,
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
@@ -96,6 +95,13 @@ _MANAGED_CATALOG = _ManagedForegroundCatalogPolicy(
     workspace_type=_workspace_catalog_type,
 )
 _require_managed_selection = _MANAGED_CATALOG.require_selection
+
+
+def _load_managed_execution_selector() -> object:
+    from loushang.coding.hosted.execution import _select_coding_execution_port
+
+    return _select_coding_execution_port
+
 
 class CodingForegroundSessionFactoryV1(Protocol):
     """Create one independently owned Coding Session from an opened candidate."""
@@ -150,25 +156,13 @@ class CodingForegroundHostedApplicationRequestV1(_ForegroundApplicationInput):
     managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
-        self._require_scoped_work_configuration(
+        self._admit_foreground_configuration(
+            product_id=CODING_PRODUCT_ID, product_label="Coding",
             method=self.method, method_type=CodingHostedMethodV1,
             goal=self.goal, goal_type=HostedGoalSetup,
-        )
-        _require_managed_selection(self.managed_selection, self.sessions, self.profile_id, self.admitted_scopes)
-        if self.managed_selection and self.session_owner is not self.sessions:
-            raise ValueError("managed Session catalog must retain its shutdown owner")
-        if self.managed_selection and self.execution is not None:
-            from loushang.coding.hosted.execution import _select_coding_execution_port
-
-            if (type(self.execution) is not HostedExecutionServiceBindingV1
-                    or self.execution.select_port is not _select_coding_execution_port
-                    or self.method is not None or self.goal is not None):
-                raise ValueError("managed selection requires the Coding execution adapter")
-        if self.managed_mux is not None and (type(self.managed_mux) is not ManagedMuxServiceBindingV1
-                                            or not self.managed_selection):
-            raise ValueError("managed Mux requires managed Coding selection")
-        self._require_foreground_application_input(
-            product_id=CODING_PRODUCT_ID, product_label="Coding",
+            managed_selection=self.managed_selection,
+            require_managed_selection=_require_managed_selection,
+            load_managed_execution_selector=_load_managed_execution_selector,
         )
 
 
@@ -270,26 +264,18 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
         goal: HostedGoalSetup | None = None,
         managed_selection: bool = False,
     ) -> None:
-        if type(runtime) is not AppHostRuntimeV1:
-            raise TypeError("Coding hosted resolver AppHost Runtime is invalid")
-        if not callable(operation_id_factory):
-            raise TypeError("Coding hosted resolver operation factory is invalid")
-        require_admitted_scopes(admitted_scopes, CODING_PRODUCT_ID)
-        _require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
-        if type(execution) is not bool:
-            raise TypeError("invalid Coding execution activation")
-        if method is not None and (type(method) is not CodingHostedMethodV1 or not execution):
-            raise ValueError("invalid hosted Method resolver configuration")
         super().__init__(
             runtime=runtime, sessions=sessions, profile_id=profile_id,
             operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
             managed_selection=managed_selection,
+            require_managed_selection=_require_managed_selection,
+            execution=execution, method=method, method_type=CodingHostedMethodV1,
             publish_session=CodingHostedSessionV1,
             publish_scoped=(
                 partial(_publish_scoped_work, goal=goal, method=method)
                 if goal is not None or method is not None else None
             ),
-            load_execution=_load_execution_publisher if execution else None,
+            load_execution=_load_execution_publisher,
             managed_resolver_type=CodingAppHostHostedSessionResolverV1,
         )
 
@@ -326,27 +312,19 @@ async def _create_coding_scoped_work_application(
     )
     from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
 
-    request = _coding_foreground_request(
-        application_id=launch.application_id,
-        catalog=CodingHostedSessionCatalogV1(launch.scopes),
-        generation=token_hex(16),
-        model=model,
-        stream_fn=stream_fn,
-        tools=tools,
-        session_discovery=False,
-        owned_transcripts=False,
-        profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-        session_tool_policy=tool_policy,
-        session_active_tools=active_tools,
-        session_allowed_tools=allowed_tools,
-        session_system_prompt=system_prompt,
-        execution_factory=execution,
-        method=method,
-        goal=goal,
-    )
     return await _open_scoped_foreground_application(
-        partial(create_coding_foreground_hosted_application, request),
-        partial(prepare_coding_hosted_session_roots, launch),
+        make_catalog=lambda: CodingHostedSessionCatalogV1(launch.scopes),
+        prepare_request=lambda catalog, generation: _coding_foreground_request(
+            application_id=launch.application_id, catalog=catalog, generation=generation,
+            model=model, stream_fn=stream_fn, tools=tools,
+            session_discovery=False, owned_transcripts=False,
+            profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
+            session_tool_policy=tool_policy, session_active_tools=active_tools,
+            session_allowed_tools=allowed_tools, session_system_prompt=system_prompt,
+            execution_factory=execution, method=method, goal=goal,
+        ),
+        open_foreground=create_coding_foreground_hosted_application,
+        prepare_session_roots=partial(prepare_coding_hosted_session_roots, launch),
     )
 
 

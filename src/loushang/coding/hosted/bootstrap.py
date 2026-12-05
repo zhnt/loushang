@@ -33,6 +33,7 @@ from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import (
+    _MANAGED_CATALOG,
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
 )
@@ -191,17 +192,14 @@ def _coding_foreground_request(
     package_product_runtime_factory_for_session: CodingHostedProductRuntimeFactoryForSession | None = None,
 ) -> CodingForegroundHostedApplicationRequestV1:
     """Shared installed Product composition, independent of application persistence."""
-    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-    workspaces = catalog if type(catalog) is CodingWorkspaceCatalog else None
     return _prepare_installed_foreground_request(
         product_id="coding", profile_id=profile_id, generation_id=generation,
         application_id=application_id, compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-        catalog=catalog, session_discovery=session_discovery, workspaces=workspaces,
-        session_owner=catalog if owned_transcripts else None,
+        catalog=catalog, session_discovery=session_discovery, owned_transcripts=owned_transcripts,
+        workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
         installed_version=lambda: version("loushang"),
         make_candidate_validator=CodingHostedCandidateValidatorV1,
-        make_session_factory=lambda: CodingRealHostedSessionFactoryV1(
+        make_session_factory=lambda workspaces: CodingRealHostedSessionFactoryV1(
             services_factory=create_hosted_services,
             workspace_environment=workspaces.runtime_workspace if workspaces is not None else None,
             model=model,
