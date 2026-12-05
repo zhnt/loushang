@@ -9,17 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-    _head_bytes,
-    commit_coding_worker_active_segment,
-    read_coding_worker_segmented_history,
-    seal_coding_worker_active_segment,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
-    PREPARATION_INTENT_NAME,
-    PREPARED_INDEX_NAME,
-)
 
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
@@ -39,6 +28,17 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
+    _head_bytes,
+    commit_coding_worker_active_segment,
+    read_coding_worker_segmented_history,
+    seal_coding_worker_active_segment,
+)
+from loushang.harness.worker.history._v2_names import (
+    PREPARATION_INTENT_NAME,
+    PREPARED_INDEX_NAME,
+)
 from tests.coding.test_package_product_worker_history_commit_v2 import _product
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
 

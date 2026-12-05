@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_history_segments import (
+from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.worker._segmented_history import (
     CodingWorkerHistorySegmentError,
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
@@ -20,7 +21,6 @@ from loushang.coding.package.product_worker_history_segments import (
     rollback_coding_worker_unpublished_successor,
     seal_coding_worker_active_segment,
 )
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux rooted journal")
 
@@ -441,14 +441,14 @@ def test_shared_append_reopens_sealed_generations(tmp_path: Path) -> None:
     import json
     from dataclasses import replace
 
-    from loushang.coding.package.product_worker_history_segments import (
-        append_coding_worker_active_record,
-    )
     from loushang.harness.journal import (
         DURABLE_LOCKED_JOURNAL,
         SORTED_UNICODE_JSONL_FORMAT,
         FunctionalJournalRecordCodec,
         append_jsonl_record,
+    )
+    from loushang.harness.worker._segmented_history import (
+        append_coding_worker_active_record,
     )
 
     codec = FunctionalJournalRecordCodec(lambda value: value, lambda value: dict(value))
@@ -497,14 +497,14 @@ def test_shared_append_keeps_unknown_write_head_debt(
 ) -> None:
     from dataclasses import replace
 
-    from loushang.coding.package.product_worker_history_segments import (
-        append_coding_worker_active_record,
-    )
     from loushang.harness.journal import (
         DURABLE_LOCKED_JOURNAL,
         SORTED_UNICODE_JSONL_FORMAT,
         FunctionalJournalRecordCodec,
         append_jsonl_record,
+    )
+    from loushang.harness.worker._segmented_history import (
+        append_coding_worker_active_record,
     )
 
     root = tmp_path / "debt"

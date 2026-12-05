@@ -531,7 +531,7 @@ def observe(name, base, patch):
     )
 
     def write_stream(stem, raw):
-        from loushang.coding.package.product_worker_history_segments import (
+        from loushang.harness.worker._segmented_history import (
             _head_bytes,
             _head_name,
         )
@@ -736,17 +736,6 @@ def observe(name, base, patch):
             completed_path.write_bytes(canonical_json_bytes(raw) + b"\n")
 
     if program == "v2-reopen":
-        from loushang.coding.package.product_worker_history_segments import (
-            CodingWorkerSegmentManifestV1,
-            _head_name,
-            _segment_name,
-            read_coding_worker_segmented_history,
-            seal_coding_worker_active_segment,
-        )
-        from loushang.coding.package.product_worker_history_v2_names import (
-            DELETION_LEDGER_NAME,
-        )
-
         from loushang.coding.package.product_worker_history_checkpoint import (
             publish_coding_product_worker_history_checkpoint,
         )
@@ -765,6 +754,16 @@ def observe(name, base, patch):
         )
         from loushang.coding.package.product_worker_opt_in import (
             CodingWorkerOptInJournal,
+        )
+        from loushang.harness.worker._segmented_history import (
+            CodingWorkerSegmentManifestV1,
+            _head_name,
+            _segment_name,
+            read_coding_worker_segmented_history,
+            seal_coding_worker_active_segment,
+        )
+        from loushang.harness.worker.history._v2_names import (
+            DELETION_LEDGER_NAME,
         )
 
         closed = registered.recover_coding_product_worker_registered_no_effect(

@@ -9,10 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-    initialize_coding_worker_active_head,
-)
 
 from loushang.coding.package import product_worker_history_preflight_v2 as preflight
 from loushang.coding.package.product_worker_history_stream_snapshot import (
@@ -24,6 +20,10 @@ from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
+    initialize_coding_worker_active_head,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 

@@ -10,11 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
 
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
@@ -37,6 +32,11 @@ from loushang.harness.package_product._linux_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._v2_names import DELETION_LEDGER_NAME
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted

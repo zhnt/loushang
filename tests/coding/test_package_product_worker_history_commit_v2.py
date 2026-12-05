@@ -9,10 +9,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import _head_name
-from loushang.coding.package.product_worker_history_v2_names import (
-    PRODUCT_OWNER_INDEX_NAME,
-)
 
 from loushang.coding.package.product_worker_history_checkpoint import (
     read_coding_product_worker_history_checkpoints_under_gc_guard,
@@ -34,6 +30,10 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product import _linux_worker_history as history_owner
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.worker._segmented_history import _head_name
+from loushang.harness.worker.history._v2_names import (
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources

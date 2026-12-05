@@ -8,18 +8,18 @@ import sys
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import _head_name
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PREPARED_INDEX_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-    semantic_base_name,
-)
 
 from loushang.coding.package.product_worker_history_preflight_v2 import (
     _PRODUCT_HISTORY_CUTOVER,
 )
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.worker._segmented_history import _head_name
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PREPARED_INDEX_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
+    semantic_base_name,
+)
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _prepared, _rooted

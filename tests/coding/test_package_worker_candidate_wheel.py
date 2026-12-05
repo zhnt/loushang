@@ -29,9 +29,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-)
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
@@ -361,6 +358,9 @@ from loushang.harness.transcript.discovery import (
 )
 from loushang.harness.worker._native_profile_bridge import (
     _bind_posix_static_contained_product_worker_profile,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
 )
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,

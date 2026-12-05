@@ -22,12 +22,6 @@ from loushang.coding.package.product_worker_history_checkpoint_anchor import (
     read_coding_worker_checkpoint_anchor,
     write_coding_worker_checkpoint_anchor,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-    commit_coding_worker_active_segment,
-    initialize_coding_worker_active_head,
-    rollback_coding_worker_uncommitted_active_tail,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
@@ -35,6 +29,12 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
 from loushang.harness.journal._rooted_io import RootedFileIO
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
+    commit_coding_worker_active_segment,
+    initialize_coding_worker_active_head,
+    rollback_coding_worker_uncommitted_active_tail,
 )
 from loushang.harness.worker.history._checkpoint_history import _is_empty_seal_successor
 

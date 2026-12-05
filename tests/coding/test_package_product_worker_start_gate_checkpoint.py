@@ -8,15 +8,15 @@ from loushang.coding.package.product_worker_history_checkpoint import (
     _CHECKPOINT_HISTORY,
     CodingWorkerHistoryCheckpointV1,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournalError,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1,
 )
 from loushang.harness.worker.history._start_gate_store import (
     assert_checkpoint_attempt_available,

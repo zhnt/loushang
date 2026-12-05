@@ -6,11 +6,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSealedSegmentV1,
-    CodingWorkerSegmentedHistoryV1,
-    CodingWorkerSegmentManifestV1,
-)
 
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
@@ -33,6 +28,11 @@ from loushang.coding.package.product_worker_receipt import (
 )
 from loushang.coding.package.product_worker_receipt_base_v2 import (
     CodingWorkerReceiptSemanticBaseV2,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSealedSegmentV1,
+    CodingWorkerSegmentedHistoryV1,
+    CodingWorkerSegmentManifestV1,
 )
 from loushang.harness.worker.history._receipts import receipt_line
 from tests.harness.worker.test_product_activation import _receipt
