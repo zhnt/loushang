@@ -12902,3 +12902,30 @@ directory has 39,330 physical Python lines plus 545 externally attributed
 lines, for 39,875. That is 19,592 below fixed main and 24,875 above target.
 There are 110 internal component import edges. Full P1–P4 acceptance
 remains open.
+
+### Session Catalog startup selection
+
+Session startup construction binds Catalog preparation to the admitted
+Package selection and its Worker. The same Harness custody supplies the
+already prepared built-in, capability, legacy Catalog, and fenced Product
+assemblies during the workspace handoff. Coding passes product selection
+and Profile inputs directly. The two startup binding wrappers and four
+Coding callbacks for reading prepared state have exited.
+[Harness Session startup construction](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[Coding startup inputs](../../../../src/loushang/coding/composition/bootstrap.py)
+
+The same 11 Linux cases passed on the frozen baseline and migrated
+implementation, covering resource policy refusal, Plugin failure cleanup,
+Catalog publication, owner commit rollback, handoff ordering, and resumed
+continuation. The frozen baseline's fenced evidence case used its own
+editable installation to validate distribution origin. Scoped Ruff and
+mypy passed.
+
+In `470924642`, Coding removed 36 production Python lines and added 34.
+Harness added five net lines, for a system increase of three. The change
+added no compatibility adapter. Composition has 4,545 lines, with in-degree
+12 and out-degree 14. The 27 Coding groups retain 110 internal import
+edges. Coding has 39,328 directory lines and 545 attributed outside it,
+for 39,873 lines. This is 19,594 below fixed main and 24,873 above target.
+Full P1–P4 acceptance, native platform evidence, and the final attribution
+audit remain open.
