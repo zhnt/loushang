@@ -74,6 +74,10 @@ Windows 私有数据的删除、恢复及过期日志已经调用 Package Produc
 与 Coding 工具 Profile。原夹具的参数、默认值、选项组装和调用顺序保持一致。
 Coding Session 的 Catalog 继续承担基础工具发布。仓库中旧名称的剩余引用均为
 验证稳定 SDK 和架构边界的测试断言。
+前后相同的 122 项工具注册和架构检查通过。迁移后定向回归共 216 项通过、
+1 项失败。失败用例是单子代理的 TUI 审批回放，迁移前后分别单独复跑，
+均在显示审批面板时于同一断言失败。并发子代理审批回放通过。Ruff、
+定向 mypy 和文档检查通过。
 [工具 Profile](../../../../src/loushang/coding/resources/tool_pack.py)
 [测试夹具](../../../../tests/coding/workspace_tool_support.py)
 
