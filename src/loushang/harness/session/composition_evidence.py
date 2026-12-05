@@ -913,27 +913,7 @@ class CompositionStartupEvidence:
         """Prepare workspace-bound services before admitting and pinning the choice."""
         services = services or load_services()
         configure_workspace(services)
-        return self.prepare_startup_choice(
-            transcript, read_requested(), explicit=explicit, resolve=resolve,
-            services=services, load_services=load_services, infer_current=infer_current,
-            settings_changed=settings_changed, bind=bind, require_resume=require_resume,
-        )
-
-    def prepare_startup_choice(
-        self,
-        transcript: ProductTranscriptSession,
-        requested: _ChoiceT,
-        *,
-        explicit: bool,
-        resolve: Callable[[str], _ChoiceT],
-        services: _ServicesT | None,
-        load_services: Callable[[], _ServicesT],
-        infer_current: Callable[[_ServicesT], str] | None,
-        settings_changed: str,
-        bind: Callable[[_ChoiceT], _ChoiceT],
-        require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
-    ) -> tuple[_ChoiceT, _ServicesT]:
-        """Rejoin the historical choice and current admission before startup."""
+        requested = read_requested()
         identity = self.read_header(transcript.get_header().metadata)
         if identity is not None and not explicit:
             requested = resolve(identity[0])
