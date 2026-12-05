@@ -23,8 +23,13 @@
 | Plugin | 2,841 | 2,149 | 2,125 | −716 | −24 |
 | 全部生产 Python | 659,024 | 667,226 | 666,875 | +7,851 | −351 |
 
-Coding 归属从本地 main 到候选减少 972 行，包含目录内的 948 行和目录外的
+Coding 归属从本地 main 到该候选减少 972 行，包含目录内的 948 行和目录外的
 24 行。上表已有全系统差值，无需另加目录外归属行。
+
+`4f4e25df9` 退役独立的 Coding 工具注册入口后，目录内为 37,847 行，计入
+目录外 521 行后为 38,368 行。较本地 main 减少 1,023 行，较固定基线减少
+21,099 行，距 15,000 行相差 23,368 行。该批 Harness 生产源码持平，
+系统生产 Python 净减 51 行至 666,824，测试源码净增 51 行。
 
 在 `94415e877` 的生产树上复用下节的 AST 计量。438 个 Coding 文件包含 9,416 行导入、
 7,153 行函数体语句和 21,380 行其余源码。即使假设可以扣除全部导入和函数体，
@@ -63,6 +68,14 @@ Windows 私有数据的删除、恢复及过期日志已经调用 Package Produc
 这两类仍有证据约束的路径保留在当前交付，后续按使用方和已有替代路径逐批退役。
 [Coding 切换命令](../../../../src/loushang/coding/cli/package_cutover.py)
 [已有切换回归](../../../../tests/coding/test_package_cutover_cli.py)
+
+独立工具注册的旧入口 `register_coding_builtin_tools` 没有产品、示例或脚本调用者，
+且已退出稳定 SDK。测试夹具直接复用现有 `WorkspaceToolRegistry.register_profile`
+与 Coding 工具 Profile。原夹具的参数、默认值、选项组装和调用顺序保持一致。
+Coding Session 的 Catalog 继续承担基础工具发布。仓库中旧名称的剩余引用均为
+验证稳定 SDK 和架构边界的测试断言。
+[工具 Profile](../../../../src/loushang/coding/resources/tool_pack.py)
+[测试夹具](../../../../tests/coding/workspace_tool_support.py)
 
 ### 主要组件的体量与依赖
 
