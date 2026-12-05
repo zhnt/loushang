@@ -89,6 +89,19 @@ _ClientCo = TypeVar("_ClientCo", bound=LanguageServerJsonRpcClient, covariant=Tr
 _SessionStatusT = TypeVar("_SessionStatusT", bound=LanguageServerSessionStatus[Any])
 
 
+@dataclass(frozen=True, slots=True)
+class DormantLanguageServerAccess(Generic[_SessionStatusT]):
+    """Report an enabled Session capability before it has a Server to stop."""
+
+    status_type: type[_SessionStatusT]
+
+    def status(self) -> _SessionStatusT:
+        return self.status_type(enabled=True)
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
+        return False
+
+
 class _ServerRuntime(Protocol[_KeyCo, _ClientCo]):
     @property
     def key(self) -> _KeyCo: ...

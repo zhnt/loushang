@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
-from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.lsp.binding import _CodingLspQueries
 from loushang.coding.lsp.diagnostics import DiagnosticInboxSnapshot
 from loushang.coding.lsp.model import CodeDiagnostic, LspServerDefinition

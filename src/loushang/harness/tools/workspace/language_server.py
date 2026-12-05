@@ -4,13 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 
 from loushang.harness.tools.authoring import ToolContext, direct_tool
 from loushang.harness.tools.core import ToolDefinition, tool
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
+
+
+class DormantLanguageServerTools:
+    """Allow the original tool factories to describe a dormant language server."""
+
+    async def inspect_symbol(self, **_kwargs: object) -> Never:
+        raise RuntimeError("activate the LSP tools before calling them")
+
+    async def document_outline(self, **_kwargs: object) -> Never:
+        raise RuntimeError("activate the LSP tools before calling them")
 
 
 def build_inspect_symbol_tool(

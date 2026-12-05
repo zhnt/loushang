@@ -383,6 +383,7 @@ class WorkerSymbolQueryToolExecution:
 
 
 _WorkerQueryToolT = TypeVar("_WorkerQueryToolT", bound=WorkerSymbolQueryToolExecution)
+_DeferredToolCandidateT = TypeVar("_DeferredToolCandidateT", bound="PreparedDeferredCapability")
 _WorkerSymbolConsumerT = TypeVar("_WorkerSymbolConsumerT", bound=_WorkerSymbolFacetConsumer)
 
 
@@ -497,6 +498,20 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     def _retain_deferred_tool_cleanup(self, cleanup: Callable[[], None] | None) -> None:
         self._deferred_tool_management_cleanup = cleanup
+
+    def _install_deferred_tool_slot(
+        self, slot: DeferredCapabilitySlot[_DeferredToolCandidateT], *,
+        capability_id: str, existing_owner: Callable[[], object | None],
+        management_cleanup: Callable[[], None] | None,
+        duplicate_owner: str, invalid_declaration: str,
+    ) -> None:
+        """Retain one deferred registration and its original management cleanup."""
+        if self._deferred_tool_slot is not None or existing_owner():
+            raise RuntimeError(duplicate_owner)
+        if slot.declaration.capability_id != capability_id:
+            raise ValueError(invalid_declaration)
+        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability]", slot)
+        self._retain_deferred_tool_cleanup(management_cleanup)
 
     async def set_active_tools(self, tool_names: list[str]) -> None:
         if self._deferred_tool_slot is not None:

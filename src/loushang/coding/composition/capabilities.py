@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.session.composition_evidence import (
     configured_mount_mode,
@@ -11,8 +12,6 @@ from loushang.harness.session.composition_evidence import (
 )
 
 CODING_ARCH_CAPABILITY = "coding.arch"
-CODING_LSP_CAPABILITY = "coding.lsp"
-
 _CODING_CAPABILITY_DEFAULTS: Mapping[str, CapabilityMountMode] = {
     CODING_ARCH_CAPABILITY: "on_demand",
     CODING_LSP_CAPABILITY: "on_demand",

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from loushang.agent import Agent
@@ -194,6 +193,9 @@ from loushang.harness.tools.workspace.selection import (
 )
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process.language_server_supervision import (
+    DormantLanguageServerAccess,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_query_consumer import (
@@ -226,16 +228,7 @@ def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     return CodingProductWorkerOrdinarySessionBinding
 
 
-class _DormantLspSessionAccess:
-    def status(self) -> LspSessionStatus:
-        return LspSessionStatus(enabled=True)
-
-    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
-        del definition_id, workspace_root
-        return False
-
-
-_DORMANT_LSP_ACCESS = _DormantLspSessionAccess()
+_DORMANT_LSP_ACCESS = DormantLanguageServerAccess(LspSessionStatus)
 
 
 def _copy_to_clipboard(text: str) -> object:
@@ -277,12 +270,14 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         *,
         management_cleanup: Callable[[], None] | None = None,
     ) -> None:
-        if self._deferred_tool_slot is not None or self._coding_lsp_plugin_assembly:
-            raise RuntimeError("Coding LSP already has an owner")
-        if slot.declaration.capability_id != "coding.lsp":
-            raise ValueError("deferred slot does not declare Coding LSP")
-        self._deferred_tool_slot = cast("DeferredCapabilitySlot[PreparedDeferredCapability]", slot)
-        self._retain_deferred_tool_cleanup(management_cleanup)
+        self._install_deferred_tool_slot(
+            slot,
+            capability_id=CODING_LSP_SESSION_REQUIREMENT.capability,
+            existing_owner=lambda: self._coding_lsp_plugin_assembly,
+            management_cleanup=management_cleanup,
+            duplicate_owner="Coding LSP already has an owner",
+            invalid_declaration="deferred slot does not declare Coding LSP",
+        )
 
     def __init__(
         self,

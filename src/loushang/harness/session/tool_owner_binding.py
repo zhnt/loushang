@@ -45,6 +45,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_WRITE_FACET,
 )
 from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.resources.source import SourceInfo
 from loushang.harness.runtime._owned_tasks import _run_owned_sync
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
@@ -53,7 +54,7 @@ from loushang.harness.runtime.registration import (
     RegistrationScope,
     rollback_registration_scope,
 )
-from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.core import ToolDefinition, project_tool_definition
 from loushang.harness.tools.workspace.bash import BashOperations
 from loushang.harness.tools.workspace.factory import ToolsOptions
 from loushang.harness.workspace.exec import AuthorizedProcessExecBackend, ExecService
@@ -778,6 +779,18 @@ def include_dormant_tool_infos(
     return [
         *infos,
         *(item for item in describe() if item["name"] not in known and is_allowed(str(item["name"]))),
+    ]
+
+
+def describe_dormant_plugin_tools(
+    definitions: Iterable[ToolDefinition], *, plugin_id: str,
+) -> list[dict[str, object]]:
+    """Project the Plugin's advertised tools before it owns live registration."""
+    return [
+        project_tool_definition(
+            definition, SourceInfo(path=f"<{plugin_id}:{definition.name}>", source="plugin"),
+        )
+        for definition in definitions
     ]
 
 
