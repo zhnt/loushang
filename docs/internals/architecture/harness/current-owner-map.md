@@ -12268,3 +12268,33 @@ out-degree 16. Coding has 40,663 directory lines and 545 externally
 attributed lines, or 41,208 total. This is 18,259 below fixed main and
 26,208 above target. There are 110 internal Coding edges. Full P1–P4,
 remaining native platforms and final ownership review remain open.
+
+### Cold console dispatch and first-screen preparation
+
+Harness Product Host owns the installed console's exact version shortcut,
+cold application selection, deferred runner acquisition and process
+interrupt exit. Harness CLI checks removed options within its quiet
+terminal admission scope. The existing HarnessTUI first-screen owner uses
+a supplied application and host binding or loads the original Product CLI
+after the first frame. It acquires the TUI runner when attaching the live
+interface. Coding supplies the version identity, explicit entry routes,
+concrete screen and lazy Product loaders.
+[Shared console entry](../../../../src/loushang/harness/host/product_host.py)
+[Shared first-screen preparation](../../../../src/loushang/harnesstui/conversation/startup_host.py)
+[Coding console binding](../../../../src/loushang/coding/cli/__main__.py)
+
+The same 102 non-live Linux cases passed before and after `95df81c6c`
+and the coroutine annotation correction `d3c66122e`. They cover the exact
+interactive shortcut, explicitly injected runners, root-option refusal,
+loading before application import, the original binding's handoff,
+cancellation, failure and terminal restore. Module version and help output
+matched byte for byte with an isolated settings directory. Scoped Ruff and
+mypy passed.
+
+Coding removed 62 lines and added 32 for the original console and screen
+bindings, for 30 net fewer. Harness added 46 lines and HarnessTUI added 28,
+for 44 additional production lines. CLI has 2,741 lines with in-degree two
+and out-degree 16. Coding has 40,633 directory lines plus 545 external lines,
+or 41,178 total. This is 18,289 below fixed main and 26,178 above target.
+There are 110 internal Coding edges. Full P1–P4, remaining native platforms
+and final ownership review remain open.
