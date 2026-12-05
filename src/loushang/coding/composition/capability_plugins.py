@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -37,7 +38,10 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.harness.approval._plugin_issuance import SessionCapabilityApprovalIssuer
+from loushang.harness.approval._plugin_issuance import (
+    PluginApprovalWindow,
+    SessionCapabilityApprovalIssuer,
+)
 from loushang.harness.approval._plugin_resume_parents import (
     PLUGIN_ACTIVATION_DECISIONS_FILENAME as _ACTIVATION_DECISIONS_FILENAME,
 )
@@ -244,9 +248,6 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _error_prefix = "coding_capability"
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
 
-    def _read_clock(self) -> int:
-        return _read_clock(self.clock)
-
     def _authorization(self) -> PluginApprovalAuthorizationV1:
         return _default_approval_authorization(self.approval_source)
 
@@ -416,15 +417,6 @@ def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV
     )
 
 
-def _read_clock(clock: Callable[[], int]) -> int:
-    value = clock()
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError("Coding Capability Plugin clock must return an integer")
-    if value < 0:
-        raise ValueError("Coding Capability Plugin time cannot be negative")
-    return value
-
-
 _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
@@ -454,7 +446,7 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     reject_catalog=CodingResourceCatalogAdmissionError,
     authority_source_trust_class=_SOURCE_TRUST_CLASS,
     tool_owner_policy_revision=_TOOL_OWNER_POLICY_REVISION,
-    read_clock=_read_clock,
+    read_clock=partial(PluginApprovalWindow.read_session_clock, label="Coding Capability"),
     preparation=CodingCapabilityPluginCompositionPreparation,
     allowed_authority_ceiling=("filesystem", "process"),
 )

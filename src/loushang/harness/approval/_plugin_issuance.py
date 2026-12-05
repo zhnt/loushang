@@ -32,6 +32,16 @@ class PluginApprovalWindow:
     ttl_ms: int
     authorization: Callable[[], PluginApprovalAuthorizationV1]
 
+    @staticmethod
+    def read_session_clock(clock: Callable[[], int], *, label: str) -> int:
+        """Read one Session approval timestamp before touching either journal."""
+        value = clock()
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{label} Plugin clock must return an integer")
+        if value < 0:
+            raise ValueError(f"{label} Plugin time cannot be negative")
+        return value
+
     def issue_definition(
         self,
         journal: PluginExecutionDecisionJournal,
@@ -191,9 +201,6 @@ class SessionCapabilityApprovalIssuer:
             source_trust_policy_revision=source_trust_policy_revision,
         )
 
-    def _read_clock(self) -> int:
-        raise NotImplementedError
-
     def _authorization(self) -> PluginApprovalAuthorizationV1:
         raise NotImplementedError
 
@@ -238,7 +245,10 @@ class SessionCapabilityApprovalIssuer:
         )
 
     def _approval_window(self) -> PluginApprovalWindow:
-        return PluginApprovalWindow(self._read_clock(), self._ttl_ms, self._authorization)
+        return PluginApprovalWindow(
+            PluginApprovalWindow.read_session_clock(self.clock, label=self._label),
+            self._ttl_ms, self._authorization,
+        )
 
     def approve_definition(
         self,
