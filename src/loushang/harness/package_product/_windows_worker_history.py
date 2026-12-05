@@ -197,16 +197,17 @@ def capture_windows_product_worker_sources_under_guard(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySemanticReadMethods:
     __slots__ = ()
     _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]
     _recovery_snapshot_type: ClassVar[type[_RecoveryFacts]]
     source_snapshot: _WindowsHistorySourceSnapshotMethods
     offline_recovery: _RecoveryFacts
-    desired_inventory_revision: int | None
-    desired_history_digest: str | None
-    desired_snapshot: PluginDesiredStateSnapshotV1 | None
-    desired_transitions: tuple[PluginDesiredStateJournalTransition, ...] | None
+    desired_inventory_revision: int | None = None
+    desired_history_digest: str | None = None
+    desired_snapshot: PluginDesiredStateSnapshotV1 | None = None
+    desired_transitions: tuple[PluginDesiredStateJournalTransition, ...] | None = None
 
     def __post_init__(self) -> None:
         if (

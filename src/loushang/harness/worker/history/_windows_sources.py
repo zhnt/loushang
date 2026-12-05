@@ -385,6 +385,7 @@ class _WindowsHistorySourceSnapshotMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySettlementMethods:
     __slots__ = ()
     _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]

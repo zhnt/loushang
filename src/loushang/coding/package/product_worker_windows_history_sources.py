@@ -6,16 +6,16 @@ retirement, new Worker attempt, or Package GC authority.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
 )
 from loushang.harness.plugin_management.journal_codecs import (
-    PluginDesiredStateJournalTransition,
+    PluginDesiredStateJournalTransition as PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.plugin_management.ledger import (
+    PluginDesiredStateSnapshotV1 as PluginDesiredStateSnapshotV1,
+)
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
@@ -56,7 +56,7 @@ class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMe
     files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
     """Momentary source and settled-attempt proof; grants no cutover."""
 
@@ -64,10 +64,9 @@ class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMeth
     _review_kind = "coding-windows-worker-settled-history/v1"
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    review_digest: str
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethods):
     """One source/semantic read under shared Product locks, without cutover."""
 
@@ -76,10 +75,6 @@ class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethod
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
     offline_recovery: CodingWindowsWorkerOfflineRecoverySnapshotV1
-    desired_inventory_revision: int | None = None
-    desired_history_digest: str | None = None
-    desired_snapshot: PluginDesiredStateSnapshotV1 | None = None
-    desired_transitions: tuple[PluginDesiredStateJournalTransition, ...] | None = None
 
 
 __all__ = [
