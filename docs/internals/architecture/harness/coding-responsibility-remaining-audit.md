@@ -348,6 +348,26 @@ Coding 和系统生产 Python 各净减 6 行，Harness 源码净变化为 0，�
 Coding 归属 38,138 行，其中目录内 37,617 行、目录外 521 行。较固定基线少
 21,329 行，较本地 `main` 少 1,253 行，距目标还差 23,138 行。
 
+### 恢复 Worker 载荷的冻结验证
+
+归档探针曾替换 Coding 中的 Product 类型别名和 Supervisor 工厂。
+`1041dd0ed` 之后旧 Product 类型别名已经退出，探针在调用实际恢复操作前就会失败。
+更早的 Worker 交接批次也记录过同一载荷探针的 90 项失败，当时原打开入口仍在，
+但探针替换的工厂无法执行 Harness 的 `open_current`。
+
+`c84605716` 在现有 Harness Product 与 Supervisor 边界设置原来的测试输入。
+真实 `open_current` 仍负责类型和当前性检查，探针只给真实 RootedSupervisorJournal
+提供原来的受控访问与故障注入。未重新捕获任何夹具。113 组原始冻结结果全部匹配，
+包括持久记录字节模板、调用顺序、故障触发、部分删除、重开及重试。原 RepairJournal
+的 40 个场景也全部通过。这些 Linux 结果覆盖受控异常与真实文件操作，原生 Windows
+和实际进程竞争仍需独立证据。
+[冻结恢复探针](../../../../tests/coding/probe_worker_payload_recovery_compatibility.py)
+
+按 JUnit 用例标识，将当前结果与旧 Worker 交接回归逐项对照。原 274 项全部通过，
+包括原先失败的 90 项。另有 40 项修复日志及 7 项 C54 架构检查通过。
+
+本次只调整验证代码，Coding 归属仍为 38,098 行，距目标还差 23,098 行。
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
