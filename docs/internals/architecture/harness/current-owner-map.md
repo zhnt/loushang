@@ -11254,3 +11254,30 @@ and Writer scope exited. No compatibility adapter was added. Interaction has
 586 physical lines, in-degree four and out-degree four. Coding has 42,627
 attributed lines, 16,840 below fixed main and 27,627 above target. Full P1–P4,
 native platforms and final attribution remain open.
+
+### Early console routing and Wheel preflight
+
+The installed Coding console and module entry use the Harness Product host
+for the early terminal check, command dispatch result and screen handoff.
+The Harness parser supplies the same raw Wheel mutation check to standalone
+AppHost routing and ordinary CLI preflight. Coding binds the exact direct
+screen forms, its command routes and screen runner. The exact version
+shortcut and injected runner remain on the Console facade.
+[Early Product host](../../../../src/loushang/harness/host/product_host.py)
+[Raw CLI parser](../../../../src/loushang/harness/cli/parser.py)
+
+The baseline and candidate each passed 104 focused Linux tests. They cover
+cold imports, console version output, an explicitly injected runner, AppHost
+precedence, first-frame handoff and terminal restore after failure. A local
+comparison also matched nine dispatch sequences and 81 pairs of raw
+arguments. The installed version and AppHost help commands ran from the
+editable task checkout. Scoped Ruff and mypy passed.
+
+Coding removed 41 lines and added 39, including the former scanner import
+name. Harness removed one and added 52, for 49 additional production lines.
+CLI now has 2,879 lines, in-degree two and out-degree sixteen. Coding has
+41,619 directory lines, 110 directed internal edges and 42,625 attributed
+lines. The reduction from fixed main is 16,842 against a remaining gap of
+27,625. The four production roots together have grown from 675,208 to
+683,730 lines since fixed main. Full P1–P4, native platforms and final
+attribution remain open.
