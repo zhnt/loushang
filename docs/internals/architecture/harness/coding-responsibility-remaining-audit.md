@@ -768,6 +768,17 @@ Linux 上迁移前后相同的 8 项用例全部通过。候选另有 32 项通�
 采用、安装库存和旧输入准入。重复键拒绝、只读尾部拒绝且无写入、原绑定与
 策略重放均有回归结果。Ruff、定向 mypy 和文档检查通过。
 
+### Session 启动的可执行文件来源观测
+
+`20a67b4a1` 将 SDK 正常启动时的可执行文件与导入来源事件交给 Harness
+Diagnostics 构造。Coding 继续提供自己的来源 Profile、组件事实和来源路径。
+原构造入口在原时点生成相同的启动事件。前后相同的 7 项用例通过，候选另有
+2 项 CLI 文本与 JSON 回归通过。Ruff 和定向 mypy 通过。
+
+Coding 减 7 行，Harness 增 21 行，系统净增 14 行。Coding 归属为 37,998
+行，较固定基线少 21,469 行，距目标还差 22,998 行。
+[Harness 来源诊断](../../../../src/loushang/harness/diagnostics/runtime_provenance.py)
+
 ### Session 工作区服务与组合准入
 
 普通 SDK、CLI 新建和恢复、Hosted 新建与恢复沿原构造入口进入 Harness Session。
