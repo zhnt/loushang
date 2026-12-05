@@ -6158,7 +6158,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     opaque_session_binding=claimed.opaque_binding,
                                 )
                             assert (
-                                len(hosted_factory._product_owner_selection._owners)
+                                len(hosted_factory._construction.runtime_selection._owners)
                                 == 1
                             )
                             assert (
