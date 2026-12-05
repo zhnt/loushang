@@ -11797,15 +11797,15 @@ directed internal Coding edges.
 The archived JUnit entries supplied 166 exact node IDs for the original
 matrix. An interrupted combined run left no report. Recheck batches retain
 their own reports and use the original non-live and host-runtime selectors.
-The 59 completed nodes matched the earlier outcomes exactly, with 55
-passes and four original host-runtime skips. The remaining 107 archived
+The 92 completed nodes matched the earlier outcomes exactly, with 88
+passes and four original host-runtime skips. The remaining 74 archived
 nodes have no result in this recheck.
 
 | Area | Current evidence |
 | --- | --- |
 | P1 Worker | Ten controlled admission, start-gate and Resume settlement cases passed. The installed ordinary Worker route, exact orphan recovery and two history V2 variants stayed skipped. |
 | P2 startup and Session | Capability profile, deferred LSP startup and retryable close, and Resume preview disposal passed. Three additional Catalog refresh cases passed for cancellation, publication failure and preflight candidate release. |
-| P3 Hosted | Two managed request refusal cases passed. Two more original cases passed for scope projection, reconnect and Continuity with ordinary and V1 CWD history. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
+| P3 Hosted | All 20 managed application cases passed, covering ordinary, V1 CWD and V1 HOME sessions, exact scope and owner admission, reconnect, Continuity and failed construction cleanup. All 16 hosted Method cases passed, as did the one-shot Goal start interruption case. Three separate Linux AppHost canary cases passed, including the installed POSIX process backend, Session directory isolation and cancellation cleanup. |
 | P4 entry points and persisted data | Fourteen earlier contract cases passed, including disabled-only acceptance replay, unaccepted-source refusal and five architecture checks. Four additional Linux cutover cases passed for reviewed local Skill adoption and replay. |
 
 The native AppHost canary evidence applies to its explicit probe entry.
