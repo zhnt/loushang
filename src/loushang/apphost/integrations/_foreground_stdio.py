@@ -35,20 +35,24 @@ class _InheritedStdioForeground:
 
     def __init__(
         self,
-        attempt: _ContinuityAttemptLifecycle,
+        load_attempt: Callable[[], tuple[_ContinuityAttemptLifecycle, Callable[[], None]]],
         *,
         connection_timeout: float,
         settlement_timeout: float,
         session_discovery: bool,
         session_execution: bool,
-        prepare_session_roots: Callable[[], None] | None,
     ) -> None:
+        require_foreground_stdio_configuration(
+            session_discovery=session_discovery, session_execution=session_execution,
+            connection_timeout=connection_timeout, settlement_timeout=settlement_timeout,
+        )
+        attempt, prepare_session_roots = load_attempt()
         self._attempt = attempt
         self._connection_timeout = connection_timeout
         self._settlement_timeout = settlement_timeout
         self._session_discovery = session_discovery
         self._session_execution = session_execution
-        self._prepare_session_roots = prepare_session_roots
+        self._prepare_session_roots = prepare_session_roots if session_execution else None
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
         self._transport: InheritedStdioTransportV1 | None = None
         self._foreground: HostedForegroundRuntimeV1 | None = None

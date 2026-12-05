@@ -25,10 +25,11 @@ from ..managed.paths import _overlaps, _overlaps_session_storage
 
 if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+    from loushang.hosting.contracts import ProcessLaunchRequest
 
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
-_PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
+_LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
 
 
@@ -40,8 +41,10 @@ def add_foreground_launch_arguments(
     application_id_last: bool = False,
 ) -> None:
     help_text = help_text or {}
-    options = list(_PATH_OPTIONS)
-    options.insert(len(options) if application_id_last else 2, "application-id")
+    options = list(_LAUNCH_OPTIONS)
+    if application_id_last:
+        options.remove("application-id")
+        options.append("application-id")
     for option in options:
         if option == "application-id":
             parser.add_argument(
@@ -65,6 +68,16 @@ def resolve_foreground_launch_arguments(
 
 
 class _ForegroundLaunch(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+    @property
+    def application_root(self) -> Path: ...
+    @property
+    def application_id(self) -> str: ...
+    @property
+    def cwd_sessions(self) -> Path: ...
+    @property
+    def home_sessions(self) -> Path: ...
     def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
 
 
@@ -103,6 +116,43 @@ def admit_foreground_stdio_options(
         launch, args.describe,
         args.session_discovery if allow_discovery else False,
         args.session_execution if allow_discovery else False,
+    )
+
+
+def parse_foreground_stdio_launch(
+    argv: Sequence[str] | None, *, program: str, description: str,
+    default_application_id: str, help_text: Mapping[str, str],
+    load_launch: Callable[[], _BuildLaunch[_LaunchT]], allow_discovery: bool,
+) -> tuple[_LaunchT, bool, bool, bool]:
+    """Admit the installed launch type only after the stdio arguments parse."""
+    parser = ArgumentParser(prog=program, description=description)
+    add_foreground_launch_arguments(
+        parser, default_application_id=default_application_id, help_text=help_text,
+    )
+    add_foreground_stdio_selection(parser, allow_discovery=allow_discovery)
+    args = parser.parse_args(argv)
+    return admit_foreground_stdio_options(
+        parser, args, build_launch=load_launch(), allow_discovery=allow_discovery,
+    )
+
+
+def build_foreground_execution_child_request(
+    launch: _ForegroundLaunch, *, module: str,
+) -> ProcessLaunchRequest:
+    """Use the foreground launch options for the terminal's owned stdio child."""
+    from ..launcher import build_foreground_stdio_child_launch
+
+    values = (
+        str(launch.workspace), str(launch.application_root), launch.application_id,
+        str(launch.cwd_sessions), str(launch.home_sessions),
+    )
+    arguments = tuple(
+        part for option, value in zip(_LAUNCH_OPTIONS, values, strict=True)
+        for part in (f"--{option}", value)
+    )
+    return build_foreground_stdio_child_launch(
+        module=module, arguments=(*arguments, "--session-discovery", "--session-execution"),
+        cwd=launch.workspace,
     )
 
 
