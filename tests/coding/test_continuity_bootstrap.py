@@ -43,6 +43,7 @@ from loushang.harness.continuity import (
     ContinuityQuery,
     consume_prepared_activation,
 )
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.plugin_authoring.capability_provider import (
     PluginSymbolReference,
 )
@@ -1414,10 +1415,10 @@ def test_bootstrap_failure_is_redacted_and_explicit_retry_succeeds(
         )
 
         def held_retry_startup_leases() -> tuple[Path, ...]:
-            with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+            with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
                 return tuple(
                     lease_path
-                    for lease_path in plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+                    for lease_path in plugin_startup_runtime._PROCESS_STARTUP_LEASES
                     if lease_path.is_relative_to(retry_layout.root)
                 )
 

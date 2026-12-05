@@ -27,9 +27,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.session.bootstrap_construction import (
-    _SESSION_MANAGER_PLUGIN_OWNER_LOCK as _SESSION_MANAGER_PLUGIN_OWNER_LOCK,
-)
-from loushang.harness.session.bootstrap_construction import (
     ManagedCapabilityStartupState,
     ManagedPluginStartup,
     PackageStartupSelection,

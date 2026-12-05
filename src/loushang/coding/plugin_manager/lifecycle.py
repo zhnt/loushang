@@ -116,12 +116,6 @@ class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
     )
 
 
-_PROCESS_STARTUP_LEASES_LOCK = _legacy_runtime._PROCESS_STARTUP_LEASES_LOCK
-_PROCESS_STARTUP_LEASES = _legacy_runtime._PROCESS_STARTUP_LEASES
-_PROCESS_SESSION_OWNER_LEASES_LOCK = _owner_lease._PROCESS_SESSION_OWNER_LEASES_LOCK
-_PROCESS_SESSION_OWNER_LEASES = _owner_lease._PROCESS_SESSION_OWNER_LEASES
-
-
 def _resolve_startup_epoch(
     layout: CodingPluginLifecycleStateLayout,
 ) -> _legacy_runtime._LegacyEpoch:
@@ -195,29 +189,13 @@ class CodingPluginLifecycleStateLayout(_legacy_runtime.LegacyPluginLifecycleLayo
     _session_namespace = "coding-lifecycle"
 
 
-def _startup_lease_path(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    startup_id: str,
-) -> Path:
-    return _MEMBERSHIP_POLICY.startup_path(layout, startup_id)
-
-
 _MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
     policy=_STARTUP_POLICY,
-    lease_path=lambda layout, startup_id: _startup_lease_path(layout, startup_id=startup_id),
+    lease_path=_MEMBERSHIP_POLICY.startup_path,
     resolve_epoch=_resolve_startup_epoch,
     default_startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
     runtime_version=lambda: version("loushang"),
 )
-
-
-def _session_owner_lease_path(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    session_id: str,
-) -> Path:
-    return _MEMBERSHIP_POLICY.owner_path(layout, session_id)
 
 
 @dataclass(slots=True)

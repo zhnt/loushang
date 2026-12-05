@@ -22,6 +22,7 @@ from loushang.ai.model import (
 )
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage, UserMessage
+from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.tools.execution import direct_execution
 
 
@@ -1167,8 +1168,8 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     from loushang.coding.session.manager import SessionManager
 
     prepared = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
     prepare_base = coding_bootstrap.prepare_managed_coding_base_plugin_assembly
 
     def capture_base(*args, **kwargs):
@@ -1211,17 +1212,17 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     assert len(prepared) == 1
     assert prepared[0].package.revision_handle.closed is True
     lifecycle = prepared[0].management_lease.lifecycle
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -1239,19 +1240,19 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
     from loushang.coding.session.manager import SessionManager
 
     captured_lifecycles = []
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        original_lease_count = len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        original_lease_count = len(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
 
     def reject_base_assembly(*_args, **kwargs):
         lifecycle = kwargs["lifecycle"]
         captured_lifecycles.append(lifecycle)
-        startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+        startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
             lifecycle.layout,
             startup_id=lifecycle.startup_id,
         )
-        with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+        with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
             assert startup_lease_path in (
-                plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+                plugin_startup_runtime._PROCESS_STARTUP_LEASES
             )
         raise RuntimeError("injected base assembly failure")
 
@@ -1280,17 +1281,17 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         )
 
     [lifecycle] = captured_lifecycles
-    startup_lease_path = plugin_lifecycle_module._startup_lease_path(
+    startup_lease_path = plugin_lifecycle_module._MEMBERSHIP_POLICY.startup_path(
         lifecycle.layout,
         startup_id=lifecycle.startup_id,
     )
     assert lifecycle.layout.root.exists() is False
-    with plugin_lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
+    with plugin_startup_runtime._PROCESS_STARTUP_LEASES_LOCK:
         assert startup_lease_path not in (
-            plugin_lifecycle_module._PROCESS_STARTUP_LEASES
+            plugin_startup_runtime._PROCESS_STARTUP_LEASES
         )
         assert (
-            len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
+            len(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == original_lease_count
         )
 
 
@@ -5321,7 +5322,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
                 ControlConfig(capabilities={"coding.lsp": "disabled", "coding.arch": "disabled"})
             ),
         )
-        active_leases = set(plugin_lifecycle_module._PROCESS_STARTUP_LEASES)
+        active_leases = set(plugin_startup_runtime._PROCESS_STARTUP_LEASES)
         if failure is None:
             session = bootstrap.create_agent_session(
                 session_manager=manager, model=_model(), services=services,
@@ -5332,7 +5333,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
                 bootstrap.create_agent_session(
                     session_manager=manager, model=_model(), services=services,
                 )
-        assert set(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == active_leases
+        assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
 
     asyncio.run(scenario())
     expected = ["workspace arguments", "package evidence"]
