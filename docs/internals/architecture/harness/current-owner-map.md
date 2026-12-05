@@ -11707,3 +11707,28 @@ Harness gained 54 lines, for 31 additional production lines. Composition
 now has 4,727 lines. Coding has 41,097 directory and 545 externally
 attributed lines, for 41,642 total. This is 17,825 below fixed main and
 26,642 above target. Full P1–P4 and native acceptance remain open.
+
+### Transcript header runtime and capability profiles
+
+Harness Transcript now builds and reads the Runtime and capability profile
+pair used by Session creation, read-only Resume and restored Writers.
+It uses the existing snapshot codec and Product identity checks. The SDK
+Session factory and Hosted Catalog inherit this path through the same
+header callbacks. Coding supplies the profiles, metadata keys, excluded
+side-question slot and display classification. Restore validates the
+historical Product identity before the separate current runtime admission.
+[Harness Transcript profile runtime](../../../../src/loushang/harness/transcript/runtime_profile.py)
+[Coding Session header binding](../../../../src/loushang/coding/session/manager.py)
+
+At `a203fe899` and `86fcc7de5`, the same 18 focused Linux cases passed.
+These cover legacy header reading, changed capability profiles, Hosted
+preview and restore, and custody after a failed restore cleanup. A further
+452 paired observations matched serialized header bytes, returned evidence
+and errors, including missing, malformed and foreign Product metadata.
+The three entry signatures matched. Scoped Ruff and mypy passed.
+
+Coding removed 30 lines and added 11. Harness added 44 net lines, for
+25 additional production lines. Session has 1,922 physical lines and
+Resume has 2,019. Coding totals 41,078 directory lines plus 545 externally
+attributed lines, or 41,623 in total. That is 17,844 below fixed main and
+26,623 above target. Full P1–P4 and native acceptance remain open.
