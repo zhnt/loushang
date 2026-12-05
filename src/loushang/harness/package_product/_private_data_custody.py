@@ -848,7 +848,6 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveR
     _retention: BackupRetentionProjection
     _archive_io: PrivatePosixTreeIO
     _archive_codec: PrivateArchiveCodec[S, _RetainedArchiveReceiptT]
-    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
     _expiry_events: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]]
 
     @classmethod
@@ -882,7 +881,7 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveR
         return self._retention.read_posix(
             self.epoch_runtime, self.layout,
             installation_key=self._roots.installation_key,
-            parent_for=partial(self._archive_parent_for, self.layout),
+            parent_for=partial(self._roots.backup_parent, self.layout),
             read_expiry=self._expiry_events, io=self._archive_io,
             codec=self._archive_codec, label=self._roots.label,
         )
