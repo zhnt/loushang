@@ -216,6 +216,11 @@ def test_foundation_does_not_own_harness_resource_policy() -> None:
 def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None:
     harness_root = Path("src/loushang/harness")
     profile_allowlists = {
+        harness_root / "plugin_authoring" / "_offline_smoke.py": (
+            "loushang.ai.model",
+            "loushang.ai.provider._offline_adapter",
+            "loushang.ai.types",
+        ),
         harness_root / "transcript": (
             "loushang.ai",
             "loushang.ai.model",

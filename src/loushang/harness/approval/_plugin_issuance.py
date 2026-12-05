@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self
+from typing import ClassVar, Protocol, Self
 
 from loushang.harness.approval.plugin_activation import (
     ContributionActivationApprovalSubject,
@@ -22,9 +22,6 @@ from loushang.harness.resources.plugins.selection import (
     PluginExecutionApprovalSubject,
     PluginInstanceRevisionRef,
 )
-
-if TYPE_CHECKING:
-    from loushang.harness.capabilities.contracts import CapabilityDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,9 +117,20 @@ def bind_selected_approval_instances(
     return None
 
 
+class _CapabilityApprovalFacts(Protocol):
+    @property
+    def capability_id(self) -> str: ...
+    @property
+    def owner_id(self) -> str: ...
+    @property
+    def facets(self) -> tuple[str, ...]: ...
+    @property
+    def authority_ceiling(self) -> frozenset[str]: ...
+
+
 class _CapabilityApprovalSpec(Protocol):
     @property
-    def capability(self) -> CapabilityDefinition: ...
+    def capability(self) -> _CapabilityApprovalFacts: ...
     @property
     def provider_id(self) -> str: ...
     @property

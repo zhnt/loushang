@@ -26,12 +26,10 @@ from loushang.ai.types import ToolCall
 from loushang.harness.capabilities.prompt import expand_prompt_template
 from loushang.harness.plugin_authoring.input_capture import capture_authoring_input
 from loushang.harness.resources.frontmatter import strip_frontmatter
-from loushang.harness.session._cleanup import hold_authoring_session
 
 if TYPE_CHECKING:
-    from loushang.ai import Model
+    from loushang.ai.model import Model
     from loushang.harness.resources.types import ResourceBundle
-    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
@@ -114,8 +112,12 @@ class _AuthoringResourceSessionPort(Protocol):
     async def prompt(self, user_input: str, /) -> None: ...
 
 
+class _DisposableAuthoringSession(_AuthoringSmokeSessionPort, _AuthoringResourceSessionPort, Protocol):
+    async def dispose(self) -> None: ...
+
+
 _TranscriptT = TypeVar("_TranscriptT", bound="ProductTranscriptSession")
-_SessionT = TypeVar("_SessionT", bound="AgentProductSession")
+_SessionT = TypeVar("_SessionT", bound=_DisposableAuthoringSession)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,14 +145,17 @@ class OfflineAuthoringModel:
             f"{self.api_prefix}-{token_hex(8)}", response_id=self.response_id,
             text=self.response_text, tool_call=tool_call,
         )
-        async with hold_authoring_session(
-            adapter.registered(), transcript_type,
-            lambda manager: build_session(
-                manager, adapter.model(model_id=self.model_id, name=self.model_name, endpoint=self.endpoint),
-            ),
-            workspace=workspace, session_dir=session_dir,
-        ) as owned:
-            yield owned
+        with adapter.registered():
+            manager = await transcript_type.new(
+                session_dir=session_dir, cwd=str(workspace), persist=True,
+            )
+            session = build_session(manager, adapter.model(
+                model_id=self.model_id, name=self.model_name, endpoint=self.endpoint,
+            ))
+            try:
+                yield manager, session
+            finally:
+                await session.dispose()
 
 
 class _SelectionRefusal(RuntimeError):
@@ -383,7 +388,7 @@ async def prove_authoring_extension_tool(
 async def prove_offline_authoring_extension(
     model: OfflineAuthoringModel,
     transcript_type: type[_TranscriptT],
-    build_session: Callable[[_TranscriptT, Model], AgentProductSession],
+    build_session: Callable[[_TranscriptT, Model], _DisposableAuthoringSession],
     *,
     workspace: Path,
     extension_name: str,
@@ -471,7 +476,7 @@ def smoke_data_plugin_use(
     resource_name_pattern: Pattern[str],
     offline_model: OfflineAuthoringModel,
     transcript_type: type[_TranscriptT],
-    build_session: Callable[[_TranscriptT, Model, _ProductSettingsT], AgentProductSession],
+    build_session: Callable[[_TranscriptT, Model, _ProductSettingsT], _DisposableAuthoringSession],
     prove_theme: Callable[[str, _ProductSettingsT, ResourceBundle], None],
     after_enable: Callable[[_ProductSettingsT], None] | None = None,
 ) -> dict[str, object]:

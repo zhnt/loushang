@@ -7,7 +7,7 @@ from collections.abc import Callable, Hashable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
+from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import journal_file_lock_at, read_journal_file_at
 from loushang.harness.journal.jsonl import _read_private_regular_text_at
@@ -30,11 +30,6 @@ from .enablement_migration import (
 from .ledger import decode_plugin_desired_state_snapshot
 from .package_gc_reservation import PluginPackageGcReservationJournal
 from .records import PluginInstallationKeyV1
-
-if TYPE_CHECKING:
-    from loushang.harness.config.agent._legacy_compatibility import (
-        LegacyPluginCompatibilityRegistry,
-    )
 
 
 class _EnablementCaptureLayout(Protocol):
@@ -66,6 +61,19 @@ class _EnablementWriterLayout(_EnablementCaptureLayout, Hashable, Protocol):
 
 _EnablementLayoutT = TypeVar("_EnablementLayoutT", bound=_EnablementWriterLayout)
 _EnablementWriterT = TypeVar("_EnablementWriterT")
+_EnablementWriterContra = TypeVar("_EnablementWriterContra", contravariant=True)
+
+
+class _CompatibilityReconciler(Protocol[_EnablementWriterContra]):
+    def reconcile(
+        self,
+        writer: _EnablementWriterContra,
+        *,
+        capture: Callable[[], AbstractContextManager[_EnablementCapture | None]],
+        project: Callable[[_EnablementCapture], tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]],
+        coordination_missing: Callable[[], Exception],
+    ) -> None: ...
+
 
 
 class LegacyPluginEnablementWriter(Generic[_EnablementLayoutT, _EnablementWriterT]):
@@ -73,7 +81,7 @@ class LegacyPluginEnablementWriter(Generic[_EnablementLayoutT, _EnablementWriter
 
     __slots__ = ()
     layout: _EnablementLayoutT
-    _registry: LegacyPluginCompatibilityRegistry[_EnablementLayoutT, _EnablementWriterT]
+    _registry: _CompatibilityReconciler[_EnablementWriterT]
     _product_id: ClassVar[str]
     _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
 
