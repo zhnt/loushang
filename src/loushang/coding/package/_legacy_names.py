@@ -66,7 +66,6 @@ NAMES = frozenset(
         "private_data_windows_restore_owner",
         "private_data_windows_restore_preview",
         "product_backup_types",
-        "product_cli",
         "product_management_cli",
         "product_preview",
         "product_repair",
