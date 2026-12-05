@@ -27,7 +27,7 @@ from loushang.coding.lsp.status import LspSessionStatus
 from loushang.coding.lsp.supervisor import LspServerSupervisor
 from loushang.coding.lsp.tools import CodingLspTools
 from loushang.harness.workspace.process.language_server_supervision import (
-    assemble_language_server_session,
+    LanguageServerSessionOwner,
 )
 
 
@@ -80,8 +80,14 @@ class _CodingLspQueries:
         )
 
 
-class CodingLspBinding(_CodingLspQueries):
+class CodingLspBinding(
+    _CodingLspQueries, LanguageServerSessionOwner[DiagnosticInbox, LspServerSupervisor, CodingLspTools],
+):
     """Own and dispose the complete first active LSP vertical slice."""
+
+    _stop_key = LspServerKey
+    _stop_error = LspInvalidInputError
+    _stop_boundary_message = "LSP Server root must stay within the Coding workspace"
 
     def __init__(
         self,
@@ -93,9 +99,7 @@ class CodingLspBinding(_CodingLspQueries):
         baseline_environment: Mapping[str, str],
         path_exists: PathExists | None = None,
     ) -> None:
-        (
-            self._workspace_root, self._diagnostics, self._supervisor, self._tools,
-        ) = assemble_language_server_session(
+        super().__init__(
             workspace_root=workspace_root, definitions=definitions, launcher=launcher,
             read_text=read_text, baseline_environment=baseline_environment, path_exists=path_exists,
             make_catalog=LspCatalog, make_selector=LspSelector, make_documents=LspDocumentManager,
@@ -114,27 +118,8 @@ class CodingLspBinding(_CodingLspQueries):
     def diagnostics_snapshot(self) -> DiagnosticInboxSnapshot:
         return self._diagnostics.snapshot()
 
-    async def stop(
-        self,
-        *,
-        definition_id: str,
-        workspace_root: str | Path,
-    ) -> bool:
-        return await self._supervisor.stop_in_workspace(
-            definition_id=definition_id, workspace_root=workspace_root,
-            workspace_boundary=self._workspace_root, make_key=LspServerKey,
-            input_error=LspInvalidInputError,
-            boundary_message="LSP Server root must stay within the Coding workspace",
-        )
-
-    async def dispose(self) -> None:
-        await self._supervisor.dispose()
-
     async def __aenter__(self) -> CodingLspBinding:
         return self
-
-    async def __aexit__(self, *exc_info: object) -> None:
-        await self.dispose()
 
 
 __all__ = ["CodingLspBinding"]

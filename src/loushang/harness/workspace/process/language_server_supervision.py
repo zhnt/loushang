@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Generic, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar
 
 from ..paths import resolve_path_inside_workspace
 from .language_server import LanguageServerJsonRpcClient
@@ -339,38 +339,82 @@ class _SessionDocuments(Protocol):
 
 
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
-_SupervisorT = TypeVar("_SupervisorT")
+_SupervisorT = TypeVar("_SupervisorT", bound=LanguageServerSupervisor[Any, Any, Any])
 _DiagnosticsT = TypeVar("_DiagnosticsT")
 _QueryT = TypeVar("_QueryT")
 
 
-def assemble_language_server_session(
-    *,
-    workspace_root: str | Path,
-    definitions: Iterable[_DefinitionT],
-    launcher: AuthorizedProcessLauncher,
-    read_text: Callable[[Path], str | Awaitable[str]],
-    baseline_environment: Mapping[str, str],
-    path_exists: Callable[[Path], bool | Awaitable[bool]] | None,
-    make_catalog: Callable[[Iterable[_DefinitionT]], object],
-    make_selector: Callable[..., object],
-    make_documents: Callable[..., _SessionDocuments],
-    make_diagnostics: Callable[..., _DiagnosticsT],
-    make_supervisor: Callable[..., _SupervisorT],
-    make_queries: Callable[..., _QueryT],
-) -> tuple[Path, _DiagnosticsT, _SupervisorT, _QueryT]:
-    """Wire lazy session parts to the original document and diagnostic owners."""
-    root = Path(workspace_root).expanduser().resolve()
-    catalog = make_catalog(definitions)
-    selector = make_selector(workspace_root=root, catalog=catalog, path_exists=path_exists)
-    documents = make_documents(workspace_root=root, read_text=read_text)
-    diagnostics = make_diagnostics(
-        workspace_root=root, document_lookup=documents.snapshot_for_uri,
-    )
-    supervisor = make_supervisor(
-        catalog=catalog, launcher=launcher, baseline_environment=baseline_environment,
-        open_document_count=documents.open_document_count,
-        release_runtime_documents=documents.release_runtime, diagnostics=diagnostics,
-    )
-    queries = make_queries(selector=selector, supervisor=supervisor, documents=documents)
-    return root, diagnostics, supervisor, queries
+class LanguageServerSessionOwner(Generic[_DiagnosticsT, _SupervisorT, _QueryT]):
+    """Keep session assembly and retirement with the original Workspace supervisor."""
+
+    _stop_key: type[_ServerKey]
+    _stop_error: type[ValueError]
+    _stop_boundary_message: str
+
+    def __init__(
+        self,
+        *,
+        workspace_root: str | Path,
+        definitions: Iterable[_DefinitionT],
+        launcher: AuthorizedProcessLauncher,
+        read_text: Callable[[Path], str | Awaitable[str]],
+        baseline_environment: Mapping[str, str],
+        path_exists: Callable[[Path], bool | Awaitable[bool]] | None,
+        make_catalog: Callable[[Iterable[_DefinitionT]], object],
+        make_selector: Callable[..., object],
+        make_documents: Callable[..., _SessionDocuments],
+        make_diagnostics: Callable[..., _DiagnosticsT],
+        make_supervisor: Callable[..., _SupervisorT],
+        make_queries: Callable[..., _QueryT],
+    ) -> None:
+        root = Path(workspace_root).expanduser().resolve()
+        catalog = make_catalog(definitions)
+        selector = make_selector(workspace_root=root, catalog=catalog, path_exists=path_exists)
+        documents = make_documents(workspace_root=root, read_text=read_text)
+        diagnostics = make_diagnostics(
+            workspace_root=root, document_lookup=documents.snapshot_for_uri,
+        )
+        supervisor = make_supervisor(
+            catalog=catalog, launcher=launcher, baseline_environment=baseline_environment,
+            open_document_count=documents.open_document_count,
+            release_runtime_documents=documents.release_runtime, diagnostics=diagnostics,
+        )
+        queries = make_queries(selector=selector, supervisor=supervisor, documents=documents)
+        self._workspace_root = root
+        self._diagnostics = diagnostics
+        self._supervisor = supervisor
+        self._tools = queries
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
+        return await self._supervisor.stop_in_workspace(
+            definition_id=definition_id, workspace_root=workspace_root,
+            workspace_boundary=self._workspace_root, make_key=self._stop_key,
+            input_error=self._stop_error, boundary_message=self._stop_boundary_message,
+        )
+
+    async def dispose(self) -> None:
+        await self._supervisor.dispose()
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.dispose()
+
+
+class _LanguageServerSessionControl(Protocol):
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool: ...
+    async def dispose(self) -> None: ...
+
+
+class LanguageServerRuntimeControl:
+    """Use the same session custody from the deferred runtime and Provider."""
+
+    __slots__ = ()
+
+    if TYPE_CHECKING:
+        @property
+        def _binding(self) -> _LanguageServerSessionControl: ...
+
+    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
+        return await self._binding.stop(definition_id=definition_id, workspace_root=workspace_root)
+
+    async def close(self) -> None:
+        await self._binding.dispose()
