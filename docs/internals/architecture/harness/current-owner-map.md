@@ -11913,3 +11913,24 @@ counting any source as removable.
 [Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
+
+A same-name base-class scan located 130 Coding/Harness class pairs with 311
+overlapping field names. Only 36 pairs contain exact annotation and default
+matches, covering 82 entries, of which 46 are in Package. This is a
+syntactic screen. It also finds typed Product overrides, and it does not
+resolve inheritance or prove safe removal. An isolated import of the two
+POSIX orphan review prototypes used the existing compatible-record helper.
+The registered review's API reflection, permissive-value behavior, and
+pickle round-trip observations matched the same three baseline cases.
+The gated review needs its own value comparison before adoption.
+
+A separate token scan found ten Package files, totaling 316 lines, whose
+module names occur nowhere else in production outside the retained legacy
+name table. All ten have test references. For example, Windows reservation
+settlement and base history publication expose thin, callable operations
+over the existing Harness owners. The name scan alone does not remove
+the compatibility obligation. It gives no evidence that the Harness
+execution bodies are duplicated in Coding.
+[Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
+[Reserved settlement](../../../../src/loushang/coding/package/product_worker_windows_reserved_settlement.py)
+[Windows base history](../../../../src/loushang/coding/package/product_worker_windows_history_bases.py)
