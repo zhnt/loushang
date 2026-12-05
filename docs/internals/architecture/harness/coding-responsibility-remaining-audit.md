@@ -310,6 +310,24 @@ Coding 净减 4 行，Harness 增 20 行，系统生产 Python 净增 16 行。C
 38,094 行，其中目录内 37,573 行、目录外 521 行。较固定基线少 21,373 行，
 较本地 `main` 少 1,297 行，距目标还差 23,094 行。
 
+### Embedded Resume 复用应用 Writer 绑定
+
+`8e596895a` 让普通新建和 Embedded Resume 使用启动时已经绑定到同一应用
+Transcript 工厂的 Writer 类型。Harness Session 在历史检查、当前 Product
+准入和原保留操作开始后，将已绑定的类型交给 Coding 的 Resume 构造入口。
+Coding 的准备路径退出逐次生成名义 Manager 类及只读预览工厂的调用。工厂、
+Writer 独占锁、Plan 与历史复核以及清理的实现和顺序沿用。
+
+Linux 上迁移前后同一组 57 项全部通过，另有一项既有架构检查通过。证据覆盖
+真实 Embedded Resume 的交付、准入撤回、取消、过期、部分失败、Writer 释放
+和清理重试。新增断言核对普通新建与 Resume 的 Writer 类型相同。Ruff、定向
+mypy 及包依赖边界检查通过。原生 Windows 和 macOS 本批未执行。
+
+Coding、Harness 及系统生产 Python 行数均持平，测试源码净增 2 行。Coding
+归属 38,045 行，其中目录内 37,524 行、目录外 521 行。较固定基线少 21,422
+行，较本地 `main` 少 1,346 行，距目标还差 23,045 行。
+[应用 Session 与 Resume 交接](../../../../src/loushang/harness/session/agent_product_runtime.py)
+
 ### 启动时的语言服务器读取准入
 
 `de448a820` 将旧读取器的拒绝归入 Harness 语言服务器发现。Coding 提供已选的
