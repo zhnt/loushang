@@ -11195,3 +11195,37 @@ Coding has 41,629 directory lines and 42,635 attributed lines including the
 previously accounted 1,006 external lines. This is 16,832 below fixed main and
 27,635 above target. Full P1–P4, native platforms and final ownership review
 remain open.
+
+### Scope check against the 15,000-line target
+
+At `6a6712169`, the package metrics script counts 41,621 physical Python
+lines and 110 distinct directed internal imports in Coding. Including the
+existing 1,006 lines of external attribution gives 42,627 lines. The following
+statement counts cover the union of AST spans in function bodies and exclude
+leading docstrings. They include Product policy and forwarding, so they
+measure where execution is written, rather than what may be deleted.
+
+| Component | Physical lines | Function-body statement span |
+| --- | ---: | ---: |
+| Package | 13,597 | 1,088 |
+| Hosted | 4,632 | 1,231 |
+| Plugin Manager | 1,669 | 294 |
+| Adapters | 2,013 | 522 |
+| Composition | 4,847 | 1,649 |
+| Session | 1,940 | 699 |
+
+Package, Hosted, Plugin Manager and Adapters total 21,911 lines. Even the
+hypothetical exit of these four entire components would leave 20,716
+attributed lines, 5,716 above target. With Composition and Session included,
+the six total 28,698. A plan limited to these six could retain only 1,071 of
+their lines if every other attributed line stayed fixed. These arithmetic
+bounds assume removal even of product and compatibility code, and are not
+estimates of movable code.
+
+Use the C07 dispositions to distinguish existing shared Worker execution
+from the remaining Product records and contracts. For a wider cut, compare
+whole flows that can also retire imports, declarations and internal forwarding.
+Compare startup and Session assembly, CLI execution and Resume ownership
+alongside the four priority components. Reassess the attributable scope only
+after identifying specific retained contracts and their costs. The target
+and P1–P4 acceptance remain open.
