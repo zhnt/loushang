@@ -231,8 +231,8 @@ class AgentSessionRuntime(
             session_file, plan=plan, require_current_admission=require_current_admission,
             recovery_required=CodingResumeRecoveryRequired,
             transition_type=SessionLifecycleTransition,
-            prepare=lambda factory, selection, admit: prepare_coding_resume_continuation(
-                manager_type=_bind_owned_session_manager(factory),
+            prepare=lambda manager_type, selection, admit: prepare_coding_resume_continuation(
+                manager_type=manager_type,
                 session_file=session_file,
                 plan=plan,
                 current_owner_inputs=current_owner_inputs,

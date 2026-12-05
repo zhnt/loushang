@@ -295,6 +295,7 @@ def observe(case, base, patch):
                 ),
             )
             instance._owned_transcript_factory = object()
+            instance._transcript_session_type = instance._owned_transcript_factory
             instance._product_owner_selection = NS(
                 resume_epoch_fingerprint=lambda path: "b" * 64
             )

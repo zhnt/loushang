@@ -877,6 +877,7 @@ class AgentProductSessionRuntime(
         session_index_refresh_interval: float = 0.5,
         session_index_flush_delay: float = 0.25,
     ) -> None:
+        self._transcript_session_type = transcript_session_type
         self._agent_diagnostics_service = diagnostics_service
         super().__init__(
             session_dir=session_dir,
@@ -1281,7 +1282,7 @@ class AgentProductSessionRuntime(
         recovery_required: Callable[[str], RuntimeError],
         prepare: Callable[
             [
-                AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
+                type[TranscriptT],
                 _SessionRuntimeSelectionOwner,
                 Callable[[_EmbeddedAttemptT], None],
             ],
@@ -1296,9 +1297,8 @@ class AgentProductSessionRuntime(
     ) -> _RetainedResultT:
         """Retain the exact resumed Session until the original slot delivers it."""
         current_view = self._prepare_resume_history_view(session_ref, plan)
-        factory = self._owned_transcript_factory
         selection = self._product_owner_selection
-        if factory is None or selection is None:
+        if self._owned_transcript_factory is None or selection is None:
             raise RuntimeError(
                 f"{self._resume_view_label} requires original application Transcript and Product owners"
             )
@@ -1330,7 +1330,7 @@ class AgentProductSessionRuntime(
             nonlocal prepared_value
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
-            continuation = await prepare(factory, selection, admit)
+            continuation = await prepare(self._transcript_session_type, selection, admit)
             prepared_value = session_of(continuation), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):
