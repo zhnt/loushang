@@ -501,16 +501,9 @@ def _create_agent_session(
         effect_owner_ids=_resume_effect_owner_ids,
         worker_selected=worker_candidate_plugin_id is not None,
     )
-    if (
-        initial_resource_catalog_product_composition_assembly is not None
-        and not isinstance(
-            initial_resource_catalog_product_composition_assembly,
-            ProductCompositionAssemblyRequest,
-        )
-    ):
-        raise TypeError(
-            "initial Resource Catalog Product composition assembly is invalid"
-        )
+    _PACKAGE_STARTUP.require_catalog_request_shape(
+        initial_resource_catalog_product_composition_assembly,
+    )
     resource_catalog_source_policy = canonical_coding_resource_catalog_source_policy(
         resource_catalog_source_policy
     )
@@ -547,35 +540,14 @@ def _create_agent_session(
         if invocation_product_profile is not None
         else None
     )
-    if resolved_invocation_profile is not None:
-        if (
-            resolved_composition_set.set_id
-            != resolved_invocation_profile.composition_set_id
-        ):
-            raise ValueError(
-                "Coding agent invocation profile composition set is inconsistent"
-            )
-        if (
-            resource_catalog_source_policy
-            != resolved_invocation_profile.resource_catalog_source_policy
-        ):
-            raise ValueError(
-                "Coding agent invocation profile Resource policy is inconsistent"
-            )
-        if (
-            sandbox_workspace_writable
-            != resolved_invocation_profile.sandbox_workspace_writable
-        ):
-            raise ValueError(
-                "Coding agent invocation profile sandbox policy is inconsistent"
-            )
-    if (
-        resource_catalog_source_policy != CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-        and initial_resource_catalog_product_composition_assembly is not None
-    ):
-        raise ValueError(
-            "Custom Product composition requires the standard Resource policy"
-        )
+    _PACKAGE_STARTUP.require_catalog_request_policy(
+        initial_resource_catalog_product_composition_assembly,
+        source_policy=resource_catalog_source_policy,
+        composition_set_id=resolved_composition_set.set_id,
+        workspace_writable=sandbox_workspace_writable,
+        invocation=resolved_invocation_profile,
+        product_label="Coding",
+    )
     coding_kernel_prompt = _resolve_coding_kernel_prompt(resolved_composition_set)
     session_host_environment = LocalHostEnvironmentProbe().detect()
     requested_plugin_ids = {

@@ -1957,6 +1957,17 @@ class _CatalogSourcePolicy(Protocol):
     def include_package_resources(self) -> bool: ...
 
 
+class _StartupInvocationProfile(Protocol):
+    @property
+    def composition_set_id(self) -> str: ...
+
+    @property
+    def resource_catalog_source_policy(self) -> _CatalogSourcePolicy: ...
+
+    @property
+    def sandbox_workspace_writable(self) -> bool: ...
+
+
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
 _ConfigurationT = TypeVar("_ConfigurationT")
@@ -2070,6 +2081,34 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
     worker_factories: tuple[type[_WorkerProductRuntimeFactorySelection], ...]
     worker_failure: Callable[[str], Exception]
     legacy_conflict: Callable[[], Exception]
+
+    @staticmethod
+    def require_catalog_request_shape(request: object) -> None:
+        """Refuse peer assembly objects before reading any startup inputs."""
+        if request is not None and not isinstance(request, ProductCompositionAssemblyRequest):
+            raise TypeError("initial Resource Catalog Product composition assembly is invalid")
+
+    def require_catalog_request_policy(
+        self,
+        request: ProductCompositionAssemblyRequest | None,
+        *,
+        source_policy: _CatalogPolicyT,
+        composition_set_id: str,
+        workspace_writable: bool,
+        invocation: _StartupInvocationProfile | None,
+        product_label: str,
+    ) -> None:
+        """Compare live startup inputs with the Product's admitted invocation."""
+        if invocation is not None:
+            label = f"{product_label} agent invocation profile"
+            if composition_set_id != invocation.composition_set_id:
+                raise ValueError(f"{label} composition set is inconsistent")
+            if source_policy != invocation.resource_catalog_source_policy:
+                raise ValueError(f"{label} Resource policy is inconsistent")
+            if workspace_writable != invocation.sandbox_workspace_writable:
+                raise ValueError(f"{label} sandbox policy is inconsistent")
+        if source_policy != self.standard_catalog and request is not None:
+            raise ValueError("Custom Product composition requires the standard Resource policy")
 
     def select(
         self, *,
