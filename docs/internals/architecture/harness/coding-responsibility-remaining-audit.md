@@ -278,6 +278,25 @@ Coding 和系统生产 Python 各净减 12 行，Harness 生产源码净变化�
 距目标还差 23,276 行。
 [Windows 备份所有者](../../../../src/loushang/harness/package_product/_private_data_custody.py)
 
+### POSIX 私有数据只读入口
+
+`171638391` 让删除预览、归档校验、恢复预览、恢复确认校验和过期预览共用
+原 Harness 只读所有者的 `open` 入口。Coding 提供 Installation roots 和归档策略。
+源码逐项对照确认从工作区身份复核到只读 epoch 交接的操作体一致。实测关键字参数
+保持一致，历史模块路径仍解析到原读取类，类引用 pickle 往返一致。
+退出的还有 7 个在本模块无使用、未列入模块导出表且仓内无调用方的旧重导入。
+迁移前后相同的 24 项回归均通过，覆盖 Linux 归档、删除中断重开和过期操作，
+以及 SDK/CLI 在部分状态、缺锁和工作区被替换时的只读拒绝。
+Ruff 和定向 mypy 通过。
+
+Coding 和系统生产 Python 各净减 34 行，Harness 源码净变化为 0。
+Coding 归属 38,242 行，较固定基线少 21,225 行，距目标还差 23,242 行。
+
+同一提交静态定位到 978 行同名重导入。筛查条件为当前模块无名字读取，且名字
+不在字面量导出表内。这个范围仍包含供其他模块、动态测试替身或历史导入使用的
+入口。按实际调用方复核后才能计入可退出规模。
+[POSIX 读所有者](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
