@@ -2,38 +2,40 @@
 
 from __future__ import annotations
 
-from argparse import SUPPRESS, ArgumentParser, Namespace, RawTextHelpFormatter
+from argparse import SUPPRESS, ArgumentParser, Namespace
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
 from loushang.coding.cli.profile import CODING_CLI_PROFILE
-from loushang.harness.cli import register_profile_arguments
-from loushang.harness.cli.agent_args import AgentCliArgs, parse_product_agent_cli_args
+from loushang.harness.cli.agent_args import (
+    AgentCliOperationArgs,
+    MethodListFormat,  # noqa: F401 (CLI argument annotation)
+    MethodPlanShowFormat,  # noqa: F401 (CLI argument annotation)
+    MethodShowFormat,  # noqa: F401 (CLI argument annotation)
+    WorkLogInspectFormat,  # noqa: F401 (CLI argument annotation)
+    parse_product_agent_cli_args,
+)
 from loushang.harness.cli.method_listing import (
-    MethodListingRequest,
     rewrite_method_subcommands,
+)
+from loushang.harness.cli.parser import (
+    build_parser as build_profile_parser,
 )
 from loushang.harness.cli.parser import (
     package_mutation_option_requested as package_mutation_option_requested,
 )
-from loushang.harness.cli.parser import root_option_requested
-from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.cli.parser import (
+    removed_root_option,
+    root_option_requested,
+)
+from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
+from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
 
-MethodListFormat = Literal["tsv", "json"]
-MethodShowFormat = Literal["text", "json"]
-MethodPlanShowFormat = Literal["text", "json"]
-WorkLogInspectFormat = Literal["text", "json", "plans", "plans-json"]
 AgentInvocationProfile = Literal["read-only-v1"]
 ExtensionFlag: TypeAlias = RegisteredFlag | ResolvedFlag
 _AGENT_INVOCATION_PROFILE_OPTION = "--agent-invocation-profile"
-_PLUGIN_MANAGEMENT_OPTIONS = (
-    "--preview-current-plugins",
-    "--discover-local-plugins",
-    "--explain-plugin-operation",
-    "--repair-plugin-desired-operation",
-)
 _REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
     {
         "--extension",
@@ -54,47 +56,13 @@ _REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
 
 
 @dataclass(frozen=True)
-class CliArgs(AgentCliArgs):
-    """Standard Agent CLI values plus Coding's Method/Work additions."""
+class CliArgs(AgentCliOperationArgs):
+    """Standard operation arguments with Coding's invocation Profile."""
 
-    capability_modes: tuple[tuple[str, CapabilityMountMode], ...]
     agent_invocation_profile: AgentInvocationProfile | None
-    method: str | None
-    no_method: bool
-    prompt_steps: str | None
-    list_methods: bool
-    list_methods_format: MethodListFormat
-    show_method: str | None
-    show_method_format: MethodShowFormat
-    show_method_plan: str | None
-    show_method_plan_format: MethodPlanShowFormat
-    work_log: str | None
-    work_log_inspect: str | None
-    work_log_run: str | None
-    work_log_inspect_format: WorkLogInspectFormat
-    preview_current_plugins: bool
-    composition_set: str | None
-    worker_query_plugin: str | None
-    preview_composition_set: str | None
-    discover_local_plugins: bool
-    discover_local_plugins_format: Literal["text", "json"]
-    discover_local_query: str
-    discover_local_kind: Literal["all", "plugin", "skill", "prompt", "theme"]
-    discover_local_source: Literal["all", "project_local", "user_global", "local", "builtin"]
-    discover_local_limit: int
-    explain_plugin_operation: str | None
-    repair_plugin_desired_operation: str | None
 
-    @property
-    def method_listing(self) -> MethodListingRequest:
-        return MethodListingRequest(
-            list_methods=self.list_methods,
-            list_format=self.list_methods_format,
-            show_method=self.show_method,
-            show_format=self.show_method_format,
-            show_method_plan=self.show_method_plan,
-            show_plan_format=self.show_method_plan_format,
-        )
+
+CliArgs.__annotations__ = {**AgentCliOperationArgs.__annotations__, **CliArgs.__annotations__}
 
 
 def build_parser() -> ArgumentParser:
@@ -110,15 +78,7 @@ def removed_legacy_resource_option(
 ) -> str | None:
     """Return the first removed raw Resource option before ``--``."""
 
-    for value in argv:
-        if value == "--":
-            return None
-        option = value.split("=", 1)[0]
-        if option in _REMOVED_LEGACY_RESOURCE_OPTIONS:
-            return option
-        if value.startswith("-e") and not value.startswith("--") and value != "-e":
-            return "-e"
-    return None
+    return removed_root_option(argv, _REMOVED_LEGACY_RESOURCE_OPTIONS, attached_short="-e")
 
 
 def current_preview_option_requested(argv: tuple[str, ...]) -> bool:
@@ -148,7 +108,7 @@ def plugin_repair_option_requested(argv: tuple[str, ...]) -> bool:
 
 
 def plugin_management_option_requested(argv: tuple[str, ...]) -> bool:
-    return root_option_requested(argv, CODING_CLI_PROFILE, _PLUGIN_MANAGEMENT_OPTIONS)
+    return root_option_requested(argv, CODING_CLI_PROFILE, PLUGIN_MANAGEMENT_ROOT_OPTIONS)
 
 
 def parse_args(
@@ -177,13 +137,9 @@ def _project_product_args(namespace: Namespace, values: dict[str, object]) -> No
 
 
 def _build_parser() -> ArgumentParser:
-    parser = ArgumentParser(
-        prog="python -m loushang.coding.cli",
-        add_help=False,
-        formatter_class=RawTextHelpFormatter,
+    parser = build_profile_parser(
+        CODING_CLI_PROFILE, prog="python -m loushang.coding.cli", leading_positionals="messages",
     )
-    parser.add_argument("messages", nargs="*")
-    register_profile_arguments(parser, CODING_CLI_PROFILE)
     parser.add_argument(
         _AGENT_INVOCATION_PROFILE_OPTION,
         choices=("read-only-v1",),

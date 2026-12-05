@@ -47,18 +47,7 @@ async def run_early_apphost_command(
 
 
 def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
-    method_listing = args.method_listing
-    return agent_cli_launch_plan(
-        args,
-        overlay=AgentCliLaunchOverlay(
-            workflow_requested=args.prompt_steps is not None,
-            work_log_requested=args.work_log is not None,
-            method_requested=args.method is not None,
-            method_disabled=args.no_method,
-            command_operation=method_listing.requested or args.work_log_inspect is not None,
-            structured_operation_output=method_listing.structured_output,
-        ),
-    )
+    return agent_cli_launch_plan(args, overlay=AgentCliLaunchOverlay.method_work(args))
 
 
 def early_screen_project_root(

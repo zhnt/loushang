@@ -16,7 +16,9 @@ from loushang.harness.cli.extension_flags import (
     project_extension_flag_values,
     register_extension_flag_arguments,
 )
+from loushang.harness.cli.method_listing import MethodListingRequest
 from loushang.harness.cli.parser import partition_argument_values
+from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
@@ -40,6 +42,10 @@ PackageListFormat = Literal["text", "tsv", "json"]
 ExportFormat = Literal["bundle", "html", "jsonl"]
 ExportResultFormat = Literal["text", "json"]
 CommandResultFormat = Literal["raw", "json"]
+MethodListFormat = Literal["tsv", "json"]
+MethodShowFormat = Literal["text", "json"]
+MethodPlanShowFormat = Literal["text", "json"]
+WorkLogInspectFormat = Literal["text", "json", "plans", "plans-json"]
 AgentArgsT = TypeVar("AgentArgsT", bound="AgentCliArgs")
 
 
@@ -145,6 +151,51 @@ class AgentCliArgs:
     message_prompts: tuple[str, ...]
     unknown_flags: dict[str, bool | str]
     extension_flag_values: dict[str, bool | str]
+
+
+@dataclass(frozen=True)
+class AgentCliOperationArgs(AgentCliArgs):
+    """Parsed arguments for installed Method, Work and Plugin operations."""
+
+    capability_modes: tuple[tuple[str, CapabilityMountMode], ...]
+    agent_invocation_profile: str | None
+    method: str | None
+    no_method: bool
+    prompt_steps: str | None
+    list_methods: bool
+    list_methods_format: MethodListFormat
+    show_method: str | None
+    show_method_format: MethodShowFormat
+    show_method_plan: str | None
+    show_method_plan_format: MethodPlanShowFormat
+    work_log: str | None
+    work_log_inspect: str | None
+    work_log_run: str | None
+    work_log_inspect_format: WorkLogInspectFormat
+    preview_current_plugins: bool
+    composition_set: str | None
+    worker_query_plugin: str | None
+    preview_composition_set: str | None
+    discover_local_plugins: bool
+    discover_local_plugins_format: Literal["text", "json"]
+    discover_local_query: str
+    discover_local_kind: Literal["all", "plugin", "skill", "prompt", "theme"]
+    discover_local_source: Literal["all", "project_local", "user_global", "local", "builtin"]
+    discover_local_limit: int
+    explain_plugin_operation: str | None
+    repair_plugin_desired_operation: str | None
+
+    @property
+    def method_listing(self) -> MethodListingRequest:
+        return MethodListingRequest(
+            list_methods=self.list_methods,
+            list_format=self.list_methods_format,
+            show_method=self.show_method,
+            show_format=self.show_method_format,
+            show_method_plan=self.show_method_plan,
+            show_plan_format=self.show_method_plan_format,
+        )
+
 
 
 def resolve_agent_cli_model_selection(args: object, registry: ModelRegistry | None) -> ModelSelection | None:
@@ -719,6 +770,7 @@ def parse_csv_item_groups(raw: list[str]) -> tuple[str, ...]:
 
 
 __all__ = [
+    "AgentCliOperationArgs",
     "AgentCliArgs",
     "AgentCliMode",
     "CommandListFormat",

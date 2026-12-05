@@ -154,12 +154,28 @@ def package_mutation_option_requested(argv: tuple[str, ...]) -> bool:
     )
 
 
+def removed_root_option(
+    argv: Sequence[str], removed: frozenset[str], *, attached_short: str,
+) -> str | None:
+    """Find the first removed option or its attached short form before the delimiter."""
+    for value in argv:
+        if value == "--":
+            return None
+        option = value.split("=", 1)[0]
+        if option in removed:
+            return option
+        if value.startswith(attached_short) and not value.startswith("--") and value != attached_short:
+            return attached_short
+    return None
+
+
 def build_parser(
     profile: CliProfile,
     *,
     prog: str = "loushang",
     command_id: str | None = None,
     add_help: bool = False,
+    leading_positionals: str | None = None,
 ) -> ArgumentParser:
     """Build a standard argparse parser from a profile.
 
@@ -172,6 +188,8 @@ def build_parser(
         add_help=add_help,
         formatter_class=RawTextHelpFormatter,
     )
+    if leading_positionals is not None:
+        parser.add_argument(leading_positionals, nargs="*")
     arguments = list(profile.root_arguments)
     command = profile.command(command_id) if command_id else None
     if command_id and command is None:
@@ -179,7 +197,8 @@ def build_parser(
     if command is not None:
         arguments.extend(command.arguments)
     register_profile_arguments(parser, arguments)
-    parser.add_argument("__positionals", nargs="*")
+    if leading_positionals is None:
+        parser.add_argument("__positionals", nargs="*")
     return parser
 
 

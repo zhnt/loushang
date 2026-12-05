@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 from typing import TextIO, TypeVar
 
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import AgentCliArgs, AgentCliOperationArgs
 from loushang.harness.host.product_host import stream_is_tty
 
 _ArgsT = TypeVar("_ArgsT", bound=AgentCliArgs)
@@ -49,6 +49,18 @@ class AgentCliLaunchOverlay:
     method_disabled: bool = False
     command_operation: bool = False
     structured_operation_output: bool = False
+
+    @classmethod
+    def method_work(cls, args: AgentCliOperationArgs) -> AgentCliLaunchOverlay:
+        listing = args.method_listing
+        return cls(
+            workflow_requested=args.prompt_steps is not None,
+            work_log_requested=args.work_log is not None,
+            method_requested=args.method is not None,
+            method_disabled=args.no_method,
+            command_operation=listing.requested or args.work_log_inspect is not None,
+            structured_operation_output=listing.structured_output,
+        )
 
 
 def agent_cli_launch_plan(

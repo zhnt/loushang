@@ -232,6 +232,14 @@ def method_work_arguments(
     )
 
 
+PLUGIN_MANAGEMENT_ROOT_OPTIONS = (
+    "--preview-current-plugins",
+    "--discover-local-plugins",
+    "--explain-plugin-operation",
+    "--repair-plugin-desired-operation",
+)
+
+
 def plugin_management_arguments(argument_namespace: str) -> tuple[CliArgumentSpec, ...]:
     """Declare the explicit installed Plugin preview, inventory and repair options."""
     return (
