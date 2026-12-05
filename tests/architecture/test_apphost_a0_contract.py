@@ -396,7 +396,15 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
     shared_work = {
         "resume.py": ("session_control", {"_HostedDeferredSession"}),
         "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
-        "_goal_config.py": ("_foreground_launch", {"validate_foreground_goal_roots"}),
+        "_goal_config.py": (
+            "_foreground_launch",
+            {
+                "validate_foreground_goal_configuration",
+                "validate_foreground_goal_deadline",
+                "validate_foreground_goal_roots",
+            },
+        ),
+        "_repository_config.py": ("_foreground_launch", {"validate_foreground_goal_deadline"}),
         "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
         "_goal_work.py": ("session_control", {"_HostedGoalCloseout"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
