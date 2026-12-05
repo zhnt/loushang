@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -34,6 +35,7 @@ from loushang.coding.resume.history import (
     CodingResumeHistoryPreview,
 )
 from loushang.harness.conversation import ConversationHeader
+from loushang.harness.session._cleanup import retain_session_construction_failure
 from loushang.harness.transcript import _canonical_header
 
 HERE = Path(__file__).resolve().parent
@@ -368,7 +370,13 @@ async def binding_case(case, record):
             "calls": manager.calls,
         }
     if case == "binding-retained-owner":
-        binding.retain_constructed_owner(manager.constructed)
+        session = SimpleNamespace(session_manager=manager, dispose=manager.constructed)
+        failure = RuntimeError("controlled construction failure")
+        with pytest.raises(RuntimeError) as raised:
+            async with binding.construct_with_writer() as original_manager:
+                assert original_manager is manager
+                raise retain_session_construction_failure(failure, session)
+        assert raised.value is failure
         await binding.close()
         await binding.close()
         return {
@@ -430,6 +438,17 @@ async def binding_case(case, record):
 
 async def history_case(case, record):
     history = empty_history(record)
+    revision = record.projection.reference.revision
+    if case == "history-transfer":
+        # Catalog and detached history must describe the same observed source.
+        revision = _canonical_header.transcript_fingerprint_revision(history.source_fingerprint)
+        record = dataclasses.replace(
+            record,
+            projection=dataclasses.replace(
+                record.projection,
+                reference=dataclasses.replace(record.projection.reference, revision=revision),
+            ),
+        )
     actual = CodingHostedHistoryBindingV1(record.identity, history)
     current = Current()
     binding = hosted.CodingHostedHistoryCandidateBindingV1(
@@ -439,7 +458,7 @@ async def history_case(case, record):
         manager_type=hosted._HostedTranscript,
         writer_factory=hosted._HOSTED_FACTORY,
     )
-    with patch.object(_canonical_header, "canonical_transcript_revision", return_value="a" * 64):
+    with patch.object(_canonical_header, "canonical_transcript_revision", return_value=revision):
         if case == "history-transfer":
             source = binding.take_resume_source()
             assert source.history_binding is actual
