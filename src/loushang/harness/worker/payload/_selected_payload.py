@@ -168,10 +168,14 @@ def build_selected_payload_launch_request(
 ) -> ManagedWorkerLaunchRequestV1:
     """Create the request after admission and translate late selection failures."""
 
+    selection_errors: tuple[type[Exception], ...] = (
+        *stale_errors, WorkerBindingError, WorkerSupervisorJournalError,
+    )
+
     def validate_current() -> None:
         try:
             verify_current()
-        except (*stale_errors, WorkerBindingError, WorkerSupervisorJournalError) as exc:
+        except selection_errors as exc:
             raise WorkerBindingError(
                 stale_message, code="worker_product_selection_stale"
             ) from exc
