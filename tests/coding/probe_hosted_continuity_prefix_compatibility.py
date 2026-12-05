@@ -371,7 +371,10 @@ async def observe(case, monkeypatch):
     if case == "slots":
         return {
             "trace": trace,
-            "slots": list(type(attempt).__slots__),
+            "slots": [
+                slot for owner in reversed(type(attempt).__mro__)
+                for slot in vars(owner).get("__slots__", ())
+            ],
             "has_dict": hasattr(attempt, "__dict__"),
             "signatures": {
                 name: str(inspect.signature(getattr(type(attempt), name)))
