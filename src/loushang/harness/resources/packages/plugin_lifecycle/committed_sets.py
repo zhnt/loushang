@@ -402,14 +402,30 @@ class PackageCommittedSetJournal:
     def current(self, operation_id: str) -> PackageCommittedSetRecordV1 | None:
         _require_safe_id(operation_id, name="Package operation identity")
         with self._exclusive():
-            return next(
-                (
-                    record
-                    for record in self._load_unlocked()
-                    if record.operation_id == operation_id
-                ),
-                None,
-            )
+            return _operation_record(self._load_events_unlocked(), operation_id)
+
+    def current_with_tombstone(
+        self,
+        operation_id: str,
+        *,
+        root_ref_id: str | None = None,
+        read_only: bool = False,
+    ) -> tuple[PackageCommittedSetRecordV1 | None, bool]:
+        """Observe one committed set and root GC status from the same journal history."""
+        _require_safe_id(operation_id, name="Package operation identity")
+        if read_only:
+            events = self.read_events()
+        else:
+            with self._exclusive():
+                events = self._load_events_unlocked()
+        record = _operation_record(events, operation_id)
+        if record is None:
+            return None, False
+        if root_ref_id is None:
+            root_ref_id = record.committed_set.root_ref.ref_id
+        if type(root_ref_id) is not str or _SHA256.fullmatch(root_ref_id) is None:
+            raise ValueError("Exact Package root ref is required")
+        return record, _tombstoned(events, root_ref_id)
 
     def records(self) -> tuple[PackageCommittedSetRecordV1, ...]:
         with self._exclusive():
@@ -514,6 +530,18 @@ def _validate_events(events: tuple[CommittedSetJournalEvent, ...]) -> None:
             raise ValueError("Committed-set GC tombstone lacks one exact root")
         retired_refs.add(event.root_ref_id)
     _validate_records(tuple(records))
+
+
+def _operation_record(
+    events: tuple[CommittedSetJournalEvent, ...], operation_id: str,
+) -> PackageCommittedSetRecordV1 | None:
+    return next(
+        (
+            event for event in events
+            if isinstance(event, PackageCommittedSetRecordV1) and event.operation_id == operation_id
+        ),
+        None,
+    )
 
 
 def _tombstoned(events: tuple[CommittedSetJournalEvent, ...], root_ref_id: str) -> bool:
