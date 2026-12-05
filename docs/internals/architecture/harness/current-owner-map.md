@@ -12016,3 +12016,33 @@ Harness gained three lines, and production source declined by 12. The
 imports. The Coding directory now has 40,987 lines. With 545 externally
 attributed lines, Coding has 41,532 lines, down 17,935 from the fixed
 baseline and 26,532 above target. Full P1–P4 and native acceptance remain open.
+
+### Hosted Workspace handoff to the transcript owner
+
+In `f921838b1`, the ordinary AppHost candidate and the restored Resume
+Writer attach the admitted Workspace through the same Product Transcript
+owner. Workspace membership and the initial view still come from the
+registry. Transcript now owns the live default-directory lookup and anchor
+fallback, the fixed Package root and the original legacy Plugin source.
+The Resume Writer verifies the Plan's directory against the initial
+workspace selection before attaching the view. Coding keeps the
+original Workspace class and Product catalog selection.
+[Hosted Workspace facts](../../../../src/loushang/harness/workspace/hosted.py)
+[Transcript routing](../../../../src/loushang/harness/transcript/product_session.py)
+[AppHost attachment](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+
+The same 25 Linux nodes passed before and after the change. They include
+ordinary creation, detached history and resumed Writer ownership, resource
+admission, logical Workspace rebinding after directory loss, exact cleanup
+retry, legacy transcript preservation, and stale Resume source refusal.
+Direct comparisons matched the Workspace type, constructor, pickle bytes,
+live default reads, directory fallback and fixed Package and legacy
+locations. Scoped Ruff and mypy passed.
+
+Coding removed 34 lines and added seven, for 27 net fewer. Harness gained
+38 lines and AppHost lost 15, for four fewer production lines. The seven
+added Coding lines retain the original Workspace binding and its explicit
+handoff input. Coding has 40,960 directory lines and 545 attributed
+external lines, or 41,505 total. This is 17,962 below fixed main and 26,505
+above target. The graph retains 110 internal Coding edges. Full P1–P4 and
+native acceptance remain open.
