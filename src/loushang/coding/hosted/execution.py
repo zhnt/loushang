@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from secrets import token_hex
 from typing import cast
 
 from loushang.apphost.integrations.session_control import (
@@ -99,10 +98,9 @@ def create_coding_execution_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(),
 ) -> HostedExecutionServiceBindingV1:
     """Explicit composition selection; create a fresh value per application instance."""
-    return HostedExecutionServiceBindingV1(
-        application_id, service_instance_id or token_hex(16),
-        _select_coding_execution_port,
-        limits,
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, _select_coding_execution_port,
+        service_instance_id=service_instance_id, limits=limits,
     )
 
 

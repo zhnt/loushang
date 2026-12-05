@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from secrets import token_hex
 from typing import TYPE_CHECKING
 
 from loushang.appserver.execution.model import (
@@ -74,6 +75,23 @@ class HostedExecutionServiceBindingV1:
             raise TypeError("invalid Work service binding")
         if self.select_goal_port is not None and (not callable(self.select_goal_port) or self.select_work_port is not None):
             raise TypeError("invalid or competing Goal service binding")
+
+    @classmethod
+    def _for_profile(
+        cls,
+        application_id: str,
+        select_port: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None],
+        *,
+        service_instance_id: str | None,
+        limits: ExecutionLimitsV1,
+        select_work_port: Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None] | None = None,
+        select_goal_port: Callable[[HostedSessionPortV1], HostedGoalPortV1 | None] | None = None,
+    ) -> HostedExecutionServiceBindingV1:
+        """Create the execution registry binding for an application profile."""
+        return cls(
+            application_id, service_instance_id or token_hex(16), select_port, limits,
+            select_work_port, select_goal_port=select_goal_port,
+        )
 
 
 @dataclass(slots=True)

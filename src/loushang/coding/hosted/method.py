@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from secrets import token_hex
 from typing import cast
 
 from loushang.apphost.integrations.session_control import _HostedFixedMethodExecution
@@ -46,6 +45,7 @@ def create_coding_method_service_binding(
     def select(port):  # type: ignore[no-untyped-def]
         return port if isinstance(port, CodingHostedMethodSessionV1) else None
 
-    return HostedExecutionServiceBindingV1(
-        application_id, service_instance_id or token_hex(16), select, limits, select,
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, select, service_instance_id=service_instance_id,
+        limits=limits, select_work_port=select,
     )

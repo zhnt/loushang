@@ -1,8 +1,6 @@
 """Opt-in hosted Goal facade borrowing the original canonical Coding Session."""
 from __future__ import annotations
 
-from secrets import token_hex
-
 from loushang.apphost.integrations.session_control import (
     _HostedScopedGoalExecution,
     project_private_goal_work,
@@ -47,9 +45,9 @@ def create_coding_goal_service_binding(application_id, *, service_instance_id=No
     def select(port):
         return port if isinstance(port, CodingHostedGoalSessionV1) else None
 
-    return HostedExecutionServiceBindingV1(
-        application_id, service_instance_id or token_hex(16), select,
-        ExecutionLimitsV1(active=1, submissions=1), select_goal_port=select,
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, select, service_instance_id=service_instance_id,
+        limits=ExecutionLimitsV1(active=1, submissions=1), select_goal_port=select,
     )
 
 
