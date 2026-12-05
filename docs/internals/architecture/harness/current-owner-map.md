@@ -12483,3 +12483,34 @@ external lines, for 41,030 attributed lines. This is 18,437 below fixed
 main and 26,030 above target. Plugin Manager has 1,652 lines, with
 in-degree five and out-degree five. Native platform and full P1–P4
 acceptance remain open.
+
+### Retired POSIX Worker history forwarding entries
+
+Coding removed the three forwarding modules for Worker V2 preparation,
+Package GC references and no-effect closure, along with their historical
+root imports. None had a production caller at `962a74703`. The five
+preparation bindings were the same bound methods of the existing Product
+History owner. The GC entries were direct aliases of the two existing
+Harness references. The no-effect test now selects the same Coding
+Product ID at the Harness predicate that the live history and recovery
+owners already use. No Session, CLI or SDK command route has changed.
+[Product history commands](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+[Remaining Worker ownership](c07-worker-current-dispositions.md)
+
+All 19 current behavior cases passed on both sides, including interrupted
+preparation and rollback, exact-byte refusal, history publication and
+recovery. Five additional checks passed on the final source, covering the
+GC join, the Product no-effect restriction, the original preparation
+wire bytes and two architecture inventories. Both architecture inventories
+failed at baseline on stale dependency entries. The archived wire fixture
+also had a baseline collection failure because it named the preparation
+type's earlier retired serialization path. The fixture now resolves the
+already-deployed record identity and retains its expected wire bytes.
+Clean-process import inspection confirms all six forwarding paths are
+gone and the original command owner and preparation record resolve.
+
+Coding and the system both lost 79 physical lines. Package has 13,495
+lines, with in-degree 12 and out-degree seven. Coding has 110 internal
+edges, 40,406 directory lines and 545 external lines, for 40,951 attributed
+lines. This is 18,516 below fixed main and 25,951 above target. Native
+platform and full P1–P4 acceptance remain open.
