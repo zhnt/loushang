@@ -11539,3 +11539,31 @@ and out-degree sixteen. Coding has 41,362 directory lines and 576 external
 lines, for 41,938 attributed lines. That is 17,529 below fixed main and
 26,938 above target. All 110 internal edges remain. Full P1–P4 and the
 remaining native platform routes remain open.
+
+### Runtime provenance and terminal debug reports
+
+Harness Diagnostics now renders the runtime source report, its component
+inventory, and the terminal debug status. It retains the existing problem
+store priority, debug file fallback, and shell quoting for the export command.
+Coding supplies the product identity fields, bundled renderer contribution,
+and diagnostics export destination. The CLI and both terminal presentations
+use their original entry points. The terminal interaction log context now
+enters through Harness Diagnostics and preserves the original surrounding
+sinks and context restoration.
+[Runtime provenance](../../../../src/loushang/harness/diagnostics/runtime_provenance.py)
+[Session observability](../../../../src/loushang/harness/diagnostics/observability_runtime.py)
+
+The baseline `7cfbd7d6c` passed 21 focused cases. The candidate
+`0d957df17` passed the same cases and both existing HarnessTUI architecture
+checks. The approved-layer inventory has no remaining findings from the
+terminal context or reasoning moves. Fifty-two direct comparisons matched
+the original report strings, including missing data, shell quoting, and
+debug-file fallback. A nested log scope restored the parent after failure.
+Scoped Ruff and mypy passed.
+
+Coding removed 118 lines and added 24. Harness gained 148 and HarnessTUI
+gained two, for 56 additional production lines. Coding Diagnostics has
+139 lines, in-degree three and out-degree one. Coding has 41,268 directory
+lines and 576 external lines, for 41,844 attributed lines. That is 17,623
+below fixed main and 26,844 above target. The 110 internal dependency edges
+remain. Full P1–P4 and the remaining native platform routes remain open.
