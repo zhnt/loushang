@@ -633,6 +633,21 @@ Coding 归属 38,053 行，其中目录内 37,532 行、目录外 521 行。较�
 [AppHost 入口解析与子进程请求](../../../../src/loushang/apphost/integrations/_foreground_launch.py)
 [继承 stdio 的启动与清理](../../../../src/loushang/apphost/integrations/_foreground_stdio.py)
 
+### Hosted 产品命令直接使用 Session 的注册绑定
+
+`1193e9e19` 让 AppHost 从现有 Harness Session 的命令绑定执行 Hosted
+`/lsp`，与普通 Session 共用同一处理函数。Coding 声明该命令的只读与
+变更准入，并保留状态展示。AppHost 在已有的执行 guard 下继续加入被中断的
+停止操作，释放 guard 前取得实际结果。Coding 的独立调用分支退出。
+
+前后相同的 8 项回归均通过，覆盖 Hosted 与 RPC 命令发现、只读状态、忙碌拒绝、
+工作区路径拒绝、服务器停止与原回显。另有 3 项临时探针通过，确认实际调用
+注册的处理函数、只读调用响应取消、停止已经开始后先结清，以及缺少绑定时拒绝。
+Ruff、定向 mypy 和文档检查通过。
+Coding 净减 8 行，AppHost 增 17 行，Harness 行数持平，系统净增 9 行。
+Coding 归属 38,005 行，较固定基线少 21,462 行，距目标还差 23,005 行。
+[Hosted 命令分派](../../../../src/loushang/apphost/integrations/_session_commands.py)
+
 ### 普通提示词和 MethodPlan 的终端生命周期
 
 `57376caa1` 让普通提示词与固定 MethodPlan 共用同一个 HarnessTUI 准备、
