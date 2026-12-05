@@ -142,7 +142,10 @@ from loushang.harness.session.bootstrap_utils import (
     resolve_initial_active_tool_names,
     workspace_default_tool_profile,
 )
-from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
+from loushang.harness.session.composition_evidence import (
+    WorkspaceCapabilityStartup,
+    select_workspace_capability_startup,
+)
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.extension_profiles import (
     SessionExtensionProfileResolution,
@@ -1455,6 +1458,31 @@ def configure_session_skill_discovery(
         project_enabled=bool(allowed) and not private,
         denied_roots=denied,
     )
+
+
+def prepare_session_workspace_capability_startup(
+    *,
+    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+    no_tools: NoToolsMode | None,
+    read_history: Callable[[], Sequence[object]],
+    read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
+    requested: Collection[str],
+    modes: Mapping[str, CapabilityMountMode],
+    excluded: Collection[str],
+    may_defer: Collection[str],
+    legacy_disabled: Collection[str],
+) -> tuple[WorkspaceCapabilityStartup, bool]:
+    """Use one transcript snapshot for mount admission and the restore decision."""
+    has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
+    history = read_history()
+    restore_history = bool(history)
+    startup = select_workspace_capability_startup(
+        requested=requested, modes=modes,
+        allow_workspace_tools=has_workspace_tools and no_tools != "all",
+        excluded=excluded, may_defer=may_defer, legacy_disabled=legacy_disabled,
+        has_history=restore_history, read_startup=lambda: read_startup(history),
+    )
+    return startup, restore_history
 
 
 def require_delegated_startup_authority(

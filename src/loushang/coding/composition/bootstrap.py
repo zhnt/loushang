@@ -217,6 +217,7 @@ from loushang.harness.session.bootstrap_construction import (
     bind_workspace_execution,
     configure_session_skill_discovery,
     prepare_root_session_startup_tools,
+    prepare_session_workspace_capability_startup,
     require_ordinary_worker_runtime_selection,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -226,9 +227,6 @@ from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
     construct_standard_agent_session_result,
     read_agent_session_extension_flags,
-)
-from loushang.harness.session.composition_evidence import (
-    select_workspace_capability_startup,
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
@@ -622,20 +620,15 @@ def _create_agent_session(
         explicit_definitions=lsp_definitions,
         default_environment=default_lsp_environment,
     )
-    has_workspace_tools = session_manager._hosted_workspace is None or bool(
-        session_manager._hosted_workspace.roots
-    )
-    historical_entries = session_manager.get_entries()
-    capability_startup = select_workspace_capability_startup(
+    capability_startup, restore_history = prepare_session_workspace_capability_startup(
+        hosted_workspace=session_manager._hosted_workspace, no_tools=session_no_tools_mode,
+        read_history=session_manager.get_entries, read_startup=historical_startup_composition_record,
         requested=requested_plugin_ids,
         modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
-        allow_workspace_tools=has_workspace_tools and session_no_tools_mode != "all",
         excluded=("coding.lsp.default",)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=("coding.lsp.default",),
         legacy_disabled=legacy_disabled_plugin_ids,
-        has_history=bool(historical_entries),
-        read_startup=lambda: historical_startup_composition_record(historical_entries),
     )
     _CodingResumeBootstrapAdmission.require_startup_participation(
         plugin_parents=_resume_plugin_parents,
@@ -647,16 +640,10 @@ def _create_agent_session(
     if "coding.lsp.default" in capability_startup.enabled and lsp_read_text is not None:
         raise ValueError("Coding LSP reads only through harness.workspace")
 
-    def lsp_configuration(
-        definitions: tuple[LspServerDefinition, ...],
-    ) -> CodingLspPluginConfigV1:
-        return CodingLspPluginConfigV1.from_runtime_inputs(
-            workspace_root=session_manager.get_cwd(),
-            definitions=definitions,
-            baseline_environment=lsp_discovery.baseline_environment,
-        )
+    initial_lsp_configuration, deferred_lsp_configuration = lsp_discovery.bind_configurations(
+        CodingLspPluginConfigV1.from_runtime_inputs, eager="coding.lsp.default" in capability_startup.eager,
+    )
 
-    resolved_lsp_definitions = lsp_discovery.startup(eager="coding.lsp.default" in capability_startup.eager)
     def load_subagent_profile():
         from loushang.coding.session.multiagent import (
             coding_agent_types,
@@ -770,7 +757,7 @@ def _create_agent_session(
     coding_base_plugin_assembly = initial_catalog.base_assembly
 
     capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
-        "coding.lsp.default": partial(lsp_configuration, resolved_lsp_definitions),
+        "coding.lsp.default": initial_lsp_configuration,
     }
     build_capability_configurations = partial(
         initial_catalog.configure_startup_capabilities,
@@ -899,7 +886,7 @@ def _create_agent_session(
             initial_catalog.install_deferred_workspace_plugin,
             generation=CodingDeferredLspGeneration,
             tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            configure=lambda: lsp_configuration(lsp_discovery.current()),
+            configure=deferred_lsp_configuration,
             state_directory="deferred-lsp",
             prepare_fenced=lambda runtime, configurations, root: (
                 prepare_coding_product_capability_plugin_composition(
@@ -963,7 +950,7 @@ def _create_agent_session(
                 load_subagents=load_subagent_bindings,
             ),
         ),
-        restore_history=bool(historical_entries),
+        restore_history=restore_history,
         blocked_image_placeholder="Image reading is disabled.",
         legacy=prepare_initial_resource_catalog_projection,
         fenced=prepare_package_product_catalog_projection,

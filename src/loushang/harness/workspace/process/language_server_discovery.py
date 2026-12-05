@@ -23,6 +23,16 @@ ExecutableResolver = Callable[[str, Mapping[str, str]], str | None]
 ConfigPath = str | Path | Literal[False] | None
 
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
+_ConfigurationT = TypeVar("_ConfigurationT")
+_ConfigurationCo = TypeVar("_ConfigurationCo", covariant=True)
+_DefinitionContra = TypeVar("_DefinitionContra", bound=LanguageServerDefinition, contravariant=True)
+
+
+class _BuildSessionConfiguration(Protocol[_DefinitionContra, _ConfigurationCo]):
+    def __call__(
+        self, *, workspace_root: str | Path, definitions: Iterable[_DefinitionContra],
+        baseline_environment: Mapping[str, str],
+    ) -> _ConfigurationCo: ...
 
 
 class _AdmissionRecord(Protocol):
@@ -121,6 +131,23 @@ class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
 
     def current(self) -> tuple[_DefinitionT, ...]:
         return self._read(self._config_paths())
+
+    def bind_configurations(
+        self,
+        build: _BuildSessionConfiguration[_DefinitionT, _ConfigurationT],
+        *,
+        eager: bool,
+    ) -> tuple[Callable[[], _ConfigurationT], Callable[[], _ConfigurationT]]:
+        """Freeze initial definitions and let each deferred generation reread them."""
+        initial_definitions = self.startup(eager=eager)
+
+        def configure(definitions: tuple[_DefinitionT, ...]) -> _ConfigurationT:
+            return build(
+                workspace_root=self._workspace(), definitions=definitions,
+                baseline_environment=self.baseline_environment,
+            )
+
+        return lambda: configure(initial_definitions), lambda: configure(self.current())
 
     def _read(self, paths: tuple[ConfigPath, ConfigPath]) -> tuple[_DefinitionT, ...]:
         global_config, project_config = paths
