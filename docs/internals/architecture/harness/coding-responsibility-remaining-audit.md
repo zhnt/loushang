@@ -233,6 +233,7 @@ composition set、可启用插件、资源策略和产品 Session 类型。
 同一个组件继续冻结启动配置，并在延迟启动时重新读取当前配置。
 
 24 组源码前后对照覆盖启用、延迟、禁用及读取失败，配置结果、调用次序和错误一致。
+Ruff 通过。定向 mypy 前后均报告同 9 项启动服务可空类型问题。
 Coding 净减 1 行，Harness 增加 5 行，系统生产 Python 净增 4 行。
 Coding 归属 38,294 行，较固定基线减少 21,173 行，距目标还差 23,294 行。
 [语言服务器发现](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
