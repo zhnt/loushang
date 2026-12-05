@@ -669,15 +669,18 @@ def test_management_cli_failure_releases_its_process_registration(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from loushang.harness.package_product import _legacy_runtime
+
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    lease_path = lifecycle_module._startup_lease_path(
-        layout, startup_id=lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
-    )
+    startup = lifecycle_module._MANAGEMENT_STARTUP
+    lease_path = startup.lease_path(layout, startup.default_startup_id)
 
     def fail_compatibility(*_args: object) -> None:
+        with _legacy_runtime._PROCESS_STARTUP_LEASES_LOCK:
+            assert lease_path in _legacy_runtime._PROCESS_STARTUP_LEASES
         raise RuntimeError("injected compatibility failure")
 
     monkeypatch.setattr(
@@ -687,8 +690,8 @@ def test_management_cli_failure_releases_its_process_registration(
         build_coding_plugin_management_cli_binding(
             workspace, _SettingsManager(_Settings())
         )
-    with lifecycle_module._PROCESS_STARTUP_LEASES_LOCK:
-        assert lease_path not in lifecycle_module._PROCESS_STARTUP_LEASES
+    with _legacy_runtime._PROCESS_STARTUP_LEASES_LOCK:
+        assert lease_path not in _legacy_runtime._PROCESS_STARTUP_LEASES
 
 
 def test_coding_management_cli_projects_relative_sources_from_workspace(
