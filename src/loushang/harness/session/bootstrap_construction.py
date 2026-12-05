@@ -2085,7 +2085,13 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
     @staticmethod
     def require_catalog_request_shape(request: object) -> None:
         """Refuse peer assembly objects before reading any startup inputs."""
-        if request is not None and not isinstance(request, ProductCompositionAssemblyRequest):
+        if request is None:
+            return
+        from loushang.harness.session.product_composition_assembly import (
+            ProductCompositionAssemblyRequest,
+        )
+
+        if not isinstance(request, ProductCompositionAssemblyRequest):
             raise TypeError("initial Resource Catalog Product composition assembly is invalid")
 
     def require_catalog_request_policy(
