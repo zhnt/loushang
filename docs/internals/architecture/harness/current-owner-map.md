@@ -13479,3 +13479,34 @@ retains the original 90-second deadline, expected crash exit, transcript
 result assertion, and native cleanup assertions. A further isolated run is
 using this diagnostic. Linux P1 acceptance remains open.
 [Installed Worker test and subprocess diagnostics](../../../../tests/coding/test_package_worker_candidate_wheel.py)
+
+### One Resource Catalog binding for receipt consumption and projection
+
+At `3ef58d0e0`, Harness Resource Catalog owns the common binding for a
+consumed loader receipt, a prepared Session receipt, and a read-only
+projection. Session startup and refresh, fenced preview, and native Plugin
+discovery use the same bound source policy, configured Package compiler,
+admission clock rules and error factory. The existing adapter still prepares
+and publishes its selected generation. Coding supplies its source policy,
+trust and default profile through one binding and retains the exported
+receipt-consumption function. The previous Coding binding and projection
+wrappers and the test-only authority predicate exited.
+[Harness receipt binding](../../../../src/loushang/harness/resource_catalog/_loader_inputs.py)
+[Coding Catalog profile](../../../../src/loushang/coding/resources/catalog.py)
+
+The focused Linux comparison matched 71 outcomes, including 65 passing
+cases and six pre-existing architecture failures. The passing cases cover
+retained receipt ownership, live startup and refresh, legacy and fenced
+discovery, cancellation, and rollback after failed publication. The
+architecture failures concern older importer inventories and a moved
+resource consumer reference. The exported Coding signature and the three
+direct rejection observations matched. Scoped Ruff and mypy passed.
+
+Coding removed 101 production lines and added 23. Harness removed 123
+and added 143, for a production reduction of 58 lines. One existing test
+uses the original direct-Session authority policy without the former
+Coding forwarding predicate. Resources has 663 lines with in-degree and
+out-degree five. Coding has 38,857 directory lines and 545 attributed
+elsewhere, or 39,402 lines. This is 20,065 below fixed main and 24,402 above
+target. The Coding graph retains the same 110 internal edges. Full P1–P4
+acceptance and final attribution remain open.
