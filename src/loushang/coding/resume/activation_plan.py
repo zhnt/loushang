@@ -27,12 +27,15 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
+from loushang.coding.resume.history import (
+    MAX_CODING_RESUME_HISTORY_BYTES,
+    CodingResumeHistoryPreview,
+    read_coding_resume_snapshot,
+)
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._resume_continuation import (
     ResumeActivationPlanner,
     require_activation_owner_reference,
-    require_current_activation_plan_inputs,
 )
 from loushang.harness.session._resume_continuation import (
     checked_activation_plan_owner_refs as checked_activation_plan_owner_refs,
@@ -115,18 +118,13 @@ _activation_planner: ResumeActivationPlanner[
 ] = ResumeActivationPlanner(
     resolve=resolve_coding_composition_set, stale=ResumePlanStaleError,
     compare=compare_coding_resume_composition, project_path=project_coding_activation_attempt_path_v2,
-    construct=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
+    plan_type=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
+    read_history=read_coding_resume_snapshot, history_budget=MAX_CODING_RESUME_HISTORY_BYTES,
     selection_type=ActivationOwnerSelectionRefV1,
     policy_owner=_POLICY_INPUT_OWNER, subject_owner=_SUBJECT_INPUT_OWNER,
     digest_domain=_PLAN_DIGEST_DOMAIN, label=_PLAN_LABEL,
     max_bytes=_ACTIVATION_PLAN_MAX_BYTES, max_refs=_ACTIVATION_PLAN_MAX_REFS,
 )
-
-
-def _resume_domain_input_refs(
-    *, policy_digest: str, subject_digest: str
-) -> tuple[ActivationOwnerInputRefV1, ...]:
-    return _activation_planner.domain_inputs(policy_digest=policy_digest, subject_digest=subject_digest)
 
 
 def build_session_activation_plan(
@@ -199,8 +197,6 @@ def require_current_resume_plan_source(
 ) -> None:
     """Reject stale read evidence; live Writer and owner checks are separate."""
 
-    if not isinstance(plan, SessionActivationPlanV1):
-        raise TypeError(f"invalid {_PLAN_LABEL}")
     _activation_planner.require_current_source(plan, history)
 
 
@@ -214,12 +210,7 @@ def require_current_resume_plan_inputs(
     references are only a cache-validity check; they do not admit execution.
     """
 
-    if not isinstance(plan, SessionActivationPlanV1):
-        raise TypeError(f"invalid {_PLAN_LABEL}")
-    require_current_activation_plan_inputs(
-        current_owner_inputs, ActivationOwnerInputRefV1,
-        recorded=lambda: plan.owner_inputs, label=_PLAN_LABEL, stale=ResumePlanStaleError,
-    )
+    _activation_planner.require_current_inputs(plan, current_owner_inputs)
 
 
 __all__ = [

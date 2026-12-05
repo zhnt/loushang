@@ -27,11 +27,8 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
-    ResumePlanStaleError,
     SessionActivationPlanV1,
     _activation_planner,
-    require_current_resume_plan_inputs,
-    require_current_resume_plan_source,
 )
 from loushang.coding.resume.activation_plan import (
     build_session_activation_plan as build_session_activation_plan,
@@ -44,10 +41,6 @@ from loushang.coding.resume.binding import (
 )
 from loushang.coding.resume.binding_v2 import (
     CodingRuntimeBindingV2,
-)
-from loushang.coding.resume.history import (
-    MAX_CODING_RESUME_HISTORY_BYTES,
-    read_coding_resume_snapshot,
 )
 from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
@@ -182,24 +175,11 @@ class SessionManager(
         return await cls._load_verified_resume_writer(
             session_file,
             plan=plan,
-            plan_type=SessionActivationPlanV1,
+            plan_proof=_activation_planner,
+            current_owner_inputs=current_owner_inputs,
             required_writer_capabilities=required_writer_capabilities,
             factory=_factory,
-            require_plan_inputs=lambda: require_current_resume_plan_inputs(
-                plan, current_owner_inputs
-            ),
-            read_history=lambda path: read_coding_resume_snapshot(
-                path,
-                max_bytes=MAX_CODING_RESUME_HISTORY_BYTES,
-                selected_leaf_id=plan.selected_leaf_id,
-                expected_source_fingerprint=plan.source_fingerprint,
-            ),
-            require_plan_source=lambda history: require_current_resume_plan_source(
-                plan, history
-            ),
-            rebuild_plan=lambda history: _activation_planner.rebuild(plan, history),
             validate_historical_header=_validate_coding_restored_header,
-            stale_error=ResumePlanStaleError,
             hosted_workspace=_hosted_workspace,
         )
 

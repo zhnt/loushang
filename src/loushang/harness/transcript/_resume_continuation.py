@@ -151,6 +151,21 @@ BindingT = TypeVar("BindingT", bound=_RuntimeBinding)
 PlanT = TypeVar("PlanT", bound=_ResumePlanRead)
 WriterHistoryT = TypeVar("WriterHistoryT", bound=_ResumeWriterHistory)
 _SelectionWriterT = TypeVar("_SelectionWriterT", bound=ProductTranscriptSession)
+_WriterInputContra = TypeVar("_WriterInputContra", contravariant=True)
+
+
+class _ResumeWriterPlanProof(Protocol[PlanT, WriterHistoryT, _WriterInputContra]):
+    @property
+    def plan_type(self) -> type[PlanT]: ...
+
+    @property
+    def stale(self) -> type[ValueError]: ...
+
+    def require_current_inputs(self, plan: PlanT, current: Sequence[_WriterInputContra]) -> None: ...
+    def read_writer_history(self, path: Path, plan: PlanT) -> WriterHistoryT: ...
+    def require_current_source(self, plan: PlanT, history: WriterHistoryT) -> None: ...
+    def rebuild(self, plan: PlanT, history: WriterHistoryT) -> PlanT: ...
+
 
 
 class _ResumeProjection(Protocol[IntentCo]):
@@ -384,17 +399,13 @@ class _ResumeContinuationTranscript(
         session_file: str | Path,
         *,
         plan: PlanT,
-        plan_type: type[PlanT],
+        plan_proof: _ResumeWriterPlanProof[PlanT, WriterHistoryT, _WriterInputContra],
+        current_owner_inputs: Sequence[_WriterInputContra],
         required_writer_capabilities: frozenset[str],
         factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT] | None,
-        require_plan_inputs: Callable[[], None],
-        read_history: Callable[[Path], WriterHistoryT],
-        require_plan_source: Callable[[WriterHistoryT], None],
-        rebuild_plan: Callable[[WriterHistoryT], PlanT],
         validate_historical_header: Callable[
             [ConversationHeader, BindingInputT, bool], None
         ],
-        stale_error: type[ValueError],
         hosted_workspace: HostedWorkspace | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
@@ -407,18 +418,18 @@ class _ResumeContinuationTranscript(
             raise TypeError(f"{label} factory is invalid")
         if not factory.owns_persistent_sessions:
             raise ValueError(f"{label} requires its application-owned factory")
-        if not isinstance(plan, plan_type) or plan.status != "needs_final_validation":
+        if not isinstance(plan, plan_proof.plan_type) or plan.status != "needs_final_validation":
             raise ValueError(f"{label} requires an available activation Plan")
-        require_plan_inputs()
+        plan_proof.require_current_inputs(plan, current_owner_inputs)
         context = factory._discover_owned_context(session_file)
-        history = await settled_io(read_history, context.session_file)
-        require_plan_source(history)
+        history = await settled_io(plan_proof.read_writer_history, context.session_file, plan)
+        plan_proof.require_current_source(plan, history)
         if (
             context.header != history.header_preview.header
             or (context.cwd if workspace_cwd is None else workspace_cwd) != plan.workspace_root
-            or rebuild_plan(history) != plan
+            or plan_proof.rebuild(plan, history) != plan
         ):
-            raise stale_error(f"{label} Plan differs from current history")
+            raise plan_proof.stale(f"{label} Plan differs from current history")
 
         binding = factory._resolve_binding_input(True)
         validate_historical_header(context.header, binding, False)
@@ -430,14 +441,14 @@ class _ResumeContinuationTranscript(
             writer._resume_runtime_publication_pending = True
             changed = f"{cls._resume_label} Writer history changed during acquisition"
             if tuple(writer.get_entries()) != records:
-                raise stale_error(changed)
+                raise plan_proof.stale(changed)
             if selected_leaf_id is not None:
                 writer.branch(selected_leaf_id)
             if (
                 writer.leaf_id != selected_leaf_id
                 or tuple(writer.get_active_entries()) != selected_records
             ):
-                raise stale_error(changed)
+                raise plan_proof.stale(changed)
             writer._resume_writer_plan = plan
             writer._bind_hosted_workspace(hosted_workspace)
 

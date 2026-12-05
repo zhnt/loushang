@@ -76,6 +76,7 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumeProjector,
     _ResumeViewHistory,
     _ResumeViewProjectionT,
+    _ResumeWriterHistory,
     resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
@@ -577,7 +578,7 @@ def project_activation_plan_identity(
     )
 
 
-class _DisplayedPlanHistory(_ActivationPlanHistory, _DisplayedResumeHistory, Protocol):
+class _DisplayedPlanHistory(_ActivationPlanHistory, _DisplayedResumeHistory, _ResumeWriterHistory, Protocol):
     pass
 
 
@@ -613,6 +614,16 @@ _ActivationPlanT = TypeVar("_ActivationPlanT")
 _ResumeCompositionT = TypeVar("_ResumeCompositionT", bound=_FingerprintedComposition)
 
 
+_PlanHistoryCo = TypeVar("_PlanHistoryCo", bound=_DisplayedPlanHistory, covariant=True)
+
+
+class _ReadPlanHistory(Protocol[_PlanHistoryCo]):
+    def __call__(
+        self, path: Path, /, *, max_bytes: int, selected_leaf_id: str | None,
+        expected_source_fingerprint: str,
+    ) -> _PlanHistoryCo: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanInputT, _ActivationPlanT]):
     """Observe original owners and assemble the same envelope for preview and Writer validation."""
@@ -621,7 +632,9 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
     stale: type[ValueError]
     compare: Callable[[_PlanHistoryT, _ResumeCompositionT], _PlanCompositionComparison]
     project_path: _ResumeProjector[_ResumeIntentRead]
-    construct: Callable[..., _ActivationPlanT]
+    plan_type: type[_ActivationPlanT]
+    read_history: _ReadPlanHistory[_PlanHistoryT]
+    history_budget: int
     input_type: type[_PlanInputT]
     selection_type: type[_ActivationSelectionRef]
     policy_owner: str
@@ -667,11 +680,38 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
             inputs=inputs, selections=selections, project_path=self.project_path,
             digest_domain=self.digest_domain, label=self.label, max_bytes=self.max_bytes,
         )
-        return self.construct(
+        return self.plan_type(
             **identity, composition_comparison=comparison, owner_inputs=inputs, owner_selections=selections,
         )
 
+    def read_writer_history(
+        self, path: Path, plan: _RecordedActivationPlan,
+    ) -> _PlanHistoryT:
+        return self.read_history(
+            path, max_bytes=self.history_budget, selected_leaf_id=plan.selected_leaf_id,
+            expected_source_fingerprint=plan.source_fingerprint,
+        )
+
+    def require_current_inputs(
+        self, plan: _RecordedActivationPlan, current: Sequence[_ActivationOwnerRef],
+    ) -> None:
+        if not isinstance(plan, self.plan_type):
+            raise TypeError(f"invalid {self.label}")
+        require_current_activation_plan_inputs(
+            current, self.input_type, recorded=lambda: plan.owner_inputs,
+            label=self.label, stale=self.stale,
+        )
+
+    def require_current_plan(
+        self, plan: _RecordedActivationPlan, history: _PlanHistoryT,
+        current: Sequence[_ActivationOwnerRef],
+    ) -> None:
+        self.require_current_source(plan, history)
+        self.require_current_inputs(plan, current)
+
     def require_current_source(self, plan: _RecordedActivationPlan, history: _PlanHistoryT) -> None:
+        if not isinstance(plan, self.plan_type):
+            raise TypeError(f"invalid {self.label}")
         current = self.resolve(plan.composition_comparison.candidate_set_id)
         if (
             not resume_plan_matches_history(plan, history, session_id=history.header_preview.header.conversation_id)
