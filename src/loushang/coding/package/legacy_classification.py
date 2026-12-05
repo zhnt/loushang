@@ -6,9 +6,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from loushang.harness.package_product._legacy_runtime import (
-    LegacyWorkspaceFacts,
+    LegacySourceClassifier,
     LegacyWorkspaceKind,
-    classify_legacy_workspace_members,
 )
 
 from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
@@ -43,6 +42,18 @@ class CodingLegacySourceConfigurationV1:
     configured_source_keys: tuple[str, ...]
 
 
+_CLASSIFIER = LegacySourceClassifier(
+    classify_projection=_source_projection.classify,
+    lifecycle_type=CodingLifecyclePreBMembersV1,
+    package_type=CodingPackagePreBStoreMembersV1,
+    invalid_members="Coding pre-B member mappings are required",
+    make_disable=CodingScopedLegacyDisableV1,
+    make_configuration=CodingLegacySourceConfigurationV1,
+    make_workspace=CodingLegacyWorkspaceClassificationV1,
+)
+_bind_legacy_workspace_classification = _CLASSIFIER.bind_workspace
+
+
 def classify_coding_legacy_workspace(
     source_projection: object,
     *,
@@ -55,32 +66,9 @@ def classify_coding_legacy_workspace(
     locks are held. This function never reads old bytes or grants a B revision.
     """
 
-    if not isinstance(lifecycle, CodingLifecyclePreBMembersV1) or not isinstance(
-        package, CodingPackagePreBStoreMembersV1
-    ):
-        raise TypeError("Coding pre-B member mappings are required")
-    return _bind_legacy_workspace_classification(
-        classify_legacy_workspace_members(
-            _source_projection.classify(source_projection),
-            lifecycle.domain_members(),
-            package.domain_members(),
-        )
+    return _CLASSIFIER.workspace(
+        source_projection, lifecycle=lifecycle, package=package,
     )
-
-
-def _bind_legacy_workspace_classification(
-    facts: LegacyWorkspaceFacts,
-) -> CodingLegacyWorkspaceClassificationV1:
-    return CodingLegacyWorkspaceClassificationV1(
-        facts.kind, _scoped_disables(facts.disables), facts.source_keys,
-        facts.lifecycle_names, facts.store_names,
-    )
-
-
-def _scoped_disables(
-    disabled: tuple[tuple[CodingSourceScopeV1, str], ...],
-) -> tuple[CodingScopedLegacyDisableV1, ...]:
-    return tuple(CodingScopedLegacyDisableV1(scope, plugin_id) for scope, plugin_id in disabled)
 
 
 def classify_coding_legacy_source_configuration(
@@ -88,11 +76,7 @@ def classify_coding_legacy_source_configuration(
 ) -> CodingLegacySourceConfigurationV1:
     """Validate the frozen settings projection without reading mutable state."""
 
-    disabled, sources = _source_projection.classify(source_projection)
-    return CodingLegacySourceConfigurationV1(
-        disabled_plugins=_scoped_disables(disabled),
-        configured_source_keys=sources,
-    )
+    return _CLASSIFIER.configuration(source_projection)
 
 
 __all__ = [

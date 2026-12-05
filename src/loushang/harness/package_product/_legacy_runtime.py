@@ -918,6 +918,53 @@ def classify_legacy_workspace_members(
     return LegacyWorkspaceFacts(kind, disabled, sources, lifecycle_names, store_names)
 
 
+_ScopedDisableT = TypeVar("_ScopedDisableT")
+_SourceConfigurationT = TypeVar("_SourceConfigurationT")
+_WorkspaceClassificationT = TypeVar("_WorkspaceClassificationT")
+
+
+@dataclass(frozen=True, slots=True)
+class LegacySourceClassifier(Generic[_ScopedDisableT, _SourceConfigurationT, _WorkspaceClassificationT]):
+    """Project authenticated legacy settings and member facts into Product records."""
+
+    classify_projection: Callable[[object], LegacySourceSelection]
+    lifecycle_type: type[LegacyLifecyclePreBMembers]
+    package_type: type[LegacyPackagePreBStoreMembers]
+    invalid_members: str
+    make_disable: Callable[[LegacySourceScope, str], _ScopedDisableT]
+    make_configuration: Callable[
+        [tuple[_ScopedDisableT, ...], tuple[str, ...]], _SourceConfigurationT
+    ]
+    make_workspace: Callable[
+        [LegacyWorkspaceKind, tuple[_ScopedDisableT, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]],
+        _WorkspaceClassificationT,
+    ]
+
+    def configuration(self, source_projection: object) -> _SourceConfigurationT:
+        disabled, sources = self.classify_projection(source_projection)
+        return self.make_configuration(self._scoped_disables(disabled), sources)
+
+    def workspace(
+        self, source_projection: object, *, lifecycle: object, package: object,
+    ) -> _WorkspaceClassificationT:
+        if not isinstance(lifecycle, self.lifecycle_type) or not isinstance(package, self.package_type):
+            raise TypeError(self.invalid_members)
+        return self.bind_workspace(classify_legacy_workspace_members(
+            self.classify_projection(source_projection), lifecycle.domain_members(), package.domain_members(),
+        ))
+
+    def bind_workspace(self, facts: LegacyWorkspaceFacts) -> _WorkspaceClassificationT:
+        return self.make_workspace(
+            facts.kind, self._scoped_disables(facts.disables), facts.source_keys,
+            facts.lifecycle_names, facts.store_names,
+        )
+
+    def _scoped_disables(
+        self, disabled: tuple[tuple[LegacySourceScope, str], ...],
+    ) -> tuple[_ScopedDisableT, ...]:
+        return tuple(self.make_disable(scope, plugin_id) for scope, plugin_id in disabled)
+
+
 class _SnapshotPreparation(Protocol):
     @property
     def owner(self) -> _PreBSnapshotOwner: ...
