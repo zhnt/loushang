@@ -191,6 +191,23 @@ Worker 仍有 611 行模块级赋值及 362 行导出清单。较集中的是 Wi
 恢复清单、通用 Worker 选用策略以及原生发布物保管组装。这些数值用于定位逐组复核，
 可退出的范围仍由生产调用和历史类型合同证明。
 
+### Worker 启动请求与失效错误交接
+
+`620b60443` 与 `ff276f45a` 将 Linux 和 Windows 选定载荷的启动请求构造归入
+Harness Worker。已有请求路径统一生成启动身份、复用待处理身份及转换交接后的
+选用失效错误。各平台继续执行原授权检查。Windows 在原锁内用同一个请求校验器
+完成弱引用登记，Coding 继续提供四个产品错误类型。
+
+44 组前后对照覆盖新建身份、重试复用、启动请求指纹、锁内登记、授权失效、
+异常因果和取消。四组现有离线用例逐项比较均为 184 项通过、同 90 项失败。
+失败均来自归档载荷恢复探针，涉及历史保管轨迹和状态投影。Ruff 和定向 mypy 通过。
+
+Coding 减少 10 行，Harness 增加 22 行，系统生产 Python 净增 12 行。
+Coding 目录 37,774 行，目录外归属 521 行，共 38,295 行。相对固定基线减少
+21,172 行，距 15,000 行还差 23,295 行。
+[Harness 启动请求](../../../../src/loushang/harness/worker/payload/_selected_payload.py)
+[Windows 请求交接](../../../../src/loushang/harness/package_product/_worker_windows_attempt.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
