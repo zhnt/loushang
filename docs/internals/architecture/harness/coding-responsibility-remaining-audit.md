@@ -110,6 +110,23 @@ Harness 暂存 owner，原公开能力探测沿用。原生 Resume 的父证据�
 描述符释放、取消与清理重试、Writer 打开前拒绝、首条输入提交、发现目录换位
 与公开 CLI 查询。Ruff 和定向 mypy 通过。
 
+在同一源码上用仓库导入图脚本扫描全部导入类别。全图有 2,049 个模块和 11,244 条
+导入边，Coding 内不同一级组件之间有 108 条去重边。Harness、HarnessTUI、
+HarnessWork 和 AppHost 到 Coding 的静态反向导入均为 0。
+
+| Coding 组件 | 物理 Python 行 | 内部入度 | 内部出度 |
+| --- | ---: | ---: | ---: |
+| Package | 12,079 | 12 | 6 |
+| Composition | 4,393 | 12 | 14 |
+| Hosted | 4,138 | 1 | 10 |
+| CLI | 2,682 | 2 | 16 |
+| Adapters | 1,934 | 4 | 4 |
+| Resume | 1,925 | 6 | 5 |
+| LSP | 1,877 | 6 | 1 |
+| Session | 1,751 | 9 | 9 |
+| Plugin Manager | 1,527 | 4 | 5 |
+| 根组件 | 209 | 8 | 3 |
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
