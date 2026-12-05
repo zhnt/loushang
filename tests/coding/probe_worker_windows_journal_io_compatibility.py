@@ -237,6 +237,11 @@ def observe(kind, case, root, monkeypatch):
                         "loushang.harness.worker.history._windows_product_journals"
                     )
                 )
+                access_module = importlib.import_module(
+                    "loushang.harness.package_product._worker_history_access"
+                )
+                targets.append(access_module)
+                patch.setattr(access_module, "WindowsLocalWheelProductSessionOwner", Product)
             elif importlib.util.find_spec(
                 "loushang.harness.worker.history._windows_record_journals"
             ):
@@ -245,12 +250,6 @@ def observe(kind, case, root, monkeypatch):
                         "loushang.harness.worker.history._windows_record_journals"
                     )
                 )
-            if hasattr(module, "WindowsProductWorkerHistoryAccess"):
-                access_module = importlib.import_module(
-                    module.WindowsProductWorkerHistoryAccess.__module__
-                )
-                targets.append(access_module)
-                patch.setattr(access_module, "WindowsLocalWheelProductSessionOwner", Product)
             if backend:
                 targets.append(
                     importlib.import_module(
@@ -274,7 +273,6 @@ def observe(kind, case, root, monkeypatch):
                     patch.setattr(target, "windows_listdir_at", listdir)
             if kind in {"supervisor", "activation_state"}:
                 patch.setattr(module, "_MAX_BYTES", 8)
-                patch.setattr(module, "WindowsLocalWheelProductSessionOwner", Product)
                 owner = cls(Product())
             else:
                 patch.setattr(cls, "_max_bytes", staticmethod(lambda: 8))
