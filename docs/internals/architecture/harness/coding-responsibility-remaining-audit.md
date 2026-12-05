@@ -448,6 +448,24 @@ P1–P4 整体验收与最终归属复核仍待完成。
 这组 Linux 验证从 `7ec910d19` 启动，运行期间提交了独立的 Worker Supervisor 直连。
 [管理 SDK 准入](../../../../src/loushang/harness/cli/plugin_management.py)
 
+### 终端会话的操作绑定与取消
+
+`5e6a6267c` 让普通终端、全屏终端及历史恢复入口复用 Harness 的会话操作绑定。
+动态模式的命令与 Shell 从同一个当前会话读取器取值。操作入口继续在调用时检查活跃
+会话，无法使用时沿用原拒绝分支。固定模式仍在构造时捕获控制口。HarnessTUI 通过原有
+命令、Shell 和取消绑定装配控制器，Coding 提供 `/goal` 与 `/plugins` 的产品命令及呈现。
+现有 Coding 操作解析器保留原签名，委托同一个 Harness 绑定。
+[Harness 会话操作绑定](../../../../src/loushang/harness/session/operations.py)
+[HarnessTUI 控制器](../../../../src/loushang/harnesstui/conversation/controller.py)
+
+迁移前后同一批 53 项回归的用例标识与结果一致。覆盖能力拒绝、旧会话结果丢弃、
+当前工作区重验、Shell 输入与取消。定向 Ruff 与 mypy 通过。
+三个模块的现有公开函数签名和显式导出逐项一致。全树导入图共扫描 2,049 个模块、
+11,230 条边，Harness、HarnessTUI、AppHost 和 HarnessWork 到 Coding 的反向导入为 0。
+Coding 净减 28 行，Harness 增 17 行，HarnessTUI 增 28 行，系统生产 Python 净增
+17 行。Coding 归属 38,098 行，其中目录内 37,577 行、目录外 521 行。较固定基线少
+21,369 行，较本地 `main` 少 1,293 行，距目标还差 23,098 行。
+
 ### Hosted 启动准入与剩余范围
 
 候选 `e2ad1d4f9` 的 Coding 目录有 38,030 行，目录外归属 532 行，共 38,562 行。
