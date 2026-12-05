@@ -13602,3 +13602,31 @@ deferred Provider authority preparation. Both samples show work on the
 startup route. The child did not report `runtime-prepared` or exercise
 ordinary crash cleanup. This result leaves P1 native acceptance open.
 [Native installed-Worker test](../../../../tests/coding/test_package_worker_candidate_wheel.py)
+
+### AppHost binds the inputs for Hosted Session candidates
+
+At `df7178657`, the existing AppHost candidate constructor owns the
+model, service-opening function, allowed and active Tool inputs, and
+workspace Tool policy that are used for both writable creation and
+detached Resume. It computes the initial choice Tool eligibility with the
+existing selection helper before creating its runtime selection. Coding
+supplies its choice Tool name, Product runtime factory, and bindings for
+new and resumed Sessions. History-only delivery still avoids opening
+workspace services. The existing constructor retains the fence and
+cleanup retry for its runtime selection.
+[AppHost candidate construction](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding factory binding](../../../../src/loushang/coding/hosted/session.py)
+
+The baseline passed 37 Hosted cases and skipped one Windows case on Linux.
+The candidate passed 34 with the same skip while GUI validation was running.
+Three cases reached existing deadlines during Session shutdown, separate
+process catalog access, and managed model selection. All three passed in
+a serial rerun with the original assertions and budgets. Public factory,
+open and close signatures and eager Tool selection observations matched.
+Scoped Ruff and mypy passed.
+
+Coding removed 17 production lines and added 11. AppHost removed 14 and
+added 28, for a system increase of eight lines. Hosted has 4,277 lines and
+Coding has 38,838 directory lines plus 545 attributed elsewhere, for
+39,383 in total. The reduction from fixed main is 20,084 lines, with
+24,383 remaining to reach the target. Full P1–P4 acceptance remains open.
