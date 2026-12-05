@@ -328,6 +328,26 @@ Coding、Harness 及系统生产 Python 行数均持平，测试源码净增 2 �
 行，较本地 `main` 少 1,346 行，距目标还差 23,045 行。
 [应用 Session 与 Resume 交接](../../../../src/loushang/harness/session/agent_product_runtime.py)
 
+### Hosted Writer 工厂与受管 Header 验证
+
+`fc2e830f3` 让 AppHost 从已选 Catalog 模板创建独立的 Writer 工厂。
+Harness Transcript 沿用原文件命名、编解码和 Store 准入，锁、关闭与恢复
+留在原所有者。Coding 退出原工厂创建回调。前后相同的 11 项回归通过，
+候选另有 5 项受管根目录场景通过，覆盖首次创建授权、已有根观察和撤回授权。
+
+`30931fd4e` 让 Managed Catalog 的 Header 验证使用已选 Writer 工厂的
+Profile 准入。Writer 重开、导入以及删除和分叉时读取源会话均复用这份校验。
+Coding 退出重复接线与三个组件内部导入名，仍提供原 Profile、编解码和
+Header 合同。28 份压缩或 pickle 夹具未发现这三个名字。前后相同的 4 项
+受管历史回归通过，候选另有 21 项通过，覆盖 Writer 独占、导入、重开、
+失败后清理与重试。Ruff、定向 mypy 和文档检查通过。原生证据来自 Linux。
+
+两笔合计 Coding 净减 21 行，Harness 增 18 行，AppHost 增 6 行，系统
+生产 Python 净增 3 行。Coding 归属 37,949 行，较固定基线少 21,518 行，
+距目标还差 22,949 行。
+[Hosted Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Writer Profile 与工厂](../../../../src/loushang/harness/transcript/session_factory.py)
+
 ### 启动时的语言服务器读取准入
 
 `de448a820` 将旧读取器的拒绝归入 Harness 语言服务器发现。Coding 提供已选的
