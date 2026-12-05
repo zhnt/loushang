@@ -249,12 +249,21 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         for statement in node.body for imported in ast.walk(statement)
         if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
     }
+    # AppHost now owns the execution branches and calls these lazy Product loaders.
+    loader_imports = {
+        imported for node in composition.body
+        if isinstance(node, ast.FunctionDef) and node.name in {
+            "_load_managed_execution_selector", "_load_execution_publisher",
+        }
+        for imported in ast.walk(node)
+        if isinstance(imported, ast.ImportFrom) and imported.module == "loushang.coding.hosted.execution"
+    }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
         ("_select_coding_execution_port",),
         ("create_leased_coding_execution_session",),
     }
     assert len(execution_imports) == 2
-    assert execution_imports == guarded_imports
+    assert execution_imports == guarded_imports | loader_imports
 
 
 def test_G11_HOSTED_PROFILE_depends_on_client_contract_not_service_or_product() -> None:
