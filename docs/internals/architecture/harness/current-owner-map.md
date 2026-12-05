@@ -13158,9 +13158,11 @@ The installed-open probe matches the fixed baseline for the ordinary,
 Linux Worker and Windows Worker options, version lookup and opener
 failures, and admission refusal. It checks call order, forwarded options,
 returned owner identity and the public Product open signature. Scoped
-Ruff and mypy passed. Three authoring cases passed on both revisions.
-The baseline Package run passed 44 cases with one skip. The corresponding
-run on the committed implementation is in progress.
+Ruff and mypy passed. The same 47 cases passed at the baseline and on the
+committed implementation. They cover the offline GC operator, fenced
+first use, refusal and recovery, repair API admission, Worker operator
+selection, and authoring workspaces. The native Windows Worker operator
+case skipped on Linux in both runs.
 
 Coding removed nine production Python lines and added seven. Harness
 removed 11 and added 24, for a combined increase of 11. The existing
