@@ -12672,3 +12672,32 @@ and out-degree seven. The Coding graph has 110 internal edges. Coding has
 39,854 directory lines and 545 externally attributed lines, for 40,399
 attributed lines. This is 19,068 below fixed main and 25,399 above target.
 Full P1–P4 acceptance remains open.
+
+### Deferred Worker graph preparation inputs
+
+The ordinary Session startup still selects platform-specific Worker
+policy and receipt inputs. The existing Harness Session graph input
+owner now retains those inputs directly and calls the bound deferred
+preparation after admitting the graph. Linux and Windows use the same
+pending input type. Windows still checks C5 recovery before native
+preparation. Coding retains the error policy, platform preparation
+function and nominal receipt, Launch and Resume inputs. The two Coding
+pending host classes and the unused ordinary bootstrap re-exports have
+exited. The ordinary bootstrap entry and native journal formats remain.
+[Harness graph input owner](../../../../src/loushang/harness/session/_worker_provider.py)
+[Coding Worker startup](../../../../src/loushang/coding/package/product_worker_ordinary_bootstrap.py)
+
+The same nine test cases pass before and after. They cover Worker graph
+handoff, cancellation, native failure cleanup, an actual selected Wheel
+transaction, refusal before transcript materialization, and the existing
+architecture boundaries. The native Windows case remains skipped.
+Twelve controlled cases match the original deferred inputs, return
+values, faults and platform recovery ordering. Scoped Ruff, mypy and
+signature inspection pass.
+
+Coding removed 91 production lines and added 12. Harness removed four
+net lines, for a system net reduction of 83 in `8cb01eead`. No compatibility
+adapter was added. Package has 12,943 lines, in-degree 12 and out-degree
+seven. Coding has 110 internal edges and 39,775 directory
+lines and 545 external lines, for 40,320 attributed lines. This is 19,147
+below fixed main and 25,320 above target. Full P1–P4 acceptance remains open.
