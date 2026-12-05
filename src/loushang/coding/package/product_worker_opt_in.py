@@ -13,14 +13,11 @@ from typing import Literal as Literal
 from loushang.harness.journal import (
     SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
 )
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history import _base_codec
 from loushang.harness.worker.history._opt_in import (
     _DIGEST as _DIGEST,
 )
@@ -42,16 +39,15 @@ class CodingWorkerOptInJournalError(WorkerOperationError):
     pass
 
 
-@history_record
+@_base_codec.history_record
 class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
     opt_in: CodingWorkerOptInV1 | None
 
     _opt_in_type = CodingWorkerOptInV1
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingWorkerOptInDecisionV1.to_dict,
-    decoder=lambda value: CodingWorkerOptInDecisionV1.from_dict(value),
+_CODEC = _base_codec.history_journal_codec(
+    CodingWorkerOptInDecisionV1,
     message="Coding Worker opt-in decision record is invalid",
     code="coding_worker_opt_in_record_invalid",
 )

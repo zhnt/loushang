@@ -12,6 +12,7 @@ from dataclasses import field
 from typing import ClassVar, Protocol, Self, TypeVar, cast, dataclass_transform
 
 from loushang.foundation.dataclass_records import compatibility_record
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -23,6 +24,28 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 _MAX_BASE_BYTES = 128 * 1024 * 1024
 _BASE_ERRORS = (KeyError, TypeError, ValueError, UnicodeError)
 history_record = compatibility_record
+
+
+class _HistoryJournalRecord(Protocol):
+    def to_dict(self) -> dict[str, object]: ...
+
+    @classmethod
+    def from_dict(cls, value: object) -> Self: ...
+
+
+_JournalRecordT = TypeVar("_JournalRecordT", bound=_HistoryJournalRecord)
+
+
+def history_journal_codec(
+    record_type: type[_JournalRecordT], *, message: str, code: str,
+) -> FunctionalJournalRecordCodec[_JournalRecordT]:
+    """Bind one Worker record schema to the existing journal error contract."""
+    return FunctionalJournalRecordCodec.with_decode_error(
+        encoder=record_type.to_dict,
+        decoder=lambda value: record_type.from_dict(value),
+        message=message,
+        code=code,
+    )
 
 
 def _unchanged(value: object) -> object:

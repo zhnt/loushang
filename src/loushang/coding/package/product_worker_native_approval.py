@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
-from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.package_product._linux_worker_native_release import (
     _ProductRootedNativeApprovalRecords,
 )
@@ -17,7 +16,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     compatibility_record,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history import _base_codec
 from loushang.harness.worker.history._native_approval import (
     NATIVE_APPROVAL_MAX_EVENTS,
     _NativeApprovalMethods,
@@ -32,7 +31,7 @@ class CodingWorkerNativeApprovalError(WorkerOperationError):
     pass
 
 
-@history_record
+@_base_codec.history_record
 class CodingWorkerNativeReleaseApprovalV1(_NativeApprovalMethods):
     """Exact release bytes accepted independently of the Worker package."""
 
@@ -58,9 +57,8 @@ class CodingWorkerNativeApprovalDecisionV1(
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingWorkerNativeApprovalDecisionV1.to_dict,
-    decoder=lambda value: CodingWorkerNativeApprovalDecisionV1.from_dict(value),
+_CODEC = _base_codec.history_journal_codec(
+    CodingWorkerNativeApprovalDecisionV1,
     message="Worker native approval decision record is invalid",
     code="coding_worker_native_approval_record_invalid",
 )
