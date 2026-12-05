@@ -13,6 +13,7 @@ from typing import Protocol
 from loushang.harness.resources.packages._wheel_archive import write_new_wheel
 
 from .input_capture import OPENED_DOCUMENT, VISIBLE_FILE, capture_authoring_input
+from .resource_item import publish_authored_resource_wheel
 
 
 class _SourceScaffold(Protocol):
@@ -138,8 +139,8 @@ class DataWheelAuthorCli:
                 contribution_id=args.contribution_id or f"{name}-{kind}",
                 **{f"{kind}_name": name, f"{kind}_document": body},
             )
-            wheel = write_new_wheel(
-                Path(args.output_dir), f"{args.plugin_id}-{args.version}-py3-none-any.whl", artifact,
+            wheel = publish_authored_resource_wheel(
+                args.output_dir, args.plugin_id, args.version, artifact,
             )
         except (OSError, ValueError) as error:
             parser.error(str(error))

@@ -6,23 +6,57 @@ authority for a wheel at installation time.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
+from typing import Protocol
 
 from loushang.harness.plugin_authoring.resource_item import (
-    pack_authored_resource_wheel,
-    require_author_markdown_document,
-    require_authored_resource_wheel,
-)
-from loushang.harness.resources.packages._wheel_archive import (
-    write_new_wheel,
+    AuthoredResourceWheelProfile,
+    publish_authored_resource_wheel,
 )
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
 
-_MAX_WHEEL_BYTES = 2 * 1024 * 1024
-_MAX_WHEEL_FILENAME = 180
-_MAX_TREE_BYTES = 1024 * 1024
+
+class _ResourceFactory(Protocol):
+    def __call__(self, *, contribution_id: str, locator: str) -> ResourceItemSpec: ...
+
+
+def _compile_artifacts(
+    make_resource: _ResourceFactory,
+    plugin_id: str,
+    version: str,
+    contribution_id: str,
+    locator: str,
+) -> Iterable[tuple[str, bytes]]:
+    resource_spec = make_resource(contribution_id=contribution_id, locator=locator)
+    compiled = package(id=plugin_id, version=version, contributions=(resource_spec,))
+    return ((item.path, item.content) for item in compiled.artifacts)
+
+
+_SKILL = AuthoredResourceWheelProfile(
+    "Coding data Skill",
+    255,
+    "skills/{name}",
+    partial(_compile_artifacts, resource.skill),
+    body_suffix="/SKILL.md",
+)
+_PROMPT = AuthoredResourceWheelProfile(
+    "Coding data Prompt",
+    252,
+    "prompts/{name}.md",
+    partial(_compile_artifacts, resource.prompt),
+)
+_THEME = AuthoredResourceWheelProfile(
+    "Coding data Theme",
+    64,
+    "themes/{name}.json",
+    partial(_compile_artifacts, resource.theme),
+    name_limit_reason="selection budget",
+    validate_document=parse_theme_document_v1,
+)
 
 
 def build_coding_data_skill_wheel(
@@ -39,44 +73,7 @@ def build_coding_data_skill_wheel(
     Resource kind other than Skill. Product rechecks the final wheel and scope.
     """
 
-    require_authored_resource_wheel(
-        plugin_id, version, skill_name, label="Coding data Skill",
-        name_budget=(255, "Coding data Skill name exceeds wheel path component budget"),
-        filename_limit=_MAX_WHEEL_FILENAME,
-    )
-    require_author_markdown_document(skill_document, label="Coding data Skill")
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.skill(
-            contribution_id=contribution_id,
-            locator=f"skills/{skill_name}",
-        ),
-        body_path=f"skills/{skill_name}/SKILL.md",
-        body=skill_document,
-    )
-
-
-def _build_resource_wheel(
-    *,
-    plugin_id: str,
-    version: str,
-    resource_spec: ResourceItemSpec,
-    body_path: str,
-    body: bytes,
-) -> bytes:
-    compiled = package(
-        id=plugin_id,
-        version=version,
-        contributions=(resource_spec,),
-    )
-    label = f"Coding data {resource_spec.resource_kind.title()}"
-    return pack_authored_resource_wheel(
-        ((item.path, item.content) for item in compiled.artifacts),
-        plugin_id=plugin_id, version=version, body_path=body_path, body=body,
-        tree_limit=(_MAX_TREE_BYTES, f"{label} extracted tree exceeds 1 MiB"),
-        artifact_limit=(_MAX_WHEEL_BYTES, f"{label} wheel exceeds 2 MiB"),
-    )
+    return _SKILL.build(plugin_id, version, contribution_id, skill_name, skill_document)
 
 
 def build_coding_data_prompt_wheel(
@@ -89,21 +86,8 @@ def build_coding_data_prompt_wheel(
 ) -> bytes:
     """Build one inert Prompt wheel for Coding Product's Prompt gate."""
 
-    require_authored_resource_wheel(
-        plugin_id, version, prompt_name, label="Coding data Prompt",
-        name_budget=(252, "Coding data Prompt name exceeds wheel path component budget"),
-        filename_limit=_MAX_WHEEL_FILENAME,
-    )
-    require_author_markdown_document(prompt_document, label="Coding data Prompt")
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.prompt(
-            contribution_id=contribution_id,
-            locator=f"prompts/{prompt_name}.md",
-        ),
-        body_path=f"prompts/{prompt_name}.md",
-        body=prompt_document,
+    return _PROMPT.build(
+        plugin_id, version, contribution_id, prompt_name, prompt_document
     )
 
 
@@ -117,22 +101,7 @@ def build_coding_data_theme_wheel(
 ) -> bytes:
     """Build one style-only Theme wheel for Coding's explicit TUI selection."""
 
-    require_authored_resource_wheel(
-        plugin_id, version, theme_name, label="Coding data Theme",
-        name_budget=(64, "Coding data Theme name exceeds selection budget"),
-        filename_limit=_MAX_WHEEL_FILENAME,
-    )
-    parse_theme_document_v1(theme_document)
-    return _build_resource_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        resource_spec=resource.theme(
-            contribution_id=contribution_id,
-            locator=f"themes/{theme_name}.json",
-        ),
-        body_path=f"themes/{theme_name}.json",
-        body=theme_document,
-    )
+    return _THEME.build(plugin_id, version, contribution_id, theme_name, theme_document)
 
 
 def write_coding_data_skill_wheel(
@@ -153,7 +122,7 @@ def write_coding_data_skill_wheel(
         skill_name=skill_name,
         skill_document=skill_document,
     )
-    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 def write_coding_data_prompt_wheel(
@@ -174,7 +143,7 @@ def write_coding_data_prompt_wheel(
         prompt_name=prompt_name,
         prompt_document=prompt_document,
     )
-    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 def write_coding_data_theme_wheel(
@@ -195,7 +164,7 @@ def write_coding_data_theme_wheel(
         theme_name=theme_name,
         theme_document=theme_document,
     )
-    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
+    return publish_authored_resource_wheel(directory, plugin_id, version, wheel)
 
 
 __all__ = [

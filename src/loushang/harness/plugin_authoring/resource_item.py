@@ -21,6 +21,7 @@ from loushang.harness.resources.packages._wheel_archive import (
     distribution_wheel_headers,
     pack_distribution_wheel,
     require_author_wheel_identity,
+    write_new_wheel,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
@@ -113,7 +114,7 @@ def require_authored_resource_wheel(
         raise ValueError(f"{label} name must be lowercase ASCII")
     if len(name) > name_budget[0]:
         raise ValueError(name_budget[1])
-    if len(f"{plugin_id}-{version}-py3-none-any.whl") > filename_limit:
+    if len(_authored_resource_wheel_filename(plugin_id, version)) > filename_limit:
         raise ValueError(f"{label} wheel filename exceeds Product limit")
 
 
@@ -125,6 +126,56 @@ def require_author_markdown_document(document: bytes, *, label: str) -> None:
         document.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"{label} document must be UTF-8") from exc
+
+
+@dataclass(frozen=True, slots=True)
+class AuthoredResourceWheelProfile:
+    """Product rules for compiling one inert Resource Wheel."""
+
+    label: str
+    name_limit: int
+    locator_pattern: str
+    compile_artifacts: Callable[[str, str, str, str], Iterable[tuple[str, bytes]]]
+    body_suffix: str = ""
+    name_limit_reason: str = "wheel path component budget"
+    validate_document: Callable[[bytes], object] | None = None
+    filename_limit: int = 180
+    tree_limit: tuple[int, str] = (1024 * 1024, "1 MiB")
+    artifact_limit: tuple[int, str] = (2 * 1024 * 1024, "2 MiB")
+
+    def build(
+        self, plugin_id: str, version: str, contribution_id: str,
+        name: str, document: bytes,
+    ) -> bytes:
+        """Validate author input, compile the declaration, and pack the Wheel."""
+        require_authored_resource_wheel(
+            plugin_id, version, name, label=self.label,
+            name_budget=(self.name_limit, f"{self.label} name exceeds {self.name_limit_reason}"),
+            filename_limit=self.filename_limit,
+        )
+        if self.validate_document is None:
+            require_author_markdown_document(document, label=self.label)
+        else:
+            self.validate_document(document)
+        locator = self.locator_pattern.format(name=name)
+        return pack_authored_resource_wheel(
+            self.compile_artifacts(plugin_id, version, contribution_id, locator),
+            plugin_id=plugin_id, version=version,
+            body_path=locator + self.body_suffix, body=document,
+            tree_limit=(self.tree_limit[0], f"{self.label} extracted tree exceeds {self.tree_limit[1]}"),
+            artifact_limit=(self.artifact_limit[0], f"{self.label} wheel exceeds {self.artifact_limit[1]}"),
+        )
+
+
+def publish_authored_resource_wheel(
+    directory: str | Path, plugin_id: str, version: str, wheel: bytes,
+) -> Path:
+    """Publish the same data Wheel filename through the SDK and CLI."""
+    return write_new_wheel(Path(directory), _authored_resource_wheel_filename(plugin_id, version), wheel)
+
+
+def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:
+    return f"{plugin_id}-{version}-py3-none-any.whl"
 
 
 @dataclass(frozen=True, slots=True)
