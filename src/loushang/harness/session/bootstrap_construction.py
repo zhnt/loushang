@@ -1639,7 +1639,7 @@ _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
 
 class _ResolvePersistentPluginLayout(Protocol[_LayoutCo]):
     def __call__(
-        self, workspace: Path, *, historical_origin: Path | None,
+        self, workspace: Path, /, *, historical_origin: Path | None,
     ) -> _LayoutCo: ...
 
 
