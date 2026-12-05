@@ -11,10 +11,7 @@ from loushang.coding.resume.history import (
     CodingResumeRecentPage,
 )
 from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
-from loushang.coding.resume.model_outcome import (
-    CodingResumeModelOutcomeObservationV1,
-    observe_coding_resume_model_outcome,
-)
+from loushang.coding.resume.model_outcome import observe_coding_resume_model_outcome
 from loushang.coding.runtime.agent_session_runtime import (
     AgentSessionRuntime,
     CodingRuntimePreparedResume,
@@ -26,17 +23,9 @@ from loushang.coding.ui.product_binding import (
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_SCREEN_RUN_PROFILE
 from loushang.harness.session.facade import SessionApprovalInteractionPort
-from loushang.harness.transcript._resume_continuation import (
-    require_resume_history_extension,
-)
 from loushang.harnesstui.conversation.agent_application import (
-    RESUME_RECOVERY_REQUIRED,
     ResumeHistoryActions,
     prepare_resume_history_screen,
-    resume_recovery_message,
-)
-from loushang.harnesstui.conversation.agent_binding import (
-    agent_session_history_records,
 )
 from loushang.harnesstui.conversation.application_host import (
     PreparedScreenConversationRun,
@@ -44,7 +33,6 @@ from loushang.harnesstui.conversation.application_host import (
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
 from loushang.harnesstui.conversation.run_context import RebindableEventSource
-from loushang.tui.transcript import DisplayRecord
 
 PrepareHistoryInput = Callable[
     [ConversationTextAction, Callable[[CodingResumeInputLookupQueryV1], None]],
@@ -52,9 +40,11 @@ PrepareHistoryInput = Callable[
 ]
 
 
-class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
-    _runtime: AgentSessionRuntime
-
+class _HistoryActions(
+    ResumeHistoryActions[
+        CodingRuntimePreparedResume, CodingResumeHistoryPreview, CodingResumeInputLookupQueryV1,
+    ]
+):
     def __init__(
         self,
         *,
@@ -66,23 +56,18 @@ class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
         stderr: TextIO,
         events: RebindableEventSource,
     ) -> None:
-        self._target = target
-        self._history = history
-        self._prepare_input = prepare_input
-        source_records = (
-            history.selected_records
-            if isinstance(history, CodingResumeHistoryPreview)
-            else history.records
-        )
         super().__init__(
             runtime=runtime,
+            target=target,
+            history=history if isinstance(history, CodingResumeHistoryPreview) else None,
+            recent_records=history.records,
             app=app,
-            records=agent_session_history_records(source_records),
+            prepare_input=prepare_input,
+            query_type=CodingResumeInputLookupQueryV1,
+            observe_outcome=observe_coding_resume_model_outcome,
             stderr=stderr,
             events=events,
         )
-        self._query: CodingResumeInputLookupQueryV1 | None = None
-        self._recovery: CodingResumeModelOutcomeObservationV1 | None = None
         self._live = build_screen_coding_action_host(
             presenter=app,
             controller=build_coding_ui_controller(
@@ -94,79 +79,6 @@ class _HistoryActions(ResumeHistoryActions[CodingRuntimePreparedResume]):
             stderr=stderr,
             verbose=False,
         )
-
-    def _observe_input(self, query: CodingResumeInputLookupQueryV1) -> None:
-        if type(query) is not CodingResumeInputLookupQueryV1 or self._query is not None:
-            raise ValueError("Resume input identity observation differs from the first input")
-        self._query = query  # Lookup data only, including uncertain commits.
-
-    async def _observe_recovery(self) -> str:
-        """Refresh exact persisted history through the original Root read entry.
-
-        Observation grants no retry or execution. Missing input stays unknown;
-        only the Transcript owner with a staged record can prove absence.
-        """
-
-        self._recovery = None
-        if self._query is None:
-            return RESUME_RECOVERY_REQUIRED
-        try:
-            history = await self._runtime.preview_resume_history(self._target)
-            if not isinstance(self._history, CodingResumeHistoryPreview):
-                raise ValueError("Resume recovery history target changed")
-            require_resume_history_extension(self._history, history)
-            self._recovery = observe_coding_resume_model_outcome(history, self._query)
-            if self._recovery.input_record_id is not None:
-                self._records = agent_session_history_records(history.selected_records)
-        except Exception:
-            return "Unable to verify the saved input. Recovery is required before another input."
-        return resume_recovery_message(
-            self._recovery.status, saved_input=self._recovery.input_record_id is not None,
-        )
-
-    def _can_prepare_input(self) -> bool:
-        if not isinstance(self._history, CodingResumeHistoryPreview):
-            self._error(
-                "Writable continuation is unavailable until the selected "
-                "history can be fully verified."
-            )
-            return False
-        if self._prepare_input is None:
-            raise RuntimeError("Verified Resume history has no input preparer")
-        return True
-
-    async def _prepare_history_input(
-        self, action: ConversationTextAction, current_view: Callable[[], None]
-    ) -> CodingRuntimePreparedResume:
-        history = self._history
-        prepare_input = self._prepare_input
-        assert (
-            isinstance(history, CodingResumeHistoryPreview)
-            and prepare_input is not None
-        )
-        with self._runtime.resume_history_view_scope(
-            self._target,
-            history,
-            require_current_view=current_view,
-        ):
-            return await prepare_input(action, self._observe_input)
-
-    def _committed_history_records(
-        self, prepared: CodingRuntimePreparedResume
-    ) -> tuple[DisplayRecord, ...]:
-        history = self._history
-        assert isinstance(history, CodingResumeHistoryPreview)
-        continuation = prepared.continuation
-        manager = continuation.session._coding_session_manager
-        return manager._project_committed_resume_history_view(
-            continuation.attempt_id,
-            continuation.input_record_id,
-            target=self._target,
-            history=history,
-            input_changed=lambda: self._query != continuation.input_lookup_query,
-            project=agent_session_history_records,
-        )
-
 
 
 def build_coding_resume_history_screen(

@@ -74,6 +74,8 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumeIntentRead,
     _ResumePlanRead,
     _ResumeProjector,
+    _ResumeViewHistory,
+    _ResumeViewProjectionT,
     resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
@@ -1224,6 +1226,11 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def _require_committed_resume_input(
         self, attempt_id: str, record_id: str
     ) -> tuple[IntentCo, object]: ...
+    def _project_committed_resume_history_view(
+        self, attempt_id: str, record_id: str, *, target: Path,
+        history: _ResumeViewHistory, input_changed: Callable[[], bool],
+        project: Callable[[list[AgentTranscriptRecord]], _ResumeViewProjectionT],
+    ) -> _ResumeViewProjectionT: ...
     async def _verify_resume_publication_input(
         self, attempt_id: str, record_id: str
     ) -> IntentCo: ...
