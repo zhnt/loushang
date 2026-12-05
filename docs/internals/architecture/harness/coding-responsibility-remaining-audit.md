@@ -242,6 +242,25 @@ Coding 净减 1 行，Harness 增加 5 行，系统生产 Python 净增 4 行。
 Coding 归属 38,294 行，较固定基线减少 21,173 行，距目标还差 23,294 行。
 [语言服务器发现](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
 
+### 独立 Goal 的 Session 启动和工具作用域
+
+`f41bd077b` 使独立 Goal 和仓库 Goal 的 Session 所有者直接从现有
+`SessionGoalExecutionProfile` 生成工具作用域。HarnessWork 用同一 Profile
+装配和核对会话，并在原清理围栏内创建 SDK、创建或恢复 Session。Coding 提供
+原模型、composition set、审批接口和按场景选择的提示词。SDK 签名与三条提示词
+分支逐项一致。`ca3b5dab9` 使私有关闭端口接受同一运行时返回的具体 Session 类型。
+
+10 组 SDK 替身对照覆盖新建、恢复、模型和仓库规划、无效输入、取消、构造失败
+及清理失败，调用次序、参数和结果一致。迁移前后相同的 9 项定向回归和
+1 项拒绝用例通过。Linux 本机持久化用例前后均在 Transcript Writer 目录所有权
+检查处返回 `transcript_writer:unsafe`。当前执行用户为 1001，文件系统根目录
+的所有者为 65534。本机持久化成功路径仍待合适环境验证。Ruff 和定向 mypy 通过。
+
+Coding 减少 6 行，HarnessWork 增加 20 行，系统生产 Python 净增 14 行。
+Coding 归属 38,288 行，较固定基线减少 21,179 行，距目标还差 23,288 行。
+[HarnessWork 会话归属](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+[Coding Goal 配置](../../../../src/loushang/coding/adapters/goal.py)
+
 ### 主要组件的体量与依赖
 
 在 `94415e877` 对 Git 跟踪的 438 个 Coding Python 文件取 AST 行跨度。
