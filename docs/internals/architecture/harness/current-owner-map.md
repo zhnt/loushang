@@ -13567,3 +13567,26 @@ Harness production gained one line. Coding remains at 39,402 attributed
 lines and 110 internal edges. The native case is running at `2fbf7a7ef`
 with the existing deadline, diagnostic samples and assertions. Native P1
 and the remaining P1–P4 acceptance stay open.
+
+### Exact Plugin dependency grants belong to Package materialization
+
+At `ec8b4886e`, the existing Harness Package materializer owns the
+resolver that observes declared source roots and issues the dependency grant
+for each exact source identity. Materialization still uses the same resolver
+port and assembles the same dependency lock with installed distribution
+evidence. Coding declares the LSP and optional Arch source roots, reserved
+IDs, rejection codes, distribution and editable-install policy. The original
+Coding resolver name and constructor remain the Product binding.
+[Harness Package materializer](../../../../src/loushang/harness/resources/packages/materializer.py)
+[Coding grant policy](../../../../src/loushang/coding/composition/dependency_grants.py)
+
+The same nine focused Linux tests passed before and after the change.
+A direct comparison through the historical Coding import matched both
+signatures and all 20 observations for exact roots, foreign roots, absent
+Arch policy, unreserved IDs and invalid configured roots. The publication
+test still checks that the foreign reserved source fails before publication.
+
+Coding removed 17 production lines and added four. Harness removed 35 and
+added 34, for a system reduction of 14 lines. Coding has 38,844 directory
+lines and 545 attributed elsewhere, totaling 39,389. This is 20,078 below
+fixed main and 24,389 above the target.
