@@ -18,7 +18,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
 )
-from loushang.coding.hosted.models import load_workspace_models
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
@@ -70,7 +69,6 @@ class CodingDeferredHostedSessionV1(
     _event_type = CodingHostedEventProjectionV1
     _source: CodingHostedResumeSourceV1
     _hosted_workspace: CodingHostedWorkspace | None
-    _load_workspace_models = staticmethod(load_workspace_models)
 
     def __init__(
         self,
@@ -87,14 +85,12 @@ class CodingDeferredHostedSessionV1(
         user_choice_enabled: bool = False,
         resource_tools: bool = False,
     ) -> None:
-        self._stream_fn = stream_fn
-        self._workspace_policy = workspace_policy
-        self._user_choice_enabled = user_choice_enabled
-        self._output_capture_factory = output_capture_factory
-        self._product_owner_selection = product_owner_selection
         self._start_detached_session(
             source=source, services=services, workspace=hosted_workspace,
             tools=tools, resource_tools=resource_tools,
+            workspace_policy=workspace_policy, user_choice_enabled=user_choice_enabled,
+            stream_fn=stream_fn, output_capture_factory=output_capture_factory,
+            product_owner_selection=product_owner_selection,
             initial_model=model, active_model=lambda active: active.current_model,
             open_writer_at_plan=partial(open_detached_resume_writer, source),
             read_goal_journals=read_interactive_goal_recovery,
@@ -151,7 +147,6 @@ class CodingDeferredHostedSessionV1(
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _ActivatedHostedResumeV1:
         from loushang.coding.resume.continuation import (
-            CodingResumePreparedContinuation,
             prepare_coding_resume_continuation,
         )
         from loushang.coding.resume.first_input import (
@@ -159,27 +154,18 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:
-            return CodingRealHostedSessionV1(
-                continuation.session, self.identity, self._approval, workspace=self._workspace,
-                resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
-            )
-
         return await self._activate_detached_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             images=images, input_metadata=input_metadata,
-            workspace_policy=self._workspace_policy,
             prepare_first_input=prepare_first_input,
             select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,
-            bind=bind,
+            read_session=lambda continuation: continuation.session,
+            project=CodingRealHostedSessionV1,
             deliver=lambda continuation: _ActivatedHostedResumeV1(
                 continuation.session, continuation.attempt_id, continuation.input_record_id,
             ),
-            product_owner_selection=self._product_owner_selection,
-            hosted_workspace=self._hosted_workspace,
-            stream_fn=self._stream_fn, output_capture_factory=self._output_capture_factory,
         )
 
 

@@ -178,7 +178,10 @@ from loushang.harness.session import (
     SessionPromptRequest,
 )
 from loushang.harness.session._cleanup import SessionConstructionCleanup
-from loushang.harness.session.model_resolution import resolve_recorded_session_model
+from loushang.harness.session.model_resolution import (
+    load_models_from_workspace_preview,
+    resolve_recorded_session_model,
+)
 from loushang.harness.session.model_selection import (
     apply_session_model_selection,
     get_session_model_selection,
@@ -196,6 +199,7 @@ if TYPE_CHECKING:
     from loushang.agent.types import AgentEvent, StreamFn
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
+        _ProjectHostedWritable,
     )
     from loushang.apphost.integrations._fixed_method import _HostedFixedMethodSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
@@ -2762,6 +2766,7 @@ _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPla
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
 _HostedResumeResultT = TypeVar("_HostedResumeResultT", bound="_PublishedResumeInput")
+_HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="AgentProductSession")
 _HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
 _HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
 _HostedWriterInputT = TypeVar(
@@ -3263,12 +3268,13 @@ class _HostedDeferredSession(
     _open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]]
     _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
 
-    _load_workspace_models: Callable[[BootstrapServices, Path], None]
-
     def _start_detached_session(
         self, *, source: _HostedDetachedSource[_HostedWriterT],
         services: BootstrapServices, workspace: HostedWorkspace | None,
         tools: list[ToolDefinition] | None, resource_tools: bool,
+        user_choice_enabled: bool, workspace_policy: PolicyEvaluator | None,
+        stream_fn: StreamFn | None, output_capture_factory: ExecCaptureFactory | None,
+        product_owner_selection: _HostedResumeProductSelection,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
         open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
@@ -3280,6 +3286,11 @@ class _HostedDeferredSession(
         self.identity = source.record.identity
         self._services = services
         self._hosted_workspace = workspace
+        self._workspace_policy = workspace_policy
+        self._user_choice_enabled = user_choice_enabled
+        self._stream_fn = stream_fn
+        self._output_capture_factory = output_capture_factory
+        self._product_owner_selection = product_owner_selection
         self._workspace = workspace.cwd if workspace is not None else source.record.scope.cwd
         self._start_detached_presentation(
             self.identity, source.record.scope.session_dir, workspace=workspace,
@@ -3298,7 +3309,9 @@ class _HostedDeferredSession(
             project_cwd=lambda: (
                 self._workspace if self._hosted_workspace is None else self._hosted_workspace.project_cwd
             ),
-            load_workspace_models=partial(self._load_workspace_models, self._services),
+            load_workspace_models=lambda workspace: load_models_from_workspace_preview(
+                self._services.model_registry, self._services.resource_loader, workspace,
+            ),
         )
 
     if TYPE_CHECKING:
@@ -3326,22 +3339,19 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
-        workspace_policy: PolicyEvaluator | None,
         prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
         select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
         prepare_continuation: Callable[..., Awaitable[_HostedCommittedResumeT]],
-        bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
+        read_session: Callable[[_HostedCommittedResumeT], _HostedResumeSessionT],
+        project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT],
         deliver: Callable[[_HostedCommittedResumeT], _HostedResumeResultT],
-        product_owner_selection: _HostedResumeProductSelection,
-        hosted_workspace: _HostedResumeWorkspace | None,
-        stream_fn: StreamFn | None,
-        output_capture_factory: ExecCaptureFactory | None,
     ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
         prepare = partial(
-            prepare_continuation, services=self._services, stream_fn=stream_fn,
-            output_capture_factory=output_capture_factory,
-            _hosted_workspace=hosted_workspace, product_owner_selection=product_owner_selection,
+            prepare_continuation, services=self._services, stream_fn=self._stream_fn,
+            output_capture_factory=self._output_capture_factory,
+            _hosted_workspace=self._hosted_workspace,
+            product_owner_selection=self._product_owner_selection,
         )
 
         def bind_continuation(
@@ -3351,7 +3361,7 @@ class _HostedDeferredSession(
                 prepare, images=images, input_metadata=input_metadata, model=model,
                 tools=self._tools, approval_resolver=self._approval, no_tools=self._no_tools,
                 allowed_tool_names=self._allowed_tool_names,
-                tool_policy_evaluator=HostReferencePolicy.bind_workspace(policy, workspace_policy),
+                tool_policy_evaluator=HostReferencePolicy.bind_workspace(policy, self._workspace_policy),
                 observe_input_identity=self._control.retain_resume_input,
             )
 
@@ -3359,8 +3369,8 @@ class _HostedDeferredSession(
             return self._services.settings_manager
 
         def prepare_epoch(workspace: Path, require_subject: Callable[[], None]) -> str:
-            return product_owner_selection.prepare_hosted_resume_epoch(
-                workspace, require_subject, hosted_workspace=hosted_workspace,
+            return self._product_owner_selection.prepare_hosted_resume_epoch(
+                workspace, require_subject, hosted_workspace=self._hosted_workspace,
                 read_settings=read_settings,
             )
 
@@ -3371,7 +3381,12 @@ class _HostedDeferredSession(
             prepare_first_input=prepare_first_input,
             prepare_epoch=prepare_epoch, select_plugins=select_plugins,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
-            bind_continuation=bind_continuation, bind=bind,
+            bind_continuation=bind_continuation,
+            bind=lambda committed: project(
+                read_session(committed), self.identity, self._approval,
+                workspace=self._workspace, resource_access=self._resource_access,
+                user_choice_enabled=self._user_choice_enabled,
+            ),
         )
         return deliver(continuation)
 
