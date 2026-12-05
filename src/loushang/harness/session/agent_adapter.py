@@ -90,6 +90,7 @@ from loushang.harness.session.extension_bridge import AgentSessionExtensionBridg
 from loushang.harness.session.facade import (
     SessionFacade,
 )
+from loushang.harness.session.inspection import TokenUsageTotals
 from loushang.harness.session.operations_runtime import (
     SessionOperations,
     SessionOperationsPorts,
@@ -334,6 +335,10 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
 
     def get_context_usage(self):
         return super().get_context_usage()
+
+    def get_session_token_usage(self) -> TokenUsageTotals:
+        """Expose cumulative usage without building a full inspection report."""
+        return self._composition.session_inspector.build_token_usage_totals()
 
     def export_to_jsonl(self, output_path: str | None = None) -> str:
         return export_session_to_jsonl(self, output_path)

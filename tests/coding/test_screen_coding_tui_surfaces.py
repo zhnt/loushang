@@ -1736,6 +1736,33 @@ def test_screen_surface_manager_wires_live_context_and_usage_snapshots() -> None
     assert manager._usage_snapshot() == {"context": context, "tokens": totals}
 
 
+def test_screen_usage_snapshot_keeps_one_session_during_runtime_rebind() -> None:
+    class UsageSession(_Session):
+        def __init__(self, context: int, read_totals: Callable[[], dict[str, int]]) -> None:
+            super().__init__()
+            self.context = context
+            self.get_session_token_usage = read_totals
+
+        def get_context_usage(self) -> dict[str, int]:
+            return {"tokens": self.context}
+
+    second = UsageSession(7, lambda: {"total": 11})
+
+    def first_totals() -> dict[str, int]:
+        runtime.current_session = second
+        return {"total": 5}
+
+    first = UsageSession(3, first_totals)
+    runtime = SimpleNamespace(current_session=first)
+    app = _app()
+    manager = ScreenSurfaceManager(
+        app=app, session=first, runtime=runtime, status_provider=_status_provider(app),
+    )
+
+    assert manager._usage_snapshot() == {"context": {"tokens": 3}, "tokens": {"total": 5}}
+    assert manager._usage_snapshot() == {"context": {"tokens": 7}, "tokens": {"total": 11}}
+
+
 def _surface_plain_lines(
     surface: ScreenSurfaceView, *, width: int = 100, height: int = 24
 ) -> tuple[str, ...]:

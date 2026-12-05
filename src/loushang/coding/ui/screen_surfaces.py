@@ -13,6 +13,7 @@ from loushang.harnesstui.conversation.agent_application import (
     current_agent_runtime_session,
 )
 from loushang.harnesstui.conversation.agent_surfaces import (
+    bind_agent_screen_session_usage,
     build_standard_agent_screen_surface_workflow_ports,
 )
 from loushang.harnesstui.conversation.info import bind_conversation_hotkeys
@@ -59,7 +60,7 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
         self.runtime = runtime
         self.status_provider = status_provider
         self._on_model_changed = on_model_changed
-        app.context_usage_provider = self._context_usage
+        self._usage_snapshot = bind_agent_screen_session_usage(app, self._current_session)
         build_reasoning, select_reasoning = bind_reasoning_selection(
             app, self._current_session
         )
@@ -137,21 +138,6 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
         if self.runtime is None:
             return self.session
         return current_agent_runtime_session(self.runtime, self.session)
-
-    def _context_usage(self) -> object | None:
-        getter = getattr(self._current_session(), "get_context_usage", None)
-        return getter() if callable(getter) else None
-
-    def _usage_snapshot(self) -> dict[str, object | None]:
-        session = self._current_session()
-        composition = getattr(session, "_composition", None)
-        inspector = getattr(composition, "session_inspector", None)
-        build_stats = getattr(inspector, "build_session_stats", None)
-        stats = build_stats() if callable(build_stats) else None
-        return {
-            "context": self._context_usage(),
-            "tokens": getattr(stats, "tokens", None),
-        }
 
     async def _build_settings_content(self) -> object:
         session = self._current_session()
