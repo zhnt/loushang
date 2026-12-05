@@ -11940,3 +11940,21 @@ execution bodies are duplicated in Coding.
 [Compatibility name table](../../../../src/loushang/coding/package/_legacy_names.py)
 [Reserved settlement](../../../../src/loushang/coding/package/product_worker_windows_reserved_settlement.py)
 [Windows base history](../../../../src/loushang/coding/package/product_worker_windows_history_bases.py)
+
+### Dedicated Linux ordinary Worker gate
+
+The production source remains `bdf53f3d1`. Running the existing installed
+Product host-runtime lane on Linux x86-64 passed all four cases. The public
+ordinary Session used installed Worker bytes and exercised registered
+history, checkpoint interruption, and independent-process crash recovery.
+Separate cases covered disable and update fencing of a pinned Product and
+the first installed Worker turn through Hosted Session. This run used the
+lane's non-live selector and its dedicated native-runtime configuration.
+[Existing Worker workflow](../../../../.github/workflows/hosting-quality.yml)
+[Installed Worker cases](../../../../tests/coding/test_package_worker_candidate_wheel.py)
+
+The archived 166-node Linux comparison remains recorded with its four
+scope skips. The successful ordinary Session case above supplies separate
+host-runtime evidence for one of those nodes. The other three archived
+registered orphan and V2 recovery variants, Windows/macOS native routes,
+and full P1–P4 acceptance remain open.
