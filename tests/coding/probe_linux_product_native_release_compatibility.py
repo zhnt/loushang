@@ -12,6 +12,7 @@ import zipfile
 from asyncio import CancelledError
 from base64 import urlsafe_b64encode
 from contextlib import contextmanager, suppress
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -19,7 +20,6 @@ from types import SimpleNamespace as NS
 import pytest
 
 from loushang.coding.package import product_worker_installed_native as installed
-from loushang.coding.package import product_worker_native_install as install
 from loushang.coding.package import product_worker_native_release as raw
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalDecisionV1 as Decision,
@@ -33,6 +33,7 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeReleaseApprovalV1 as Approval,
 )
+from loushang.harness.package_product import _linux_worker_native_release as effects
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner as Product,
 )
@@ -404,21 +405,22 @@ def observe(name, base, patch):
         return version
 
     patch.setattr(installed, "version", version_leaf("installed"))
-    patch.setattr(install, "version", version_leaf("install"))
+    read_wheel_version = version_leaf("install")
+    custody = replace(
+        installed._PRODUCT_NATIVE_RELEASE,
+        wheel_version=lambda: read_wheel_version("loushang"),
+    )
     owner = Journal(product)
     target = state / "worker-native-release-v1"
     stage = state / ".worker-native-release-stage-fixed"
     if kind in ("receipt", "material") or (kind == "install" and case == "idempotent"):
-        install.install_coding_product_worker_native_release(
+        custody.install(
             product, approval_owner=owner, approved=approved, wheel=wheel
         )
     if kind == "repair":
         if case != "no-stage":
             stage.mkdir(mode=0o700)
             if case not in ("partial-stage", "stage-symlink"):
-                custody = install._product_native_release_custody(
-                    wheel_version=lambda: install.version("loushang")
-                )
                 custody._write_stage(stage, files, wheel, approved, product)
         if case == "multi-stage":
             (state / ".worker-native-release-stage-other").mkdir(mode=0o700)
@@ -582,30 +584,13 @@ def observe(name, base, patch):
     patch.setattr(os, "write", write)
     patch.setattr(os, "read", read)
     patch.setattr(os, "close", close)
-    # Pin the same actual effect point before and after its owner migration.
-    if hasattr(installed, "_product_native_release_custody"):
-        from loushang.harness.package_product import (
-            _linux_worker_native_release as effects,
-        )
+    hook_owner = effects._LinuxWorkerNativeReleaseCustody
+    original_verify = hook_owner.verify_descriptor
 
-        hook_owner = effects._LinuxWorkerNativeReleaseCustody
-        verify_name = "verify_descriptor"
-        original_verify = getattr(hook_owner, verify_name)
-
-        def verify(self, fd, owner):
-            result = original_verify(self, fd, owner)
-            after_verify()
-            return result
-    else:
-        effects = install
-        hook_owner = install
-        verify_name = "verify_coding_product_native_release_descriptor"
-        original_verify = getattr(hook_owner, verify_name)
-
-        def verify(fd, owner):
-            result = original_verify(fd, owner)
-            after_verify()
-            return result
+    def verify(self, fd, owner):
+        result = original_verify(self, fd, owner)
+        after_verify()
+        return result
 
     def after_verify():
         if case == "stage-swap":
@@ -620,7 +605,7 @@ def observe(name, base, patch):
             state.rename(base / "old-state")
             state.mkdir(mode=0o700)
 
-    patch.setattr(hook_owner, verify_name, verify)
+    patch.setattr(hook_owner, "verify_descriptor", verify)
     real_rename = effects._rename_directory_noreplace
 
     def rename(parent, name, parent2, target_name):
@@ -688,18 +673,18 @@ def observe(name, base, patch):
 
             def operation():
                 if kind == "review":
-                    result = install.review_coding_product_worker_native_release(
+                    result = custody.review(
                         supplied_product, wheel=supplied_wheel
                     )
                 elif kind == "install":
-                    result = install.install_coding_product_worker_native_release(
+                    result = custody.install(
                         supplied_product,
                         approval_owner=supplied_journal,
                         approved=supplied_approval,
                         wheel=supplied_wheel,
                     )
                 elif kind == "repair":
-                    result = install.repair_coding_product_worker_native_release(
+                    result = custody.repair(
                         supplied_product,
                         approval_owner=supplied_journal,
                         approved=supplied_approval,

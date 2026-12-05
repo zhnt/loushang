@@ -7188,8 +7188,14 @@ from loushang.harness.worker.payload._windows_stage_retirement import WindowsSta
 from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, materialize_coding_windows_product_worker_payload
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_reserved_review import review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched
-from loushang.coding.package.product_worker_windows_reserved_settlement import settle_coding_windows_product_worker_reserved_no_effect
+from loushang.coding.package.product_worker_windows_reserved_review import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    CodingWindowsWorkerReservedSettlementError,
+    review_coding_windows_product_worker_reserved_no_effect,
+    review_coding_windows_product_worker_settled_unlaunched,
+)
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
+from loushang.harness.package_product._windows_worker_recovery import settle_windows_product_worker_reserved_no_effect
 from loushang.coding.package.product_worker_windows_stage_retirement import _UNLAUNCHED_STAGE
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 
@@ -7204,7 +7210,14 @@ factory = None
 try:
     product = owner.runtime_owner.product_owner
     review = review_coding_windows_product_worker_reserved_no_effect(product, attempt_id="a" * 32)
-    settle_coding_windows_product_worker_reserved_no_effect(product, expected_review=review)
+    settle_windows_product_worker_reserved_no_effect(
+        product,
+        expected_review=review,
+        review_type=CodingWindowsWorkerReservedNoEffectReviewV1,
+        reviews=_STAGE_REVIEWS,
+        error_type=CodingWindowsWorkerReservedSettlementError,
+        error_prefix="coding_worker_reserved_settlement",
+    )
     after = {item.attempt_id: item for item in inspect_coding_windows_product_worker_offline_recovery(product).attempts}
     settled = after["a" * 32].native_phase == "settled" and after["a" * 32].native_revision == 2
     unlaunched = after["a" * 32].supervisor_phase is None

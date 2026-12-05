@@ -109,17 +109,12 @@ from loushang.coding.package.product_worker_history_retention import (
     review_coding_product_worker_history_retention,
 )
 from loushang.coding.package.product_worker_installed_native import (
-    _product_native_release_custody,
+    _PRODUCT_NATIVE_RELEASE,
     open_coding_product_installed_worker_release_reader,
 )
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeApprovalJournal,
-)
-from loushang.coding.package.product_worker_native_install import (
-    install_coding_product_worker_native_release,
-    repair_coding_product_worker_native_release,
-    review_coding_product_worker_native_release,
 )
 from loushang.coding.package.product_worker_native_release import (
     CodingLinuxWorkerReleaseCatalogReader,
@@ -1459,14 +1454,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert packaged.returncode == 0, packaged.stderr
                 native_wheel_path = Path(packaged.stdout.decode().strip())
                 native_wheel = native_wheel_path.read_bytes()
-                review = review_coding_product_worker_native_release(
+                review = _PRODUCT_NATIVE_RELEASE.review(
                     product, wheel=native_wheel
                 )
                 native_approval = review.approval
                 assert review.scope_id == product.policy.project_scope_id
                 assert native_approval.wheel_sha256 == sha256(native_wheel).hexdigest()
                 assert review.review_id == (
-                    review_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.review(
                         product, wheel=native_wheel
                     ).review_id
                 )
@@ -1479,7 +1474,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     CodingWorkerNativeReleaseError,
                     match="approval is not current",
                 ):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1567,14 +1562,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     CodingWorkerNativeReleaseError,
                     match="unsettled staging debt",
                 ):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
                         wheel=native_wheel,
                     )
                 with pytest.raises(CodingWorkerNativeReleaseError):
-                    repair_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.repair(
                         product, approval_owner=approval_owner, approved=native_approval
                     )
                 assert not (product.state_root / "worker-native-release-v1").exists()
@@ -1584,7 +1579,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         product.state_root / ".worker-native-release-stage-complete"
                     )
                     complete_stage.mkdir(mode=0o700)
-                    custody = _product_native_release_custody()
+                    custody = _PRODUCT_NATIVE_RELEASE
                     custody._write_stage(
                         complete_stage,
                         custody._verified_wheel_members(native_wheel),
@@ -1615,7 +1610,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             CodingWorkerNativeReleaseError,
                             match="staged root changed",
                         ):
-                            repair_coding_product_worker_native_release(
+                            _PRODUCT_NATIVE_RELEASE.repair(
                                 product,
                                 approval_owner=approval_owner,
                                 approved=native_approval,
@@ -1625,12 +1620,12 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     ).exists()
                     complete_stage.unlink()
                     moved_stage.rename(complete_stage)
-                    native_reader = repair_coding_product_worker_native_release(
+                    native_reader = _PRODUCT_NATIVE_RELEASE.repair(
                         product, approval_owner=approval_owner, approved=native_approval
                     )
                     assert not complete_stage.exists()
                 else:
-                    native_reader = install_coding_product_worker_native_release(
+                    native_reader = _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1638,7 +1633,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                 installation_root = product.state_root / "worker-native-release-v1"
                 assert (
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
@@ -1652,7 +1647,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         Namespace(action="install", wheel=str(native_wheel_path)),
                     ) == {"nativeClosure": native_reader.current_closure().to_dict()}
                 with pytest.raises(ValueError, match="does not match Wheel"):
-                    install_coding_product_worker_native_release(
+                    _PRODUCT_NATIVE_RELEASE.install(
                         product,
                         approval_owner=approval_owner,
                         approved=native_approval,
