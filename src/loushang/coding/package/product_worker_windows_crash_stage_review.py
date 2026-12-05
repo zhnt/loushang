@@ -9,8 +9,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCrashStageReviewMethods,
 )
 
-from .product_worker_windows_stage_review import FileIdentity as FileIdentity
-
 
 @bind_history_schema
 @dataclass(frozen=True, slots=True)

@@ -11,9 +11,6 @@ from loushang.coding.resume.activation_attempt_v2 import (
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
-    WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
-)
-from loushang.harness.worker.product_activation import (
     _WorkerResumeSettlementMethods,
 )
 

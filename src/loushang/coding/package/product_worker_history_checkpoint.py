@@ -22,9 +22,6 @@ from loushang.harness.worker.history._checkpoint_history import (
     _MAX_SEGMENT_BYTES as _MAX_SEGMENT_BYTES,
 )
 from loushang.harness.worker.history._checkpoint_history import (
-    _STEM as _STEM,
-)
-from loushang.harness.worker.history._checkpoint_history import (
     CheckpointHistory,
 )
 

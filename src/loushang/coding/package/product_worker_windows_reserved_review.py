@@ -26,7 +26,6 @@ from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
 from .product_worker_windows_stage_review import _STAGE_REVIEWS
-from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 
 
 class CodingWindowsWorkerReservedReviewError(WorkerOperationError):

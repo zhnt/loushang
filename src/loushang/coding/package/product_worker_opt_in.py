@@ -17,12 +17,12 @@ from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history import _base_codec
-from loushang.harness.worker.history._opt_in import (
-    _DIGEST as _DIGEST,
+from loushang.harness.worker.history._base_codec import (
+    history_journal_codec,
+    history_record,
 )
 from loushang.harness.worker.history._opt_in import (
-    _OPAQUE as _OPAQUE,
+    _DIGEST as _DIGEST,
 )
 from loushang.harness.worker.history._opt_in import (
     _OptInDecisionMethods,
@@ -39,14 +39,14 @@ class CodingWorkerOptInJournalError(WorkerOperationError):
     pass
 
 
-@_base_codec.history_record
+@history_record
 class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
     opt_in: CodingWorkerOptInV1 | None
 
     _opt_in_type = CodingWorkerOptInV1
 
 
-_CODEC = _base_codec.history_journal_codec(
+_CODEC = history_journal_codec(
     CodingWorkerOptInDecisionV1,
     message="Coding Worker opt-in decision record is invalid",
     code="coding_worker_opt_in_record_invalid",

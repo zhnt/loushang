@@ -10,9 +10,6 @@ from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
 )
-from loushang.harness.plugin_management.journal_codecs import (
-    PluginDesiredStateJournalTransition as PluginDesiredStateJournalTransition,
-)
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateSnapshotV1 as PluginDesiredStateSnapshotV1,
 )

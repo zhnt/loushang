@@ -13,9 +13,6 @@ from typing import Protocol
 
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.journal import (
-    SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
-)
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
@@ -33,7 +30,10 @@ from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history import _base_codec
+from loushang.harness.worker.history._base_codec import (
+    history_journal_codec,
+    history_record,
+)
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -82,12 +82,12 @@ class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
 
 
-@_base_codec.history_record
+@history_record
 class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
     pass
 
 
-_CODEC = _base_codec.history_journal_codec(
+_CODEC = history_journal_codec(
     CodingWorkerReceiptRecordV1,
     message="Coding Worker receipt record is invalid",
     code="coding_worker_receipt_record_invalid",
