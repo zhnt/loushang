@@ -11623,3 +11623,35 @@ Coding has 41,133 directory lines and 576 external lines, for 41,709
 attributed lines. That is 17,758 below fixed main and 26,709 above target.
 The 110 internal dependency edges remain. Full P1–P4 and remaining native
 platform routes remain open.
+
+### Skill, Prompt and Theme Wheel authoring
+
+The public SDK and `loushang-plugin` use Harness Plugin Authoring for the
+data Wheel build sequence. A profile validates the identity and document,
+derives the Resource locator, invokes the existing SDK package compiler, and
+passes the declarations and body to the existing archive writer. SDK and CLI
+publication share the filename and exclusive-create writer. Coding supplies
+the three locator shapes, name limits, Theme validator, and Resource
+declaration factories. The six public signatures are preserved.
+[Harness Resource Wheel authoring](../../../../src/loushang/harness/plugin_authoring/resource_item.py)
+[Coding author profiles and SDK bindings](../../../../src/loushang/plugin/_coding_data_skill_wheel.py)
+
+The baseline `f924b5cf8` passed 44 focused Linux cases. With implementation
+`26787c0fe` and the wrong-locator fixture in `1d656647c`, the same 44 and
+two public SDK architecture checks passed. These covered build and inert
+validation, refusal, CLI install, Prompt model input, Theme consumption,
+and recovery of an interrupted update. The two skipped cases were the
+host-runtime Worker and native Windows Worker smoke tests. Ninety-three
+SDK observations matched directly, covering signatures, artifact bytes,
+file modes and refusal messages. All three simulated write interruptions
+closed the file, retained the same partial bytes and refused a retry that
+would overwrite the output. Scoped Ruff and mypy passed.
+
+The external Coding implementation removed 81 lines and added 50,
+including the profile bindings. Harness added 52 net lines. Production
+Python gained 21 lines overall and no public entry point was added.
+The external attribution fell to 545 lines and the Coding directory
+contains 41,133, for 41,678 attributed lines in total. This is 17,789
+below fixed main and 26,678 above the target. The 110 internal Coding
+dependency edges and the remaining P1–P4 and native acceptance work carry
+forward.
