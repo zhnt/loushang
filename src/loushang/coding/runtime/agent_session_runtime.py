@@ -37,6 +37,7 @@ from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
+    _ConfiguredResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
 )
@@ -47,9 +48,6 @@ from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
 from loushang.harness.session.multiagent import compose_multiagent_before_release
-from loushang.harness.transcript.session_catalog import (
-    read_transcript_history_or_recent,
-)
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
@@ -90,6 +88,7 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
 class AgentSessionRuntime(
     AgentProductSessionRuntime[AgentSession, SessionManager],
+    _ConfiguredResumeHistory[CodingResumeHistoryPreview, CodingResumeRecentPage],
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
         "CodingCompositionSetPlan", "ActivationOwnerInputRefV1",
@@ -105,6 +104,13 @@ class AgentSessionRuntime(
     _embedded_resume_label = "Coding Embedded Resume"
     _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
+    _resume_history_maximum_bytes = MAX_CODING_RESUME_HISTORY_BYTES
+    _read_resume_snapshot = staticmethod(
+        lambda path, **options: read_coding_resume_snapshot(path, **options),
+    )
+    _read_resume_recent_page = staticmethod(
+        lambda path, **options: read_coding_resume_recent_page(path, **options),
+    )
     _resume_planning_configuration = ResumePlanningConfiguration
 
     @property
@@ -257,50 +263,23 @@ class AgentSessionRuntime(
         return CodingResumeRecoveryRequired(reason_code)
 
     async def preview_resume_history(
-        self,
-        session_id: str | Path,
-        *,
+        self, session_id: str | Path, *,
         max_bytes: int = MAX_CODING_RESUME_HISTORY_BYTES,
         selected_leaf_id: str | None = None,
     ) -> CodingResumeHistoryPreview:
-        """Observe discovered history without selecting a writable Session.
-
-        The root retains cancelled waiters' native reads until completion. This
-        is a data entry, not a lifecycle replacement or execution admission.
-        """
-
-        return await self._preview_resume_snapshot(
-            session_id, read_coding_resume_snapshot, max_bytes=max_bytes,
-            maximum_budget=MAX_CODING_RESUME_HISTORY_BYTES, selected_leaf_id=selected_leaf_id,
+        return await super().preview_resume_history(
+            session_id, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
 
     async def preview_resume_startup(
         self, session_id: str | Path,
     ) -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-        """Load verified history, falling back to a bounded read-only page.
-
-        A transcript above the selected-path budget remains viewable, but its
-        tail is not sufficient evidence for selecting ancestry or acquiring a
-        Writer. Other decode and identity failures remain errors.
-        """
-
-        return await read_transcript_history_or_recent(
-            lambda: self.preview_resume_history(session_id),
-            lambda: self.preview_resume_recent_page(session_id),
-        )
+        return await super().preview_resume_startup(session_id)
 
     async def preview_resume_recent_page(
         self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
     ) -> CodingResumeRecentPage:
-        """Observe bounded head/tail data through the original history owner.
-
-        The page is an unverified display, not selected ancestry or activation
-        input. It shares the original read capacity and native close settlement.
-        """
-
-        return await self._preview_resume_recent_page(
-            session_id, read_coding_resume_recent_page, segment_bytes=segment_bytes,
-        )
+        return await super().preview_resume_recent_page(session_id, segment_bytes=segment_bytes)
 
     async def dispose_session_runtime(
         self,

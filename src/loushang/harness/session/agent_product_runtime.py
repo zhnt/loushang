@@ -62,6 +62,7 @@ from loushang.harness.session.transcript_lifecycle import (
 )
 from loushang.harness.transcript import ProductTranscriptSession
 from loushang.harness.transcript.session_catalog import (
+    read_transcript_history_or_recent,
     session_file_authority_fingerprint,
 )
 
@@ -852,6 +853,72 @@ _RESUME_HISTORY_VIEW_SCOPE: ContextVar[_ResumeHistoryViewScope | None] = Context
 )
 
 
+_HistorySnapshotT = TypeVar("_HistorySnapshotT", bound=_SessionHistoryPreview)
+_RecentHistoryPageT = TypeVar("_RecentHistoryPageT", bound=_SessionHistoryPreview)
+DEFAULT_SESSION_RESUME_HISTORY_BYTES = 64 * 1024 * 1024
+
+
+class _ConfiguredResumeHistory(Generic[_HistorySnapshotT, _RecentHistoryPageT]):
+    """Read bounded transcript history through the existing runtime's read owner."""
+
+    _resume_view_label: ClassVar[str]
+    _resume_history_maximum_bytes: ClassVar[int] = DEFAULT_SESSION_RESUME_HISTORY_BYTES
+    _read_resume_snapshot: _ResumeSnapshotReader[_HistorySnapshotT]
+    _read_resume_recent_page: _ResumeRecentPageReader[_RecentHistoryPageT]
+
+    if TYPE_CHECKING:
+        async def _preview_session_history_data(
+            self,
+            session_id: str | Path,
+            reader: Callable[[ResolvedDiscoveredSessionFile], HistoryPreviewT],
+            *,
+            byte_budget: int,
+            maximum_budget: int,
+            invalid_budget: str,
+        ) -> HistoryPreviewT: ...
+
+    async def preview_resume_history(
+        self,
+        session_id: str | Path,
+        *,
+        max_bytes: int = DEFAULT_SESSION_RESUME_HISTORY_BYTES,
+        selected_leaf_id: str | None = None,
+    ) -> _HistorySnapshotT:
+        """Read a verified selected path while the runtime retains unsettled reads."""
+        reader = self._read_resume_snapshot
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(
+                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+                expected_source_fingerprint=source.authority_fingerprint,
+            ),
+            byte_budget=max_bytes,
+            maximum_budget=self._resume_history_maximum_bytes,
+            invalid_budget=f"invalid {self._resume_view_label} history byte budget",
+        )
+
+    async def preview_resume_startup(
+        self, session_id: str | Path,
+    ) -> _HistorySnapshotT | _RecentHistoryPageT:
+        """Fall back to a display-only tail only when the selected path is oversized."""
+        return await read_transcript_history_or_recent(
+            lambda: self.preview_resume_history(session_id),
+            lambda: self.preview_resume_recent_page(session_id),
+        )
+
+    async def preview_resume_recent_page(
+        self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
+    ) -> _RecentHistoryPageT:
+        """Read bounded head and tail data without admitting a writable transcript."""
+        reader = self._read_resume_recent_page
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(source.path, segment_bytes=segment_bytes),
+            byte_budget=segment_bytes, maximum_budget=1024 * 1024,
+            invalid_budget=f"invalid {self._resume_view_label} history segment budget",
+        )
+
+
 class AgentProductSessionRuntime(
     ProductSessionRuntime[SessionT, TranscriptT, str],
     Generic[SessionT, TranscriptT],
@@ -1488,39 +1555,6 @@ class AgentProductSessionRuntime(
         ):
             raise ValueError(f"{error_prefix}_stale")
         return history
-
-    async def _preview_resume_snapshot(
-        self,
-        session_id: str | Path,
-        reader: _ResumeSnapshotReader[HistoryPreviewT],
-        *,
-        max_bytes: int,
-        maximum_budget: int,
-        selected_leaf_id: str | None,
-    ) -> HistoryPreviewT:
-        return await self._preview_session_history_data(
-            session_id,
-            lambda source: reader(
-                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-                expected_source_fingerprint=source.authority_fingerprint,
-            ),
-            byte_budget=max_bytes, maximum_budget=maximum_budget,
-            invalid_budget=f"invalid {self._resume_view_label} history byte budget",
-        )
-
-    async def _preview_resume_recent_page(
-        self,
-        session_id: str | Path,
-        reader: _ResumeRecentPageReader[HistoryPreviewT],
-        *,
-        segment_bytes: int,
-    ) -> HistoryPreviewT:
-        return await self._preview_session_history_data(
-            session_id,
-            lambda source: reader(source.path, segment_bytes=segment_bytes),
-            byte_budget=segment_bytes, maximum_budget=1024 * 1024,
-            invalid_budget=f"invalid {self._resume_view_label} history segment budget",
-        )
 
     async def _drain_session_history_reads(self) -> None:
         cancellation: asyncio.CancelledError | None = None
