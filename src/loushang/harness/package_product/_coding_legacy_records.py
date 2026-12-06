@@ -36,7 +36,7 @@ from ._legacy_local_migration import (
     _FirstAcceptanceRecord,
     _ReadFirstReview,
 )
-from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews
+from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_removed_review import LegacyRemovalEntryRecord, LegacyRemovalReviewRecord
 from ._legacy_runtime import LegacyWorkspaceKind, _LegacyEpoch
 
@@ -431,10 +431,10 @@ def bind_coding_legacy_removed_acceptance(
 
 
 def bind_coding_legacy_local_acceptance(
-    reviews: LegacyLocalReviews[_AcceptanceLayoutT, CodingLegacyLocalAdoptionReviewV1],
-    resolve_epoch: Callable[[_AcceptanceLayoutT], _LegacyEpoch],
+    reviews: LegacyLocalReviews[_LayoutT, CodingLegacyLocalAdoptionReviewV1],
+    resolve_epoch: Callable[[_LayoutT], _LegacyEpoch],
 ) -> LegacyLocalAcceptance[
-    _AcceptanceLayoutT, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1
+    _LayoutT, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1
 ]:
     return LegacyLocalAcceptance(
         error_type=CodingLegacyLocalAcceptanceError,
