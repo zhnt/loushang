@@ -25,6 +25,9 @@ from loushang.coding.package.product_worker_windows_partial_stage_review import 
 from loushang.coding.package.product_worker_windows_reserved_review import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
+)
 from loushang.harness.worker.payload._windows_stage_io import (
     marker_bytes,
     write_payload_bytes,
@@ -275,12 +278,12 @@ class NativeModel:
             )
         )
         patch.setattr(
-            type(full._receipt_io),
+            type(_receipt_io),
             "read_private_receipt",
             lambda _io, *args, **kwargs: self.receipt_read(*args, **kwargs),
         )
         patch.setattr(
-            type(full._receipt_io),
+            type(_receipt_io),
             "write_private_receipt",
             lambda _io, *args, **kwargs: self.receipt_write(*args, **kwargs),
         )
