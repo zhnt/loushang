@@ -25,8 +25,8 @@ from ..managed.paths import _overlaps, _overlaps_session_storage
 
 if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
-    from loushang.hosting.contracts import ProcessLaunchRequest
 
+    from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
