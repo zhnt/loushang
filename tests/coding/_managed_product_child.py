@@ -88,10 +88,15 @@ def run(root: Path, endpoint: socket.socket, bootstrap: ManagedChildBootstrapV1,
     async def observe_open_session(resolver, request):
         try:
             return await open_session(resolver, request)
-        except Exception:
-            # The public RPC exposes only session_unavailable. Keep the original
-            # failure in the private diagnostic attached by the parent test.
-            traceback.print_exc(file=diagnostic)
+        except Exception as error:
+            # AppHost redaction suppresses the exception context before the RPC
+            # applies its own error code. Keep each cause in the private test log.
+            cause: BaseException | None = error
+            seen: set[int] = set()
+            while cause is not None and id(cause) not in seen:
+                seen.add(id(cause))
+                traceback.print_exception(cause, file=diagnostic, chain=False)
+                cause = cause.__cause__ or cause.__context__
             diagnostic.flush()
             raise
 
