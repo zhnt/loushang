@@ -1,5 +1,19 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Goal 历史来源与日志结清
+
+HarnessWork 的既有 Goal Store 创建普通及仓库 Goal 使用的日志和 Transcript
+读者，并直接创建冷读结果与需要重试的清理错误。冷读入口保留原日志路径、
+持久所有者 ID、借用读者的边界与原关闭顺序。Coding 提供允许的历史策略、
+选择证据解码与兼容入口。旧类型和函数与共享实现保持对象同一性。
+[Goal Store](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+
+相对 `2794f4d67`，Coding 减 56 行、HarnessWork 增 65 行、生产
+Python 净增 9 行。Coding 目录内 28,860 行，加目录外 521 行共 29,381 行，
+较固定基线少 30,086 行，距目标差 14,381 行。冻结的迁移前后同组 49 项
+通过。保留旧签名、名义路径、类型注解解析和 pickle，7 个源码文件的 Ruff
+与定向 mypy 通过。
+
 ## Hosted Session 桥接与原始 Resume 查询
 
 AppHost 的现有会话控制同时持有具名 Hosted Session 桥接和 Resume 输入
@@ -25,8 +39,10 @@ AppHost 的现有会话控制同时持有具名 Hosted Session 桥接和 Resume 
 输出可解析的 JSON，空服务启动同样返回 `managed_storage_busy`。这两项
 仍计入本地门槛。完整回归结束后，同两个用例在修复分支上独立复跑，
 均按原时限通过。其余三项尚无对应的主线复测结果。完整回归的
-21 个失败用例已在修复分支按原选择器启动串行复测。修复分支文档检查、
-150 项 CI 路由检查及定向 Ruff、mypy 均通过。
+21 个失败用例已在修复分支按原选择器串行复测，全部通过。修复分支文档检查、
+150 项 CI 路由检查及定向 Ruff、mypy 均通过。AppHost 已有检查清单移除两个
+已经迁走的路径，新位置已由原 AppHost 目录覆盖。复跑通过 Ruff 和 184 个
+源码文件的 mypy，运行时验证仍在进行。
 
 ## Hosted 快照与事件契约
 
