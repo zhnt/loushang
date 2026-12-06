@@ -1,5 +1,17 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Package 与 Resume 的 SDK 导入路由去重
+
+63 对 Package 路由和 7 对 Resume 路由共用各自的模块目标声明。
+现有 Harness SDK 导入器继续接收相同路由。对照迁移前的完整映射，
+85 条根路由、2 条所有者覆盖和 154 条别名的键和值均一致。逐对导入
+证明组件路径、旧扁平路径和实际所有者均返回同一模块。24 项公开导出
+和 SDK 预热回归通过。[路由表](../../../../src/loushang/coding/_compat/root_names.py)
+
+相对 `0bd3e9262`，Coding 与全系统生产 Python 均净减 58 行，Harness
+增量为 0。目录内 28,977 行，加目录外 521 行共 29,498 行，较固定基线
+少 29,969 行，距目标差 14,498 行。
+
 ## Fenced Package 状态打开与备份拓扑
 
 普通会话打开 fenced Product、插件管理打开状态，均经 Package Product
