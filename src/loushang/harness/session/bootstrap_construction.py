@@ -2285,7 +2285,8 @@ class CapabilityStartupRoots:
 
 
 class _CatalogWorkspaceBase(
-    _PreparedWorkspaceBase[_WorkspaceAssemblyCo], _WorkspaceToolBase, Protocol,
+    _PreparedWorkspaceBase[_WorkspaceAssemblyCo], _WorkspaceToolBase,
+    ProductBaseSelectionEvidence, Protocol,
 ):
     pass
 
@@ -2953,7 +2954,7 @@ class SessionStartupCustody(
         product_base_type: type[_ProductBaseAssemblyT],
         capability: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
-        product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
+        product_base: _CatalogWorkspaceBase[_ProductBaseAssemblyT] | None,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
@@ -2987,7 +2988,7 @@ class SessionStartupCustody(
             )
             product_base_session_assembly = None
             capability_plugin_assembly = None
-            base_compilation = self.base
+            base_compilation = product_base
             if capability is not None:
                 if runtime_binding is not None and base_compilation is not None:
                     product_base_session_assembly, capability_plugin_assembly = (
