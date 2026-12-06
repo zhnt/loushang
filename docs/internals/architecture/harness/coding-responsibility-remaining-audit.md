@@ -21,9 +21,11 @@ Coding 目录内 31,647 行，目录外归属 521 行，共 32,168 行，比主�
 
 原生归档替身和过期回收投影的 43 项冻结场景通过，16 个受影响模块的定向
 mypy 检查通过。Windows 的路径选择跟随同一执行体，现有 Windows 任务、平台和
-测试范围沿用，路由回归 105 项通过，Actions 语法检查通过。Windows 原生运行仍待验收。
+测试范围沿用，路由回归 105 项通过，Actions 语法检查通过。当前 PR 路由暂停
+Windows Shell workflow，Windows 原生运行仍待独立平台验收。
 另将早先迁移的历史 Resume 组合证据类型归入 Transcript 记录，消除
-Transcript 到 Session 的导入。原类型身份和 pickle 往返不变，共享组件依赖图无环。
+Transcript 到 Session 的导入。原类型身份和 pickle 往返不变，原共享组件无环用例
+和三项历史证据读写用例均通过。
 
 ## Continuity 导入暂存与启动绑定
 
