@@ -15,11 +15,11 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingLifecyclePreBMembersV1,
     CodingPackagePreBStoreMembersV1,
 )
+from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._legacy_runtime import (
     LegacySourceClassifier,
 )
-
-from .source_snapshot import _source_projection
+from loushang.harness.sdk_surface import _restore_identity
 
 _CLASSIFIER = LegacySourceClassifier(
     classify_projection=_source_projection.classify,
@@ -66,3 +66,11 @@ __all__ = [
     "classify_coding_legacy_source_configuration",
     "classify_coding_legacy_workspace",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    classify_coding_legacy_workspace,
+    classify_coding_legacy_source_configuration,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_legacy_classification", _seen_exports)

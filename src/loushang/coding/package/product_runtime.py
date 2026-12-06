@@ -27,6 +27,21 @@ from loushang.harness.package_product._application_runtime import (
     open_fenced_product_application,
     open_fenced_product_management_state,
 )
+from loushang.harness.package_product._coding_legacy_classification import (
+    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    CodingLegacyDisabledOnlyAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    _snapshot_reader,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_lifecycle_pre_b_members,
@@ -41,6 +56,7 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelBindingV1,
     CodingExternalDependencyWheelBindingV1,
@@ -96,28 +112,14 @@ from .external_worker_wheel import (
 from .legacy_binding_catalog import (
     CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
 )
-from .legacy_classification import (
-    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
-)
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
-from .legacy_disabled_acceptance import (
-    CodingLegacyDisabledOnlyAcceptanceV1,
-)
-from .legacy_disabled_acceptance import (
-    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
-)
-from .legacy_local_acceptance import (
-    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
-)
-from .legacy_snapshot_member import _snapshot_reader
 from .private_data_deletion_journal import CodingArchPrivateDataDeletionJournal
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
-from .source_snapshot import _source_projection
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"

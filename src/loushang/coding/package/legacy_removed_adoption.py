@@ -5,16 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_removed_acceptance import (
+    CodingLegacyRemovedAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_acceptance import (
+    accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 
-from .legacy_removed_acceptance import (
-    CodingLegacyRemovedAcceptanceV1,
-)
-from .legacy_removed_acceptance import (
-    accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
-)
 from .pre_b_snapshot import _FRESH_BOOTSTRAP
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,

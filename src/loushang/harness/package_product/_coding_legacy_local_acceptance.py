@@ -22,16 +22,15 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyLocalAdoptionReviewV1 as CodingLegacyLocalAdoptionReviewV1,
 )
-from loushang.harness.package_product._coding_package_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
-
-from .legacy_review import (
+from loushang.harness.package_product._coding_legacy_review import (
     _BUILTINS as _BUILTINS,
 )
-from .legacy_review import _LOCAL_REVIEWS
-from .legacy_review import (
+from loushang.harness.package_product._coding_legacy_review import _LOCAL_REVIEWS
+from loushang.harness.package_product._coding_legacy_review import (
     review_coding_legacy_installed_local_source as review_coding_legacy_installed_local_source,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 
 _PRODUCT_ID = "coding"

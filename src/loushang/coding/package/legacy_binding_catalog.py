@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _BUILTINS as _BUILTIN_PLUGIN_IDS,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceV1,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     LegacyLocalBindingRecord,
 )
@@ -18,8 +24,6 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 
 from .legacy_data_trust import trust_class_for_legacy_data_resource
-from .legacy_installation_inventory import _BUILTINS as _BUILTIN_PLUGIN_IDS
-from .legacy_local_acceptance import CodingLegacyLocalAcceptanceV1
 from .legacy_local_wheel import CodingLegacyLocalWheelCandidateV1
 
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    review_coding_first_b_builtin_only,
+)
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyBuiltinOnlyAcceptanceError,
     CodingLegacyBuiltinOnlyAcceptanceV1,
@@ -16,8 +19,6 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io,
 )
-
-from .legacy_builtin_review import review_coding_first_b_builtin_only
 
 _acceptance_journal = bind_coding_legacy_builtin_acceptance(
     review_coding_first_b_builtin_only, resolve_coding_package_epoch_layout, _receipt_io,

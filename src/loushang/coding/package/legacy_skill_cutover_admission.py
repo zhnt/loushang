@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Literal
 
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _MAX_REMOVAL_BINDINGS,
+)
+from loushang.harness.package_product._coding_legacy_source_evidence import (
+    _source_evidence,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
@@ -14,8 +20,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover im
     PackageEpochCutoverSnapshotReceiptV1,
 )
 
-from .legacy_installation_inventory import _MAX_REMOVAL_BINDINGS
-from .legacy_source_evidence import _source_evidence
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 
 _DATA_ADMISSION = LegacyDataSnapshotAdmission(

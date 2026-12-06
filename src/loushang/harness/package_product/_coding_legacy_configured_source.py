@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from .source_snapshot import _source_projection
+from loushang.harness.package_product._coding_source_snapshot import _source_projection
+from loushang.harness.sdk_surface import _restore_identity
 
 CodingLegacySourceScope = Literal["global", "project"]
 
@@ -43,3 +44,11 @@ __all__ = [
     "CodingLegacySourceScope",
     "match_coding_legacy_local_skill_configured_source",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingLegacyLocalConfiguredSourceV1,
+    match_coding_legacy_local_skill_configured_source,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_legacy_configured_source", _seen_exports)

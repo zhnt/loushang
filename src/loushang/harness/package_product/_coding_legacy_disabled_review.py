@@ -12,16 +12,16 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
 )
+from loushang.harness.package_product._coding_legacy_source_evidence import (
+    _legacy_snapshot_review,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-
-from .legacy_source_evidence import (
-    _legacy_snapshot_review,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 
 def review_coding_first_b_disabled_only(
@@ -45,3 +45,6 @@ __all__ = [
     "CodingLegacyDisabledOnlyReviewV1",
     "review_coding_first_b_disabled_only",
 ]
+
+
+_restore_identity(review_coding_first_b_disabled_only, __name__, "loushang.coding.package_legacy_disabled_review", set())

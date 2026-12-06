@@ -13,19 +13,22 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
 )
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    CodingFencedEpochRuntime,
+)
+from loushang.harness.package_product._coding_legacy_source_evidence import (
+    _legacy_snapshot_review,
+    _source_evidence,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
-from .legacy_snapshot_member import CodingFencedEpochRuntime
-from .legacy_source_evidence import (
-    _legacy_snapshot_review,
-    _source_evidence,
-)
-from .pre_b_snapshot import CodingPreBSnapshotPreparation
+from ._coding_legacy_snapshot_member import CodingPreBSnapshotPreparation
 
 
 def admit_coding_builtin_only_snapshot(
@@ -63,3 +66,11 @@ __all__ = [
     "admit_coding_builtin_only_snapshot",
     "review_coding_first_b_builtin_only",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    admit_coding_builtin_only_snapshot,
+    review_coding_first_b_builtin_only,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_legacy_builtin_review", _seen_exports)

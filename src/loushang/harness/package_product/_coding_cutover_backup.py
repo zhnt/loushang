@@ -19,6 +19,7 @@ from loushang.harness.package_product._legacy_runtime import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @compatibility_record
@@ -47,3 +48,11 @@ __all__ = [
     "CodingPackageCutoverBackupStatusV1",
     "inspect_coding_package_cutover_backup",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingPackageCutoverBackupStatusV1,
+    inspect_coding_package_cutover_backup,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_cutover_backup", _seen_exports)

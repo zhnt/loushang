@@ -234,8 +234,8 @@ Harness Package Product 持有的审查记录、存量接纳回执和读写日�
 Windows 回执端口及诊断。Coding 提供冻结 Source 投影、原审查入口、Epoch
 布局和产品准入。历史内置 ID 由同一记录所有者提供给 Source 预留规则。
 [审查记录与四路日志](../../../../src/loushang/harness/package_product/_coding_legacy_records.py)
-[本地接纳与重开](../../../../src/loushang/coding/package/legacy_local_acceptance.py)
-[内置接纳](../../../../src/loushang/coding/package/legacy_builtin_acceptance.py)
+[本地接纳与重开](../../../../src/loushang/harness/package_product/_coding_legacy_local_acceptance.py)
+[内置接纳](../../../../src/loushang/harness/package_product/_coding_legacy_builtin_acceptance.py)
 
 相对 `588a0c19d`，`bb63a7d01` 中 Coding 删除 444 行并增加 113 行入口、
 配置和兼容导入，净减 331 行。Harness 增加 496 行，系统生产 Python 净增
