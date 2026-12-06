@@ -41,7 +41,6 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session._resume_continuation import open_detached_resume_writer
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
@@ -86,7 +85,6 @@ class CodingDeferredHostedSessionV1(
             stream_fn=stream_fn, output_capture_factory=output_capture_factory,
             product_owner_selection=product_owner_selection,
             initial_model=model, active_model=lambda active: active.current_model,
-            open_writer_at_plan=partial(open_detached_resume_writer, source),
             read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,

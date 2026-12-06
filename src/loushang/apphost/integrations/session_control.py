@@ -226,10 +226,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
+        _ResumeContinuationTranscript,
         _ResumeInputQuery,
         _ResumePlanRead,
     )
-    from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.transcript.types import (
         AgentTranscriptContext,
         AgentTranscriptRecord,
@@ -2784,7 +2784,9 @@ def read_hosted_interactive_goal_recovery(
     return result
 
 
-_HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
+_HostedWriterT = TypeVar(
+    "_HostedWriterT", bound="_ResumeContinuationTranscript[Any, Any, Any, Any, Any]",
+)
 
 
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPlan")
@@ -2796,9 +2798,6 @@ _HostedResumeResultT = TypeVar(
     "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
 )
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
-_HostedWriterInputT = TypeVar(
-    "_HostedWriterInputT", bound="ProductTranscriptSession", contravariant=True,
-)
 
 
 class _HostedDetachedDisplay(Protocol):
@@ -2806,7 +2805,7 @@ class _HostedDetachedDisplay(Protocol):
     def context(self) -> AgentTranscriptContext: ...
 
 
-class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
+class _HostedDetachedSource(Protocol[_HostedWriterT]):
     @property
     def record(self) -> CanonicalTranscriptRecord: ...
 
@@ -2817,13 +2816,13 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
     def history_binding(self) -> _HostedDetachedDisplay: ...
 
     @property
-    def manager_type(self) -> type[ProductTranscriptSession]: ...
+    def manager_type(self) -> type[_HostedWriterT]: ...
 
     @property
     def writer_factory(self) -> object: ...
 
     def require_current_source(self) -> None: ...
-    async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
+    async def refresh_after_model_change(self, manager: _HostedWriterT) -> None: ...
     async def close(self) -> None: ...
 
 
@@ -2838,7 +2837,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         model_catalog: ModelCatalog,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
-        open_writer: Callable[[Callable[[], None]], Awaitable[_HostedWriterT]],
+        read_plan: Callable[[], Awaitable[_RecordedActivationPlan]],
         closed_message: str,
         invalid_activation: type[RuntimeError],
     ) -> None:
@@ -2848,7 +2847,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self._model_catalog = model_catalog
         self._initial_model = initial_model
         self._active_model = active_model
-        self._open_writer = open_writer
+        self._read_plan = read_plan
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
         self._unsubscribe: Callable[[], None] | None = None
@@ -2903,14 +2902,14 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         )
         return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
-    async def prepare_detached_writer(
-        self, require_current: Callable[[], None], *,
-        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
-        open_writer: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
-    ) -> _HostedWriterT:
-        plan = await read_plan()
+    async def _open_detached_writer(self, require_current: Callable[[], None]) -> _HostedWriterT:
+        from loushang.harness.session._resume_continuation import (
+            open_detached_resume_writer,
+        )
+
+        plan = await self._read_plan()
         require_current()
-        return await open_writer(plan)
+        return await open_detached_resume_writer(self._source, plan)
 
     @property
     def closing(self) -> bool:
@@ -3079,7 +3078,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                     context=self._source.history_binding.context,
                     current_model=self.current_model,
                     build_model=self._model_catalog.build_model,
-                    open_writer=partial(self._open_writer, require_current),
+                    open_writer=partial(self._open_detached_writer, require_current),
                     require_current=require_current,
                     refresh_history=self._source.refresh_after_model_change,
                 )
@@ -3295,7 +3294,6 @@ class _HostedDeferredSession(
     _source: _HostedDetachedSource[_HostedWriterT]
     _control: _DeferredSessionControl[_HostedBindingT, _HostedWriterT]
     _planning: _HostedDetachedPlanning[_HostedResumePlanT]
-    _open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]]
     _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
 
     def _start_detached_session(
@@ -3307,7 +3305,6 @@ class _HostedDeferredSession(
         product_owner_selection: _HostedResumeProductSelection,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
-        open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
         read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
     ) -> None:
@@ -3326,11 +3323,11 @@ class _HostedDeferredSession(
             self.identity, source.record.scope.session_dir, workspace=workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
-        self._open_writer_at_plan = open_writer_at_plan
         self._read_detached_goal_journals = read_goal_journals
         self._control = _DeferredSessionControl(
             source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
-            initial_model=initial_model, active_model=active_model, open_writer=self._open_detached_writer,
+            initial_model=initial_model, active_model=active_model,
+            read_plan=lambda: self._current_plan(),
             closed_message=closed_message, invalid_activation=invalid_activation,
         )
 
@@ -3450,14 +3447,6 @@ class _HostedDeferredSession(
 
     async def set_thinking_level(self, level: str) -> None:
         await self._control.set_thinking_level(level)
-
-    async def _open_detached_writer(
-        self, require_current: Callable[[], None],
-    ) -> _HostedWriterT:
-        return await self._control.prepare_detached_writer(
-            require_current, read_plan=self._current_plan,
-            open_writer=self._open_writer_at_plan,
-        )
 
     async def _current_plan(self) -> _HostedResumePlanT:
         return await self._planning.current()
