@@ -105,34 +105,37 @@ from .composition_evidence import (
     composition_receipt_matches,
     observe_session_composition_evidence,
 )
+from .plugin_lifecycle._session_lease import claim_prepared_session_owners
 
 if TYPE_CHECKING:
     from loushang.harness.approval import (
         ApprovalConfirmation,
         InteractiveApprovalResolver,
     )
+    from loushang.harness.capabilities.consumer_requirements import (
+        ProductCompositionCompilation,
+    )
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
-    )
-    from loushang.harness.resource_catalog.product_snapshot_source import (
-        SelectedResourceCompilation,
     )
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
+    from loushang.harness.session.plugin_lifecycle._publication import (
+        _OwnerPublicationHooks,
+    )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
+        _ManagedBaseRuntime,
         _ManagedCapabilitySelection,
-        _ManagementChange,
-    )
-    from loushang.harness.session.product_composition_assembly import (
-        _PreparedBasePluginComposition,
-        _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
+    )
+    from loushang.harness.worker.product_activation import (
+        ProductWorkerActivationReceiptV1,
     )
     from loushang.harness.workspace.hosted import HostedWorkspace
 
@@ -1417,6 +1420,16 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None: ...
 
 
+class _ExternalCompositionEvidence(Protocol):
+    @property
+    def product_composition(self) -> ProductCompositionCompilation: ...
+
+
+class _WorkerCompositionEvidence(Protocol):
+    @property
+    def activation_receipt(self) -> ProductWorkerActivationReceiptV1 | None: ...
+
+
 class _SelectionWitness(Protocol):
     def assert_current(self) -> None: ...
 
@@ -1494,18 +1507,21 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         await self._record_session_startup()
         self._mark_runtime_preflight_complete()
 
-    def _init_resume_runtime_state(
+    def _bind_prepared_session_profile(
         self,
         transcript: ProductTranscriptSession,
         *,
         base: ProductBaseSelectionEvidence | None,
-        external: SelectedResourceCompilation[Any] | None,
+        external: _ExternalCompositionEvidence | None,
         read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
-        read_legacy_base: Callable[[], _PreparedBasePluginComposition[_ManagementChange] | None],
+        read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
         read_workspace_witness: Callable[[], _SelectionWitness | None],
-        worker: _WorkerOrdinarySessionBindingMethods | None,
-    ) -> None:
-        # Called at the Product's original construction point, before graph IO.
+        worker: _WorkerCompositionEvidence | None,
+        base_plugin_id: str,
+        product_label: str,
+        publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
+    ) -> tuple[_OwnerPublicationHooks, ...]:
+        """Bind startup publication and Resume to the same original owners before graph IO."""
         self._receipt_base = base
         self._receipt_external = external
         self._read_prepared_capabilities = read_capabilities
@@ -1527,6 +1543,13 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self._composition_had_entries_at_construction = any(
             entry.kind not in {MODEL_SELECTION_KIND, THINKING_SELECTION_KIND}
             for entry in transcript.get_entries()
+        )
+        return self._bind_profile_owner_publications(
+            read_base=read_legacy_base,
+            read_capabilities=read_capabilities,
+            base_plugin_id=base_plugin_id,
+            product_label=product_label,
+            publish_access=publish_access,
         )
 
     @property
@@ -1573,8 +1596,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 active.assert_current()
 
     def _claim_runtime_owners(self) -> None:
-        from .product_composition_assembly import claim_prepared_session_owners
-
         claim_prepared_session_owners(
             capabilities=self._read_prepared_capabilities(),
             runtime_claim_id=(

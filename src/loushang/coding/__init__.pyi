@@ -68,6 +68,7 @@ from loushang.harness.config.agent import (
     )
 
 _CODING_PRODUCT_ID: str
+_CODING_LSP_CAPABILITY: str
 
 __all__ = [
     "AgentSessionServices",

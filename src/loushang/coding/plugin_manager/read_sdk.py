@@ -12,16 +12,15 @@ from pathlib import Path
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.binding import (
-    build_coding_plugin_management_cli_read_binding,
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
 from loushang.coding.plugin_manager.explanation import (
-    bind_coding_plugin_operation_explanation_query,
+    CodingPluginOperationExplanationQuery,
 )
 from loushang.coding.plugin_manager.preview import (
-    bind_coding_current_preview_query,
+    CodingCurrentPreviewQuery,
 )
 from loushang.harness.cli.plugin_management import (
-    PluginManagementCliBinding,
     WorkspacePluginManagementReadClient,
     open_workspace_plugin_management_read_client,
 )
@@ -60,10 +59,9 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
 
     _bind_fenced_owner = staticmethod(_ProductCliOwner)
 
-    def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
-        return build_coding_plugin_management_cli_read_binding(
-            self.workspace, settings_manager, workspace_identity=self.workspace_identity,
-        )
+    _management_cli = CODING_WORKSPACE_PLUGIN_MANAGEMENT
+    _make_preview_query = staticmethod(CodingCurrentPreviewQuery)
+    _make_explanation_query = staticmethod(CodingPluginOperationExplanationQuery)
 
     def preview_current(
         self,
@@ -73,7 +71,6 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
     ) -> dict[str, object]:
         return self._read_current_preview(
             correlation_id=correlation_id, composition_set_id=composition_set_id,
-            bind=bind_coding_current_preview_query,
         )
 
     def support_status(
@@ -92,19 +89,7 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
             self,
             correlation_id=correlation_id,
             composition_set_id=composition_set_id,
-            bind_preview=bind_coding_current_preview_query,
             project=project_coding_plugin_support_status,
-        )
-
-    def explain_operation(
-        self,
-        operation_id: str,
-        *,
-        correlation_id: str,
-    ) -> dict[str, object]:
-        return self._read_operation_explanation(
-            operation_id, correlation_id=correlation_id,
-            bind=bind_coding_plugin_operation_explanation_query,
         )
 
     _workspace_change_error = staticmethod(_workspace_changed)

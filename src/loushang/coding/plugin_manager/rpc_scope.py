@@ -13,14 +13,6 @@ from loushang.coding.plugin_manager.command_rpc import (
     CodingPluginDesiredRpcClientV1,
     bind_coding_plugin_desired_rpc_client,
 )
-from loushang.coding.plugin_manager.explanation import (
-    CodingPluginOperationExplanationQuery,
-    bind_coding_plugin_operation_explanation_query,
-)
-from loushang.coding.plugin_manager.preview import (
-    CodingCurrentPreviewQuery,
-    bind_coding_current_preview_query,
-)
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
     CodingPluginManagementReadSdkError,
@@ -29,13 +21,19 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client as open_coding_plugin_management_read_client,
 )
 from loushang.harness.host.rpc.routing import RpcWorkspaceManagementScope
+from loushang.harness.plugin_management.current_preview import (
+    PluginCurrentPreviewQueryPort,
+)
+from loushang.harness.plugin_management.operation_explanation import (
+    PluginOperationExplanationQueryPort,
+)
 
 
 class CodingPluginRpcSessionScope(
     RpcWorkspaceManagementScope[
         CodingPluginManagementReadClientV1, CodingPluginDesiredRpcClientV1,
-        CodingPackageRepairRpcClientV1, CodingCurrentPreviewQuery,
-        CodingPluginOperationExplanationQuery,
+        CodingPackageRepairRpcClientV1, PluginCurrentPreviewQueryPort,
+        PluginOperationExplanationQueryPort,
     ],
 ):
     """Supply Coding's witness and scoped factories to the Harness RPC owner."""
@@ -51,8 +49,8 @@ class CodingPluginRpcSessionScope(
             open_management=open_coding_plugin_management_read_client,
             open_desired=bind_coding_plugin_desired_rpc_client,
             open_package_repair=bind_coding_package_repair_rpc_client,
-            open_preview=bind_coding_current_preview_query,
-            open_explanation=bind_coding_plugin_operation_explanation_query,
+            open_preview=CodingPluginManagementReadClientV1.bind_preview,
+            open_explanation=CodingPluginManagementReadClientV1.bind_explanation,
         )
 
 __all__ = ["CodingPluginRpcSessionScope"]

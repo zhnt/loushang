@@ -139,6 +139,25 @@ def import_cache_root_id(root: str | Path) -> str:
     return hashlib.sha256(os.fsencode(canonical)).hexdigest()[:24]
 
 
+def import_fact_cache_path(
+    root: str | Path,
+    *,
+    language: str,
+    provider_version: int,
+    cache_root: str | Path | None,
+    default_cache_root: Callable[[], Path],
+) -> Path:
+    """Resolve the versioned cache location under the supplied cache root."""
+    language = language.strip()
+    if not language or language in {".", ".."} or "/" in language or "\\" in language:
+        raise ValueError("language must be a non-empty path segment")
+    if provider_version < 1:
+        raise ValueError("provider_version must be at least 1")
+    base = default_cache_root() if cache_root is None else Path(cache_root).expanduser()
+    root_id = import_cache_root_id(root)
+    return base.resolve(strict=False) / root_id / f"{language}-facts-v{provider_version}.json"
+
+
 def fingerprint_source(content: bytes) -> ImportFileFingerprint:
     return ImportFileFingerprint(
         sha256=hashlib.sha256(content).hexdigest(),
@@ -397,4 +416,5 @@ __all__ = [
     "ImportFileFingerprint",
     "fingerprint_source",
     "import_cache_root_id",
+    "import_fact_cache_path",
 ]

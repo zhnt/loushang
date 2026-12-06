@@ -52,7 +52,6 @@ from loushang.coding.composition.invocation_profile import (
     canonical_coding_agent_invocation_product_profile,
 )
 from loushang.coding.composition.managed_plugin_preparation import (
-    _session_manager_plugin_owner_id,
     prepare_managed_plugins,
     session_plugin_lifecycle_layout,
 )
@@ -232,6 +231,7 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
 )
 from loushang.harness.session.product_composition_assembly import (
+    BasePluginContributionSelection,
     ProductCompositionAssemblyRequest,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -243,7 +243,7 @@ from loushang.harness.transcript._coding_resume_attempt import CodingActivationA
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_discovery import (
-    SessionLanguageServerDiscovery,
+    WorkspaceLanguageServerDiscovery,
 )
 
 if TYPE_CHECKING:
@@ -577,12 +577,12 @@ def _create_agent_session(
         workspace_services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
-    lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
+    lsp_discovery = WorkspaceLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
         config_paths=lambda: coding_lsp_config_paths(
             workspace_services.settings_manager, workspace_root=session_manager.get_cwd(),
         ),
-        discover=lambda **options: discover_lsp_catalog(**options).definitions,
+        discover=discover_lsp_catalog,
         baseline_environment=lsp_baseline_environment,
         explicit_definitions=lsp_definitions,
         default_environment=default_lsp_environment,
@@ -612,6 +612,7 @@ def _create_agent_session(
         ),
         configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
             CodingLspPluginConfigV1.from_runtime_inputs,
+            read_definitions=lambda catalog: catalog.definitions,
             eager="coding.lsp.default" in capability.eager, enabled="coding.lsp.default" in capability.enabled,
             reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
         ),
@@ -621,7 +622,6 @@ def _create_agent_session(
         materializer_type=PackageMaterializer,
     )
     initial_lsp_configuration, deferred_lsp_configuration = startup.configuration
-    resolved_package_materializer = startup.materializer
     session_id = startup.session_id
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
@@ -631,26 +631,16 @@ def _create_agent_session(
         return time.time_ns() // 1_000_000
 
     use_managed_base = "coding.base" in requested_plugin_ids
-    include_base_tools = session_no_tools_mode is None and (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_tool_contribution
+    base_contributions = BasePluginContributionSelection.startup_options(
+        allow_base_tools=session_no_tools_mode is None,
+        profile=resolved_invocation_profile,
     )
-    include_base_tool_claim = session_no_tools_mode is None and (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_tool_claim_prompt
-    )
-    include_base_skills = (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_skill_contribution
-    )
-    include_base_commands = (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_command_contribution
-    )
+
     def prepare_primary(
         lifecycle: CodingPluginLifecycle,
         selected_materializer: PackageMaterializer,
         cleanup: Callable[[], None] | None,
+        session_owner_id: str,
     ) -> CodingBasePluginAssembly | None:
         return prepare_managed_coding_base_plugin_assembly(
             resolved_composition_set,
@@ -659,12 +649,9 @@ def _create_agent_session(
             lifecycle=lifecycle,
             legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
             host_environment=session_host_environment,
-            include_tool_contribution=include_base_tools,
-            include_tool_claim_prompt=include_base_tool_claim,
-            include_skill_contribution=include_base_skills,
-            include_command_contribution=include_base_commands,
             state_cleanup=cleanup,
-            session_owner_id=_session_manager_plugin_owner_id(session_manager),
+            session_owner_id=session_owner_id,
+            **base_contributions,
         )
 
     initial_catalog = InitialCatalogHandoff(
@@ -674,12 +661,9 @@ def _create_agent_session(
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
-        session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
-        startup_tools=startup.tools,
+        workspace_startup=startup,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        package_startup=package_startup,
-        capability_startup=startup.capabilities,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
@@ -733,10 +717,7 @@ def _create_agent_session(
         compile_base=partial(
             compile_coding_base_product_selection, composition_set=resolved_composition_set,
             session_id=session_id, host_environment=session_host_environment,
-            include_tool_contribution=include_base_tools,
-            include_tool_claim_prompt=include_base_tool_claim,
-            include_skill_contribution=include_base_skills,
-            include_command_contribution=include_base_commands,
+            **base_contributions,
         ),
         compile_data=partial(
             compile_coding_selected_data_resources,
@@ -811,7 +792,7 @@ def _create_agent_session(
         worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
-            package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
+            output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
             coding_product_workspace_witness=product_workspace_witness,
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
@@ -855,8 +836,6 @@ def _create_agent_session(
     result = initial_catalog.construct_startup(
         partial(
             construction_binding.construct,
-            package_materializer=resolved_package_materializer,
-            package_product_runtime_factory=package_product_runtime_factory,
             extension_flag_values=extension_flag_values,
             explicit_system_prompt=system_prompt,
             model=model,
@@ -888,15 +867,11 @@ def _create_agent_session(
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
-            session_manager=session_manager, services=workspace_services, session_id=session_id,
-            package_startup=package_startup,
-            capability_startup=startup.capabilities,
-            resolved_package_materializer=resolved_package_materializer,
+            session_manager=session_manager, services=workspace_services,
             ephemeral_prefix="loushang-coding-plugin-",
             prepare_primary=prepare_primary if use_managed_base else None,
             clock=coding_plugin_clock,
         ),
-        restore_history=startup.restore_history,
         blocked_image_placeholder="Image reading is disabled.",
         configure_capabilities=build_capability_configurations,
         legacy=legacy_catalog,

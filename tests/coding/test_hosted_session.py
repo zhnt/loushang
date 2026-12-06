@@ -842,6 +842,146 @@ def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkey
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("stage", ("workspace", "publication"))
+def test_hosted_factory_close_fences_unpublished_writable_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from loushang.apphost.integrations import _canonical_transcript_catalog as canonical
+    from loushang.coding.hosted.catalog import CodingHostedCatalogError
+
+    async def scenario() -> None:
+        candidate, claimed, identity, factory = await _construction(tmp_path)
+        opening = asyncio.Event()
+        continue_opening = asyncio.Event()
+        if stage == "workspace":
+            target = canonical
+            name = "prepare_hosted_workspace_opening"
+            factory = CodingRealHostedSessionFactoryV1(
+                services_factory=lambda _: pytest.fail("Closed factory opened services"),
+            )
+        else:
+            target = type(claimed.opaque_binding)
+            name = "prepare_session_publication"
+            selection = factory._construction.runtime_selection
+            monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
+            monkeypatch.setattr(
+                "loushang.coding.hosted.session.hold_ordinary_coding_session_factory",
+                lambda *a, **kw: nullcontext(),
+            )
+
+            def build(opened):
+                return SimpleNamespace(
+                    agent=SimpleNamespace(model=None),
+                    dispose=opened["session_manager"].dispose_runtime_profile,
+                )
+
+            monkeypatch.setattr(factory, "_build_writable", build)
+        original = getattr(target, name)
+
+        async def wait_for_shutdown(*args, **kwargs):
+            result = await original(*args, **kwargs)
+            opening.set()
+            await continue_opening.wait()
+            return result
+
+        monkeypatch.setattr(target, name, wait_for_shutdown)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        ready = asyncio.create_task(opening.wait())
+        try:
+            await asyncio.wait((ready, pending), return_when=asyncio.FIRST_COMPLETED)
+            if pending.done():
+                await pending
+                pytest.fail("Candidate published before reaching the guarded stage")
+            await factory.close()
+            continue_opening.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            if stage == "publication":
+                with pytest.raises(CodingHostedCatalogError):
+                    claimed.opaque_binding.manager_for_construction()
+        finally:
+            continue_opening.set()
+            ready.cancel()
+            await asyncio.gather(pending, ready, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux owned transcript Writer")
+def test_hosted_factory_close_retires_unpublished_resume_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding.hosted.catalog import (
+        CodingHostedCatalogError,
+        _NativeResumeCatalog,
+    )
+
+    from .test_hosted_catalog import _intent, _scope
+
+    async def scenario() -> None:
+        scope = _scope(tmp_path)
+        scope.session_dir.mkdir(mode=0o700)
+        catalog = _NativeResumeCatalog((scope,), owned_transcripts=True)
+        created = await catalog.create_candidate(_intent(scope))
+        await created.close()
+        rows = await catalog.list_identities((scope.discovery_scope,), limit=1)
+        candidate = await catalog.open_candidate(rows[0].reference)
+        claimed = await candidate.claim()
+        identity = claimed.opaque_binding.record.identity
+        planning = asyncio.Event()
+        continue_planning = asyncio.Event()
+        closed = []
+
+        def build_resume(source, _workspace, _open_services):
+            class Binding:
+                async def start_background_planning(self) -> None:
+                    planning.set()
+                    await continue_planning.wait()
+
+                async def close(self) -> None:
+                    await source.close()
+                    closed.append(source)
+            return Binding()
+
+        factory = CodingRealHostedSessionFactoryV1(
+            services_factory=lambda _: pytest.fail("Test binding opened services"),
+        )
+        monkeypatch.setattr(factory, "_bind_resume", build_resume)
+        pending = asyncio.create_task(factory.create_session(
+            binding_key=SessionBindingKeyV1(
+                identity.product_id, identity.continuity_id, identity.session_id,
+            ),
+            opaque_session_binding=claimed.opaque_binding,
+        ))
+        try:
+            await planning.wait()
+            await factory.close()
+            continue_planning.set()
+            with pytest.raises(CodingHostedCatalogError):
+                await pending
+            [source] = closed
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+        finally:
+            continue_planning.set()
+            await asyncio.gather(pending, return_exceptions=True)
+            await claimed.close()
+            await candidate.close()
+            await catalog.close()
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
 def test_hosted_product_runtime_requires_a_session_factory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

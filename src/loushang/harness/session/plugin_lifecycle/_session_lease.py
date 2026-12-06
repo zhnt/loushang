@@ -27,6 +27,7 @@ from ._membership import (
     _PluginSessionLifecycle,
 )
 from ._owner_lease import _require_session_identifier, _SessionOwnerLease
+from ._publication import _ResourceEvidenceTarget
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
@@ -85,6 +86,39 @@ class _ManagedCapabilitySelection(Protocol):
 
 class _ManagedBaseSelection(Protocol):
     def evaluate_management_change(self) -> _ManagementChange | None: ...
+
+
+class _RuntimeClaimingBaseLease(_ResourceEvidenceTarget, Protocol):
+    def claim_runtime(self, runtime_claim_id: str | None = None) -> None: ...
+
+
+class _ManagedBaseRuntime(_ManagedBaseSelection, Protocol):
+    @property
+    def management_lease(self) -> _RuntimeClaimingBaseLease | None: ...
+
+    def close(self) -> None: ...
+
+
+class _RuntimeClaimingCapability(Protocol):
+    def claim_runtime(self, runtime_claim_id: str) -> None: ...
+
+
+def claim_prepared_session_owners(
+    *,
+    runtime_claim_id: str,
+    capabilities: _RuntimeClaimingCapability | None,
+    read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
+    has_deferred_capability: Callable[[], bool],
+) -> None:
+    """Claim eager capability owners before the retained base Session lease."""
+    if capabilities is not None:
+        capabilities.claim_runtime(runtime_claim_id)
+    legacy_base = read_legacy_base()
+    lease = legacy_base.management_lease if legacy_base is not None else None
+    if lease is not None:
+        lease.claim_runtime(
+            runtime_claim_id if capabilities is not None or has_deferred_capability() else None
+        )
 
 
 class _RestartError(Protocol):

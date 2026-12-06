@@ -6,7 +6,6 @@ import json
 from argparse import ArgumentParser
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.cli.plugin_management import is_plugin_terminal_string_list
 from loushang.harness.plugin_management.current_preview import (
@@ -14,11 +13,6 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
     project_plugin_current_preview,
 )
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product._legacy_runtime import (
-        LegacyPluginLifecycleLayout,
-    )
 
 
 def format_plugin_current_preview(
@@ -31,19 +25,6 @@ def format_plugin_current_preview(
     if requested_composition is not None:
         document["requestedComposition"] = requested_composition()
     return json.dumps(document, ensure_ascii=False, sort_keys=True) + "\n"
-
-
-class _ConfigurablePreviewQuery(PluginCurrentPreviewQueryPort, Protocol):
-    def configured_capabilities(self) -> dict[str, str]: ...
-
-    @property
-    def layout(self) -> LegacyPluginLifecycleLayout: ...
-
-
-class _BindPreviewQuery(Protocol):
-    def __call__(
-        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
-    ) -> _ConfigurablePreviewQuery: ...
 
 
 def render_plugin_preview(preview: dict[str, object]) -> str:

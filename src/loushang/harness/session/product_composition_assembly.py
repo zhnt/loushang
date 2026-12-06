@@ -16,6 +16,7 @@ from typing import (
     Generic,
     Protocol,
     Self,
+    TypedDict,
     TypeVar,
     cast,
 )
@@ -140,6 +141,9 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
+)
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    _RuntimeClaimingBaseLease,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -379,25 +383,6 @@ def admit_prepared_product_session(
     if plugin_clock is not None and not callable(plugin_clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
     return capabilities, pinned
-
-
-def claim_prepared_session_owners(
-    *,
-    runtime_claim_id: str,
-    capabilities: _PublishedCapabilityComposition | None,
-    read_legacy_base: Callable[[], _PreparedBasePluginComposition[object] | None],
-    has_deferred_capability: Callable[[], bool],
-) -> None:
-    """Claim eager capability owners before the retained base Session lease."""
-    if capabilities is not None:
-        capabilities.claim_runtime(runtime_claim_id)
-    legacy_base = read_legacy_base()
-    if legacy_base is not None and legacy_base.management_lease is not None:
-        legacy_base.management_lease.claim_runtime(
-            runtime_claim_id
-            if capabilities is not None or has_deferred_capability()
-            else None
-        )
 
 
 def select_prepared_session_inputs(
@@ -1530,16 +1515,36 @@ class ProductPluginPlanSeed:
 _BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 
-class _BaseSessionLease(Protocol[_BaseChangeT]):
+class _BaseSessionLease(_RuntimeClaimingBaseLease, Protocol[_BaseChangeT]):
     @property
     def package_revision(self) -> PluginPackageRevisionRefV1: ...
 
     @property
     def instance_revision_ref(self) -> PluginInstanceRevisionRef: ...
 
-    def claim_runtime(self, runtime_claim_id: str | None = None) -> None: ...
     def close(self) -> None: ...
     def evaluate_management_change(self) -> _BaseChangeT: ...
+
+
+class _BasePluginStartupOptions(TypedDict):
+    include_tool_contribution: bool
+    include_tool_claim_prompt: bool
+    include_skill_contribution: bool
+    include_command_contribution: bool
+
+
+class _BasePluginStartupProfile(Protocol):
+    @property
+    def include_base_tool_contribution(self) -> bool: ...
+
+    @property
+    def include_base_tool_claim_prompt(self) -> bool: ...
+
+    @property
+    def include_base_skill_contribution(self) -> bool: ...
+
+    @property
+    def include_base_command_contribution(self) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -1560,6 +1565,22 @@ class BasePluginContributionSelection(ABC):
     @staticmethod
     @abstractmethod
     def _builtin_tool_names(environment: HostEnvironment) -> Collection[str]: ...
+
+    @staticmethod
+    def startup_options(
+        *, allow_base_tools: bool, profile: _BasePluginStartupProfile | None,
+    ) -> _BasePluginStartupOptions:
+        """Use the same base contribution selection for managed and fenced startup."""
+        return _BasePluginStartupOptions(
+            include_tool_contribution=allow_base_tools and (
+                profile is None or profile.include_base_tool_contribution
+            ),
+            include_tool_claim_prompt=allow_base_tools and (
+                profile is None or profile.include_base_tool_claim_prompt
+            ),
+            include_skill_contribution=profile is None or profile.include_base_skill_contribution,
+            include_command_contribution=profile is None or profile.include_base_command_contribution,
+        )
 
     def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
         tool = self._windows_tool if os_family == "windows" else self._tool

@@ -11,7 +11,6 @@ from loushang.coding.composition.capabilities import (
     coding_capability_mount_mode,
 )
 from loushang.coding.lsp.discovery import (
-    LspCatalogSnapshot,
     coding_lsp_config_paths,
     default_lsp_environment,
     discover_lsp_catalog,
@@ -51,7 +50,11 @@ async def run_coding_lsp_command(
     del stdin
     return run_language_server_report(
         argv, stdout=stdout, stderr=stderr, cwd=cwd, services=services,
-        build_services=build_services, read_catalog=_read_catalog,
+        build_services=build_services,
+        read_mount_mode=coding_capability_mount_mode,
+        config_paths=lambda settings, root: coding_lsp_config_paths(settings, workspace_root=root),
+        discover=discover_lsp_catalog,
+        default_environment=default_lsp_environment,
         parser=_NoExitParser(
             prog="loushang lsp", add_help=False,
             description="Inspect Coding LSP configuration without starting a server.",
@@ -62,24 +65,6 @@ async def run_coding_lsp_command(
             "default or configure .loushang/lsp.json.\n"
         ),
     )
-
-
-def _read_catalog(settings_manager: object | None, project_root: Path) -> tuple[str, LspCatalogSnapshot]:
-    mode = coding_capability_mount_mode(
-        settings_manager,
-        CODING_LSP_CAPABILITY,
-    )
-    global_config, project_config = coding_lsp_config_paths(
-        settings_manager,
-        workspace_root=project_root,
-    )
-    snapshot = discover_lsp_catalog(
-        workspace_root=project_root,
-        baseline_environment=default_lsp_environment(),
-        global_config_path=global_config,
-        project_config_path=project_config,
-    )
-    return mode, snapshot
 
 
 __all__ = [

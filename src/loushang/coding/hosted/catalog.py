@@ -82,7 +82,6 @@ from loushang.harness.transcript import (
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
-from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
 if TYPE_CHECKING:
@@ -149,7 +148,6 @@ class CodingHostedResumeSourceV1(
         return self._read_display_history()
 
     async def refresh_after_model_change(self, manager: SessionManager) -> None:
-        """Refresh the detached view from the original Writer before releasing it."""
         await self._replace_history_after_writer_update(manager)
 
 
@@ -157,11 +155,15 @@ class CodingHostedHistoryCandidateBindingV1(
     _CanonicalHistoryCandidateBinding[
         _Record, CodingHostedSessionBindingV1, SessionManager,
         ResolvedRuntimeProfile, RuntimeProfileBinding,
+        "CodingHostedHistoryBindingV1", CodingHostedResumeSourceV1,
     ]
 ):
     """Claimed display ownership, without transcript or runtime ownership."""
 
     _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
+    _candidate_error = CodingHostedCatalogError
+    _display_type = staticmethod(_hosted_history_display_type)
+    _resume_source = staticmethod(CodingHostedResumeSourceV1)
 
     def __init__(
         self, record: _Record, binding: CodingHostedSessionBindingV1,
@@ -179,13 +181,10 @@ class CodingHostedHistoryCandidateBindingV1(
         )
 
     def take_binding(self) -> CodingHostedHistoryBindingV1:
-        return self._take_display(_hosted_history_display_type())
+        return super().take_binding()
 
     def take_resume_source(self) -> CodingHostedResumeSourceV1:
-        return self._take_resume_source(self.take_binding, CodingHostedResumeSourceV1)
-
-    def _catalog_error_class(self) -> type[RuntimeError]:
-        return CodingHostedCatalogError
+        return super().take_resume_source()
 
 
 _CodingHostedCandidateBinding = (
@@ -232,20 +231,11 @@ class CodingHostedSessionCatalogV1(
         lambda: composition_header_metadata(resolve_coding_composition_set("coding-standard"))
     )
 
-    def _catalog_error_class(self) -> type[RuntimeError]:
-        return CodingHostedCatalogError
-
-    def _maximum_transcript_bytes(self) -> int:
-        return _MAX_TRANSCRIPT_BYTES
-
-    def _candidate_layout(self, directory: Path) -> AgentTranscriptFileLayout:
-        return AgentTranscriptFileLayout(directory, excluded_candidate_name=is_goal_journal_filename)
-
-    def _maximum_candidates(self) -> int:
-        return _MAX_CANDIDATES
-
-    def _discovery_bytes(self) -> int:
-        return _DISCOVERY_BYTES
+    _catalog_error_type = CodingHostedCatalogError
+    _catalog_transcript_budget = _MAX_TRANSCRIPT_BYTES
+    _candidate_name_excluded = staticmethod(is_goal_journal_filename)
+    _catalog_candidate_limit = _MAX_CANDIDATES
+    _catalog_discovery_budget = _DISCOVERY_BYTES
 
     def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
                  store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:

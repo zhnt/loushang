@@ -50,7 +50,10 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
 from loushang.harness.cli.parser import RootCommandRoute, dispatch_root_command
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
-from loushang.harness.cli.plugin_management import PluginManagementCliBinding
+from loushang.harness.cli.plugin_management import (
+    PluginManagementCliBinding,
+    _WorkspacePreviewOwner,
+)
 from loushang.harness.cli.resource_toggles import (
     agent_resource_toggle_request,
     report_agent_resource_settings_errors,
@@ -86,7 +89,6 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
     from loushang.harness.cli.agent_args import AgentCliOperationArgs
-    from loushang.harness.cli.plugin_preview import _BindPreviewQuery
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
@@ -154,7 +156,6 @@ def run_guarded_cli_operation(
     stderr: TextIO,
     coded_errors: tuple[type[Exception], ...],
     unavailable_code: str,
-    value_error_codes: tuple[str, ...] = (),
 ) -> CliPhaseResult[ResultT]:
     """Check the original workspace before execution and before publishing a value."""
     try:
@@ -164,14 +165,7 @@ def run_guarded_cli_operation(
             workspace_guard()
         return result
     except Exception as error:
-        if isinstance(error, coded_errors):
-            code = getattr(error, "code")
-        else:
-            code = unavailable_code
-            if value_error_codes and isinstance(error, ValueError):
-                message = str(error)
-                if message in value_error_codes:
-                    code = message
+        code = getattr(error, "code") if isinstance(error, coded_errors) else unavailable_code
         stderr.write(f"Error: {code}\n")
         return CliPhaseResult.exit(1)
 
@@ -179,12 +173,10 @@ def run_guarded_cli_operation(
 def run_plugin_current_preview(
     args: AgentCliOperationArgs,
     *,
-    project_root: Path,
-    bind_query: _BindPreviewQuery,
+    client: _PluginWorkspaceClient,
     product_id: str,
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
-    workspace_guard: Callable[[], None],
     coded_errors: tuple[type[Exception], ...],
     settings_stale: Callable[[], Exception],
     stdout: TextIO,
@@ -197,7 +189,7 @@ def run_plugin_current_preview(
     )
 
     def project() -> CliPhaseResult[str]:
-        query = bind_query(project_root, workspace_guard=workspace_guard)
+        query = client.bind_preview()
         configured = query.configured_capabilities()
         composition_set = args.composition_set
         preview_composition_set = args.preview_composition_set
@@ -214,7 +206,7 @@ def run_plugin_current_preview(
             PluginCurrentPreviewRequestV1(
                 correlation_id="cli:preview-current-plugins",
                 product_id=product_id,
-                scope_id=query.layout.scope_id,
+                scope_id=client.scope_id,
                 composition_set_id=selected,
             ),
             requested_composition=lambda: describe_composition(selected),
@@ -225,7 +217,7 @@ def run_plugin_current_preview(
 
     result = run_guarded_cli_operation(
         project,
-        workspace_guard=workspace_guard,
+        workspace_guard=client.assert_workspace_current,
         stderr=stderr,
         coded_errors=coded_errors,
         unavailable_code="plugin_preview_unavailable",
@@ -259,6 +251,11 @@ class _StandalonePluginArgs(Protocol):
 
 
 class _PluginWorkspaceClient(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+    def bind_preview(self) -> _WorkspacePreviewOwner: ...
+
     def assert_workspace_current(self) -> None: ...
 
     def explain_operation(
@@ -283,8 +280,7 @@ def run_standalone_plugin_management(
     discover: Callable[..., dict[str, object]],
     options_match: Callable[[_PluginArgsT, tuple[str, ...]], bool],
     explanation_error: type[Exception],
-    repair: Callable[[Path, str, Callable[[], None]], PluginDesiredRepairResultV1],
-    repair_value_error_codes: tuple[str, ...],
+    repair: Callable[[_PluginClientT, str], PluginDesiredRepairResultV1],
     preview: Callable[..., int],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
@@ -348,7 +344,7 @@ def run_standalone_plugin_management(
             stderr.write("Error: plugin_preview_operation_conflict\n")
             return 2
         return preview(
-            args, project_root=root, workspace_guard=client.assert_workspace_current,
+            args, client=client,
             stdout=output, stderr=stderr,
         )
 
@@ -381,12 +377,11 @@ def run_standalone_plugin_management(
 
     guard = client.assert_workspace_current
     repair_result = run_guarded_cli_operation(
-        lambda: CliPhaseResult.continue_with(repair(root, operation_id, guard)),
+        lambda: CliPhaseResult.continue_with(repair(client, operation_id)),
         workspace_guard=guard,
         stderr=stderr,
         coded_errors=(client_error, PluginDesiredCommandRepairError),
         unavailable_code="plugin_repair_unavailable",
-        value_error_codes=repair_value_error_codes,
     )
     if repair_result.exit_code is not None:
         return repair_result.exit_code

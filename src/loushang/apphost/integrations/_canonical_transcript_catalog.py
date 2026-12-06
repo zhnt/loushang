@@ -425,7 +425,7 @@ _HistoryQueryT = TypeVar("_HistoryQueryT")
 _HistoryOutcomeT = TypeVar("_HistoryOutcomeT")
 
 
-class _BackgroundResumeBinding(Protocol):
+class _BackgroundResumeBinding(_AsyncBinding, Protocol):
     async def start_background_planning(self) -> None: ...
 
 
@@ -434,11 +434,14 @@ _BackgroundResumeBindingT = TypeVar("_BackgroundResumeBindingT", bound=_Backgrou
 
 class _CanonicalHistoryCandidateBinding(
     _CanonicalTranscriptSourceMethods,
-    Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT],
+    Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT, DisplayT, ResumeSourceT],
 ):
     """Hold the detached display and its original Writer until transfer or close."""
 
     _transcript_byte_budget: ClassVar[int]
+    _candidate_error: ClassVar[type[RuntimeError]]
+    _display_type: Callable[[], type[DisplayT]]
+    _resume_source: Callable[..., ResumeSourceT]
 
     def __init__(
         self,
@@ -462,19 +465,8 @@ class _CanonicalHistoryCandidateBinding(
     def _maximum_transcript_bytes(self) -> int:
         return self._transcript_byte_budget
 
-    def _take_resume_source(
-        self,
-        take_history: Callable[[], DisplayT],
-        create: Callable[..., ResumeSourceT],
-    ) -> ResumeSourceT:
-        """Transfer the exact current display with the Writer selected at open."""
-        return create(
-            record=self.record,
-            history_binding=take_history(),
-            manager_type=self._manager_type,
-            writer_factory=self._writer_factory,
-            _require_accepting=self._require_accepting,
-        )
+    def _catalog_error_class(self) -> type[RuntimeError]:
+        return self._candidate_error
 
     def require_current_source(self) -> None:
         self._require_accepting()
@@ -482,13 +474,29 @@ class _CanonicalHistoryCandidateBinding(
             self.record.path, self.record.projection.reference.revision
         )
 
-    def _take_display(self, display_type: type[DisplayT]) -> DisplayT:
+    def _require_display(self) -> DisplayT:
         self.require_current_source()
         binding = self._binding
-        if type(binding) is not display_type:
+        if type(binding) is not self._display_type():
             raise self._catalog_error()
-        self._binding = None
         return cast(DisplayT, binding)
+
+    def take_binding(self) -> DisplayT:
+        binding = self._require_display()
+        self._binding = None
+        return binding
+
+    def take_resume_source(self) -> ResumeSourceT:
+        """Transfer the exact display with the Writer selected at open."""
+        source = self._resume_source(
+            record=self.record,
+            history_binding=self._require_display(),
+            manager_type=self._manager_type,
+            writer_factory=self._writer_factory,
+            _require_accepting=self._require_accepting,
+        )
+        self._binding = None
+        return source
 
     async def close(self) -> None:
         binding = self._binding
@@ -517,10 +525,20 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
     ) -> _BackgroundResumeBindingT:
+        return await self._construct_hosted_resume(
+            build, require_accepting=self._require_accepting,
+        )
+
+    async def _construct_hosted_resume(
+        self, build: Callable[[Self], _BackgroundResumeBindingT], *,
+        require_accepting: Callable[[], None],
+    ) -> _BackgroundResumeBindingT:
         """Hold the transferred display and Writer source until planning starts."""
-        async with close_unpublished_candidate(lambda: self.close()):
+        async with close_unpublished_candidate(self.close):
             binding = build(self)
+        async with close_unpublished_candidate(binding.close):
             await binding.start_background_planning()
+            require_accepting()
             return binding
 
     def _source_revision(self, path: Path) -> str:
@@ -553,6 +571,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
         self,
         manager: ProductTranscriptSession,
     ) -> None:
+        """Refresh the detached view from the original Writer before releasing it."""
         from loushang.harness.transcript._resume_continuation import (
             read_history_after_writer_update,
         )
@@ -839,8 +858,9 @@ class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
 
 
 class _HostedResumeConstructionSource(Protocol):
-    async def construct_hosted_resume(
-        self, build: Callable[[Self], _BackgroundResumeBindingT],
+    async def _construct_hosted_resume(
+        self, build: Callable[[Self], _BackgroundResumeBindingT], *,
+        require_accepting: Callable[[], None],
     ) -> _BackgroundResumeBindingT: ...
 
 
@@ -905,6 +925,10 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
             self.runtime_selection.close()
             self._closed = True
 
+    def _require_accepting(self) -> None:
+        if not self._accepting:
+            raise self._error()
+
     async def open(
         self,
         opaque_binding: object,
@@ -926,8 +950,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> DisplayT | _BackgroundResumeBindingT | _HostedPublicationT:
         """Choose the admitted construction route before taking a candidate owner."""
-        if not self._accepting:
-            raise self._error()
+        self._require_accepting()
         candidate = require_hosted_construction_candidate(
             opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
         )
@@ -938,17 +961,32 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
             active_tools=self.active_tools, allowed_tools=self._allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._tool_policy,
         )
+        self._require_accepting()
         if isinstance(candidate, history_type):
             source = candidate.take_resume_source()
-            return await source.construct_hosted_resume(
-                lambda current: build_resume(current, workspace, partial(self._services_factory, workspace.settings_cwd)),
+            return await source._construct_hosted_resume(
+                lambda current: build_resume(
+                    current, workspace, partial(self._services_factory, workspace.settings_cwd),
+                ),
+                require_accepting=self._require_accepting,
             )
+        def publish_writable(
+            session: _HostedWritableSessionT, identity: SessionIdentityV1,
+            approval: InteractiveApprovalResolver, /, *, workspace: Path,
+            resource_access: HostedResourceAccess, user_choice_enabled: bool,
+        ) -> _HostedPublicationT:
+            self._require_accepting()
+            return project_writable(
+                session, identity, approval, workspace=workspace,
+                resource_access=resource_access, user_choice_enabled=user_choice_enabled,
+            )
+
         writable = cast(_CanonicalWritableCandidateBinding[RecordT, ManagerT], candidate)
         return await writable.construct_hosted_session(
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             services_factory=self._services_factory,
             runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
-            hold_runtime_factory=hold_runtime_factory, build=build_writable, project=project_writable,
+            hold_runtime_factory=hold_runtime_factory, build=build_writable, project=publish_writable,
         )
 
 
@@ -1028,6 +1066,12 @@ class _CanonicalTranscriptCatalogMethods(
     _scope_type: ClassVar[type[CanonicalTranscriptScope]]
     _hosted_record_type: Callable[..., RecordT]
 
+    _catalog_error_type: ClassVar[type[RuntimeError]]
+    _catalog_transcript_budget: ClassVar[int]
+    _catalog_candidate_limit: ClassVar[int]
+    _catalog_discovery_budget: ClassVar[int]
+    _candidate_name_excluded: Callable[[str], bool] | None = None
+
     scopes: tuple[CanonicalTranscriptScope, ...]
     _records: dict[SessionCandidateRefV1, RecordT]
     _lock: asyncio.Lock
@@ -1090,11 +1134,17 @@ class _CanonicalTranscriptCatalogMethods(
     def _compatibility_id(self) -> str:
         return self._hosted_identity.compatibility_id
 
+    def _catalog_error_class(self) -> type[RuntimeError]:
+        return self._catalog_error_type
+
+    def _maximum_transcript_bytes(self) -> int:
+        return self._catalog_transcript_budget
+
     def _maximum_candidates(self) -> int:
-        raise NotImplementedError
+        return self._catalog_candidate_limit
 
     def _discovery_bytes(self) -> int:
-        raise NotImplementedError
+        return self._catalog_discovery_budget
 
     def _create_identity(self, request: SessionCreateRequestV1) -> str:
         return self._hosted_identity.create_identity(request)
@@ -1216,7 +1266,7 @@ class _CanonicalTranscriptCatalogMethods(
         return self._make_hosted_record(scope, path, revision, header, identity, compatibility, operation)
 
     def _candidate_layout(self, directory: Path) -> AgentTranscriptFileLayout:
-        return AgentTranscriptFileLayout(directory)
+        return AgentTranscriptFileLayout(directory, excluded_candidate_name=self._candidate_name_excluded)
 
     def _header_read_context(self) -> tuple[bool, threading.Event | None]:
         return self._owned_factory is not None, None

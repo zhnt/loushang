@@ -25,6 +25,8 @@ ConfigPath = str | Path | Literal[False] | None
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
 _ConfigurationT = TypeVar("_ConfigurationT")
 _ConfigurationCo = TypeVar("_ConfigurationCo", covariant=True)
+_CatalogT = TypeVar("_CatalogT")
+_CatalogCo = TypeVar("_CatalogCo", covariant=True)
 _DefinitionContra = TypeVar("_DefinitionContra", bound=LanguageServerDefinition, contravariant=True)
 
 
@@ -51,16 +53,16 @@ class _AdmissionRecord(Protocol):
 _RecordT = TypeVar("_RecordT", bound=_AdmissionRecord)
 
 
-class _DiscoverSessionDefinitions(Protocol[_DefinitionT]):
+class _DiscoverWorkspaceCatalog(Protocol[_DefinitionContra, _CatalogCo]):
     def __call__(
         self,
         *,
         workspace_root: str | Path,
         baseline_environment: Mapping[str, str],
-        explicit_definitions: Iterable[_DefinitionT],
+        explicit_definitions: Iterable[_DefinitionContra],
         global_config_path: ConfigPath,
         project_config_path: ConfigPath,
-    ) -> tuple[_DefinitionT, ...]: ...
+    ) -> _CatalogCo: ...
 
 
 def language_server_config_paths(
@@ -132,15 +134,15 @@ def default_language_server_environment(
         if name in _BASELINE_ENVIRONMENT_NAMES and isinstance(value, str)
     }
 
-class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
-    """Keep the startup inputs and reopen settings for an on-demand generation."""
+class WorkspaceLanguageServerDiscovery(Generic[_DefinitionT, _CatalogT]):
+    """Read one workspace catalog and retain inputs for a later generation."""
 
     def __init__(
         self,
         *,
         workspace: Callable[[], str | Path],
         config_paths: Callable[[], tuple[ConfigPath, ConfigPath]],
-        discover: _DiscoverSessionDefinitions[_DefinitionT],
+        discover: _DiscoverWorkspaceCatalog[_DefinitionT, _CatalogT],
         baseline_environment: Mapping[str, str] | None,
         explicit_definitions: Iterable[_DefinitionT],
         default_environment: Callable[[], dict[str, str]],
@@ -153,17 +155,14 @@ class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
         self._config_paths = config_paths
         self._discover = discover
 
-    def startup(self, *, eager: bool) -> tuple[_DefinitionT, ...]:
-        paths = self._config_paths()
-        return self._read(paths) if eager else ()
-
-    def current(self) -> tuple[_DefinitionT, ...]:
+    def current(self) -> _CatalogT:
         return self._read(self._config_paths())
 
     def bind_configurations(
         self,
         build: _BuildSessionConfiguration[_DefinitionT, _ConfigurationT],
         *,
+        read_definitions: Callable[[_CatalogT], tuple[_DefinitionT, ...]],
         eager: bool,
         enabled: bool = True,
         reader_override: object | None = None,
@@ -172,7 +171,8 @@ class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
         """Freeze initial definitions and let each deferred generation reread them."""
         if enabled and reader_override is not None:
             raise ValueError(workspace_reader_error)
-        initial_definitions = self.startup(eager=eager)
+        paths = self._config_paths()
+        initial_definitions = read_definitions(self._read(paths)) if eager else ()
 
         def configure(definitions: tuple[_DefinitionT, ...]) -> _ConfigurationT:
             return build(
@@ -180,9 +180,9 @@ class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
                 baseline_environment=self.baseline_environment,
             )
 
-        return lambda: configure(initial_definitions), lambda: configure(self.current())
+        return lambda: configure(initial_definitions), lambda: configure(read_definitions(self.current()))
 
-    def _read(self, paths: tuple[ConfigPath, ConfigPath]) -> tuple[_DefinitionT, ...]:
+    def _read(self, paths: tuple[ConfigPath, ConfigPath]) -> _CatalogT:
         global_config, project_config = paths
         return self._discover(
             workspace_root=self._workspace(),

@@ -10,20 +10,11 @@ from functools import partial
 from os import stat_result
 from pathlib import Path
 from types import TracebackType
-from typing import ClassVar, Generic, Protocol, TypeVar
+from typing import ClassVar, Generic, TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
 _BindingT = TypeVar("_BindingT")
-_QueryT = TypeVar("_QueryT", covariant=True)
-_RequestT = TypeVar("_RequestT")
-_ResultT = TypeVar("_ResultT")
-
-
-class OpenWorkspaceQuery(Protocol[_QueryT]):
-    def __call__(
-        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
-    ) -> _QueryT: ...
 
 
 _UNICODE_SPACES_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
@@ -315,17 +306,6 @@ class _BoundWorkspaceDirectory:
             self.workspace, self.workspace_identity, changed=self._workspace_change_error,
             translate_os_errors=self._translate_workspace_os_errors,
         )
-
-    def _project_workspace_query(
-        self,
-        bind: OpenWorkspaceQuery[_BindingT],
-        request: Callable[[], _RequestT],
-        project: Callable[[_BindingT, _RequestT], _ResultT],
-    ) -> _ResultT:
-        """Bind and project under the original workspace identity."""
-        require_current = self._assert_workspace_identity
-        with WorkspaceOperationGuard(require_current):
-            return project(bind(self.workspace, workspace_guard=require_current), request())
 
 
 _WorkspaceProductLayoutT = TypeVar("_WorkspaceProductLayoutT")
