@@ -99,9 +99,10 @@ def test_G11_DEPENDENCY_GRAPH_appservice_is_product_and_process_neutral() -> Non
 
 def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     imports = _imports(CODING_ADAPTER)
-    assert _imports_prefix(imports, "loushang.appservice")
+    assert not _imports_prefix(imports, "loushang.appservice")
     assert _imports_prefix(imports, "loushang.apphost")
     control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
+    assert "loushang.appservice.resume_ports" in control_imports
     assert "loushang.harness.events" in control_imports
     assert "loushang.harness.session" in control_imports
     for forbidden in (
@@ -125,7 +126,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/integrations/_foreground_application.py"),
     }
     assert consumers - optional_shared == {
-        CODING_ADAPTER,
         Path("src/loushang/apphost/application.py"),
         Path("src/loushang/apphost/continuity.py"),
         Path("src/loushang/apphost/foreground.py"),

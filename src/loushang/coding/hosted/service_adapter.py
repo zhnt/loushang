@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
-from typing import Protocol
 
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1 as CodingHostedEventProjectionV1,
@@ -13,13 +11,23 @@ from loushang.apphost.integrations._session_projection import (
     CodingHostedSnapshotProjectionV1 as CodingHostedSnapshotProjectionV1,
 )
 from loushang.apphost.integrations.session_control import (
-    _HostedBinding,
-    _SessionServiceAdapter,
-    read_hosted_interactive_goal_recovery,
-    unavailable_goal_recovery,
+    CodingHostedSessionBindingV1 as CodingHostedSessionBindingV1,
+)
+from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionV1 as CodingHostedSessionV1,
+)
+from loushang.apphost.integrations.session_control import (
+    ResumeInputLookupQueryV1 as ResumeInputLookupQueryV1,
+)
+from loushang.apphost.integrations.session_control import (
+    ResumeInputLookupResultV1 as ResumeInputLookupResultV1,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedInteractiveGoalExecution as _HostedInteractiveGoalExecution,
+)
+from loushang.apphost.integrations.session_control import (
+    read_hosted_interactive_goal_recovery,
+    unavailable_goal_recovery,
 )
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
@@ -31,52 +39,6 @@ from loushang.appserver.protocol import (
 from loushang.appserver.protocol import (
     UserChoicePromptV1 as UserChoicePromptV1,
 )
-from loushang.appservice.resume_ports import (
-    ResumeInputLookupQueryV1,
-    ResumeInputLookupResultV1,
-)
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
-
-
-class CodingHostedSessionBindingV1(
-    _HostedBinding[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
-    Protocol,
-):
-    """Owned Product binding returned by canonical create/resume composition."""
-
-
-class CodingHostedSessionV1(
-    _SessionServiceAdapter[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1]
-):
-    """Product identity/projections over the existing Session control bridge."""
-
-    __slots__ = ()
-    _product_id = CODING_PRODUCT_ID
-    _product_label = "Coding"
-    _snapshot_type = CodingHostedSnapshotProjectionV1
-    _event_type = CodingHostedEventProjectionV1
-    _remember_global_model = logging.getLogger(__name__)
-
-    def __init__(self, binding: CodingHostedSessionBindingV1, *,
-        execution_submission: bool = False,
-    ) -> None:
-        super().__init__(binding, execution_submission=execution_submission)
-
-    async def lookup_resume_input(
-        self, query: ResumeInputLookupQueryV1,
-    ) -> ResumeInputLookupResultV1:
-        """Adapt the optional Product observation; scoped service owns reads."""
-
-        from loushang.harness.transcript._coding_resume_input_lookup import (
-            CodingResumeInputLookupQueryV1,
-            CodingResumeInputLookupResultV1,
-        )
-
-        return await self._lookup_resume_input(
-            query, make_query=CodingResumeInputLookupQueryV1,
-            result_type=CodingResumeInputLookupResultV1,
-        )
-
 
 _MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 unavailable_recovery = unavailable_goal_recovery

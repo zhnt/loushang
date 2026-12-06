@@ -66,16 +66,18 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     session_identity_matches_open,
 )
 from loushang.apphost.integrations._session_projection import (
-    _EventProjection as _EventProjection,
-)
-from loushang.apphost.integrations._session_projection import (
-    _HostedApprovalPresentation as _HostedApprovalPresentation,
-)
-from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
     _HostedDeferredPresentation,
     observe_hosted_goal_batches,
     observe_hosted_work_run,
     uses_automatic_title,
+)
+from loushang.apphost.integrations._session_projection import (
+    _EventProjection as _EventProjection,
+)
+from loushang.apphost.integrations._session_projection import (
+    _HostedApprovalPresentation as _HostedApprovalPresentation,
 )
 from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
@@ -172,6 +174,7 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -605,6 +608,53 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     @classmethod
     def _require_binding(cls, binding: object) -> None:
         _require_hosted_binding(binding, label=cls._product_label)
+
+
+class CodingHostedSessionBindingV1(
+    _HostedBinding[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+    Protocol,
+):
+    """Owned Product binding returned by canonical create/resume composition."""
+
+
+class CodingHostedSessionV1(
+    _SessionServiceAdapter[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1]
+):
+    """Product identity/projections over the existing Session control bridge."""
+
+    __slots__ = ()
+    _product_id = "coding"
+    _product_label = "Coding"
+    _snapshot_type = CodingHostedSnapshotProjectionV1
+    _event_type = CodingHostedEventProjectionV1
+    _remember_global_model = logging.getLogger("loushang.coding.hosted.service_adapter")
+
+    def __init__(self, binding: CodingHostedSessionBindingV1, *,
+        execution_submission: bool = False,
+    ) -> None:
+        super().__init__(binding, execution_submission=execution_submission)
+
+    async def lookup_resume_input(
+        self, query: ResumeInputLookupQueryV1,
+    ) -> ResumeInputLookupResultV1:
+        """Adapt the optional Product observation; scoped service owns reads."""
+
+        from loushang.harness.transcript._coding_resume_input_lookup import (
+            CodingResumeInputLookupQueryV1,
+            CodingResumeInputLookupResultV1,
+        )
+
+        return await self._lookup_resume_input(
+            query, make_query=CodingResumeInputLookupQueryV1,
+            result_type=CodingResumeInputLookupResultV1,
+        )
+
+
+_seen_coding_session_contracts: set[int] = set()
+for _session_contract in (CodingHostedSessionBindingV1, CodingHostedSessionV1):
+    _restore_identity(
+        _session_contract, __name__, "loushang.coding.appservice_adapter", _seen_coding_session_contracts
+    )
 
 
 class _HostedExecutionBinding(Protocol):
