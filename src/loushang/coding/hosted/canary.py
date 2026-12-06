@@ -14,6 +14,12 @@ from loushang.apphost.integrations._coding_explicit_canary import (
     CodingAppHostCanaryRequestV1,
     run_explicit_coding_canary,
 )
+from loushang.apphost.integrations._coding_explicit_canary import (
+    CodingAppHostCanaryOperation as CodingAppHostCanaryOperation,
+)
+from loushang.apphost.integrations._coding_explicit_canary import (
+    CodingAppHostCanaryState as CodingAppHostCanaryState,
+)
 from loushang.apphost.integrations._explicit_canary_state import (
     CodingAppHostCanaryControlError as CodingAppHostCanaryControlError,
 )
