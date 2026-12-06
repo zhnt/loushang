@@ -1,5 +1,19 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Linux 与 Windows Worker 启用决定
+
+Package Product 的既有 Worker authority 持有两平台的决定读取、允许和撤销
+所有者。普通操作员 CLI、Windows 回执以及 Linux 历史保留直接使用共享所有者，
+沿用原选择复核、GC 围栏、原生事实读取和决定日志。Coding 保留产品命令、准入
+与旧导入。两个旧入口的对象身份、方法签名、原模块和 pickle 一致。
+[Worker authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+
+相对 `a8fdb51f6`，Coding 减 67 行、Harness 增 60 行、生产 Python 净减
+7 行。Coding 目录内 28,793 行，加目录外 521 行共 29,314 行，较固定基线
+少 30,153 行，距目标差 14,314 行。迁移前后的同组用例均为 7 项通过、
+9 项跳过，另通过 C50、C54 架构检查及定向 Ruff、mypy。被跳过的宿主用例
+仍需原生平台证据。
+
 ## Goal 历史来源与日志结清
 
 HarnessWork 的既有 Goal Store 创建普通及仓库 Goal 使用的日志和 Transcript
