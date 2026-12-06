@@ -65,7 +65,6 @@ from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation as CodingBuiltinProductCompositionPreparation,
 )
 from loushang.coding.composition.product_capability_plugins import (
-    coding_session_plugin_state_relative_path,
     prepare_coding_product_capability_plugin_composition,
 )
 from loushang.coding.composition.provenance import (
@@ -109,18 +108,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    bind_coding_plugin_enablement_compatibility,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycle,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.prompt.defaults import (
     CODING_KERNEL_SYSTEM_PROMPT,
     DEFAULT_CODING_SYSTEM_PROMPT,
@@ -155,6 +142,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
+from loushang.harness.approval._plugin_resume_parents import (
+    coding_session_plugin_state_relative_path,
+)
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
 )
@@ -167,6 +157,12 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    bind_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.package_product._coding_private_installation import (
     prepare_coding_product_arch_private_data_root,
 )
@@ -228,6 +224,12 @@ from loushang.harness.session.bootstrap_services import (
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,

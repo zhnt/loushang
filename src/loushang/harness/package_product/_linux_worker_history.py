@@ -13,13 +13,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar, cast
+from typing import Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._backup_topology import (
+    CodingWorkerBackupReferenceObservationV1,
+)
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
 from loushang.harness.package_product._posix_worker_snapshots import (
+    _CODING_POSIX_WORKER_SNAPSHOTS,
     PosixProductWorkerSnapshots,
 )
 from loushang.harness.package_product._worker_history_access import (
@@ -35,6 +39,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import (
     PackageEpochRuntimeLeaseRegistry,
     PackageEpochRuntimeQuiescenceV1,
@@ -42,28 +49,52 @@ from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.gated_start import worker_native_group_status_after_restart
-from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-from loushang.harness.worker.history._checkpoint import _CheckpointMethods
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+    SegmentedActivationJournal,
+)
+from loushang.harness.worker.history._anchor import CodingWorkerCheckpointAnchorV1
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._checkpoint import (
+    CodingWorkerHistoryCheckpointV1,
+    _CheckpointMethods,
+)
 from loushang.harness.worker.history._checkpoint_commands import (
     CheckpointCommands,
     _BackupRevision,
 )
-from loushang.harness.worker.history._checkpoint_history import _AnchorT, _CheckpointT
+from loushang.harness.worker.history._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY,
+    _AnchorT,
+    _CheckpointT,
+)
 from loushang.harness.worker.history._cutover import _IndexMethods
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
     is_no_effect_closure,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    _OptInDecisionMethods,
+)
 from loushang.harness.worker.history._opt_in import CurrentOptIn as CurrentOptIn
-from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._preparation import _PreparationIntentMethods
 from loushang.harness.worker.history._prepared import _PreparedMethods
 from loushang.harness.worker.history._publication import HistoryPublication
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
     first_receipt_record,
     historical_opt_in_matches_receipt,
 )
@@ -72,22 +103,29 @@ from loushang.harness.worker.history._retention import (
     BackupObservation,
     GroupStatus,
     RetentionReviewMethods,
+    _AttemptReferenceFields,
     gc_revision_refs,
     matching_attempt_gc_refs,
     receipt_gate_reference_issue,
     registered_repair_matches_no_effect_closure,
 )
+from loushang.harness.worker.history._retention import GroupStatus as GatedGroupStatus
 from loushang.harness.worker.history._retention import (
     attempt_reference as make_attempt_reference,
 )
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
+    CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.harness.worker.history._snapshot_io import (
     SnapshotHistory as SnapshotHistory,
 )
-from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1,
+    GatedRecoveryReviewMethods,
+    _StartGateRecordMethods,
+)
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,
@@ -1414,3 +1452,106 @@ class PosixProductWorkerCheckpoints(Generic[ReviewT, _CheckpointT, _AnchorT]):
             access = PosixProductWorkerHistoryAccess(product)
             with commands.bound(access) as rooted:
                 return commands.rollback(rooted, access=access, captured_store=registry)
+
+
+@compatibility_record
+class CodingWorkerAttemptReferenceV1(_AttemptReferenceFields):
+    """One retained Linux gate intent joined to its exact Product receipt.
+
+    The start-gate journal supplies a durable reference for the ordinary
+    pending Host and the explicit operator query. C5 attempt state remains a
+    separate authority. This projection grants no closure or pruning power.
+    """
+
+    native_platform: Literal["linux"]
+    gate_revision: int
+    gate_phase: Literal["intent", "bound"]
+
+
+@compatibility_record
+class CodingWorkerHistoryRetentionReviewV1(
+    RetentionReviewMethods[CodingWorkerAttemptReferenceV1]
+):
+    gate_record: CodingWorkerStartGateRecordV1 | None
+    receipt_record: CodingWorkerReceiptRecordV1 | None
+    current_opt_in: CodingWorkerOptInDecisionV1 | None
+    group_status: GatedGroupStatus
+    history_stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
+    retained_activation_references: tuple[CodingProductWorkerRetainedAttemptV1, ...]
+    worker_backup_references: CodingWorkerBackupReferenceObservationV1 | None
+
+    _product_id = "coding"
+    _reference_type = CodingWorkerAttemptReferenceV1
+
+
+class CodingWorkerGatedRecoveryError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerGatedRecoveryReviewV1(GatedRecoveryReviewMethods):
+    gate_record: CodingWorkerStartGateRecordV1 | None
+    group_status: GatedGroupStatus
+
+
+def _checkpoint_commands() -> CheckpointCommands[
+    CodingWorkerHistoryCheckpointV1, CodingWorkerCheckpointAnchorV1
+]:
+    return CheckpointCommands(_CODING_CHECKPOINT_HISTORY, _CODING_POSIX_WORKER_SNAPSHOTS)
+
+
+def bind_coding_posix_history_proofs(
+    *,
+    receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory],
+    backup_attestation: Callable[..., BackupObservation],
+) -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
+    """Use the original five streams for checkpoint, GC and recovery proofs."""
+    from ._coding_worker_installed_native import _PRODUCT_NATIVE_RELEASE
+    from ._coding_worker_native_release import CodingWorkerNativeReleaseError
+    from ._posix_worker_journals import (
+        CodingProductWorkerSupervisorJournal,
+        CodingWorkerStartGateJournal,
+    )
+    from ._worker_payload_records import (
+        _CODING_PAYLOAD_STORAGE,
+        CodingWorkerRegisteredPayloadRepairError,
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
+    from ._worker_product_authority import CodingWorkerProductOptInOwner
+
+    return HistoryProofBindings(
+        product_id="coding",
+        product_label="Coding",
+        gates=CodingWorkerStartGateJournal,
+        supervisor=CodingProductWorkerSupervisorJournal.open_current,
+        receipts=receipts,
+        opt_in_type=CodingWorkerOptInJournal,
+        admitted_opt_in=CodingWorkerProductOptInOwner,
+        activation_type=CodingProductWorkerActivationStateJournal,
+        snapshots=_CODING_POSIX_WORKER_SNAPSHOTS,
+        checkpoints=_checkpoint_commands,
+        registered_intent_type=CodingWorkerRegisteredPayloadRepairIntentV1,
+        registered_repair_error=CodingWorkerRegisteredPayloadRepairError,
+        payload=_CODING_PAYLOAD_STORAGE,
+        native_custody=_PRODUCT_NATIVE_RELEASE,
+        native_error=CodingWorkerNativeReleaseError,
+        gated_error=CodingWorkerGatedRecoveryError,
+        gated_review=CodingWorkerGatedRecoveryReviewV1,
+        review=CodingWorkerHistoryRetentionReviewV1,
+        reference=CodingWorkerAttemptReferenceV1,
+        backup_attestation=backup_attestation,
+    )
+
+
+_seen_history_exports: set[int] = set()
+for _history_export, _legacy_module in (
+    (CodingWorkerAttemptReferenceV1, "history_retention"),
+    (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
+    (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
+    (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
+    (_checkpoint_commands, "history_checkpoint"),
+):
+    _restore_identity(
+        _history_export, __name__, f"loushang.coding.package_product_worker_{_legacy_module}",
+        _seen_history_exports,
+    )

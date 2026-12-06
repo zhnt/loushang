@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from loushang.harness.package_product._posix_worker_snapshots import (
-    PosixProductWorkerSnapshots,
+    _CODING_POSIX_WORKER_SNAPSHOTS as _SNAPSHOT_HISTORY,
 )
-from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
 )
@@ -24,11 +23,6 @@ __all__ = [
     "verify_coding_worker_history_stream_extensions_under_gc_guard",
 ]
 
-
-_SNAPSHOT_HISTORY = PosixProductWorkerSnapshots(
-    CodingWorkerHistoryStreamSnapshotV1, _CODING_HISTORY_READER,
-    product_id="coding", product_label="Coding",
-)
 
 read_coding_worker_histories_under_gc_guard = _SNAPSHOT_HISTORY.read_product_histories
 capture_coding_worker_history_streams_under_gc_guard = _SNAPSHOT_HISTORY.capture_product

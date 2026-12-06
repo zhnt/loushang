@@ -34,11 +34,17 @@ from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
-from loushang.harness.worker.history._activation import _RetainedAttemptFields
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+    _RetainedAttemptFields,
+)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._no_effect import is_no_effect_closure
 from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
     _ReceiptRecordMethods,
     is_receipt_fingerprint,
 )
@@ -88,6 +94,9 @@ from loushang.hosting.machine_identity import linux_machine_key
 from loushang.hosting.service_group import linux_current_boot_id
 
 from ._linux_worker_history import (
+    CodingWorkerGatedRecoveryError,
+    CodingWorkerGatedRecoveryReviewV1,
+    CodingWorkerHistoryRetentionReviewV1,
     HistoryProofBindings,
     require_settled_history,
     review_gated_offline,
@@ -97,6 +106,12 @@ from ._linux_worker_history import (
 )
 from ._worker_history_access import (
     PosixProductActivationStateStore,
+)
+from ._worker_payload_records import (
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerRegisteredOrphanReviewV1,
+    CodingWorkerRegisteredPayloadRepairIntentV1,
+    CodingWorkerRegisteredRecoveryError,
 )
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
@@ -113,6 +128,11 @@ HistoryReview = RetentionReviewMethods[AttemptReference]
 HistoryT = TypeVar("HistoryT")
 _CleanupEvidenceT = TypeVar("_CleanupEvidenceT", bound="CleanupEvidenceAuthority")
 _ATTEMPT = re.compile("[0-9a-f]{32}\\Z")
+_POSIX_CLEANUP_HOST_DOMAIN = "loushang.coding.worker.cleanup/v1"
+_POSIX_CLEANUP_AUTHORITY_ID = "coding.posix-worker.cleanup-evidence.v1"
+_POSIX_CLEANUP_AUTHORITY_FINGERPRINT = sha256(
+    b"loushang.coding.posix-worker.cleanup-evidence/v1"
+).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +171,49 @@ class RecoveryBindings(Generic[HistoryT]):
             trusted_evidence_authority_fingerprint=self.evidence_authority_fingerprint,
             state_store=self.state_store_type(product),
         )
+
+
+class CodingWorkerCrashC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class CodingWorkerRegisteredC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+_c5_sdk_exports: set[int] = set()
+for _c5_error, _c5_module in (
+    (CodingWorkerCrashC5SettlementError, "crash_c5_settlement"),
+    (CodingWorkerRegisteredC5SettlementError, "registered_c5_settlement"),
+):
+    _restore_identity(
+        _c5_error, __name__, f"loushang.coding.package_product_worker_{_c5_module}",
+        _c5_sdk_exports,
+    )
+
+
+def bind_coding_registered_recovery(
+    *,
+    history: HistoryProofBindings[HistoryT],
+) -> RecoveryBindings[HistoryT]:
+    """Settle registered attempts through the original Product C5 state owner."""
+    from ._worker_history_access import CodingProductWorkerActivationStateStore
+    return RecoveryBindings(
+        history=history,
+        registered_review=CodingWorkerRegisteredOrphanReviewV1,
+        recovery_error=CodingWorkerRegisteredRecoveryError,
+        registered_c5_error=CodingWorkerRegisteredC5SettlementError,
+        crash_c5_error=CodingWorkerCrashC5SettlementError,
+        evidence_authority_id=_POSIX_CLEANUP_AUTHORITY_ID,
+        evidence_authority_fingerprint=_POSIX_CLEANUP_AUTHORITY_FINGERPRINT,
+        state_store_type=CodingProductWorkerActivationStateStore,
+        host_domain=_POSIX_CLEANUP_HOST_DOMAIN,
+        cleanup_owner_message="Coding Worker cleanup requires its Linux Product owner",
+    )
 
 
 _RegisteredReviewT = TypeVar("_RegisteredReviewT", bound=RegisteredOrphanReviewMethods)
@@ -1962,6 +2025,57 @@ class PosixWorkerGatedRecovery(Generic[HistoryT, _GatedReviewT, _GatedOrphanT]):
                     expected_supervisor_epoch=attempt.supervisor_epoch,
                     failure_code=attempt.failure_code,
                 )
+
+
+@history_record
+class CodingWorkerOrphanRuntimeReviewV1(OrphanGatedRecoveryReviewMethods):
+    """Pre-quiescence join for one crashed Product Worker runtime lease."""
+
+    gated_review: CodingWorkerGatedRecoveryReviewV1
+    receipt_record: CodingWorkerReceiptRecordV1 | None
+    payload_plan: CodingWorkerPayloadDebtPlanV1 | None
+    _product_id = "coding"
+
+
+_restore_identity(
+    CodingWorkerOrphanRuntimeReviewV1, __name__,
+    "loushang.coding.package_product_worker_start_gate_recovery", set(),
+)
+
+
+def bind_coding_posix_recovery(
+    *,
+    history: Callable[[], HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]],
+    custody: PosixProductWorkerPayloadCustody,
+) -> tuple[
+    PosixRegisteredWorkerRecovery[
+        CodingWorkerRegisteredOrphanReviewV1,
+        CodingProductWorkerRetainedAttemptV1,
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    ],
+    PosixWorkerGatedRecovery[
+        CodingWorkerHistoryRetentionReviewV1,
+        CodingWorkerGatedRecoveryReviewV1,
+        CodingWorkerOrphanRuntimeReviewV1,
+    ],
+]:
+    """Bind registered and gated recovery to one current history and payload authority."""
+    return (
+        PosixRegisteredWorkerRecovery(
+            bindings=lambda: bind_coding_registered_recovery(history=history()),
+        ),
+        PosixWorkerGatedRecovery(
+            history=history,
+            custody=custody,
+            gated_review_type=CodingWorkerGatedRecoveryReviewV1,
+            orphan_type=CodingWorkerOrphanRuntimeReviewV1,
+            payload_plan_type=CodingWorkerPayloadDebtPlanV1,
+            error_type=CodingWorkerGatedRecoveryError,
+            error_prefix="coding_worker",
+            abandoned_failure_code="coding_worker_host_lost",
+            receipt_invalid_message="Coding Worker receipt fingerprint is invalid",
+        ),
+    )
 
 
 def _require_receipt_lookup_input(

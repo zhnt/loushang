@@ -14,19 +14,23 @@ CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
+    CODING_ROOT / "package/product_runtime.py": {
+        "loushang.harness.worker.history._opt_in_store",
+    },
+    CODING_ROOT / "cli/package_worker_native.py": {
+        "loushang.harness.worker.history._opt_in_store",
+    },
     # Retained Product inputs use bounded history types at their existing entry points.
     CODING_ROOT / "package/product_preview.py": {
         "loushang.harness.worker.history._opt_in",
+        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / "package/product_worker_windows_crash_recovery.py": {
         "loushang.harness.worker.history._activation",
     },
-    CODING_ROOT / "package/product_worker_windows_opt_in_owner.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.product_facts",
-    },
     CODING_ROOT / "package/product_worker_windows_receipt.py": {
         "loushang.harness.worker.history._receipts",
+        "loushang.harness.worker.history._windows_record_journals",
     },
     CODING_ROOT / "package/product_worker_windows_history_sources.py": {
         "loushang.harness.worker.history._windows_sources",
@@ -40,17 +44,10 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / "package/product_worker_receipt.py": {
-        "loushang.harness.worker.history._read_v2",
-        "loushang.harness.worker.history._receipt_store",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker.product_facts",
-    },
-    # Resume binds to the original C5 owner and reads its existing settlement;
-    # neither consumer introduces a second Worker activation authority.
-    CODING_ROOT / "package/product_worker_resume.py": {
-        "loushang.harness.worker.product_activation",
-        "loushang.harness.worker.contracts",
+        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
@@ -59,7 +56,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.activation_state_journal",
         "loushang.harness.worker.history._activation",
         "loushang.harness.worker.history._activation_store",
-        "loushang.harness.worker.history._read_v2",
     },
     CODING_ROOT / "package/product_worker_activation_base_v2.py": {
         "loushang.harness.worker.activation_state_journal",
@@ -75,6 +71,7 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._snapshot",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
+        "loushang.harness.worker.history._activation",
     },
     CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
         "loushang.harness.worker._segmented_history",
@@ -92,7 +89,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.payload._storage",
     },
     CODING_ROOT / "package/product_worker_registered_recovery.py": {
-        "loushang.harness.worker.history._activation",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
@@ -102,15 +98,11 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.product_activation",
     },
     CODING_ROOT / "package/product_worker_start_gate_journal.py": {
-        "loushang.harness.worker.contracts",
         "loushang.harness.worker.gated_start",
-        "loushang.harness.worker.history._base_codec",
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.history._start_gate_store",
     },
     CODING_ROOT / "package/product_worker_supervisor_journal.py": {
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.history._rooted_supervisor",
     },
     CODING_ROOT / "package/product_worker_supervisor_base_v2.py": {
@@ -118,15 +110,12 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_start_gate_recovery.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_payload.py": {
         "loushang.harness.worker.contracts",
-        "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.journal",
         "loushang.harness.worker.payload._storage",
     },
@@ -153,11 +142,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_windows_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_session_composition.py": {
@@ -178,7 +165,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_payload.py": {
         "loushang.harness.worker._windows_provisioning_journal",
         "loushang.harness.worker.contracts",
-        "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_windows_receipt_journal.py": {
@@ -188,7 +174,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_opt_in_journal.py": {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._windows_record_journals",
-        "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / "package/product_worker_windows_recovery_inventory.py": {
         "loushang.harness.worker._windows_provisioning_journal",
@@ -227,7 +212,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._preview",
     },
     CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.history._snapshot",
         "loushang.harness.worker.history._snapshot_io",
     },
@@ -242,7 +226,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_opt_in.py": {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.product_facts",
     },
     CODING_ROOT / "package/product_worker_opt_in_base_v2.py": {
@@ -257,10 +240,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_checkpoint.py": {
         "loushang.harness.worker.history._windows_sources",
     },
-    CODING_ROOT / 'package/product_worker_windows_reserved_review.py': {
-        'loushang.harness.worker.history._windows_stage_review_wire',
-        'loushang.harness.worker.contracts',
-    },
     CODING_ROOT / "package/product_worker_history_preflight_v2.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._cutover",
@@ -268,19 +247,12 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._publication",
         "loushang.harness.worker.history._read_v2",
     },
-    CODING_ROOT / "package/product_worker_opt_in_owner.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_facts",
-    },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py": {
         "loushang.harness.worker._windows_provisioning_journal",
         "loushang.harness.worker.history._activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
-        "loushang.harness.worker.contracts",
     },
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")
@@ -555,8 +527,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         if path == CODING_ROOT / "package/product_worker_windows_payload.py":
             # The stage format lives behind the shared attempt owner now.
             actual.discard("loushang.harness.worker.payload._windows_stage_io")
-        if path == CODING_ROOT / "package/product_worker_opt_in_owner.py":
-            actual.discard("loushang.harness.worker.history._opt_in")
         record_helpers = {}
         if path.name in windows_wire_records:
             record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}

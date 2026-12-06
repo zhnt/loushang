@@ -119,7 +119,7 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
 
 def read_task_history(session, *, missing_ok: bool = False):
     """Read the original store without obtaining a new execution owner."""
-    from ._goal_store import GoalJournal
+    from loushang.harnesswork.integrations.goal_store import GoalJournal
 
     return read_session_goal_history(
         session_id=session.session_id,

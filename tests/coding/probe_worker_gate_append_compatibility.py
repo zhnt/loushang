@@ -131,9 +131,7 @@ def observe_append(case, root, patch):
                 trace.append("activation-load")
                 raise OSError("stop at original activation load")
 
-        patch.setattr(
-            gate_module, "CodingProductWorkerActivationStateJournal", Activation
-        )
+        patch.setattr(type(journal), "_activation_type", staticmethod(Activation))
     result = None
     error = None
     try:

@@ -1,5 +1,421 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Workspace 语言服务器会话
+
+Coding Capability Provider 直接启动 Harness Workspace 的语言服务器绑定。
+原 Workspace 选择器、进程监督、JSON-RPC、文档版本和诊断所有者继续处理
+启动、查询及退出。Coding 保留服务器准入、配置规则、Tool 文案和提示词。
+原模块通过 SDK 兼容入口转发，其中 12 个模块与实际所有者共用同一对象。
+13 个模块的导出清单、42 个公开对象及方法签名的前后对照一致，旧路径
+pickle 往返与 Workspace 独立冷导入通过。
+[会话绑定](../../../../src/loushang/harness/workspace/process/_lsp_binding.py)
+[原入口](../../../../src/loushang/coding/lsp/_provider_api.py)
+
+相对 `85f4f058a`，Coding 减 922 行，Harness 增 1,092 行，生产
+Python 净增 170 行。Coding 新增 72 行生产源码，包含静态导出、
+SDK 路由和直接调用接线。原实现已退出 12 个旧模块及 Coding 查询工具
+实现，原工具描述继续保留。候选目录内 27,510 行（归属共 28,031 行），
+比当前主线少 2,247 行。生产入口同组回归和冻结探针仍在运行。
+
+固定到迁移前 `fd1350011` 的 Plugin 复验中，两项通过，进程中止恢复在原
+20 秒子进程握手处超时。完整 Plugin 对照两侧仍在运行。
+
+## Plugin 管理启动与 Session 租约
+
+普通启动、配置的 Continuity 和管理命令直接使用 Harness Plugin 生命周期
+绑定。原管理启动租约、Session membership、Owner 证据和变更投影继续使用
+同一组既有对象。Coding 的原模块保留导出，六个迁移对象的签名与名义路径
+对照一致，注解可解析，旧路径的 pickle 往返成功。
+Harness 实现可在 Coding 未加载时独立导入。
+[生命周期绑定](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
+
+相对 `fd1350011`，Coding 减 111 行，Harness 增 182 行，系统生产
+Python 净增 71 行。原兼容模块保留 114 行，公共导出表一致。Plugin 架构
+检查通过 10 项，生命周期和管理回归的同组迁移前后运行仍在进行。
+与该组件独立的候选 Goal、冻结来源和 HarnessWork 回归已通过 97 项。
+目录内 28,432 行，加目录外 521 行共 28,953 行，较当前主线少 1,325 行。
+
+## 会话资源刷新与退役
+
+Harness Session 在原刷新入口读取当前 Capability 和 base 管理租约，先检查
+是否需要重启，再重载设置与 Package 资源根。退役由同一 Session 入口调用既有
+所有者关闭程序，继续按原顺序保留失败后可重试的资源。Coding 提供诊断和产品绑定。
+
+刷新与重启的同组用例在迁移前后各通过 8 项，冻结退役回归通过 120 项，覆盖
+关闭顺序、部分失败、取消与重试。相对此前候选，Coding 减 11 行、Harness
+增 16 行，生产 Python 净增 5 行。公开入口和兼容适配增加 0 行。
+[会话所有者](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+[交付 PR #962](https://github.com/zhnt/loushang/pull/962) 已合并到
+`781ce661a`，38 项 Actions 检查通过，6 项由原路由跳过。控制工作树与
+Harness 集成分支已同步。主线 Coding 归属 30,278 行，较冻结基线减
+29,189 行，距 15,000 行还差 15,278 行。
+
+## 会话运行所有者的预检与认领
+
+Harness Session 按原顺序复核工作区见证、Package 选择及已激活的延迟
+Capability，然后认领准备好的运行所有者。回执与认领均通过原会话的实时
+Capability 读者取得证据。Coding 继续提供重启诊断策略与运行认领标识。
+回执、撤销准入与冻结发布兼容共 59 项通过，Ruff 与定向 mypy 通过。
+
+相对 `13e801c6d`，Coding 减 28 行、Harness 增 15 行，生产 Python
+净减 13 行。目录内 28,554 行，加目录外 521 行共 29,075 行，距目标差
+14,075 行。[会话运行预检](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+## Hosted Resume 读取与脱离 Writer
+
+AppHost 的实时会话绑定负责检查关闭状态和原 Transcript 身份，并调用原
+Transcript 读者。脱离控制器从原历史读取同一条 Resume 记录，在交接完成
+后沿已经发布的实时绑定继续读取。两条路径沿用原记录摘要、尝试投影和
+公开查询类型。脱离模型设置现在由同一控制器读取原 Plan、重验当前准入，
+然后经 Harness 打开原 Writer。原设置提交、历史刷新和关闭继续复用现有所有者。
+
+相对 `08f04ead4`，Coding 减 47 行、AppHost 增 12 行，生产 Python
+净减 35 行。目录内 28,582 行，加目录外 521 行共 29,103 行，较固定基线
+少 30,364 行，距目标差 14,103 行。原入口的 10 项迁移前用例、定向 Ruff
+和 mypy 已通过。读取接管后，同组 10 项与另外 5 项存量输入查找均通过。
+另两项 Hosted 模型设置用例在打开首个新会话时均达到原 60 秒时限。
+迁移前版本 `08f04ead4` 的同组两个用例也达到原时限，超时发生在更靠后的
+步骤。最终 Writer 提交的实时读取用例通过，脱离模型设置用例再次在首个
+新会话打开时达到时限。完整模型设置路径的前后行为仍待核验。
+另有两个定向探针通过，验证原 Plan、原事实输入与 Writer 句柄的传递，
+以及当前准入失效时拒绝打开 Writer。
+[实时读者](../../../../src/loushang/apphost/integrations/_session_projection.py)
+[脱离控制](../../../../src/loushang/apphost/integrations/session_control.py)
+
+## 普通与 Resume 启动回执
+
+Harness Session 使用同一组已绑定的 Catalog、Worker 和发布证据生成普通
+启动与 Resume 的装配回执。原生产入口覆盖的装配选择、准入撤销、提交前后
+失败和取消场景在迁移前后同组各通过 75 项。
+[回执观察与发布](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+## 交付分支的本地复核
+
+交付候选 `67e71f939` 已推送。原 Hosting 检查通过 Ruff 和 41 个源码的
+mypy，运行结果为 520 项通过、58 项跳过、2 项失败。两处失败分别是共享
+LPAC 标识和 AppHost 模块的旧静态清单。修正清单后按原测试文件复测，
+15 项通过。交付候选的 AppService 229 项、HarnessWork 54 项、Agent
+167 项、Foundation 112 项、AppServer 910 项、文档检查 9 项与 CI 路由
+150 项亦已通过。
+在固定的交付候选上，原 Harness 五个失败项与兼容探针共 139 项全部通过。
+原 Harness 完整回归仍在先前的固定工作树运行。
+
+原 Linux Worker 产品 C54 通过 29 项与证据校验。C52 的本地 Make 入口
+沿用 Linux Actions 原选择器，省去单独走 Windows 路线的两项用例。Linux
+C52 复测通过 36 项，所需证据无跳过，证据清单校验通过。
+
+Worker 默认禁用和依赖边界检查的主要扫描由 2,202 次语法解析合并为
+1,061 次。原断言及允许清单沿用，单项复测通过。本机并行负载不同，
+尚无可比的耗时结果。
+
+## POSIX Worker 注册与围栏恢复
+
+Package Product 统一绑定已注册尝试的租约维修、载荷维修、C5 结清和
+启动围栏恢复，复用一份当前历史与载荷读取配置。原清理证据身份、已安装
+原生闭包复核、历史保留与备份策略输入沿原链路使用。Coding 保留产品备份策略、
+回执类型接线与原入口。孤儿审阅记录可由 Harness 冷加载，旧模块与 pickle
+路径仍解析到同一个值。 [POSIX 恢复所有者](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
+
+相对 `6a4f9cc94`，Coding 减 63 行、Harness 增 62 行、生产 Python
+净减 1 行。目录内 28,648 行，加目录外 521 行共 29,169 行，较固定基线
+少 30,298 行，距目标差 14,169 行。迁移前后的同组 209 项回归一致通过，
+另通过 C50、C54 架构检查及定向 Ruff、mypy。
+
+## Windows Worker 离线阶段恢复
+
+Package Product 统一装配阶段审阅、历史读者和原退休所有者，同一份历史读者
+读取它们的结清证明。Coding 提供备份种类策略及原调用名。承诺无原生效果的
+审阅记录和错误归入同一个共享组件，保留旧数据、类型注解和 pickle 路径。
+迁移前同组 54 项通过。迁移后补齐冻结探针发现的历史构造注解，原路径、
+冻结兼容和架构共 306 项通过，定向 Ruff、mypy 通过。
+[阶段恢复绑定](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
+
+相对 `73aa49315`，Coding 减 44 行、Harness 增 61 行、生产 Python
+净增 17 行。Coding 目录内 28,711 行，加目录外 521 行共 29,232 行，
+较固定基线少 30,235 行，距目标差 14,232 行。以上为本地验证，实际
+Windows 宿主运行仍待原生平台证据。
+
+## Worker Resume 原回执结清
+
+Harness Session 的既有 Worker Provider 负责校验恢复意图与原回执的匹配、
+保留原 C5 所有者和映射结清失败。待启动输入、会话装配及发布前的实际检查均
+直接使用共享绑定。旧入口继续导出同一对象。迁移前后的 38 项回归均通过，
+另通过 C50、C51、C54 架构检查及定向 Ruff、mypy。实现的语法树、三个生产
+调用方的非导入代码、旧签名和 pickle 路径对照一致。
+[Worker Provider](../../../../src/loushang/harness/session/_worker_provider.py)
+
+相对 `b8e6d9518`，Coding 减 38 行、Harness 增 56 行、生产 Python 净增
+18 行。Coding 目录内 28,755 行，加目录外 521 行共 29,276 行，较固定基线
+少 30,191 行，距目标差 14,276 行。
+
+## Linux 与 Windows Worker 启用决定
+
+Package Product 的既有 Worker authority 持有两平台的决定读取、允许和撤销
+所有者。普通操作员 CLI、Windows 回执以及 Linux 历史保留直接使用共享所有者，
+沿用原选择复核、GC 围栏、原生事实读取和决定日志。Coding 保留产品命令、准入
+与旧导入。两个旧入口的对象身份、方法签名、原模块和 pickle 一致。
+[Worker authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+
+相对 `a8fdb51f6`，Coding 减 67 行、Harness 增 60 行、生产 Python 净减
+7 行。Coding 目录内 28,793 行，加目录外 521 行共 29,314 行，较固定基线
+少 30,153 行，距目标差 14,314 行。迁移前后的同组用例均为 7 项通过、
+9 项跳过，另通过 C50、C54 架构检查及定向 Ruff、mypy。被跳过的宿主用例
+仍需原生平台证据。
+
+## Goal 历史来源与日志结清
+
+HarnessWork 的既有 Goal Store 创建普通及仓库 Goal 使用的日志和 Transcript
+读者，并直接创建冷读结果与需要重试的清理错误。冷读入口保留原日志路径、
+持久所有者 ID、借用读者的边界与原关闭顺序。Coding 提供允许的历史策略、
+选择证据解码与兼容入口。旧类型和函数与共享实现保持对象同一性。
+[Goal Store](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+
+相对 `2794f4d67`，Coding 减 56 行、HarnessWork 增 65 行、生产
+Python 净增 9 行。Coding 目录内 28,860 行，加目录外 521 行共 29,381 行，
+较固定基线少 30,086 行，距目标差 14,381 行。冻结的迁移前后同组 49 项
+通过。保留旧签名、名义路径、类型注解解析和 pickle，7 个源码文件的 Ruff
+与定向 mypy 通过。
+
+## Hosted Session 桥接与原始 Resume 查询
+
+AppHost 的现有会话控制同时持有具名 Hosted Session 桥接和 Resume 输入
+查询。Coding 保留产品 Goal 读入与旧 SDK 重导出。查询继续通过原作用域
+检查、Transcript 记录映射和关闭门。两个旧会话类型的签名、模块、pickle
+以及查询注解与日志名称对照一致。[会话控制](../../../../src/loushang/apphost/integrations/session_control.py)
+
+相对 `b185ee9d2`，Coding 减 38 行、AppHost 增 50 行、生产 Python 净增
+12 行。Coding 目录内 28,916 行，加目录外 521 行共 29,437 行，较基线少
+30,030 行，距目标差 14,437 行。
+
+交付验证同时定位到会话发布尚未装配时的清理回归。共享 Session 将未装配
+的发布对象和读者初始化为空状态，保留底层原始失败及沙箱关闭顺序。主线
+三个原测试通过，交付提交在相同三个用例均因缺少发布读者提前终止。修复
+候选的清理和冻结发布回归共 123 项通过。固定交付提交的修复分支也通过
+这 123 项，另两个代表性 lmux 用例在主线和修复分支均通过。原交付提交
+`ba01a5d9e` 的完整 Coding 回归结束，4,360 项通过、24 项跳过、21 项
+失败，另有 82 项被选择器排除。失败包括 16 项 lmux、2 项 LSP 输入及
+3 项会话清理。两项 LSP 输入用例在独立正确的主线 editable 环境通过，
+也在修复分支的独立复跑中按原时限通过。其余 14 项 lmux 按原选择器复跑，
+9 项通过，5 项失败。失败集中在真实服务启动。用正确绑定到 `87a5e82bf`
+的独立 editable 环境复跑两项代表用例时，带过期 trace 的服务启动同样没有
+输出可解析的 JSON，空服务启动同样返回 `managed_storage_busy`。这两项
+仍计入本地门槛。完整回归结束后，同两个用例在修复分支上独立复跑，
+均按原时限通过。其余三项尚无对应的主线复测结果。完整回归的
+21 个失败用例已在修复分支按原选择器串行复测，全部通过。修复分支文档检查、
+150 项 CI 路由检查及定向 Ruff、mypy 均通过。AppHost 已有检查清单移除两个
+已经迁走的路径，新位置已由原 AppHost 目录覆盖。复跑通过 Ruff 和 184 个
+源码文件的 mypy。AppHost 回归在 `690c58793` 结束，共 3,255 项通过、
+23 项跳过、2 项失败。Hosted 用户选择的混合工具变体触发原有异步时限，
+同一修复分支定向复跑时三个变体均通过。另一项为 A0.4 静态清单仍指向
+已迁出的身份协议值。现有清单已对新模块逐项核对 `SessionIdentityV1`
+和 `SessionScopeV1`。最新候选和交付分支的定向架构复测均通过。交付
+分支的 G8、G9、G10 用例及清单核验依次通过 20、16、15 项，G10 的
+Linux 已安装 canary 也通过。随后 Harness 门槛的原有 lint 清单发现一条
+保留的恢复探针别名和三处测试导入顺序，修复已推送。复跑通过 Ruff 和
+1,066 个文件的 mypy，Harness 运行时回归仍在进行。
+
+## Hosted 快照与事件契约
+
+AppHost 的现有投影组件同时持有快照、事件的记录定义和入参检查。
+Coding 的 Hosted Session 继续提供产品呈现输入，并从原 SDK 路径重导出
+两个记录。构造签名、字段、名义模块、注解及 pickle 对照一致，AppHost
+投影可冷导入。17 项 AppService 适配和 G11 依赖检查通过。
+[投影所有者](../../../../src/loushang/apphost/integrations/_session_projection.py)
+
+相对 `bec93d890`，Coding 减 23 行、AppHost 增 36 行，生产 Python
+净增 13 行。兼容成本包括原类型重导出和可解析注解所需的协议类型。
+目录内 28,954 行，加目录外 521 行共 29,475 行，较基线少 29,992 行，
+距目标差 14,475 行。
+
+## Package 与 Resume 的 SDK 导入路由去重
+
+63 对 Package 路由和 7 对 Resume 路由共用各自的模块目标声明。
+现有 Harness SDK 导入器继续接收相同路由。对照迁移前的完整映射，
+85 条根路由、2 条所有者覆盖和 154 条别名的键和值均一致。逐对导入
+证明组件路径、旧扁平路径和实际所有者均返回同一模块。24 项公开导出
+和 SDK 预热回归通过。[路由表](../../../../src/loushang/coding/_compat/root_names.py)
+
+相对 `0bd3e9262`，Coding 与全系统生产 Python 均净减 58 行，Harness
+增量为 0。目录内 28,977 行，加目录外 521 行共 29,498 行，较固定基线
+少 29,969 行，距目标差 14,498 行。
+
+## Fenced Package 状态打开与备份拓扑
+
+普通会话打开 fenced Product、插件管理打开状态，均经 Package Product
+绑定同一份 Worker opt-in、GC、desired、管理恢复与私有数据日志。备份
+拓扑的文件名、格式、边界及版本摘要也由 Package Product 固定。Coding
+继续提供允许的备份类型，并保留原状态打开入口。现有 epoch 及日志所有者
+继续执行原重验、恢复和锁顺序。
+[状态绑定](../../../../src/loushang/harness/package_product/_coding_product_state.py)
+[备份拓扑](../../../../src/loushang/harness/package_product/_backup_topology.py)
+
+相对 `ace07b6de`，Coding 减 26 行、Harness 增 93 行，生产 Python 净增
+67 行。保留状态记录名义身份、原打开入口和拓扑测试入口。目录内 29,035 行，加目录外
+521 行共 29,556 行，较基线少 29,911 行，距目标差 14,556 行。
+四个源文件定向类型检查通过。两个旧 SDK 对象的签名、名义模块、注解解析
+和 pickle 往返一致。Harness 状态绑定可独立冷导入。
+迁移前后各通过同一组 84 项拓扑、确认和删除回归。
+三项 Resume 原入口回归通过，覆盖既有及新 epoch 的恢复前准入撤销，以及
+备份 GC 围栏后、发布前的准入撤销。
+
+## 双平台 Worker 会话图准备
+
+普通 Session 启动经原 Worker 选择把 Product 回执所有者、暂存输入类型和
+错误类型交给现有 Harness Session Worker Provider。其固定绑定选择对应的
+原生准备、清理任务和关联标识。Windows 在准备原生资源前复核原 C5 恢复状态
+并要求精确回执所有者。Coding 继续提供 Worker 准入与产品能力 Profile。
+原两份会话图装配退出，公开准备入口沿用原绑定对象与参数。
+[会话图准备](../../../../src/loushang/harness/session/_worker_provider.py)
+
+相对 `21fe1b72c`，Coding 减 24 行、Harness 增 40 行，生产 Python 净增
+16 行。原兼容入口保留两条策略对象引用和 Windows C5 测试错误构造器。
+目录内 29,061 行，加目录外 521 行共 29,582 行。较固定基线少 29,885 行，
+距目标差 14,582 行。迁移前后的六组探针轨迹一致，包括非法图代次、Windows
+C5 未结清拒绝和成功交接。两个旧准备入口的签名相同，关联标识、原生准备
+函数和清理任务标签保持原值。探针在原生执行边界注入结果。
+基线及候选同组 31 项既有回归通过，各跳过 1 项。候选额外通过 C54 架构
+检查。三模块定向类型检查通过。Windows 原生执行仍需既有平台验收。
+
+## 插件启用状态兼容协调
+
+普通会话准备、configured Continuity 和插件管理 CLI 直接调用 Package
+Product 的同一兼容绑定。现有 Plugin Management capture 按原锁顺序读取
+desired 与 migration 日志，现有 Config registry 持有设置所有者缓存、写入
+围栏及逐请求发布。原 Coding 写入器、注册表及固定 capture 绑定的执行体退出。
+CLI 与启动选择继续由 Coding 提供。旧扁平和组件路径指向同一模块，生命周期
+门面保留三个原绑定。[兼容协调绑定](../../../../src/loushang/harness/package_product/_coding_plugin_enablement.py)
+
+相对 `b0e37a295`，Coding 减 160 行，Harness 增 191 行，生产 Python 净增
+31 行。兼容适配为两条路由及三个生命周期重导出。目录内 29,085 行，加目录外
+521 行共 29,606 行，较固定基线少 29,861 行，距目标差 14,606 行。
+六个原接口的签名、类型注解、名义模块及 pickle 往返对照一致。Harness
+实现可独立冷导入。两个既有架构检查及两源文件定向类型检查通过。
+候选 FIFO 回归触发 20 秒子进程时限。用相同生产读入口进行成对冷启动，
+两侧均耗时约 46 秒并以相同的 unsafe 异常拒绝 FIFO；包导入约 38.6 秒
+和 38.8 秒。独立的设置冷读取修复保留原用例时限。
+
+修正候选工作树的 editable 安装后，原报失败的 11 项插件生命周期用例中
+9 项通过。两项跨进程用例在基线和候选均触发 20 秒握手时限。使用原测试
+子进程和独立私有 workspace 运行同一 product-hold 路径，带导入计时的
+基线和候选分别耗时 23.44 秒和 22.38 秒，并发布相同的四个租约字段。
+仅运行这两项候选测试时仍复现原时限。原用例时限和 Windows 平台验收
+口径保持。
+
+## Worker 历史保留证明与注册后恢复
+
+原 Coding 检查点、POSIX 回收历史和注册后恢复入口继续使用同一调用合同。
+Package Product 统一提供检查点命令、快照历史读者、保留证明和 Linux
+注册后恢复绑定。Coding 提供产品准入、备份证明及运行权威输入。历史与恢复
+沿用原持久记录、锁和清理顺序。[历史保留](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+[注册后恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
+
+相对 `396152eb6`，Coding 减 109 行，Harness 增 205 行，生产 Python 净增
+96 行。原固定绑定执行体退出，保留原 SDK 入口和名义身份。目录内 29,245 行，
+加目录外 521 行共 29,766 行。较固定基线少 29,701 行，距目标差 14,766 行。
+基线和候选的相同 103 项回归通过，候选额外两项既有架构检查通过。15 个旧
+SDK 对象的签名、名义模块、类型注解解析结果和适用的 pickle 对照一致。
+Harness 可独立冷导入，两条产品路径复用同一历史快照实例。P1–P4 端到端验收
+及本机未运行的原生平台验证仍待完成。
+
+## Worker 两平台载荷与原生准备绑定
+
+原普通 Session 的 POSIX 和 Windows 准备入口从 Package Product 获得固定载荷、
+C5、Supervisor 和 Windows 启动意图绑定。Windows 继续共用原 payload program、
+历史读者和意图存储。Coding 提供当前候选回执类型、证据、启动门、provisioning
+以及载荷限额；原两套 SDK 路径与生产准备引用同一实例。
+[POSIX 载荷与日志](../../../../src/loushang/harness/package_product/_posix_worker_journals.py)
+[Windows 载荷](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
+[原生准备](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+
+相对 `292432e3e`，Coding 减 68 行、Harness 增 129 行、生产 Python 净增
+61 行。两个原 SDK 门面保留别名与反射能力，保留原生限额的产品输入；旧固定绑定
+执行体退出，未新增平行载荷存储。Coding 目录内 29,354 行，目录外 521 行，归属
+共 29,875 行，较固定基线少 29,592 行，距目标差 14,875 行。七个载荷方法的签名、
+名义身份和 pickle 表现一致。七模块定向类型检查通过，Windows 载荷所有者可独立
+冷导入。原 Windows 冻结探针使用已退出的收据注入点，迁移前后均因该注入点失败。
+改用实际收据所有者后，前后 124 组实际轨迹全部一致，候选 124 项原冻结断言
+全部通过。两侧另各通过 161 项既有回归，候选追加两项架构检查通过。Linux 原生
+Host 用例按现行选择器跳过，Windows 原生平台验收仍待完成。
+
+## Windows Worker 崩溃结清及两平台 C5 状态
+
+Package Product 持有 Windows 崩溃恢复的固定组装、原审查值和两平台 C5 状态
+入口。崩溃恢复仍经同一 native cleanup、Supervisor、Package lease 和 payload
+retirement 所有者，沿用原锁顺序。Coding 继续提供当前 Product 的 cleanup
+evidence 和 stage-retirement 准入。普通 Worker 准备和 POSIX 注册后恢复
+直接打开共享 C5 Store。Windows 历史读取直接复用原两类 Windows Journal。
+[Windows 恢复组装](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
+[POSIX C5](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+[Windows C5](../../../../src/loushang/harness/package_product/_coding_windows_worker_activation_state_journal.py)
+
+相对 `7fa086088`，Coding 减 88 行、Harness 增 125 行、生产 Python 净增
+37 行。其中 C5 兼容入口占 17 行，Windows 崩溃审查的两条旧路径继续提供
+原嵌套类型注解。Coding 目录内 29,422 行，目录外 521 行，归属共 29,943 行，
+比固定基线减 29,524 行，距目标差 14,943 行。13 项 SDK 签名、可解析注解、
+名义身份和 pickle 往返一致，Harness 执行体可独立冷导入。11 个模块的定向类型
+检查通过。迁移前后相同的 8 项定向回归通过，包括崩溃审查、锁内 lease 修复、
+原生结清模拟与回执读取。候选追加的 2 项既有架构检查通过。原生 Windows 用例
+在两侧均跳过，Windows 原生运行及 P1–P4 整体验收仍待完成。
+
+## Worker 七条持久日志的固定绑定
+
+普通候选、原生 Worker CLI 与离线恢复直接取得既有 Harness Journal。POSIX 侧
+包含 opt-in、回执、C5、启动门、Supervisor，Windows 侧包含 opt-in 与回执。
+沿用同一 retained reader、记录 codec、Product 访问与 GC 围栏。Coding 继续提供
+候选选择、准入和 Profile。各日志类的两个原 SDK 路径共用同一实现。
+[POSIX 启动门与 Supervisor](../../../../src/loushang/harness/package_product/_posix_worker_journals.py)
+[POSIX 回执访问](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+[Windows opt-in 和回执](../../../../src/loushang/harness/worker/history/_windows_record_journals.py)
+
+相对 `7350c9052`，Coding 减 160 行、Harness 增 198 行、生产 Python 净增
+38 行。已退出七处 Coding 日志执行或固定绑定，六个独立兼容模块共 103 行，
+原回执模块保留共享类的引入。Coding 目录内 29,510 行，目录外 521 行，归属共
+30,031 行，较固定基线减 29,436 行，距目标差 15,031 行。
+
+原 POSIX opt-in 和回执及受控 Windows 的相同 265 项用例在迁移前后通过。八项
+启动门冻结探针改在实际激活日志绑定处注入故障后通过。Supervisor 的 changed-scope
+冻结探针在迁移前后均多观察到一次 Store 身份读取，原断言保留。八个 SDK 名称的
+签名、注解、codec 类型、旧模块身份及适用的 pickle 一致。24 个模块的类型检查
+通过，Harness 日志可以独立冷导入。Windows 原生执行与 P1–P4 整体验收仍待完成。
+
+## 普通启动与首条 Resume 输入的批准目录
+
+Harness Approval 持有会话批准目录的稳定身份与原生准备。普通启动、首次 Resume
+输入和后续交接走同一目录计算；Harness Session 在首输入确认时准备目录后调用原
+Definition 与 Component 日志校验。产品仍提供受审批准入和 Capability 集合。
+现有 POSIX 私有权限、Windows 私有子目录、无 Plugin 分支和原结清先后顺序沿用。
+[原生批准目录及日志](../../../../src/loushang/harness/approval/_plugin_resume_parents.py)
+[首输入结清](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+相对 `b8f6ef8be`，Coding 减 33 行、Harness 增 49 行、生产 Python 净增 16 行。
+两条旧函数导入通过 6 行显式重导出保留同一实现，删除 Coding 的目录准备与结清包装。
+目录内 29,670 行，加目录外 521 行共 30,191 行，较固定基线少 29,276 行，距目标
+15,191 行。两套导入的名义身份、签名、注解、pickle 和固定会话相对路径一致。
+六个模块的定向类型检查通过，Harness Approval 冷导入无需加载 Coding。
+`ba01a5d9e` 与 `044f16942` 上同一 110 项回归均通过，覆盖首输入、批准日志及
+85 组受控 Windows 目录行为。Windows 原生运行仍待验证。
+
+## Plugin 进程启动标识与 Session 租约
+
+普通 Session 构造、配置式 Continuity 与管理 CLI 共用 Session Plugin Lifecycle 的
+进程启动标识、启动租约、成员策略和 Host 退役策略。配置式 Continuity 与 CLI
+直接取得同一启动对象。继续复用 Package Product 的启动租约恢复和持久化实现。
+Coding 提供首次启用的产品准入、策略、会话名义类型和现行 SDK 入口。
+[共享进程与成员状态](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py)
+[产品生命周期入口](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+
+相对 `ba01a5d9e`，Coding 减 36 行，Harness 增 53 行，系统生产 Python 净增
+17 行。三个原私有绑定名称继续导出既有对象，旧路径无需新模块；本批迁移了
+原启动绑定的唯一执行体。Coding 目录内 29,703 行，加目录外 521 行共 30,224 行，
+比固定基线少 29,243 行，距目标 15,224 行。
+
+相同的 7 项生产入口用例在迁移前后通过，覆盖进程互斥与重试、最后租约释放、
+启动锁故障、显式准备，以及 Continuity 和 CLI 的管理启动清理。现有 10 项
+PLC9A1 架构回归通过。19 项成对观察一致，包括两套导入、可解析注解、
+原有未解析注解、签名、字段、适用的 pickle 和共享启动对象。冷导入共享执行体
+无需加载 Coding。Windows 原生证据及 P1–P4 整体验收仍待完成。
+
 ## POSIX 插件私有归档、删除、恢复与回收
 
 原 `plugin private-data` CLI 和备份 SDK 调用 Harness Package Product 的

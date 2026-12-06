@@ -24,9 +24,6 @@ from loushang.coding.composition.bootstrap import (
     create_resume_agent_session as _create_resume_agent_session,
 )
 from loushang.coding.composition.capability_plugins import CodingResumePluginParents
-from loushang.coding.composition.product_capability_plugins import (
-    prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
-)
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
@@ -45,6 +42,9 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
+from loushang.harness.approval._plugin_resume_parents import (
+    prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
+)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding

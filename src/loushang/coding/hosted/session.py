@@ -63,12 +63,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session import SessionControlPort
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.transcript._coding_resume_input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[
@@ -114,6 +109,7 @@ class CodingRealHostedSessionV1(
     _snapshot_type = CodingHostedSnapshotProjectionV1
     _event_type = CodingHostedEventProjectionV1
     _transcript_manager_type = SessionManager
+    _resume_input_unavailable = CodingHostedCatalogError
     _user_choice_type = HostedUserChoice
     _execution_claimed_message = "Coding Session already has an execution owner"
 
@@ -133,26 +129,6 @@ class CodingRealHostedSessionV1(
             resource_access=resource_access,
             resource_transcript=lambda current: current._coding_session_manager,
         )
-
-    @property
-    def control(self) -> SessionControlPort:
-        return self._session
-
-    @property
-    def current_model(self) -> Model:
-        return self._session.agent.model
-
-    async def lookup_resume_input(
-        self, query: CodingResumeInputLookupQueryV1,
-    ) -> CodingResumeInputLookupResultV1:
-        """Product observation for an already read-authorized Hosted caller.
-
-        This internal port does not negotiate a new client protocol, authorize
-        reads, or infer model outcome from durable message presence.
-        """
-
-        manager = self._require_current_resume_transcript(SessionManager, CodingHostedCatalogError)
-        return await manager.lookup_resume_input(query)
 
     def create_execution_work(
         self, text: str, cancel_requested: Callable[[], bool],

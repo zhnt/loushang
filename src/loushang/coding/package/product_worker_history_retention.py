@@ -7,10 +7,13 @@ lacks an attempt-level closure decision.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.harness.package_product._linux_worker_history import (
+    CodingWorkerAttemptReferenceV1,
+    CodingWorkerHistoryRetentionReviewV1,
     HistoryProofBindings,
+    bind_coding_posix_history_proofs,
     review_history,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -19,78 +22,36 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
 )
 from loushang.harness.worker.history._opt_in import (
-    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1,
 )
 from loushang.harness.worker.history._receipts import (
-    CodingWorkerReceiptRecordV1,
+    CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
 )
 from loushang.harness.worker.history._retention import (
-    GroupStatus as GatedGroupStatus,
-)
-from loushang.harness.worker.history._retention import (
-    RetentionReviewMethods,
-    _AttemptReferenceFields,
+    GroupStatus as _GatedGroupStatus,
 )
 from loushang.harness.worker.history._snapshot import (
-    CodingWorkerHistoryStreamSnapshotV1,
+    CodingWorkerHistoryStreamSnapshotV1 as CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.harness.worker.history._start_gate import (
-    CodingWorkerStartGateRecordV1,
+    CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1,
 )
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
 
 from .product_backup_types import (
-    CodingWorkerBackupReferenceObservationV1,
+    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
+)
+from .product_backup_types import (
     observe_coding_worker_backup_references_under_gc_guard,
 )
-from .product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-    CodingProductWorkerRetainedAttemptV1,
-)
-from .product_worker_opt_in import (
-    CodingWorkerOptInJournal,
-)
-from .product_worker_opt_in_owner import CodingWorkerProductOptInOwner
-from .product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
-
-@compatibility_record
-class CodingWorkerAttemptReferenceV1(_AttemptReferenceFields):
-    """One retained Linux gate intent joined to its exact Product receipt.
-
-    The start-gate journal supplies a durable reference for the ordinary
-    pending Host and the explicit operator query. C5 attempt state remains a
-    separate authority. This projection grants no closure or pruning power.
-    """
-
-    native_platform: Literal["linux"]
-    gate_revision: int
-    gate_phase: Literal["intent", "bound"]
-
-
-@compatibility_record
-class CodingWorkerHistoryRetentionReviewV1(
-    RetentionReviewMethods[CodingWorkerAttemptReferenceV1]
-):
-    gate_record: CodingWorkerStartGateRecordV1 | None
-    receipt_record: CodingWorkerReceiptRecordV1 | None
-    current_opt_in: CodingWorkerOptInDecisionV1 | None
-    group_status: GatedGroupStatus
-    history_stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
-    retained_activation_references: tuple[CodingProductWorkerRetainedAttemptV1, ...]
-    worker_backup_references: CodingWorkerBackupReferenceObservationV1 | None
-
-    _product_id = "coding"
-    _reference_type = CodingWorkerAttemptReferenceV1
+GatedGroupStatus = _GatedGroupStatus
 
 
 def review_coding_product_worker_history_retention(
@@ -110,46 +71,9 @@ __all__ = [
 def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
-    """Bind actual existing owners and pure Product data without reading history."""
-    from loushang.harness.package_product._coding_worker_installed_native import (
-        _PRODUCT_NATIVE_RELEASE,
-    )
-    from loushang.harness.package_product._coding_worker_native_release import (
-        CodingWorkerNativeReleaseError,
-    )
-    from loushang.harness.package_product._worker_payload_records import (
-        _CODING_PAYLOAD_STORAGE,
-        CodingWorkerRegisteredPayloadRepairError,
-        CodingWorkerRegisteredPayloadRepairIntentV1,
-    )
-
-    from .product_worker_history_checkpoint import _checkpoint_commands
-    from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
-    from .product_worker_start_gate_recovery import (
-        CodingWorkerGatedRecoveryError,
-        CodingWorkerGatedRecoveryReviewV1,
-    )
 
-    return HistoryProofBindings(
-        product_id="coding",
-        product_label="Coding",
-        gates=CodingWorkerStartGateJournal,
-        supervisor=CodingProductWorkerSupervisorJournal.open_current,
+    return bind_coding_posix_history_proofs(
         receipts=CodingWorkerProductReceiptOwner._history_for_product,
-        opt_in_type=CodingWorkerOptInJournal,
-        admitted_opt_in=CodingWorkerProductOptInOwner,
-        activation_type=CodingProductWorkerActivationStateJournal,
-        snapshots=_SNAPSHOT_HISTORY,
-        checkpoints=_checkpoint_commands,
-        registered_intent_type=CodingWorkerRegisteredPayloadRepairIntentV1,
-        registered_repair_error=CodingWorkerRegisteredPayloadRepairError,
-        payload=_CODING_PAYLOAD_STORAGE,
-        native_custody=_PRODUCT_NATIVE_RELEASE,
-        native_error=CodingWorkerNativeReleaseError,
-        gated_error=CodingWorkerGatedRecoveryError,
-        gated_review=CodingWorkerGatedRecoveryReviewV1,
-        review=CodingWorkerHistoryRetentionReviewV1,
-        reference=CodingWorkerAttemptReferenceV1,
         backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )

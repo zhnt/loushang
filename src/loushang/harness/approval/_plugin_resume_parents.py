@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Protocol, TypedDict, TypeVar
 
@@ -13,6 +14,9 @@ from loushang.harness.approval.plugin_activation import (
 from loushang.harness.approval.plugin_execution import (
     PluginExecutionDecisionJournal,
     PluginExecutionJournalError,
+)
+from loushang.harness.resources.packages._private_directory import (
+    prepare_product_approval_state_root,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 from loushang.harness.resume_effects import (
@@ -26,6 +30,7 @@ from loushang.harness.resume_effects import (
     bind_native_plugin_resume_parents,
     require_exact_native_resume_effect_owners,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 PLUGIN_DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
 PLUGIN_ACTIVATION_DECISIONS_FILENAME = "activation-decisions.jsonl"
@@ -36,6 +41,32 @@ _OwnerT = TypeVar("_OwnerT", bound=_ResumeEffectOwnerFields)
 class _JournalOptions(TypedDict, total=False):
     clock: Callable[[], int]
     required_writer_capabilities: frozenset[str]
+
+
+def coding_session_plugin_state_relative_path(session_id: str) -> Path:
+    """Return the historical Product Plugin location without creating it."""
+    state_id = sha256(
+        b"loushang.coding-capability-plugin-state/v1\0" + session_id.encode("utf-8")
+    ).hexdigest()
+    return Path("plugin-state", "coding-capability-plugins", state_id)
+
+
+def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
+    """Prepare the canonical native approval root on this host platform."""
+
+    return prepare_product_approval_state_root(
+        state_root, label="Coding Product approval state",
+        windows_leaf="product-private", max_windows_missing=8,
+    )
+
+
+_legacy_layout_module = "loushang.coding._product_capability_plugin_composition"
+_legacy_layout_seen: set[int] = set()
+for _layout_function in (
+    coding_session_plugin_state_relative_path,
+    prepare_coding_product_approval_state_root,
+):
+    _restore_identity(_layout_function, __name__, _legacy_layout_module, _legacy_layout_seen)
 
 
 def plugin_resume_journals(

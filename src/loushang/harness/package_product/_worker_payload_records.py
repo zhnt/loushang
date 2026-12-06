@@ -16,7 +16,9 @@ from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
 from loushang.harness.worker.history._base_codec import retain_history_value_identity
-from loushang.harness.worker.history._receipts import CodingWorkerReceiptRecordV1
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.history._retention import (
     RegisteredOrphanReviewMethods,
     registered_repair_matches_no_effect_closure,

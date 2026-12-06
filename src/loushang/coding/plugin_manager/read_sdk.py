@@ -17,13 +17,6 @@ from loushang.coding.plugin_manager.binding import (
 from loushang.coding.plugin_manager.explanation import (
     bind_coding_plugin_operation_explanation_query,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    matches_coding_workspace_layout,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.plugin_manager.preview import (
     bind_coding_current_preview_query,
 )
@@ -31,6 +24,13 @@ from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
     WorkspacePluginManagementReadClient,
     open_workspace_plugin_management_read_client,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    matches_coding_workspace_layout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management.support_evidence import (
     read_workspace_plugin_support_status,

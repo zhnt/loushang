@@ -19,6 +19,7 @@ from loushang.harnesswork.goal.tasks import (
 from loushang.harnesswork.goal.tasks import (
     host_verification_request as _host_request,  # noqa: F401
 )
+from loushang.harnesswork.integrations.goal_store import open_goal_transcript_reader
 from loushang.harnesswork.integrations.planning import (
     RepositoryBatchPlanningPolicy,
     RepositoryGoalProfile,
@@ -44,7 +45,6 @@ from ._goal_repository_review import REPOSITORY_REVIEW
 from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
-from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
     inspect_verification,
     prepare_coding_repository_check,

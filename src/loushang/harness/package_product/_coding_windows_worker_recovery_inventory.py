@@ -10,12 +10,14 @@ from loushang.harness.package_product._backup_topology import (
 )
 from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
+    open_coding_windows_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
+    CodingWindowsWorkerPayloadInventoryError,
     inspect_windows_worker_payload_stages,
 )
 from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
@@ -25,13 +27,20 @@ from loushang.harness.package_product._windows_worker_history import (
     ObserveWindowsWorkerBackup,
 )
 from loushang.harness.package_product._windows_worker_recovery import (
+    CrashStageRetirementProfile,
     WindowsAttemptGcObservationFields,
+    WindowsProductWorkerCleanupEvidence,
+    WindowsProductWorkerCrashRecovery,
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
-    _OptInHistory,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsProductWorkerPendingLaunchV1,
+    CodingWindowsWorkerPayloadLeaseV1,
+    CodingWindowsWorkerPayloadMaterializationError,
 )
 from loushang.harness.package_product._worker_windows_attempt import (
-    _ReceiptJournalFactory,
+    WindowsProductWorkerPayload,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -44,8 +53,12 @@ from loushang.harness.worker.history._activation import (
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
 from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
-    _ReceiptRecordMethods,
+)
+from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
+    CodingWindowsWorkerReceiptJournal,
 )
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
@@ -112,6 +125,37 @@ class CodingWindowsWorkerOrphanRuntimeReviewV1(_WindowsOrphanRuntimeReviewMethod
     native_job_absent: bool | None = None
 
 
+class CodingWindowsWorkerCrashCleanupReviewError(WorkerOperationError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerCrashCleanupReviewV1:
+    """One time-bound observation; it grants no native cleanup authority."""
+
+    orphan_review: CodingWindowsWorkerOrphanRuntimeReviewV1
+    native_revision: int
+    native_spec_fingerprint: str
+    payload_directory_identity: tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerCrashLeaseRepairReviewV1:
+    """Time-bound evidence; Package rechecks it before appending repair."""
+
+    orphan_review: CodingWindowsWorkerOrphanRuntimeReviewV1
+    native_revision: int
+    native_spec_fingerprint: str
+    payload_directory_identity: tuple[int, int]
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerCrashNativeSettlementV1:
+    attempt_id: str
+    native_revision: int
+    spec_fingerprint: str
+
+
 _RECOVERY_ADMISSION = WindowsRecoveryAdmission(
     CodingWindowsWorkerRecoveryAttemptV1,
     CodingWindowsWorkerRecoveryAdmissionError,
@@ -119,22 +163,23 @@ _RECOVERY_ADMISSION = WindowsRecoveryAdmission(
 )
 
 
-def bind_windows_worker_recovery_inventory(
-    *,
-    opt_in: Callable[..., _OptInHistory],
-    receipt: _ReceiptJournalFactory[_ReceiptRecordMethods],
-    retirement_proofs: Callable[[], WindowsWorkerRetirementProofs],
-    observe_backup: ObserveWindowsWorkerBackup,
-) -> WindowsProductWorkerHistoryJournals[
+_CodingWindowsWorkerHistories = WindowsProductWorkerHistoryJournals[
     CodingWindowsWorkerRecoveryAttemptV1,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     CodingWindowsWorkerAttemptReferenceV1,
     CodingWindowsWorkerAttemptGcObservationV1,
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-]:
+]
+
+
+def bind_windows_worker_recovery_inventory(
+    *,
+    retirement_proofs: Callable[[], WindowsWorkerRetirementProofs],
+    observe_backup: ObserveWindowsWorkerBackup,
+) -> _CodingWindowsWorkerHistories:
     return WindowsProductWorkerHistoryJournals(
-        opt_in=opt_in,
-        receipt=receipt,
+        opt_in=CodingWindowsWorkerOptInJournal,
+        receipt=CodingWindowsWorkerReceiptJournal,
         activation=CodingWindowsWorkerActivationStateJournal,
         supervisor=CodingWindowsProductWorkerSupervisorJournal,
         retained_type=CodingProductWorkerRetainedAttemptV1,
@@ -165,3 +210,69 @@ for _value in (
 _restore_identity(
     CodingWindowsWorkerOrphanRuntimeReviewV1, __name__, "loushang.coding.package_product_worker_windows_orphan_review", _seen
 )
+
+
+for _crash_export, _legacy_module in (
+    (CodingWindowsWorkerCrashCleanupReviewError, "crash_cleanup_review"),
+    (CodingWindowsWorkerCrashCleanupReviewV1, "crash_cleanup_review"),
+    (CodingWindowsWorkerCrashLeaseRepairReviewV1, "crash_lease_repair"),
+    (CodingWindowsWorkerCrashNativeSettlementV1, "crash_native_settlement"),
+):
+    _restore_identity(
+        _crash_export, __name__,
+        f"loushang.coding.package_product_worker_windows_{_legacy_module}", _seen,
+    )
+
+
+def bind_coding_windows_worker_crash_recovery(
+    *,
+    evidence_type: type[WindowsProductWorkerCleanupEvidence],
+    stage_retirement: CrashStageRetirementProfile,
+) -> WindowsProductWorkerCrashRecovery:
+    from ._coding_worker_windows_installed_backend import (
+        CodingWindowsWorkerInstalledBackendV1,
+    )
+
+    return WindowsProductWorkerCrashRecovery(
+        record_type=CodingWindowsWorkerCrashLeaseRepairReviewV1,
+        cleanup_type=CodingWindowsWorkerCrashCleanupReviewV1,
+        cleanup_error=CodingWindowsWorkerCrashCleanupReviewError,
+        cleanup_error_prefix="coding_worker_crash_cleanup",
+        read_backend=CodingWindowsWorkerInstalledBackendV1._read,
+        settlement_type=CodingWindowsWorkerCrashNativeSettlementV1,
+        evidence_type=evidence_type,
+        state_store=open_coding_windows_product_worker_activation_state_store,
+        stage_retirement=stage_retirement,
+    )
+
+
+def bind_coding_windows_payload(
+    *,
+    receipt_owner_type: type[object],
+    histories: _CodingWindowsWorkerHistories,
+    limits: Callable[[], tuple[int, int]],
+) -> WindowsProductWorkerPayload[
+    CodingWindowsWorkerPayloadLeaseV1,
+    CodingWindowsProductWorkerPendingLaunchV1,
+    CodingWindowsWorkerRecoveryAttemptV1,
+]:
+    from ._coding_worker_windows_installed_backend import (
+        CodingWindowsWorkerInstalledBackendError,
+    )
+
+    return WindowsProductWorkerPayload(
+        receipt_owner_type=receipt_owner_type,
+        lease_type=CodingWindowsWorkerPayloadLeaseV1,
+        pending_type=CodingWindowsProductWorkerPendingLaunchV1,
+        histories=histories,
+        limits=limits,
+        error_type=CodingWindowsWorkerPayloadMaterializationError,
+        error_prefix="coding_worker_payload",
+        stale_errors=(
+            CodingWorkerReceiptError,
+            CodingWindowsWorkerInstalledBackendError,
+            CodingWindowsWorkerPayloadMaterializationError,
+            CodingWindowsWorkerPayloadInventoryError,
+        ),
+        stale_message="Coding Windows Product Worker selection changed",
+    )

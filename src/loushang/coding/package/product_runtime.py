@@ -18,14 +18,12 @@ from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     FencedProductSourceCatalogs,
-    FencedProductStateOwners,
     LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     bind_fenced_product_session_owner,
     bind_product_workspace_witness,
     open_fenced_product_application,
-    open_fenced_product_management_state,
 )
 from loushang.harness.package_product._coding_legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
@@ -57,7 +55,13 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_posix_private_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
+    CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_product_state import (
+    CodingPackageProductStateOwners as CodingPackageProductStateOwners,
+)
+from loushang.harness.package_product._coding_product_state import (
+    open_coding_package_management_state,
 )
 from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
@@ -103,6 +107,9 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingResumeEffectOwnerV1,
 )
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal as CodingWorkerOptInJournal,
+)
 
 from ..control.settings_store import (
     default_global_settings_path,
@@ -121,7 +128,6 @@ from .legacy_data_trust import (
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
-from .product_worker_opt_in import CodingWorkerOptInJournal
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
@@ -156,16 +162,6 @@ _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
 
-@dataclass(frozen=True, slots=True)
-class CodingPackageProductStateOwners(
-    FencedProductStateOwners[CodingWorkerOptInJournal, CodingArchPrivateDataDeletionJournal]
-):
-    """Bind Coding's native journals to the shared fenced Product state."""
-
-    worker_opt_in: CodingWorkerOptInJournal
-    private_data_deletion: CodingArchPrivateDataDeletionJournal
-
-
 def open_coding_package_product_state(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: (
@@ -177,18 +173,12 @@ def open_coding_package_product_state(
 ) -> CodingPackageProductStateOwners:
     """Open durable Product owners only for this workspace's fenced Store."""
 
-    return open_fenced_product_management_state(
-        epoch_runtime,
+    return open_coding_package_management_state(
         lifecycle,
-        layout_type=CodingPluginLifecycleStateLayout,
-        resolve_layout=resolve_coding_package_epoch_layout,
-        worker_opt_in_journal=CodingWorkerOptInJournal,
-        deletion_journal=CodingArchPrivateDataDeletionJournal,
-        state_type=CodingPackageProductStateOwners,
+        epoch_runtime,
         validate_topology=ensure_coding_product_backup_types,
         before_recovery=before_recovery,
         require_current_admission=require_current_admission,
-        product_label="Coding",
     )
 
 

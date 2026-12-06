@@ -35,13 +35,23 @@ from loushang.harness.capabilities.provider_selection import (
     ResolvedCapabilityProviderSet,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session.capability_composition_inputs import (
     PreparedSessionWorkerCapabilityComponent,
     SessionCapabilityCompositionInputs,
     SessionCapabilityWorkerComponentRequest,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+)
 from loushang.harness.worker._ordinary_prepare import (
     _NativeWorkerAttempt,
+    _prepare_posix_native_worker,
+    _prepare_windows_native_worker,
     _ResumeBinding,
 )
 from loushang.harness.worker.capability_query import (
@@ -54,6 +64,7 @@ from loushang.harness.worker.capability_query import (
     _binding_for_worker,
     bind_capability_query_worker_adapter,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 from loushang.harness.worker.payload._selected_payload import _PendingPayload
 from loushang.harness.worker.product_activation import (
@@ -677,8 +688,93 @@ class PendingWorkerSessionPolicy:
         return self.error_type(f"{self.error_prefix}_pending_{code}")
 
 
+class CodingWorkerResumeParentError(WorkerOperationError):
+    pass
+
+
+def _parent_failure(code: str) -> CodingWorkerResumeParentError:
+    return CodingWorkerResumeParentError("coding_worker_resume_" + code)
+
+
+class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
+    """Bind Coding intent policy to the original Worker C5 settlement owner."""
+
+    _invalid_settlement_inputs = "Coding Worker Resume settlement inputs are invalid"
+    _invalid_settlement_owner = "Coding Worker Resume settlement owner is invalid"
+    _settlement_failure = staticmethod(_parent_failure)
+
+    def require_current(self, attempt: CodingActivationAttemptV2) -> None:
+        """Require sealed exact membership and current live or cleanup proof."""
+
+        _require_coding_worker_resume_settlement(attempt, self, require_unique=False)
+
+
+def _require_coding_worker_resume_settlement(
+    attempt: CodingActivationAttemptV1,
+    settlement: CodingWorkerResumeSettlementBinding | None,
+    *,
+    require_unique: bool = True,
+) -> None:
+    _WorkerResumeSettlementMethods.require_intent_settlement(
+        attempt if type(attempt) is CodingActivationAttemptV2 else None,
+        settlement,
+        require_unique=require_unique,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
+        failure=lambda _code: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
+    )
+
+
+for _settlement_export in (
+    CodingWorkerResumeParentError,
+    CodingWorkerResumeSettlementBinding,
+    _parent_failure,
+    _require_coding_worker_resume_settlement,
+):
+    _restore_identity(
+        _settlement_export, __name__, "loushang.coding.package_product_worker_resume", set(),
+    )
+
+
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
+
+
+def bind_coding_pending_worker_session_inputs(
+    *,
+    bind_session_inputs: Callable[
+        ..., _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]
+    ],
+    receipt_owner_type: type[_ReceiptOwnerT],
+    pending_launch_type: type[_PendingLaunchT],
+    error_type: type[RuntimeError],
+    require_windows_activation_recovered: Callable[..., None] | None = None,
+) -> _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]:
+    """Bind native preparation and release to one explicit Worker route."""
+    windows = require_windows_activation_recovered is not None
+    platform_tag = "windows-" if windows else ""
+    label = "Windows Worker" if windows else "Coding Worker"
+    policy = PendingWorkerSessionPolicy(
+        invalid_generation=f"{label} graph generation is invalid",
+        error_type=error_type,
+        error_prefix="coding_worker",
+        task_name_prefix=f"coding-{platform_tag}worker-release-",
+        correlation_id=f"coding-product-{platform_tag}worker-ordinary-session",
+        cleanup_note=f"{label} pending graph cleanup also failed: ",
+    )
+    return bind_session_inputs(
+        receipt_owner_type=receipt_owner_type,
+        pending_launch_type=pending_launch_type,
+        native_prepare=_prepare_windows_native_worker if windows else _prepare_posix_native_worker,
+        policy=policy,
+        require_recovered=(
+            partial(
+                require_windows_activation_recovered,
+                failure=partial(policy.failure, "c5_owner_requires_recovery"),
+            )
+            if require_windows_activation_recovered is not None else None
+        ),
+        require_bound_receipt_owner=windows,
+    )
 
 
 @dataclass(frozen=True, slots=True)

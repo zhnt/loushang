@@ -17,7 +17,7 @@ CLI_LISTING = Path("src/loushang/harness/cli/plugin_listing.py")
 CLI_TOGGLES = Path("src/loushang/harness/cli/resource_toggles.py")
 CLI_PROFILE = Path("src/loushang/harness/cli/profile.py")
 CODING_BINDING = Path("src/loushang/coding/plugin_manager/binding.py")
-CODING_COMPATIBILITY = Path("src/loushang/coding/plugin_manager/enablement_compatibility.py")
+CODING_COMPATIBILITY = Path("src/loushang/harness/package_product/_coding_plugin_enablement.py")
 CODING_BOOTSTRAP = Path('src/loushang/coding/composition/bootstrap.py')
 CODING_CONTINUITY = Path('src/loushang/coding/composition/continuity.py')
 INSTALLED_CONTINUITY = Path(
@@ -32,7 +32,7 @@ DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/ledger.py")
 ENABLEMENT_MIGRATION = Path(
     "src/loushang/harness/plugin_management/enablement_migration.py"
 )
-CODING_LIFECYCLE = Path("src/loushang/coding/plugin_manager/lifecycle.py")
+CODING_LIFECYCLE = Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py")
 ENABLEMENT_CAPTURE = Path(
     "src/loushang/harness/plugin_management/_enablement_capture.py"
 )
@@ -68,7 +68,7 @@ def test_plc9a1_contract_and_new_owner_sites_are_indexed() -> None:
         "enablement_migration.py::PluginEnablementCompatibilityProjector" in inventory
     )
     assert (
-        "plugin_manager/enablement_compatibility.py::"
+        "package_product/_coding_plugin_enablement.py::"
         "CodingPluginEnablementCompatibilityWriter" in inventory
     )
     assert "build_coding_plugin_management_cli_binding" in inventory
@@ -259,7 +259,7 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
     assert "_authority=self._engine_authority" in config_runtime
     assert 'lock_suffix=".config.lock"' in config_file_transaction
     assert "def build_coding_plugin_management_application(" in lifecycle
-    assert "def project_coding_plugin_enablement_compatibility(" in lifecycle
+    assert "def project_coding_plugin_enablement_compatibility(" in compatibility
     assert "not _has_trailing_newline(raw)" in journal
 
 

@@ -12,23 +12,25 @@ from loushang.coding.package.management_binding import (
     _coding_cli_profile,
     _ProductCliOwner,
 )
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    bind_coding_plugin_enablement_compatibility,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    _MANAGEMENT_STARTUP,
-    build_coding_plugin_management_application,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
     WorkspacePluginManagementCli,
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    bind_coding_plugin_enablement_compatibility,
 )
 from loushang.harness.plugin_management.configured_sources import (
     ConfiguredPluginSourceProjection,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_management_application,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _MANAGEMENT_STARTUP,
 )
 
 

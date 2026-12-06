@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.coding.package.product_worker_activation_state import (
-    CodingWindowsWorkerActivationStateStore,
-    open_coding_product_worker_activation_state_store,
-)
 from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
 )
@@ -27,10 +23,6 @@ from loushang.coding.package.product_worker_query_consumer import (
 from loushang.coding.package.product_worker_receipt import (
     open_coding_product_selected_worker_receipt_owner as open_coding_product_selected_worker_receipt_owner,
 )
-from loushang.coding.package.product_worker_resume import (
-    CodingWorkerResumeSettlementBinding,
-    _parent_failure,
-)
 from loushang.coding.package.product_worker_session_composition import (
     _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
@@ -38,40 +30,30 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.coding.package.product_worker_start_gate import (
     CodingProductWorkerStartGate,
 )
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
-)
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
-)
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    _INTENT_RECORDS,
 )
 from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROGRAM
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
-    CodingWindowsProductWorkerSupervisorJournal,
-)
 from loushang.harness.package_product._worker_product_authority import (
-    _PosixWorkerPreparationBindings,
-    _WindowsWorkerPreparationBindings,
+    bind_coding_posix_worker_preparation,
+    bind_coding_windows_worker_preparation,
+)
+from loushang.harness.session._worker_provider import (
+    CodingWorkerResumeSettlementBinding,
+    _parent_failure,
 )
 
-_POSIX_PREPARATION = _PosixWorkerPreparationBindings(
-    open_state=open_coding_product_worker_activation_state_store,
-    open_supervisor=CodingProductWorkerSupervisorJournal.open_current,
+_POSIX_PREPARATION = bind_coding_posix_worker_preparation(
     evidence=CodingPosixWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_CUSTODY,
     start_gate=CodingProductWorkerStartGate,
 )
-_WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
-    open_state=CodingWindowsWorkerActivationStateStore,
-    open_supervisor=CodingWindowsProductWorkerSupervisorJournal,
+_WINDOWS_PREPARATION = bind_coding_windows_worker_preparation(
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_PROGRAM,
-    commit_intent=_INTENT_RECORDS.commit_bound,
     open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
 )
 

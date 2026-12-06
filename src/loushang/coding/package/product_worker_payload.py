@@ -13,11 +13,13 @@ from typing import cast as cast
 from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
-from loushang.harness.package_product._linux_worker_recovery import (
-    PosixProductWorkerPayloadCustody,
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingPosixPayloadProgram,
+    CodingProductWorkerSupervisorJournal,
+    bind_coding_posix_payload,
 )
 from loushang.harness.package_product._worker_payload_records import (
-    _CODING_PAYLOAD_STORAGE as _STORAGE,
+    _CODING_PAYLOAD_STORAGE as _STORAGE,  # noqa: F401 (legacy import)
 )
 from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPayloadLeaseV1 as CodingProductWorkerPayloadLeaseV1,
@@ -49,9 +51,6 @@ from loushang.harness.worker.contracts import (
 from loushang.harness.worker.contracts import (
     WorkerRuntimeBindingV1 as WorkerRuntimeBindingV1,
 )
-from loushang.harness.worker.history._receipts import (
-    CodingWorkerReceiptError,
-)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
@@ -66,39 +65,19 @@ from loushang.harness.worker.payload._storage import (
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
-from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
 open_coding_product_worker_supervisor_journal = (
     CodingProductWorkerSupervisorJournal.open_current
 )
 
 
-class _CodingPosixPayloadCustody(
-    PosixProductWorkerPayloadCustody[
-        CodingWorkerPayloadDebtPlanV1,
-        CodingWorkerEmptyPayloadDebtPlanV1,
-        CodingWorkerUnmarkedPayloadDebtReviewV1,
-        CodingWorkerPayloadRecoveryReviewV1,
-        CodingProductWorkerPayloadLeaseV1,
-        CodingProductWorkerPendingLaunchV1,
-    ]
-):
+class _CodingPosixPayloadCustody(CodingPosixPayloadProgram):
     __slots__ = ()
     _entry_receipt_owner_type = CodingWorkerProductReceiptOwner
     _entry_label = "Coding Worker"
 
 
-_PAYLOAD_CUSTODY = _CodingPosixPayloadCustody(
-    storage=_STORAGE,
-    supervisor=CodingProductWorkerSupervisorJournal.open_current,
-    recovery_type=CodingWorkerPayloadRecoveryReviewV1,
-    lease_type=CodingProductWorkerPayloadLeaseV1,
-    pending_type=CodingProductWorkerPendingLaunchV1,
-    receipt_error_type=CodingWorkerReceiptError,
-    error_prefix="coding_worker_payload",
-    stale_message="Coding Product Worker selection changed",
-    product_required_message="Coding Worker Product owner is required",
-)
+_PAYLOAD_CUSTODY = bind_coding_posix_payload(_CodingPosixPayloadCustody)
 
 materialize_coding_product_worker_payload = _PAYLOAD_CUSTODY.materialize
 plan_coding_product_worker_pending_launch = _PAYLOAD_CUSTODY.plan

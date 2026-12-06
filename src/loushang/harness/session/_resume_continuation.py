@@ -101,9 +101,9 @@ from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
 from .composition_evidence import (
     CompositionStartupEvidence,
-    _CompositionChoice,
     _FingerprintedComposition,
     composition_receipt_matches,
+    observe_session_composition_evidence,
 )
 
 if TYPE_CHECKING:
@@ -112,10 +112,25 @@ if TYPE_CHECKING:
         InteractiveApprovalResolver,
     )
     from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductBaseSelectionEvidence,
         ProductSessionSelection,
-        SelectionFailure,
+    )
+    from loushang.harness.resource_catalog.product_snapshot_source import (
+        SelectedResourceCompilation,
     )
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+        _PublishedCapabilityComposition,
+    )
+    from loushang.harness.session.plugin_lifecycle._session_lease import (
+        SessionPluginRestartPolicy,
+        _ManagedCapabilitySelection,
+        _ManagementChange,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        _PreparedBasePluginComposition,
+        _WorkerOrdinarySessionBindingMethods,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -858,6 +873,19 @@ class FirstResumeInput(TypedDict, Generic[IntentT, _InputAttemptT]):
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None]
 
 
+class _FirstResumePluginSettlement(Protocol[_FirstResumeAttemptT]):
+    def __call__(
+        self,
+        attempt: _FirstResumeAttemptT,
+        receipt: Mapping[str, object],
+        /,
+        *,
+        state_root: Path,
+        clock: Callable[[], int],
+        allowed_external_owner_ids: frozenset[str],
+    ) -> None: ...
+
+
 class _FirstResumeContinuation(Protocol[_FirstResumeIntentT, _FirstResumeAttemptT, _FirstResumeResultT]):
     def __call__(
         self, **input: Unpack[FirstResumeInput[_FirstResumeIntentT, _FirstResumeAttemptT]],
@@ -941,9 +969,8 @@ async def prepare_first_resume_input(
     attempt_type: type[_InputAttemptT],
     recovery_error: Callable[[str], RuntimeError],
     without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
-    with_plugins: Callable[
-        [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
-    ],
+    with_plugins: _FirstResumePluginSettlement[_InputAttemptT],
+    prepare_plugin_state_root: Callable[[Path], Path],
     require_current: Callable[[_InputAttemptT], None],
     created_at: Callable[[], datetime],
     identify_record: Callable[[_InputReferenceT], str],
@@ -972,7 +999,13 @@ async def prepare_first_resume_input(
     def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
         current = require_attempt(observed)
         if plugin_owners:
-            with_plugins(current, receipt, state_root, clock, external)
+            with_plugins(
+                current,
+                receipt,
+                state_root=prepare_plugin_state_root(state_root),
+                clock=clock,
+                allowed_external_owner_ids=external,
+            )
         else:
             without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
 
@@ -1418,6 +1451,10 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
     _session_startup_evidence: ClassVar[CompositionStartupEvidence]
+    _session_plugin_restart: ClassVar[SessionPluginRestartPolicy]
+    _runtime_claim_prefix: ClassVar[str]
+    _composition_catalog_schema: ClassVar[str]
+    _missing_composition_receipt_plan: ClassVar[str]
     _product_session_selection: ProductSessionSelection
 
     @property
@@ -1457,8 +1494,24 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         await self._record_session_startup()
         self._mark_runtime_preflight_complete()
 
-    def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
+    def _init_resume_runtime_state(
+        self,
+        transcript: ProductTranscriptSession,
+        *,
+        base: ProductBaseSelectionEvidence | None,
+        external: SelectedResourceCompilation[Any] | None,
+        read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
+        read_legacy_base: Callable[[], _PreparedBasePluginComposition[_ManagementChange] | None],
+        read_workspace_witness: Callable[[], _SelectionWitness | None],
+        worker: _WorkerOrdinarySessionBindingMethods | None,
+    ) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._receipt_base = base
+        self._receipt_external = external
+        self._read_prepared_capabilities = read_capabilities
+        self._read_prepared_legacy_base = read_legacy_base
+        self._read_workspace_witness = read_workspace_witness
+        self._receipt_worker = worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()
@@ -1484,22 +1537,32 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _resume_user_input_digest(message: UserMessage) -> str:
         raise NotImplementedError
 
-    def _require_current_runtime_selection(self) -> None:
-        raise NotImplementedError
+    def _prepare_resource_refresh(self) -> None:
+        self._session_plugin_restart.require_management_current(
+            cast("_ManagedCapabilitySelection | None", self._read_prepared_capabilities()),
+            self._read_prepared_legacy_base(),
+            record=self._record_runtime_diagnostic,
+        )
+        super()._prepare_resource_refresh()
 
-    def _check_runtime_selection(
-        self,
-        workspace: _SelectionWitness | None,
-        read_slot: Callable[[], _DeferredSelectionSlot | None],
-        failure: SelectionFailure,
-    ) -> None:
+    async def _dispose_session_runtime_profile(self) -> None:
+        await self._retire_session_profile_owners(
+            diagnostic_prefix=self._session_plugin_restart.product_label,
+        )
+
+    def _require_current_runtime_selection(self) -> None:
+        workspace = self._read_workspace_witness()
         if workspace is not None:
             workspace.assert_current()
+        failure = partial(
+            self._session_plugin_restart.selection_failure,
+            record=self._record_runtime_diagnostic,
+        )
         self._product_session_selection.require_current(
             failure, check_desired=not self._desired_preflight_completed,
         )
         # Resolve the active generation after the package owners have been checked.
-        slot = read_slot()
+        slot = cast("_DeferredSelectionSlot | None", self._deferred_tool_slot)
         active = slot.active if slot is not None else None
         if active is not None:
             from ..package_product._selected_plugin_revisions import (
@@ -1510,13 +1573,22 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 active.assert_current()
 
     def _claim_runtime_owners(self) -> None:
-        raise NotImplementedError
+        from .product_composition_assembly import claim_prepared_session_owners
 
-    def _session_startup_plan(self) -> _CompositionChoice | None:
+        claim_prepared_session_owners(
+            capabilities=self._read_prepared_capabilities(),
+            runtime_claim_id=(
+                self._runtime_claim_prefix + self.session_manager.get_header().conversation_id
+            ),
+            read_legacy_base=self._read_prepared_legacy_base,
+            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
+        )
+
+    def _session_startup_plan(self) -> _FingerprintedComposition | None:
         raise NotImplementedError
 
     def _has_session_startup_worker(self) -> bool:
-        raise NotImplementedError
+        return self._receipt_worker is not None
 
     async def _preflight_worker_preparation(self, catalog_snapshot: object | None) -> None:
         if not self._has_session_startup_worker():
@@ -1558,7 +1630,29 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _build_resume_composition_receipt(
         self, *, prepared_catalog_snapshot: object | None = None,
     ) -> dict[str, object]:
-        raise NotImplementedError
+        """Observe the selected owners without reading history or leasing execution."""
+        plan = self._session_startup_plan()
+        if plan is None:
+            raise ValueError(self._missing_composition_receipt_plan)
+        external = self._receipt_external
+        worker = self._receipt_worker
+        return observe_session_composition_evidence(
+            self._product_session_selection,
+            set_id=plan.set_id,
+            plan_fingerprint=plan.fingerprint,
+            base=self._receipt_base,
+            external=external.product_composition if external is not None else None,
+            capability=self._read_prepared_capabilities(),
+            base_publication=self._base_owner_publication,
+            capability_publication=self._capability_owner_publication,
+            catalog_snapshot=(
+                prepared_catalog_snapshot
+                if prepared_catalog_snapshot is not None
+                else self._resource_catalog_snapshot
+            ),
+            catalog_schema=self._composition_catalog_schema,
+            worker_receipt=worker.activation_receipt if worker is not None else None,
+        )
 
     async def _prepare_resume_runtime_graph(
         self,

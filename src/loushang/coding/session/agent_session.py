@@ -68,9 +68,6 @@ from loushang.coding.lsp.commands import (
 from loushang.coding.lsp.runtime import CodingLspSessionAccess
 from loushang.coding.lsp.status import LspSessionStatus, disabled_lsp_session_status
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
-from loushang.coding.package.product_worker_resume import (
-    _require_coding_worker_resume_settlement,
-)
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.runtime import (
     CodingPackageMaterializer as PackageMaterializer,
@@ -115,10 +112,6 @@ from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
-    SelectionError,
-    SelectionPhase,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
     translate_selection_failure as translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -144,6 +137,9 @@ from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
+from loushang.harness.session._worker_provider import (
+    _require_coding_worker_resume_settlement,
+)
 from loushang.harness.session.bootstrap_construction import (
     initialize_prepared_agent_session,
 )
@@ -151,9 +147,6 @@ from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import (
     ConfiguredSessionCompaction,
     sleep_for_retry,
-)
-from loushang.harness.session.composition_evidence import (
-    observe_session_composition_evidence,
 )
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
@@ -170,7 +163,6 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
-    claim_prepared_session_owners,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
@@ -239,6 +231,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     """Coding content and policy bound to the shared Agent Product session."""
 
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
+    _session_plugin_restart = _PLUGIN_RESTART
+    _runtime_claim_prefix = "coding-session-runtime:"
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _lsp_access: CodingLspSessionAccess | None
@@ -401,12 +395,17 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
         self._coding_base_product_compilation = product_base
         self._coding_session_manager = session_manager
-        self._coding_external_data_product_compilation = (
-            coding_external_data_product_compilation
-        )
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
-        self._init_resume_runtime_state(session_manager)
+        self._init_resume_runtime_state(
+            session_manager,
+            base=product_base,
+            external=coding_external_data_product_compilation,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
+            read_workspace_witness=lambda: self.coding_product_workspace_witness,
+            worker=worker,
+        )
         owner_publication_hooks = self._bind_profile_owner_publications(
             read_base=lambda: self._coding_base_plugin_assembly,
             read_capabilities=lambda: self._coding_capability_plugin_assembly,
@@ -563,41 +562,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             args,
         )
 
-    def _prepare_resource_refresh(self) -> None:
-        _PLUGIN_RESTART.require_management_current(
-            self._coding_capability_plugin_assembly,
-            self._coding_base_plugin_assembly,
-            record=self._record_runtime_diagnostic,
-        )
-        super()._prepare_resource_refresh()
-
-    def _require_current_runtime_selection(self) -> None:
-        self._check_runtime_selection(
-            self.coding_product_workspace_witness,
-            lambda: cast(
-                "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None", self._deferred_tool_slot,
-            ),
-            self._current_selection_failure,
-        )
-
-    def _current_selection_failure(
-        self,
-        phase: SelectionPhase,
-        error: SelectionError,
-        selected: PackageProductSelectedPluginManifestV1 | None,
-    ) -> BaseException:
-        return _PLUGIN_RESTART.selection_failure(
-            phase, error, selected, record=self._record_runtime_diagnostic,
-        )
-
-    def _claim_runtime_owners(self) -> None:
-        claim_prepared_session_owners(
-            capabilities=self._coding_capability_plugin_assembly,
-            runtime_claim_id=f"coding-session-runtime:{self.session_manager.get_header().conversation_id}",
-            read_legacy_base=lambda: self._coding_base_plugin_assembly,
-            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
-        )
-
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_candidate_fingerprint_domain = "loushang.coding-resume-candidate/v1"
@@ -611,12 +575,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         return self._coding_session_manager
 
     _session_startup_evidence = _COMPOSITION_STARTUP
+    _composition_catalog_schema = "loushang.coding-composition-catalog-selection/v1"
+    _missing_composition_receipt_plan = "Coding current composition receipt requires a selected plan"
 
     def _session_startup_plan(self) -> CodingCompositionSetPlan | None:
         return self._coding_composition_plan
-
-    def _has_session_startup_worker(self) -> bool:
-        return self._coding_product_worker_ordinary_binding is not None
 
     def _require_resume_worker_effect_settlement(
         self, attempt: CodingActivationAttemptV1
@@ -628,49 +591,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             attempt, None if binding is None else binding.resume_settlement,
         )
 
-    def _build_resume_composition_receipt(
-        self,
-        *,
-        prepared_catalog_snapshot: object | None = None,
-    ) -> dict[str, object]:
-        """Observe current owner selections without interpreting old receipts.
-
-        This detached data is neither effect settlement nor execution authority.
-        Resume admission must validate live owners separately before publishing.
-        """
-
-        plan = self._coding_composition_plan
-        if plan is None:
-            raise ValueError(
-                "Coding current composition receipt requires a selected plan"
-            )
-        external = self._coding_external_data_product_compilation
-        worker = self._coding_product_worker_ordinary_binding
-        return observe_session_composition_evidence(
-            self._product_session_selection,
-            set_id=plan.set_id,
-            plan_fingerprint=plan.fingerprint,
-            base=self._coding_base_product_compilation,
-            external=external.product_composition if external is not None else None,
-            capability=self._coding_capability_plugin_assembly,
-            base_publication=self._base_owner_publication,
-            capability_publication=self._capability_owner_publication,
-            catalog_snapshot=(
-                prepared_catalog_snapshot
-                if prepared_catalog_snapshot is not None
-                else self._resource_catalog_snapshot
-            ),
-            catalog_schema="loushang.coding-composition-catalog-selection/v1",
-            worker_receipt=worker.activation_receipt if worker is not None else None,
-        )
-
     def _get_builtin_session_info(self) -> dict[str, object]:
         info = super()._get_builtin_session_info()
         info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
         return info
-
-    async def _dispose_session_runtime_profile(self) -> None:
-        await self._retire_session_profile_owners(diagnostic_prefix="Coding")
 
     def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None

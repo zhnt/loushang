@@ -10,9 +10,8 @@ from loushang.coding.package.worker_preparation_inputs import (
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsProductWorkerPendingLaunchV1,
 )
-from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
-from loushang.harness.worker._ordinary_prepare import (
-    _prepare_windows_native_worker,
+from loushang.harness.session._worker_provider import (
+    bind_coding_pending_worker_session_inputs,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
@@ -23,30 +22,17 @@ class CodingWindowsWorkerPendingHostError(WorkerOperationError):
     pass
 
 
-_PENDING_POLICY = PendingWorkerSessionPolicy(
-    invalid_generation="Windows Worker graph generation is invalid",
-    error_type=CodingWindowsWorkerPendingHostError,
-    error_prefix="coding_worker",
-    task_name_prefix="coding-windows-worker-release-",
-    correlation_id="coding-product-windows-worker-ordinary-session",
-    cleanup_note="Windows Worker pending graph cleanup also failed: ",
-)
-
-
-_recovery_required = partial(_PENDING_POLICY.failure, "c5_owner_requires_recovery")
-
-
-_PENDING_INPUTS = bind_pending_session_inputs(
+_PENDING_INPUTS = bind_coding_pending_worker_session_inputs(
+    bind_session_inputs=bind_pending_session_inputs,
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     pending_launch_type=CodingWindowsProductWorkerPendingLaunchV1,
-    native_prepare=_prepare_windows_native_worker,
-    require_recovered=partial(
-        CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered,
-        failure=_recovery_required,
+    error_type=CodingWindowsWorkerPendingHostError,
+    require_windows_activation_recovered=(
+        CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered
     ),
-    policy=_PENDING_POLICY,
-    require_bound_receipt_owner=True,
 )
+_PENDING_POLICY = _PENDING_INPUTS.policy
+_recovery_required = partial(_PENDING_POLICY.failure, "c5_owner_requires_recovery")
 prepare_coding_windows_product_worker_pending_session_inputs = _PENDING_INPUTS.prepare
 
 

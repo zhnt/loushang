@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._linux_worker_recovery import (
+    CodingWorkerCrashC5SettlementError,
+)
+
 from .product_worker_registered_recovery import _REGISTERED_RECOVERY
-
-
-class CodingWorkerCrashC5SettlementError(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
 
 settle_coding_product_worker_crash_c5 = _REGISTERED_RECOVERY.settle_crash_c5
 

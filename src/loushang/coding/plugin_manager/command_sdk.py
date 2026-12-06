@@ -14,19 +14,17 @@ from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import _ProductCliOwner
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    matches_coding_workspace_layout,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementCommandClient,
     open_workspace_plugin_management_command_client,
 )
 from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
+    matches_coding_workspace_layout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 
 

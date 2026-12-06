@@ -1,31 +1,13 @@
-"""Windows-private append-only custody for Product Worker receipts."""
+"""Compatibility names for the shared Worker journal.
 
-from __future__ import annotations
+Windows-private append-only custody for Product Worker receipts.
+"""
 
 from loushang.harness.worker.history._receipts import (
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
+    _CODING_RECEIPT_CODEC as _CODEC,  # noqa: F401 (legacy import)
 )
 from loushang.harness.worker.history._windows_record_journals import (
-    WindowsReceiptRecords,
+    CodingWindowsWorkerReceiptJournal,
 )
-
-from .product_worker_receipt import (
-    _CODEC,
-)
-
-
-class CodingWindowsWorkerReceiptJournal(
-    WindowsReceiptRecords[CodingWorkerReceiptRecordV1]
-):
-    """Keep one Product scope's issued receipts under a pinned Windows root."""
-
-    _failure = staticmethod(
-        lambda code: CodingWorkerReceiptError("coding_worker_receipt_" + code)
-    )
-    _decode_error = CodingWorkerReceiptError
-    _record_codec = _CODEC
-    _record_type = CodingWorkerReceiptRecordV1
-
 
 __all__ = ["CodingWindowsWorkerReceiptJournal"]

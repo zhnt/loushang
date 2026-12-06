@@ -41,19 +41,10 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session._resume_continuation import open_detached_resume_writer
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
-)
-from loushang.harness.transcript._coding_resume_input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-    coding_resume_input_record_digest,
-)
-from loushang.harness.transcript._coding_resume_projection import (
-    project_coding_activation_attempt_path_v2,
 )
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
@@ -94,7 +85,6 @@ class CodingDeferredHostedSessionV1(
             stream_fn=stream_fn, output_capture_factory=output_capture_factory,
             product_owner_selection=product_owner_selection,
             initial_model=model, active_model=lambda active: active.current_model,
-            open_writer_at_plan=partial(open_detached_resume_writer, source),
             read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
@@ -123,19 +113,6 @@ class CodingDeferredHostedSessionV1(
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
-
-    async def lookup_resume_input(
-        self, query: CodingResumeInputLookupQueryV1,
-    ) -> CodingResumeInputLookupResultV1:
-        return await self._control.lookup_resume_input(
-            query,
-            read_active=lambda active, lookup: active.lookup_resume_input(lookup),
-            digest=coding_resume_input_record_digest,
-            project=project_coding_activation_attempt_path_v2,
-            build_result=lambda input_id, observation: CodingResumeInputLookupResultV1(
-                input_id, *observation,
-            ),
-        )
 
     async def activate(
         self,

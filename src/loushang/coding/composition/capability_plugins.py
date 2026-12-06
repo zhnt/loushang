@@ -21,11 +21,6 @@ from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycle,
-    CodingPluginManagementChange,
-    CodingPluginSessionLease,
-)
 from loushang.coding.resources.catalog import (
     _CATALOG_OWNER_POLICY,
     CodingResourceCatalogAdmissionError,
@@ -69,6 +64,11 @@ from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle,
+    CodingPluginManagementChange,
+    CodingPluginSessionLease,
+)
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PublishedCapabilityComposition,

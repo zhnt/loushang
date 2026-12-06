@@ -7,11 +7,8 @@ joined by a separate recovery owner before retirement is possible.
 
 from __future__ import annotations
 
-from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
-    CodingWindowsWorkerPayloadInventoryError,
-)
-from loushang.harness.package_product._coding_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendError,
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    bind_coding_windows_payload,
 )
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsProductWorkerPendingLaunchV1 as CodingWindowsProductWorkerPendingLaunchV1,
@@ -22,23 +19,16 @@ from loushang.harness.package_product._worker_payload_records import (
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsWorkerPayloadMaterializationError as CodingWindowsWorkerPayloadMaterializationError,
 )
-from loushang.harness.package_product._worker_windows_attempt import (
-    WindowsProductWorkerPayload,
-)
 from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.contracts import (
     WorkerRuntimeBindingV1 as WorkerRuntimeBindingV1,
 )
-from loushang.harness.worker.history._receipts import (
-    CodingWorkerReceiptError,
-)
 
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
-    CodingWindowsWorkerRecoveryAttemptV1,
 )
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
@@ -59,25 +49,10 @@ def _payload_limits() -> tuple[int, int]:
     return _MAX_PAYLOAD_BYTES, _MAX_RETAINED_ATTEMPTS
 
 
-_PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
-    CodingWindowsWorkerPayloadLeaseV1,
-    CodingWindowsProductWorkerPendingLaunchV1,
-    CodingWindowsWorkerRecoveryAttemptV1,
-] = WindowsProductWorkerPayload(
+_PAYLOAD_PROGRAM = bind_coding_windows_payload(
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
-    lease_type=CodingWindowsWorkerPayloadLeaseV1,
-    pending_type=CodingWindowsProductWorkerPendingLaunchV1,
     histories=_HISTORY_INVENTORY,
     limits=_payload_limits,
-    error_type=CodingWindowsWorkerPayloadMaterializationError,
-    error_prefix="coding_worker_payload",
-    stale_errors=(
-        CodingWorkerReceiptError,
-        CodingWindowsWorkerInstalledBackendError,
-        CodingWindowsWorkerPayloadMaterializationError,
-        CodingWindowsWorkerPayloadInventoryError,
-    ),
-    stale_message="Coding Windows Product Worker selection changed",
 )
 
 

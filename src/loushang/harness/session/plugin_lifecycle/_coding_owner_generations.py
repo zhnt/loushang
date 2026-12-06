@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
+from secrets import token_hex
 from typing import Literal
 from typing import cast as cast
 
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
+)
+from loushang.harness.package_product import _legacy_runtime
+from loushang.harness.package_product._coding_package_layout import (
+    _PRIVATE_TREE_POLICY,
+    _lifecycle_error,
+    resolve_coding_package_epoch_layout,
 )
 from loushang.harness.package_product._legacy_runtime import _LegacyStartupPolicy
 from loushang.harness.plugin_management.assembly import _SettledHostRetirementPolicy
@@ -27,6 +36,7 @@ from loushang.harness.session.plugin_lifecycle._owner_evidence import (
     _OwnerGenerationEvidenceLedger,
 )
 
+from . import _owner_lease
 from ._membership import _MembershipPolicy
 
 CodingOwnerGenerationEventKind = Literal["prepared", "published", "retired"]
@@ -162,6 +172,49 @@ def bind_coding_settled_host_retirement(
         completion_reference_namespace="coding-instance",
         family_release=membership.family_release,
     )
+
+
+_CODING_PLUGIN_RUNTIME_BOOT_ID = token_hex(16)
+
+
+_STARTUP_POLICY = _legacy_runtime._LegacyStartupPolicy(
+    product_label=_PRIVATE_TREE_POLICY.product_label,
+    error_code_prefix=_PRIVATE_TREE_POLICY.error_code_prefix,
+    make_error=_PRIVATE_TREE_POLICY.make_error,
+    registration_identity=lambda startup_id: (
+        "coding:" + sha256(startup_id.encode("utf-8")).hexdigest()
+    ),
+)
+
+
+class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
+    __slots__ = ()
+    _policy = _owner_lease._OwnerLeasePolicy(
+        product_label="Coding",
+        error_code_prefix="coding_plugin",
+        make_error=_lifecycle_error,
+    )
+
+
+_MEMBERSHIP_POLICY = bind_coding_plugin_membership(_STARTUP_POLICY, _lifecycle_error)
+
+
+_MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
+    policy=_STARTUP_POLICY,
+    lease_path=_MEMBERSHIP_POLICY.startup_path,
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    default_startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
+    runtime_version=lambda: version("loushang"),
+)
+
+
+_SETTLED_HOST_POLICY = bind_coding_settled_host_retirement(_MEMBERSHIP_POLICY)
+
+
+# The private owner lease appears in the public Session lease's annotations.
+_restore_identity(
+    _ProcessSessionOwnerLease, __name__, "loushang.coding._plugin_lifecycle", set()
+)
 
 
 _legacy_seen: set[int] = set()

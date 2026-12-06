@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from typing import cast
 
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingWorkerStartGateJournal,
+)
 from loushang.harness.package_product._worker_product_authority import (
     PosixProductWorkerStartGate,
 )
@@ -18,7 +21,6 @@ from loushang.harness.worker.contracts import (
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
-from .product_worker_start_gate_journal import CodingWorkerStartGateJournal
 
 
 class CodingWorkerStartGateError(WorkerOperationError):

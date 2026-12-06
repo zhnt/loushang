@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1,
+    _CodingWindowsWorkerHistories,
+    bind_windows_worker_recovery_inventory,
+)
+from loushang.harness.package_product._windows_worker_history import (
+    ObserveWindowsWorkerBackup,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     WindowsProductWorkerStageReviews,
+    WindowsWorkerRetirementProofs,
 )
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerCompleteStageRetirement,
@@ -76,6 +88,24 @@ class CodingWindowsWorkerUnlaunchedRetirementError(WorkerOperationError):
     pass
 
 
+class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerReservedSettlementError(WorkerOperationError):
+    pass
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerReservedNoEffectReviewV1(_WindowsReservedStageReviewMethods):
+    _fingerprint_domain = b"loushang.coding-windows-worker-reserved-review/v1\x00"
+    _attempt_type = CodingWindowsWorkerRecoveryAttemptV1
+    _intent_type = CodingWindowsWorkerLaunchIntentV1
+    _record_error = CodingWindowsWorkerReservedReviewError
+    _record_error_code = "coding_worker_reserved_review_invalid"
+
+
 @bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerStageRetirementReceiptV1(
@@ -110,6 +140,11 @@ class _StageRetirement:
         _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
     ]
 
+    def proofs(self) -> WindowsWorkerRetirementProofs:
+        return WindowsWorkerRetirementProofs(
+            partial=self.partial, crash=self.crash,
+            unlaunched=self.unlaunched, complete=self.complete,
+        )
 
 
 def bind_stage_retirement(
@@ -148,6 +183,23 @@ def bind_stage_retirement(
     return _StageRetirement(complete, partial, crash, unlaunched)
 
 
+def bind_windows_worker_stage_recovery(
+    *, observe_backup: ObserveWindowsWorkerBackup,
+) -> tuple[
+    _CodingWindowsWorkerHistories,
+    WindowsProductWorkerStageReviews[CodingWindowsWorkerStageReviewV1],
+    _StageRetirement,
+]:
+    """Bind retirement proofs to the same history and stage readers that issue them."""
+    histories = bind_windows_worker_recovery_inventory(
+        retirement_proofs=lambda: retirements.proofs(),
+        observe_backup=observe_backup,
+    )
+    reviews = bind_stage_reviews(histories)
+    retirements = bind_stage_retirement(reviews, CodingWindowsWorkerReservedNoEffectReviewV1)
+    return histories, reviews, retirements
+
+
 # Restore the original SDK identities used by existing pickles.
 for _legacy_module, _records in (
     ("stage_review", (CodingWindowsWorkerStageReviewError, CodingWindowsWorkerStageReviewV1)),
@@ -156,6 +208,14 @@ for _legacy_module, _records in (
         (CodingWindowsWorkerPartialStageReviewError, CodingWindowsWorkerPartialStageReviewV1),
     ),
     ("crash_stage_review", (CodingWindowsWorkerCrashStageReviewV1,)),
+    (
+        "reserved_review",
+        (
+            CodingWindowsWorkerReservedNoEffectReviewV1,
+            CodingWindowsWorkerReservedReviewError,
+            CodingWindowsWorkerReservedSettlementError,
+        ),
+    ),
     (
         "stage_retirement",
         (

@@ -99,6 +99,30 @@ def _validate_worker_backup_absence(
 
 
 _CODING_BACKUP_REVISION_PREFIX = "coding-product-backup-types:"
+_CODING_BACKUP_TOPOLOGY_FILE = "coding-backup-types.json"
+_CODING_BACKUP_TOPOLOGY_MAX_BYTES = 4096
+_CODING_BACKUP_TOPOLOGY_MAX_INVENTORY = 131072
+
+
+def bind_coding_backup_topology(
+    supported_kinds: Callable[[], tuple[str, ...]],
+) -> ProductBackupTopology:
+    """Bind the deployed topology format to the current Product backup kinds."""
+    from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+        _receipt_io,
+    )
+
+    return ProductBackupTopology(
+        product_id="coding",
+        product_label="Coding",
+        supported_kinds=supported_kinds,
+        file_name=_CODING_BACKUP_TOPOLOGY_FILE,
+        maximum_bytes=_CODING_BACKUP_TOPOLOGY_MAX_BYTES,
+        maximum_inventory=_CODING_BACKUP_TOPOLOGY_MAX_INVENTORY,
+        revision_prefix=_CODING_BACKUP_REVISION_PREFIX,
+        revision_domain=b"loushang.coding-product-backup-types/v1\0",
+        windows_receipts=_receipt_io,
+    )
 
 
 @compatibility_record

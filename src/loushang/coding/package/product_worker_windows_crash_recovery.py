@@ -5,6 +5,9 @@ from __future__ import annotations
 from functools import partial
 from typing import cast
 
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    bind_coding_windows_worker_crash_recovery,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCrashRecovery,
 )
@@ -27,28 +30,13 @@ def recover_coding_windows_product_worker_crash_attempt(
 
 
 def _recovery_program() -> WindowsProductWorkerCrashRecovery:
-    from loushang.harness.package_product import (
-        _coding_worker_windows_installed_backend as backend,
-    )
-
-    from . import product_worker_windows_cleanup_evidence as evidence
-    from . import product_worker_windows_crash_cleanup_review as cleanup
-    from . import product_worker_windows_crash_lease_repair as lease
-    from . import product_worker_windows_crash_native_settlement as native
-    from .product_worker_activation_state import (
-        open_coding_windows_product_worker_activation_state_store,
+    from .product_worker_windows_cleanup_evidence import (
+        CodingWindowsWorkerCleanupEvidenceAuthority,
     )
     from .product_worker_windows_stage_retirement import _CRASH_STAGE
 
-    return WindowsProductWorkerCrashRecovery(
-        record_type=lease.CodingWindowsWorkerCrashLeaseRepairReviewV1,
-        cleanup_type=cleanup.CodingWindowsWorkerCrashCleanupReviewV1,
-        cleanup_error=cleanup.CodingWindowsWorkerCrashCleanupReviewError,
-        cleanup_error_prefix="coding_worker_crash_cleanup",
-        read_backend=backend.CodingWindowsWorkerInstalledBackendV1._read,
-        settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,
-        evidence_type=evidence.CodingWindowsWorkerCleanupEvidenceAuthority,
-        state_store=open_coding_windows_product_worker_activation_state_store,
+    return bind_coding_windows_worker_crash_recovery(
+        evidence_type=CodingWindowsWorkerCleanupEvidenceAuthority,
         stage_retirement=_CRASH_STAGE,
     )
 

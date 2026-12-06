@@ -13,16 +13,6 @@ from typing import cast
 
 from loushang.coding import _CODING_LSP_CAPABILITY as CODING_LSP_CAPABILITY
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.lsp.binding import _CodingLspQueries
-from loushang.coding.lsp.diagnostics import DiagnosticInboxSnapshot
-from loushang.coding.lsp.model import CodeDiagnostic, LspServerDefinition
-from loushang.coding.lsp.ports import InspectSymbolRuntime as CodingLspToolRuntimePort
-from loushang.coding.lsp.runtime import (
-    CodingLspRuntime,
-    CodingLspSessionAccess,
-    _bind_coding_lsp_runtime_from_launcher,
-)
-from loushang.coding.lsp.status import LspSessionStatus
 from loushang.harness.capabilities.contracts import (
     CapabilityContractRange,
     CapabilityDefinition,
@@ -51,6 +41,21 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
+from loushang.harness.workspace.process._lsp_binding import _CodingLspQueries
+from loushang.harness.workspace.process._lsp_diagnostics import DiagnosticInboxSnapshot
+from loushang.harness.workspace.process._lsp_model import (
+    CodeDiagnostic,
+    LspServerDefinition,
+)
+from loushang.harness.workspace.process._lsp_ports import (
+    InspectSymbolRuntime as CodingLspToolRuntimePort,
+)
+from loushang.harness.workspace.process._lsp_runtime import (
+    CodingLspRuntime,
+    CodingLspSessionAccess,
+    _bind_coding_lsp_runtime_from_launcher,
+)
+from loushang.harness.workspace.process._lsp_status import LspSessionStatus
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
 CODING_LSP_SEMANTIC_FACET = "semantic"

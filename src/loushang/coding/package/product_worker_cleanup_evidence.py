@@ -8,8 +8,12 @@ closed.
 
 from __future__ import annotations
 
-from hashlib import sha256
-
+from loushang.harness.package_product._linux_worker_recovery import (
+    _POSIX_CLEANUP_AUTHORITY_FINGERPRINT as _AUTHORITY_FINGERPRINT,
+)
+from loushang.harness.package_product._linux_worker_recovery import (
+    _POSIX_CLEANUP_AUTHORITY_ID as _AUTHORITY_ID,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     CleanupEvidenceAuthority,
 )
@@ -19,12 +23,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 
 from .product_worker_history_retention import CodingWorkerHistoryRetentionReviewV1
 from .product_worker_registered_recovery import _recovery_bindings
-
-_HOST_DOMAIN = "loushang.coding.worker.cleanup/v1"
-_AUTHORITY_ID = "coding.posix-worker.cleanup-evidence.v1"
-_AUTHORITY_FINGERPRINT = sha256(
-    b"loushang.coding.posix-worker.cleanup-evidence/v1"
-).hexdigest()
 
 
 class CodingPosixWorkerCleanupEvidenceAuthority(

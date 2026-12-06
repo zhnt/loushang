@@ -26,6 +26,12 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
+from loushang.coding.package.product_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+)
+from loushang.coding.package.product_worker_native_release import (
+    CodingWorkerNativeReleaseError,
+)
 
 from loushang.coding.package import product_worker_history_retention as code
 from loushang.coding.package import product_worker_posix_gc_history as gc_code
@@ -33,12 +39,6 @@ from loushang.coding.package import product_worker_start_gate_recovery as gated_
 from loushang.coding.package.product_backup_types import _topology_bytes
 from loushang.coding.package.product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
-)
-from loushang.coding.package.product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-)
-from loushang.coding.package.product_worker_native_release import (
-    CodingWorkerNativeReleaseError,
 )
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInJournal,
@@ -1136,7 +1136,7 @@ def observe(name, base, patch):
                     ).require_settled(observed_names=names)
             elif program == "gated":
                 result = read_gated_review_under_guard(
-                    gated_code._history_bindings, product, attempt_id=ATTEMPT
+                    gated_code._GATED_RECOVERY.history, product, attempt_id=ATTEMPT
                 )
                 value = {
                     "review": normalize(result),

@@ -66,16 +66,19 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     session_identity_matches_open,
 )
 from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+    _HostedDeferredPresentation,
+    _HostedResumeInputReader,
+    observe_hosted_goal_batches,
+    observe_hosted_work_run,
+    uses_automatic_title,
+)
+from loushang.apphost.integrations._session_projection import (
     _EventProjection as _EventProjection,
 )
 from loushang.apphost.integrations._session_projection import (
     _HostedApprovalPresentation as _HostedApprovalPresentation,
-)
-from loushang.apphost.integrations._session_projection import (
-    _HostedDeferredPresentation,
-    observe_hosted_goal_batches,
-    observe_hosted_work_run,
-    uses_automatic_title,
 )
 from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
@@ -172,6 +175,7 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -187,6 +191,10 @@ from loushang.harness.session.model_selection import (
     get_session_model_selection,
     iter_available_model_details,
     model_choice_data_from_details,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
 )
 from loushang.harness.transcript._resume_continuation import (
     _SourcedResumeHistory,
@@ -218,13 +226,10 @@ if TYPE_CHECKING:
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
-        _ResumeInputObservation,
+        _ResumeContinuationTranscript,
         _ResumeInputQuery,
-        _ResumeIntentRead,
         _ResumePlanRead,
-        _ResumeProjector,
     )
-    from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.transcript.types import (
         AgentTranscriptContext,
         AgentTranscriptRecord,
@@ -605,6 +610,48 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     @classmethod
     def _require_binding(cls, binding: object) -> None:
         _require_hosted_binding(binding, label=cls._product_label)
+
+
+class CodingHostedSessionBindingV1(
+    _HostedBinding[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+    Protocol,
+):
+    """Owned Product binding returned by canonical create/resume composition."""
+
+
+class CodingHostedSessionV1(
+    _SessionServiceAdapter[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1]
+):
+    """Product identity/projections over the existing Session control bridge."""
+
+    __slots__ = ()
+    _product_id = "coding"
+    _product_label = "Coding"
+    _snapshot_type = CodingHostedSnapshotProjectionV1
+    _event_type = CodingHostedEventProjectionV1
+    _remember_global_model = logging.getLogger("loushang.coding.hosted.service_adapter")
+
+    def __init__(self, binding: CodingHostedSessionBindingV1, *,
+        execution_submission: bool = False,
+    ) -> None:
+        super().__init__(binding, execution_submission=execution_submission)
+
+    async def lookup_resume_input(
+        self, query: ResumeInputLookupQueryV1,
+    ) -> ResumeInputLookupResultV1:
+        """Adapt the optional Product observation; scoped service owns reads."""
+
+        return await self._lookup_resume_input(
+            query, make_query=CodingResumeInputLookupQueryV1,
+            result_type=CodingResumeInputLookupResultV1,
+        )
+
+
+_seen_coding_session_contracts: set[int] = set()
+for _session_contract in (CodingHostedSessionBindingV1, CodingHostedSessionV1):
+    _restore_identity(
+        _session_contract, __name__, "loushang.coding.appservice_adapter", _seen_coding_session_contracts
+    )
 
 
 class _HostedExecutionBinding(Protocol):
@@ -2737,7 +2784,9 @@ def read_hosted_interactive_goal_recovery(
     return result
 
 
-_HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
+_HostedWriterT = TypeVar(
+    "_HostedWriterT", bound="_ResumeContinuationTranscript[Any, Any, Any, Any, Any]",
+)
 
 
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPlan")
@@ -2749,11 +2798,6 @@ _HostedResumeResultT = TypeVar(
     "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
 )
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
-_HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
-_HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
-_HostedWriterInputT = TypeVar(
-    "_HostedWriterInputT", bound="ProductTranscriptSession", contravariant=True,
-)
 
 
 class _HostedDetachedDisplay(Protocol):
@@ -2761,7 +2805,7 @@ class _HostedDetachedDisplay(Protocol):
     def context(self) -> AgentTranscriptContext: ...
 
 
-class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
+class _HostedDetachedSource(Protocol[_HostedWriterT]):
     @property
     def record(self) -> CanonicalTranscriptRecord: ...
 
@@ -2772,13 +2816,13 @@ class _HostedDetachedSource(Protocol[_HostedWriterInputT]):
     def history_binding(self) -> _HostedDetachedDisplay: ...
 
     @property
-    def manager_type(self) -> type[ProductTranscriptSession]: ...
+    def manager_type(self) -> type[_HostedWriterT]: ...
 
     @property
     def writer_factory(self) -> object: ...
 
     def require_current_source(self) -> None: ...
-    async def refresh_after_model_change(self, manager: _HostedWriterInputT) -> None: ...
+    async def refresh_after_model_change(self, manager: _HostedWriterT) -> None: ...
     async def close(self) -> None: ...
 
 
@@ -2793,7 +2837,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         model_catalog: ModelCatalog,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
-        open_writer: Callable[[Callable[[], None]], Awaitable[_HostedWriterT]],
+        read_plan: Callable[[], Awaitable[_RecordedActivationPlan]],
         closed_message: str,
         invalid_activation: type[RuntimeError],
     ) -> None:
@@ -2803,7 +2847,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self._model_catalog = model_catalog
         self._initial_model = initial_model
         self._active_model = active_model
-        self._open_writer = open_writer
+        self._read_plan = read_plan
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
         self._unsubscribe: Callable[[], None] | None = None
@@ -2837,32 +2881,35 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self._retained_resume_input = query
 
     async def lookup_resume_input(
-        self,
-        query: _HostedResumeQueryT,
-        *,
-        read_active: Callable[[_HostedBindingT, _HostedResumeQueryT], Awaitable[_HostedResumeLookupT]],
-        digest: Callable[[AgentTranscriptRecord], str],
-        project: _ResumeProjector[_ResumeIntentRead],
-        build_result: Callable[[str, _ResumeInputObservation], _HostedResumeLookupT],
-    ) -> _HostedResumeLookupT:
+        self, query: CodingResumeInputLookupQueryV1,
+    ) -> CodingResumeInputLookupResultV1:
+        from loushang.harness.transcript._coding_resume_input_lookup import (
+            coding_resume_input_record_digest,
+        )
+        from loushang.harness.transcript._coding_resume_projection import (
+            project_coding_activation_attempt_path_v2,
+        )
+
         binding = self.resume_binding
         if binding is not None:
-            return await read_active(binding, query)
+            return await cast(_HostedResumeInputReader, binding).lookup_resume_input(query)
         observation = observe_detached_resume_input(
             lambda: self._source.history.selected_records, query,
-            current_session_id=self.session_id, digest=digest,
-            project=project, retained=self._retained_resume_input,
+            current_session_id=self.session_id,
+            digest=coding_resume_input_record_digest,
+            project=project_coding_activation_attempt_path_v2,
+            retained=self._retained_resume_input,
         )
-        return build_result(query.input_id, observation)
+        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
-    async def prepare_detached_writer(
-        self, require_current: Callable[[], None], *,
-        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
-        open_writer: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
-    ) -> _HostedWriterT:
-        plan = await read_plan()
+    async def _open_detached_writer(self, require_current: Callable[[], None]) -> _HostedWriterT:
+        from loushang.harness.session._resume_continuation import (
+            open_detached_resume_writer,
+        )
+
+        plan = await self._read_plan()
         require_current()
-        return await open_writer(plan)
+        return await open_detached_resume_writer(self._source, plan)
 
     @property
     def closing(self) -> bool:
@@ -3031,7 +3078,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                     context=self._source.history_binding.context,
                     current_model=self.current_model,
                     build_model=self._model_catalog.build_model,
-                    open_writer=partial(self._open_writer, require_current),
+                    open_writer=partial(self._open_detached_writer, require_current),
                     require_current=require_current,
                     refresh_history=self._source.refresh_after_model_change,
                 )
@@ -3247,7 +3294,6 @@ class _HostedDeferredSession(
     _source: _HostedDetachedSource[_HostedWriterT]
     _control: _DeferredSessionControl[_HostedBindingT, _HostedWriterT]
     _planning: _HostedDetachedPlanning[_HostedResumePlanT]
-    _open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]]
     _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
 
     def _start_detached_session(
@@ -3259,7 +3305,6 @@ class _HostedDeferredSession(
         product_owner_selection: _HostedResumeProductSelection,
         initial_model: Model | ModelSelection | None,
         active_model: Callable[[_HostedBindingT], Model | None],
-        open_writer_at_plan: Callable[[_HostedResumePlanT], Awaitable[_HostedWriterT]],
         read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
     ) -> None:
@@ -3278,11 +3323,11 @@ class _HostedDeferredSession(
             self.identity, source.record.scope.session_dir, workspace=workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
-        self._open_writer_at_plan = open_writer_at_plan
         self._read_detached_goal_journals = read_goal_journals
         self._control = _DeferredSessionControl(
             source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
-            initial_model=initial_model, active_model=active_model, open_writer=self._open_detached_writer,
+            initial_model=initial_model, active_model=active_model,
+            read_plan=lambda: self._current_plan(),
             closed_message=closed_message, invalid_activation=invalid_activation,
         )
 
@@ -3403,16 +3448,13 @@ class _HostedDeferredSession(
     async def set_thinking_level(self, level: str) -> None:
         await self._control.set_thinking_level(level)
 
-    async def _open_detached_writer(
-        self, require_current: Callable[[], None],
-    ) -> _HostedWriterT:
-        return await self._control.prepare_detached_writer(
-            require_current, read_plan=self._current_plan,
-            open_writer=self._open_writer_at_plan,
-        )
-
     async def _current_plan(self) -> _HostedResumePlanT:
         return await self._planning.current()
+
+    async def lookup_resume_input(
+        self, query: CodingResumeInputLookupQueryV1,
+    ) -> CodingResumeInputLookupResultV1:
+        return await self._control.lookup_resume_input(query)
 
     def _resource_history_records(self) -> tuple[AgentTranscriptRecord, ...]:
         self._source.require_current_source()

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +29,12 @@ from loushang.coding.composition.capability_specs import (
     CodingCapabilityPluginConfig,
 )
 from loushang.coding.package.product_revisions import _SELECTED_REVISIONS
+from loushang.harness.approval._plugin_resume_parents import (
+    coding_session_plugin_state_relative_path as coding_session_plugin_state_relative_path,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
@@ -37,31 +42,11 @@ from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources.packages._private_directory import (
-    prepare_product_approval_state_root,
-)
 
 _MAX_FILES = 64
 _MAX_BYTES = 1024 * 1024
 _MISSING_SOURCE_TRUST = "Coding Product Capability trust is missing"
 _PreparedResultT = TypeVar("_PreparedResultT")
-
-
-def coding_session_plugin_state_relative_path(session_id: str) -> Path:
-    """Return the historical Product Plugin location without creating it."""
-    state_id = hashlib.sha256(
-        b"loushang.coding-capability-plugin-state/v1\0" + session_id.encode("utf-8")
-    ).hexdigest()
-    return Path("plugin-state", "coding-capability-plugins", state_id)
-
-
-def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
-    """Prepare the canonical native approval root on this host platform."""
-
-    return prepare_product_approval_state_root(
-        state_root, label="Coding Product approval state",
-        windows_leaf="product-private", max_windows_missing=8,
-    )
 
 
 @dataclass(slots=True)

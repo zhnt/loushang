@@ -20,6 +20,8 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 from .._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
@@ -30,9 +32,13 @@ from .._segmented_history import (
 )
 from ._checkpoint import _CheckpointMethods
 from ._opt_in import (
+    _CODING_OPT_IN_CODEC,
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
     _OPAQUE,
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
+    CodingWorkerOptInRetentionProjectionV1,
     _OptInDecisionMethods,
     _OptInMutation,
     _OptInReplayFields,
@@ -43,7 +49,7 @@ from ._opt_in import (
     parse_opt_in_segment,
     require_opt_in_plugin_id,
 )
-from ._read_v2 import RetainedHistoryReader
+from ._read_v2 import _CODING_HISTORY_READER, RetainedHistoryReader
 
 _STEM = "worker-opt-in"
 _DecisionT = TypeVar("_DecisionT", bound=_OptInDecisionMethods)
@@ -438,3 +444,38 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
 
     def _max_history_records(self) -> int:
         return _MAX_EVENTS
+
+
+class CodingWorkerOptInJournal(
+    OptInJournal[
+        CodingWorkerOptInDecisionV1,
+        CodingWorkerOptInRetentionProjectionV1,
+        CodingWorkerOptInV1,
+    ]
+):
+    """Original Code value family over the shared opt-in history mechanism."""
+
+    _record_codec = _CODING_OPT_IN_CODEC
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        scope_id: str,
+        gc_gate: PluginPackageGcReservationJournal,
+        store_id: str | None = None,
+    ) -> None:
+        super().__init__(
+            path,
+            scope_id=scope_id,
+            gc_gate=gc_gate,
+            store_id=store_id,
+            history_reader=_CODING_HISTORY_READER,
+            projection_type=CodingWorkerOptInRetentionProjectionV1,
+            error_type=CodingWorkerOptInJournalError,
+        )
+
+
+_restore_identity(
+    CodingWorkerOptInJournal, __name__, "loushang.coding.package_product_worker_opt_in", set(),
+)

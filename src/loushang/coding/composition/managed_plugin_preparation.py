@@ -17,14 +17,12 @@ from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition,
 )
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycle,
-    build_coding_plugin_lifecycle,
+from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resources.runtime import CodingPackageMaterializer
-from loushang.coding.session.manager import SessionManager
 from loushang.harness.session.bootstrap_construction import (
     ManagedCapabilityStartupState,
     ManagedPluginStartup,
@@ -35,6 +33,10 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle,
+    build_coding_plugin_lifecycle,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.resources.catalog import CodingResourceCatalogSourcePolicy
