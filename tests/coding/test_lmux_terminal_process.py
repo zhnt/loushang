@@ -104,11 +104,11 @@ def test_installed_lmux_one_command_two_tabs_detach_and_cross_cwd_reconnect(tmp_
         )
         # Use editor keys, not an injected provider call. Never submit /he.
         driver.write("\x7f\x7f\x7f")
-        driver.write("/new user_home First\r")
+        driver.write("/new cwd First\r")
         see(driver, "*1")
         first = managed_read_observation(environment, "first-member", name="dev")
         assert len(first["members"]) == 1
-        driver.write("/new user_home Second\r")
+        driver.write("/new cwd Second\r")
         see(driver, "*1 2")
         second = managed_read_observation(environment, "second-member", name="dev")
         assert len(second["members"]) == 2 and second["members"][:1] == first["members"]

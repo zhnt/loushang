@@ -684,7 +684,6 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
             APPHOST / "managed/connection.py": {"loushang.hosting.errors", "loushang.hosting.service"},
             APPHOST / "managed/coordinator.py": {"loushang.hosting.errors"},
             APPHOST / "integrations/_foreground_client_control.py": {
-                "loushang.hosting.contracts",
                 "loushang.hosting.runtime",
             },
             APPHOST / "managed/defaults.py": {

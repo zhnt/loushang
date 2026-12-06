@@ -185,7 +185,6 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
                 },
                 Path("src/loushang/apphost/managed/coordinator.py"): {"loushang.hosting.errors"},
                 Path("src/loushang/apphost/integrations/_foreground_client_control.py"): {
-                    "loushang.hosting.contracts",
                     "loushang.hosting.runtime",
                 },
                 Path("src/loushang/apphost/managed/defaults.py"): {
