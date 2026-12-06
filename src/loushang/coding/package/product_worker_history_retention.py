@@ -9,6 +9,12 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
+from loushang.harness.package_product._coding_backup_topology import (
+    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._linux_worker_history import (
     CodingWorkerAttemptReferenceV1,
     CodingWorkerHistoryRetentionReviewV1,
@@ -42,13 +48,6 @@ from loushang.harness.worker.history._start_gate import (
 )
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
-)
-
-from .product_backup_types import (
-    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
-)
-from .product_backup_types import (
-    observe_coding_worker_backup_references_under_gc_guard,
 )
 
 GatedGroupStatus = _GatedGroupStatus

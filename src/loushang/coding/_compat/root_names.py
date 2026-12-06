@@ -96,6 +96,7 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 _PACKAGE_ALIASES = {
+    'product_backup_types': 'loushang.harness.package_product._coding_backup_topology',
     'private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
     'private_data_backup_expiry_records': 'loushang.harness.package_product._coding_private_retention',
     'private_data_restore': 'loushang.harness.package_product._coding_posix_private_restore',

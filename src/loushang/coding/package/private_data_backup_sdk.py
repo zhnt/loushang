@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.private_data_backup import CodingArchPrivateDataBackupOwner
 from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.harness.package_product._application_runtime import (
     open_workspace_product_client,
@@ -19,6 +18,9 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_archive import (
+    CodingArchPrivateDataBackupOwner,
 )
 from loushang.harness.package_product._coding_posix_private_sdk import (
     PosixArchPrivateDataSdkOperations,

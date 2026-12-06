@@ -25,7 +25,6 @@ NAMES = frozenset(
         "private_data_windows_archive_snapshot",
         "private_data_windows_backup",
         "private_data_windows_backup_client",
-        "product_backup_types",
         "product_management_cli",
         "product_preview",
         "product_repair",

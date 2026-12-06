@@ -15,18 +15,23 @@ from pathlib import Path
 from loushang.harness.package_product._application_runtime import (
     open_workspace_product_client,
 )
+from loushang.harness.package_product._coding_backup_topology import (
+    _TOPOLOGY,
+    _require_arch_backup_kind,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
     coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._coding_windows_private_archive import (
+    CodingWindowsArchPrivateDataBackupOwner,
+)
 from loushang.harness.package_product._coding_windows_private_sdk import (
     WindowsArchPrivateDataSdkOperations,
 )
 
-from .private_data_windows_backup import CodingWindowsArchPrivateDataBackupOwner
-from .product_backup_types import _TOPOLOGY, _require_arch_backup_kind
 from .product_runtime import (
     _SOURCE_CATALOGS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,

@@ -33,6 +33,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 _ARCH_BACKUP_KIND = "arch_private_data"
 _ARCH_BACKUP_KIND_ERROR = "Coding Arch backup kind is not admitted"
@@ -105,3 +106,10 @@ __all__ = [
     "observe_coding_worker_backup_references_under_gc_guard",
     "require_coding_arch_backup_writer",
 ]
+
+for _operation in (
+    ensure_coding_product_backup_types,
+    require_coding_arch_backup_writer,
+    observe_coding_worker_backup_references_under_gc_guard,
+):
+    _restore_identity(_operation, __name__, "loushang.coding.package_product_backup_types", set())

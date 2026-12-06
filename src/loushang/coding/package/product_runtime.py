@@ -25,6 +25,9 @@ from loushang.harness.package_product._application_runtime import (
     bind_product_workspace_witness,
     open_fenced_product_application,
 )
+from loushang.harness.package_product._coding_backup_topology import (
+    ensure_coding_product_backup_types as ensure_coding_product_backup_types,
+)
 from loushang.harness.package_product._coding_legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
@@ -61,7 +64,7 @@ from loushang.harness.package_product._coding_product_state import (
     CodingPackageProductStateOwners as CodingPackageProductStateOwners,
 )
 from loushang.harness.package_product._coding_product_state import (
-    open_coding_package_management_state,
+    open_coding_package_product_state as open_coding_package_product_state,
 )
 from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
@@ -125,9 +128,6 @@ from .legacy_binding_catalog import (
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
-from .product_backup_types import (
-    ensure_coding_product_backup_types as ensure_coding_product_backup_types,
-)
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
@@ -160,26 +160,6 @@ _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
 )
 
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
-
-
-def open_coding_package_product_state(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    *,
-    before_recovery: Callable[[], None] | None = None,
-    require_current_admission: Callable[[], None] | None = None,
-) -> CodingPackageProductStateOwners:
-    """Open durable Product owners only for this workspace's fenced Store."""
-
-    return open_coding_package_management_state(
-        lifecycle,
-        epoch_runtime,
-        validate_topology=ensure_coding_product_backup_types,
-        before_recovery=before_recovery,
-        require_current_admission=require_current_admission,
-    )
 
 
 _CODING_SESSION_RUNTIME_ID_PREFIX = "coding-session:"

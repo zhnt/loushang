@@ -14,6 +14,39 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'private_data_backup': SdkModuleFacade(
+        "Supply Coding's writer admission to the POSIX backup owner.",
+        (
+            (_PACKAGE_PRODUCT + '_coding_posix_private_archive', (
+                'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
+                'CodingArchPrivateDataBackupReceiptV1', '_archive_codec', '_ArchPrivateBackupStorage',
+                '_private_io', 'PackageProductPosixFencedRuntimeOwner',
+                'CodingPluginLifecycleStateLayout', 'PosixLocalWheelProductSessionOwner',
+                'require_coding_arch_backup_writer',
+            )),
+            (_PACKAGE_PRODUCT + '_coding_private_backup_records', (('backup_parent', '_backup_parent'),)),
+        ),
+        exports=(
+            'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
+            'CodingArchPrivateDataBackupReceiptV1',
+        ),
+        postponed_annotations=True,
+    ),
+    'private_data_windows_backup': _from_owner(
+        'Product-bound Windows candidate backup for the current Coding Arch shape.\n\n'
+        'This owner retains and verifies bytes. It grants no deletion, restore, expiry,\n'
+        'nor ordinary Session routing authority. An incomplete stage stays as debt.\n',
+        _PACKAGE_PRODUCT + '_coding_windows_private_archive',
+        (
+            'CodingWindowsArchPrivateDataBackupOwner', '_native_io', '_archive_io',
+            'CodingPluginLifecycleStateLayout', 'WindowsLocalWheelProductSessionOwner',
+            'CodingArchPrivateDataTargetSnapshotV1', 'CodingArchPrivateDataBackupReceiptV1',
+            'WindowsProductBackup', 'require_coding_arch_backup_writer',
+            '_RETENTION', '_read_expiry_history', '_ARCH_TARGET_ACCESS',
+        ),
+        exports=('CodingWindowsArchPrivateDataBackupOwner',),
+        postponed_annotations=True,
+    ),
     'private_data_backup_expiry_journal': _from_owner(
         'Private confirmation and crash-recovery history for one Arch backup expiry.\n\nOnly the archive owner may perform filesystem effects. This journal records\nthe exact reviewed plan, original archive tree, rename checkpoint, and receipt.\n',
         _PRIVATE_DATA_RECORDS,

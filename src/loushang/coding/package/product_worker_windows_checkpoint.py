@@ -1,5 +1,8 @@
 """Coding inputs to the shared Windows Worker checkpoint operation."""
 
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._coding_windows_worker_checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1 as CodingWindowsWorkerHistoryCheckpointV1,
 )
@@ -12,7 +15,6 @@ from loushang.harness.worker.history._windows_sources import (
     CodingWindowsWorkerHistorySourceSnapshotV1 as CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
-from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 from .product_worker_windows_history_sources import _HISTORY_SOURCES
 
 _HISTORY_COMMANDS = bind_windows_worker_history_commands(

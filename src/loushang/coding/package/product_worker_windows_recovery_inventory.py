@@ -8,6 +8,9 @@ from typing import Literal as Literal
 from loushang.harness.package_product._backup_topology import (
     CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
 )
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
 )
@@ -41,8 +44,6 @@ from loushang.harness.worker.history._opt_in import (
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
 )
-
-from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 
 __all__ = [
     "CodingWindowsWorkerRecoveryAdmissionError",
