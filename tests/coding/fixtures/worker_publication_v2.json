@@ -65,7 +65,7 @@
     "outcomes": [
       {
         "value": {
-          "type": "loushang.coding.package_product_worker_history_stage_v2.CodingWorkerV2PreparationIntent",
+          "type": "loushang.coding.package_product_worker_history_prepared_v2.CodingWorkerV2PreparationIntent",
           "digest": "e374949e3bc10bf087a8103c9ee0a1370dc3bb419dc102f22e78f541c68d356e"
         },
         "error": null,
@@ -86,7 +86,7 @@
       },
       {
         "value": {
-          "type": "loushang.coding.package_product_worker_history_stage_v2.CodingWorkerV2PreparationIntent",
+          "type": "loushang.coding.package_product_worker_history_prepared_v2.CodingWorkerV2PreparationIntent",
           "digest": "e374949e3bc10bf087a8103c9ee0a1370dc3bb419dc102f22e78f541c68d356e"
         },
         "error": null,
@@ -192,7 +192,7 @@
       },
       {
         "value": {
-          "type": "loushang.coding.package_product_worker_history_stage_v2.CodingWorkerV2PreparationIntent",
+          "type": "loushang.coding.package_product_worker_history_prepared_v2.CodingWorkerV2PreparationIntent",
           "digest": "e374949e3bc10bf087a8103c9ee0a1370dc3bb419dc102f22e78f541c68d356e"
         },
         "error": null,
