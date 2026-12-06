@@ -34,6 +34,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.lease_registry import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
 from loushang.harness.worker.history._activation import _RetainedAttemptFields
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
@@ -151,6 +152,57 @@ class RecoveryBindings(Generic[HistoryT]):
             trusted_evidence_authority_fingerprint=self.evidence_authority_fingerprint,
             state_store=self.state_store_type(product),
         )
+
+
+class CodingWorkerCrashC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class CodingWorkerRegisteredC5SettlementError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+_c5_sdk_exports: set[int] = set()
+for _c5_error, _c5_module in (
+    (CodingWorkerCrashC5SettlementError, "crash_c5_settlement"),
+    (CodingWorkerRegisteredC5SettlementError, "registered_c5_settlement"),
+):
+    _restore_identity(
+        _c5_error, __name__, f"loushang.coding.package_product_worker_{_c5_module}",
+        _c5_sdk_exports,
+    )
+
+
+def bind_coding_registered_recovery(
+    *,
+    history: HistoryProofBindings[HistoryT],
+    evidence_authority_id: str,
+    evidence_authority_fingerprint: str,
+    host_domain: str,
+) -> RecoveryBindings[HistoryT]:
+    """Settle registered attempts through the original Product C5 state owner."""
+    from ._worker_history_access import CodingProductWorkerActivationStateStore
+    from ._worker_payload_records import (
+        CodingWorkerRegisteredOrphanReviewV1,
+        CodingWorkerRegisteredRecoveryError,
+    )
+
+    return RecoveryBindings(
+        history=history,
+        registered_review=CodingWorkerRegisteredOrphanReviewV1,
+        recovery_error=CodingWorkerRegisteredRecoveryError,
+        registered_c5_error=CodingWorkerRegisteredC5SettlementError,
+        crash_c5_error=CodingWorkerCrashC5SettlementError,
+        evidence_authority_id=evidence_authority_id,
+        evidence_authority_fingerprint=evidence_authority_fingerprint,
+        state_store_type=CodingProductWorkerActivationStateStore,
+        host_domain=host_domain,
+        cleanup_owner_message="Coding Worker cleanup requires its Linux Product owner",
+    )
 
 
 _RegisteredReviewT = TypeVar("_RegisteredReviewT", bound=RegisteredOrphanReviewMethods)

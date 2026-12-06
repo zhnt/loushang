@@ -83,8 +83,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
         "loushang.harness.worker.history._activation",
-        "loushang.harness.worker.history._activation_store",
-        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
         "loushang.harness.worker._segmented_history",
@@ -124,7 +122,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_start_gate_recovery.py": {
-        "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._start_gate",
@@ -230,7 +227,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._preview",
     },
     CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.history._snapshot",
         "loushang.harness.worker.history._snapshot_io",
     },

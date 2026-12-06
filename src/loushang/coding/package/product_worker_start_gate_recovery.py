@@ -10,21 +10,25 @@ from __future__ import annotations
 from loushang.harness.package_product._coding_worker_native_release import (
     CodingWorkerNativeReleaseError as CodingWorkerNativeReleaseError,
 )
+from loushang.harness.package_product._linux_worker_history import (
+    CodingWorkerGatedRecoveryError,
+    CodingWorkerGatedRecoveryReviewV1,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixWorkerGatedRecovery,
 )
 from loushang.harness.package_product._worker_payload_records import (
     CodingWorkerPayloadDebtPlanV1,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
 )
-from loushang.harness.worker.history._retention import GroupStatus as GatedGroupStatus
+from loushang.harness.worker.history._retention import GroupStatus as _GatedGroupStatus
 from loushang.harness.worker.history._start_gate import (
-    CodingWorkerStartGateRecordV1,
-    GatedRecoveryReviewMethods,
+    CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1,
+)
+from loushang.harness.worker.history._start_gate import (
     OrphanGatedRecoveryReviewMethods,
 )
 
@@ -33,17 +37,9 @@ from .product_worker_history_retention import (
 )
 from .product_worker_payload import _PAYLOAD_CUSTODY
 
+GatedGroupStatus = _GatedGroupStatus
+
 _ABANDONED_FAILURE_CODE = "coding_worker_host_lost"
-
-
-class CodingWorkerGatedRecoveryError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerGatedRecoveryReviewV1(GatedRecoveryReviewMethods):
-    gate_record: CodingWorkerStartGateRecordV1 | None
-    group_status: GatedGroupStatus
 
 
 @history_record

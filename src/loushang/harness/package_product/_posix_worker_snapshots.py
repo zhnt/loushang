@@ -6,7 +6,11 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
-from loushang.harness.worker.history._snapshot import _SnapshotMethods
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
+from loushang.harness.worker.history._snapshot import (
+    CodingWorkerHistoryStreamSnapshotV1,
+    _SnapshotMethods,
+)
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 
 from ._worker_history_access import PosixProductWorkerHistoryAccess
@@ -50,3 +54,11 @@ class PosixProductWorkerSnapshots(SnapshotHistory[_SnapshotT]):
             self._access(product, reason), previous=previous, current=current,
             invalid_streams=f"{self.product_label} Worker {reason}",
         )
+
+
+_CODING_POSIX_WORKER_SNAPSHOTS = PosixProductWorkerSnapshots(
+    CodingWorkerHistoryStreamSnapshotV1,
+    _CODING_HISTORY_READER,
+    product_id="coding",
+    product_label="Coding",
+)
