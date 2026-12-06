@@ -38,6 +38,9 @@ CODING_WORK_CHANNEL_PROFILE = SessionWorkChannelProfile(
 )
 
 project_coding_runtime_event = project_agent_runtime_event_to_work_facts
+_CODING_WORK_RUNTIME = partial(
+    create_agent_session_work_runtime, profile=CODING_WORK_PROFILE,
+)
 _create_coding_turn_executor = partial(
     SessionTurnExecutor, profile=CODING_WORK_PROFILE,
     project_event_facts=project_coding_runtime_event,
@@ -54,10 +57,9 @@ def create_coding_work_runtime(
     transcript_source: WorkTranscriptSource | None = None,
     recording_policy: WorkRecordingPolicy | None = None,
 ) -> SessionWorkRuntime:
-    return create_agent_session_work_runtime(
+    return _CODING_WORK_RUNTIME(
         session=session,
         event_log=event_log,
-        profile=CODING_WORK_PROFILE,
         session_id=session_id,
         clock=clock,
         cancellation_timeout=cancellation_timeout,
@@ -82,7 +84,7 @@ async def run_coding_work_channel(
     return await run_active_session_work_channel(
         runtime=runtime,
         profile=CODING_WORK_CHANNEL_PROFILE,
-        build_work_runtime=create_coding_work_runtime,
+        build_work_runtime=CODING_WORK_PROFILE,
         stdin=stdin,
         stdout=stdout,
         stderr=stderr,

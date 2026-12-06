@@ -99,7 +99,9 @@ def test_channel_adapter_delegates_operation_lifecycle_to_work_runtime() -> None
     assert "self._tasks" not in shared_source
     assert "loushang.channel.adapters.harnesswork" in legacy_source
     assert "CODING_WORK_CHANNEL_PROFILE" in coding_source
-    assert "run_session_work_channel_host" in coding_source
+    assert "run_active_session_work_channel" in coding_source
+    assert "run_session_work_channel_host" in shared_source
+    assert "build_cli_session_work(" in shared_source
     assert not Path("src/loushang/work/channel.py").exists()
     assert "loushang.channel" not in "\n".join(
         path.read_text(encoding="utf-8")

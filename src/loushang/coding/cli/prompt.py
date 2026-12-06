@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TextIO
 
-from loushang.coding.adapters.harnesswork import create_coding_work_runtime
+from loushang.coding.adapters.harnesswork import _CODING_WORK_RUNTIME
 from loushang.coding.interaction.model_selection import ensure_usable_session_model
 from loushang.harnesstui.conversation.agent_binding import (
     run_agent_plain_prompt,
@@ -22,7 +22,7 @@ def _build_renderer(stdout: TextIO, stderr: TextIO) -> object:
 _COMMANDS = SessionWorkPromptCommands(
     build_renderer=_build_renderer,
     prepare_session=ensure_usable_session_model,
-    open_work=create_coding_work_runtime,
+    open_work=_CODING_WORK_RUNTIME,
     plain_prompt=run_agent_plain_prompt,
     plain_prompt_plan=run_agent_plain_prompt_plan,
 )
