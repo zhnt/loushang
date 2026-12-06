@@ -34,7 +34,7 @@ class _DeferredComponentImports:
 _sys.meta_path.insert(0, _DeferredComponentImports())
 
 # Preserve the public import order and resolve each symbol from its original owner.
-_EXPORTS = {
+_EXPORTS: dict[str, str | tuple[str, str]] = {
     "AgentSessionServices": 'loushang.coding.composition.bootstrap',
     "AgentSessionRuntime": "loushang.coding.runtime",
     "BootstrapServices": 'loushang.coding.composition.bootstrap',
