@@ -2284,13 +2284,6 @@ class CapabilityStartupRoots:
     directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
 
 
-class _CatalogWorkspaceBase(
-    _PreparedWorkspaceBase[_WorkspaceAssemblyCo], _WorkspaceToolBase,
-    ProductBaseSelectionEvidence, Protocol,
-):
-    pass
-
-
 @dataclass(frozen=True, slots=True)
 class CatalogSessionPackageEvidence(Generic[_CatalogDataT]):
     external: _CatalogDataT | None
@@ -2891,9 +2884,7 @@ class SessionStartupCustody(
             registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
         ):
             selection = self.catalog_selection
-            # The configured Product preparers supply the concrete types accepted
-            # by construct_product and the Worker preparer.
-            product_base = cast(_CatalogWorkspaceBase[_ProductBaseAssemblyT] | None, self.base)
+            product_base = self.base
             product_runtime = selection.runtime
             workspace_factory = partial(
                 bind_workspace, self.services, manager.get_cwd,
@@ -2954,7 +2945,7 @@ class SessionStartupCustody(
         product_base_type: type[_ProductBaseAssemblyT],
         capability: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
-        product_base: _CatalogWorkspaceBase[_ProductBaseAssemblyT] | None,
+        product_base: _CatalogBaseT | None,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
@@ -2988,12 +2979,11 @@ class SessionStartupCustody(
             )
             product_base_session_assembly = None
             capability_plugin_assembly = None
-            base_compilation = product_base
             if capability is not None:
-                if runtime_binding is not None and base_compilation is not None:
+                if runtime_binding is not None and product_base is not None:
                     product_base_session_assembly, capability_plugin_assembly = (
                         product_base_type.bind_with_capabilities(
-                            capability, workspace_binding, read_base=lambda: base_compilation,
+                            capability, workspace_binding, read_base=lambda: product_base,
                             host_boot_id=self.host_boot_id, tool_modes=selected_tool_modes,
                             clock=self.clock, combine=lambda base, assembly: (base, assembly),
                         )
@@ -3014,7 +3004,9 @@ class SessionStartupCustody(
                 else None
             )
             if product_base_session_assembly is None and product_base is not None:
-                product_base_session_assembly = product_base.bind_workspace(workspace_binding)
+                product_base_session_assembly = product_base_type.bind_base(
+                    product_base, workspace_binding, label=f"{self.product_label} base Product",
+                )
 
             worker = None
             worker_tool = None
