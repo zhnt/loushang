@@ -427,6 +427,28 @@ PACKAGE_FACADES = {
             'CodingWorkerStartGateRecordV1',
         ),
     ),
+    'product_worker_windows_stage_retirement': SdkModuleFacade(
+        'Coding entry for the shared Windows Worker stage retirement operations.',
+        (
+            ('loushang.harness.package_product._coding_windows_worker_retirement', (
+                'CodingWindowsWorkerPartialStageRetirementError',
+                'CodingWindowsWorkerStageRetirementError',
+                'CodingWindowsWorkerStageRetirementReceiptV1',
+                'CodingWindowsWorkerUnlaunchedRetirementError',
+            )),
+            ('loushang.coding.package.product_worker_windows_recovery_inventory', (
+                '_STAGE_REVIEWS', '_retirements', '_PARTIAL_STAGE', '_CRASH_STAGE',
+                '_UNLAUNCHED_STAGE', '_retirement_proofs',
+                ('_NORMAL_STAGE_RETIREMENT', '_operations'),
+                'retire_coding_windows_product_worker_complete_stage',
+            )),
+        ),
+        exports=(
+            'CodingWindowsWorkerStageRetirementError',
+            'CodingWindowsWorkerStageRetirementReceiptV1',
+            'retire_coding_windows_product_worker_complete_stage',
+        ),
+    ),
     'product_worker_windows_stage_review': SdkModuleFacade(
         docstring='Coding entry for the shared Windows Worker stage reviews.',
         imports=(

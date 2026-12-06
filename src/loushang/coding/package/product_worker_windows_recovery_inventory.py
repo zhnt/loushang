@@ -72,6 +72,28 @@ _HISTORY_INVENTORY, _STAGE_REVIEWS, _retirements = bind_windows_worker_stage_rec
 )
 
 
+# The compatibility entries and native operator use the same stage owners.
+_NORMAL_STAGE_RETIREMENT = _retirements.complete
+retire_coding_windows_product_worker_complete_stage = _NORMAL_STAGE_RETIREMENT.retire
+_PARTIAL_STAGE = _retirements.partial
+_CRASH_STAGE = _retirements.crash
+_UNLAUNCHED_STAGE = _retirements.unlaunched
+_retirement_proofs = _retirements.proofs
+
+
+def _load_cleanup_evidence_type():
+    from .product_worker_windows_cleanup_evidence import (
+        CodingWindowsWorkerCleanupEvidenceAuthority,
+    )
+
+    return CodingWindowsWorkerCleanupEvidenceAuthority
+
+
+_open_crash_recovery, _RECOVER_CRASH = _retirements.bind_crash_recovery(
+    _load_cleanup_evidence_type,
+)
+
+
 inspect_coding_windows_product_worker_recovery_inventory = (
     _HISTORY_INVENTORY.inspect_inventory
 )

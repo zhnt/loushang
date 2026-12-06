@@ -9,11 +9,9 @@ from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_windows_crash_recovery import (
+from loushang.coding.package.product_worker_windows_recovery_inventory import (
+    _NORMAL_STAGE_RETIREMENT,
     _RECOVER_CRASH,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    _operations as _NORMAL_STAGE_RETIREMENT,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,

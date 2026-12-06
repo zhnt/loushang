@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
@@ -10,12 +12,16 @@ from loushang.harness.package_product._coding_windows_worker_launch_intent impor
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
     _CodingWindowsWorkerHistories,
+    bind_coding_windows_worker_crash_recovery,
     bind_windows_worker_recovery_inventory,
 )
 from loushang.harness.package_product._windows_worker_history import (
     ObserveWindowsWorkerBackup,
 )
 from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsCrashRecoveryCommand,
+    WindowsProductWorkerCleanupEvidence,
+    WindowsProductWorkerCrashRecovery,
     WindowsProductWorkerHistoryJournals,
     WindowsProductWorkerStageReviews,
     WindowsWorkerRetirementProofs,
@@ -139,6 +145,26 @@ class _StageRetirement:
     unlaunched: WindowsProductWorkerUnlaunchedStageRetirement[
         _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
     ]
+
+    def bind_crash_recovery(
+        self,
+        load_evidence_type: Callable[[], type[WindowsProductWorkerCleanupEvidence]],
+    ) -> tuple[Callable[[], WindowsProductWorkerCrashRecovery], WindowsCrashRecoveryCommand]:
+        """Reuse the crash stage and its history readers for the entire recovery."""
+
+        def open_program() -> WindowsProductWorkerCrashRecovery:
+            return bind_coding_windows_worker_crash_recovery(
+                evidence_type=load_evidence_type(), stage_retirement=self.crash,
+            )
+
+        product_id = self.complete.entry_product_id
+        assert product_id is not None
+        return open_program, partial(
+            WindowsProductWorkerCrashRecovery.open_and_recover,
+            product_id=product_id,
+            open_program=open_program,
+            unavailable="Windows Worker crash recovery requires its Coding Product",
+        )
 
     def proofs(self) -> WindowsWorkerRetirementProofs:
         return WindowsWorkerRetirementProofs(
