@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -64,7 +63,7 @@ class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
         return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
 
 
-_WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
+CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
     make_source=lambda layout, workspace, settings: CodingConfiguredPluginSourceProjection(
         settings_manager=settings, scope_id=layout.scope_id, workspace_root=workspace,
@@ -82,13 +81,7 @@ _WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
     workspace_changed=lambda: CodingPluginManagementCliError(
         "Coding management workspace changed", code="coding_management_workspace_changed",
     ),
-)
-
-repair_coding_plugin_desired_cli = partial(
-    _WORKSPACE_MANAGEMENT.repair_desired,
-    correlation_id="cli:repair-plugin-desired-operation",
-    not_fenced="coding_product_not_fenced",
-    workspace_changed="coding_management_workspace_changed",
+    repair_not_fenced="coding_product_not_fenced",
 )
 
 
@@ -96,7 +89,7 @@ def build_coding_plugin_management_cli_binding(
     cwd: str | Path,
     settings_manager: object | None,
 ) -> PluginManagementCliBinding:
-    return _WORKSPACE_MANAGEMENT.bind(cwd, settings_manager, read_only=False)
+    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind(cwd, settings_manager, read_only=False)
 
 
 def build_coding_plugin_management_cli_read_binding(
@@ -107,7 +100,7 @@ def build_coding_plugin_management_cli_read_binding(
 ) -> PluginManagementCliBinding:
     """Bind CLI listing without startup recovery or compatibility publication."""
 
-    return _WORKSPACE_MANAGEMENT.bind(
+    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.bind(
         cwd, settings_manager, read_only=True, expected_workspace_identity=workspace_identity,
     )
 

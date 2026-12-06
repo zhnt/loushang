@@ -7072,9 +7072,21 @@ def test_cli_repairs_only_its_own_interrupted_desired_operation(
     )
     assert pending["repairCommand"] in (status_message.status_message or "")
     assert pending["repairCommand"] in (explanation_message.status_message or "")
-    code, output, error = _p2_cli(
-        workspace, "--repair-plugin-desired-operation", crashed_operation
-    )
+    from loushang.coding.cli import application
+
+    other_home = tmp_path / "other-home"
+
+    def change_home_after_admission(*args, **kwargs):
+        admitted = open_coding_plugin_management_read_client(*args, **kwargs)
+        patch.setenv("LOUSHANG_HOME", str(other_home))
+        return admitted
+
+    with monkeypatch.context() as patch:
+        patch.setattr(application, "open_coding_plugin_management_read_client", change_home_after_admission)
+        code, output, error = _p2_cli(
+            workspace, "--repair-plugin-desired-operation", crashed_operation
+        )
+        assert not other_home.exists()
     assert code == 0, error
     repaired = json.loads(output)
     assert repaired["disposition"] == "replayed_pending"

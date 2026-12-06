@@ -154,7 +154,6 @@ def run_guarded_cli_operation(
     stderr: TextIO,
     coded_errors: tuple[type[Exception], ...],
     unavailable_code: str,
-    value_error_codes: tuple[str, ...] = (),
 ) -> CliPhaseResult[ResultT]:
     """Check the original workspace before execution and before publishing a value."""
     try:
@@ -164,14 +163,7 @@ def run_guarded_cli_operation(
             workspace_guard()
         return result
     except Exception as error:
-        if isinstance(error, coded_errors):
-            code = getattr(error, "code")
-        else:
-            code = unavailable_code
-            if value_error_codes and isinstance(error, ValueError):
-                message = str(error)
-                if message in value_error_codes:
-                    code = message
+        code = getattr(error, "code") if isinstance(error, coded_errors) else unavailable_code
         stderr.write(f"Error: {code}\n")
         return CliPhaseResult.exit(1)
 
@@ -283,8 +275,7 @@ def run_standalone_plugin_management(
     discover: Callable[..., dict[str, object]],
     options_match: Callable[[_PluginArgsT, tuple[str, ...]], bool],
     explanation_error: type[Exception],
-    repair: Callable[[Path, str, Callable[[], None]], PluginDesiredRepairResultV1],
-    repair_value_error_codes: tuple[str, ...],
+    repair: Callable[[_PluginClientT, str], PluginDesiredRepairResultV1],
     preview: Callable[..., int],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
@@ -381,12 +372,11 @@ def run_standalone_plugin_management(
 
     guard = client.assert_workspace_current
     repair_result = run_guarded_cli_operation(
-        lambda: CliPhaseResult.continue_with(repair(root, operation_id, guard)),
+        lambda: CliPhaseResult.continue_with(repair(client, operation_id)),
         workspace_guard=guard,
         stderr=stderr,
         coded_errors=(client_error, PluginDesiredCommandRepairError),
         unavailable_code="plugin_repair_unavailable",
-        value_error_codes=repair_value_error_codes,
     )
     if repair_result.exit_code is not None:
         return repair_result.exit_code

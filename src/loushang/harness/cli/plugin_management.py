@@ -37,6 +37,7 @@ from loushang.harness.plugin_management.application import (
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredActionV1,
     PluginDesiredCommandAuthorityV1,
+    PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
     _PluginDesiredCommandClient,
     resume_plugin_desired_operation,
@@ -54,7 +55,6 @@ from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
     _BoundWorkspaceProductDirectory,
     assert_workspace_directory_identity,
-    bind_workspace_directory_guard,
     capture_workspace_directory_identity,
     is_workspace_directory_identity,
     read_workspace_directory_identity,
@@ -273,6 +273,15 @@ class _PluginManagementWorkspaceLayout(Protocol):
 
 
 _WorkspaceLayoutT = TypeVar("_WorkspaceLayoutT", bound=_PluginManagementWorkspaceLayout)
+_ManagementLayoutCo = TypeVar("_ManagementLayoutCo", covariant=True)
+
+
+class _AdmittedManagementWorkspace(Protocol[_ManagementLayoutCo]):
+    @property
+    def layout(self) -> _ManagementLayoutCo: ...
+
+    def assert_workspace_current(self) -> None: ...
+
 _LegacyCliFinish = Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
 
 
@@ -310,6 +319,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     ]
     bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], _LegacyCompatibilityWriter | None]
     workspace_changed: Callable[[], Exception]
+    repair_not_fenced: str
 
     def bind(
         self,
@@ -337,27 +347,21 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
 
     def repair_desired(
         self,
-        workspace: Path,
+        client: _AdmittedManagementWorkspace[_WorkspaceLayoutT],
         operation_id: str,
-        workspace_guard: Callable[[], None] | None,
-        *,
-        correlation_id: str,
-        not_fenced: str,
-        workspace_changed: str,
     ) -> PluginDesiredRepairResultV1:
-        """Replay a fenced Desired operation with the original CLI authority."""
-        layout = self.resolve_layout(workspace)
-        if workspace_guard is not None:
-            workspace_guard()
+        """Replay a Desired operation under the CLI authority of the admitted Product."""
+        layout = client.layout
+        require_current = client.assert_workspace_current
+        require_current()
         if not self.fenced_product_exists(layout):
-            raise ValueError(not_fenced)
-        require_current = bind_workspace_directory_guard(
-            workspace, workspace_guard=workspace_guard, changed=workspace_changed,
-        )
+            raise PluginDesiredCommandRepairError(
+                self.repair_not_fenced, code=self.repair_not_fenced,
+            )
         ports = self.bind_fenced_owner(layout, require_current).bind_ports()
         return resume_plugin_desired_operation(
             ports, self.make_profile(layout).desired_authority(),
-            operation_id=operation_id, correlation_id=correlation_id,
+            operation_id=operation_id, correlation_id="cli:repair-plugin-desired-operation",
         )
 
     def _require_workspace(self, workspace: Path, identity: tuple[int, int] | None) -> None:

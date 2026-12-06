@@ -82,9 +82,9 @@ from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
 from loushang.coding.plugin_manager.binding import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     build_coding_plugin_management_cli_binding,
     build_coding_plugin_management_cli_read_binding,
-    repair_coding_plugin_desired_cli,
 )
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
@@ -450,10 +450,7 @@ async def run_cli(
                 parsed, parse_args([]), "cwd", *fields,
             ),
             explanation_error=CodingPluginOperationExplanationError,
-            repair=repair_coding_plugin_desired_cli,
-            repair_value_error_codes=(
-                "coding_product_not_fenced", "coding_management_workspace_changed",
-            ),
+            repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
             preview=partial(
                 run_plugin_current_preview,
                 bind_query=bind_coding_current_preview_query, product_id=CODING_PRODUCT_ID,
