@@ -1,12 +1,10 @@
-"""Coding Product adapter for the common durable Plugin lifecycle."""
+"""Original Coding import surface for the Harness Plugin lifecycle binding."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from importlib.metadata import version as version
-from typing import cast
+from typing import Literal as Literal
 
-from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError as CodingPluginLifecycleError,
 )
@@ -14,7 +12,7 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.package_product._coding_package_layout import (
-    _lifecycle_error,
+    _lifecycle_error as _lifecycle_error,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _prepare_private_tree as _prepare_private_tree,
@@ -41,19 +39,40 @@ from loushang.harness.package_product._coding_plugin_enablement import (
     project_coding_plugin_enablement_compatibility as project_coding_plugin_enablement_compatibility,
 )
 from loushang.harness.plugin_management import (
-    PluginInstallationKeyV1,
-    PluginManagementApplicationPorts,
-    PluginPackageRevisionRefV1,
-    PluginSourceProjectionSourcePort,
+    PluginInstallationKeyV1 as PluginInstallationKeyV1,
 )
-from loushang.harness.plugin_management.assembly import (
-    _LegacyPluginManagementPolicy,
+from loushang.harness.plugin_management import (
+    PluginManagementApplicationPorts as PluginManagementApplicationPorts,
+)
+from loushang.harness.plugin_management import (
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
+)
+from loushang.harness.plugin_management import (
+    PluginSourceProjectionSourcePort as PluginSourceProjectionSourcePort,
 )
 from loushang.harness.plugin_management.security_acceptance import (
-    PluginInstanceSecurityRetirementJournal,
+    PluginInstanceSecurityRetirementJournal as PluginInstanceSecurityRetirementJournal,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.resources.plugins.selection import (
+    PluginInstanceRevisionRef as PluginInstanceRevisionRef,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle as CodingPluginLifecycle,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginManagementChange as CodingPluginManagementChange,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginSessionLease as CodingPluginSessionLease,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_management_application as build_coding_plugin_management_application,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    package_revision_ref as package_revision_ref,
 )
 from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
     _CODING_PLUGIN_RUNTIME_BOOT_ID as _CODING_PLUGIN_RUNTIME_BOOT_ID,
@@ -65,152 +84,20 @@ from loushang.harness.session.plugin_lifecycle._coding_owner_generations import 
     _MEMBERSHIP_POLICY as _MEMBERSHIP_POLICY,
 )
 from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
-    _SETTLED_HOST_POLICY,
-    CodingOwnerGenerationEvidenceEventV1,
-    CodingOwnerGenerationEvidenceLedger,
-    CodingOwnerGenerationFamilyEvidence,
-    _ProcessSessionOwnerLease,
+    _SETTLED_HOST_POLICY as _SETTLED_HOST_POLICY,
 )
-from loushang.harness.session.plugin_lifecycle._membership import (
-    _PluginSessionLifecycle,
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationEvidenceEventV1 as CodingOwnerGenerationEvidenceEventV1,
 )
-from loushang.harness.session.plugin_lifecycle._session_lease import (
-    _PluginManagementChangeFields,
-    _PluginSessionLease,
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationEvidenceLedger as CodingOwnerGenerationEvidenceLedger,
 )
-
-_PRODUCT_POLICY_REVISION = "coding-plugin-lifecycle-v1"
-_DEFAULT_APPROVAL_REFERENCE = "coding-first-party-default"
-
-_LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
-
-
-@dataclass(slots=True)
-class CodingPluginLifecycle(
-    _PluginSessionLifecycle[
-        CodingPluginLifecycleStateLayout,
-        CodingOwnerGenerationEvidenceEventV1,
-        CodingOwnerGenerationFamilyEvidence,
-        _ProcessSessionOwnerLease,
-    ],
-):
-    """Installed common Harness authorities bound to Coding Product policy."""
-
-    layout: CodingPluginLifecycleStateLayout
-    owner_evidence: CodingOwnerGenerationEvidenceLedger = field(repr=False)
-
-    _open_owner_evidence = staticmethod(
-        lambda layout: CodingOwnerGenerationEvidenceLedger(layout.owner_generation_evidence)
-    )
-
-    _legacy_management_policy = _LegacyPluginManagementPolicy(
-        product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        actor_id="product:coding",
-        policy_revision=_PRODUCT_POLICY_REVISION,
-        approval_reference=_DEFAULT_APPROVAL_REFERENCE,
-        operation_id_prefix="coding-default:",
-        error_code_prefix="coding_plugin",
-        make_error=_lifecycle_error,
-    )
-
-    _owner_lease_type = _ProcessSessionOwnerLease
-    _membership_policy = _MEMBERSHIP_POLICY
-    _settled_host_policy = _SETTLED_HOST_POLICY
-
-    def acquire_session(
-        self,
-        key: PluginInstallationKeyV1,
-        *,
-        session_id: str,
-        lease_attempt_id: str,
-        owner_contributions: tuple[tuple[str, tuple[str, ...]], ...],
-        session_owner_id: str | None = None,
-    ) -> CodingPluginSessionLease:
-        return self._open_session_membership(
-            key,
-            session_id=session_id,
-            lease_attempt_id=lease_attempt_id,
-            owner_contributions=owner_contributions,
-            session_owner_id=session_owner_id,
-            build_lease=CodingPluginSessionLease,
-        )
-
-
-@dataclass(slots=True)
-class CodingPluginSessionLease(
-    _PluginSessionLease[
-        CodingPluginLifecycleStateLayout,
-        CodingOwnerGenerationEvidenceEventV1,
-        CodingOwnerGenerationFamilyEvidence,
-        _ProcessSessionOwnerLease,
-    ]
-):
-    """One exact Plugin Instance family pinned by a Coding Session."""
-
-    lifecycle: CodingPluginLifecycle = field(repr=False)
-    _session_owner_lease: _ProcessSessionOwnerLease = field(repr=False)
-
-    _membership_policy = CodingPluginLifecycle._membership_policy
-
-    def evaluate_management_change(self) -> CodingPluginManagementChange:
-        return self._project_management_change(CodingPluginManagementChange)
-
-
-@compatibility_record
-class CodingPluginManagementChange(_PluginManagementChangeFields):
-    pass
-
-
-def build_coding_plugin_lifecycle(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    startup_id: str | None = None,
-    security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
-) -> CodingPluginLifecycle:
-    if not isinstance(layout, CodingPluginLifecycleStateLayout):
-        raise TypeError(_LAYOUT_REQUIRED)
-    return cast(
-        CodingPluginLifecycle,
-        _MANAGEMENT_STARTUP.assemble(
-            layout, startup_id=startup_id, security_acceptances=security_acceptances,
-            build_lifecycle=CodingPluginLifecycle._from_startup,
-        ),
-    )
-
-
-def build_coding_plugin_management_application(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    source: PluginSourceProjectionSourcePort | None = None,
-    read_only: bool = False,
-) -> PluginManagementApplicationPorts:
-    """Bind management ports with pre-fence startup admission on write routes."""
-
-    if not isinstance(layout, CodingPluginLifecycleStateLayout):
-        raise TypeError(_LAYOUT_REQUIRED)
-    return cast(
-        PluginManagementApplicationPorts,
-        _MANAGEMENT_STARTUP.assemble(layout, read_only=bool(read_only), source=source),
-    )
-
-
-def package_revision_ref(
-    *,
-    plugin_id: str,
-    plugin_version: str | None,
-    package_content_digest: str,
-    dependency_lock_digest: str,
-    package_source_identity: str,
-) -> PluginPackageRevisionRefV1:
-    return PluginPackageRevisionRefV1(
-        plugin_id=plugin_id,
-        plugin_version=plugin_version,
-        package_content_digest=package_content_digest,
-        dependency_lock_digest=dependency_lock_digest,
-        package_source_identity=package_source_identity,
-    )
-
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    CodingOwnerGenerationFamilyEvidence as CodingOwnerGenerationFamilyEvidence,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _ProcessSessionOwnerLease as _ProcessSessionOwnerLease,
+)
 
 __all__ = [
     "build_coding_plugin_management_application",

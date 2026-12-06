@@ -32,7 +32,7 @@ DESIRED_LEDGER = Path("src/loushang/harness/plugin_management/ledger.py")
 ENABLEMENT_MIGRATION = Path(
     "src/loushang/harness/plugin_management/enablement_migration.py"
 )
-CODING_LIFECYCLE = Path("src/loushang/coding/plugin_manager/lifecycle.py")
+CODING_LIFECYCLE = Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py")
 ENABLEMENT_CAPTURE = Path(
     "src/loushang/harness/plugin_management/_enablement_capture.py"
 )

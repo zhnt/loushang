@@ -18,8 +18,6 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycle,
-    build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
@@ -35,6 +33,10 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle,
+    build_coding_plugin_lifecycle,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.resources.catalog import CodingResourceCatalogSourcePolicy
