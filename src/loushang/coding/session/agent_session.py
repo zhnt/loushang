@@ -87,11 +87,6 @@ from loushang.coding.resources.tool_pack import (
 from loushang.coding.resources.tool_pack import (
     coding_platform_tool_names as coding_platform_tool_names,
 )
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume.binding import coding_user_input_digest
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.capabilities import (
@@ -189,6 +184,11 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_supervision import (

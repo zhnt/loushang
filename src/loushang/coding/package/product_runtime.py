@@ -21,7 +21,6 @@ from loushang.coding.package.epoch_layout import (
 from loushang.coding.package.epoch_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
@@ -76,6 +75,9 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingResumeEffectOwnerV1,
 )
 
 from ..control.settings_store import (

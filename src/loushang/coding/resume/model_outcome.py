@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
 from loushang.coding.resume.history import CodingResumeHistoryPreview
-from loushang.coding.resume.input_lookup import (
+from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
+from loushang.harness.transcript._coding_resume_projection import _RESUME_RECORDS
 from loushang.harness.transcript._resume_records import (
     ResumeModelOutcomeStatus as CodingResumeModelOutcomeStatus,
 )

@@ -11,18 +11,21 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from loushang.ai.types import UserMessage
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
-from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
-from loushang.coding.resume.binding import (
+from loushang.foundation.json import JSONValue
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session.composition_evidence import CodingCompositionProvenanceV1
+from loushang.harness.transcript import _resume_records as _records
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+)
+from loushang.harness.transcript._coding_resume_binding import (
     CodingRuntimeBindingV1,
     _decode_runtime_binding_fields,
     coding_user_payload_digest,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     freeze_coding_user_input as freeze_coding_user_input,
 )
-from loushang.foundation.json import JSONValue
-from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_RUNTIME_BINDING_V2_METADATA_KEY = "coding.runtimeBindingV2"
@@ -79,3 +82,14 @@ def validate_coding_resume_v2_user_record(
     intent: CodingActivationAttemptV2,
 ) -> CodingRuntimeBindingV2:
     return _V2_INPUT_RECORDS.validate(record, intent=intent)
+
+
+# Keep stored type identities and the published SDK pickle paths.
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingRuntimeBindingV2,
+    decode_coding_runtime_binding_v2,
+    prepare_coding_resume_v2_user_record,
+    validate_coding_resume_v2_user_record,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_binding_v2", _legacy_seen)

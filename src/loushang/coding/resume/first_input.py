@@ -11,8 +11,6 @@ from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
     prepare_coding_product_approval_state_root,
 )
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.plugin_effects import (
     require_no_capability_plugin_effects,
     resume_capability_plugins_required,
@@ -21,14 +19,24 @@ from loushang.harness.session._resume_continuation import prepare_first_resume_i
 from loushang.harness.session.composition_evidence import (
     select_resume_startup_effect_owners,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+)
 
 if TYPE_CHECKING:
-    from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
-    from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
     from loushang.coding.resume.activation_plan import SessionActivationPlanV1
     from loushang.coding.resume.history import CodingResumeHistoryPreview
     from loushang.harness.session._resume_continuation import FirstResumeInput
     from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingActivationAttemptV1,
+    )
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingResumeEffectOwnerV1,
+    )
 
     CodingFirstResumeInput = FirstResumeInput[CodingActivationAttemptV1, CodingActivationAttemptV2]
 

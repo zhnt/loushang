@@ -12,12 +12,13 @@ from datetime import datetime
 from functools import partial
 from typing import Literal
 
-from loushang.coding.resume.binding import (
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.transcript import _resume_records as _records
+from loushang.harness.transcript._coding_resume_binding import (
     _ANCESTRY_DOMAIN,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
 )
-from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE = "coding.activation-attempt/v1"
@@ -130,3 +131,17 @@ __all__ = [
     "require_no_unsettled_coding_activation",
     "validate_coding_activation_attempt_record",
 ]
+
+
+# Keep stored type identities and the published SDK pickle paths.
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingActivationAttemptV1,
+    CodingActivationAttemptPathProjection,
+    CodingResumeRecoveryRequired,
+    require_no_unsettled_coding_activation,
+    project_coding_activation_attempt_path,
+    prepare_coding_activation_attempt_record,
+    validate_coding_activation_attempt_record,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_activation_attempt", _legacy_seen)

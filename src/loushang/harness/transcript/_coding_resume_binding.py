@@ -12,8 +12,9 @@ from datetime import datetime
 from typing import Literal
 
 from loushang.ai.types import UserMessage
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.foundation.json import JSONValue
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session.composition_evidence import CodingCompositionProvenanceV1
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -173,3 +174,21 @@ __all__ = [
     "prepare_coding_resume_user_record",
     "validate_coding_runtime_binding_record",
 ]
+
+
+# Keep stored type identities and the published SDK pickle paths.
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingRuntimeBindingV1,
+    CodingRuntimeBindingObservation,
+    CodingRuntimeBindingPathProjection,
+    project_coding_runtime_binding_path,
+    inspect_coding_runtime_binding,
+    _decode_runtime_binding_fields,
+    freeze_coding_user_input,
+    coding_user_input_digest,
+    coding_user_payload_digest,
+    prepare_coding_resume_user_record,
+    validate_coding_runtime_binding_record,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_binding", _legacy_seen)

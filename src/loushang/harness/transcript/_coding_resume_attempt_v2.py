@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.harness.resume_effects import (
     NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript import _resume_records as _records
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE = "coding.activation-attempt/v2"
@@ -69,3 +70,14 @@ def validate_coding_activation_attempt_v2_record(
     record: AgentTranscriptRecord,
 ) -> CodingActivationAttemptV2:
     return _V2_ATTEMPT_RECORDS.validate(record)
+
+
+# Keep stored type identities and the published SDK pickle paths.
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingResumeEffectOwnerV1,
+    CodingActivationAttemptV2,
+    prepare_coding_activation_attempt_v2_record,
+    validate_coding_activation_attempt_v2_record,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_activation_attempt_v2", _legacy_seen)

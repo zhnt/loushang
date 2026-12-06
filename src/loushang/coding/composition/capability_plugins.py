@@ -31,13 +31,6 @@ from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
-from loushang.coding.resume.activation_attempt import (
-    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
-)
 from loushang.harness.approval._plugin_issuance import (
     PluginApprovalWindow,
     SessionCapabilityApprovalIssuer,
@@ -88,6 +81,13 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
+)
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
 )
 
 _BASE_PLUGIN_ID = "coding.base"

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.transcript._coding_resume_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
 )
 from loushang.harness.worker.contracts import WorkerOperationError

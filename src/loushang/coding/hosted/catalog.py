@@ -53,7 +53,6 @@ from loushang.coding.resume.history import (
     inspect_coding_resume_header,
     read_coding_resume_snapshot,
 )
-from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
 from loushang.coding.resume.model_outcome import (
     CodingResumeModelOutcomeObservationV1,
     observe_coding_resume_model_outcome,
@@ -66,6 +65,9 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename

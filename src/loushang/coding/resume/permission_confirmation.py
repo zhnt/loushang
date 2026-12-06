@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.harness.approval import (
     ApprovalConfirmation,
     ApprovalRequest,
@@ -22,6 +21,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session._resume_continuation import (
     ResumePermissionRequestBuilder,
 )
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 
 if TYPE_CHECKING:
     from loushang.coding.resume.subject import (

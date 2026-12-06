@@ -9,67 +9,68 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.transcript._coding_resume_attempt import (
     _V1_ATTEMPT_RECORDS,
     CodingActivationAttemptV1,
 )
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.transcript._coding_resume_attempt import (
     CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
 )
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.transcript._coding_resume_attempt import (
     _encoded as _encoded,
 )
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.transcript._coding_resume_attempt import (
     prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
 )
-from loushang.coding.resume.activation_attempt import (
+from loushang.harness.transcript._coding_resume_attempt import (
     validate_coding_activation_attempt_record as validate_coding_activation_attempt_record,
 )
-from loushang.coding.resume.activation_attempt_v2 import _V2_ATTEMPT_RECORDS
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt_v2 import _V2_ATTEMPT_RECORDS
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE as CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
 )
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2 as CodingActivationAttemptV2,
 )
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     prepare_coding_activation_attempt_v2_record as prepare_coding_activation_attempt_v2_record,
 )
-from loushang.coding.resume.activation_attempt_v2 import (
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
     validate_coding_activation_attempt_v2_record as validate_coding_activation_attempt_v2_record,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     _ANCESTRY_DOMAIN as _ANCESTRY_DOMAIN,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     _V1_INPUT_RECORDS,
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     CODING_RUNTIME_BINDING_METADATA_KEY as CODING_RUNTIME_BINDING_METADATA_KEY,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     prepare_coding_resume_user_record as prepare_coding_resume_user_record,
 )
-from loushang.coding.resume.binding import (
+from loushang.harness.transcript._coding_resume_binding import (
     validate_coding_runtime_binding_record as validate_coding_runtime_binding_record,
 )
-from loushang.coding.resume.binding_v2 import (
+from loushang.harness.transcript._coding_resume_binding_v2 import (
     _V2_INPUT_RECORDS,
     CodingRuntimeBindingV2,
 )
-from loushang.coding.resume.binding_v2 import (
+from loushang.harness.transcript._coding_resume_binding_v2 import (
     CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
 )
-from loushang.coding.resume.binding_v2 import (
+from loushang.harness.transcript._coding_resume_binding_v2 import (
     decode_coding_runtime_binding_v2 as decode_coding_runtime_binding_v2,
 )
-from loushang.coding.resume.binding_v2 import (
+from loushang.harness.transcript._coding_resume_binding_v2 import (
     prepare_coding_resume_v2_user_record as prepare_coding_resume_v2_user_record,
 )
-from loushang.coding.resume.binding_v2 import (
+from loushang.harness.transcript._coding_resume_binding_v2 import (
     validate_coding_resume_v2_user_record as validate_coding_resume_v2_user_record,
 )
 from loushang.harness.transcript._resume_records import (
@@ -142,3 +143,14 @@ def find_legacy_model_input(
         expected_digest=expected_digest, digest=digest,
         inspect_binding=inspect_coding_runtime_binding, payload_digest=coding_user_payload_digest,
     )
+
+
+# Keep stored type identities and the published SDK pickle paths.
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingActivationAttemptProjectionV2,
+    project_coding_activation_attempt_path_v2,
+    project_coding_activation_attempt_path_v2_async,
+    find_legacy_model_input,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_activation_projection_v2", _legacy_seen)

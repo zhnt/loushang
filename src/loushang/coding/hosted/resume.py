@@ -31,16 +31,7 @@ from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
 from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-from loushang.coding.resume.activation_projection_v2 import (
-    project_coding_activation_attempt_path_v2,
-)
-from loushang.coding.resume.input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-    coding_resume_input_record_digest,
-)
 from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.resume_planning import (
     ResumePlanningConfiguration,
@@ -53,6 +44,17 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session._resume_continuation import open_detached_resume_writer
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+    coding_resume_input_record_digest,
+)
+from loushang.harness.transcript._coding_resume_projection import (
+    project_coding_activation_attempt_path_v2,
+)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 

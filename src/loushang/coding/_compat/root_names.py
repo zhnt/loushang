@@ -105,6 +105,18 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.resume.activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
+    'loushang.coding.resume_activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
+    'loushang.coding.resume.activation_attempt_v2': 'loushang.harness.transcript._coding_resume_attempt_v2',
+    'loushang.coding.resume_activation_attempt_v2': 'loushang.harness.transcript._coding_resume_attempt_v2',
+    'loushang.coding.resume.binding': 'loushang.harness.transcript._coding_resume_binding',
+    'loushang.coding.resume_binding': 'loushang.harness.transcript._coding_resume_binding',
+    'loushang.coding.resume.binding_v2': 'loushang.harness.transcript._coding_resume_binding_v2',
+    'loushang.coding.resume_binding_v2': 'loushang.harness.transcript._coding_resume_binding_v2',
+    'loushang.coding.resume.activation_projection_v2': 'loushang.harness.transcript._coding_resume_projection',
+    'loushang.coding.resume_activation_projection_v2': 'loushang.harness.transcript._coding_resume_projection',
+    'loushang.coding.resume.input_lookup': 'loushang.harness.transcript._coding_resume_input_lookup',
+    'loushang.coding.resume_input_lookup': 'loushang.harness.transcript._coding_resume_input_lookup',
     'loushang.coding.plugin_manager.owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding._plugin_owner_generations': 'loushang.harness.session.plugin_lifecycle._coding_owner_generations',
     'loushang.coding.package.legacy_windows_receipt': 'loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt',
