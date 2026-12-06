@@ -1387,6 +1387,13 @@ Live local review and acceptance replay use one formal evidence
 projection in `src/loushang/harness/package_product/_legacy_local_review.py`.
 The listed scopes track the corresponding Product settings references.
 
+The nominal review fields and schema registrations now share
+`src/loushang/harness/package_product/_coding_legacy_records.py`.
+The package startup selection reads the legacy setting in
+`src/loushang/harness/session/bootstrap_construction.py::PackageStartupProfile.select`.
+The configured selection and its handoff into installed Continuity live in
+`src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py`.
+
 | Original operation | Current implementation owner | Existing facts |
 | --- | --- | ---: |
 | `src/loushang/harness/package_product/_coding_legacy_removed_review.py::admit_coding_removed_local_snapshot` | `src/loushang/harness/package_product/_coding_legacy_removed_review.py::admit_coding_removed_local_snapshot` | 1 |
@@ -1395,7 +1402,7 @@ The listed scopes track the corresponding Product settings references.
 | `src/loushang/harness/package_product/_coding_legacy_builtin_review.py::review_coding_first_b_builtin_only` | `src/loushang/harness/package_product/_coding_legacy_builtin_review.py::review_coding_first_b_builtin_only` | 2 |
 | `src/loushang/harness/package_product/_coding_legacy_review.py::review_coding_legacy_installed_local_source` | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviews.read_live` | 2 |
 | Live local selection values | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviewSelections` | 1 |
-| `src/loushang/harness/package_product/_coding_legacy_disabled_review.py::review_coding_first_b_disabled_only` | `src/loushang/harness/package_product/_coding_legacy_disabled_review.py::review_coding_first_b_disabled_only` and `src/loushang/harness/package_product/_legacy_inventory.py::LegacySnapshotReview.disabled_only` | 3 |
+| `src/loushang/harness/package_product/_coding_legacy_disabled_review.py::review_coding_first_b_disabled_only` | `src/loushang/harness/package_product/_legacy_inventory.py::LegacySnapshotReview.disabled_only` | 3 |
 | Shared frozen settings configuration | `src/loushang/harness/package_product/_legacy_inventory.py::_LegacyReviewConfiguration.disabled_plugins` | 1 |
 | `src/loushang/harness/package_product/_coding_legacy_local_acceptance.py::reopen_coding_legacy_installed_local_acceptance` | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviews.require_frozen` | 2 |
 | `src/loushang/harness/package_product/_legacy_local_migration.py::_BoundLegacyLocalAdoption.settled` | `src/loushang/harness/package_product/_legacy_inventory.py::_LegacyFencedReviewRecord.reviewed_disabled_ids` | 1 shared |
