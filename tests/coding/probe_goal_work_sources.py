@@ -189,7 +189,7 @@ async def _observe(case):
         def goal(self, goal_id):
             trace.append(["history.goal", goal_id])
             if case == "goal-missing":
-                raise product.GoalError("unknown Goal")
+                raise core.GoalError("unknown Goal")
             return SimpleNamespace(id=goal_id)
 
     history = History()
