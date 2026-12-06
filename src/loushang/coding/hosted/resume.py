@@ -9,6 +9,10 @@ from functools import partial
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
 from loushang.apphost.integrations.session_control import (
     _HostedDeferredSession,
     _HostedResumeActivation,
@@ -21,10 +25,6 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
-)
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSnapshotProjectionV1,
 )
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,

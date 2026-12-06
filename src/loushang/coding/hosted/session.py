@@ -16,6 +16,8 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _HostedWritableSessionInputs,
 )
 from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
     _HostedHistoryDisplay,
     _HostedLivePresentation,
 )
@@ -36,10 +38,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedHistoryCandidateBindingV1,
     CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
-)
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSnapshotProjectionV1,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
 from loushang.coding.hosted.user_choice import (

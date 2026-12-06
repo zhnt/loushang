@@ -8,15 +8,21 @@ from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
     _execution_port_selector,
 )
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
+from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    CodingHostedSessionV1,
+    _ExecutionSessionServiceAdapter,
+    _ForegroundExecutionPublication,
+)
 from loushang.apphost.integrations.session_control import (
     HostedResumeSubjectControl as HostedResumeSubjectControl,
 )
 from loushang.apphost.integrations.session_control import (
     HostedResumeSubjectScope as HostedResumeSubjectScope,
-)
-from loushang.apphost.integrations.session_control import (
-    _ExecutionSessionServiceAdapter,
-    _ForegroundExecutionPublication,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedGoalInvocation as _HostedGoalInvocation,
@@ -47,12 +53,6 @@ from loushang.appservice.execution_service import (
 from ._session_commands import CodingHostedSessionCommands
 from .execution_goal import _HostedExecutionGoal
 from .resume import CodingDeferredHostedSessionV1
-from .service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
-    CodingHostedSessionV1,
-    CodingHostedSnapshotProjectionV1,
-)
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
 
 if TYPE_CHECKING:

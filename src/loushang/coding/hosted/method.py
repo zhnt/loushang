@@ -8,6 +8,7 @@ from loushang.apphost.integrations._foreground_application import (
     _bind_hosted_execution_profile,
 )
 from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
     MethodInvocation,
     MethodPrompt,
     _HostedFixedMethodExecution,
@@ -19,7 +20,6 @@ from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
 

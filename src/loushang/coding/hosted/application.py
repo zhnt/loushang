@@ -32,7 +32,13 @@ from loushang.apphost.integrations._foreground_application import (
     _ManagedForegroundCatalogPolicy,
     _open_scoped_foreground_application,
 )
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
 from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    CodingHostedSessionV1,
     _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
@@ -52,12 +58,6 @@ from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
-    CodingHostedSessionV1,
-    CodingHostedSnapshotProjectionV1,
-)
 from loushang.foundation.dataclass_records import compatibility_record
 
 if TYPE_CHECKING:

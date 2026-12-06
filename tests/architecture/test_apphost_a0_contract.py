@@ -394,11 +394,20 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         )
     }
     shared_work = {
-        "hosted/resume.py": {"session_control": {
-            "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
-        }},
+        "hosted/resume.py": {
+            "session_control": {
+                "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
+            },
+            "_session_projection": {"CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"},
+        },
+        "hosted/execution_goal.py": {"session_control": {"_HostedInteractiveGoalExecution"}},
+        "hosted/goal_recovery.py": {
+            "session_control": {"read_interactive_goal_recovery", "unavailable_goal_recovery"},
+        },
         "hosted/method.py": {
-            "session_control": {"MethodInvocation", "MethodPrompt", "_HostedFixedMethodExecution"},
+            "session_control": {
+                "CodingHostedSessionBindingV1", "MethodInvocation", "MethodPrompt", "_HostedFixedMethodExecution",
+            },
             "_foreground_application": {"_bind_hosted_execution_profile"},
         },
         "hosted/_goal_config.py": {

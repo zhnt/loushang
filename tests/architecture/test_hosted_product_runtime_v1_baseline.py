@@ -734,6 +734,8 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
                     resource_tools + ".bind_hosted_session_tools",
                     session_projection,
                     session_projection + "._HostedDeferredPresentation",
+                    session_projection + ".CodingHostedEventProjectionV1",
+                    session_projection + ".CodingHostedSnapshotProjectionV1",
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                 }
@@ -745,11 +747,13 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }
     }
     shared_work = {
+        "execution_goal.py": ("session_control", {"_HostedInteractiveGoalExecution"}),
+        "goal_recovery.py": ("session_control", {"read_interactive_goal_recovery", "unavailable_goal_recovery"}),
         "resume.py": ("session_control", {
             "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
         }),
         "method.py": ("session_control", {
-            "_HostedFixedMethodExecution", "MethodInvocation", "MethodPrompt",
+            "CodingHostedSessionBindingV1", "_HostedFixedMethodExecution", "MethodInvocation", "MethodPrompt",
         }),
         "_goal_config.py": (
             "_foreground_launch",

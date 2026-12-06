@@ -171,6 +171,8 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
                     execution_work + "._HostedResumePreparationInput",
                     session_projection,
                     session_projection + "._HostedDeferredPresentation",
+                    session_projection + ".CodingHostedEventProjectionV1",
+                    session_projection + ".CodingHostedSnapshotProjectionV1",
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                     "loushang.apphost.integrations.resource_tools",
@@ -191,6 +193,11 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path("src/loushang/coding/hosted/method.py"),
     }
     fixed_work_imports = {
+        "execution_goal.py": {execution_work + "._HostedInteractiveGoalExecution"},
+        "goal_recovery.py": {
+            execution_work + ".read_interactive_goal_recovery",
+            execution_work + ".unavailable_goal_recovery",
+        },
         "_goal_config.py": {
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_configuration",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
