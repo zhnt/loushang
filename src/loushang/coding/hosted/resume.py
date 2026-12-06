@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.ai.types import ImagePart
 from loushang.apphost.integrations.session_control import (
     _HostedDeferredSession,
     _HostedResumeActivation,
 )
+from loushang.appserver.protocol import SessionSnapshotRequestV1
+from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.coding.composition.bootstrap import BootstrapServices
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
@@ -38,6 +42,7 @@ from loushang.coding.runtime.resume_planning import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
@@ -112,6 +117,22 @@ class CodingDeferredHostedSessionV1(
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
+
+    async def activate(
+        self,
+        text: str,
+        *,
+        scope: ScopedAppServicePortV1,
+        subject_control: SessionSnapshotRequestV1,
+        subject_digest: str,
+        submission_id: str,
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
+    ) -> _ActivatedHostedResumeV1:
+        return await super().activate(
+            text, scope=scope, subject_control=subject_control, subject_digest=subject_digest,
+            submission_id=submission_id, images=images, input_metadata=input_metadata,
+        )
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[
