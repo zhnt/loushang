@@ -55,7 +55,7 @@ from loushang.harness.config.agent.types import (
 )
 from loushang.harness.config.engine import merge_config_patch
 from loushang.harness.config.runtime import ConfigTransactionResult
-from loushang.harness.config.store import read_optional_settings_leaf
+from loushang.harness.config.store import read_plugin_preview_settings_leaf
 from loushang.harness.permissions import (
     PermissionProfileCeiling,
     PermissionProfileId,
@@ -128,12 +128,7 @@ class PreviewSettingsReader:
     maximum_bytes: int
 
     def read_leaf(self, path: Path) -> bytes | None:
-        return read_optional_settings_leaf(
-            path,
-            maximum_bytes=self.maximum_bytes,
-            unsafe_message="Plugin preview settings file is unsafe",
-            oversized_message="Plugin preview settings file is too large",
-        )
+        return read_plugin_preview_settings_leaf(path, maximum_bytes=self.maximum_bytes)
 
     def read(self, workspace: Path) -> ControlConfig:
         settings = CONTROL_CONFIG_CODEC.default()

@@ -61,6 +61,15 @@ def read_optional_settings_leaf(
         os.close(descriptor)
 
 
+def read_plugin_preview_settings_leaf(path: Path, *, maximum_bytes: int) -> bytes | None:
+    return read_optional_settings_leaf(
+        path,
+        maximum_bytes=maximum_bytes,
+        unsafe_message="Plugin preview settings file is unsafe",
+        oversized_message="Plugin preview settings file is too large",
+    )
+
+
 def _read_stable_json_patch(
     path: Path, *, maximum_bytes: Callable[[], int], label: str
 ) -> tuple[bool, str | None, dict[str, object]]:

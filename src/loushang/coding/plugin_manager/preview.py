@@ -1,93 +1,28 @@
-"""Coding's read-only Product binding for current Plugin composition preview."""
+"""Read-only Coding Plugin preview entry points."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import AbstractContextManager
-from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.composition.sets import (
-    resolve_coding_composition_set as resolve_coding_composition_set,
-)
-from loushang.coding.control.settings_store import (
-    default_global_settings_path as default_global_settings_path,
-)
-from loushang.coding.control.settings_store import (
-    default_project_settings_path as default_project_settings_path,
-)
-from loushang.coding.package.product_preview import (
-    CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.config.agent.manager import PreviewSettingsReader
-from loushang.harness.package_product._coding_package_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
-from loushang.harness.plugin_management.current_preview import (
-    _FencedProductPreviewQuery,
-)
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
+from loushang.harness.config.store import read_plugin_preview_settings_leaf
 
-_PREVIEW_SETTINGS = PreviewSettingsReader(
-    global_path=default_global_settings_path,
-    project_path=default_project_settings_path,
-    disabled_skills_domain=b"loushang.coding.preview.disabled-skills/v1\x00",
-    maximum_bytes=1024 * 1024,
-)
-_capture_disabled_skills = _PREVIEW_SETTINGS.disabled_skills
-_read_settings_bytes = _PREVIEW_SETTINGS.read_leaf
-
-
-class CodingCurrentPreviewError(RuntimeError):
-    """Finite, path-free Product failure for the read-only preview adapter."""
-
-    def __init__(self, *, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-@dataclass(frozen=True, slots=True)
-class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
-    workspace: Path
-    layout: CodingPluginLifecycleStateLayout
-    workspace_guard: Callable[[], None] | None = None
-
-    _preview_product_id = CODING_PRODUCT_ID
-    _preview_settings = _PREVIEW_SETTINGS
-
-    def _preview_error(self, code: str) -> CodingCurrentPreviewError:
-        return CodingCurrentPreviewError(code=code)
-
-    def _preview_scope_id(self) -> str:
-        return self.layout.scope_id
-
-    def _require_preview_fence(self) -> None:
-        if not coding_fenced_product_exists(self.layout):
-            raise CodingCurrentPreviewError(code="plugin_preview_product_not_fenced")
-
-    def _require_preview_composition(self, composition_set_id: str) -> None:
-        resolve_coding_composition_set(composition_set_id)
-
-    def _open_preview_owner(self) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
-        return CodingFencedProductReadOnlyPreviewOwner.open(
-            self.layout, workspace_guard=self.workspace_guard
-        )
-
-
-def bind_coding_current_preview_query(
-    cwd: str | Path, *, workspace_guard: Callable[[], None] | None = None
-) -> CodingCurrentPreviewQuery:
-    return WorkspaceOperationGuard(workspace_guard).bind_directory(
-        cwd, unavailable="Plugin current preview workspace is unavailable",
-        bind=lambda workspace: CodingCurrentPreviewQuery(
-            workspace, resolve_coding_plugin_lifecycle_state_layout(workspace), workspace_guard
-        ),
+if TYPE_CHECKING:
+    from ._preview_query import (
+        CodingCurrentPreviewError as CodingCurrentPreviewError,
     )
+    from ._preview_query import (
+        CodingCurrentPreviewQuery as CodingCurrentPreviewQuery,
+    )
+    from ._preview_query import (
+        bind_coding_current_preview_query as bind_coding_current_preview_query,
+    )
+
+_PREVIEW_MAXIMUM_BYTES = 1024 * 1024
+
+
+def _read_settings_bytes(path: Path) -> bytes | None:
+    return read_plugin_preview_settings_leaf(path, maximum_bytes=_PREVIEW_MAXIMUM_BYTES)
 
 
 __all__ = [
@@ -95,3 +30,24 @@ __all__ = [
     "CodingCurrentPreviewQuery",
     "bind_coding_current_preview_query",
 ]
+
+_QUERY_EXPORTS = frozenset({
+    *__all__, "_PREVIEW_SETTINGS", "_capture_disabled_skills",
+    "CODING_PRODUCT_ID", "CodingPluginLifecycleStateLayout", "PreviewSettingsReader",
+    "coding_fenced_product_exists", "resolve_coding_plugin_lifecycle_state_layout",
+    "resolve_coding_composition_set", "default_global_settings_path", "default_project_settings_path",
+})
+
+
+def __getattr__(name: str) -> object:
+    if name == "CodingFencedProductReadOnlyPreviewOwner":
+        from loushang.coding.package.product_preview import (
+            CodingFencedProductReadOnlyPreviewOwner,
+        )
+
+        return CodingFencedProductReadOnlyPreviewOwner
+    if name in _QUERY_EXPORTS:
+        from . import _preview_query
+
+        return getattr(_preview_query, name)
+    raise AttributeError(name)
