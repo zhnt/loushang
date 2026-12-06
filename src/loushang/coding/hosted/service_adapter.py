@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from loushang.apphost.integrations._session_projection import (
-    require_hosted_event_projection,
-    require_hosted_snapshot_projection,
+    CodingHostedEventProjectionV1 as CodingHostedEventProjectionV1,
+)
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedSnapshotProjectionV1 as CodingHostedSnapshotProjectionV1,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedBinding,
@@ -22,43 +23,19 @@ from loushang.apphost.integrations.session_control import (
 )
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
-    SessionEventKindV1,
-    TranscriptRecordV1,
-    UserChoicePromptV1,
+    SessionEventKindV1 as SessionEventKindV1,
+)
+from loushang.appserver.protocol import (
+    TranscriptRecordV1 as TranscriptRecordV1,
+)
+from loushang.appserver.protocol import (
+    UserChoicePromptV1 as UserChoicePromptV1,
 )
 from loushang.appservice.resume_ports import (
     ResumeInputLookupQueryV1,
     ResumeInputLookupResultV1,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-
-
-@dataclass(frozen=True, slots=True)
-class CodingHostedSnapshotProjectionV1:
-    """Client-safe Product projection captured without exposing Product state."""
-
-    title: str
-    revision: int
-    running: bool
-    records: tuple[TranscriptRecordV1, ...] = ()
-    truncated: bool = False
-    user_choice: UserChoicePromptV1 | None = None
-
-    def __post_init__(self) -> None:
-        require_hosted_snapshot_projection(self, label="Coding")
-
-
-@dataclass(frozen=True, slots=True)
-class CodingHostedEventProjectionV1:
-    """One bounded Product projection of a public Harness runtime event."""
-
-    kind: SessionEventKindV1
-    text: str | None = None
-    interaction_id: str | None = None
-    truncated: bool = False
-
-    def __post_init__(self) -> None:
-        require_hosted_event_projection(self, label="Coding")
 
 
 class CodingHostedSessionBindingV1(

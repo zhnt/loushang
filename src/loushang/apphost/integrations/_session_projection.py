@@ -6,7 +6,7 @@ import asyncio
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import suppress
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
 from secrets import token_hex
@@ -48,6 +48,7 @@ from loushang.harness.approval import (
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript import assistant_message_text
 from loushang.harness.transcript._resume_continuation import WriterHistoryT
 from loushang.harness.transcript.session_catalog import (
@@ -283,6 +284,41 @@ def require_hosted_event_projection(event: _EventProjection, *, label: str) -> N
         kind=event.kind,
         text=event.text,
         interaction_id=event.interaction_id,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CodingHostedSnapshotProjectionV1:
+    """Client-safe Product projection captured without exposing Product state."""
+
+    title: str
+    revision: int
+    running: bool
+    records: tuple[TranscriptRecordV1, ...] = ()
+    truncated: bool = False
+    user_choice: UserChoicePromptV1 | None = None
+
+    def __post_init__(self) -> None:
+        require_hosted_snapshot_projection(self, label="Coding")
+
+
+@dataclass(frozen=True, slots=True)
+class CodingHostedEventProjectionV1:
+    """One bounded Product projection of a public Harness runtime event."""
+
+    kind: SessionEventKindV1
+    text: str | None = None
+    interaction_id: str | None = None
+    truncated: bool = False
+
+    def __post_init__(self) -> None:
+        require_hosted_event_projection(self, label="Coding")
+
+
+_seen_coding_projections: set[int] = set()
+for _projection in (CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1):
+    _restore_identity(
+        _projection, __name__, "loushang.coding.appservice_adapter", _seen_coding_projections
     )
 
 
