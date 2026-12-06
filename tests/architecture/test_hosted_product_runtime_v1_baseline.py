@@ -509,6 +509,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         for path in APPHOST_SOURCE.rglob("*.py")
     } - {
         "integrations/_canonical_transcript_catalog.py",
+        "integrations/_coding_launch.py",
         "integrations/_continuity_preparation.py",
         "integrations/_foreground_client_control.py",
         "integrations/_fixed_method.py",
