@@ -490,10 +490,10 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
-    _base_owner_publication: _OwnerPublication[OwnerReceipts] | None
-    _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None
-    _read_profile_base: Callable[[], _SessionBasePluginEvidence | None]
-    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None]
+    _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
+    _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None
+    _read_profile_base: Callable[[], _SessionBasePluginEvidence | None] = staticmethod(lambda: None)
+    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None] = staticmethod(lambda: None)
     _publish_profile_access: Callable[[_PublishedCapabilityComposition], None] | None = None
     _sandbox_runtime: SandboxExecutionRuntime | None
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
