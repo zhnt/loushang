@@ -896,7 +896,7 @@ Local、Builtin、Removed Entry和Removed Set四记录的连续标量字段改�
 
 ## LSP／Arch 领域查询契约归一（A75）
 
-直接Tool与Provider各自声明了相同的领域Protocol。LSP原公共InspectSymbolRuntime整类AST归入已有[ports](../../../../src/loushang/coding/lsp/ports.py)，tools保留同对象旧名导出；LSP／Arch两个exact-version私有Provider名称改为原领域契约别名。Arch契约仍在原tool，Provider原先已依赖其输入类型／校验；LSP选择ports避免Provider依赖具体Tools实现。领域契约留Coding，Harness零扩充、无新模块；四源其余运行主体／DTO／limits／授权／取消／资源寿命AST保持。
+直接Tool与Provider各自声明了相同的领域Protocol。LSP原公共InspectSymbolRuntime整类AST归入已有[ports](../../../../src/loushang/harness/workspace/process/_lsp_ports.py)，tools保留同对象旧名导出；LSP／Arch两个exact-version私有Provider名称改为原领域契约别名。Arch契约仍在原tool，Provider原先已依赖其输入类型／校验；LSP选择ports避免Provider依赖具体Tools实现。领域契约留Coding，Harness零扩充、无新模块；四源其余运行主体／DTO／limits／授权／取消／资源寿命AST保持。
 
 兼容边界明确：public LSP的真实定义module从tools变为ports；两私有Provider Protocol不再拥有独立类身份／name／module／doc／可变type元数据。保留四个旧import出口、原签名／resolved模型类型／async与Protocol行为以及旧class/method pickle前向解析；不承诺元信息全等、第三方私有注册／热改隔离或旧发行版读取新ports路径pickle。不设置伪__module__隐藏真实归属，运行准入仍检查原concrete View／owner，而非通过Protocol身份授权。
 

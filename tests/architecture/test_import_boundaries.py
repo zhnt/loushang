@@ -5962,7 +5962,9 @@ def test_coding_lsp_h3_consumes_only_public_process_hosting_ports() -> None:
 
     assert offenders == []
 
-    ports_text = Path("src/loushang/coding/lsp/ports.py").read_text(encoding="utf-8")
+    ports_text = Path("src/loushang/harness/workspace/process/_lsp_ports.py").read_text(
+        encoding="utf-8"
+    )
     assert "loushang.harness.workspace.process" in ports_text
     assert "class ProcessLaunchRequest" not in ports_text
 

@@ -245,21 +245,21 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | `lsp/_plugin_opt_in.py` | C13 | 315 | K/M | C13 LSP Capability | 9c48ade1a4bb | 315 | 9c48ade1a4bb |
 | [lsp/_plugin_tool_owner.py](../../../../src/loushang/coding/lsp/_plugin_tool_owner.py) | C13 | 292 | K/M | A208完整reserved准入/绑定/capture共用原Session；保LSP工具内容/typed facade | cf2683d4d40d | 118 | 51ceab9e7509 |
 | [lsp/_provider_api.py](../../../../src/loushang/coding/lsp/_provider_api.py) | C13 | 528 | K/M | C13 LSP Capability | 3c4dd6977507 | 502 | 80ec8935588f |
-| [lsp/binding.py](../../../../src/loushang/coding/lsp/binding.py) | C13 | 157 | K/M | C13 LSP Capability | b55f56930d77 | 157 | b55f56930d77 |
-| [lsp/catalog.py](../../../../src/loushang/coding/lsp/catalog.py) | C13 | 30 | K/M | C13 LSP Capability | 512fe3eee1e4 | 30 | 512fe3eee1e4 |
-| [lsp/client.py](../../../../src/loushang/coding/lsp/client.py) | C13 | 525 | K/M | A171完整stream/Future/Task/close归原Process组件，Code保LSP协议政策 | b15726b74e15 | 236 | 6d9cbc583e0b |
+| [lsp/binding.py](../../../../src/loushang/harness/workspace/process/_lsp_binding.py) | C13 | 157 | K/M | C13 LSP Capability | b55f56930d77 | 157 | b55f56930d77 |
+| [lsp/catalog.py](../../../../src/loushang/harness/workspace/process/_lsp_catalog.py) | C13 | 30 | K/M | C13 LSP Capability | 512fe3eee1e4 | 30 | 512fe3eee1e4 |
+| [lsp/client.py](../../../../src/loushang/harness/workspace/process/_lsp_client.py) | C13 | 525 | K/M | A171完整stream/Future/Task/close归原Process组件，Code保LSP协议政策 | b15726b74e15 | 236 | 6d9cbc583e0b |
 | [lsp/commands.py](../../../../src/loushang/coding/lsp/commands.py) | C13 | 161 | K/M | C13 LSP Capability | 065ec24aa53a | 161 | 065ec24aa53a |
 | [lsp/definition_codec.py](../../../../src/loushang/coding/lsp/definition_codec.py) | C13 | 181 | K/M | C13 LSP Capability | 3d0bd53bb359 | 181 | 3d0bd53bb359 |
-| [lsp/diagnostics.py](../../../../src/loushang/coding/lsp/diagnostics.py) | C13 | 456 | K/M | C13 LSP Capability | 4fd63dad6f82 | 456 | 4fd63dad6f82 |
+| [lsp/diagnostics.py](../../../../src/loushang/harness/workspace/process/_lsp_diagnostics.py) | C13 | 456 | K/M | C13 LSP Capability | 4fd63dad6f82 | 456 | 4fd63dad6f82 |
 | [lsp/discovery.py](../../../../src/loushang/coding/lsp/discovery.py) | C13 | 491 | K/M | C13 LSP Capability | dc810b99f370 | 491 | dc810b99f370 |
-| [lsp/documents.py](../../../../src/loushang/coding/lsp/documents.py) | C13 | 157 | K/M | C13 LSP Capability | d677ac9e513e | 157 | d677ac9e513e |
-| [lsp/model.py](../../../../src/loushang/coding/lsp/model.py) | C13 | 313 | K/M | C13 LSP Capability | 7cbf95131318 | 313 | 7cbf95131318 |
-| [lsp/ports.py](../../../../src/loushang/coding/lsp/ports.py) | C13 | 32 | K/M | C13 LSP Capability | 74e987386c9d | 60 | 6f4674d4cfb7 |
-| [lsp/positions.py](../../../../src/loushang/coding/lsp/positions.py) | C13 | 104 | K/M | C13 LSP Capability | d5be36765f3c | 104 | d5be36765f3c |
-| [lsp/runtime.py](../../../../src/loushang/coding/lsp/runtime.py) | C13 | 165 | K/M | C13 LSP Capability | 8c28dd4d5a25 | 165 | 8c28dd4d5a25 |
-| [lsp/selector.py](../../../../src/loushang/coding/lsp/selector.py) | C13 | 217 | K/M | C13 LSP Capability | a2c5726dce90 | 217 | a2c5726dce90 |
-| [lsp/status.py](../../../../src/loushang/coding/lsp/status.py) | C13 | 62 | K/M | C13 LSP Capability | 7dddf17a5409 | 62 | 7dddf17a5409 |
-| [lsp/supervisor.py](../../../../src/loushang/coding/lsp/supervisor.py) | C13 | 441 | K/M | C13 LSP Capability | 24675a3ef20a | 325 | cb80bda9db90 |
+| [lsp/documents.py](../../../../src/loushang/harness/workspace/process/_lsp_documents.py) | C13 | 157 | K/M | C13 LSP Capability | d677ac9e513e | 157 | d677ac9e513e |
+| [lsp/model.py](../../../../src/loushang/harness/workspace/process/_lsp_model.py) | C13 | 313 | K/M | C13 LSP Capability | 7cbf95131318 | 313 | 7cbf95131318 |
+| [lsp/ports.py](../../../../src/loushang/harness/workspace/process/_lsp_ports.py) | C13 | 32 | K/M | C13 LSP Capability | 74e987386c9d | 60 | 6f4674d4cfb7 |
+| [lsp/positions.py](../../../../src/loushang/harness/workspace/process/_lsp_positions.py) | C13 | 104 | K/M | C13 LSP Capability | d5be36765f3c | 104 | d5be36765f3c |
+| [lsp/runtime.py](../../../../src/loushang/harness/workspace/process/_lsp_runtime.py) | C13 | 165 | K/M | C13 LSP Capability | 8c28dd4d5a25 | 165 | 8c28dd4d5a25 |
+| [lsp/selector.py](../../../../src/loushang/harness/workspace/process/_lsp_selector.py) | C13 | 217 | K/M | C13 LSP Capability | a2c5726dce90 | 217 | a2c5726dce90 |
+| [lsp/status.py](../../../../src/loushang/harness/workspace/process/_lsp_status.py) | C13 | 62 | K/M | C13 LSP Capability | 7dddf17a5409 | 62 | 7dddf17a5409 |
+| [lsp/supervisor.py](../../../../src/loushang/harness/workspace/process/_lsp_supervisor.py) | C13 | 441 | K/M | C13 LSP Capability | 24675a3ef20a | 325 | cb80bda9db90 |
 | [lsp/tools.py](../../../../src/loushang/coding/lsp/tools.py) | C13 | 752 | K/M | C13 LSP Capability | 01c821d48cfa | 728 | 62414981154f |
 | [managed_bootstrap.py](../../../../src/loushang/coding/hosted/managed/bootstrap.py) | C02 | 149 | B | C02 托管与受管运行接入 | caf5eed49a10 | 150 | 64e4246db0a0 |
 | [managed_catalog.py](../../../../src/loushang/coding/hosted/managed/catalog.py) | C02 | 301 | B | C02 托管与受管运行接入 | f59741d1cc8f | 228 | e392695cb5f3 |

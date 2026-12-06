@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from loushang.coding.lsp.runtime import CodingLspSessionAccess
-from loushang.coding.lsp.status import (
-    LspSessionStatus,
-    disabled_lsp_session_status,
-)
 from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.resources.source import create_source_info
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session.commands.execution import (
     execute_language_server_command,
     language_server_command_mutates,
+)
+from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
 )
 
 LSP_SESSION_COMMAND_NAME = "lsp"

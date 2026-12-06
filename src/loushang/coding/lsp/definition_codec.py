@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from loushang.coding.lsp.model import LspServerDefinition
 from loushang.harness.workspace.process import language_server_config
+from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process.language_server_config import (
     LSP_SERVER_DEFINITION_FIELDS as LSP_SERVER_DEFINITION_FIELDS,
 )

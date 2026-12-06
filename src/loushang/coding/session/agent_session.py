@@ -65,8 +65,6 @@ from loushang.coding.lsp.commands import (
     execute_lsp_session_command,
     lsp_session_command_descriptor,
 )
-from loushang.coding.lsp.runtime import CodingLspSessionAccess
-from loushang.coding.lsp.status import LspSessionStatus, disabled_lsp_session_status
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.runtime import (
@@ -184,6 +182,11 @@ from loushang.harness.transcript._coding_resume_attempt import (
 from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
+)
 from loushang.harness.workspace.process.language_server_supervision import (
     DormantLanguageServerAccess,
 )

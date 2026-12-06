@@ -97,8 +97,6 @@ from loushang.coding.lsp.discovery import (
     default_lsp_environment,
     discover_lsp_catalog,
 )
-from loushang.coding.lsp.model import LspServerDefinition
-from loushang.coding.lsp.ports import WorkspaceTextReader
 from loushang.coding.package.product_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
@@ -242,6 +240,8 @@ from loushang.harness.tools.workspace.selection import (
 from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process._lsp_model import LspServerDefinition
+from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
 from loushang.harness.workspace.process.language_server_discovery import (
     WorkspaceLanguageServerDiscovery,
 )

@@ -4493,7 +4493,7 @@ Catalog 的后续交付以 `d5192a624` 为基线。Harness Session 保管同一�
 
 C01 首轮应围绕一条真实启动链核实政策与机制边界，复用既有接收组件接管完整事务，实际调用方接入后同步删除旧协调体。不能把整个 `bootstrap` 文件都视为通用机制，也不能以大量回调把原函数拆散搬迁。若完整迁移的通用化成本过高，应记录具体边界和替代方案，而非用薄转发充作大块收益。
 
-C13 已有 [`LspClient`](../../../../src/loushang/coding/lsp/client.py) 复用 [`ContentLengthJsonRpcProcessTransport`](../../../../src/loushang/harness/workspace/process/json_rpc.py)，[`LspServerSupervisor`](../../../../src/loushang/coding/lsp/supervisor.py) 复用 [`ProcessClientSupervisor`](../../../../src/loushang/harness/workspace/process/supervision.py)。这些事实支持继续复用底层能力，不足以说明其余 LSP 领域实现都应下沉。Harness 通用 DiagnosticsService 与带文档版本的 LSP 诊断收件箱也不能仅凭名称合并。
+C13 已有 [`LspClient`](../../../../src/loushang/harness/workspace/process/_lsp_client.py) 复用 [`ContentLengthJsonRpcProcessTransport`](../../../../src/loushang/harness/workspace/process/json_rpc.py)，[`LspServerSupervisor`](../../../../src/loushang/harness/workspace/process/_lsp_supervisor.py) 复用 [`ProcessClientSupervisor`](../../../../src/loushang/harness/workspace/process/supervision.py)。这些事实支持继续复用底层能力，不足以说明其余 LSP 领域实现都应下沉。Harness 通用 DiagnosticsService 与带文档版本的 LSP 诊断收件箱也不能仅凭名称合并。
 
 C08／C09的归档、恢复、接受事务已有共享owner，余量应优先证明具体旧流程可退出；C11／C12包含真实语法、呈现、仓库检查和评审政策，不按整目录行数排序。C07继续保留未完成清单，不能依靠字段搬运、压行或薄转发达到多数目标。
 

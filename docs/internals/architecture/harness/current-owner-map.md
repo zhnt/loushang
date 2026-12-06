@@ -2772,7 +2772,7 @@ clock. The existing DiagnosticsService coalesces individual recurring
 events and cannot replace an entire document set or invalidate it when the
 document advances. The original Coding record class still constructs each
 entry, preserving its fields and serialized location.
-[Supervisor](../../../../src/loushang/coding/lsp/supervisor.py) and
+[Supervisor](../../../../src/loushang/harness/workspace/process/_lsp_supervisor.py) and
 [retained publication owner](../../../../src/loushang/harness/diagnostics/publications.py).
 
 Against `b24ad3066`, the Coding diff removes 131 lines and adds 37 for
@@ -2898,7 +2898,7 @@ client lifetime and the existing path resolver enforces containment. Neither
 previously maintained document revisions. This is one production integration
 of the new revision operation.
 [Query](../../../../src/loushang/coding/lsp/tools.py),
-[protocol binding](../../../../src/loushang/coding/lsp/documents.py) and
+[protocol binding](../../../../src/loushang/harness/workspace/process/_lsp_documents.py) and
 [Workspace revisions](../../../../src/loushang/harness/workspace/documents.py).
 
 | Compared with `7ee201a7e` | Coding added | Coding deleted | Coding net | Harness net | Four production roots net |
@@ -2966,7 +2966,7 @@ command now reuses the same path generator and synchronous first-match
 search with its original filesystem-root boundary and file predicate.
 Coding still selects the language server, ranks candidates and defines
 the LSP error messages. The original method references remain loadable.
-[Selector](../../../../src/loushang/coding/lsp/selector.py),
+[Selector](../../../../src/loushang/harness/workspace/process/_lsp_selector.py),
 [Workspace search](../../../../src/loushang/harness/workspace/paths.py) and
 [changelog consumer](../../../../src/loushang/harness/session/changelog.py).
 
@@ -12309,8 +12309,8 @@ runtime closure both dispose through that same Supervisor. Coding retains
 its server definitions, error policy, Tool shape, result types and
 original binding and runtime entries.
 [Workspace session owner](../../../../src/loushang/harness/workspace/process/language_server_supervision.py)
-[Coding binding](../../../../src/loushang/coding/lsp/binding.py)
-[Coding runtime binding](../../../../src/loushang/coding/lsp/runtime.py)
+[Workspace LSP binding](../../../../src/loushang/harness/workspace/process/_lsp_binding.py)
+[Workspace runtime binding](../../../../src/loushang/harness/workspace/process/_lsp_runtime.py)
 
 The same 43 non-live Linux cases passed before and after `de6759b93`.
 They cover a real Workspace process launcher, Provider publication and
