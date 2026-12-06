@@ -1,5 +1,18 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted 快照与事件契约
+
+AppHost 的现有投影组件同时持有快照、事件的记录定义和入参检查。
+Coding 的 Hosted Session 继续提供产品呈现输入，并从原 SDK 路径重导出
+两个记录。构造签名、字段、名义模块、注解及 pickle 对照一致，AppHost
+投影可冷导入。17 项 AppService 适配和 G11 依赖检查通过。
+[投影所有者](../../../../src/loushang/apphost/integrations/_session_projection.py)
+
+相对 `bec93d890`，Coding 减 23 行、AppHost 增 36 行，生产 Python
+净增 13 行。兼容成本包括原类型重导出和可解析注解所需的协议类型。
+目录内 28,954 行，加目录外 521 行共 29,475 行，较基线少 29,992 行，
+距目标差 14,475 行。
+
 ## Package 与 Resume 的 SDK 导入路由去重
 
 63 对 Package 路由和 7 对 Resume 路由共用各自的模块目标声明。
