@@ -519,6 +519,23 @@ Coding 提供产品身份及原错误策略。39 组有效或拒绝的键结果�
 没有其他 Loushang 顶层包对 Coding 的反向导入。Package 对 Coding 内仍有 6 个
 直接依赖组件，共 24 对去重模块依赖，已没有到 Plugin Manager 的直接依赖。
 
+### Worker 历史限额统一归入原 Journal
+
+`e976666fb` 将 Linux 检查点读取、发布、修复和回滚使用的缺省限额绑定到
+Harness 检查点 Journal。Windows 的 Supervisor 复用既有 Supervisor 配额，
+C5 Journal 接管记录、字节和 Head 限额，Windows 历史源 owner 同时约束记录
+解码和原生文件枚举。受益入口包括普通会话选用的收据 Reader、当前状态读取、
+离线恢复和已保留历史的校验。Coding 只传原业务记录类型、作用域及错误。
+废弃的私有 History Access 别名已移除，真实读写继续使用同一个 Harness 类型。
+
+迁移前同选回归 259 项通过、1 项跳过。Windows Journal 的故障探针已从旧 Coding
+常量转到实际 Journal 的限额端口，原文件内容、错误、描述符关闭顺序与资源泄漏
+断言保持。Windows 探针在 Linux 上模拟原生调用，不能作为 Windows 宿主验收。
+
+相对 `f4f0a8304`，Coding 减 54 行，Harness 增 12 行，系统生产 Python
+净减 42 行。Coding 目录内 37,181 行，计入目录外 521 行后为 37,702 行，
+较固定基线减 21,765 行，距 15,000 行目标差 22,702 行。
+
 ### Worker 编解码入口与 SDK 懒加载
 
 `9cf5cf252` 将收据、启动门、原生批准和选用日志切到 Harness 编解码函数的
