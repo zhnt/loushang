@@ -1,5 +1,24 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Fenced Package 状态打开与备份拓扑
+
+普通会话打开 fenced Product、插件管理打开状态，均经 Package Product
+绑定同一份 Worker opt-in、GC、desired、管理恢复与私有数据日志。备份
+拓扑的文件名、格式、边界及版本摘要也由 Package Product 固定。Coding
+继续提供允许的备份类型，并保留原状态打开入口。现有 epoch 及日志所有者
+继续执行原重验、恢复和锁顺序。
+[状态绑定](../../../../src/loushang/harness/package_product/_coding_product_state.py)
+[备份拓扑](../../../../src/loushang/harness/package_product/_backup_topology.py)
+
+相对 `ace07b6de`，Coding 减 26 行、Harness 增 93 行，生产 Python 净增
+67 行。保留状态记录名义身份、原打开入口和拓扑测试入口。目录内 29,035 行，加目录外
+521 行共 29,556 行，较基线少 29,911 行，距目标差 14,556 行。
+四个源文件定向类型检查通过。两个旧 SDK 对象的签名、名义模块、注解解析
+和 pickle 往返一致。Harness 状态绑定可独立冷导入。
+迁移前后各通过同一组 84 项拓扑、确认和删除回归。
+三项 Resume 原入口回归通过，覆盖既有及新 epoch 的恢复前准入撤销，以及
+备份 GC 围栏后、发布前的准入撤销。
+
 ## 双平台 Worker 会话图准备
 
 普通 Session 启动经原 Worker 选择把 Product 回执所有者、暂存输入类型和
