@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json as json
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,7 +14,9 @@ from loushang.harnesswork.goal.tasks import (
 from loushang.harnesswork.goal.tasks import (
     GoalTask as GoalTask,
 )
-from loushang.harnesswork.integrations.goal_store import read_session_goal_history
+from loushang.harnesswork.integrations.goal_store import (
+    read_task_history as read_task_history,
+)
 from loushang.harnesswork.integrations.planning import (
     WorkspaceTaskToolPolicy,
     trusted_planning_material,
@@ -115,16 +116,3 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
         owner = await cls._attach(session=session, profile=_PROFILE, **limits)
         owner._initialize_task_history()
         return owner
-
-
-def read_task_history(session, *, missing_ok: bool = False):
-    """Read the original store without obtaining a new execution owner."""
-    from loushang.harnesswork.integrations.goal_store import GoalJournal
-
-    return read_session_goal_history(
-        session_id=session.session_id,
-        session_directory=Path(session.session_manager.get_session_dir()),
-        policy_id=TASK_POLICY,
-        new_read_only_store=partial(GoalJournal, read_only=True),
-        missing_ok=missing_ok,
-    )

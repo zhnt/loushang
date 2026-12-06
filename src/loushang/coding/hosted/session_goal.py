@@ -38,8 +38,3 @@ class HostedSessionGoal(_HostedGoalAttachment["InteractiveGoal", "AgentSession"]
         from loushang.coding.adapters.interactive_goal import InteractiveGoal
 
         return InteractiveGoal
-
-    def _read_goal_history(self):
-        from loushang.coding.adapters.interactive_goal import read_task_history
-
-        return read_task_history(self._session, missing_ok=True)

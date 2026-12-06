@@ -292,8 +292,6 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         @staticmethod
         def _goal_construction_error() -> type[RuntimeError]: ...
 
-        def _read_goal_history(self) -> GoalHistory | None: ...
-
     def __init__(
         self,
         *,
@@ -315,6 +313,11 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT, _HostedGoalSessionT]):
         self._interactive_goal_owner: AttachedOwnerT | None = None
         self._interactive_goal_id: str | None = None
         self._interactive_goal_lock = asyncio.Lock()
+
+    def _read_goal_history(self) -> GoalHistory | None:
+        from loushang.harnesswork.integrations.goal_store import read_task_history
+
+        return read_task_history(self._session, missing_ok=True)
 
     def _matches_goal_session(self) -> bool:
         return (

@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 交互 Goal 状态从原所有者读取
+
+HarnessWork 的既有前台 Goal 命令负责缺失日志、未选 Goal、已关闭和活跃 Goal
+的读取分派。原 Goal 生命周期提供当前额度、Work 数量和未结清状态。
+嵌入式命令和 Hosted 共享原 Session 的只读日志入口，Coding 保留原输出文案
+及旧 `read_task_history` 导入。
+
+迁移前 `42a8a9b57` 的显示逻辑与候选的 6 种前台状态及 3 种 Hosted 历史视图
+对照一致。实际读取缺失和空日志时，未创建文件或改写日志字节。Ruff 通过。
+完整交互 Goal 和 Hosted 回归待运行。
+
+相对 `42a8a9b57`，Coding 减 34 行，HarnessWork 增 60 行，AppHost 增 3 行，
+系统生产 Python 增 29 行。Coding 目录内 27,189 行，归属合计 27,710 行。
+[前台命令](../../../../src/loushang/harnesswork/integrations/goal_run.py)
+[原日志入口](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+
 ## Hosted Resume 首次输入由 AppHost 接管
 
 AppHost 的原会话控制入口加载已声明的产品准入和构造回调，在同一转换锁内

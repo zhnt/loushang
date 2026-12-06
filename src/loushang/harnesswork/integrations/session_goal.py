@@ -89,7 +89,10 @@ from loushang.harnesswork.integrations.agent_session import (
     first_agent_invocation_failure,
     read_agent_stream,
 )
-from loushang.harnesswork.integrations.goal_run import control_observed_goal
+from loushang.harnesswork.integrations.goal_run import (
+    ForegroundGoalProgress,
+    control_observed_goal,
+)
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
     SessionWorkProfile,
@@ -2138,6 +2141,20 @@ class _InteractiveGoalLifetime(_SessionGoalLifetime):
     async def advance(self, goal_id, **command):
         self._select_task_allowance(goal_id)
         return await super().advance(goal_id, **command)
+
+    def observe_goal_status(
+        self, goal_id: str,
+    ) -> tuple[GoalState, ForegroundGoalProgress | None]:
+        """Read one Goal without resuming it or evaluating acceptance."""
+        state = self.controller.query(goal_id)
+        if self._closed:
+            return state, None
+        facts = self.controller.facts()
+        allowance = self._allowances[goal_id]
+        return state, ForegroundGoalProgress(
+            allowance.total_calls, allowance.total_limit,
+            sum(batch.goal_id == state.id for batch in facts.batches), facts.unresolved,
+        )
 
     async def create_task(
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
