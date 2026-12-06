@@ -4,6 +4,13 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
+# Retained records resolve their annotations through this published SDK module.
+from loushang.harness.package_product._backup_topology import (
+    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
+)
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     _RECOVERY_ADMISSION,
     bind_windows_worker_recovery_inventory,
@@ -25,6 +32,15 @@ from loushang.harness.package_product._coding_windows_worker_recovery_inventory 
 )
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsWorkerRetirementProofs,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
 )
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
