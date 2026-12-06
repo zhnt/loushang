@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -22,6 +23,7 @@ from loushang.harness.plugin_management.security_acceptance import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.sdk_surface import _restore_identity
 
 from ._coding_owner_generations import (
@@ -33,6 +35,7 @@ from ._coding_owner_generations import (
     CodingOwnerGenerationFamilyEvidence,
     _ProcessSessionOwnerLease,
 )
+from ._composition_cleanup import _PreparationFailureCleanup
 from ._membership import _PluginSessionLifecycle
 from ._session_lease import _PluginManagementChangeFields, _PluginSessionLease
 
@@ -180,3 +183,28 @@ for _value in (
     package_revision_ref,
 ):
     _restore_identity(_value, __name__, "loushang.coding._plugin_lifecycle", _legacy_seen)
+
+
+@dataclass(slots=True)
+class CodingCapabilityPluginCleanupCustodian(_PreparationFailureCleanup):
+    """Retryable owner for a preparation that failed after acquiring evidence."""
+
+    _cleanup_label = "Coding Capability"
+    _failure_attribute = "_coding_capability_plugin_cleanup_custodian"
+
+    runtime: PluginRuntimeResolution = field(repr=False)
+    management_leases: Mapping[str, CodingPluginSessionLease] = field(repr=False)
+
+
+def coding_capability_plugin_failure_custodian(
+    error: BaseException,
+) -> CodingCapabilityPluginCleanupCustodian | None:
+    """Recover a retryable preparation cleanup owner from an exception chain."""
+
+    return CodingCapabilityPluginCleanupCustodian.retained_on(error)
+
+
+for _export in (
+    CodingCapabilityPluginCleanupCustodian, coding_capability_plugin_failure_custodian,
+):
+    _restore_identity(_export, __name__, "loushang.coding._capability_plugin_composition", set())

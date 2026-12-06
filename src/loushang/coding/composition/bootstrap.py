@@ -37,7 +37,6 @@ from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
     CodingResumePluginParents,
-    coding_capability_plugin_failure_custodian,
     create_coding_capability_plugin_composition_request,
 )
 from loushang.coding.composition.capability_plugins import (
@@ -223,6 +222,9 @@ from loushang.harness.session.extension_profiles import (
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    coding_capability_plugin_failure_custodian,
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,

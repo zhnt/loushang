@@ -61,16 +61,21 @@ from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
 from loushang.harness.resources.plugins.authority import (
-    PluginRuntimeResolution,
+    PluginRuntimeResolution as PluginRuntimeResolution,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingCapabilityPluginCleanupCustodian as CodingCapabilityPluginCleanupCustodian,
+)
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
     CodingPluginSessionLease,
 )
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    coding_capability_plugin_failure_custodian as coding_capability_plugin_failure_custodian,
+)
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PreparationFailureCleanup,
     _PublishedCapabilityComposition,
 )
 from loushang.harness.session.plugin_lifecycle._session_lease import (
@@ -184,25 +189,6 @@ def require_coding_resume_plugin_effect_settlement(
         unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
         unsettled=lambda: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
     )
-
-
-@dataclass(slots=True)
-class CodingCapabilityPluginCleanupCustodian(_PreparationFailureCleanup):
-    """Retryable owner for a preparation that failed after acquiring evidence."""
-
-    _cleanup_label = "Coding Capability"
-    _failure_attribute = "_coding_capability_plugin_cleanup_custodian"
-
-    runtime: PluginRuntimeResolution = field(repr=False)
-    management_leases: Mapping[str, CodingPluginSessionLease] = field(repr=False)
-
-
-def coding_capability_plugin_failure_custodian(
-    error: BaseException,
-) -> CodingCapabilityPluginCleanupCustodian | None:
-    """Recover a retryable preparation cleanup owner from an exception chain."""
-
-    return CodingCapabilityPluginCleanupCustodian.retained_on(error)
 
 
 @dataclass(frozen=True, slots=True)
