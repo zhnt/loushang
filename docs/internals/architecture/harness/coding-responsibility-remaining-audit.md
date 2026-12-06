@@ -1,5 +1,29 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted Catalog 的受管视图、创建和恢复
+
+普通和受管 Hosted 入口继续构造原 Coding Catalog。AppHost 现有 Catalog
+绑定原 Writer 工厂和类型，在检查根目录创建授权后构造两种受管视图。
+新建和恢复已经打开的 Writer 都经同一个 AppHost 方法构造候选。
+新建会话头先生成已登记的身份元数据，再合入 Coding 提供的 Composition
+元数据。Coding 保留公开类、构造签名、Scope 属性、产品默认值与错误契约。
+[AppHost Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+[Coding Catalog](../../../../src/loushang/coding/hosted/catalog.py)
+[受管入口](../../../../src/loushang/coding/hosted/managed/catalog.py)
+
+相对本批基线 `7ce245274`，Coding 减 25 行，AppHost 增 38 行，生产
+Python 净增 13 行，保留原公开入口未新增兼容层。Coding 目录内 36,392 行，
+目录外归属 521 行，共 36,913 行。较 `87a5e82bf` 的 main 减少 677 行，
+较固定基线减少 22,554 行，距 15,000 行目标还差 21,913 行。
+
+31 项公开值、签名、pickle 往返及新建和重试后的 transcript 字节与精确
+基线一致。105 项既有回归通过。跨进程 Writer 忙碌与重新打开用例在并行
+运行时两边均触发原 20 秒子进程时限，最终候选单项复跑通过。Ruff、
+定向 mypy 和文档检查通过。旧冻结快照在基线上已有差异，保留原快照文件。
+32 项创建、拒绝、取消与清理轨迹和精确基线一致，其中并发创建、重复历史
+拒绝改用同权限输入串行复核。临时采集器的三项 Store 观察轨迹在基线
+目录被判为 unsafe；三个对应的既有 Store 回归在候选中通过。
+
 ## 五流 Worker 的保留历史与切换读回
 
 最后一条 opt-in 流的输入值、决策、编码和回放归入 Harness Worker。两种

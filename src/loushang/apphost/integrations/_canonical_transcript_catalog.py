@@ -1860,6 +1860,7 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             )
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
         )
+
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
             raise ValueError("managed views require one canonical root and workspace")
