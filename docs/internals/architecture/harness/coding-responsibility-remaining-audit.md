@@ -19,6 +19,12 @@
 Coding 目录内 31,647 行，目录外归属 521 行，共 32,168 行，比主线少 5,422 行，
 比固定基线少 27,299 行，距目标 17,168 行。
 
+原生归档替身和过期回收投影的 43 项冻结场景通过，16 个受影响模块的定向
+mypy 检查通过。Windows 的路径选择跟随同一执行体，现有 Windows 任务、平台和
+测试范围沿用，路由回归 105 项通过，Actions 语法检查通过。Windows 原生运行仍待验收。
+另将早先迁移的历史 Resume 组合证据类型归入 Transcript 记录，消除
+Transcript 到 Session 的导入。原类型身份和 pickle 往返不变，共享组件依赖图无环。
+
 ## Continuity 导入暂存与启动绑定
 
 原 `bind_coding_configured_continuity` 入口继续选择产品 Provider、权限和路径。
