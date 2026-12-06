@@ -1238,7 +1238,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     managed_edges = {
         APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
         APPHOST_ROOT / "integrations/_foreground_client_control.py": {
-            "contracts": {"ProcessLaunchRequest"},
             "runtime": {"create_process_host"},
         },
         APPHOST_ROOT / "local_application.py": {
