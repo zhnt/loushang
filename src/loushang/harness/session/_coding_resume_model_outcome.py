@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.resume.history import CodingResumeHistoryPreview
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
@@ -44,3 +45,11 @@ def observe_coding_resume_model_outcome(
         query_type=CodingResumeInputLookupQueryV1, product_id="coding",
         digest=coding_resume_input_record_digest, observation=CodingResumeModelOutcomeObservationV1,
     )
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingResumeModelOutcomeObservationV1,
+    observe_coding_resume_model_outcome,
+):
+    _restore_identity(_value, __name__, "loushang.coding.resume_model_outcome", _seen)

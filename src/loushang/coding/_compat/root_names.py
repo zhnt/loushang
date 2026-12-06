@@ -79,7 +79,6 @@ NAMES = {
     'loushang.coding.resume_composition_comparison': 'loushang.coding.resume.composition_comparison',
     'loushang.coding.resume_continuation': 'loushang.coding.resume.continuation',
     'loushang.coding.resume_history': 'loushang.coding.resume.history',
-    'loushang.coding.resume_model_outcome': 'loushang.coding.resume.model_outcome',
     'loushang.coding.resume_permission_confirmation': 'loushang.coding.resume.permission_confirmation',
     'loushang.coding.runtime_capability_admission': 'loushang.coding.composition.runtime_admission',
     'loushang.coding.sandbox': 'loushang.coding.control.sandbox',
@@ -99,6 +98,8 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.resume_model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
+    'loushang.coding.resume.model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
     'loushang.coding.package.product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',
     'loushang.coding.package_product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',
     'loushang.coding.package.product_worker_windows_desired_references': 'loushang.harness.package_product._coding_windows_worker_desired_references',
