@@ -370,8 +370,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             )) or coding_selected_capability_manifests or coding_product_desired_selections:
                 raise ValueError("Coding Catalog Session cannot mix prepared Plugin sources")
             plugins = _catalog_plugin_inputs
-        worker = plugins.worker
-        capability_plugin_assembly, product_selection = admit_prepared_product_session(
+        plugins, product_selection = admit_prepared_product_session(
             plugins=plugins,
             legacy_capabilities=coding_lsp_plugin_assembly,
             capability_type=CodingCapabilityPluginCompositionAssembly,
@@ -389,6 +388,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
+        worker, capability_plugin_assembly = plugins.worker, plugins.capabilities
         self._sandbox_runtime = sandbox_runtime
         self._lsp_access = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
@@ -432,11 +432,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
         prepare_registrations = partial(
             prepare_catalog_owner_bindings,
+            plugins=plugins,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            legacy_base=plugins.primary,
-            legacy_session=plugins.legacy,
-            capabilities=capability_plugin_assembly,
-            product_base=product_base,
             build_legacy_base=build_coding_base_plugin_owners,
             base_slot=CodingBaseToolRegistrationSlot,
             capability_packs=(
@@ -492,15 +489,14 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 ),
                 resource_catalog_refresh_lock=resource_catalog_refresh_lock,
             ),
+            plugins=plugins,
             profile=CODING_CAPABILITY_PROFILE,
             candidate=capability_runtime,
             side_question=side_question_binding,
             resolve_profile=(
                 lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
             ) if extension_runner is not None else None,
-            base_preparation=plugins.primary,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
-            base_tools=product_base if product_base is not None else plugins.primary,
             active=active_tool_names, activate_new=default_activate_new_tools,
             make_compaction=lambda: ConfiguredSessionCompaction(
                 agent, settings_manager,
@@ -509,12 +505,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             ),
             footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
             exec_service=exec_service, sandbox=sandbox_runtime,
-            legacy_base=plugins.legacy, product_base=plugins.base,
-            capabilities=capability_plugin_assembly,
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,
-            prepare_registrations=prepare_registrations, worker=worker, worker_tool=plugins.worker_tool,
+            prepare_registrations=prepare_registrations,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 

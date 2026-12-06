@@ -211,7 +211,6 @@ if TYPE_CHECKING:
         AgentProductSession,
         FooterDataPort,
         WorkerSymbolQueryToolExecution,
-        _WorkerQueryTool,
     )
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
@@ -1309,13 +1308,15 @@ def initialize_prepared_agent_session(
     session: AgentProductSession,
     initialize: _PreparedAgentSessionInitializer,
     *,
+    plugins: CatalogPreparedSessionPlugins[
+        _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
+        _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
+    ],
     profile: ResolvedRuntimeProfile,
     candidate: StagedResourceCompositionCandidate | None,
     side_question: LegacySideQuestionBinding | None,
     resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
-    base_preparation: _DirectSessionBasePreparation | None,
     defaults: DefaultToolProfileSnapshot,
-    base_tools: _WorkspaceToolBase | None,
     active: list[str] | None,
     activate_new: bool | None,
     make_compaction: Callable[[], ConfiguredSessionCompaction],
@@ -1323,13 +1324,8 @@ def initialize_prepared_agent_session(
     get_cwd: Callable[[], str],
     exec_service: ExecService | None,
     sandbox: SandboxExecutionRuntime | None,
-    legacy_base: _PreparedSessionInputs | None,
-    product_base: _PreparedSessionInputs | None,
-    capabilities: _PublishedCapabilityComposition | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
     prepare_registrations: Callable[[], PreparedOwnerBindings],
-    worker: _WorkerOrdinarySessionBindingMethods | None,
-    worker_tool: _WorkerQueryTool | None,
     product_id: str,
     product_label: str,
 ) -> None:
@@ -1338,6 +1334,8 @@ def initialize_prepared_agent_session(
         select_prepared_session_inputs,
     )
 
+    base_preparation, capabilities = plugins.primary, plugins.capabilities
+    legacy_base, product_base, worker = plugins.legacy, plugins.base, plugins.worker
     with hold_session_construction_resources(
         profile,
         prepare_registrations=prepare_registrations,
@@ -1350,7 +1348,8 @@ def initialize_prepared_agent_session(
         product_label=product_label,
     ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
-            defaults, base_tools, active=active, activate_new=activate_new,
+            defaults, product_base.compilation if product_base is not None else base_preparation,
+            active=active, activate_new=activate_new,
         )
         bound_side_question = bind_side_question()
         compaction = make_compaction()
@@ -1380,7 +1379,7 @@ def initialize_prepared_agent_session(
             command_generation_registry=registrations.command_registry,
         )
         registrations.bind_tool_slots(lambda: session._composition.tool_controller)
-        session._stage_worker_query_tool(worker_tool, worker, product_id=product_id)
+        session._stage_worker_query_tool(plugins.worker_tool, worker, product_id=product_id)
 
 
 def require_catalog_receipt(
@@ -1919,12 +1918,10 @@ class _CatalogDataCompilation(_InstalledResourceCompilation, Protocol):
     def selected_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]: ...
 
 
-class _CatalogSeedSource(_WorkspaceToolBase, Protocol):
+class _CatalogSeedSource(_DirectSessionBasePreparation, _WorkspaceToolBase, Protocol):
     @property
     def plan_seed(self) -> ProductPluginPlanSeed: ...
 
-    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]: ...
-    def close(self) -> None: ...
 
 
 class _StartupEnablementCompatibility(Protocol):
@@ -1982,7 +1979,7 @@ _DeferredGenerationT = TypeVar(
 
 _WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
-_LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT")
+_LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT", bound="_PreparedSessionInputs")
 _ProductBaseAssemblyT = TypeVar(
     "_ProductBaseAssemblyT", bound="ProductWorkspaceBaseSession[Any]",
 )

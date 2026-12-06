@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities.component_host import (
     CapabilityComponentAdmissionStart,
@@ -94,6 +94,10 @@ if TYPE_CHECKING:
     from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
+    )
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+        _CatalogSeedSource,
     )
     from loushang.harness.session.product_composition_assembly import (
         ProductPluginCompositionAssembly,
@@ -239,7 +243,7 @@ class _RegistrationPluginAssembly(Protocol):
     def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
 
 
-_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound=_RegistrationBase)
+_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound="_CatalogSeedSource")
 _LegacyRegistrationBaseContra = TypeVar(
     "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
 )
@@ -254,11 +258,8 @@ class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
 
 def prepare_catalog_owner_bindings(
     *,
+    plugins: CatalogPreparedSessionPlugins[_LegacyRegistrationBaseT, Any, Any, Any, Any, Any, Any],
     has_catalog_bootstrap: bool,
-    legacy_base: _LegacyRegistrationBaseT | None,
-    legacy_session: _RegistrationPluginAssembly | None,
-    capabilities: _RegistrationPluginAssembly | None,
-    product_base: _ProductRegistrationBase | None,
     build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: tuple[
@@ -270,6 +271,12 @@ def prepare_catalog_owner_bindings(
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Prepare the selected base and Capability registrations for one Session."""
+    legacy_base = plugins.primary
+    legacy_session: _RegistrationPluginAssembly | None = plugins.legacy
+    capabilities: _RegistrationPluginAssembly | None = plugins.capabilities
+    product_base: _ProductRegistrationBase | None = (
+        plugins.base.compilation if plugins.base is not None else None
+    )
     plugin_assembly = (
         capabilities.plugin_assembly if capabilities is not None
         else legacy_session.plugin_assembly if legacy_session is not None else None

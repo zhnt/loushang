@@ -252,11 +252,12 @@ class _SessionWorkspaceWitness(Protocol):
 
 
 _PreparedCapabilityT = TypeVar("_PreparedCapabilityT", bound=_PreparedCapabilitySession)
+_CatalogPluginsT = TypeVar("_CatalogPluginsT", bound="CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any]")
 
 
 def admit_prepared_product_session(
     *,
-    plugins: CatalogPreparedSessionPlugins[Any, _PreparedCapabilityT, Any, Any, Any, Any, Any],
+    plugins: _CatalogPluginsT,
     legacy_capabilities: _PreparedCapabilityT | None,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
@@ -272,7 +273,7 @@ def admit_prepared_product_session(
     get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
-) -> tuple[_PreparedCapabilityT | None, ProductSessionSelection]:
+) -> tuple[_CatalogPluginsT, ProductSessionSelection]:
     """Admit one prepared Session graph and pin its exact Package Product evidence."""
     base = cast(_PreparedBaseSession | None, plugins.base)
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
@@ -378,7 +379,9 @@ def admit_prepared_product_session(
         raise ValueError(f"{product_label} base Plugin requires one Session composition")
     if plugin_clock is not None and not callable(plugin_clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
-    return capabilities, pinned
+    if capabilities is not plugins.capabilities:
+        plugins = replace(plugins, capabilities=capabilities)
+    return plugins, pinned
 
 
 def select_prepared_session_inputs(
