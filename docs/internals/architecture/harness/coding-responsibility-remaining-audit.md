@@ -1,5 +1,35 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 历史记录、Checkpoint 与原生审批值
+
+Harness Worker 的现有历史组件持有 checkpoint anchor、stream snapshot、
+C5 保留记录、Supervisor、签发收据、Start Gate 以及原生审批值的定义。
+C5、Supervisor、签发收据和 Start Gate 的 V2 回放直接使用这些值和原编解码器。
+Checkpoint、V2 切换和恢复入口已改用 Harness 定义。Coding 继续传入原 opt-in
+政策、Product Journal 准入和切换命令绑定。
+[Checkpoint anchor](../../../../src/loushang/harness/worker/history/_anchor.py)
+[Supervisor 值和回放](../../../../src/loushang/harness/worker/history/_supervisor.py)
+[签发收据值和编解码](../../../../src/loushang/harness/worker/history/_receipts.py)
+[V2 切换入口](../../../../src/loushang/coding/package/product_worker_history_preflight_v2.py)
+
+原 Coding 模块路径使用同一组类型和函数对象。六个纯导出模块合计 85 行，
+其余兼容导出与原产品接线同存。历史数据的字段、校验及记录字节沿用原合同。
+相对 `4dceb380b`，候选 `ce15e4429` 中 Coding 减 118 行，Harness 增
+289 行，系统生产 Python 净增 171 行。增量来自保留的旧路径、名义身份和
+生产调用方的直接导入。已有编解码算法和 Journal 执行只用原实现。
+Coding 目录内 36,761 行，目录外归属 521 行，共 37,282 行。较固定基线
+少 22,185 行，距目标 22,282 行。
+
+冷加载对照先加载 Harness，再从两个原路径核对同一对象，确认 22 个迁移
+对象的名义类型、公开签名和注解结果一致。候选通过 1,076 项定向用例，
+覆盖冻结字段和字节、当前及仍受支持的存量 pickle、损坏记录拒绝、断点
+恢复、V2 发布和读回。基线通过其中 1,075 项，另一项是冻结探针仍尝试读
+`795bc4402` 已退役的旧 stage 模块 pickle。探针对其核实原拒绝行为，并
+继续验证当前 pickle 往返及同一记录的原 wire 编码。修正后的探针在精确
+基线也通过。最后的兼容导出调整通过 26 项定向复测。Ruff、定向 mypy 和文档
+检查通过。全类别导入图中 Harness 和 AppHost 到 Coding 的反向导入为零。
+Windows 原生验证仍需独立平台。
+
 ## Fenced Package Product 应用的开立和交接
 
 首次启动、已安装 Product 重开、旧版本接纳后重开和 Package 管理 SDK 继续
