@@ -66,6 +66,8 @@ class CodingArchPrivateDataBackupExpiryJournal(
     )
 
     _label = "Coding Arch"
+    _event_wire_type = CodingArchPrivateDataBackupExpiryEventV1
+
     @property
     def _event_factory(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
         return CodingArchPrivateDataBackupExpiryEventV1
