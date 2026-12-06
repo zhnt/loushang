@@ -18,22 +18,8 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_preview.py": {
         "loushang.harness.worker.history._opt_in",
     },
-    CODING_ROOT / "package/product_worker_installed_native.py": {
-        "loushang.harness.worker.history._native_approval",
-        "loushang.harness.worker.product_facts",
-    },
-    CODING_ROOT / "package/product_worker_windows_backend_release.py": {
-        "loushang.harness.worker.history._native_approval",
-    },
     CODING_ROOT / "package/product_worker_windows_crash_recovery.py": {
         "loushang.harness.worker.history._activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_installed_backend.py": {
-        "loushang.harness.worker.history._native_approval",
-        "loushang.harness.worker.product_facts",
-    },
-    CODING_ROOT / "package/product_worker_windows_native_approval_owner.py": {
-        "loushang.harness.worker.history._native_approval",
     },
     CODING_ROOT / "package/product_worker_windows_opt_in_owner.py": {
         "loushang.harness.worker.history._opt_in",
@@ -138,15 +124,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
     },
-    CODING_ROOT / "package/product_worker_native_release.py": {
-        "loushang.harness.worker._linux_native_release",
-        "loushang.harness.worker.product_facts",
-    },
-    CODING_ROOT / "package/product_worker_native_approval.py": {
-        "loushang.harness.worker.history._base_codec",
-        "loushang.harness.worker.history._native_approval",
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_payload.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.history._receipts",
@@ -212,10 +189,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._windows_record_journals",
         "loushang.harness.worker.product_facts",
-    },
-    CODING_ROOT / "package/product_worker_windows_native_approval_journal.py": {
-        "loushang.harness.worker.history._native_approval",
-        "loushang.harness.worker.history._windows_record_journals",
     },
     CODING_ROOT / "package/product_worker_windows_recovery_inventory.py": {
         "loushang.harness.worker._windows_provisioning_journal",

@@ -96,6 +96,20 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.package.product_worker_installed_native': 'loushang.harness.package_product._coding_worker_installed_native',
+    'loushang.coding.package_product_worker_installed_native': 'loushang.harness.package_product._coding_worker_installed_native',
+    'loushang.coding.package.product_worker_native_approval': 'loushang.harness.package_product._coding_worker_native_approval',
+    'loushang.coding.package_product_worker_native_approval': 'loushang.harness.package_product._coding_worker_native_approval',
+    'loushang.coding.package.product_worker_native_release': 'loushang.harness.package_product._coding_worker_native_release',
+    'loushang.coding.package_product_worker_native_release': 'loushang.harness.package_product._coding_worker_native_release',
+    'loushang.coding.package.product_worker_windows_backend_release': 'loushang.harness.package_product._coding_worker_windows_backend_release',
+    'loushang.coding.package_product_worker_windows_backend_release': 'loushang.harness.package_product._coding_worker_windows_backend_release',
+    'loushang.coding.package.product_worker_windows_installed_backend': 'loushang.harness.package_product._coding_worker_windows_installed_backend',
+    'loushang.coding.package_product_worker_windows_installed_backend': 'loushang.harness.package_product._coding_worker_windows_installed_backend',
+    'loushang.coding.package.product_worker_windows_native_approval_journal': 'loushang.harness.package_product._coding_worker_windows_native_approval_journal',
+    'loushang.coding.package_product_worker_windows_native_approval_journal': 'loushang.harness.package_product._coding_worker_windows_native_approval_journal',
+    'loushang.coding.package.product_worker_windows_native_approval_owner': 'loushang.harness.package_product._coding_worker_windows_native_approval_owner',
+    'loushang.coding.package_product_worker_windows_native_approval_owner': 'loushang.harness.package_product._coding_worker_windows_native_approval_owner',
     'loushang.coding.package.source_snapshot': 'loushang.harness.package_product._coding_source_snapshot',
     'loushang.coding.package_source_snapshot': 'loushang.harness.package_product._coding_source_snapshot',
     'loushang.coding.package.legacy_snapshot_member': 'loushang.harness.package_product._coding_legacy_snapshot_member',

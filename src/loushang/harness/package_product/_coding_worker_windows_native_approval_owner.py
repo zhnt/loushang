@@ -6,21 +6,21 @@ Hosting rechecks the actual backend material at native capture.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
+    CodingWindowsWorkerBackendMaterialReviewV1,
+)
+from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
+    CodingWindowsWorkerNativeApprovalJournal,
+)
 from loushang.harness.package_product._windows_worker_backend_release import (
     _WindowsBackendApprovalOwnerMethods,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeApprovalDecisionV1,
-)
-
-from .product_worker_windows_backend_release import (
-    CodingWindowsWorkerBackendMaterialReviewV1,
-)
-from .product_worker_windows_native_approval_journal import (
-    CodingWindowsWorkerNativeApprovalJournal,
 )
 
 
@@ -66,3 +66,6 @@ class CodingWindowsWorkerNativeApprovalOwner(
 
 
 __all__ = ["CodingWindowsWorkerNativeApprovalOwner"]
+
+
+_restore_identity(CodingWindowsWorkerNativeApprovalOwner, __name__, "loushang.coding.package_product_worker_windows_native_approval_owner", set())

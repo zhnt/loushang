@@ -12,6 +12,7 @@ from typing import Literal as Literal
 from loushang.harness.package_product._linux_worker_native_release import (
     _ProductRootedNativeApprovalRecords,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import (
     history_journal_codec,
@@ -67,3 +68,12 @@ __all__ = [
     "CodingWorkerNativeReleaseApprovalV1",
     "CodingWorkerNativeReleaseReviewV1",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWorkerNativeApprovalError,
+    _native_approval_failure,
+    CodingWorkerNativeApprovalJournal,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_product_worker_native_approval", _seen_exports)

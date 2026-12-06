@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import Protocol
 
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingWorkerNativeLaunchMaterialV1,
+    open_coding_product_installed_worker_release_reader,
+)
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
 )
@@ -53,11 +58,6 @@ from loushang.harness.worker.product_facts import (
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
-from .product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-    CodingWorkerNativeLaunchMaterialV1,
-    open_coding_product_installed_worker_release_reader,
-)
 from .product_worker_opt_in import CodingWorkerOptInJournal
 from .product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,

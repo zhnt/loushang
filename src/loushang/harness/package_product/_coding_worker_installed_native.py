@@ -5,6 +5,14 @@ from __future__ import annotations
 from importlib.metadata import version
 from pathlib import Path
 
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalError,
+    CodingWorkerNativeApprovalJournal,
+)
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeReleaseError,
+    _release_verifier,
+)
 from loushang.harness.package_product._linux_worker_native_release import (
     _InstalledLinuxWorkerReleaseReader,
     _LinuxReleaseRootReadBinding,
@@ -19,21 +27,13 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
 )
 from loushang.harness.worker.product_facts import (
     CodingWorkerNativeClosureV1,
-)
-
-from .product_worker_native_approval import (
-    CodingWorkerNativeApprovalError,
-    CodingWorkerNativeApprovalJournal,
-)
-from .product_worker_native_release import (
-    CodingWorkerNativeReleaseError,
-    _release_verifier,
 )
 
 
@@ -100,3 +100,12 @@ open_coding_product_installed_worker_release_reader = _PRODUCT_NATIVE_RELEASE.op
 verify_coding_product_native_release_root = _PRODUCT_NATIVE_RELEASE.verify_root
 verify_coding_product_native_release_descriptor = _PRODUCT_NATIVE_RELEASE.verify_descriptor
 read_coding_product_native_release_receipt = _PRODUCT_NATIVE_RELEASE.read_receipt
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingLinuxInstalledWorkerReleaseReader,
+    _installed_version,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_product_worker_installed_native", _seen_exports)

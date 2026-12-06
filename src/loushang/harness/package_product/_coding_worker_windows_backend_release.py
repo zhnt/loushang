@@ -18,6 +18,7 @@ from loushang.harness.package_product._windows_worker_backend_release import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
@@ -111,3 +112,14 @@ CodingWindowsWorkerBackendMaterialReviewV1._candidate_type = (
 CodingWindowsWorkerBackendMaterialReviewV1._review_type = (
     CodingWorkerNativeReleaseReviewV1
 )
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsWorkerBackendCandidateV1,
+    CodingWindowsWorkerBackendMaterialReviewV1,
+    inspect_coding_windows_worker_backend_candidate,
+    review_coding_windows_worker_backend_release,
+    inspect_coding_windows_worker_backend_material,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_product_worker_windows_backend_release", _seen_exports)

@@ -919,6 +919,45 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.native_executable_format.verify_worker_native_executable_format",
         },
     }
+    native_approval = f"{worker}.history._native_approval"
+    native_release_approval = {
+        native_approval, f"{native_approval}.CodingWorkerNativeReleaseApprovalV1",
+    }
+    native_release_review = {
+        native_approval, f"{native_approval}.CodingWorkerNativeReleaseReviewV1",
+    }
+    native_approval_decision = {
+        native_approval, f"{native_approval}.CodingWorkerNativeApprovalDecisionV1",
+    }
+    native_closure = {
+        f"{worker}.product_facts", f"{worker}.product_facts.CodingWorkerNativeClosureV1",
+    }
+    native_custody_edges = {
+        "_coding_worker_installed_native.py": native_release_approval | native_release_review | native_closure,
+        "_coding_worker_native_approval.py": native_release_approval | native_release_review | native_approval_decision | {
+            f"{worker}.contracts",
+            f"{worker}.contracts.WorkerOperationError",
+            f"{worker}.history._base_codec",
+            f"{worker}.history._base_codec.history_journal_codec",
+            f"{native_approval}.NATIVE_APPROVAL_MAX_EVENTS",
+        },
+        "_coding_worker_native_release.py": native_closure | {
+            f"{worker}._linux_native_release",
+            f"{worker}._linux_native_release._LinuxNativeReleaseVerifier",
+        },
+        "_coding_worker_windows_backend_release.py": native_release_approval | native_release_review,
+        "_coding_worker_windows_installed_backend.py": native_release_review | native_closure,
+        "_coding_worker_windows_native_approval_journal.py": native_release_approval | native_approval_decision | {
+            f"{worker}.history._windows_record_journals",
+            f"{worker}.history._windows_record_journals.WindowsNativeApprovalRecords",
+        },
+        "_coding_worker_windows_native_approval_owner.py": native_approval_decision,
+    }
+    native_custody_paths = set()
+    for module, expected in native_custody_edges.items():
+        path = HARNESS_ROOT / "package_product" / module
+        assert {edge for edge in resolved_imports(path) if edge.startswith(worker)} == expected
+        native_custody_paths.add(path)
     bounded_product_edges = {
         path
         for path, allowed in optional_product_edges.items()
@@ -933,6 +972,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         worker_consumers
         - optional_backend_release
         - bounded_product_edges
+        - native_custody_paths
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
@@ -1062,7 +1102,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_history_retention.py",
         CODING_ROOT / "package/product_worker_registered_payload_repair.py",
         CODING_ROOT / "package/product_worker_registered_recovery.py",
-        CODING_ROOT / "package/product_worker_native_release.py",
         CODING_ROOT / "package/product_worker_payload.py",
         CODING_ROOT / "package/product_worker_policy.py",
         CODING_ROOT / "package/product_worker_resume.py",
@@ -1096,7 +1135,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_stage_review.py",
         CODING_ROOT / "package/product_worker_windows_receipt_journal.py",
         CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
-        CODING_ROOT / "package/product_worker_windows_native_approval_journal.py",
         CODING_ROOT / "package/product_worker_windows_recovery_inventory.py",
         CODING_ROOT / "package/product_worker_windows_orphan_review.py",
         CODING_ROOT / "package/product_worker_windows_supervisor_base.py",
@@ -1119,7 +1157,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_history_cutover_record.py",
         CODING_ROOT / "package/product_worker_windows_persisted_bases.py",
         CODING_ROOT / "package/product_worker_windows_checkpoint.py",
-        Path("src/loushang/coding/package/product_worker_native_approval.py"),
         Path("src/loushang/coding/package/product_worker_windows_payload_inventory.py"),
         CODING_ROOT / "package/product_worker_history_preflight_v2.py",
         CODING_ROOT / "package/product_worker_opt_in_owner.py",
@@ -1149,8 +1186,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
         CODING_APPHOST_CANARY,
-        CODING_ROOT / "package/product_worker_windows_backend_release.py",
-        CODING_ROOT / "package/product_worker_windows_installed_backend.py",
         CODING_ROOT / "cli/hosted_client.py",
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",

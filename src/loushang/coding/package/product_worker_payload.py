@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import cast as cast
 
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixProductWorkerPayloadCustody,
 )
@@ -60,9 +63,6 @@ from loushang.harness.worker.payload._storage import (
     _MAX_UNMARKED_PATH_BYTES as _MAX_UNMARKED_PATH_BYTES,
 )
 
-from .product_worker_installed_native import (
-    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
-)
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )

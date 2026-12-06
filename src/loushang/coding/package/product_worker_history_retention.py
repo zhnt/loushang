@@ -111,6 +111,12 @@ def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
     """Bind actual existing owners and pure Product data without reading history."""
+    from loushang.harness.package_product._coding_worker_installed_native import (
+        _PRODUCT_NATIVE_RELEASE,
+    )
+    from loushang.harness.package_product._coding_worker_native_release import (
+        CodingWorkerNativeReleaseError,
+    )
     from loushang.harness.package_product._worker_payload_records import (
         _CODING_PAYLOAD_STORAGE,
         CodingWorkerRegisteredPayloadRepairError,
@@ -119,8 +125,6 @@ def _history_proof_bindings() -> HistoryProofBindings[
 
     from .product_worker_history_checkpoint import _checkpoint_commands
     from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
-    from .product_worker_installed_native import _PRODUCT_NATIVE_RELEASE
-    from .product_worker_native_release import CodingWorkerNativeReleaseError
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
     from .product_worker_start_gate_recovery import (
         CodingWorkerGatedRecoveryError,

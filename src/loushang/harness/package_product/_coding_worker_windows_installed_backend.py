@@ -6,6 +6,16 @@ the current Product approval and the actual installed Python/Hosting material.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalError,
+)
+from loushang.harness.package_product._coding_worker_windows_backend_release import (
+    _MAX_WHEEL_BYTES,
+    CodingWindowsWorkerBackendMaterialReviewV1,
+)
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
+    CodingWindowsWorkerNativeApprovalOwner,
+)
 from loushang.harness.package_product._windows_worker_backend_release import (
     _InstalledWindowsWorkerBackendReader,
     _WindowsBackendInstalledMethods,
@@ -23,6 +33,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._windows_product_recei
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageWheelVerificationError,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseReviewV1,
 )
@@ -31,17 +42,6 @@ from loushang.harness.worker.product_facts import (
 )
 from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1 as WindowsBackendMaterialExpectationV1,
-)
-
-from .product_worker_native_approval import (
-    CodingWorkerNativeApprovalError,
-)
-from .product_worker_windows_backend_release import (
-    _MAX_WHEEL_BYTES,
-    CodingWindowsWorkerBackendMaterialReviewV1,
-)
-from .product_worker_windows_native_approval_owner import (
-    CodingWindowsWorkerNativeApprovalOwner,
 )
 
 _NAME = "worker-native-backend-release-v1.whl"
@@ -126,3 +126,14 @@ CodingWindowsWorkerInstalledBackendV1._read_errors = (
     TypeError,
     ValueError,
 )
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsWorkerInstalledBackendError,
+    CodingWindowsWorkerInstalledBackendV1,
+    CodingWindowsWorkerInstalledBackendReader,
+    install_coding_windows_worker_backend_release,
+    read_coding_windows_worker_installed_backend_release,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_product_worker_windows_installed_backend", _seen_exports)

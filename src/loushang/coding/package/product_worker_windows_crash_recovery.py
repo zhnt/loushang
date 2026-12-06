@@ -27,11 +27,14 @@ def recover_coding_windows_product_worker_crash_attempt(
 
 
 def _recovery_program() -> WindowsProductWorkerCrashRecovery:
+    from loushang.harness.package_product import (
+        _coding_worker_windows_installed_backend as backend,
+    )
+
     from . import product_worker_windows_cleanup_evidence as evidence
     from . import product_worker_windows_crash_cleanup_review as cleanup
     from . import product_worker_windows_crash_lease_repair as lease
     from . import product_worker_windows_crash_native_settlement as native
-    from . import product_worker_windows_installed_backend as backend
     from .product_worker_activation_state import (
         open_coding_windows_product_worker_activation_state_store,
     )

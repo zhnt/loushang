@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendV1,
+)
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductOptInAuthority,
 )
@@ -13,9 +16,6 @@ from loushang.harness.worker.product_facts import (
 )
 
 from .product_worker_opt_in_owner import _CodingWorkerOptInPolicy
-from .product_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendV1,
-)
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 
 

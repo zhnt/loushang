@@ -7,6 +7,9 @@ changes attempt state or grants payload-deletion authority.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeReleaseError as CodingWorkerNativeReleaseError,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixWorkerGatedRecovery,
 )
@@ -27,9 +30,6 @@ from loushang.harness.worker.history._start_gate import (
 
 from .product_worker_history_retention import (
     _history_proof_bindings as _history_bindings,
-)
-from .product_worker_native_release import (
-    CodingWorkerNativeReleaseError as CodingWorkerNativeReleaseError,
 )
 from .product_worker_payload import _PAYLOAD_CUSTODY
 

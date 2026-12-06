@@ -10,6 +10,9 @@ from __future__ import annotations
 from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
 )
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendError,
+)
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsProductWorkerPendingLaunchV1 as CodingWindowsProductWorkerPendingLaunchV1,
 )
@@ -32,9 +35,6 @@ from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
 )
 
-from .product_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendError,
-)
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,

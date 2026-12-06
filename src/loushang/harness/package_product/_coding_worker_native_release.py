@@ -14,19 +14,20 @@ from loushang.harness.package_product._linux_worker_native_release import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker._linux_native_release import _LinuxNativeReleaseVerifier
 from loushang.harness.worker.product_facts import (
     CodingWorkerNativeClosureV1,
-)
-
-from .product_worker_policy import (
-    CodingWorkerNativeClosureReadError,
 )
 
 _SOURCE = (
     Path(__file__).resolve().parents[2]
     / "hosting/native/contained_launcher_linux_x86_64.c"
 )
+
+
+class CodingWorkerNativeClosureReadError(RuntimeError):
+    """The Product-bound native closure is unavailable or changed."""
 
 
 class CodingWorkerNativeReleaseError(CodingWorkerNativeClosureReadError):
@@ -58,3 +59,18 @@ def _release_verifier() -> _LinuxNativeReleaseVerifier[CodingWorkerNativeClosure
         error_type=CodingWorkerNativeReleaseError,
         closure_type=CodingWorkerNativeClosureV1,
     )
+
+
+_restore_identity(
+    CodingWorkerNativeClosureReadError, __name__,
+    "loushang.coding.package_product_worker_policy", set(),
+)
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWorkerNativeReleaseError,
+    CodingLinuxWorkerReleaseCatalogReader,
+    _release_verifier,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_product_worker_native_release", _seen_exports)

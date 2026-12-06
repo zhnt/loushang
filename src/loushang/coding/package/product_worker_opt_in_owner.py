@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from loushang.harness.package_product._coding_worker_installed_native import (
+    open_coding_product_installed_worker_release_reader,
+)
 from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerProductOptInAuthority,
 )
@@ -17,9 +20,6 @@ from loushang.harness.worker.product_facts import (
     CodingWorkerOptInV1,
 )
 
-from .product_worker_installed_native import (
-    open_coding_product_installed_worker_release_reader,
-)
 from .product_worker_opt_in import (
     CodingWorkerOptInJournal,
 )

@@ -10,12 +10,6 @@ from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_installed_native import (
-    _PRODUCT_NATIVE_RELEASE,
-)
-from loushang.coding.package.product_worker_native_approval import (
-    CodingWorkerNativeApprovalJournal,
-)
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
@@ -43,6 +37,12 @@ from loushang.harness.package_product._application_runtime import (
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_worker_installed_native import (
+    _PRODUCT_NATIVE_RELEASE,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalJournal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

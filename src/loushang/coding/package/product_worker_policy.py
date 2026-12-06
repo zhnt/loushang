@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from functools import partial
 
+from loushang.harness.package_product._coding_worker_native_release import (
+    CodingWorkerNativeClosureReadError as CodingWorkerNativeClosureReadError,
+)
 from loushang.harness.package_product._worker_product_authority import (
     _derive_product_selected_worker_policy,
     coding_worker_session_scope_id,
@@ -32,10 +35,6 @@ CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
 
 class CodingWorkerPolicySelectionError(WorkerOperationError):
     pass
-
-
-class CodingWorkerNativeClosureReadError(RuntimeError):
-    """The Product-bound native closure is unavailable or changed."""
 
 
 def coding_product_worker_session_fingerprint(
