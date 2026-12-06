@@ -24,6 +24,7 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.session.bootstrap_construction import (
+    CatalogWorkspaceStartup,
     ManagedCapabilityStartupState,
     ManagedPluginStartup,
     PackageStartupSelection,
@@ -32,7 +33,6 @@ from loushang.harness.session.bootstrap_construction import (
     session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
-from loushang.harness.session.composition_evidence import WorkspaceCapabilityStartup
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     build_coding_plugin_lifecycle,
@@ -70,13 +70,11 @@ session_plugin_lifecycle_layout = partial(
 
 
 def prepare_managed_plugins(
+    package_startup: PackageStartupSelection[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer],
+    startup: CatalogWorkspaceStartup[CodingPackageMaterializer, object],
     *,
     session_manager: SessionManager,
     services: BootstrapServices,
-    package_startup: PackageStartupSelection[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer],
-    capability_startup: WorkspaceCapabilityStartup,
-    session_id: str,
-    resolved_package_materializer: CodingPackageMaterializer | None,
     ephemeral_prefix: str,
     prepare_primary: _PreparePrimary | None,
     clock: Callable[[], int],
@@ -90,7 +88,7 @@ def prepare_managed_plugins(
     ) -> CodingCapabilityPluginCompositionPreparation:
         return prepare_coding_capability_plugin_composition(
             request,
-            session_id=session_id,
+            session_id=startup.session_id,
             configurations=configurations,
             package_materializer=materializer,
             lifecycle=lifecycle,
@@ -109,16 +107,16 @@ def prepare_managed_plugins(
     return prepare_managed_plugin_startup(
         session_manager=session_manager, services=services,
         package_startup=package_startup,
-        capability_startup=capability_startup,
+        capability_startup=startup.capabilities,
         resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
         resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
         build_lifecycle=build_coding_plugin_lifecycle,
         materializer_type=CodingPackageMaterializer,
-        resolved_package_materializer=resolved_package_materializer,
+        resolved_package_materializer=startup.materializer,
         ephemeral_prefix=ephemeral_prefix,
         prepare_primary=prepare_primary,
         read_session_owner_id=partial(_session_manager_plugin_owner_id, session_manager),
-        session_id=session_id,
+        session_id=startup.session_id,
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
         read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
         failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,

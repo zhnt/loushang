@@ -621,7 +621,6 @@ def _create_agent_session(
         materializer_type=PackageMaterializer,
     )
     initial_lsp_configuration, deferred_lsp_configuration = startup.configuration
-    resolved_package_materializer = startup.materializer
     session_id = startup.session_id
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
@@ -661,12 +660,10 @@ def _create_agent_session(
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
-        session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
-        startup_tools=startup.tools,
+        workspace_startup=startup,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         package_startup=package_startup,
-        capability_startup=startup.capabilities,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
@@ -795,7 +792,7 @@ def _create_agent_session(
         worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
-            package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
+            output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
             coding_product_workspace_witness=product_workspace_witness,
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
@@ -839,8 +836,6 @@ def _create_agent_session(
     result = initial_catalog.construct_startup(
         partial(
             construction_binding.construct,
-            package_materializer=resolved_package_materializer,
-            package_product_runtime_factory=package_product_runtime_factory,
             extension_flag_values=extension_flag_values,
             explicit_system_prompt=system_prompt,
             model=model,
@@ -872,15 +867,11 @@ def _create_agent_session(
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
-            session_manager=session_manager, services=workspace_services, session_id=session_id,
-            package_startup=package_startup,
-            capability_startup=startup.capabilities,
-            resolved_package_materializer=resolved_package_materializer,
+            session_manager=session_manager, services=workspace_services,
             ephemeral_prefix="loushang-coding-plugin-",
             prepare_primary=prepare_primary if use_managed_base else None,
             clock=coding_plugin_clock,
         ),
-        restore_history=startup.restore_history,
         blocked_image_placeholder="Image reading is disabled.",
         configure_capabilities=build_capability_configurations,
         legacy=legacy_catalog,

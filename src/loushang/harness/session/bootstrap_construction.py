@@ -1973,6 +1973,7 @@ class _StartupInvocationProfile(Protocol):
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _ConfigurationT = TypeVar("_ConfigurationT")
+_WorkspaceConfigurationCo = TypeVar("_WorkspaceConfigurationCo", covariant=True)
 _CatalogPolicyT = TypeVar("_CatalogPolicyT", bound=_CatalogSourcePolicy)
 _DeferredGenerationT = TypeVar(
     "_DeferredGenerationT", bound="_DeferredSessionCapabilityGeneration[Any, Any]"
@@ -2057,12 +2058,12 @@ class _OrdinaryWorkerStartup:
 
 
 @dataclass(frozen=True, slots=True)
-class CatalogWorkspaceStartup(Generic[_MaterializerT, _ConfigurationT]):
+class CatalogWorkspaceStartup(Generic[_MaterializerT, _WorkspaceConfigurationCo]):
     """Inputs selected from one workspace and transcript observation."""
 
     capabilities: WorkspaceCapabilityStartup
     restore_history: bool
-    configuration: _ConfigurationT
+    configuration: _WorkspaceConfigurationCo
     tools: RootSessionStartupTools
     materializer: _MaterializerT | None
     session_id: str
@@ -2367,20 +2368,6 @@ class _CatalogStartupSession(_ManagedStartupSession, Protocol):
     def get_header(self) -> ConversationHeader: ...
 
 
-_CatalogPolicyCo = TypeVar("_CatalogPolicyCo", bound=_CatalogSourcePolicy, covariant=True)
-
-
-class _SelectedStartupPackages(Protocol[_CatalogPolicyCo]):
-    @property
-    def source_policy(self) -> _CatalogPolicyCo: ...
-    @property
-    def supplied_catalog(self) -> ProductCompositionAssemblyRequest | None: ...
-    @property
-    def base_plugin_id(self) -> str | None: ...
-    @property
-    def worker(self) -> _OrdinaryWorkerStartup | None: ...
-
-
 class _CatalogWorkspaceBinder(Protocol):
     def __call__(
         self, services: BootstrapServices, get_cwd: Callable[[], str], /, *,
@@ -2404,6 +2391,7 @@ class _CatalogSessionArguments(TypedDict):
     exec_service: ExecService
     sandbox_runtime: SandboxExecutionRuntime
     workspace_capability_binding: CapabilityBundleProviderBinding
+    package_materializer: PackageMaterializer | None
     initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap
     resource_catalog_refresh_bootstrap_factory: Callable[[int], InitialSessionResourceCatalogBootstrap]
     resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort
@@ -2426,28 +2414,26 @@ class SessionStartupCustody(
     Generic[
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
         _CatalogSeedSourceT, _LegacyCatalogBaseT,
-        _StartupRequestT, _StartupConfigurationT, _CapabilityAssemblyT,
+        _StartupRequestT, _StartupConfigurationT, _CapabilityAssemblyT, _MaterializerT,
     ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
 
     product_id: str
     product_label: str
-    session_id: str
     services: BootstrapServices = field(repr=False)
     session_manager: _CatalogStartupSession = field(repr=False)
     host_boot_id: str
     max_manifest_files: int
     max_manifest_bytes: int
     admission_failure: type[ResourceCatalogAdmissionError]
-    startup_tools: RootSessionStartupTools = field(repr=False)
+    workspace_startup: CatalogWorkspaceStartup[_MaterializerT, object] = field(repr=False)
     exact_tool_names: frozenset[str]
-    package_startup: _SelectedStartupPackages[_CatalogPolicyT] = field(repr=False)
+    package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT] = field(repr=False)
     disabled_source_policy: _CatalogPolicyT
     initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int]
     capability_roots: CapabilityStartupRoots
-    capability_startup: WorkspaceCapabilityStartup
     managed: _ManagedCatalogStartup[
         _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
     ] | None = field(default=None, init=False, repr=False)
@@ -2469,6 +2455,10 @@ class SessionStartupCustody(
     )
 
     _bind_catalog_adapter: ClassVar[Callable[..., InitialResourceCatalogProductAdapter]]
+
+    @property
+    def session_id(self) -> str:
+        return self.workspace_startup.session_id
 
     @property
     def base_assembly(self) -> _CatalogSeedSourceT | None:
@@ -2524,7 +2514,7 @@ class SessionStartupCustody(
     ) -> _CatalogPreparationT | None:
         """Prepare the managed selection with the roots retained by startup custody."""
         self.begin_once(f"{self.product_label} Capability Plugins were already prepared")
-        plugin_ids = self.capability_startup.eager
+        plugin_ids = self.workspace_startup.capabilities.eager
         state_root = self._prepare_capability_roots(plugin_ids, fenced=False)
         revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
         request = make_request(plugin_ids, default_revision if revision is None else revision)
@@ -2579,7 +2569,7 @@ class SessionStartupCustody(
             receipt = self.require_catalog_input(loader, cwd)
 
         enabled, selections = observe_requested_plugins(
-            runtime, self.capability_startup.eager_requests, self.admission_failure
+            runtime, self.workspace_startup.capabilities.eager_requests, self.admission_failure
         )
         if enabled:
             state_root = self._prepare_capability_roots(enabled, fenced=True)
@@ -2701,7 +2691,7 @@ class SessionStartupCustody(
         try:
             self.require_catalog_unprepared("Initial Resource Catalog projection was already prepared")
             receipt = self.require_catalog_input(loader, cwd)
-            clock = self.clock if self.base_assembly is not None or self.capability_startup.enabled else None
+            clock = self.clock if self.base_assembly is not None or self.workspace_startup.capabilities.enabled else None
             evaluated_at = clock() if clock is not None else int(time.time())
             composition = self._compile_legacy_composition(
                 receipt, evaluated_at, refresh=False, prepare_capabilities=prepare_capabilities,
@@ -2832,6 +2822,7 @@ class SessionStartupCustody(
             exec_service=runtime.exec_service,
             sandbox_runtime=runtime,
             workspace_capability_binding=workspace,
+            package_materializer=self.workspace_startup.materializer,
             initial_resource_catalog_bootstrap=bootstrap,
             resource_catalog_refresh_bootstrap_factory=self.prepare_resource_catalog_refresh,
             resource_catalog_refresh_lock=services.resource_catalog_refresh_lock,
@@ -2879,10 +2870,10 @@ class SessionStartupCustody(
         """Require an empty Catalog and preserve its exact Tool owners."""
         if self.catalog_adapter is not None:
             raise RuntimeError(error)
-        supplied_names = set(registered_tool_names(self.startup_tools.registry))
+        supplied_names = set(registered_tool_names(self.workspace_startup.tools.registry))
         supplied_names.update(
             name
-            for definition in self.startup_tools.construction_tools or ()
+            for definition in self.workspace_startup.tools.construction_tools or ()
             if isinstance((name := getattr(definition, "name", None)), str)
         )
         if supplied_names.intersection(self.exact_tool_names):
@@ -3118,7 +3109,7 @@ class SessionStartupCustody(
         ],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
-        if generation._plugin_id not in self.capability_startup.deferred:
+        if generation._plugin_id not in self.workspace_startup.capabilities.deferred:
             return
         runtime = self.catalog_selection.runtime
         managed = self.managed
@@ -3194,7 +3185,7 @@ class SessionStartupCustody(
     ) -> None:
         """Publish the audit and install the staged root Tool owners in the handoff."""
         session.cwd_bound_services_audit = audit
-        tools = self.startup_tools
+        tools = self.workspace_startup.tools
         if tools.agent_types is None:
             return
 
@@ -3226,11 +3217,12 @@ class SessionStartupCustody(
         construct: Callable[..., _StartupResultT],
         *,
         prepare_managed: Callable[
-            [], _ManagedCatalogStartup[
+            [PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
+             CatalogWorkspaceStartup[_MaterializerT, object]],
+            _ManagedCatalogStartup[
                 _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
             ] | None,
         ],
-        restore_history: bool,
         blocked_image_placeholder: str,
         configure_capabilities: _ConfigureCatalogCapabilities[_StartupConfigurationT],
         legacy: LegacyCatalogPreparation[_StartupRequestT, _StartupConfigurationT],
@@ -3242,7 +3234,8 @@ class SessionStartupCustody(
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
-        self.managed = prepare_managed()
+        startup = self.workspace_startup
+        self.managed = prepare_managed(self.package_startup, startup)
         try:
             prepare_capabilities = (
                 partial(
@@ -3251,7 +3244,7 @@ class SessionStartupCustody(
                     make_request=legacy.make_request, configure=configure_capabilities,
                     management_disabled=legacy.management_disabled,
                 )
-                if self.capability_startup.eager else None
+                if self.workspace_startup.capabilities.eager else None
             )
             base_plugin_id = self.package_startup.base_plugin_id
             prepare_fenced = (
@@ -3284,10 +3277,12 @@ class SessionStartupCustody(
                 ),
                 selected_plugin_packages=selected_plugin_packages,
                 services=self.services,
-                tools=self.startup_tools.construction_tools,
-                tool_registry=self.startup_tools.registry,
-                append_system_prompt=self.startup_tools.append_system_prompt,
-                restore_history=restore_history,
+                package_materializer=startup.materializer,
+                package_product_runtime_factory=self.package_startup.factory,
+                tools=startup.tools.construction_tools,
+                tool_registry=startup.tools.registry,
+                append_system_prompt=startup.tools.append_system_prompt,
+                restore_history=startup.restore_history,
                 convert_to_llm=lambda messages: context_items_to_model_messages(
                     messages,
                     image_placeholder=(
