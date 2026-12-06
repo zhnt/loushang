@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 插件启用状态兼容协调
+
+普通会话准备、configured Continuity 和插件管理 CLI 直接调用 Package
+Product 的同一兼容绑定。现有 Plugin Management capture 按原锁顺序读取
+desired 与 migration 日志，现有 Config registry 持有设置所有者缓存、写入
+围栏及逐请求发布。原 Coding 写入器、注册表及固定 capture 绑定的执行体退出。
+CLI 与启动选择继续由 Coding 提供。旧扁平和组件路径指向同一模块，生命周期
+门面保留三个原绑定。[兼容协调绑定](../../../../src/loushang/harness/package_product/_coding_plugin_enablement.py)
+
+相对 `b0e37a295`，Coding 减 160 行，Harness 增 190 行，生产 Python 净增
+30 行。兼容适配为两条路由及三个生命周期重导出。目录内 29,085 行，加目录外
+521 行共 29,606 行，较固定基线少 29,861 行，距目标差 14,606 行。
+六个原接口的签名、类型注解、名义模块及 pickle 往返对照一致。Harness
+实现可独立冷导入。Windows 原生目录身份与锁行为仍需既有平台路线验收。
+
 ## Worker 历史保留证明与注册后恢复
 
 原 Coding 检查点、POSIX 回收历史和注册后恢复入口继续使用同一调用合同。
