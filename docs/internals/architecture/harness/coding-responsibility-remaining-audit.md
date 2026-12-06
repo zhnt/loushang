@@ -503,7 +503,8 @@ Coding 和系统生产 Python 各净减 26 行，Harness 和测试源码行数�
 `cb99f51e8` 让旧管理装配与已安装 Continuity 准备从 Harness Session
 构造工作区插件键。成员证据、进程 owner 和 runtime claim 复用同一校验。
 Coding 提供产品身份及原错误策略。39 组有效或拒绝的键结果、序列化字段及公开签名
-与父版本一致。
+与父版本一致。迁移前后同选的 50 项插件生命周期用例全部通过，另有 6 项
+原生平台场景本轮未运行。
 
 `73c8db6ad` 退役 28 个已无调用的 Worker 和 Plugin Management 重导出。
 保留其 Harness 定义和正在使用的产品记录、命令、读写及旧数据入口。
