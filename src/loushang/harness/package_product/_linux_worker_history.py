@@ -1503,7 +1503,6 @@ def _checkpoint_commands() -> CheckpointCommands[
 def bind_coding_posix_history_proofs(
     *,
     receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory],
-    admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn],
     backup_attestation: Callable[..., BackupObservation],
 ) -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
     """Use the original five streams for checkpoint, GC and recovery proofs."""
@@ -1518,6 +1517,7 @@ def bind_coding_posix_history_proofs(
         CodingWorkerRegisteredPayloadRepairError,
         CodingWorkerRegisteredPayloadRepairIntentV1,
     )
+    from ._worker_product_authority import CodingWorkerProductOptInOwner
 
     return HistoryProofBindings(
         product_id="coding",
@@ -1526,7 +1526,7 @@ def bind_coding_posix_history_proofs(
         supervisor=CodingProductWorkerSupervisorJournal.open_current,
         receipts=receipts,
         opt_in_type=CodingWorkerOptInJournal,
-        admitted_opt_in=admitted_opt_in,
+        admitted_opt_in=CodingWorkerProductOptInOwner,
         activation_type=CodingProductWorkerActivationStateJournal,
         snapshots=_CODING_POSIX_WORKER_SNAPSHOTS,
         checkpoints=_checkpoint_commands,

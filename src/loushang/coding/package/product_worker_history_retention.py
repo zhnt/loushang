@@ -16,9 +16,6 @@ from loushang.harness.package_product._linux_worker_history import (
     bind_coding_posix_history_proofs,
     review_history,
 )
-from loushang.harness.package_product._worker_product_authority import (
-    CodingWorkerProductOptInOwner,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -78,6 +75,5 @@ def _history_proof_bindings() -> HistoryProofBindings[
 
     return bind_coding_posix_history_proofs(
         receipts=CodingWorkerProductReceiptOwner._history_for_product,
-        admitted_opt_in=CodingWorkerProductOptInOwner,
         backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )

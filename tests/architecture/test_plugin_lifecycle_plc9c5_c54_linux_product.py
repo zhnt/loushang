@@ -89,7 +89,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.payload._storage",
     },
     CODING_ROOT / "package/product_worker_registered_recovery.py": {
-        "loushang.harness.worker.history._activation",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
@@ -111,7 +110,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_start_gate_recovery.py": {
-        "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._start_gate",
         "loushang.harness.worker.journal",
