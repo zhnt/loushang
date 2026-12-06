@@ -528,9 +528,11 @@ C5 Journal 接管记录、字节和 Head 限额，Windows 历史源 owner 同时
 离线恢复和已保留历史的校验。Coding 只传原业务记录类型、作用域及错误。
 废弃的私有 History Access 别名已移除，真实读写继续使用同一个 Harness 类型。
 
-迁移前同选回归 259 项通过、1 项跳过。Windows Journal 的故障探针已从旧 Coding
-常量转到实际 Journal 的限额端口，原文件内容、错误、描述符关闭顺序与资源泄漏
-断言保持。Windows 探针在 Linux 上模拟原生调用，不能作为 Windows 宿主验收。
+迁移前后同选回归各 259 项通过、1 项跳过。Windows Journal 的故障探针已从旧
+Coding 常量转到实际 Journal 的限额端口，原文件内容、错误、描述符关闭顺序与
+资源泄漏断言继续通过。候选另通过 14 项 SDK 检查和 C54 单向依赖检查。Ruff、
+10 个生产文件的 mypy 与文档检查通过。Windows 探针在 Linux 上模拟原生调用，
+Windows 宿主验收另需证据。
 
 相对 `f4f0a8304`，Coding 减 54 行，Harness 增 12 行，系统生产 Python
 净减 42 行。Coding 目录内 37,181 行，计入目录外 521 行后为 37,702 行，
