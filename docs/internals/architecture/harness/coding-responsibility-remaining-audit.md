@@ -348,6 +348,17 @@ Header 合同。28 份压缩或 pickle 夹具未发现这三个名字。前后�
 [Hosted Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
 [Writer Profile 与工厂](../../../../src/loushang/harness/transcript/session_factory.py)
 
+### Resume Binding 的解码与历史投影
+
+`8a5b2b680` 把 V2 记录的共同字段组装和 V1 选中分支投影的会话 ID 准入
+归入 Harness Transcript。V2 仍先按 V1 合同验证历史字段与容量，再核对
+当前格式的 intent 摘要并构造 V2。Coding 保留名义记录、摘要域与公开入口。
+
+前后相同的 120 项回归通过，候选另有 5 项通过，覆盖实际首条输入提交和不支持
+的效果所有者拒绝。Ruff 与定向 mypy 通过。Coding 减 11 行，Harness 增 7 行，
+系统生产 Python 净减 4 行。
+[Resume 记录所有者](../../../../src/loushang/harness/transcript/_resume_records.py)
+
 ### 启动时的语言服务器读取准入
 
 `de448a820` 将旧读取器的拒绝归入 Harness 语言服务器发现。Coding 提供已选的
