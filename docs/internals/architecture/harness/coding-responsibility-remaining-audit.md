@@ -1,5 +1,28 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Resume 首条输入的持久记录与历史投影
+
+Session Manager、Hosted、普通 Worker 和 Resume 继续从原生产入口运行，直接
+调用 Harness Transcript 的 V1/V2 attempt、首条输入 binding、选中路径投影与
+持久输入查询。接收方沿用现有记录编解码、路径证明和有界查询，Session 的
+Composition Evidence 持有历史 set 身份。Coding 的组合选择、产品准入和插件
+效果策略仍由原入口提供。
+[Session Manager 生产调用](../../../../src/loushang/coding/session/manager.py)
+[Hosted Resume 生产调用](../../../../src/loushang/coding/hosted/resume.py)
+[Harness Transcript 记录与投影](../../../../src/loushang/harness/transcript/_coding_resume_projection.py)
+[历史组合身份](../../../../src/loushang/harness/session/composition_evidence.py)
+
+冷加载 Harness 时不载入 Coding。38 个公开类与函数的名义身份、签名、
+可解析注解和 pickle 往返与基线一致。原六个模块退出 Coding 执行树，两组
+历史导入路径通过既有 SDK 兼容表指向相同模块。
+
+相对 `8e959abc6`，Coding 减 613 行，Harness 增 734 行，系统生产 Python
+净增 121 行。兼容表替换六条旧路由并新增六条现用模块别名，Coding 净增
+6 行路由。Coding 目录内 34,534 行，目录外归属 521 行，共 35,055 行。
+较 `87a5e82bf` 主线少 2,535 行，较固定基线少 24,412 行，距目标差
+20,055 行。Coding 内依赖从 108 条变为 107 条，退出 Package 到 Resume
+的依赖。该批属于职责迁移，重复执行体净删除量为零。
+
 ## Plugin Session 所有者证据与结清
 
 普通 Plugin Session 通过原 Coding 生命周期入口取得同一 Harness Session 租约。
