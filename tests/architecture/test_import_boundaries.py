@@ -1537,10 +1537,9 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
     assert "submit_session_turn" in work_session
     assert "require_session_work_turn" in work_session
     assert (
-        "submit_session_turn" in coding_prompt and "require_session_work_turn" in coding_prompt
-    ) or (
-        "SessionWorkHostPort.run_prompt(" in coding_prompt
-        and "SessionWorkHostPort.run_prompt_plan(" in coding_prompt
+        "SessionWorkPromptCommands" in coding_prompt
+        and "SessionWorkHostPort.run_prompt(" in work_session
+        and "SessionWorkHostPort.run_prompt_plan(" in work_session
     )
     for duplicate in (
         "def _run_prompt_session",
