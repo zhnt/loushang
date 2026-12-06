@@ -100,9 +100,6 @@ from loushang.coding.lsp.discovery import (
 )
 from loushang.coding.lsp.model import LspServerDefinition
 from loushang.coding.lsp.ports import WorkspaceTextReader
-from loushang.coding.package.installation_private_data import (
-    prepare_coding_product_arch_private_data_root,
-)
 from loushang.coding.package.product_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
@@ -170,6 +167,9 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
+from loushang.harness.package_product._coding_private_installation import (
+    prepare_coding_product_arch_private_data_root,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )

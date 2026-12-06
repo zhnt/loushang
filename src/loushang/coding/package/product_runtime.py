@@ -12,15 +12,6 @@ from pathlib import Path
 from threading import Lock as Lock
 from typing import cast
 
-from loushang.coding.package.epoch_layout import (
-    CodingPluginLifecycleStateLayout,
-)
-from loushang.coding.package.epoch_layout import (
-    _workspace_scope_id as _workspace_scope_id,
-)
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
@@ -35,6 +26,20 @@ from loushang.harness.package_product._application_runtime import (
     bind_product_workspace_witness,
     open_fenced_product_application,
     open_fenced_product_management_state,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_pre_b_store_members,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelBindingV1,
@@ -85,13 +90,6 @@ from ..control.settings_store import (
     default_project_settings_path,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
-from .epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_pre_b_store_members,
-)
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
 from .external_worker_wheel import (
     CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
 )

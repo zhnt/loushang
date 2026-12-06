@@ -11,7 +11,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    _windows_root_lineage,
+)
+from loushang.harness.package_product._coding_windows_private_confirmation import (
+    _OWNER_ID,
+    CodingWindowsArchPrivateDataConfirmationOwner,
+)
+from loushang.harness.package_product._coding_windows_private_target import (
+    _ARCH_TARGET_ACCESS,
+    _absent_windows_target_snapshot,
+    _capture_windows_target_snapshot,
+    _native_io,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataMutationJournal,
 )
@@ -21,6 +36,12 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataDeletionEventV1,
     CodingArchPrivateDataTargetSnapshotV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _deletion_receipt_id as _receipt_id,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _deletion_tombstone_name as _tombstone_name,
 )
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     WindowsPrivateDeletionTransaction,
@@ -38,22 +59,7 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io,
 )
-
-from .installation_private_data import _windows_root_lineage
-from .private_data_deletion_journal import (
-    _receipt_id,
-)
-from .private_data_deletion_journal import _tombstone_name as _tombstone_name
-from .private_data_windows_confirmation import (
-    _OWNER_ID,
-    CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from .private_data_windows_preview import (
-    _ARCH_TARGET_ACCESS,
-    _absent_windows_target_snapshot,
-    _capture_windows_target_snapshot,
-    _native_io,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 _EVENT_PREFIX = "arch-private-deletion-"
 
@@ -131,3 +137,12 @@ __all__ = [
     "CodingWindowsArchPrivateDataDeletionTransaction",
     "windows_arch_deletion_receipt_id",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsArchPrivateDataDeletionJournal,
+    CodingWindowsArchPrivateDataDeletionTransaction,
+    windows_arch_deletion_receipt_id,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_deletion_journal", _seen_exports)

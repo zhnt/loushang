@@ -8,16 +8,6 @@ from pathlib import Path
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package import product_runtime as _product_runtime
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members as resolve_coding_lifecycle_pre_b_members,
-)
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_package_epoch_layout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_package_pre_b_store_members as resolve_coding_package_pre_b_store_members,
-)
 from loushang.coding.package.legacy_classification import (
     CodingLegacyWorkspaceClassificationV1,
     _bind_legacy_workspace_classification,
@@ -29,6 +19,16 @@ from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_lifecycle_pre_b_members as resolve_coding_lifecycle_pre_b_members,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_pre_b_store_members as resolve_coding_package_pre_b_store_members,
 )
 from loushang.harness.package_product._legacy_runtime import (
     LegacyProductSnapshotCutover,

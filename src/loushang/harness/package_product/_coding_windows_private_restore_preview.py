@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_windows_private_restore_journal import (
+    _CodingRestoreHistoryPreview,
+    _CodingWindowsRestoreEvidence,
+)
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
 )
@@ -17,11 +23,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-
-from .private_data_windows_restore_journal import (
-    _CodingRestoreHistoryPreview,
-    _CodingWindowsRestoreEvidence,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,3 +45,10 @@ class CodingWindowsArchPrivateDataRestorePreview(
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestorePreview"]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsArchPrivateDataRestorePreview,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_restore_preview", _seen_exports)

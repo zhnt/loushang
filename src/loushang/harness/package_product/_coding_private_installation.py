@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 from loushang.harness.package_product._private_data_custody import (
     PrivateDataInstallationRoots,
@@ -30,10 +33,7 @@ from loushang.harness.resources.packages.plugin_lifecycle import (
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     CodingWindowsPrivateReceiptError,
 )
-
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 _ARCH_PLUGIN_ID = "coding.arch.default"
 
@@ -112,7 +112,7 @@ __all__ = [
 
 def _windows_deletion_records_type() -> type[_DeletionRecords]:
     # Preserve the original lazy import before directory admission.
-    from .private_data_windows_deletion_journal import (
+    from loushang.harness.package_product._coding_windows_private_deletion_journal import (
         CodingWindowsArchPrivateDataDeletionTransaction,
     )
 
@@ -134,3 +134,16 @@ _windows_arch_generation_paths = _windows_root_lineage.generation_paths
 _windows_arch_generation_intent_payload = _windows_root_lineage.generation_intent_payload
 _windows_arch_generation_receipt_payload = _windows_root_lineage.generation_receipt_payload
 _validate_windows_root_generation_names = _windows_root_lineage.validate_generation_names
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    _WindowsArchRootGeneration,
+    coding_arch_workspace_installation_key,
+    coding_arch_installation_private_data_root,
+    coding_arch_session_private_data_root,
+    prepare_coding_product_arch_private_data_root,
+    inspect_coding_windows_arch_installation_root,
+    _windows_deletion_records_type,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_installation_private_data", _seen_exports)

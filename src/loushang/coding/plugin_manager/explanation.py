@@ -9,9 +9,6 @@ from dataclasses import replace as replace
 from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
 from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -25,6 +22,9 @@ from loushang.coding.plugin_manager.operation_guidance import (
 )
 from loushang.harness.package_product._application_runtime import (
     _FencedProductOperationExplanationQuery,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists as coding_fenced_product_exists,
 )
 from loushang.harness.workspace.paths import WorkspaceOperationGuard
 

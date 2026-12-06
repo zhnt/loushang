@@ -10,10 +10,10 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyRemovedReviewV1 as CodingLegacyRemovedReviewV1,
 )
-
-from .epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_package_epoch_layout,
 )
+
 from .legacy_removed_review import review_coding_first_b_removed_local
 
 _acceptance_journal = bind_coding_legacy_removed_acceptance(

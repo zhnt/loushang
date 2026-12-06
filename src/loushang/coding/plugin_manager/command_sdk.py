@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -25,6 +24,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementCommandClient,
     open_workspace_plugin_management_command_client,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists,
 )
 
 

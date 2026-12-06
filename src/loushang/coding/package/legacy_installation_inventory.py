@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._coding_legacy_records import (
     _MAX_REMOVAL_BINDINGS as _MAX_REMOVAL_BINDINGS,
 )
@@ -14,6 +13,9 @@ from loushang.harness.package_product._coding_legacy_records import (
 )
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryEvidence,

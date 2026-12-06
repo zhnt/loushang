@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_windows_private_target import (
+    _ARCH_TARGET_ACCESS,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsProductDeletionConfirmation,
 )
@@ -24,8 +29,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._windows_product_recei
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io as _receipt_io,
 )
-
-from .private_data_windows_preview import _ARCH_TARGET_ACCESS
+from loushang.harness.sdk_surface import _restore_identity
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"
 
@@ -47,3 +51,10 @@ class CodingWindowsArchPrivateDataConfirmationOwner(
 
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsArchPrivateDataConfirmationOwner,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_confirmation", _seen_exports)

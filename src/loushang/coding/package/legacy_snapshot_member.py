@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Literal, get_args
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_package_epoch_layout,
+)
 from loushang.harness.package_product._legacy_runtime import (
     _FencedRuntime as CodingFencedEpochRuntime,
 )
@@ -14,8 +17,6 @@ from loushang.harness.package_product._legacy_runtime import _LegacyFirstSnapsho
 from loushang.harness.resources.packages.plugin_lifecycle.adoption import (
     PackageLegacyStateEvidenceV1,
 )
-
-from .epoch_layout import resolve_coding_package_epoch_layout
 
 CodingLegacyEvidenceDomain = Literal[
     "binding_history",

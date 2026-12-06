@@ -5,10 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
-from loushang.coding.package.epoch_layout import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
     _open_installed_product,
@@ -43,6 +39,10 @@ from loushang.harness.cli.worker_recovery import (
 )
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_worker_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

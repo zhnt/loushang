@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.package_product._private_data_custody import (
     PosixProductBackupExpiryOwner,
 )
@@ -23,7 +26,6 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
 
-from .installation_private_data import _ROOTS
 from .private_data_backup_expiry_records import _tombstone_name as _tombstone_name
 from .private_data_restore import _archive_restore
 

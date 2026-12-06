@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_package_epoch_layout,
 )

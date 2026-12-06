@@ -13,10 +13,10 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyDisabledOnlyReviewV1 as CodingLegacyDisabledOnlyReviewV1,
 )
-
-from .epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_package_epoch_layout,
 )
+
 from .legacy_disabled_review import review_coding_first_b_disabled_only
 
 _acceptance_journal = bind_coding_legacy_disabled_acceptance(

@@ -9,7 +9,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_windows_private_restore_journal import (
+    CodingWindowsArchPrivateDataRestoreJournal,
+    CodingWindowsArchPrivateDataRestoreTransaction,
+)
+from loushang.harness.package_product._coding_windows_private_target import (
+    _bind_arch_private_data_product,
+    _native_io,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsBorrowedArchiveExpiryJournal,
 )
@@ -29,6 +39,9 @@ from loushang.harness.plugin_management._arch_private_data_records import (
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingWindowsArchBackupExpiryEventV1 as CodingWindowsArchBackupExpiryEventV1,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _expiry_tombstone_name as _tombstone_name,
+)
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
@@ -42,19 +55,9 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
-from .private_data_backup_expiry_records import (
-    _tombstone_name,
-)
-from .private_data_windows_backup import _archive_io
-from .private_data_windows_preview import (
-    _bind_arch_private_data_product,
-    _native_io,
-)
-from .private_data_windows_restore_journal import (
-    CodingWindowsArchPrivateDataRestoreJournal,
-    CodingWindowsArchPrivateDataRestoreTransaction,
-)
+from ._coding_windows_private_archive import _archive_io
 
 _LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"
@@ -128,3 +131,12 @@ __all__ = [
     "CodingWindowsArchBackupExpiryJournal",
     "CodingWindowsArchBackupExpiryTransaction",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    _CodingWindowsExpiryEvidence,
+    CodingWindowsArchBackupExpiryTransaction,
+    CodingWindowsArchBackupExpiryJournal,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_backup_expiry_journal", _seen_exports)

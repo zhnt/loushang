@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_windows_private_expiry_journal import (
+    _CodingWindowsExpiryEvidence,
+)
+from loushang.harness.package_product._coding_windows_private_restore_journal import (
+    _CodingRestoreHistoryPreview,
+)
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
 )
@@ -12,11 +20,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-
-from .private_data_windows_backup_expiry_journal import (
-    _CodingWindowsExpiryEvidence,
-)
-from .private_data_windows_restore_journal import _CodingRestoreHistoryPreview
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,3 +44,10 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview(
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsArchPrivateDataBackupExpiryPreview,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_backup_expiry_preview", _seen_exports)

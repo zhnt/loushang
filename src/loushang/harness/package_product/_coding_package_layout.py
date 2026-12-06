@@ -16,6 +16,7 @@ from loushang.harness.package_product._legacy_runtime import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 
 class CodingPluginLifecycleError(RuntimeError):
@@ -178,3 +179,24 @@ def coding_fenced_product_exists(layout: CodingPluginLifecycleStateLayout) -> bo
 coding_fenced_product_exists.__module__ = (
     "loushang.coding.package_product_management_cli"
 )
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingPluginLifecycleError,
+    _lifecycle_error,
+    _prepare_private_tree,
+    CodingPluginLifecycleStateLayout,
+    _workspace_scope_id,
+    resolve_coding_plugin_lifecycle_state_layout,
+    matches_coding_workspace_layout,
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    CodingPackageEpochLayoutV1,
+    CodingPackagePreBStoreMembersV1,
+    CodingLifecyclePreBMembersV1,
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_pre_b_store_members,
+    resolve_coding_package_epoch_layout,
+    coding_fenced_product_exists,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_epoch_layout", _seen_exports)

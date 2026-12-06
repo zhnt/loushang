@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.package_product._private_data_custody import (
     PosixProductDeletionOwner,
 )
@@ -19,7 +22,6 @@ from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )
 
-from .installation_private_data import _ROOTS
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,

@@ -13,6 +13,18 @@ import re
 from functools import partial
 from pathlib import Path
 
+from loushang.harness.package_product._coding_private_installation import _ROOTS
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    inspect_coding_windows_arch_installation_root as inspect_coding_windows_arch_installation_root,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    _MAX_ENTRIES,
+    _MAX_FILE_BYTES,
+    _MAX_TOTAL_BYTES,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataTargetAccess,
 )
@@ -29,19 +41,7 @@ from loushang.harness.resources.packages._private_tree_windows_observation impor
     PrivateWindowsTreeShape,
     capture_private_windows_tree,
 )
-
-from .installation_private_data import _ROOTS
-from .installation_private_data import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
-from .installation_private_data import (
-    inspect_coding_windows_arch_installation_root as inspect_coding_windows_arch_installation_root,
-)
-from .private_data_deletion_preview import (
-    _MAX_ENTRIES,
-    _MAX_FILE_BYTES,
-    _MAX_TOTAL_BYTES,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 _ROOT_DIRECTORY = "sessions"
 _SESSION_NAME = re.compile(r"[0-9a-f]{64}\Z")
@@ -89,3 +89,10 @@ _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
     absent=_absent_windows_target_snapshot,
 )
 _bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    _absent_windows_target_snapshot,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_preview", _seen_exports)

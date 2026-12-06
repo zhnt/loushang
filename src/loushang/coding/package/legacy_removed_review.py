@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_records import (
     _REMOVABLE_BUILTINS as _REMOVABLE_BUILTINS,
@@ -17,6 +16,9 @@ from loushang.harness.package_product._coding_legacy_records import (
 )
 from loushang.harness.package_product._coding_legacy_records import (
     CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.package_product._legacy_removed_review import (
     review_legacy_removed_snapshot,

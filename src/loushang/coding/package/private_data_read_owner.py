@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataReadCustody,
 )
@@ -20,7 +21,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     compatibility_record,
 )
 
-from .installation_private_data import _ROOTS
 from .private_data_backup import (
     _archive_codec,
     _private_io,

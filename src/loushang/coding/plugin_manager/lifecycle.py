@@ -10,32 +10,32 @@ from importlib.metadata import version as version
 from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product import _legacy_runtime
+from loushang.harness.package_product._coding_package_layout import (
     _PRIVATE_TREE_POLICY,
     _lifecycle_error,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError as CodingPluginLifecycleError,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     _prepare_private_tree as _prepare_private_tree,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     matches_coding_workspace_layout as matches_coding_workspace_layout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product import _legacy_runtime
 from loushang.harness.plugin_management import (
     PluginEnablementCompatibilityProjectionV1,
     PluginInstallationKeyV1,
@@ -102,7 +102,9 @@ class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
 def _resolve_startup_epoch(
     layout: CodingPluginLifecycleStateLayout,
 ) -> _legacy_runtime._LegacyEpoch:
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.harness.package_product._coding_package_layout import (
+        resolve_coding_package_epoch_layout,
+    )
 
     return resolve_coding_package_epoch_layout(layout)
 

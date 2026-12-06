@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.plugin_management._arch_private_data_records import (
     _PLUGIN_ID as _PLUGIN_ID,
 )
@@ -21,8 +24,6 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     backup_manifest_codec as backup_manifest_codec,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-
-from .installation_private_data import _ROOTS
 
 
 def backup_parent(

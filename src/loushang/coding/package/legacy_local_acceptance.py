@@ -22,10 +22,10 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyLocalAdoptionReviewV1 as CodingLegacyLocalAdoptionReviewV1,
 )
-
-from .epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
+
 from .legacy_review import (
     _BUILTINS as _BUILTINS,
 )

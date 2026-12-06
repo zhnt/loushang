@@ -7,6 +7,10 @@ must hold Product quiescence around execution.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_private_snapshot import (
+    _OWNER_ID,
+    _capture_target_snapshot,
+)
 from loushang.harness.plugin_management._arch_private_data_records import (
     _DELETION_EVENT_CODEC as _CODEC,
 )
@@ -36,11 +40,6 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PosixProductDeletionJournal,
-)
-
-from .private_data_deletion_preview import (
-    _OWNER_ID,
-    _capture_target_snapshot,
 )
 
 

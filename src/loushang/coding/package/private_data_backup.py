@@ -9,11 +9,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
+)
+from loushang.harness.package_product._coding_private_installation import _ROOTS
+from loushang.harness.package_product._coding_private_snapshot import (
+    _MAX_TOTAL_BYTES as _MAX_READ_BYTES,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    _capture_target_snapshot,
 )
 from loushang.harness.package_product._private_data_custody import (
     PosixProductBackupOwner,
@@ -33,14 +40,9 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .installation_private_data import _ROOTS
 from .private_data_backup_expiry_records import _RETENTION
 from .private_data_backup_records import (
     backup_parent as _backup_parent,  # noqa: F401 (historical probe import)
-)
-from .private_data_deletion_preview import _MAX_TOTAL_BYTES as _MAX_READ_BYTES
-from .private_data_deletion_preview import (
-    _capture_target_snapshot,
 )
 from .product_backup_types import require_coding_arch_backup_writer
 

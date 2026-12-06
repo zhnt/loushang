@@ -17,9 +17,6 @@ from loushang.coding.control.settings_store import (
 from loushang.coding.control.settings_store import (
     default_project_settings_path as default_project_settings_path,
 )
-from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -28,6 +25,9 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.config.agent.manager import PreviewSettingsReader
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists as coding_fenced_product_exists,
+)
 from loushang.harness.plugin_management.current_preview import (
     _FencedProductPreviewQuery,
 )

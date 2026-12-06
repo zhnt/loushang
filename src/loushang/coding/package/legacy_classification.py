@@ -11,11 +11,14 @@ from loushang.harness.package_product._coding_legacy_records import (
 from loushang.harness.package_product._coding_legacy_records import (
     CodingSourceScopeV1 as CodingSourceScopeV1,
 )
+from loushang.harness.package_product._coding_package_layout import (
+    CodingLifecyclePreBMembersV1,
+    CodingPackagePreBStoreMembersV1,
+)
 from loushang.harness.package_product._legacy_runtime import (
     LegacySourceClassifier,
 )
 
-from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
 from .source_snapshot import _source_projection
 
 _CLASSIFIER = LegacySourceClassifier(

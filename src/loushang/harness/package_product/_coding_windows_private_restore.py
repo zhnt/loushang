@@ -8,7 +8,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root,
+)
+from loushang.harness.package_product._coding_windows_private_restore_journal import (
+    CodingWindowsArchPrivateDataRestoreJournal,
+    CodingWindowsArchPrivateDataRestoreTransaction,
+)
+from loushang.harness.package_product._coding_windows_private_restore_preview import (
+    CodingWindowsArchPrivateDataRestorePreview,
+)
+from loushang.harness.package_product._coding_windows_private_target import (
+    _bind_arch_private_data_product,
+)
 from loushang.harness.package_product._private_data_custody import (
     WindowsProductRestoreOwner,
 )
@@ -20,16 +35,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestorePlanV1,
     CodingArchPrivateDataRestoreResultV1,
 )
-
-from .installation_private_data import coding_arch_installation_private_data_root
-from .private_data_windows_preview import _bind_arch_private_data_product
-from .private_data_windows_restore_journal import (
-    CodingWindowsArchPrivateDataRestoreJournal,
-    CodingWindowsArchPrivateDataRestoreTransaction,
-)
-from .private_data_windows_restore_preview import (
-    CodingWindowsArchPrivateDataRestorePreview,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,3 +60,10 @@ class CodingWindowsArchPrivateDataRestoreOwner(
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestoreOwner"]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    CodingWindowsArchPrivateDataRestoreOwner,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_windows_restore_owner", _seen_exports)

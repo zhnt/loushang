@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
@@ -13,6 +12,9 @@ from loushang.harness.package_product._coding_legacy_records import (
 )
 from loushang.harness.package_product._coding_legacy_records import (
     CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,

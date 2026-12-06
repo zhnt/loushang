@@ -12,14 +12,36 @@ from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._application_runtime import (
+    open_workspace_product_client,
+)
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
     coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._application_runtime import (
-    open_workspace_product_client,
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_workspace_installation_key,
+)
+from loushang.harness.package_product._coding_windows_private_confirmation import (
+    _OWNER_ID,
+    CodingWindowsArchPrivateDataConfirmationOwner,
+)
+from loushang.harness.package_product._coding_windows_private_deletion import (
+    CodingWindowsArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_windows_private_expiry import (
+    CodingWindowsArchPrivateDataBackupExpiryOwner,
+)
+from loushang.harness.package_product._coding_windows_private_expiry_preview import (
+    CodingWindowsArchPrivateDataBackupExpiryPreview,
+)
+from loushang.harness.package_product._coding_windows_private_restore import (
+    CodingWindowsArchPrivateDataRestoreOwner,
+)
+from loushang.harness.package_product._coding_windows_private_restore_preview import (
+    CodingWindowsArchPrivateDataRestorePreview,
 )
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataSdkOperations,
@@ -34,25 +56,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreResultV1,
 )
 
-from .installation_private_data import coding_arch_workspace_installation_key
 from .private_data_windows_backup import CodingWindowsArchPrivateDataBackupOwner
-from .private_data_windows_backup_expiry_owner import (
-    CodingWindowsArchPrivateDataBackupExpiryOwner,
-)
-from .private_data_windows_backup_expiry_preview import (
-    CodingWindowsArchPrivateDataBackupExpiryPreview,
-)
-from .private_data_windows_confirmation import (
-    _OWNER_ID,
-    CodingWindowsArchPrivateDataConfirmationOwner,
-)
-from .private_data_windows_deletion_owner import (
-    CodingWindowsArchPrivateDataDeletionOwner,
-)
-from .private_data_windows_restore_owner import CodingWindowsArchPrivateDataRestoreOwner
-from .private_data_windows_restore_preview import (
-    CodingWindowsArchPrivateDataRestorePreview,
-)
 from .product_backup_types import _TOPOLOGY, _require_arch_backup_kind
 from .product_runtime import (
     _SOURCE_CATALOGS,

@@ -9,9 +9,6 @@ from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.package.legacy_builtin_adoption import (
     adopt_coding_first_b_builtin_only,
 )
@@ -48,6 +45,9 @@ from loushang.coding.package.product_runtime import (
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverReviewRoute,
     run_package_cutover_operator,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True

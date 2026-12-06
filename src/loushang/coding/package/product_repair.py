@@ -10,13 +10,13 @@ from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.harness.package_product._application_runtime import (
     FencedPackageRepairClient,
     open_workspace_package_repair_client,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1 as PackageProductRuntimeRequestV1,

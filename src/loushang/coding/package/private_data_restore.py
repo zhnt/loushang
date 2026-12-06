@@ -11,11 +11,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.package.epoch_layout import (
+from loushang.harness.package_product._coding_package_layout import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
+)
+from loushang.harness.package_product._coding_private_installation import _ROOTS
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
+)
+from loushang.harness.package_product._coding_private_snapshot import (
+    _capture_target_snapshot as _capture_target_snapshot,
 )
 from loushang.harness.package_product._private_data_custody import (
     PosixProductRestoreOwner,
@@ -45,10 +52,6 @@ from loushang.harness.plugin_management.private_data_backup import (
     PosixPrivateDataRestore,
 )
 
-from .installation_private_data import _ROOTS
-from .installation_private_data import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
 from .private_data_backup import (
     _archive_codec as _archive_codec,
 )
@@ -60,9 +63,6 @@ from .private_data_backup import (
 )
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
-)
-from .private_data_deletion_preview import (
-    _capture_target_snapshot as _capture_target_snapshot,
 )
 
 _RESTORE_STAGE_PREFIX = ".arch-restore-"

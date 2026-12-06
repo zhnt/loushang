@@ -72,7 +72,6 @@ from loushang.coding.domain import (
     CodingDomainApp,
     CodingDomainRequest,
 )
-from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
 )
@@ -185,6 +184,9 @@ from loushang.harness.host.product_host import (
     dispose_runtime_or_session,
 )
 from loushang.harness.host.rpc import run_rpc_host
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists,
+)
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.resources.plugins import is_remote_plugin_source
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME

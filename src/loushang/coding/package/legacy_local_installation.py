@@ -7,6 +7,9 @@ from functools import partial
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_settlement_reader,
 )
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
     _LegacyLocalEnablementReceipt,
@@ -21,7 +24,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 )
 
 from ..control.settings_store import open_coding_workspace_settings
-from .epoch_layout import CodingPluginLifecycleStateLayout
 from .legacy_binding_catalog import CodingLegacyLocalBindingCatalog
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES,
