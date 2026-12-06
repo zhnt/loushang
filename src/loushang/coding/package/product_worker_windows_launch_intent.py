@@ -7,27 +7,21 @@ permission to launch or delete a payload.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from loushang.harness.package_product._worker_windows_attempt import (
-    WindowsProductWorkerIntentRecords,
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    _INTENT_RECORDS as _INTENT_RECORDS,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentError as CodingWindowsWorkerLaunchIntentError,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
-    _MAX_RECEIPT_BYTES,
-    _receipt_io,
-)
-from loushang.harness.worker.contracts import (
-    ManagedWorkerLaunchRequestV1,
-    WorkerOperationError,
-)
-from loushang.harness.worker.history._base_codec import bind_history_schema
-from loushang.harness.worker.history._windows_launch_intent_base import (
-    WindowsLaunchIntentMethods,
-)
+from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
@@ -36,25 +30,6 @@ from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwn
 
 if TYPE_CHECKING:
     from .product_worker_windows_payload import CodingWindowsWorkerPayloadLeaseV1
-
-_MAX_BYTES = 4096
-
-
-class CodingWindowsWorkerLaunchIntentError(WorkerOperationError):
-    pass
-
-
-@bind_history_schema
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerLaunchIntentV1(WindowsLaunchIntentMethods):
-    _wire_error_type = CodingWindowsWorkerLaunchIntentError
-    _wire_error_code = "coding_worker_launch_intent_invalid"
-    _fingerprint_domain = b"loushang.coding-windows-worker-launch-intent/v1\x00"
-
-    @classmethod
-    def _wire_maximum(cls) -> int:
-        return _MAX_BYTES
-
 
 def commit_coding_windows_product_worker_launch_intent(
     product: WindowsLocalWheelProductSessionOwner,
@@ -82,15 +57,3 @@ __all__ = [
     "CodingWindowsWorkerLaunchIntentV1",
     "commit_coding_windows_product_worker_launch_intent",
 ]
-
-
-_INTENT_RECORDS = WindowsProductWorkerIntentRecords(
-    _product_id="coding",
-    _io=_receipt_io,
-    record_type=CodingWindowsWorkerLaunchIntentV1,
-    _maximum_bytes=_MAX_BYTES,
-    _maximum_attempts=1024,
-    _error_type=CodingWindowsWorkerLaunchIntentError,
-    _error_prefix="coding_worker_launch_intent",
-    _write_maximum_bytes=_MAX_RECEIPT_BYTES,
-)

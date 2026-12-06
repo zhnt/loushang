@@ -5,6 +5,7 @@ from __future__ import annotations
 from loushang.harness.package_product._worker_history_access import (
     bind_windows_worker_history_initializer,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
@@ -30,3 +31,10 @@ class CodingWindowsWorkerActivationStateJournal(
 
 
 __all__ = ["CodingWindowsWorkerActivationStateJournal"]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingWindowsWorkerActivationStateJournal,
+):
+    _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_activation_state_journal", _seen)

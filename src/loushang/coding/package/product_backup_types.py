@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Literal as Literal
 
 from loushang.harness.package_product._backup_topology import (
+    _CODING_BACKUP_REVISION_PREFIX,
+    CodingWorkerBackupReferenceObservationV1,
     ProductBackupTopology,
-    WorkerBackupAbsenceFields,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -23,9 +24,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io as _windows_receipt_io,
@@ -53,7 +51,7 @@ _TOPOLOGY = ProductBackupTopology(
     file_name=_FILE_NAME,
     maximum_bytes=_MAX_BYTES,
     maximum_inventory=_MAX_INVENTORY,
-    revision_prefix="coding-product-backup-types:",
+    revision_prefix=_CODING_BACKUP_REVISION_PREFIX,
     revision_domain=b"loushang.coding-product-backup-types/v1\0",
     windows_receipts=_windows_receipt_io,
 )
@@ -82,14 +80,6 @@ def ensure_coding_product_backup_types(
         before_load=before_load,
         require_current_admission=require_current_admission,
     )
-
-
-@compatibility_record
-class CodingWorkerBackupReferenceObservationV1(WorkerBackupAbsenceFields):
-    """Product backup topology observation, with no pruning authority."""
-
-    def __post_init__(self) -> None:
-        _TOPOLOGY.validate_worker_backup_absence(self)
 
 
 def require_coding_arch_backup_writer(

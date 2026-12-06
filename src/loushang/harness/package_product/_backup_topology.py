@@ -50,6 +50,9 @@ from loushang.harness.resources.packages._file_consumption import closing_descri
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -60,6 +63,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
     inspect_windows_product_private_directory_identity,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 from ._application_runtime import (
     _ProductSessionOwner,
@@ -80,6 +84,36 @@ class WorkerBackupAbsenceFields:
     owner_revision: str
     worker_backup_supported: Literal[False]
     references: tuple[()]
+
+
+def _validate_worker_backup_absence(
+    evidence: WorkerBackupAbsenceFields, *, revision_prefix: str, product_label: str,
+) -> None:
+    if (
+        type(evidence.attempt_id) is not str or _ATTEMPT_ID.fullmatch(evidence.attempt_id) is None
+        or type(evidence.owner_revision) is not str
+        or re.fullmatch(re.escape(revision_prefix) + r"[0-9a-f]{64}", evidence.owner_revision) is None
+        or evidence.worker_backup_supported is not False or evidence.references != ()
+    ):
+        raise ValueError(f"{product_label} Worker backup observation is invalid")
+
+
+_CODING_BACKUP_REVISION_PREFIX = "coding-product-backup-types:"
+
+
+@compatibility_record
+class CodingWorkerBackupReferenceObservationV1(WorkerBackupAbsenceFields):
+    """Product backup topology observation, with no pruning authority."""
+
+    def __post_init__(self) -> None:
+        _validate_worker_backup_absence(
+            self, revision_prefix=_CODING_BACKUP_REVISION_PREFIX, product_label="Coding",
+        )
+
+
+_restore_identity(
+    CodingWorkerBackupReferenceObservationV1, __name__, "loushang.coding.package_product_backup_types", set()
+)
 
 
 _ObservationT = TypeVar("_ObservationT", bound=WorkerBackupAbsenceFields)
@@ -268,13 +302,9 @@ class ProductBackupTopology:
         return observation(attempt_id, revision, False, ())
 
     def validate_worker_backup_absence(self, evidence: WorkerBackupAbsenceFields) -> None:
-        if (
-            type(evidence.attempt_id) is not str or _ATTEMPT_ID.fullmatch(evidence.attempt_id) is None
-            or type(evidence.owner_revision) is not str
-            or re.fullmatch(re.escape(self.revision_prefix) + r"[0-9a-f]{64}", evidence.owner_revision) is None
-            or evidence.worker_backup_supported is not False or evidence.references != ()
-        ):
-            raise ValueError(f"{self.product_label} Worker backup observation is invalid")
+        _validate_worker_backup_absence(
+            evidence, revision_prefix=self.revision_prefix, product_label=self.product_label,
+        )
 
     def _read_product(
         self,

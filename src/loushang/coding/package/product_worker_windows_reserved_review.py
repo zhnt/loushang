@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -19,9 +22,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsReservedStageReviewMethods,
 )
 
-from .product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
-)
 from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )

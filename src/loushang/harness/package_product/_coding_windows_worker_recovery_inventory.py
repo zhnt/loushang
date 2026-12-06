@@ -1,0 +1,166 @@
+"""Read Windows Worker recovery evidence under the existing Package Product guards."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from loushang.harness.package_product._backup_topology import (
+    CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateJournal,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    _INTENT_RECORDS,
+    CodingWindowsWorkerLaunchIntentV1,
+)
+from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
+    inspect_windows_worker_payload_stages,
+)
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
+    CodingWindowsProductWorkerSupervisorJournal,
+)
+from loushang.harness.package_product._windows_worker_history import (
+    ObserveWindowsWorkerBackup,
+)
+from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsAttemptGcObservationFields,
+    WindowsProductWorkerHistoryJournals,
+    WindowsWorkerRetirementProofs,
+    _OptInHistory,
+)
+from loushang.harness.package_product._worker_windows_attempt import (
+    _ReceiptJournalFactory,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._opt_in import CodingWorkerOptInDecisionV1
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    _ReceiptRecordMethods,
+)
+from loushang.harness.worker.history._windows_recovery import (
+    WindowsRecoveryAdmission,
+    WindowsRecoveryAttemptV1,
+    WindowsWorkerAttemptReferenceFields,
+    _WindowsOrphanRuntimeReviewMethods,
+)
+from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerRecoveryAttemptV1(WindowsRecoveryAttemptV1):
+    """Observed attempt facts; no member grants launch or cleanup authority."""
+
+
+@compatibility_record
+class CodingWindowsWorkerOfflineRecoverySnapshotV1(_RecoveryFacts):
+    """One lease-quiescent, no-effect view for a later recovery decision.
+
+    Retained histories and GC/backup observations are checkpoint inputs only.
+    This view grants no receipt retirement, Package GC, or pruning authority.
+    """
+
+    attempts: tuple[CodingWindowsWorkerRecoveryAttemptV1, ...]
+    opt_in_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+    receipt_records: tuple[CodingWorkerReceiptRecordV1, ...]
+    retained_activation_attempts: tuple[CodingProductWorkerRetainedAttemptV1, ...]
+    worker_backup_observations: tuple[CodingWorkerBackupReferenceObservationV1, ...]
+    launch_intents: tuple[CodingWindowsWorkerLaunchIntentV1, ...] = ()
+
+
+@compatibility_record
+class CodingWindowsWorkerAttemptReferenceV1(WindowsWorkerAttemptReferenceFields):
+    """One retained launch intent joined to its exact Windows Product receipt.
+
+    This is read-only evidence. It does not certify native cleanup or permit
+    receipt retirement, backup expiry, Package GC, or history pruning.
+    """
+
+
+@compatibility_record
+class CodingWindowsWorkerAttemptGcObservationV1(WindowsAttemptGcObservationFields):
+    """One attempt reference joined to the current Package GC reservations.
+
+    The reservation journal only names Package revisions. Even an empty match
+    cannot prove that backup or other Product owners released this attempt.
+    """
+
+    attempt_reference: CodingWindowsWorkerAttemptReferenceV1
+    worker_backup_references: CodingWorkerBackupReferenceObservationV1
+
+
+class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWindowsWorkerOrphanRuntimeReviewV1(_WindowsOrphanRuntimeReviewMethods):
+    """Observed identities only; every writeback needs a fresh native proof."""
+
+    attempt: CodingWindowsWorkerRecoveryAttemptV1 | None
+    receipt_record: CodingWorkerReceiptRecordV1 | None
+    native_job_absent: bool | None = None
+
+
+_RECOVERY_ADMISSION = WindowsRecoveryAdmission(
+    CodingWindowsWorkerRecoveryAttemptV1,
+    CodingWindowsWorkerRecoveryAdmissionError,
+    "coding_worker_payload_recovery_required",
+)
+
+
+def bind_windows_worker_recovery_inventory(
+    *,
+    opt_in: Callable[..., _OptInHistory],
+    receipt: _ReceiptJournalFactory[_ReceiptRecordMethods],
+    retirement_proofs: Callable[[], WindowsWorkerRetirementProofs],
+    observe_backup: ObserveWindowsWorkerBackup,
+) -> WindowsProductWorkerHistoryJournals[
+    CodingWindowsWorkerRecoveryAttemptV1,
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
+    CodingWindowsWorkerAttemptReferenceV1,
+    CodingWindowsWorkerAttemptGcObservationV1,
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
+]:
+    return WindowsProductWorkerHistoryJournals(
+        opt_in=opt_in,
+        receipt=receipt,
+        activation=CodingWindowsWorkerActivationStateJournal,
+        supervisor=CodingWindowsProductWorkerSupervisorJournal,
+        retained_type=CodingProductWorkerRetainedAttemptV1,
+        orphan_review_type=lambda: CodingWindowsWorkerOrphanRuntimeReviewV1,
+        product_id="coding",
+        admission=_RECOVERY_ADMISSION,
+        snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
+        reference_type=CodingWindowsWorkerAttemptReferenceV1,
+        observation_type=CodingWindowsWorkerAttemptGcObservationV1,
+        retirement_proofs=retirement_proofs,
+        inspect_payload_stages=inspect_windows_worker_payload_stages,
+        intent_records=_INTENT_RECORDS,
+        observe_backup=observe_backup,
+        error_prefix="coding_worker",
+    )
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingWindowsWorkerRecoveryAttemptV1,
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
+    CodingWindowsWorkerAttemptReferenceV1,
+    CodingWindowsWorkerAttemptGcObservationV1,
+    CodingWindowsWorkerRecoveryAdmissionError,
+):
+    _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_recovery_inventory", _seen)
+
+_restore_identity(
+    CodingWindowsWorkerOrphanRuntimeReviewV1, __name__, "loushang.coding.package_product_worker_windows_orphan_review", _seen
+)

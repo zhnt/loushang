@@ -51,7 +51,7 @@ from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROG
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.coding.package.product_worker_windows_supervisor_journal import (
+from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
     CodingWindowsProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product._worker_product_authority import (

@@ -120,7 +120,6 @@ NAMES = frozenset(
         "product_worker_supervisor_base_v2",
         "product_worker_supervisor_journal",
         "product_worker_turn_tool",
-        "product_worker_windows_activation_state_journal",
         "product_worker_windows_backend_release",
         "product_worker_windows_c5_base",
         "product_worker_windows_checkpoint",
@@ -160,7 +159,6 @@ NAMES = frozenset(
         "product_worker_windows_stage_retirement",
         "product_worker_windows_stage_review",
         "product_worker_windows_supervisor_base",
-        "product_worker_windows_supervisor_journal",
         "source_snapshot",
     )
 )
