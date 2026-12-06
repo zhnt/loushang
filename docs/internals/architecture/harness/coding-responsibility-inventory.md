@@ -488,16 +488,16 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [resources/prompts/__init__.py](../../../../src/loushang/coding/resources/prompts/__init__.py) | C28 | 1 | K | C28 资源命名空间 | 179b8f3f0a5e | 1 | 179b8f3f0a5e |
 | [resources/skills/__init__.py](../../../../src/loushang/coding/resources/skills/__init__.py) | C28 | 1 | K | C28 资源命名空间 | fc261aa85e1d | 1 | fc261aa85e1d |
 | [resources/themes/__init__.py](../../../../src/loushang/coding/resources/themes/__init__.py) | C28 | 1 | K | C28 资源命名空间 | d83b68bdb208 | 1 | d83b68bdb208 |
-| [resume_activation_attempt.py](../../../../src/loushang/coding/resume/activation_attempt.py) | C03 | 281 | M | C03 Resume 与 SessionManager | 298864569f9f | 281 | 298864569f9f |
-| [resume_activation_attempt_v2.py](../../../../src/loushang/coding/resume/activation_attempt_v2.py) | C03 | 223 | M | C03 Resume 与 SessionManager | 7f2a0c108719 | 223 | 7f2a0c108719 |
+| [resume_activation_attempt.py](../../../../src/loushang/harness/transcript/_coding_resume_attempt.py) | C03 | 281 | M | C03 Resume 与 SessionManager | 298864569f9f | 281 | 298864569f9f |
+| [resume_activation_attempt_v2.py](../../../../src/loushang/harness/transcript/_coding_resume_attempt_v2.py) | C03 | 223 | M | C03 Resume 与 SessionManager | 7f2a0c108719 | 223 | 7f2a0c108719 |
 | [resume_activation_plan.py](../../../../src/loushang/coding/resume/activation_plan.py) | C03 | 400 | M | C03 Resume 与 SessionManager | ccb37b7eb0a6 | 400 | ccb37b7eb0a6 |
-| [resume_activation_projection_v2.py](../../../../src/loushang/coding/resume/activation_projection_v2.py) | C03 | 228 | M | C03 Resume 与 SessionManager | 8a9580a4a562 | 228 | 8a9580a4a562 |
-| [resume_binding.py](../../../../src/loushang/coding/resume/binding.py) | C03 | 389 | M | C03 Resume 与 SessionManager | 4c2340cc6961 | 389 | 4c2340cc6961 |
-| [resume_binding_v2.py](../../../../src/loushang/coding/resume/binding_v2.py) | C03 | 194 | M | C03 Resume 与 SessionManager | 32ea968c1956 | 194 | 32ea968c1956 |
+| [resume_activation_projection_v2.py](../../../../src/loushang/harness/transcript/_coding_resume_projection.py) | C03 | 228 | M | C03 Resume 与 SessionManager | 8a9580a4a562 | 228 | 8a9580a4a562 |
+| [resume_binding.py](../../../../src/loushang/harness/transcript/_coding_resume_binding.py) | C03 | 389 | M | C03 Resume 与 SessionManager | 4c2340cc6961 | 389 | 4c2340cc6961 |
+| [resume_binding_v2.py](../../../../src/loushang/harness/transcript/_coding_resume_binding_v2.py) | C03 | 194 | M | C03 Resume 与 SessionManager | 32ea968c1956 | 194 | 32ea968c1956 |
 | [resume_composition_comparison.py](../../../../src/loushang/coding/resume/composition_comparison.py) | C03 | 82 | M | C03 Resume 与 SessionManager | 1ab3dbfc17be | 82 | 1ab3dbfc17be |
 | [resume_continuation.py](../../../../src/loushang/coding/resume/continuation.py) | C03 | 486 | M | C03 Resume 与 SessionManager | 7a3b78d3332f | 486 | 41234ee285eb |
 | [resume_history.py](../../../../src/loushang/coding/resume/history.py) | C03 | 233 | M | C03 Resume 与 SessionManager | 6de289f3c167 | 233 | 6de289f3c167 |
-| [resume_input_lookup.py](../../../../src/loushang/coding/resume/input_lookup.py) | C03 | 52 | M | C03 Resume 与 SessionManager | 50b5ecb065fa | 52 | 50b5ecb065fa |
+| [resume_input_lookup.py](../../../../src/loushang/harness/transcript/_coding_resume_input_lookup.py) | C03 | 52 | M | C03 Resume 与 SessionManager | 50b5ecb065fa | 52 | 50b5ecb065fa |
 | [resume_model_outcome.py](../../../../src/loushang/coding/resume/model_outcome.py) | C03 | 134 | M | C03 Resume 与 SessionManager | 75ba0b4973c8 | 134 | 75ba0b4973c8 |
 | [resume_permission_confirmation.py](../../../../src/loushang/coding/resume/permission_confirmation.py) | C03 | 203 | M | C03 Resume 与 SessionManager | 52bd39c82949 | 203 | 52bd39c82949 |
 | [runtime/__init__.py](../../../../src/loushang/coding/runtime/__init__.py) | C17 | 7 | M | C17 AgentSessionRuntime Product 绑定 | 0e0b928bb2e0 | 7 | 0e0b928bb2e0 |

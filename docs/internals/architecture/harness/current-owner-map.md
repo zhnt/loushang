@@ -12060,7 +12060,7 @@ identity and original nominal classes. AppHost retains the active versus
 detached selection, read authorization and transport binding.
 [Writer input lookup](../../../../src/loushang/harness/transcript/_resume_continuation.py)
 [Historical outcome reader](../../../../src/loushang/harness/transcript/_resume_records.py)
-[Coding input contracts](../../../../src/loushang/coding/resume/input_lookup.py)
+[Coding input contracts](../../../../src/loushang/harness/transcript/_coding_resume_input_lookup.py)
 
 The same 26 non-live Linux cases passed before and after `ac5abfd97`.
 They include lookup after restart, duplicate input, digest mismatch,
