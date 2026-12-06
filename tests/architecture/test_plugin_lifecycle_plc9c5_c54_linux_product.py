@@ -471,6 +471,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_windows_reserved_review.py",
     }
     bounded_history_types = {
+        "product_worker_history_preflight_v2.py": ("_preparation", "CodingWorkerV2PreparationIntent"),
         "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),

@@ -186,6 +186,8 @@ class CodingWorkerRegisteredPayloadRepairIntentV1(RegisteredPayloadRepairIntentM
     plan: CodingWorkerPayloadDebtPlanV1
 
 
+decode_registered_payload_repair_record = CodingWorkerRegisteredPayloadRepairIntentV1.from_repair_record
+
 def registered_payload_repair_matches_no_effect_closure(
     intent: CodingWorkerRegisteredPayloadRepairIntentV1,
     *,

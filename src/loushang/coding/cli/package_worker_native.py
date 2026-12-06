@@ -14,10 +14,8 @@ from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
 from loushang.coding.package.product_worker_registered_recovery import (
-    _REGISTERED_RECOVERY,
-)
-from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
+    _REGISTERED_RECOVERY,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,

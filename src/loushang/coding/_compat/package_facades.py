@@ -442,4 +442,52 @@ PACKAGE_FACADES = {
         ),
         exports=('CodingWindowsWorkerStageReviewError', 'CodingWindowsWorkerStageReviewV1'),
     ),
+    'product_worker_crash_c5_settlement': SdkModuleFacade(
+        'Settle one Linux Worker C5 attempt after exact offline crash recovery.',
+        (
+            ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerCrashC5SettlementError',)),
+            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_crash_c5')),
+        ),
+        exports=('CodingWorkerCrashC5SettlementError', 'settle_coding_product_worker_crash_c5'),
+        postponed_annotations=True,
+    ),
+    'product_worker_registered_c5_settlement': SdkModuleFacade(
+        'Settle one registered Linux Worker only after its no-effect repair closes.',
+        (
+            ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerRegisteredC5SettlementError',)),
+            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_registered_c5')),
+        ),
+        exports=('CodingWorkerRegisteredC5SettlementError', 'settle_coding_product_worker_registered_c5'),
+        postponed_annotations=True,
+    ),
+    'product_worker_registered_payload_repair': SdkModuleFacade(
+        'Durable, offline payload repair for a Worker registered before effect start.\n\nThis is a separate authority from complete-stage repair: there can be no\nsettled Supervisor fingerprint when the start gate remains an intent.\n',
+        (
+            ('loushang.harness.package_product._worker_payload_records', ('CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1', 'registered_payload_repair_matches_no_effect_closure', ('decode_registered_payload_repair_record', '_decode_repair_record'))),
+            ('loushang.harness.worker.history._activation', ('CodingProductWorkerRetainedAttemptV1',)),
+            ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
+            ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
+            ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',)),
+            ('loushang.harness.worker.payload._storage', ('registered_payload_repair_names', ('registered_payload_repair_names', '_names'))),
+            ('loushang.coding.package.product_worker_payload', ('CodingWorkerPayloadDebtPlanV1',)),
+            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'read_coding_product_worker_registered_payload_repair_intent', 'repair_coding_product_worker_registered_payload_debt')),
+        ),
+        exports=('CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1', 'read_coding_product_worker_registered_payload_repair_intent', 'registered_payload_repair_matches_no_effect_closure', 'repair_coding_product_worker_registered_payload_debt'),
+        postponed_annotations=True,
+    ),
+    'product_worker_start_gate_recovery': SdkModuleFacade(
+        'Read-only Product recovery review for one gated Linux Worker attempt.\n\nThe review correlates durable Product and Supervisor histories with the exact\ninstalled native closure and a fresh Hosting group observation. It never\nchanges attempt state or grants payload-deletion authority.\n',
+        (
+            ('loushang.harness.package_product._coding_worker_native_release', ('CodingWorkerNativeReleaseError',)),
+            ('loushang.harness.package_product._linux_worker_history', ('CodingWorkerGatedRecoveryError', 'CodingWorkerGatedRecoveryReviewV1')),
+            ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerOrphanRuntimeReviewV1',)),
+            ('loushang.harness.package_product._worker_payload_records', ('CodingWorkerPayloadDebtPlanV1',)),
+            ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
+            ('loushang.harness.worker.history._retention', (('GroupStatus', '_GatedGroupStatus'), ('GroupStatus', 'GatedGroupStatus'))),
+            ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
+            ('loushang.coding.package.product_worker_registered_recovery', ('_GATED_RECOVERY',)),
+        ),
+        exports=('CodingWorkerGatedRecoveryError', 'CodingWorkerGatedRecoveryReviewV1', 'CodingWorkerOrphanRuntimeReviewV1'),
+        postponed_annotations=True,
+    ),
 }
