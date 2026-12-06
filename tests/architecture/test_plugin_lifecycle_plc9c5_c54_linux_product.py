@@ -120,7 +120,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._start_gate_store",
     },
     CODING_ROOT / "package/product_worker_supervisor_journal.py": {
-        "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.history._rooted_supervisor",
     },
     CODING_ROOT / "package/product_worker_supervisor_base_v2.py": {
