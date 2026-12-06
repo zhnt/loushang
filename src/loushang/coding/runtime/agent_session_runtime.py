@@ -41,7 +41,6 @@ from loushang.harness.session.lifecycle import (
 from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
 )
-from loushang.harness.session.multiagent import compose_multiagent_before_release
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
 
@@ -131,11 +130,14 @@ class AgentSessionRuntime(
         enroll_legacy_shared_store: bool = False,
         product_owner_selection: CodingFencedProductApplicationSelection | None = None,
     ) -> None:
-        transcript_type = self._bind_application_transcript(
+        self._initialize_application_runtime(
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
+            session_dir=session_dir,
+            session_factory=session_factory,
             persist=persist,
             materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_header_metadata,
             owned_transcripts=owned_transcripts,
             enroll_legacy_shared_store=enroll_legacy_shared_store,
             store_state_root=store_state_root,
@@ -144,23 +146,7 @@ class AgentSessionRuntime(
             product_selection=product_owner_selection,
             product_selection_type=CodingFencedProductApplicationSelection,
             start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
-        )
-        super().__init__(
-            transcript_session_type=transcript_type,
-            session_dir=session_dir,
-            session_factory=session_factory,
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            new_session_header_metadata=new_session_header_metadata,
-            current_session=current_session,
             diagnostics_service=diagnostics_service,
-            before_release=compose_multiagent_before_release(
-                resolve_runtime=lambda session: getattr(
-                    session,
-                    "multiagent_runtime",
-                    None,
-                )
-            ),
             auto_refresh_session_index=auto_refresh_session_index,
             session_index_refresh_interval=session_index_refresh_interval,
             session_index_flush_delay=session_index_flush_delay,

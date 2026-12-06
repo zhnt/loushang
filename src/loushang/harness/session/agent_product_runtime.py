@@ -986,12 +986,19 @@ class AgentProductSessionRuntime(
         if current_session is not None:
             prepare_current_agent_session(current_session, self)
 
-    def _bind_application_transcript(
+    def _initialize_application_runtime(
         self,
         *,
         product_id: str,
         product_label: str,
+        session_dir: Path,
+        session_factory: Callable[..., SessionT],
         persist: bool,
+        new_session_header_metadata: Mapping[str, JSONValue] | None,
+        diagnostics_service: DiagnosticsService | None,
+        auto_refresh_session_index: bool,
+        session_index_refresh_interval: float,
+        session_index_flush_delay: float,
         materialize_new_transcript: bool,
         owned_transcripts: bool,
         enroll_legacy_shared_store: bool,
@@ -1001,8 +1008,11 @@ class AgentProductSessionRuntime(
         product_selection: _SessionRuntimeSelectionOwner | None,
         product_selection_type: type[_SessionRuntimeSelectionOwner],
         start_planning: Callable[[], None],
-    ) -> type[TranscriptT]:
-        """Admit transcript and Product owners for this runtime's ordered shutdown."""
+    ) -> None:
+        """Initialize the admitted transcript, planning and child-session lifecycle."""
+        from loushang.harness.session.multiagent import (
+            compose_multiagent_before_release,
+        )
         from loushang.harness.transcript.session_factory import (
             AgentTranscriptSessionFactory,
         )
@@ -1033,11 +1043,28 @@ class AgentProductSessionRuntime(
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()
         start_planning()
-        if self._owned_transcript_factory is None:
-            return legacy_manager
-        assert transcript_template is not None
-        return legacy_manager._bind_application_session_type(
-            self._owned_transcript_factory, template=transcript_template,
+        transcript_type = legacy_manager
+        if self._owned_transcript_factory is not None:
+            assert transcript_template is not None
+            transcript_type = legacy_manager._bind_application_session_type(
+                self._owned_transcript_factory, template=transcript_template,
+            )
+        AgentProductSessionRuntime.__init__(
+            self,
+            transcript_session_type=transcript_type,
+            session_dir=session_dir,
+            session_factory=session_factory,
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_header_metadata,
+            current_session=current_session,
+            diagnostics_service=diagnostics_service,
+            before_release=compose_multiagent_before_release(
+                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
+            ),
+            auto_refresh_session_index=auto_refresh_session_index,
+            session_index_refresh_interval=session_index_refresh_interval,
+            session_index_flush_delay=session_index_flush_delay,
         )
 
     async def _dispose_session_runtime_dependencies(
