@@ -8,10 +8,6 @@ from pathlib import Path
 from typing import Protocol
 
 from loushang.harness.sdk_surface import _restore_module_identities
-from loushang.harness.tools.process_hosting import ProcessExecutionScope
-from loushang.harness.tools.process_hosting import (
-    ProcessLauncherBinder as _ProcessLauncherBinder,
-)
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 from loushang.harness.workspace.process._lsp_binding import (
     CodingLspBinding,
@@ -27,6 +23,10 @@ from loushang.harness.workspace.process._lsp_ports import (
     WorkspaceTextReader,
 )
 from loushang.harness.workspace.process._lsp_status import LspSessionStatus
+from loushang.harness.workspace.process.execution_scope import ProcessExecutionScope
+from loushang.harness.workspace.process.execution_scope import (
+    ProcessLauncherBinder as _ProcessLauncherBinder,
+)
 from loushang.harness.workspace.process.language_server_supervision import (
     LanguageServerRuntimeControl,
 )
