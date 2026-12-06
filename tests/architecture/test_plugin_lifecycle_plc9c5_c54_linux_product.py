@@ -546,6 +546,9 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
+        "product_worker_windows_activation_state_journal.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
         "continuation.py": {"loushang.harness.worker.activation_state_journal"},
         "product_worker_activation_base_v2.py": {
             "loushang.harness.worker.activation_state_journal",

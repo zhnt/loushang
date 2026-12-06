@@ -11,8 +11,10 @@ from functools import partial
 from pathlib import Path
 from typing import Protocol
 
-from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._worker_history_access import (
+    PosixProductWorkerHistoryAccess,
+)
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
@@ -98,7 +100,7 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
     _record_type = CodingWorkerReceiptRecordV1
     _record_codec = _CODEC
 
-    def __init__(self, path: Path, *, access: _CodingHistoryAccess) -> None:
+    def __init__(self, path: Path, *, access: PosixProductWorkerHistoryAccess) -> None:
         super().__init__(
             path,
             access=access,

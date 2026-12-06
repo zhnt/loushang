@@ -32,7 +32,6 @@ import pytest
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
-import loushang.coding.package.product_worker_history_checkpoint as checkpoint_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
@@ -6546,7 +6545,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             operation_id="checkpoint-interrupted-revoke",
             expected_generation=latest_opt_in.generation,
         )
-        monkeypatch.setattr(checkpoint_module, "_MAX_ACTIVE_RECORDS", 1)
+        monkeypatch.setattr(checkpoint_history_module, "_MAX_ACTIVE_RECORDS", 1)
         original_seal = checkpoint_commands_module.seal_coding_worker_active_segment
 
         def interrupt_after_checkpoint_seal(

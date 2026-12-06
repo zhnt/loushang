@@ -6,7 +6,7 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, Protocol, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
@@ -25,6 +25,7 @@ from .._segmented_history import (
     rollback_coding_worker_uncommitted_active_tail,
     seal_coding_worker_active_segment,
 )
+from . import _checkpoint_history
 from ._anchor import read_checkpoint_anchor, write_checkpoint_anchor
 from ._checkpoint_history import _STEM, CheckpointHistory, _AnchorT, _CheckpointT
 from ._receipts import _ReceiptRecordMethods
@@ -85,9 +86,9 @@ class CheckpointReview(Protocol):
 class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
     history: CheckpointHistory[_CheckpointT, _AnchorT]
     snapshots: SnapshotHistory
-    max_record_bytes: int
-    max_segment_bytes: int
-    max_active_records: int
+    max_record_bytes: int = field(default_factory=lambda: _checkpoint_history._MAX_RECORD_BYTES)
+    max_segment_bytes: int = field(default_factory=lambda: _checkpoint_history._MAX_SEGMENT_BYTES)
+    max_active_records: int = field(default_factory=lambda: _checkpoint_history._MAX_ACTIVE_RECORDS)
 
     def read_writer_fence(
         self, rooted: RootedFile, *, scope_id: str, store_id: str

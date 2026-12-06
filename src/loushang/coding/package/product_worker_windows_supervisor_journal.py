@@ -12,15 +12,9 @@ from loushang.harness.worker.history._windows_product_journals import (
     WindowsSupervisorJournal,
 )
 
-_MAX_RECORDS = 4096
-_MAX_BYTES = 16 * 1024 * 1024
-
 
 class CodingWindowsProductWorkerSupervisorJournal(WindowsSupervisorJournal):
     """Reuse the Supervisor state machine with Product-pinned native I/O."""
-
-    _max_bytes = staticmethod(lambda: _MAX_BYTES)
-    _max_records = staticmethod(lambda: _MAX_RECORDS)
 
     __init__ = bind_windows_worker_history_initializer(
         WindowsSupervisorJournal.__init__, product_id="coding",

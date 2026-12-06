@@ -203,13 +203,11 @@ def test_worker_checkpoint_reopens_complete_record_and_refuses_uncommitted_appen
                     )
                     == settled
                 )
-                from loushang.coding.package import (
-                    product_worker_history_checkpoint as package_product_worker_history_checkpoint,
-                )
+                from loushang.harness.worker.history import _checkpoint_history
 
                 with monkeypatch.context() as limits:
                     limits.setattr(
-                        package_product_worker_history_checkpoint,
+                        _checkpoint_history,
                         "_MAX_ACTIVE_RECORDS",
                         0,
                     )

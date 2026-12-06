@@ -26,26 +26,15 @@ from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
 
-_MAX_FILES = 8192
-_MAX_FILE_BYTES = 64 * 1024 * 1024
-_MAX_TOTAL_BYTES = 256 * 1024 * 1024
-
 
 @history_record
 class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
-    @staticmethod
-    def _file_limit() -> int:
-        return _MAX_FILE_BYTES
-
+    pass
 
 
 @history_record
 class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
     _source_file_type = CodingWindowsWorkerHistorySourceFileV1
-
-    @staticmethod
-    def _source_limits() -> tuple[int, int, int]:
-        return _MAX_FILES, _MAX_FILE_BYTES, _MAX_TOTAL_BYTES
 
     files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
 

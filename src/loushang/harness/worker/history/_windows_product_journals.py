@@ -33,6 +33,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_stat_at,
 )
 from loushang.harness.worker.activation_state_journal import (
+    _MAX_JOURNAL_BYTES as _MAX_ACTIVATION_BYTES,
+)
+from loushang.harness.worker.activation_state_journal import (
+    _MAX_REVISIONS,
     WorkerActivationStateJournalError,
     _canonical_json_bytes,
     _StateRecord,
@@ -49,11 +53,14 @@ from ._activation import (
     project_retained_attempts,
     validate_activation_attempt_history,
 )
+from ._supervisor import _MAX_BYTES as _MAX_SUPERVISOR_BYTES
+from ._supervisor import _MAX_RECORDS
 from ._windows_base_names import WINDOWS_WORKER_ACTIVATION_STATE_NAME as _C_NAME
 from ._windows_base_names import WINDOWS_WORKER_SUPERVISOR_NAME as _S_NAME
 
 _S_LOCK = _S_NAME + ".lock"
 _C_LOCK = _C_NAME + ".lock"
+_MAX_HEAD_BYTES = 256
 _HEAD = re.compile(r"worker-activation-state\.h[0-9]{8}\.json\Z")
 _T = TypeVar("_T")
 
@@ -102,8 +109,8 @@ _reject_duplicate_keys = _unique_json_object_hook(
 class WindowsSupervisorJournal(WorkerSupervisorJournal):
     """Reuse the Supervisor state machine with Product-pinned native I/O."""
 
-    _max_bytes: Callable[[], int]
-    _max_records: Callable[[], int]
+    _max_bytes = staticmethod(lambda: _MAX_SUPERVISOR_BYTES)
+    _max_records = staticmethod(lambda: _MAX_RECORDS)
 
     def __init__(self, *, access: WindowsHistoryAccess) -> None:
         self._path = access.state_root / _S_NAME
@@ -294,9 +301,9 @@ _RecoveredAttemptT = TypeVar("_RecoveredAttemptT", bound=_RetainedAttemptFields)
 class WindowsActivationStateJournal(Generic[_T]):
     """Append and reopen C5 CAS revisions under the original Windows root."""
 
-    _max_bytes: Callable[[], int]
-    _max_revisions: Callable[[], int]
-    _max_head_bytes: Callable[[], int]
+    _max_bytes = staticmethod(lambda: _MAX_ACTIVATION_BYTES)
+    _max_revisions = staticmethod(lambda: _MAX_REVISIONS)
+    _max_head_bytes = staticmethod(lambda: _MAX_HEAD_BYTES)
     _retained_type: type[_T]
 
     def __init__(self, *, access: WindowsHistoryAccess) -> None:
