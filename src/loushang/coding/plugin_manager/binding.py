@@ -16,7 +16,6 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    _MANAGEMENT_STARTUP,
     build_coding_plugin_management_application,
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -29,6 +28,9 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.plugin_management.configured_sources import (
     ConfiguredPluginSourceProjection,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _MANAGEMENT_STARTUP,
 )
 
 

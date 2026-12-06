@@ -2,24 +2,20 @@
 
 from __future__ import annotations
 
-import hashlib
-import secrets
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from importlib.metadata import version as version
 from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.harness.package_product import _legacy_runtime
-from loushang.harness.package_product._coding_package_layout import (
-    _PRIVATE_TREE_POLICY,
-    _lifecycle_error,
-)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleError as CodingPluginLifecycleError,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    _lifecycle_error,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _prepare_private_tree as _prepare_private_tree,
@@ -54,13 +50,21 @@ from loushang.harness.resources.packages import _private_directory as _private_s
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-from loushang.harness.session.plugin_lifecycle import _owner_lease
 from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _CODING_PLUGIN_RUNTIME_BOOT_ID as _CODING_PLUGIN_RUNTIME_BOOT_ID,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _MANAGEMENT_STARTUP as _MANAGEMENT_STARTUP,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _MEMBERSHIP_POLICY as _MEMBERSHIP_POLICY,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _SETTLED_HOST_POLICY,
     CodingOwnerGenerationEvidenceEventV1,
     CodingOwnerGenerationEvidenceLedger,
     CodingOwnerGenerationFamilyEvidence,
-    bind_coding_plugin_membership,
-    bind_coding_settled_host_retirement,
+    _ProcessSessionOwnerLease,
 )
 from loushang.harness.session.plugin_lifecycle._membership import (
     _PluginSessionLifecycle,
@@ -72,53 +76,9 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 
 _PRODUCT_POLICY_REVISION = "coding-plugin-lifecycle-v1"
 _DEFAULT_APPROVAL_REFERENCE = "coding-first-party-default"
-_CODING_PLUGIN_RUNTIME_BOOT_ID = secrets.token_hex(16)
 
-
-_PRODUCT_LABEL = "Coding"
 _LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
 _MEMBERSHIP_INSTALLATION_SCOPE: Literal["workspace"] = "workspace"
-
-
-_STARTUP_POLICY = _legacy_runtime._LegacyStartupPolicy(
-    product_label=_PRIVATE_TREE_POLICY.product_label,
-    error_code_prefix=_PRIVATE_TREE_POLICY.error_code_prefix,
-    make_error=_PRIVATE_TREE_POLICY.make_error,
-    registration_identity=lambda startup_id: (
-        "coding:" + hashlib.sha256(startup_id.encode("utf-8")).hexdigest()
-    ),
-)
-
-
-class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
-    __slots__ = ()
-    _policy = _owner_lease._OwnerLeasePolicy(
-        product_label="Coding",
-        error_code_prefix="coding_plugin",
-        make_error=_lifecycle_error,
-    )
-
-
-def _resolve_startup_epoch(
-    layout: CodingPluginLifecycleStateLayout,
-) -> _legacy_runtime._LegacyEpoch:
-    from loushang.harness.package_product._coding_package_layout import (
-        resolve_coding_package_epoch_layout,
-    )
-
-    return resolve_coding_package_epoch_layout(layout)
-
-
-_MEMBERSHIP_POLICY = bind_coding_plugin_membership(_STARTUP_POLICY, _lifecycle_error)
-
-
-_MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
-    policy=_STARTUP_POLICY,
-    lease_path=_MEMBERSHIP_POLICY.startup_path,
-    resolve_epoch=_resolve_startup_epoch,
-    default_startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
-    runtime_version=lambda: version("loushang"),
-)
 
 
 @dataclass(slots=True)
@@ -152,7 +112,7 @@ class CodingPluginLifecycle(
 
     _owner_lease_type = _ProcessSessionOwnerLease
     _membership_policy = _MEMBERSHIP_POLICY
-    _settled_host_policy = bind_coding_settled_host_retirement(_MEMBERSHIP_POLICY)
+    _settled_host_policy = _SETTLED_HOST_POLICY
 
     def acquire_session(
         self,

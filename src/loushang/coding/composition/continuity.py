@@ -20,7 +20,6 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    _MANAGEMENT_STARTUP,
     CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
@@ -58,6 +57,9 @@ from loushang.harness.session._coding_continuity_lifetime import (
 )
 from loushang.harness.session._coding_continuity_lifetime import (
     CodingContinuityBootstrapState as CodingContinuityBootstrapState,
+)
+from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+    _MANAGEMENT_STARTUP,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityApprovalPolicy,
