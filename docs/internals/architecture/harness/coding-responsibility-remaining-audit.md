@@ -12,9 +12,13 @@ CLI 平台选择仍使用原 Profile 和公开入口。
 [原 CLI 绑定](../../../../src/loushang/coding/hosted/canary.py)
 
 31 项 SDK 公开入口对照一致，包括固定字段、适用的 pickle 往返、
-可解析注解和默认进程工厂。原生 CLI 固定时限在迁移前和候选均触发。
-上一批 Hosted 历史 75 项通过，跨进程 Writer 用例的 20 秒时限
-在迁移前的同一入口复现。没有改动原门禁和超时时间。
+可解析注解和默认进程工厂。两侧 51 项非 live 合同用例通过。原生 CLI
+固定时限在迁移前和候选均触发。候选从同一 Linux 生产 CLI 在私有目录
+完成 enable/run/rollback/status，耗时分别为 43.42、37.88、30.34、
+27.15 秒。启用及运行代次为 1，运行返回 posix-process-group-v1，
+并观察到 published/exited/closed；回滚及读回代次为 2。既有 30 秒
+原生门禁保持。Windows 原生仍待验收。上一批 Hosted 历史 75 项通过，
+跨进程 Writer 用例的 20 秒时限在迁移前同一入口复现。
 
 相对 `47a7f7a0c`，Coding 减 507 行、AppHost 增 586 行、Harness
 增 36 行，系统生产 Python 净增 115 行。Coding 目录内 32,898 行，
