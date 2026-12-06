@@ -13,6 +13,9 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._cutover import (
     CodingWorkerProductCutoverIndexV2,
 )
+from loushang.harness.worker.history._preparation import (
+    CodingWorkerV2PreparationIntent,
+)
 from loushang.harness.worker.history._prepared import (
     CodingWorkerPreparedProductCutoverV2,
 )
@@ -21,9 +24,6 @@ from loushang.harness.worker.history._read_v2 import (
     _CODING_HISTORY_READER as _HISTORY_READER,
 )
 
-from .product_worker_history_prepared_v2 import (
-    CodingWorkerV2PreparationIntent,
-)
 from .product_worker_history_retention import (
     CodingWorkerHistoryRetentionReviewV1,
     _history_proof_bindings,

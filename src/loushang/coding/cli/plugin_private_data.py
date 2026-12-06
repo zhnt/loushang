@@ -8,9 +8,6 @@ from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
 
-from loushang.coding.package.private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryConfirmationV1,
-)
 from loushang.coding.package.private_data_backup_sdk import (
     open_coding_arch_private_data_backup_client,
 )
@@ -47,6 +44,9 @@ from loushang.harness.package_product._coding_private_installation import (
 )
 from loushang.harness.package_product._coding_private_installation import (
     coding_arch_workspace_installation_key,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"

@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCleanupEvidence,
 )
@@ -20,9 +23,6 @@ from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
 
-from .product_worker_windows_orphan_review import (
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
