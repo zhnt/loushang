@@ -118,8 +118,6 @@ class _CodingWorkerReceiptAuthority(
     _receipt_session_label = "Coding Session owner"
     _receipt_session_type = staticmethod(lambda: SessionManager)
     _receipt_discovery_type = staticmethod(lambda: CodingWorkerTranscriptDiscoveryReader)
-    _receipt_manifest_max_files = 16
-    _receipt_manifest_max_bytes = 16 * 1024 * 1024
     _max_files = 64
     _max_total_bytes = 16 * 1024 * 1024
     _opt_in_type = CodingWorkerOptInV1

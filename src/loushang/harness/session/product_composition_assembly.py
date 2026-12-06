@@ -528,7 +528,6 @@ class _WorkerSessionComposition:
         invalid_inputs: str,
         startup_type: str,
         startup_label: str,
-        manifest_limits: tuple[int, int],
         startup_failure: Callable[[str], RuntimeError],
         eligibility_duration: int,
         admission_duration: int,
@@ -603,8 +602,6 @@ class _WorkerSessionComposition:
             plugin_id=plugin_id,
             receipt=receipt,
             existing_startup=startup,
-            max_files=manifest_limits[0],
-            max_total_bytes=manifest_limits[1],
             failure=startup_failure,
         )
         base_policy = platform.base_policy_type(

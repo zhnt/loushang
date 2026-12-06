@@ -42,6 +42,7 @@ from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
     WorkerPackageCandidateV1,
+    _capture_selected_worker_manifest,
     _capture_worker_opt_in_selection,
     _read_product_selected_worker_payload_facts,
     verify_product_selected_worker_candidate,
@@ -431,8 +432,6 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
     _receipt_factory_label: ClassVar[str]
     _receipt_session_label: ClassVar[str]
-    _receipt_manifest_max_files: ClassVar[int]
-    _receipt_manifest_max_bytes: ClassVar[int]
 
     @staticmethod
     def _receipt_session_type() -> type[_AttachedTranscriptReadPort]:
@@ -504,11 +503,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         else:
             windows_owner = cast(WindowsLocalWheelProductSessionOwner, product_owner)
             windows_owner.assert_session_runtime_current(runtime)
-        selected = runtime.capture_selected_plugin_manifest_for(
-            plugin_id,
-            max_files=cls._receipt_manifest_max_files,
-            max_total_bytes=cls._receipt_manifest_max_bytes,
-        )
+        selected = _capture_selected_worker_manifest(runtime, plugin_id)
         return selected, selected_session_file
 
     @classmethod

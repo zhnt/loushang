@@ -283,13 +283,13 @@ def _capture_worker_startup_selection(
     plugin_id: str,
     receipt: ProductWorkerActivationReceiptV1,
     existing_startup: dict[str, object] | None,
-    max_files: int,
-    max_total_bytes: int,
     failure: Callable[[str], RuntimeError],
 ) -> PackageProductSelectedPluginManifestV1:
-    selected_worker = runtime.capture_selected_plugin_manifest_for(
-        plugin_id, max_files=max_files, max_total_bytes=max_total_bytes
+    from loushang.harness.package_product.product_worker_candidate import (
+        _capture_selected_worker_manifest,
     )
+
+    selected_worker = _capture_selected_worker_manifest(runtime, plugin_id)
 
     if (
         selected_worker.snapshot.root_ref.artifact_digest

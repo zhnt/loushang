@@ -77,7 +77,13 @@ from .product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,
     local_wheel_product_desired_command,
 )
-from .product_runtime import hold_local_wheel_product_runtime
+from .product_runtime import (
+    PackageProductRuntimeBindingV1,
+    hold_local_wheel_product_runtime,
+)
+
+_WORKER_MANIFEST_MAX_FILES = 16
+_WORKER_MANIFEST_MAX_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,6 +300,16 @@ def verify_product_selected_worker_candidate(
     return candidate
 
 
+def _capture_selected_worker_manifest(
+    runtime: PackageProductRuntimeBindingV1, plugin_id: str
+) -> PackageProductSelectedPluginManifestV1:
+    return runtime.capture_selected_plugin_manifest_for(
+        plugin_id,
+        max_files=_WORKER_MANIFEST_MAX_FILES,
+        max_total_bytes=_WORKER_MANIFEST_MAX_BYTES,
+    )
+
+
 def read_selected_worker_candidate(
     runtime: PackageProductPosixFencedRuntimeOwner,
     selected_manifests: _LocalWheelSelectedManifestReader,
@@ -304,7 +320,9 @@ def read_selected_worker_candidate(
 
     runtime.assert_current()
     selected = selected_manifests.capture_selected_manifest_for_plugin(
-        plugin_id, max_files=16, max_total_bytes=16 * 1024 * 1024
+        plugin_id,
+        max_files=_WORKER_MANIFEST_MAX_FILES,
+        max_total_bytes=_WORKER_MANIFEST_MAX_BYTES,
     )
     matches = tuple(
         binding
@@ -470,9 +488,7 @@ def _observe_installed_worker_candidate(
     with hold_local_wheel_product_runtime(
         product, product_id=product_id, session_id=session_id
     ) as runtime:
-        selected = runtime.capture_selected_plugin_manifest_for(
-            plugin_id, max_files=16, max_total_bytes=16 * 1024 * 1024
-        )
+        selected = _capture_selected_worker_manifest(runtime, plugin_id)
         if (
             not _worker_candidate_revision_matches(
                 selected.snapshot.package_revision, binding
