@@ -1,5 +1,29 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 外部 Wheel Source 和共享 Windows Product 回执
+
+外部数据、依赖、POSIX Worker 的捕获及重开从原 Product 入口使用 Harness
+Package Product 的同一组 Wire 类型和 Source 目录。原发布、持久校验及
+只读预览实现继续由同一组件执行。Windows Worker 目录继承共享的记录、
+限额和事务绑定，Coding 注入原 Product 文件与原生回执提供方。旧安装接纳、
+私有数据及 Worker 恢复直接使用 Harness Packages 的 Windows 回执模块，
+两条历史导入路径映射到同一个模块对象。
+[三类 Wheel Source](../../../../src/loushang/harness/package_product/_coding_wheel_sources.py)
+[Windows 回执](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_windows_product_receipt.py)
+[Product 生产调用](../../../../src/loushang/coding/package/product_runtime.py)
+
+十个 Wheel 公开对象的前后签名、可解析注解及 pickle 往返一致。依赖目录
+有一处基线已存在的继承注解解析问题。四个 Windows 回执公开对象可通过
+旧导入路径往返。基线和候选各通过 93 项冻结 I/O 用例，覆盖捕获、重读、
+短写、清理和错误优先级。候选真实 Source 路线共 90 项通过，另有 1 项
+Windows 原生用例按平台跳过。Linux 上的回执故障探针提供可移植证据。
+
+相对 `357392f1f`，Coding 减少 175 行，Harness 增加 281 行，系统生产
+Python 净增 106 行。Coding 目录内 35,294 行，目录外归属 521 行，合计
+35,815 行。较 `87a5e82bf` 主线少 1,775 行，较固定基线少 23,652 行，
+距 15,000 行目标还差 20,815 行。Coding Package 10,429 行，入度 12、
+出度 6。已复核现有 PR fast 计划仍选择 Windows 和 Host Runtime 路线。
+
 ## 旧安装首个围栏的审查记录和接纳日志
 
 禁用、内置、移除及本地安装四路在原 CLI、SDK 和 Product 重开入口绑定
