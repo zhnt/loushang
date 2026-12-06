@@ -155,6 +155,24 @@ Coding 子类这一层，AppHost 接管字段后该层为空。现有字段、�
 回归，覆盖目录丢失、重新绑定和删除。
 [Continuity 冻结探针](../../../../tests/coding/probe_hosted_continuity_prefix_compatibility.py)
 
+### 配置型 Continuity 启动设置与安装身份
+
+`67eacb6e0` 将配置型 Continuity 从设置读取到启动绑定的固定步骤归入原
+Harness Session 插件生命周期。共用的配置读取器仍在围栏前取一次设置，在兼容
+写入器结清后按原条件重读。安装所有者构造原工作区布局和来源信任记录，并在未给定
+身份时生成原格式的进程 ID。原生命周期继续负责安装、发布、失败清理和重试。
+Coding 保留产品策略、指纹域、错误和公开入口。删除五个私有转发或本地构造函数。
+[Harness 启动所有者](../../../../src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py)
+
+`328630223` 和 `67eacb6e0` 上相同的 40 项 Continuity 启动与架构检查全部通过，
+覆盖围栏、兼容日志恢复、错误脱敏、重试、已安装插件重开和不重新读取已退役来源。
+另有 48 组前后指纹与两种来源信任记录逐值相同，两个公开入口签名和缺省表达式一致。
+Ruff 和两个生产源文件的定向 mypy 通过。本批证据来自 Linux。
+
+Coding 减 67 行，Harness 增 21 行，系统生产 Python 净减 46 行。未新增兼容外观。
+Coding 目录为 37,069 行，归属合计 37,590 行，较固定基线减 21,877 行，距目标
+还差 22,590 行。
+
 ### 受管 Catalog 直接复用注册工作区指纹
 
 `235d6f799` 使冻结的构造失败和历史交接观察走实际 AppHost 路径。构造失败使用
