@@ -1,5 +1,18 @@
 # Coding 全量剩余职责与保留成本复核
 
+## POSIX Worker 注册与围栏恢复
+
+Package Product 统一绑定已注册尝试的租约维修、载荷维修、C5 结清和
+启动围栏恢复，复用一份当前历史与载荷读取配置。原清理证据身份、已安装
+原生闭包复核、历史保留与备份策略输入沿原链路使用。Coding 保留产品备份策略、
+回执类型接线与原入口。孤儿审阅记录可由 Harness 冷加载，旧模块与 pickle
+路径仍解析到同一个值。 [POSIX 恢复所有者](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
+
+相对 `6a4f9cc94`，Coding 减 63 行、Harness 增 62 行、生产 Python
+净减 1 行。目录内 28,648 行，加目录外 521 行共 29,169 行，较固定基线
+少 30,298 行，距目标差 14,169 行。迁移前后的同组 209 项回归一致通过，
+另通过 C50、C54 架构检查及定向 Ruff、mypy。
+
 ## Windows Worker 离线阶段恢复
 
 Package Product 统一装配阶段审阅、历史读者和原退休所有者，同一份历史读者
