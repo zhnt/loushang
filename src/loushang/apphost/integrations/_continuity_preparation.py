@@ -12,7 +12,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from secrets import token_hex
-from typing import ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.appservice import (
     ApplicationContinuityError,
@@ -21,6 +21,7 @@ from loushang.appservice import (
     ApplicationContinuityStoreV1,
 )
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
+from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.foundation._owned_tasks import _join_failure_first
 
 from .._ownership import _settle_failed_product_construction
@@ -42,25 +43,97 @@ from ._foreground_application import (
     _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
     _ForegroundProductOwner,
+    _ManagedForegroundCatalogPolicy,
 )
+
+if TYPE_CHECKING:
+    from loushang.ai.model import Model, ModelSelection
+
+    from ..local_application import _ManagedApplicationLaunch
+    from ._canonical_transcript_catalog import CanonicalTranscriptScope
+    from ._foreground_application import _LoadableForegroundWorkspaceCatalog
+    from ._foreground_launch import _ForegroundLaunch
 
 ForegroundT = TypeVar("ForegroundT", bound=_ForegroundApplicationInput)
 _ContinuityRequestT = TypeVar("_ContinuityRequestT")
 _ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
 
 
-def _create_installed_continuity_attempt(
-    *, application_id: str, application_root: Path, foreground: ForegroundT,
-    make_request: Callable[..., _ContinuityRequestT],
-    make_attempt: Callable[[_ContinuityRequestT], _ContinuityAttemptT],
-) -> _ContinuityAttemptT:
-    """Bind a new owner epoch to the stored application without opening the store."""
-    return make_attempt(make_request(
-        activation=HostedApplicationContinuityActivationV1(),
-        foreground=foreground, application_id=application_id,
-        owner_epoch=token_hex(16),
-        store=JsonFileApplicationContinuityStoreV1(application_root),
-    ))
+_CatalogScopeContra = TypeVar("_CatalogScopeContra", contravariant=True)
+_ForegroundCatalogCo = TypeVar("_ForegroundCatalogCo", covariant=True)
+_LaunchCatalogT = TypeVar("_LaunchCatalogT")
+_LaunchScopeT = TypeVar("_LaunchScopeT", bound="CanonicalTranscriptScope")
+
+
+class _ForegroundTranscriptCatalogFactory(Protocol[_CatalogScopeContra, _ForegroundCatalogCo]):
+    def __call__(
+        self, scopes: tuple[_CatalogScopeContra, ...], /, *, owned_transcripts: bool,
+    ) -> _ForegroundCatalogCo: ...
+
+
+_ManagedLaunchCatalogT = TypeVar(
+    "_ManagedLaunchCatalogT", bound="_LoadableForegroundWorkspaceCatalog"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _ContinuityAttemptT]):
+    """Prepare an installed foreground attempt against its selected catalog."""
+
+    make_request: Callable[..., _ContinuityRequestT]
+    make_attempt: Callable[[_ContinuityRequestT], _ContinuityAttemptT]
+
+    def from_foreground(
+        self, *, application_id: str, application_root: Path, foreground: ForegroundT,
+    ) -> _ContinuityAttemptT:
+        """Bind a fresh owner epoch without opening the continuity store."""
+        return self.make_attempt(self.make_request(
+            activation=HostedApplicationContinuityActivationV1(),
+            foreground=foreground, application_id=application_id,
+            owner_epoch=token_hex(16),
+            store=JsonFileApplicationContinuityStoreV1(application_root),
+        ))
+
+    def scoped(
+        self, launch: _ForegroundLaunch, *,
+        read_scopes: Callable[[], tuple[_LaunchScopeT, ...]],
+        session_discovery: bool, owned_transcripts: bool,
+        native_writer: bool, custom_runtime_factory: bool,
+        catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _LaunchCatalogT],
+        detached_catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _LaunchCatalogT],
+        prepare_foreground: Callable[[_LaunchCatalogT, bool, str, str], ForegroundT],
+    ) -> _ContinuityAttemptT:
+        from loushang.harness.transcript import AgentTranscriptSessionFactory
+
+        if type(session_discovery) is not bool:
+            raise TypeError("invalid discovery activation")
+        AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
+        owned = owned_transcripts and native_writer
+        generation = token_hex(16)
+        make_catalog = detached_catalog if owned and not custom_runtime_factory else catalog
+        sessions = make_catalog(read_scopes(), owned_transcripts=owned)
+        root, application_id = launch.application_root, launch.application_id
+        return self.from_foreground(
+            application_root=root, application_id=application_id,
+            foreground=prepare_foreground(sessions, owned, generation, application_id),
+        )
+
+    def managed(
+        self, launch: _ManagedApplicationLaunch, *, launch_type: type[_ManagedApplicationLaunch],
+        policy: _ManagedForegroundCatalogPolicy[_ManagedLaunchCatalogT],
+        session_discovery: bool, managed_mux: ManagedMuxServiceBindingV1 | None,
+        model: Model | ModelSelection | None,
+        prepare_foreground: Callable[[_ManagedLaunchCatalogT, bool, str, str], ForegroundT],
+    ) -> _ContinuityAttemptT:
+        sessions = policy.prepare_launch_catalog(
+            launch, launch_type=launch_type, session_discovery=session_discovery,
+            managed_mux=managed_mux, model=model,
+        )
+        root, application_id = launch.application_root, launch.application_id
+        return self.from_foreground(
+            application_root=root, application_id=application_id,
+            foreground=prepare_foreground(sessions, True, token_hex(16), application_id),
+        )
 
 
 @dataclass(frozen=True)
