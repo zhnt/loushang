@@ -312,18 +312,15 @@ def open_coding_fenced_product_application_owner(
     """Reopen the exact B fence and bind all first-party Coding Packages."""
 
     return open_fenced_product_application(
-        partial(resolve_coding_package_epoch_layout, lifecycle),
+        lifecycle,
+        workspace=workspace,
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
         worker_candidates=worker_candidates,
         windows_candidate=windows_candidate,
-        open_state=partial(
-            open_coding_package_product_state, lifecycle,
-            require_current_admission=require_current_admission,
-        ),
-        bind_runtime=partial(
-            open_coding_builtin_product_runtime_owner, lifecycle,
-            workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, worker_candidates=worker_candidates,
-        ),
+        resolve_layout=resolve_coding_package_epoch_layout,
+        open_state=open_coding_package_product_state,
+        bind_runtime=open_coding_builtin_product_runtime_owner,
         bind_application=CodingFencedProductApplicationOwner,
         require_current_admission=require_current_admission,
         product_label="Coding",
