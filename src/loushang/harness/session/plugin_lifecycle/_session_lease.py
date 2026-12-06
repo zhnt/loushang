@@ -26,7 +26,7 @@ from ._membership import (
     _MembershipPolicy,
     _PluginSessionLifecycle,
 )
-from ._owner_lease import _SessionOwnerLease
+from ._owner_lease import _require_session_identifier, _SessionOwnerLease
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
@@ -269,8 +269,8 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
         self._session_owner_lease.claim_runtime(
             self.family.family_id
             if runtime_claim_id is None
-            else self._session_owner_lease._policy.normalize_identifier(
-                runtime_claim_id, "Session runtime claim id"
+            else _require_session_identifier(
+                runtime_claim_id, name="Session runtime claim id"
             )
         )
 

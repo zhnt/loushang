@@ -100,7 +100,6 @@ class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
         product_label="Coding",
         error_code_prefix="coding_plugin",
         make_error=_lifecycle_error,
-        normalize_identifier=lambda value, name: _nonempty(value, name=name),
     )
 
 
@@ -204,14 +203,6 @@ class CodingPluginLifecycle(
         completion_reference_namespace="coding-instance",
         family_release=_MEMBERSHIP_POLICY.family_release,
     )
-
-    def installation_key(self, plugin_id: str) -> PluginInstallationKeyV1:
-        return PluginInstallationKeyV1(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope="workspace",
-            scope_id=self.layout.scope_id,
-            plugin_id=_nonempty(plugin_id, name="Plugin id"),
-        )
 
     def acquire_session(
         self,
@@ -329,12 +320,6 @@ def _capture_existing_plugin_enablement_state(
         layout,
         error_factory=_private_state_read_error,
     )
-
-
-def _nonempty(value: str, *, name: str) -> str:
-    if not isinstance(value, str) or not value or value.strip() != value:
-        raise ValueError(f"{name} must be non-empty")
-    return value
 
 
 __all__ = [

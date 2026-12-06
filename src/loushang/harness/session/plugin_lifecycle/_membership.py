@@ -36,7 +36,11 @@ from loushang.harness.session._plugin_retirement import (
 )
 
 from ._owner_evidence import EventT, FamilyT, _OwnerGenerationEvidenceLedger
-from ._owner_lease import _acquire_session_owner_lease, _SessionOwnerLease
+from ._owner_lease import (
+    _acquire_session_owner_lease,
+    _require_session_identifier,
+    _SessionOwnerLease,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.resources.plugins import PluginInstanceRevisionRef
@@ -53,7 +57,7 @@ def normalize_owner_contributions(
         )
     normalized: list[tuple[str, tuple[str, ...]]] = []
     for owner_reference, contribution_ids in values:
-        owner = _holder_nonempty(owner_reference, name="Owner reference")
+        owner = _require_session_identifier(owner_reference, name="Owner reference")
         if (
             not isinstance(contribution_ids, tuple)
             or not contribution_ids
@@ -80,7 +84,7 @@ def encode_holder_reference(
     prefix: str,
 ) -> str:
     payload = {
-        "leaseAttemptId": _holder_nonempty(lease_attempt_id, name="Lease attempt id"),
+        "leaseAttemptId": _require_session_identifier(lease_attempt_id, name="Lease attempt id"),
         "owners": [
             {
                 "contributionIds": list(contribution_ids),
@@ -88,8 +92,8 @@ def encode_holder_reference(
             }
             for owner_reference, contribution_ids in owner_contributions
         ],
-        "sessionId": _holder_nonempty(session_id, name="Session id"),
-        "startupId": _holder_nonempty(startup_id, name="Startup id"),
+        "sessionId": _require_session_identifier(session_id, name="Session id"),
+        "startupId": _require_session_identifier(startup_id, name="Startup id"),
     }
     return prefix + json.dumps(
         payload,
@@ -119,9 +123,9 @@ def decode_holder_evidence(
         "startupId",
     }:
         raise ValueError("invalid Session holder fields")
-    _holder_nonempty(payload["leaseAttemptId"], name="Lease attempt id")
-    _holder_nonempty(payload["sessionId"], name="Session id")
-    startup_id = _holder_nonempty(payload["startupId"], name="Startup id")
+    _require_session_identifier(payload["leaseAttemptId"], name="Lease attempt id")
+    _require_session_identifier(payload["sessionId"], name="Session id")
+    startup_id = _require_session_identifier(payload["startupId"], name="Startup id")
     owners = payload["owners"]
     if not isinstance(owners, list):
         raise ValueError("owners must be an array")
@@ -138,12 +142,6 @@ def decode_holder_evidence(
     if len(values) != len(owners):
         raise ValueError("invalid owner entry")
     return startup_id, normalize_owner_contributions(values, product_label=product_label)
-
-
-def _holder_nonempty(value: str, *, name: str) -> str:
-    if not isinstance(value, str) or not value or value.strip() != value:
-        raise ValueError(f"{name} must be non-empty")
-    return value
 
 
 class _LifecycleRoots(Protocol):
@@ -188,13 +186,13 @@ class _MembershipPolicy:
         )
 
     def startup_path(self, roots: _LifecycleRoots, startup_id: str) -> Path:
-        startup_id = _holder_nonempty(startup_id, name="Startup id")
+        startup_id = _require_session_identifier(startup_id, name="Startup id")
         return _lease_path(
             roots.root / "process-startups", self.startup_namespace, startup_id
         )
 
     def owner_path(self, roots: _LifecycleRoots, session_id: str) -> Path:
-        session_id = _holder_nonempty(session_id, name="Session id")
+        session_id = _require_session_identifier(session_id, name="Session id")
         return _lease_path(
             roots.root / "session-owners", self.session_owner_namespace, session_id
         )
@@ -261,6 +259,13 @@ class _PluginSessionLifecycle(
     _membership_policy: _MembershipPolicy
     _owner_lease_type: type[LeaseT]
     _settled_host_policy: _SettledHostRetirementPolicy
+
+    def installation_key(self, plugin_id: str) -> PluginInstallationKeyV1:
+        return PluginInstallationKeyV1.workspace(
+            self._legacy_management_policy.product_id,
+            self.layout.scope_id,
+            _require_session_identifier(plugin_id, name="Plugin id"),
+        )
 
     def _complete_ready_retirement(self, intent: PluginRetirementIntentV1) -> None:
         _complete_settled_host_retirement(
@@ -532,8 +537,8 @@ class _PluginSessionLifecycle(
                 (
                     key,
                     ref,
-                    _holder_nonempty(session_id, name="Session id"),
-                    _holder_nonempty(lease_attempt_id, name="Lease attempt id"),
+                    _require_session_identifier(session_id, name="Session id"),
+                    _require_session_identifier(lease_attempt_id, name="Lease attempt id"),
                     owners,
                 )
             )
