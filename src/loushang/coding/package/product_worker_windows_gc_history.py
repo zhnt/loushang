@@ -10,9 +10,6 @@ from __future__ import annotations
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerGcHistoryAuthority,
 )
-from loushang.harness.worker.history._windows_sources import (
-    WindowsHistoryNames as WindowsHistoryNames,
-)
 
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 

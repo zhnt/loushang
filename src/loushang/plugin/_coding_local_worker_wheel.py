@@ -7,15 +7,15 @@ the Source, admit the Wheel, select its revision, and issue a Worker receipt.
 from __future__ import annotations
 
 import re
+from functools import partial
 from pathlib import Path
 
 from loushang.harness.plugin_authoring.worker_wheel import (
+    author_worker_wheel_filename,
     build_local_worker_candidate_wheel,
+    prepare_worker_candidate_wheel,
 )
-from loushang.harness.resources.packages._wheel_archive import (
-    require_author_wheel_identity,
-    write_new_wheel,
-)
+from loushang.harness.resources.packages._wheel_archive import write_new_wheel
 from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutablePlatform,
 )
@@ -25,6 +25,7 @@ _WINDOWS_TAG = "py3-none-win_amd64"
 _MAX_TREE_BYTES = 16 * 1024 * 1024
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_FILENAME = 180
+_WORKER_LABEL = "Coding Worker"
 
 
 def coding_local_worker_candidate_wheel_filename(
@@ -32,13 +33,28 @@ def coding_local_worker_candidate_wheel_filename(
 ) -> str:
     """Return the exact Wheel filename after bounded author-input validation."""
 
-    require_author_wheel_identity(plugin_id, version, label="Coding Worker")
-    if not isinstance(wheel_tag, str) or not wheel_tag:
-        raise ValueError("Coding Worker Wheel tag is invalid")
-    filename = f"{plugin_id}-{version}-{wheel_tag}.whl"
-    if len(filename) > _MAX_FILENAME:
-        raise ValueError("Coding Worker Wheel filename exceeds Product limit")
-    return filename
+    return author_worker_wheel_filename(
+        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
+        label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
+    )
+
+
+_prepare_coding_local_worker_candidate_wheel = partial(
+    prepare_worker_candidate_wheel,
+    label=_WORKER_LABEL, filename_limit=_MAX_FILENAME,
+    platform_tags={
+        "linux-x86_64": ("Linux", _LINUX_TAG.fullmatch),
+        "windows-amd64": ("Windows", lambda tag: tag == _WINDOWS_TAG),
+    },
+    build=partial(
+        build_local_worker_candidate_wheel, max_pins=3,
+        entrypoint="worker/bin/query-worker", protocol="capability.query", protocol_version=1,
+        payload={"querySchema": "loushang.capability-query/read-only/v1"},
+        label=_WORKER_LABEL,
+        tree_limit=(_MAX_TREE_BYTES, "Coding Worker extracted tree exceeds Product limit"),
+        artifact_limit=(_MAX_WHEEL_BYTES, "Coding Worker Wheel exceeds current Product Source limit"),
+    ),
+)
 
 
 def build_coding_local_worker_candidate_wheel(
@@ -55,27 +71,12 @@ def build_coding_local_worker_candidate_wheel(
 ) -> bytes:
     """Build one inert Capability Worker candidate with bounded exact pins."""
 
-    coding_local_worker_candidate_wheel_filename(
-        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag
-    )
-    if native_platform == "linux-x86_64":
-        if _LINUX_TAG.fullmatch(wheel_tag) is None:
-            raise ValueError("Coding Worker Linux Wheel tag is unsupported")
-    elif native_platform == "windows-amd64":
-        if wheel_tag != _WINDOWS_TAG:
-            raise ValueError("Coding Worker Windows Wheel tag is unsupported")
-    else:
-        raise ValueError("Coding Worker native platform is unsupported")
-    return build_local_worker_candidate_wheel(
+    _, wheel = _prepare_coding_local_worker_candidate_wheel(
         plugin_id=plugin_id, version=version, contribution_id=contribution_id,
         owner_id=owner_id, native_platform=native_platform, wheel_tag=wheel_tag,
-        executable=executable, dependency=dependency, dependencies=dependencies, max_pins=3,
-        entrypoint="worker/bin/query-worker", protocol="capability.query", protocol_version=1,
-        payload={"querySchema": "loushang.capability-query/read-only/v1"},
-        label="Coding Worker",
-        tree_limit=(_MAX_TREE_BYTES, "Coding Worker extracted tree exceeds Product limit"),
-        artifact_limit=(_MAX_WHEEL_BYTES, "Coding Worker Wheel exceeds current Product Source limit"),
+        executable=executable, dependency=dependency, dependencies=dependencies,
     )
+    return wheel
 
 
 def write_coding_local_worker_candidate_wheel(
@@ -93,22 +94,12 @@ def write_coding_local_worker_candidate_wheel(
 ) -> Path:
     """Write a new candidate Wheel without replacing an existing artifact."""
 
-    wheel = build_coding_local_worker_candidate_wheel(
-        plugin_id=plugin_id,
-        version=version,
-        contribution_id=contribution_id,
-        owner_id=owner_id,
-        native_platform=native_platform,
-        wheel_tag=wheel_tag,
-        executable=executable,
-        dependency=dependency,
-        dependencies=dependencies,
+    filename, wheel = _prepare_coding_local_worker_candidate_wheel(
+        plugin_id=plugin_id, version=version, contribution_id=contribution_id,
+        owner_id=owner_id, native_platform=native_platform, wheel_tag=wheel_tag,
+        executable=executable, dependency=dependency, dependencies=dependencies,
     )
-    return write_new_wheel(
-        Path(directory),
-        coding_local_worker_candidate_wheel_filename(plugin_id=plugin_id, version=version, wheel_tag=wheel_tag),
-        wheel,
-    )
+    return write_new_wheel(Path(directory), filename, wheel)
 
 
 __all__ = [

@@ -4,11 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._plugin_bootstrap import (
-    ReviewedPluginChoices,
-)
 
 from .legacy_removed_acceptance import (
     CodingLegacyRemovedAcceptanceV1,
@@ -39,16 +36,7 @@ def adopt_coding_first_b_removed_local(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_removed_local,
-        removal_label=_REMOVAL_LABEL, reviewed_choices=_removed_choices,
-    )
-
-
-def _removed_choices(receipt: CodingLegacyRemovedAcceptanceV1) -> ReviewedPluginChoices:
-    review = receipt.review
-    return ReviewedPluginChoices.from_review(
-        review,
-        removed_local_ids=tuple(item.plugin_id for item in review.removed_local),
-        operation_id_for=review.removed_operation_id,
+        removal_label=_REMOVAL_LABEL,
     )
 
 

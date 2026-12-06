@@ -27,7 +27,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     decode_nullable,
 )
 
-from ._private_data_journal import _PrivateDataJournalStorage
+from ._private_data_journal import _DEFAULT_MAX_RECORDS, _PrivateDataJournalStorage
 from ._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRecordWire,
@@ -599,6 +599,9 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
         return self._append_current(events, staged, event)
 
 
+PRIVATE_DATA_BACKUP_EXPIRY_JOURNAL_NAME = "private-data-backup-expiries.jsonl"
+
+
 class PrivateDataExpiryJournal(
     ExpiryJournalTransitions[_EventT],
     _PrivateDataJournalStorage[_EventT],
@@ -678,11 +681,11 @@ class PrivateDataExpiryJournal(
 
     @property
     def _max_records(self) -> int:
-        raise NotImplementedError
+        return _DEFAULT_MAX_RECORDS
 
     @property
     def _max_bytes(self) -> int:
-        raise NotImplementedError
+        return 64 * 1024 * 1024
 
     def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         return self._load(self._write_policy), None

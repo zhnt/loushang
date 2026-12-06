@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from loushang.foundation._owned_tasks import _join_for_execution_settlement
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
+from loushang.harness.session.bindings import prompt_session_id
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.transcript import (
     CONTRACT_KEY,
@@ -868,12 +869,14 @@ class SessionWorkHostPort:
         session: SessionPromptPort,
         first_turn: SessionWorkTurn,
         follow_up_messages: Sequence[str],
-        session_id: SessionIdReader,
+        session_id: SessionIdReader | None = None,
         event_log: EventLogBackend | None,
         work_runtime: SessionWorkRuntime | None,
         open_work: _OpenPromptWork,
     ) -> int:
         """Let the existing host render prompts while Work owns their submission."""
+        if session_id is None:
+            session_id = partial(prompt_session_id, session)
         return await host(
             session=session,
             prompts=(first_turn.text, *follow_up_messages),
@@ -893,12 +896,14 @@ class SessionWorkHostPort:
         *,
         session: SessionPromptPort,
         turns: Sequence[SessionWorkTurn],
-        session_id: SessionIdReader,
+        session_id: SessionIdReader | None = None,
         event_log: EventLogBackend,
         work_runtime: SessionWorkRuntime | None,
         open_work: _OpenPromptWork,
     ) -> int:
         """Send all prepared turns through one existing Work plan submission."""
+        if session_id is None:
+            session_id = partial(prompt_session_id, session)
         return await host(
             session=session,
             turns=turns,

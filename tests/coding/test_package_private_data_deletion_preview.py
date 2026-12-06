@@ -13,7 +13,7 @@ from loushang.coding.package.installation_private_data import (
     prepare_coding_product_arch_private_data_root,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.private_data_backup_sdk import (
     open_coding_arch_private_data_backup_client,
@@ -48,13 +48,14 @@ def test_product_arch_private_data_preview_is_fenced_and_detects_drift(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,
@@ -159,13 +160,14 @@ def test_arch_private_data_preview_rejects_foreign_product_owner(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         layout,

@@ -262,7 +262,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     workspace = tmp_path / "workspace"
     layout = _test_layout(tmp_path / "state", workspace)
     epoch = resolve_coding_package_epoch_layout(
-        continuity_bootstrap_module._common_lifecycle_layout(layout)
+        layout.plugin_layout(CodingPluginLifecycleStateLayout)
     )
     settings = SimpleNamespace(
         get_settings=lambda: SimpleNamespace(
@@ -391,7 +391,7 @@ def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
 
     workspace = tmp_path / "workspace"
     layout = _test_layout(tmp_path / "state", workspace)
-    common_layout = continuity_bootstrap_module._common_lifecycle_layout(layout)
+    common_layout = layout.plugin_layout(CodingPluginLifecycleStateLayout)
     epoch = resolve_coding_package_epoch_layout(common_layout)
     settings = SettingsManager(
         initial=ControlConfig(),
@@ -487,7 +487,9 @@ def test_private_state_layout_rejects_an_intermediate_symlink(
 def test_configured_sources_resolve_relative_to_their_settings_scope(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.composition.continuity import _configured_sources
+    from loushang.harness.plugin_management.configured_sources import (
+        read_configured_plugin_selection,
+    )
 
     project_base = tmp_path / "project-config"
     global_base = tmp_path / "global-config"
@@ -514,7 +516,7 @@ def test_configured_sources_resolve_relative_to_their_settings_scope(
         },
     )
 
-    sources, disabled = _configured_sources(manager, cwd=cwd)
+    sources, disabled = read_configured_plugin_selection(manager, cwd=cwd, invalid=ValueError)
 
     assert sources == (
         str((project_base / "plugins/project").resolve()),
@@ -527,19 +529,25 @@ def test_configured_sources_resolve_relative_to_their_settings_scope(
 def test_bootstrap_request_fingerprint_separates_source_and_disabled_boundaries(
     tmp_path: Path,
 ) -> None:
-    from loushang.coding.composition.continuity import _bootstrap_request_fingerprint
+    from loushang.harness.continuity._binding_lifetime import (
+        configured_continuity_request_fingerprint,
+    )
 
-    first = _bootstrap_request_fingerprint(
+    first = configured_continuity_request_fingerprint(
         ("/workspace/a", "/workspace/b"),
         disabled_plugins=frozenset(),
         cwd=tmp_path,
         all_sessions=False,
+        policy_revision=continuity_bootstrap_module._PRODUCT_POLICY_REVISION,
+        digest_domain=continuity_bootstrap_module._REQUEST_DIGEST_DOMAIN,
     )
-    second = _bootstrap_request_fingerprint(
+    second = configured_continuity_request_fingerprint(
         ("/workspace/a",),
         disabled_plugins=frozenset({"/workspace/b"}),
         cwd=tmp_path,
         all_sessions=False,
+        policy_revision=continuity_bootstrap_module._PRODUCT_POLICY_REVISION,
+        digest_domain=continuity_bootstrap_module._REQUEST_DIGEST_DOMAIN,
     )
 
     assert first != second

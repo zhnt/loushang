@@ -12,13 +12,13 @@ from pathlib import Path
 from threading import Lock as Lock
 from typing import cast
 
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
@@ -425,7 +425,6 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_disabled_only,
-        reviewed_choices=lambda receipt: frozenset(receipt.review.reviewed_disabled_ids()),
     )
 
 
@@ -435,41 +434,11 @@ _FRESH_INPUTS = FreshProductInputs(
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
-    state_roots=lambda layout: (
-        (layout.root, partial(resolve_coding_lifecycle_pre_b_members, layout)),
-        (layout.package_root, partial(resolve_coding_package_pre_b_store_members, layout)),
-    ),
+    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
+    observe_store=resolve_coding_package_pre_b_store_members,
     snapshot_reader=partial(_snapshot_reader, fresh=True),
     namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
 )
-coding_product_inputs_need_compatibility = _FRESH_INPUTS.needs_legacy
-is_coding_fresh_first_b_snapshot = _FRESH_INPUTS.verify_snapshot
-
-
-def require_fresh_coding_product_inputs(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    roots_may_be_absent: bool = False,
-) -> None:
-    """Refuse to treat legacy settings or state as a fresh Product default."""
-
-    _FRESH_INPUTS.require_loaded(
-        lifecycle, settings_manager, roots_may_be_absent=roots_may_be_absent
-    )
-
-
-def require_fresh_coding_product_inputs_without_writes(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    settings_manager: SettingsManager | None = None,
-) -> None:
-    """Require empty input for an explicit fresh-only Product cutover."""
-
-    _FRESH_INPUTS.require_unopened(
-        lifecycle, workspace=workspace, settings_manager=settings_manager
-    )
 
 
 def open_coding_base_product_runtime_owner(
@@ -550,7 +519,6 @@ __all__ = [
     "CodingPosixLocalWheelProductRuntimeOwner",
     "bootstrap_coding_builtin_product_plugins",
     "bootstrap_coding_accepted_disabled_only_product_plugins",
-    "require_fresh_coding_product_inputs",
     "open_coding_fenced_product_application_owner",
     "open_coding_base_product_runtime_owner",
     "open_coding_builtin_product_runtime_owner",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -37,7 +38,10 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.harness.approval._plugin_issuance import SessionCapabilityApprovalIssuer
+from loushang.harness.approval._plugin_issuance import (
+    PluginApprovalWindow,
+    SessionCapabilityApprovalIssuer,
+)
 from loushang.harness.approval._plugin_resume_parents import (
     PLUGIN_ACTIVATION_DECISIONS_FILENAME as _ACTIVATION_DECISIONS_FILENAME,
 )
@@ -71,16 +75,7 @@ from loushang.harness.plugin_management.assembly import (
 from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution,
 )
-from loushang.harness.resume_effects import (
-    PLUGIN_RESUME_EFFECT_OWNER_IDS as PLUGIN_RESUME_EFFECT_OWNER_IDS,
-)
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.resume_effects import (
-    bind_native_plugin_resume_parents as bind_native_plugin_resume_parents,
-)
-from loushang.harness.resume_effects import (
-    require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
-)
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PublishedCapabilityComposition,
@@ -93,9 +88,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
 
 _BASE_PLUGIN_ID = "coding.base"
@@ -243,9 +235,6 @@ class _CodingDefaultCapabilityPluginApprovalOwner(SessionCapabilityApprovalIssue
     _label = "Coding Capability"
     _error_prefix = "coding_capability"
     _ttl_ms = _DEFAULT_APPROVAL_TTL_MS
-
-    def _read_clock(self) -> int:
-        return _read_clock(self.clock)
 
     def _authorization(self) -> PluginApprovalAuthorizationV1:
         return _default_approval_authorization(self.approval_source)
@@ -416,15 +405,6 @@ def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV
     )
 
 
-def _read_clock(clock: Callable[[], int]) -> int:
-    value = clock()
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError("Coding Capability Plugin clock must return an integer")
-    if value < 0:
-        raise ValueError("Coding Capability Plugin time cannot be negative")
-    return value
-
-
 _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
@@ -454,7 +434,7 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     reject_catalog=CodingResourceCatalogAdmissionError,
     authority_source_trust_class=_SOURCE_TRUST_CLASS,
     tool_owner_policy_revision=_TOOL_OWNER_POLICY_REVISION,
-    read_clock=_read_clock,
+    read_clock=partial(PluginApprovalWindow.read_session_clock, label="Coding Capability"),
     preparation=CodingCapabilityPluginCompositionPreparation,
     allowed_authority_ceiling=("filesystem", "process"),
 )

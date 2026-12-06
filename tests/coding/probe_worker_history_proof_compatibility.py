@@ -406,13 +406,12 @@ def observe(name, base, patch):
         if inject("snapshot-error"):
             fault()
         if inject("snapshot-mismatch"):
-            from loushang.coding.package.product_worker_history_segments import (
-                _head_bytes,
-                _head_name,
-            )
-
             from loushang.coding.package.product_worker_opt_in import (
                 CodingWorkerOptInDecisionV1,
+            )
+            from loushang.harness.worker._segmented_history import (
+                _head_bytes,
+                _head_name,
             )
 
             revoke = CodingWorkerOptInDecisionV1.create(
@@ -545,17 +544,16 @@ def observe(name, base, patch):
     (root / "coding-backup-types.json").chmod(0o600)
 
     if program == "v2":
-        from loushang.coding.package.product_worker_history_segments import (
+        from loushang.coding.package.product_worker_history_deletion_v2 import (
+            CodingWorkerV2DeletionLedger,
+        )
+        from loushang.harness.worker._segmented_history import (
             _head_name,
             _segment_name,
         )
-        from loushang.coding.package.product_worker_history_v2_names import (
+        from loushang.harness.worker.history._v2_names import (
             DELETION_LEDGER_NAME,
             PRODUCT_OWNER_INDEX_NAME,
-        )
-
-        from loushang.coding.package.product_worker_history_deletion_v2 import (
-            CodingWorkerV2DeletionLedger,
         )
 
         with _rooted(root) as rooted:
@@ -610,7 +608,7 @@ def observe(name, base, patch):
         )
 
         def write_stream(stem, raw):
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
             )
@@ -821,7 +819,7 @@ def observe(name, base, patch):
             "global-supervisor-active",
             "global-opt-in-unverified",
         }:
-            from loushang.coding.package.product_worker_history_segments import (
+            from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
             )
@@ -922,17 +920,6 @@ def observe(name, base, patch):
                 )
 
         if case.startswith("archive-"):
-            from loushang.coding.package.product_worker_history_segments import (
-                CodingWorkerSegmentManifestV1,
-                _head_name,
-                _segment_name,
-                read_coding_worker_segmented_history,
-                seal_coding_worker_active_segment,
-            )
-            from loushang.coding.package.product_worker_history_v2_names import (
-                DELETION_LEDGER_NAME,
-            )
-
             from loushang.coding.package.product_worker_history_checkpoint import (
                 publish_coding_product_worker_history_checkpoint,
             )
@@ -948,6 +935,16 @@ def observe(name, base, patch):
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
+            )
+            from loushang.harness.worker._segmented_history import (
+                CodingWorkerSegmentManifestV1,
+                _head_name,
+                _segment_name,
+                read_coding_worker_segmented_history,
+                seal_coding_worker_active_segment,
+            )
+            from loushang.harness.worker.history._v2_names import (
+                DELETION_LEDGER_NAME,
             )
 
             opt_in = CodingWorkerOptInJournal(

@@ -11,6 +11,7 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
+from loushang.harnesswork.goal.proposal import canonical_action_targets
 from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     GoalPhaseBudget,
@@ -40,6 +41,7 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW
+from ._goal_repository_task import REPOSITORY_REQUIREMENT_IDS as REQUIREMENTS
 from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
 from ._goal_store import open_goal_transcript_reader
@@ -82,13 +84,19 @@ def _repository_limits(task: RepositoryTask):
     )
 
 
-REQUIREMENTS = frozenset(f"RC-0{i}" for i in range(1, 7))
 EVIDENCE = {
     "inspect": frozenset({"repository_report"}),
     "implement": frozenset({"method_execution"}),
     "check": frozenset({"report", "validation"}),
     "verify_all": frozenset({"report", "validation"}),
     "stop": frozenset(),
+}
+_INVALID_TARGETS = "invalid repository targets"
+_NO_SCOPE: tuple[tuple[str, ...], str, int | None] = ((), "verify_all/stop require empty targets", 0)
+_ACTION_SCOPES: dict[str, tuple[tuple[str, ...], str, int | None]] = {
+    "inspect": (("reader", "operations", "tests"), _INVALID_TARGETS, None),
+    "implement": (("reader", "tests"), _INVALID_TARGETS, None),
+    "check": (("reader", "regression"), _INVALID_TARGETS, 1),
 }
 
 
@@ -100,24 +108,11 @@ def validate_check_result(result, check):
 class RepositoryAction(Action):
     @classmethod
     def parse(cls, name, targets):
-        selected = tuple(sorted(_strings(targets)))
+        selected = _strings(targets)
         if not isinstance(name, str) or name not in EVIDENCE:
             raise ProposalRejected("unknown repository action")
-        allowed = {
-            "inspect": {"reader", "operations", "tests"},
-            "implement": {"reader", "tests"},
-            "check": {"reader", "regression"},
-        }
-        if name in allowed:
-            if (
-                not selected
-                or not set(selected) <= allowed[name]
-                or (name == "check" and len(selected) != 1)
-            ):
-                raise ProposalRejected("invalid repository targets")
-        elif selected:
-            raise ProposalRejected("verify_all/stop require empty targets")
-        return cls(name, selected)
+        scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
+        return cls(name, canonical_action_targets(selected, *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self):

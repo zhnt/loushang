@@ -8,12 +8,15 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.apphost.integrations._foreground_launch import (
+    validate_foreground_goal_deadline,
+)
 from loushang.coding.adapters._goal_repository import (
     RepositoryDomain,
     RepositoryProfile,
 )
 from loushang.coding.adapters._goal_repository_hosted_task import HostedRepositoryTask
-from loushang.coding.hosted._goal_config import CodingHostedGoalV1, _finite_positive
+from loushang.coding.hosted._goal_config import CodingHostedGoalV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,13 +36,9 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
     closeout_reserve_seconds: float = 0.0
 
     def _validate_deadline(self) -> None:
-        reserve = self.closeout_reserve_seconds
-        if (
-            not _finite_positive(self.deadline_seconds)
-            or type(reserve) not in (int, float)
-            or not 0 <= reserve < self.deadline_seconds
-        ):
-            raise ValueError("invalid repository Goal deadline or closeout reserve")
+        validate_foreground_goal_deadline(
+            self.deadline_seconds, closeout_reserve=self.closeout_reserve_seconds,
+        )
 
     def __post_init__(self):
         super(CodingHostedRepositoryGoalV1, self).__post_init__()

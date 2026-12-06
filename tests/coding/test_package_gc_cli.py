@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pytest
 
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
@@ -78,13 +78,14 @@ def test_offline_gc_command_prepares_exact_candidate_and_replays_result(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="d" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -275,13 +276,14 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="e" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     source = tmp_path / "reviewworker-2-py3-none-manylinux_2_17_x86_64.whl"
     source.write_bytes(_worker_wheel(shape="dependency", version="2"))

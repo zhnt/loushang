@@ -1444,7 +1444,6 @@ class _LegacyLocalSourceCatalog(
     _new_binding: Callable[..., LegacyRecordT]
     _max_wheel_bytes: Callable[[], int]
     _wheel_filename_pattern: re.Pattern[str]
-    _duplicate_key_hook: Callable[[list[tuple[str, object]]], dict[str, object]]
     _unlocked_durability: JournalDurabilityProfile
     _load_policy: JournalLoadPolicy
     _read_errors: tuple[type[BaseException], ...] = ()
@@ -1826,10 +1825,12 @@ class _LegacyLocalSourceCatalog(
                 record_codec=self._codec,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
-                load_policy=load_policy or self._load_policy,
+                load_policy=replace(
+                    load_policy or self._load_policy, collect_duplicate_keys=True
+                ),
             )
+            loaded.require_unique_keys("Legacy Product binding has duplicate JSON keys")
             records = loaded.records
-            self._require_unique_json_keys(self.path)
             identities: set[str] = set()
             for revision, record in enumerate(records, start=1):
                 if (
@@ -1864,9 +1865,3 @@ class _LegacyLocalSourceCatalog(
             filename_pattern=self._wheel_filename_pattern,
             max_bytes=self._max_wheel_bytes,
         )
-
-    def _require_unique_json_keys(self, path: Path) -> None:
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
-                if line.strip():
-                    json.loads(line, object_pairs_hook=self._duplicate_key_hook)

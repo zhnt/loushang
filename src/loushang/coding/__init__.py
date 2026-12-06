@@ -34,7 +34,7 @@ class _DeferredComponentImports:
 _sys.meta_path.insert(0, _DeferredComponentImports())
 
 # Preserve the public import order and resolve each symbol from its original owner.
-_EXPORTS = {
+_EXPORTS: dict[str, str | tuple[str, str]] = {
     "AgentSessionServices": 'loushang.coding.composition.bootstrap',
     "AgentSessionRuntime": "loushang.coding.runtime",
     "BootstrapServices": 'loushang.coding.composition.bootstrap',
@@ -54,7 +54,7 @@ _EXPORTS = {
     "CreateAgentSessionResult": 'loushang.coding.composition.bootstrap',
     "CwdBoundServicesAudit": 'loushang.coding.composition.bootstrap',
     "CwdBoundServicesAuditIssue": 'loushang.coding.composition.bootstrap',
-    "DefaultResourceLoader": 'loushang.coding.resources.runtime',
+    "DefaultResourceLoader": ("loushang.coding.resources.runtime", "CodingResourceLoader"),
     "ExtensionFlagValues": 'loushang.coding.composition.bootstrap',
     "HeadlessApprovalMode": "loushang.harness.config.agent",
     "INSPECT_IMPORT_GRAPH_TOOL_NAME": "loushang.coding.arch",
@@ -84,20 +84,14 @@ _EXPORTS = {
     "register_coding_arch_tools": "loushang.coding.arch",
     "resolve_coding_composition_set": 'loushang.coding.composition.sets',
 }
-_ALIASES = {"DefaultResourceLoader": "CodingResourceLoader"}
 
 def __getattr__(name: str) -> _Any:
-    """Resolve an original owner object and cache only successful lookups."""
-    try:
-        module_name = _EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(
-            f"module {__name__!r} has no attribute {name!r}"
-        ) from exc
-    value = getattr(_import_module(module_name), _ALIASES.get(name, name))
-    globals()[name] = value
-    return value
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from KeyError(name)
 
+    from loushang.harness.sdk_surface import resolve_sdk_export
+
+    return resolve_sdk_export(name, _EXPORTS, globals())
 
 
 def __dir__() -> list[str]:

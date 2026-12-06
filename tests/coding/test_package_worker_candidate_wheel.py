@@ -29,13 +29,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
-)
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
-import loushang.coding.package.product_worker_history_checkpoint as checkpoint_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
@@ -68,7 +64,7 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.external_worker_wheel import CodingExternalWorkerWheelError
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
@@ -152,12 +148,12 @@ from loushang.coding.package.product_worker_pending_host import (
     prepare_coding_product_worker_pending_session_inputs,
 )
 from loushang.coding.package.product_worker_policy import (
+    _DERIVE_SELECTED_WORKER_POLICY,
     CodingWorkerNativeClosureReadError,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
     CodingWorkerPolicySelectionError,
     coding_worker_session_scope_id,
-    derive_coding_selected_worker_policy,
 )
 from loushang.coding.package.product_worker_posix_gc_history import (
     CodingPosixWorkerGcHistoryAuthority,
@@ -215,11 +211,8 @@ from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournalError,
 )
 from loushang.coding.package.product_worker_start_gate_recovery import (
+    _GATED_RECOVERY,
     CodingWorkerGatedRecoveryError,
-    repair_coding_product_worker_orphan_runtime,
-    review_coding_product_worker_gated_recovery,
-    review_coding_product_worker_orphan_runtime,
-    settle_coding_product_worker_gated_attempt,
 )
 from loushang.coding.package.product_worker_turn_tool import (
     CODING_WORKER_QUERY_TOOL_NAME,
@@ -364,6 +357,9 @@ from loushang.harness.transcript.discovery import (
 )
 from loushang.harness.worker._native_profile_bridge import (
     _bind_posix_static_contained_product_worker_profile,
+)
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerHistorySegmentError,
 )
 from loushang.harness.worker.activation_state_journal import (
     WorkerActivationStateJournalError,
@@ -827,7 +823,7 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
             )
             boot_patch.start()
 
-        orphan = review_coding_product_worker_orphan_runtime(
+        orphan = _GATED_RECOVERY.review_orphan(
             product, attempt_id=gate.attempt_id
         )
         assert orphan.repair_candidate
@@ -838,7 +834,7 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
             == "posix-static-query-contained-elf-v1"
         )
         with pytest.raises(PackageEpochRuntimeLeaseRegistryError) as unsettled:
-            review_coding_product_worker_gated_recovery(
+            _GATED_RECOVERY.review(
                 product, attempt_id=gate.attempt_id
             )
         assert unsettled.value.code == "package_epoch_lease_orphaned"
@@ -846,10 +842,10 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
             settle_coding_product_worker_crash_c5(
                 product, attempt_id=gate.attempt_id
             )
-        assert repair_coding_product_worker_orphan_runtime(
+        assert _GATED_RECOVERY.repair_orphan(
             product, expected_review=orphan
         ) == orphan.orphan_lease
-        review = review_coding_product_worker_gated_recovery(
+        review = _GATED_RECOVERY.review(
             product, attempt_id=gate.attempt_id
         )
         if prior_boot:
@@ -862,7 +858,7 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
         with pytest.raises(CodingWorkerPayloadMaterializationError) as premature:
             repair_coding_product_worker_payload_debt(product, expected_plan=plan)
         assert premature.value.code == "coding_worker_payload_process_unsettled"
-        settled = settle_coding_product_worker_gated_attempt(
+        settled = _GATED_RECOVERY.settle(
             product, expected_review=review, expected_plan=plan
         )
         assert settled.process_settled
@@ -1162,13 +1158,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     source = tmp_path / f"{_PLUGIN}-{_VERSION}-{_TAG}.whl"
     if protocol_worker:
@@ -5322,7 +5319,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 )
                 assert reopened_gate.identity is not None
                 assert worker_native_group_absent_after_restart(reopened_gate.identity)
-                gated_recovery = review_coding_product_worker_gated_recovery(
+                gated_recovery = _GATED_RECOVERY.review(
                     reopened_product, attempt_id=attempt_id
                 )
                 assert gated_recovery.gate_record == reopened_gate
@@ -5338,7 +5335,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     and reopened_attempt.phase in {"failed", "fenced"}
                 )
                 with pytest.raises(CodingWorkerGatedRecoveryError) as no_settlement:
-                    settle_coding_product_worker_gated_attempt(
+                    _GATED_RECOVERY.settle(
                         reopened_product,
                         expected_review=gated_recovery,
                         expected_plan=preview_coding_product_worker_payload_debt(
@@ -5349,7 +5346,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     "coding_worker_gated_recovery_unproven"
                 )
                 if native_mode == "installed-release":
-                    fresh_recovery = review_coding_product_worker_gated_recovery(
+                    fresh_recovery = _GATED_RECOVERY.review(
                         reopened_product, attempt_id=fresh_attempt
                     )
                     assert fresh_recovery.gate_record is not None
@@ -5362,7 +5359,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     crash_plan = preview_coding_product_worker_payload_debt(
                         reopened_product, attempt_id=crash_attempt
                     )
-                    crash_review = review_coding_product_worker_gated_recovery(
+                    crash_review = _GATED_RECOVERY.review(
                         reopened_product, attempt_id=crash_attempt
                     )
                     assert crash_review.same_boot_settlement_candidate
@@ -5372,13 +5369,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             "worker_native_group_status_after_restart",
                             lambda _: "present",
                         )
-                        live_review = review_coding_product_worker_gated_recovery(
+                        live_review = _GATED_RECOVERY.review(
                             reopened_product, attempt_id=crash_attempt
                         )
                         assert live_review.group_status == "present"
                         assert not live_review.settlement_candidate
                         with pytest.raises(CodingWorkerGatedRecoveryError) as live:
-                            settle_coding_product_worker_gated_attempt(
+                            _GATED_RECOVERY.settle(
                                 reopened_product,
                                 expected_review=live_review,
                                 expected_plan=crash_plan,
@@ -5393,7 +5390,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         == crash_review.attempt_record
                     )
                     with pytest.raises(CodingWorkerGatedRecoveryError) as wrong_debt:
-                        settle_coding_product_worker_gated_attempt(
+                        _GATED_RECOVERY.settle(
                             reopened_product,
                             expected_review=crash_review,
                             expected_plan=preview_coding_product_worker_payload_debt(
@@ -5404,7 +5401,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         "coding_worker_gated_recovery_attempt_mismatch"
                     )
                     with pytest.raises(CodingWorkerGatedRecoveryError) as stale_review:
-                        settle_coding_product_worker_gated_attempt(
+                        _GATED_RECOVERY.settle(
                             reopened_product,
                             expected_review=replace(
                                 crash_review, native_closure_current=False
@@ -5415,7 +5412,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         "coding_worker_gated_recovery_review_stale"
                     )
                     with pytest.raises(CodingWorkerGatedRecoveryError) as wrong_receipt:
-                        settle_coding_product_worker_gated_attempt(
+                        _GATED_RECOVERY.settle(
                             reopened_product,
                             expected_review=crash_review,
                             expected_plan=replace(
@@ -5444,7 +5441,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             service_group_module, "_read_file", changed_boot_read
                         )
                         changed_boot_review = (
-                            review_coding_product_worker_gated_recovery(
+                            _GATED_RECOVERY.review(
                                 reopened_product, attempt_id=crash_attempt
                             )
                         )
@@ -5470,7 +5467,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             with pytest.raises(
                                 OSError, match="settlement interruption"
                             ):
-                                settle_coding_product_worker_gated_attempt(
+                                _GATED_RECOVERY.settle(
                                     reopened_product,
                                     expected_review=changed_boot_review,
                                     expected_plan=crash_plan,
@@ -5481,11 +5478,11 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         assert interrupted is not None
                         assert interrupted.phase == "failed"
                         assert interrupted.failure_code == "coding_worker_host_lost"
-                        retry_review = review_coding_product_worker_gated_recovery(
+                        retry_review = _GATED_RECOVERY.review(
                             reopened_product, attempt_id=crash_attempt
                         )
                         assert retry_review.prior_boot_settlement_candidate
-                        settled_crash = settle_coding_product_worker_gated_attempt(
+                        settled_crash = _GATED_RECOVERY.settle(
                             reopened_product,
                             expected_review=retry_review,
                             expected_plan=crash_plan,
@@ -5861,11 +5858,11 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     observer.close()
                 registry = recovered_product.epoch_runtime.registry
                 with pytest.raises(PackageEpochRuntimeLeaseRegistryError) as orphan:
-                    review_coding_product_worker_gated_recovery(
+                    _GATED_RECOVERY.review(
                         recovered_product, attempt_id=independent_attempt
                     )
                 assert orphan.value.code == "package_epoch_lease_orphaned"
-                orphan_review = review_coding_product_worker_orphan_runtime(
+                orphan_review = _GATED_RECOVERY.review_orphan(
                     recovered_product, attempt_id=independent_attempt
                 )
                 assert orphan_review.repair_candidate
@@ -5881,12 +5878,12 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         "_read_receipt",
                         lambda *_args, **_kwargs: None,
                     )
-                    missing_receipt = review_coding_product_worker_orphan_runtime(
+                    missing_receipt = _GATED_RECOVERY.review_orphan(
                         recovered_product, attempt_id=independent_attempt
                     )
                     assert not missing_receipt.repair_candidate
                     with pytest.raises(CodingWorkerGatedRecoveryError) as missing:
-                        repair_coding_product_worker_orphan_runtime(
+                        _GATED_RECOVERY.repair_orphan(
                             recovered_product, expected_review=missing_receipt
                         )
                     assert missing.value.code == (
@@ -5898,17 +5895,17 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         "worker_native_group_status_after_restart",
                         lambda _: "present",
                     )
-                    live_review = review_coding_product_worker_orphan_runtime(
+                    live_review = _GATED_RECOVERY.review_orphan(
                         recovered_product, attempt_id=independent_attempt
                     )
                     assert not live_review.repair_candidate
                     with pytest.raises(CodingWorkerGatedRecoveryError) as live:
-                        repair_coding_product_worker_orphan_runtime(
+                        _GATED_RECOVERY.repair_orphan(
                             recovered_product, expected_review=live_review
                         )
                     assert live.value.code == ("coding_worker_orphan_runtime_unproven")
                 with pytest.raises(CodingWorkerGatedRecoveryError) as stale:
-                    repair_coding_product_worker_orphan_runtime(
+                    _GATED_RECOVERY.repair_orphan(
                         recovered_product,
                         expected_review=replace(orphan_review, orphan_lease=None),
                     )
@@ -5992,7 +5989,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     }
                 }
                 assert registry.review_orphans(store_id=registry.store_id) == ()
-                independent_review = review_coding_product_worker_gated_recovery(
+                independent_review = _GATED_RECOVERY.review(
                     recovered_product, attempt_id=independent_attempt
                 )
                 assert independent_review.same_boot_settlement_candidate
@@ -6548,7 +6545,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             operation_id="checkpoint-interrupted-revoke",
             expected_generation=latest_opt_in.generation,
         )
-        monkeypatch.setattr(checkpoint_module, "_MAX_ACTIVE_RECORDS", 1)
+        monkeypatch.setattr(checkpoint_history_module, "_MAX_ACTIVE_RECORDS", 1)
         original_seal = checkpoint_commands_module.seal_coding_worker_active_segment
 
         def interrupt_after_checkpoint_seal(
@@ -8045,13 +8042,14 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -8307,7 +8305,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                     "coding_worker_dependency_activation_unsupported"
                 )
                 with pytest.raises(CodingWorkerPolicySelectionError) as unsupported:
-                    derive_coding_selected_worker_policy(
+                    _DERIVE_SELECTED_WORKER_POLICY(
                         runtime=runtime,
                         product_policy=policy,
                         selected=selected,
@@ -8611,7 +8609,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 assert allowed.opt_in == opt_in
 
                 def derive(candidate_opt_in: CodingWorkerOptInV1 | None):
-                    return derive_coding_selected_worker_policy(
+                    return _DERIVE_SELECTED_WORKER_POLICY(
                         runtime=runtime,
                         product_policy=policy,
                         selected=selected,
@@ -8623,7 +8621,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
 
                 assert derive(None) is None
                 with pytest.raises(CodingWorkerPolicySelectionError) as foreign_session:
-                    derive_coding_selected_worker_policy(
+                    _DERIVE_SELECTED_WORKER_POLICY(
                         runtime=runtime,
                         product_policy=policy,
                         selected=selected,
@@ -8637,7 +8635,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                     == "coding_worker_product_selection_invalid"
                 )
                 with pytest.raises(CodingWorkerPolicySelectionError) as wrong_native:
-                    derive_coding_selected_worker_policy(
+                    _DERIVE_SELECTED_WORKER_POLICY(
                         runtime=runtime,
                         product_policy=policy,
                         selected=selected,
@@ -8866,7 +8864,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 assert kill_switch_policy.kill_switch_generation == 1
                 assert kill_switch_policy.fingerprint != worker_policy.fingerprint
                 with pytest.raises(CodingWorkerPolicySelectionError) as stale_trust:
-                    derive_coding_selected_worker_policy(
+                    _DERIVE_SELECTED_WORKER_POLICY(
                         runtime=runtime,
                         product_policy=replace(
                             policy, policy_revision="changed-policy:2"
@@ -9235,13 +9233,14 @@ def test_worker_payload_gc_scan_keeps_original_product_root_during_swap(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9296,13 +9295,14 @@ def test_worker_package_gc_refuses_unsettled_history_without_payload(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9451,13 +9451,14 @@ def test_worker_package_gc_refuses_compacted_c5_attempt_without_gate(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9549,13 +9550,14 @@ def test_worker_history_review_refuses_swapped_product_state_root(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9647,13 +9649,14 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -9891,13 +9894,14 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -10180,13 +10184,14 @@ def test_unmarked_worker_payload_review_is_bounded_and_read_only(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -10315,13 +10320,14 @@ def test_unmarked_worker_payload_repair_resumes_exact_partial_deletion(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

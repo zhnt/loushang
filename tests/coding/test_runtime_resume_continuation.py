@@ -533,7 +533,8 @@ def test_root_owns_native_resume_preparation_and_delivery(tmp_path, monkeypatch,
                         await root.dispose_session_runtime()
                         assert candidate.session_manager._lifecycle_session._disposed
                 elif mode == "stale":
-                    await root.new_session(cwd=str(tmp_path))
+                    current = await root.new_session(cwd=str(tmp_path))
+                    assert type(candidate.session_manager) is type(current.session_manager)
                     with pytest.raises(PreparedSessionOperationStateError):
                         await prepared.consume()
                     assert root.current_session is not candidate

@@ -25,6 +25,7 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_product import (
+    CodingBaseProductSessionAssembly,
     compile_coding_base_product_selection,
 )
 from loushang.coding.composition.capabilities import (
@@ -163,7 +164,9 @@ from loushang.harness.bootstrap import (
 )
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.diagnostics.types import StartupCheckResult
+from loushang.harness.diagnostics.runtime_provenance import (
+    observe_startup_runtime_identity,
+)
 from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
@@ -172,10 +175,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.packages.materializer import (
-    GitPackageMaterializerBackend,
-    resolve_session_package_install_root,
-)
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
@@ -249,9 +248,6 @@ from loushang.harness.workspace.process.language_server_discovery import (
 
 if TYPE_CHECKING:
     from loushang.coding.composition.base_plugin import CodingBasePluginSessionAssembly
-    from loushang.coding.composition.base_product import (
-        CodingBaseProductSessionAssembly,
-    )
     from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionAssembly,
         CodingCapabilityPluginCompositionRequest,
@@ -516,17 +512,15 @@ def _create_agent_session(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
-    services = services or create_services()
-
-    configure_session_skill_discovery(
-        services, session_manager.get_cwd, session_manager._hosted_workspace,
-    )
-    resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
-        session_manager, _canonical_coding_composition_set(composition_set),
+    resolved_composition_set, workspace_services = _COMPOSITION_STARTUP.prepare_workspace_startup_choice(
+        session_manager, lambda: _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
         resolve=resolve_coding_composition_set,
         services=services,
         load_services=create_services,
+        configure_workspace=lambda current: configure_session_skill_discovery(
+            current, session_manager.get_cwd, session_manager._hosted_workspace,
+        ),
         infer_current=(
             lambda current: infer_coding_composition_set(
                 current.settings_manager.get_settings().capabilities
@@ -542,7 +536,6 @@ def _create_agent_session(
             if _resume_bootstrap_admission is not None else None
         ),
     )
-    services = resolved_services
     resolved_invocation_profile = (
         canonical_coding_agent_invocation_product_profile(invocation_product_profile)
         if invocation_product_profile is not None
@@ -573,21 +566,21 @@ def _create_agent_session(
         custom_composition=initial_resource_catalog_product_composition_assembly,
         delegated_profile=delegated_execution_profile,
         allowed_tools=allowed_tool_names, approval=approval_resolver,
-        read_settings=lambda: services.settings_manager,
+        read_settings=lambda: workspace_services.settings_manager,
     )
     legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
-        services.settings_manager,
+        workspace_services.settings_manager,
         CODING_LSP_CAPABILITY,
     )
     arch_mode = coding_capability_mount_mode(
-        services.settings_manager,
+        workspace_services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
     lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
         config_paths=lambda: coding_lsp_config_paths(
-            services.settings_manager, workspace_root=session_manager.get_cwd(),
+            workspace_services.settings_manager, workspace_root=session_manager.get_cwd(),
         ),
         discover=lambda **options: discover_lsp_catalog(**options).definitions,
         baseline_environment=lsp_baseline_environment,
@@ -611,11 +604,10 @@ def _create_agent_session(
         worker_selected=worker_candidate_plugin_id is not None,
         changed=CodingResourceCatalogAdmissionError,
     )
-    if "coding.lsp.default" in capability_startup.enabled and lsp_read_text is not None:
-        raise ValueError("Coding LSP reads only through harness.workspace")
-
     initial_lsp_configuration, deferred_lsp_configuration = lsp_discovery.bind_configurations(
         CodingLspPluginConfigV1.from_runtime_inputs, eager="coding.lsp.default" in capability_startup.eager,
+        enabled="coding.lsp.default" in capability_startup.enabled, reader_override=lsp_read_text,
+        workspace_reader_error="Coding LSP reads only through harness.workspace",
     )
 
     def load_subagent_profile():
@@ -635,7 +627,7 @@ def _create_agent_session(
         load_subagents=load_subagent_profile if enable_multiagent else None,
     )
     resolved_package_materializer = package_startup.resolve_materializer(
-        lambda: _default_package_materializer(session_manager),
+        session_manager, materializer_type=PackageMaterializer,
     )
     session_id = session_manager.get_header().conversation_id
     product_workspace_witness = bind_coding_product_workspace_witness(
@@ -682,18 +674,8 @@ def _create_agent_session(
             session_owner_id=_session_manager_plugin_owner_id(session_manager),
         )
 
-    managed = prepare_managed_plugins(
-        session_manager=session_manager, services=services, session_id=session_id,
-        package_startup=package_startup,
-        capability_startup=capability_startup,
-        resolved_package_materializer=resolved_package_materializer,
-        ephemeral_prefix="loushang-coding-plugin-",
-        prepare_primary=prepare_primary if use_managed_base else None,
-        clock=coding_plugin_clock,
-    )
-
     initial_catalog = InitialCatalogHandoff(
-        services=services, session_manager=session_manager,
+        services=workspace_services, session_manager=session_manager,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
@@ -704,7 +686,6 @@ def _create_agent_session(
         startup_tools=startup_tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         package_startup=package_startup,
-        managed=managed,
         capability_startup=capability_startup,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
@@ -723,8 +704,6 @@ def _create_agent_session(
             directory_factory=_ExplicitTemporaryDirectory,
         ),
     )
-
-    coding_base_plugin_assembly = initial_catalog.base_assembly
 
     capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
         "coding.lsp.default": initial_lsp_configuration,
@@ -753,7 +732,7 @@ def _create_agent_session(
             and error.code == "coding_capability_plugins_management_disabled"
         ),
         open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
-            session_plugin_lifecycle_layout(session_manager), services.settings_manager,
+            session_plugin_lifecycle_layout(session_manager), workspace_services.settings_manager,
         ),
     )
 
@@ -773,6 +752,7 @@ def _create_agent_session(
         prepare_capabilities=partial(
             package_catalog._prepare_fenced_capabilities,
             session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+            complete=lambda base, preparation: (base, preparation),
         ),
         require_capabilities=_resume_plugin_parents is not None,
         private_cleanup_label="Coding Product Arch private-state cleanup",
@@ -809,6 +789,7 @@ def _create_agent_session(
     ) -> AgentSession:
         return build(
             coding_capability_plugin_assembly=capability_plugin_assembly,
+            coding_base_plugin_assembly=initial_catalog.base_assembly,
             coding_base_plugin_session_assembly=base_plugin_session_assembly,
             coding_base_product_session_assembly=product_base_session_assembly,
             coding_external_data_product_compilation=evidence.external,
@@ -820,6 +801,7 @@ def _create_agent_session(
         )
 
     create_session = initial_catalog.bind_catalog_workspace_session(
+        product_base_type=CodingBaseProductSessionAssembly,
         defaults=CODING_SESSION_TOOL_DEFAULTS,
         allowed_tools=allowed_tool_names,
         requested_active_tools=active_tool_names, has_model_override=model is not None,
@@ -838,7 +820,6 @@ def _create_agent_session(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             package_materializer=resolved_package_materializer, output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-            coding_base_plugin_assembly=coding_base_plugin_assembly,
             coding_product_workspace_witness=product_workspace_witness,
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=resolved_composition_set,
@@ -871,7 +852,7 @@ def _create_agent_session(
 
         return (
             CodingSubagentFactory, install_coding_multiagent_session,
-            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=services.exec_service),
+            lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=workspace_services.exec_service),
         )
 
     construction_binding = replace(
@@ -911,6 +892,16 @@ def _create_agent_session(
                 ),
                 load_subagents=load_subagent_bindings,
             ),
+        ),
+        prepare_managed=partial(
+            prepare_managed_plugins,
+            session_manager=session_manager, services=workspace_services, session_id=session_id,
+            package_startup=package_startup,
+            capability_startup=capability_startup,
+            resolved_package_materializer=resolved_package_materializer,
+            ephemeral_prefix="loushang-coding-plugin-",
+            prepare_primary=prepare_primary if use_managed_base else None,
+            clock=coding_plugin_clock,
         ),
         restore_history=restore_history,
         blocked_image_placeholder="Image reading is disabled.",
@@ -1209,17 +1200,6 @@ def create_agent_session_result(
     )
 
 
-def _default_package_materializer(
-    session_manager: SessionManager,
-) -> PackageMaterializer:
-    return PackageMaterializer(
-        install_root=resolve_session_package_install_root(
-            session_dir=session_manager.get_session_dir(),
-            cwd=session_manager.get_cwd(),
-        ),
-        backend=GitPackageMaterializerBackend(),
-    )
-
 
 def _coding_capability_plugin_state_root(
     session_manager: SessionManager,
@@ -1228,18 +1208,6 @@ def _coding_capability_plugin_state_root(
 ) -> Path:
     relative_path = coding_session_plugin_state_relative_path(session_id)
     return session_manager.get_session_dir() / relative_path
-
-
-def _source_identity_startup_check(cwd: str) -> StartupCheckResult:
-    return StartupCheckResult(
-        name="executable_source_identity",
-        ok=True,
-        code="executable_source_identity",
-        level="info",
-        message="Executable and import source identity captured.",
-        source_path=Path(__file__).resolve(strict=False),
-        details=coding_runtime_identity(cwd=cwd),
-    )
 
 
 _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
@@ -1251,7 +1219,10 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
     product_id=CODING_PRODUCT_ID,
     bind_capabilities=partial(prepare_session_resource_candidate, CODING_CAPABILITY_PROFILE),
     create_extension_runtime=lambda bundle: ExtensionRunner(bundle.extensions),
-    source_identity_check=_source_identity_startup_check,
+    source_identity_check=partial(
+        observe_startup_runtime_identity, source_path=Path(__file__),
+        collect_identity=lambda cwd: coding_runtime_identity(cwd=cwd),
+    ),
     list_tool_definitions=lambda runner: runner.list_tool_definitions(),
     get_tool_source_info=lambda runner, name: runner.get_tool_source_info(name),
     resolve_session_capability_profile=lambda runner: (

@@ -13,18 +13,6 @@ from loushang.harness.worker.history._checkpoint_commands import (
     CheckpointCommands,
 )
 from loushang.harness.worker.history._checkpoint_history import (
-    _MAX_ACTIVE_RECORDS as _MAX_ACTIVE_RECORDS,
-)
-from loushang.harness.worker.history._checkpoint_history import (
-    _MAX_RECORD_BYTES as _MAX_RECORD_BYTES,
-)
-from loushang.harness.worker.history._checkpoint_history import (
-    _MAX_SEGMENT_BYTES as _MAX_SEGMENT_BYTES,
-)
-from loushang.harness.worker.history._checkpoint_history import (
-    _STEM as _STEM,
-)
-from loushang.harness.worker.history._checkpoint_history import (
     CheckpointHistory,
 )
 
@@ -75,13 +63,7 @@ __all__ = [
 def _checkpoint_commands() -> CheckpointCommands[
     CodingWorkerHistoryCheckpointV1, CodingWorkerCheckpointAnchorV1
 ]:
-    return CheckpointCommands(
-        _CHECKPOINT_HISTORY,
-        _SNAPSHOT_HISTORY,
-        _MAX_RECORD_BYTES,
-        _MAX_SEGMENT_BYTES,
-        _MAX_ACTIVE_RECORDS,
-    )
+    return CheckpointCommands(_CHECKPOINT_HISTORY, _SNAPSHOT_HISTORY)
 
 
 _PRODUCT_CHECKPOINTS = PosixProductWorkerCheckpoints(

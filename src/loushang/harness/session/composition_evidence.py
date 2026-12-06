@@ -283,13 +283,13 @@ def _capture_worker_startup_selection(
     plugin_id: str,
     receipt: ProductWorkerActivationReceiptV1,
     existing_startup: dict[str, object] | None,
-    max_files: int,
-    max_total_bytes: int,
     failure: Callable[[str], RuntimeError],
 ) -> PackageProductSelectedPluginManifestV1:
-    selected_worker = runtime.capture_selected_plugin_manifest_for(
-        plugin_id, max_files=max_files, max_total_bytes=max_total_bytes
+    from loushang.harness.package_product.product_worker_candidate import (
+        _capture_selected_worker_manifest,
     )
+
+    selected_worker = _capture_selected_worker_manifest(runtime, plugin_id)
 
     if (
         selected_worker.snapshot.root_ref.artifact_digest
@@ -895,21 +895,25 @@ class CompositionStartupEvidence:
             raise ValueError(f"{self.label} composition set must be a canonical plan")
         return canonical
 
-    def prepare_startup_choice(
+    def prepare_workspace_startup_choice(
         self,
         transcript: ProductTranscriptSession,
-        requested: _ChoiceT,
+        read_requested: Callable[[], _ChoiceT],
         *,
         explicit: bool,
         resolve: Callable[[str], _ChoiceT],
         services: _ServicesT | None,
         load_services: Callable[[], _ServicesT],
+        configure_workspace: Callable[[_ServicesT], None],
         infer_current: Callable[[_ServicesT], str] | None,
         settings_changed: str,
         bind: Callable[[_ChoiceT], _ChoiceT],
         require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
     ) -> tuple[_ChoiceT, _ServicesT]:
-        """Rejoin the historical choice and current admission before startup."""
+        """Prepare workspace-bound services before admitting and pinning the choice."""
+        services = services or load_services()
+        configure_workspace(services)
+        requested = read_requested()
         identity = self.read_header(transcript.get_header().metadata)
         if identity is not None and not explicit:
             requested = resolve(identity[0])

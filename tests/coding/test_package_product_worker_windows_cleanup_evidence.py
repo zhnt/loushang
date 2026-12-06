@@ -8,9 +8,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from loushang.coding.package.product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-)
 
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
@@ -28,6 +25,9 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
 )
 from loushang.harness.worker._native_profile_bridge import (
     _WindowsNativeContainmentSettlementWitness,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
 )
 from tests.harness.worker.test_native_profile_bridge import _windows_profile_context
 

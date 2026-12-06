@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import TypeAlias
 
-from loushang.harness.journal._rooted_io import RootedFile as RootedFile
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._read_v2 import (

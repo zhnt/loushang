@@ -13,11 +13,9 @@ from importlib.metadata import version
 from pathlib import Path
 
 from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists,
-)
-from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     _workspace_scope_id,
+    coding_fenced_product_exists,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._application_runtime import (

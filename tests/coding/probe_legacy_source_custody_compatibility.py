@@ -24,7 +24,7 @@ from loushang.coding.composition.bootstrap import create_agent_session, create_s
 from loushang.coding.composition.provenance import startup_composition_record
 from loushang.coding.package import builtin_wheel as wheel
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_revisions import (
     open_coding_product_builtin_resolution,
@@ -310,8 +310,9 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
 
     with monkeypatch.context() as seed:
         seed.setattr(wheel._product_source_files, "build_installed_wheel", build_retained)
-        cutover_and_bootstrap_coding_package_product(
-            layout, settings, namespace_id="8" * 64, **runtime
+        _FRESH_BOOTSTRAP.first_cutover(
+            layout, settings, namespace_id="8" * 64, **runtime,
+            windows_candidate=False,
         )
         with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
             product = app.runtime_owner.product_owner

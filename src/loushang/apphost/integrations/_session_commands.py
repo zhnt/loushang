@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
-from typing import TYPE_CHECKING, Any, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, cast
 
 from loushang.ai.model import normalize_model_selection
 from loushang.ai.model.selection import is_usable_model_selection
@@ -62,7 +62,13 @@ class HostedSessionCommands(Generic[SessionT]):
             if isinstance(item, CommandDescriptor)
         )
 
+    def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
+        return None
+
     def _mode(self, name: str, args: str = "") -> str | None:
+        product_mode = self._product_command_mode(name, args)
+        if product_mode is not None:
+            return product_mode
         if name == "tools" and not args.strip():
             return "read"
         return _HOSTED.get(name)
@@ -168,6 +174,17 @@ class HostedSessionCommands(Generic[SessionT]):
     def _invoke(
         self, name: str, args: str
     ) -> tuple[Coroutine[Any, Any, CommandExecutionResult | None], bool]:
+        product_mode = self._product_command_mode(name, args)
+        if product_mode is not None:
+            binding = self._session._product_session_commands().get(name)
+            if binding is None:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            _, execute = binding
+
+            async def invoke_product() -> CommandExecutionResult | None:
+                return cast("CommandExecutionResult | None", await execute(args))
+
+            return invoke_product(), product_mode == "session"
         return (
             self._session._composition.command_controller.execute_builtin_command_async(
                 name, args

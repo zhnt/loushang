@@ -21,16 +21,10 @@ def open_coding_workspace_settings(
     project_settings_path: str | Path | None = None,
 ) -> SettingsManager:
     """Bind Coding's settings locations to the shared SettingsManager."""
-    global_path = (
-        Path(global_settings_path)
-        if global_settings_path is not None
-        else default_global_settings_path()
-    )
-    if project_settings_path is not None:
-        project_settings_path = Path(project_settings_path)
-    elif workspace:
-        project_settings_path = default_project_settings_path(workspace)
-    return SettingsManager(
-        global_settings_path=global_path,
+    return SettingsManager.for_workspace(
+        workspace,
+        default_global_path=default_global_settings_path,
+        default_project_path=default_project_settings_path,
+        global_settings_path=global_settings_path,
         project_settings_path=project_settings_path,
     )

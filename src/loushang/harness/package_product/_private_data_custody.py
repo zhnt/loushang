@@ -848,7 +848,6 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveR
     _retention: BackupRetentionProjection
     _archive_io: PrivatePosixTreeIO
     _archive_codec: PrivateArchiveCodec[S, _RetainedArchiveReceiptT]
-    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
     _expiry_events: Callable[[Path], tuple[PrivateDataBackupExpiryEventWire, ...]]
 
     @classmethod
@@ -882,7 +881,7 @@ class PosixProductBackupReadSource(Generic[_SessionLayoutT, S, _RetainedArchiveR
         return self._retention.read_posix(
             self.epoch_runtime, self.layout,
             installation_key=self._roots.installation_key,
-            parent_for=partial(self._archive_parent_for, self.layout),
+            parent_for=partial(self._roots.backup_parent, self.layout),
             read_expiry=self._expiry_events, io=self._archive_io,
             codec=self._archive_codec, label=self._roots.label,
         )
@@ -1211,7 +1210,7 @@ class WindowsProductBackup(
             read_expiry=self._expiry_history, label=self._targets.label,
         )
 
-    def _retain_backup(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
+    def retain(self, key: PluginInstallationKeyV1) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         source_root = self._root_for(key)
@@ -1226,16 +1225,16 @@ class WindowsProductBackup(
                 package_root=self.layout.package_root,
             )
 
-    def _verify_backup(self, key: PluginInstallationKeyV1, backup_id: str) -> _RetainedArchiveReceiptT:
+    def verify(self, key: PluginInstallationKeyV1, backup_id_value: str) -> _RetainedArchiveReceiptT:
         targets = self._targets
         offline = targets.hold_read(self.layout, self.product)
         self._root_for(key)
         label = targets.roots.label
-        if not _is_backup_id(backup_id):
+        if not _is_backup_id(backup_id_value):
             raise ValueError(f"{label} backup ID is invalid")
         with offline, WindowsPrivateDirectoryAcl() as acl:
             require_private_backup_installation_history(self.product, key, label=label)
-            return self._archive_io.verify_retained(self._backup_parent(key), backup_id, key, acl)
+            return self._archive_io.verify_retained(self._backup_parent(key), backup_id_value, key, acl)
 
 
 _BorrowedRestoreT = TypeVar("_BorrowedRestoreT")
@@ -1445,7 +1444,7 @@ class PosixPrivateDataReadCustody(
     desired_state: PluginDesiredStateLedger
 
     if TYPE_CHECKING:
-        _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+        _roots: ClassVar[PrivateDataInstallationRoots[Any]]
         _backup_io: PrivatePosixTreeIO
         _backup_codec: PrivateArchiveCodec[_RestoreSourceT, R]
         _deletion_history: Callable[[Path], _PosixDeletionPreview]
@@ -1457,11 +1456,11 @@ class PosixPrivateDataReadCustody(
         _expiry_plan_type: type[_ExpiryPlanT]
 
     @classmethod
-    def _acquire_read_authority(
-        cls, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
-        *, roots: PrivateDataInstallationRoots[_SessionLayoutT],
+    def open(
+        cls, *, layout: _SessionLayoutT, workspace: Path, workspace_identity: tuple[int, int],
     ) -> Self:
         """Transfer the original read-only epoch once the reader is current."""
+        roots = cls._roots
         label = roots.label
         assert_private_read_workspace(workspace, workspace_identity, label=label)
         if layout != roots.layout_for_workspace(workspace):

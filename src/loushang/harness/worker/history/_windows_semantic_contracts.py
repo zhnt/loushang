@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Protocol
 
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
 )
@@ -13,7 +15,10 @@ from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.history._activation import _RetainedAttemptFields
 from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
 from loushang.harness.worker.history._receipts import _ReceiptRecordMethods
-from loushang.harness.worker.history._windows_recovery import WindowsRecoveryAttemptV1
+from loushang.harness.worker.history._windows_recovery import (
+    WindowsRecoveryAttemptV1,
+    _WindowsOfflineRecoveryMethods,
+)
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 
 
@@ -68,47 +73,27 @@ class _WorkerBackupObservationFacts(Protocol):
     def references(self) -> tuple[object, ...]: ...
 
 
-class _RecoveryFacts(Protocol):
-    @property
-    def store_id(self) -> str: ...
-    @property
-    def lease_owner_revision(self) -> int: ...
-    @property
-    def gc_reservation_revision(self) -> int: ...
-    @property
-    def worker_backup_observations(
-        self,
-    ) -> tuple[_WorkerBackupObservationFacts, ...]: ...
-    @property
-    def gc_revision_refs(self) -> frozenset[object]: ...
-    @property
-    def retained_opt_in_operation_ids(self) -> tuple[str, ...]: ...
-    @property
-    def retained_receipt_fingerprints(self) -> tuple[str, ...]: ...
-    @property
-    def attempts(self) -> tuple[WindowsRecoveryAttemptV1, ...]: ...
-    @property
-    def opt_in_decisions(self) -> tuple[_OptInDecisionMethods, ...]: ...
-    @property
-    def receipt_records(self) -> tuple[_ReceiptRecordMethods, ...]: ...
-    @property
-    def supervisor_records(self) -> tuple[WorkerAttemptRecordV1, ...]: ...
-    @property
-    def activation_state_records(self) -> tuple[_StateRecord, ...]: ...
-    @property
-    def activation_state_revision(self) -> int: ...
-    @property
-    def activation_state_owner_present(self) -> bool: ...
-    @property
-    def retained_activation_attempts(self) -> tuple[_RetainedAttemptFields, ...]: ...
-    @property
-    def launch_intents(self) -> tuple[_LaunchIntentFacts, ...]: ...
-    @property
-    def native_provisioning_attempts(
-        self,
-    ) -> tuple[WindowsWorkerProvisioningAttemptV1, ...]: ...
-    @property
-    def native_job_absence(self) -> tuple[tuple[str, bool | None], ...]: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _RecoveryFacts(_WindowsOfflineRecoveryMethods):
+    """Snapshot assembled by the Package recovery owner under its read guards."""
+
+    __slots__ = ()
+    store_id: str
+    lease_owner_revision: int
+    attempts: tuple[WindowsRecoveryAttemptV1, ...]
+    opt_in_decisions: tuple[_OptInDecisionMethods, ...]
+    receipt_records: tuple[_ReceiptRecordMethods, ...]
+    supervisor_records: tuple[WorkerAttemptRecordV1, ...]
+    activation_state_owner_present: bool
+    activation_state_revision: int
+    retained_activation_attempts: tuple[_RetainedAttemptFields, ...]
+    native_job_absence: tuple[tuple[str, bool | None], ...]
+    gc_reservation_revision: int
+    gc_revision_refs: frozenset[PluginPackageRevisionRefV1]
+    worker_backup_observations: tuple[_WorkerBackupObservationFacts, ...]
+    activation_state_records: tuple[_StateRecord, ...] = ()
+    launch_intents: tuple[_LaunchIntentFacts, ...] = ()
+    native_provisioning_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] = ()
 
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")

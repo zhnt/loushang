@@ -32,16 +32,12 @@ from loushang.harness.plugin_management.current_preview import (
     LocalSource,
     blocked_local_plugin_discovery,
     discover_local_plugins,
-    read_local_native_fallback_metadata,
 )
 from loushang.harness.plugin_management.current_preview import (
     format_local_plugin_discovery as format_coding_local_discovery,
 )
 from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
-)
-from loushang.harness.resources._catalog_input_receipt import (
-    ResourceCatalogInputReceipt,
 )
 from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel as validate_coding_data_wheel,
@@ -98,14 +94,6 @@ def blocked_coding_local_discovery(code: str) -> dict[str, object]:
     """Return the versioned fail-closed response for a boundary refusal."""
 
     return blocked_local_plugin_discovery(_PRODUCT_ID, code)
-
-
-def _fallback_native_metadata(
-    receipt: ResourceCatalogInputReceipt,
-) -> tuple[list[dict[str, object]], set[str]]:
-    return read_local_native_fallback_metadata(
-        receipt, max_rows=_MAX_ROWS, authority_error=_NativeFallbackAuthorityError,
-    )
 
 
 __all__ = [

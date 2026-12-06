@@ -199,7 +199,12 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
     }
     fixed_work_imports = {
         "_goal_config.py": {
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_configuration",
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_roots",
+        },
+        "_repository_config.py": {
+            "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
         },
         "_goal_work.py": {execution_work + "._HostedGoalCloseout"},
         "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},

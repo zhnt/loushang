@@ -18,6 +18,7 @@ from loushang.harness.session import (
     SessionPromptRequest,
     command_execution_record_from_result,
 )
+from loushang.harness.session.operations import _bind_session_operations
 from loushang.harnesstui.commands.catalog import (
     ConversationCommandCatalog,
     SessionCommandsProvider,
@@ -370,6 +371,33 @@ def build_standard_conversation_ui_controller(
         follow_up_intent_type=FollowUpIntent,
         abort_intent_type=AbortIntent,
         quit_intent_type=QuitIntent,
+        problem_code_prefix=problem_code_prefix,
+        problem_logger=problem_logger,
+    )
+
+
+def _build_session_conversation_ui_controller(
+    *,
+    session: object,
+    runtime: object | None,
+    bind_local: Callable[[Callable[[], object]], _LocalCommandDispatcher],
+    cancel_local: Callable[[object], Awaitable[None]],
+    on_bash_record: Callable[[CommandExecutionRecord], None] | None,
+    verbose: bool,
+    problem_code_prefix: str,
+    problem_logger: Any,
+) -> ConversationUiController:
+    """Attach Session command, shell and cancellation actions together."""
+    current, operations = _bind_session_operations(session=session, runtime=runtime)
+    dispatch, abort = bind_session_command_actions(
+        current, dispatch_local=bind_local(current), cancel_local=cancel_local,
+    )
+    return build_standard_conversation_ui_controller(
+        get_operations=operations,
+        dispatch_session_command=dispatch,
+        execute_bash=bind_user_bash_executor(current, on_record=on_bash_record),
+        abort_command=abort,
+        verbose=verbose,
         problem_code_prefix=problem_code_prefix,
         problem_logger=problem_logger,
     )

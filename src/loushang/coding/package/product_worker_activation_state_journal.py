@@ -5,12 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
-from loushang.harness.worker.activation_state_journal import (
-    _CODEC as _CODEC,
-)
-from loushang.harness.worker.activation_state_journal import (
-    _FORMAT as _FORMAT,
-)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1

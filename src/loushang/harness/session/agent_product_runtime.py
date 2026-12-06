@@ -75,6 +75,7 @@ if TYPE_CHECKING:
         _DisplayedResumeHistory,
         _PublishedResumeInput,
         _ResumeCleanupSession,
+        _ResumeContinuationSession,
     )
     from loushang.harness.transcript._resume_continuation import (
         _ResumeIntentRead,
@@ -118,6 +119,7 @@ _PlanningResultT = TypeVar("_PlanningResultT")
 _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_ResumePlanRead")
+_DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
@@ -129,7 +131,7 @@ class _OwnedResumePreparation(Protocol[SessionT]):
     @property
     def consumed(self) -> bool: ...
     @property
-    def continuation(self) -> _PublishedResumeInput: ...
+    def continuation(self) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
 
 
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
@@ -362,22 +364,22 @@ class _PlanWithOwnerInputs(Protocol[_PlanningInputCo]):
 
 @dataclass(slots=True)
 class DetachedResumePlanning(
-    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT, _PlanningPolicyT],
+    Generic[_DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT, _PlanningPolicyT],
 ):
     """Own the disposable planning reference for a detached Session."""
 
     slot_factory: Callable[
-        [], _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+        [], _SessionPlanningSlot[_DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
     ]
     require_source: Callable[[], None]
     read_history: Callable[[], _PlanningHistoryT]
     read_policy: Callable[[], _PlanningPolicyT]
     configuration: Callable[
-        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, PlanningT]
+        [_PlanningPolicyT], _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, _DetachedPlanT]
     ]
-    require_plan: Callable[[PlanningT], None]
+    recovery_error: Callable[[str], RuntimeError]
     _slot: _SessionPlanningSlot[
-        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+        _DetachedPlanT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
     ] | None = field(default=None, init=False, repr=False)
 
     async def start(
@@ -397,7 +399,11 @@ class DetachedResumePlanning(
         history = self.read_history()
         await self.configuration(policy).plan(self._slot.start, history)
 
-    async def current(self) -> PlanningT:
+    async def current(self) -> _DetachedPlanT:
+        from loushang.harness.session._resume_continuation import (
+            require_first_resume_input_plan,
+        )
+
         self.require_source()
         policy = self.read_policy()
         history = self.read_history()
@@ -407,7 +413,7 @@ class DetachedResumePlanning(
             plan = slot.promote(self.read_history(), plan)
             await slot.close()
             self._slot = None
-        self.require_plan(plan)
+        require_first_resume_input_plan(plan, recovery_error=self.recovery_error)
         return plan
 
     async def close(self) -> None:
@@ -871,6 +877,7 @@ class AgentProductSessionRuntime(
         session_index_refresh_interval: float = 0.5,
         session_index_flush_delay: float = 0.25,
     ) -> None:
+        self._transcript_session_type = transcript_session_type
         self._agent_diagnostics_service = diagnostics_service
         super().__init__(
             session_dir=session_dir,
@@ -899,6 +906,7 @@ class AgentProductSessionRuntime(
     def _bind_application_transcript(
         self,
         *,
+        product_id: str,
         product_label: str,
         persist: bool,
         materialize_new_transcript: bool,
@@ -907,7 +915,7 @@ class AgentProductSessionRuntime(
         store_state_root: Path | None,
         current_session: SessionT | None,
         legacy_manager: type[TranscriptT],
-        create_owned_factory: Callable[[], AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]],
+        transcript_template: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
         bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
         product_selection: _SessionRuntimeSelectionOwner | None,
         product_selection_type: type[_SessionRuntimeSelectionOwner],
@@ -931,7 +939,14 @@ class AgentProductSessionRuntime(
         )
         if product_selection is not None and not isinstance(product_selection, product_selection_type):
             raise TypeError(f"{product_label} Product owner selection is invalid")
-        factory = create_owned_factory() if owned_transcripts else None
+        factory = (
+            transcript_template._for_layout(
+                owned_product_id=product_id,
+                store_state_root=store_state_root,
+                enroll_legacy_shared_store=enroll_legacy_shared_store,
+            )
+            if owned_transcripts else None
+        )
         self._owned_transcript_factory = factory
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()
@@ -1156,7 +1171,6 @@ class AgentProductSessionRuntime(
         self,
         *,
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
-        require_plan: Callable[[_EmbeddedPlanT], None],
         settings_manager: Callable[[], SettingsManager],
         select_plugins: Callable[[_EmbeddedPlanT, Path], tuple[Path, tuple[object, ...]]],
         select_worker: Callable[[Path], object] | None,
@@ -1167,8 +1181,12 @@ class AgentProductSessionRuntime(
         continue_input: Callable[..., Awaitable[_ContinuationT]],
     ) -> _ContinuationT:
         """Prepare the displayed plan using the original Root and Approval owner."""
+        from loushang.harness.session._resume_continuation import (
+            require_first_resume_input_plan,
+        )
+
         plan = await read_plan()
-        require_plan(plan)
+        require_first_resume_input_plan(plan, recovery_error=self._resume_delivery_error)
         workspace = Path(plan.workspace_root)
         subject_digest = self.embedded_resume_subject_digest()
         approval_owner = self.embedded_resume_approval_owner()
@@ -1264,7 +1282,7 @@ class AgentProductSessionRuntime(
         recovery_required: Callable[[str], RuntimeError],
         prepare: Callable[
             [
-                AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
+                type[TranscriptT],
                 _SessionRuntimeSelectionOwner,
                 Callable[[_EmbeddedAttemptT], None],
             ],
@@ -1279,9 +1297,8 @@ class AgentProductSessionRuntime(
     ) -> _RetainedResultT:
         """Retain the exact resumed Session until the original slot delivers it."""
         current_view = self._prepare_resume_history_view(session_ref, plan)
-        factory = self._owned_transcript_factory
         selection = self._product_owner_selection
-        if factory is None or selection is None:
+        if self._owned_transcript_factory is None or selection is None:
             raise RuntimeError(
                 f"{self._resume_view_label} requires original application Transcript and Product owners"
             )
@@ -1313,7 +1330,7 @@ class AgentProductSessionRuntime(
             nonlocal prepared_value
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
-            continuation = await prepare(factory, selection, admit)
+            continuation = await prepare(self._transcript_session_type, selection, admit)
             prepared_value = session_of(continuation), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):

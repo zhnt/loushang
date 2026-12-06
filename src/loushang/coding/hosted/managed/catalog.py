@@ -9,12 +9,9 @@ Embedded writer behavior.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
-from typing import cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
-    CanonicalTranscriptScope,
     _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
@@ -26,13 +23,6 @@ from loushang.coding.hosted.catalog import (
     _Record,
     _scope_fingerprint,
 )
-from loushang.coding.session.manager import (
-    resolve_coding_session_binding_input as _resolve_coding_binding_input,
-)
-from loushang.coding.session.manager import (
-    validate_coding_session_restored_header as _validate_coding_restored_header,
-)
-from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 
 _MAX_STORE_OBSERVATIONS = 8
@@ -63,14 +53,5 @@ class CodingManagedSessionCatalogV1(
             CodingHostedScopeV1(scope, session_root, workspace, workspace_id=workspace_id, historical_origin=historical_origin)
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
         ), owned_transcripts=True, store_state_root=store_state_root, store_root_observed=self._root_observed)
-
-    def _registered_managed_fingerprint(
-        self, scope: CanonicalTranscriptScope, original: SessionScopeV1,
-    ) -> str:
-        return replace(cast(CodingHostedScopeV1, scope), scope=original).fingerprint
-
-    def _validate_managed_header(self, header: ConversationHeader) -> None:
-        _validate_coding_restored_header(header, _resolve_coding_binding_input(True), True)
-
 
 __all__ = ["CodingManagedSessionCatalogV1"]

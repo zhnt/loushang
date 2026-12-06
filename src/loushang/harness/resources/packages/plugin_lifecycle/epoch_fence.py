@@ -942,6 +942,7 @@ PACKAGE_EPOCH_FENCE_JOURNAL_CODEC = FunctionalJournalRecordCodec(
     encoder=_encode_epoch_record,
     decoder=_decode_epoch_record,
 )
+_COMPLETE_FENCE_LOAD = JournalLoadPolicy(collect_duplicate_keys=True)
 
 
 class PackageEpochFenceJournal:
@@ -1035,14 +1036,7 @@ class PackageEpochFenceJournal:
         if not self._path.exists():
             return ()
         try:
-            _assert_no_duplicate_json_keys(self._path)
-            snapshot: JsonlSnapshot[None, PackageEpochFenceRecordV1] = load_jsonl(
-                self._path,
-                record_codec=PACKAGE_EPOCH_FENCE_JOURNAL_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-                load_policy=self._load_policy,
-            )
+            snapshot = self._read_snapshot_unlocked()
         except (JournalFileError, OSError, UnicodeError, ValueError) as exc:
             code = (
                 exc.code
@@ -1067,6 +1061,27 @@ class PackageEpochFenceJournal:
                 code="package_epoch_journal_corrupt",
             ) from exc
         return records
+
+    def _read_snapshot_unlocked(self) -> JsonlSnapshot[None, PackageEpochFenceRecordV1]:
+        def load(policy: JournalLoadPolicy) -> JsonlSnapshot[None, PackageEpochFenceRecordV1]:
+            return load_jsonl(
+                self._path,
+                record_codec=PACKAGE_EPOCH_FENCE_JOURNAL_CODEC,
+                format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                durability=self._unlocked_durability,
+                load_policy=policy,
+            )
+
+        try:
+            snapshot = load(_COMPLETE_FENCE_LOAD)
+        except (JournalFileError, ValueError):
+            pass
+        else:
+            if snapshot.duplicate_key_line is None:
+                return snapshot
+        # Incomplete and corrupt journals keep the original refusal and repair order.
+        _assert_no_duplicate_json_keys(self._path)
+        return load(self._load_policy)
 
     def _exclusive(self) -> AbstractContextManager[None]:
         return journal_file_lock(

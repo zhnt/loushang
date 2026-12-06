@@ -1305,9 +1305,19 @@ class _GoalSessionRuntime(Protocol):
 
     async def restore_session(self, session_id: str, /) -> AgentProductSession: ...
 
-    async def dispose_bound_session(self, session: AgentProductSession, /) -> None: ...
+    # The runtime's concrete Session is the one returned to this Goal.
+    async def dispose_bound_session(self, session: Any, /) -> None: ...
 
     async def dispose_session_runtime(self) -> None: ...
+
+
+class _GoalSessionRuntimeFactory(Protocol):
+    def __call__(
+        self, *, session_dir: Path, stream_fn: StreamFn | None,
+        active_tool_names: list[str], allowed_tool_names: list[str],
+        enable_multiagent: bool, tool_policy_evaluator: PolicyEvaluator | None,
+        system_prompt: str | None,
+    ) -> _GoalSessionRuntime: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -1419,10 +1429,12 @@ class _SessionGoalLifetime:
         tool_policy: PolicyEvaluator | None,
         policy_id: str,
         new_allowance: Callable[[], PlanningModelAllowance],
-        new_runtime: Callable[[Path, StreamFn | None, PolicyEvaluator | None], _GoalSessionRuntime],
+        new_runtime: _GoalSessionRuntimeFactory,
+        read_system_prompt: Callable[[], str | None],
         error_type: Callable[[Self, BaseException], BaseException],
         profile: Any,
     ) -> Self:
+        execution_profile = cls._goal_execution_profile
         if type(model_planning) is not bool:
             raise GoalError("model_planning must be an explicit boolean")
         if transcript_retained_until is not None and (
@@ -1450,7 +1462,15 @@ class _SessionGoalLifetime:
                 stream_fn = allowance.stream
                 policy_id = owner._planning_policy_id()
 
-            sdk = new_runtime(owner.data_root / "sessions", stream_fn, tool_policy)
+            sdk = new_runtime(
+                session_dir=owner.data_root / "sessions",
+                stream_fn=stream_fn,
+                active_tool_names=list(execution_profile.file_tools),
+                allowed_tool_names=[*execution_profile.file_tools, execution_profile.command_tool],
+                enable_multiagent=False,
+                tool_policy_evaluator=tool_policy,
+                system_prompt=read_system_prompt(),
+            )
             owner._sdk = sdk
             owner._session = (
                 await sdk.create_session(cwd=str(owner.workspace))

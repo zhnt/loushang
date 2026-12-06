@@ -2,27 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Coroutine, Mapping
-from typing import Any
+from collections.abc import Mapping
+from typing import Literal
 
 from loushang.apphost.integrations._session_commands import HostedSessionCommands
 from loushang.coding.lsp.commands import LSP_SESSION_COMMAND_NAME, lsp_command_mutates
 from loushang.coding.session.agent_session import AgentSession
-from loushang.harness.session import CommandExecutionResult
 
 
 class CodingHostedSessionCommands(HostedSessionCommands[AgentSession]):
-    def _mode(self, name: str, args: str = "") -> str | None:
+    def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
         if name == LSP_SESSION_COMMAND_NAME:
             return "session" if lsp_command_mutates(args) else "read"
-        return super()._mode(name, args)
-
-    def _invoke(
-        self, name: str, args: str
-    ) -> tuple[Coroutine[Any, Any, CommandExecutionResult | None], bool]:
-        if name == LSP_SESSION_COMMAND_NAME:
-            return self._session.execute_lsp_command(args), lsp_command_mutates(args)
-        return super()._invoke(name, args)
+        return None
 
     def _project_product_fields(self, data: dict[str, object]) -> None:
         if data.get("command") == LSP_SESSION_COMMAND_NAME:

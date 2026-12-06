@@ -638,7 +638,7 @@ implemented.
 | Package retention and cleanup | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageLifecycleLedger` | Durable pins, cleanup leases/attempts/repair decisions, recovery barrier, retention snapshots, and GC candidates | Retain as lifecycle evidence; PLC9D must add deletion execution/result without weakening candidate recheck |
 | Dark GC reservation and reference fence | `src/loushang/harness/plugin_management/package_gc_reservation.py::PluginPackageGcReservationJournal` and `src/loushang/harness/plugin_management/gc_fence.py::PluginPackageGcReferenceGatePort` | PLC9D2 journals exact reservation/cancellation, replays active fences, and guards opt-in desired/Instance/Package reference writers in one lock order | Retain dark; D3 needs Product-wide writer binding and downgrade exclusion before Store-owned rooted deletion; a reservation alone is not authorization |
 | Coding Product composition | `src/loushang/coding/plugin_manager/lifecycle.py::CodingPluginLifecycle` | Product adapter composes the generic ledgers under one workspace identity and coordination lock | Retain as an outer Product adapter until common application ports replace Product-specific call sites; it must not become a second generic owner |
-| Coding compatible startup, fresh B cutover and builtin bootstrap | `src/loushang/coding/package/product_runtime.py::CodingFencedProductApplicationSelection`, `src/loushang/coding/package/pre_b_snapshot.py::cutover_and_bootstrap_coding_package_product`, `src/loushang/coding/package/product_runtime.py::bootstrap_coding_builtin_product_plugins`, `src/loushang/coding/cli/package_cutover.py::main`, `src/loushang/harness/package_product/_plugin_bootstrap.py::FreshProductBootstrap.prepare_session_workspace`, `src/loushang/harness/package_product/_application_runtime.py::FencedOrdinaryProductApplication.factory_for_session`, and `src/loushang/harness/package_product/product_local_wheel_runtime.py::_settled_install_command_id` | Existing unfenced inputs select the compatible Session owner without conversion. Genuinely fresh inputs enter the Product store after a no-write preflight. The offline fresh-only command prepares private roots, fences the store and bootstraps builtins. Interrupted fresh bootstrap resumes from its verified snapshot. A fenced Session routes Package actions through the Product without legacy fallback. Harness owns native fence routing, ordinary lease retry, and settled install handoff reads. Coding supplies native admission, settings and the builtin package policy | [ARD-008](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md) requires continued use of existing settings, Plugin choices and history. Explicit fresh-only cutover still refuses old inputs without writes. Operator disable/remove remains preserved. Windows ordinary B activation retains its existing native evidence and platform limits |
+| Coding compatible startup, fresh B cutover and builtin bootstrap | `src/loushang/coding/package/product_runtime.py::CodingFencedProductApplicationSelection`, `src/loushang/harness/package_product/_plugin_bootstrap.py::FreshProductBootstrap.first_cutover`, `src/loushang/coding/package/product_runtime.py::bootstrap_coding_builtin_product_plugins`, `src/loushang/coding/cli/package_cutover.py::main`, `src/loushang/harness/package_product/_plugin_bootstrap.py::FreshProductBootstrap.prepare_session_workspace`, `src/loushang/harness/package_product/_application_runtime.py::FencedOrdinaryProductApplication.factory_for_session`, and `src/loushang/harness/package_product/product_local_wheel_runtime.py::_settled_install_command_id` | Existing unfenced inputs select the compatible Session owner without conversion. Genuinely fresh inputs enter the Product store after a no-write preflight. The offline fresh-only command prepares private roots, fences the store and bootstraps builtins. Interrupted fresh bootstrap resumes from its verified snapshot. A fenced Session routes Package actions through the Product without legacy fallback. Harness owns native fence routing, ordinary lease retry, and settled install handoff reads. Coding supplies native admission, settings and the builtin package policy | [ARD-008](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md) requires continued use of existing settings, Plugin choices and history. Explicit fresh-only cutover still refuses old inputs without writes. Operator disable/remove remains preserved. Windows ordinary B activation retains its existing native evidence and platform limits |
 | Coding cutover backup status | `src/loushang/coding/package/cutover_backup.py::inspect_coding_package_cutover_backup` | D3m reopens the exact Product fence and verifies its real pre-B workspace snapshot owner; pathless `--backup-status` reports retained or unknown with expiry unknown | Do not interpret this workspace snapshot as per-Installation Plugin backup retention or as permission to expire/delete it |
 | Coding pre-B Source snapshot | `src/loushang/coding/package/source_snapshot.py` | Includes the legacy `disabled_plugins` settings field in an authenticated offline snapshot; it is evidence, not B Product selection | Retain as restore/adoption input; never infer a B desired Installation or enablement change from the snapshot alone |
 | Coding legacy migration foundation | `src/loushang/coding/package/legacy_classification.py`, `src/loushang/coding/package/legacy_snapshot_member.py`, `src/loushang/coding/package/legacy_local_wheel.py`, `src/loushang/coding/package/legacy_binding_catalog.py`, `src/loushang/coding/package/legacy_review.py`, `src/loushang/coding/package/legacy_disabled_acceptance.py`, and `src/loushang/coding/cli/package_cutover.py` | Classifies scoped legacy `disabled_plugins` and Source settings, verifies first-B snapshot members and old desired state, reacquires exact local Source bytes, and prepares inert reviews. The disabled-only POSIX command commits a first-B fence, emits a stable review ID, explicitly accepts that ID in a durable Product receipt, then seeds the three builtins while preserving reviewed disables. Receipt replay reads through a pinned private directory and file descriptor with bounded bytes; first publication uses exclusive, descriptor-relative atomic write and refuses a replaced name. Read and publish replacement negatives pass. Default command restart replays an accepted receipt; real `coding-standard` and `coding-architecture` Sessions start with base disabled and selected Capabilities bound through Product. Independent external Skill/Prompt Product Resource composition works with base disabled, including persisted Prompt Model Input and duplicate-identity refusal. The fenced read-only Product preview follows the same base-disabled data route, including external conflict and native-only projections | Keep this as a narrow disabled-only migration path; configured Sources, old Plugin state, non-builtin disables, downgrade compatibility, full sole-writer selection, and Windows remain unproven. Fresh cutover still refuses implicit migration inputs |
@@ -793,7 +793,7 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 153 effect/capability rows
+119 ingress/declaration rows with 172 occurrences and 151 effect/capability rows
 with 171 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
@@ -826,9 +826,6 @@ forwarding calls, module-level transport specifications, and dynamic strings.
 
 <!-- plc9b-entrypoint-inventory:start -->
 ```text
-src/loushang/harness/cli/host_operations.py::run_agent_cli_pre_runtime_operations::update_packages = 1
-src/loushang/harness/cli/package_listing.py::run_session_package_listing_operation::get_packages = 4
-src/loushang/coding/cli/application.py::run_cli::update_packages = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::check_package_updates = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::update_packages = 1
 src/loushang/harness/cli/agent_args.py::agent_cli_argument_values::check_package_updates = 2
@@ -842,7 +839,10 @@ src/loushang/harness/cli/host_operations.py::agent_standard_cli_operation_reques
 src/loushang/harness/cli/host_operations.py::agent_standard_cli_operation_request::update_packages = 1
 src/loushang/harness/cli/launch.py::agent_cli_launch_plan::check_package_updates = 2
 src/loushang/harness/cli/launch.py::agent_cli_launch_plan::update_packages = 2
+src/loushang/harness/cli/package_lifecycle.py::FencedPackageCliRoutes.run_selected::update_packages = 1
 src/loushang/harness/cli/package_lifecycle.py::FencedPackageOperatorOutput.removal_success::uninstall_package = 1
+src/loushang/harness/cli/package_lifecycle.py::_invoke_operation::check_package_updates = 1
+src/loushang/harness/cli/package_lifecycle.py::_invoke_operation::update_packages = 2
 src/loushang/harness/cli/package_lifecycle.py::_invoke_source_operation::execute_package_lifecycle = 1
 src/loushang/harness/cli/package_lifecycle.py::_invoke_source_operation::install_package = 1
 src/loushang/harness/cli/package_lifecycle.py::_invoke_source_operation::uninstall_package = 3
@@ -852,6 +852,7 @@ src/loushang/harness/cli/package_lifecycle.py::_lifecycle_action::materialize_pa
 src/loushang/harness/cli/package_lifecycle.py::_lifecycle_action::remove_package = 1
 src/loushang/harness/cli/package_lifecycle.py::_lifecycle_action::uninstall_package = 1
 src/loushang/harness/cli/package_lifecycle.py::_lifecycle_action::update_package = 1
+src/loushang/harness/cli/package_lifecycle.py::preflight_product_package_wheels::update_packages = 1
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::check_package_updates = 3
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::install_package = 2
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::materialize_package = 1
@@ -859,8 +860,7 @@ src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::remove_pac
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::uninstall_package = 1
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::update_package = 1
 src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle::update_packages = 4
-src/loushang/harness/cli/package_lifecycle.py::_invoke_operation::check_package_updates = 1
-src/loushang/harness/cli/package_lifecycle.py::_invoke_operation::update_packages = 2
+src/loushang/harness/cli/package_listing.py::run_session_package_listing_operation::get_packages = 4
 src/loushang/harness/cli/profile.py::<module>::check_package_updates = 1
 src/loushang/harness/cli/profile.py::<module>::install_package = 1
 src/loushang/harness/cli/profile.py::<module>::materialize_package = 1
@@ -877,14 +877,6 @@ src/loushang/harness/host/rpc/commands/packages.py::<module>::update_package = 2
 src/loushang/harness/host/rpc/commands/packages.py::<module>::update_packages = 2
 src/loushang/harness/host/rpc/commands/packages.py::RpcPackageCommands.bindings::get_packages = 2
 src/loushang/harness/host/rpc/commands/packages.py::RpcPackageCommands.get_packages::get_packages = 6
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.check_package_updates::check_package_updates = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.get_packages::get_packages = 2
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.install_package::install_package = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.materialize_package::materialize_package = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.remove_package::remove_package = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.uninstall_package::uninstall_package = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.update_package::update_package = 1
-src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.update_packages::update_packages = 1
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_collection::check_package_updates = 1
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_collection::update_packages = 1
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_lifecycle::execute_package_lifecycle = 3
@@ -894,6 +886,14 @@ src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_lifecycle::uninstall_package = 1
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_lifecycle::uninstall_package_async = 1
 src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities._invoke_lifecycle::update_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.check_package_updates::check_package_updates = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.get_packages::get_packages = 2
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.install_package::install_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.materialize_package::materialize_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.remove_package::remove_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.uninstall_package::uninstall_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.update_package::update_package = 1
+src/loushang/harness/host/rpc/commands/packages.py::_DynamicPackageCapabilities.update_packages::update_packages = 1
 src/loushang/harness/host/rpc/commands/packages.py::_PackageCapabilities.check_package_updates::check_package_updates = 1
 src/loushang/harness/host/rpc/commands/packages.py::_PackageCapabilities.get_packages::get_packages = 1
 src/loushang/harness/host/rpc/commands/packages.py::_PackageCapabilities.install_package::install_package = 1
@@ -956,60 +956,44 @@ store access. It counts renamed imports as their original sensitive symbol.
 Delivery reconciliation retains the same scanner and assertions: the two managed
 reopen sites now belong to Plugin Management assembly, and legacy RevisionStore
 recapture belongs to Product-facing Resources Packages outside the dark kernel.
-Session preparation references the existing materializer factory from its
-staged implementation. Its boundary annotations account for the additional
-occurrences from this relocation. Coding still supplies the package authority.
+Session startup selects and constructs the legacy materializer only on the
+admitted route. Coding supplies the materializer type and package security policy.
 The A204 Worker Product authority is also an accepted consumer of the existing
 Worker primitives, without enabling a new execution path.
 
 <!-- plc9b-effect-inventory:start -->
 ```text
-src/loushang/coding/composition/base_plugin.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/base_plugin.py::prepare_coding_base_plugin_assembly::CodingPackageMaterializer = 2
-src/loushang/coding/composition/base_plugin.py::prepare_managed_coding_base_plugin_assembly::CodingPackageMaterializer = 2
-src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/capability_plugins.py::_resolve_managed_capability_plugins::CodingPackageMaterializer = 1
-src/loushang/coding/composition/capability_plugins.py::_validate_preparation_inputs::CodingPackageMaterializer = 2
-src/loushang/coding/composition/capability_plugins.py::prepare_coding_capability_plugin_composition::CodingPackageMaterializer = 1
+src/loushang/coding/composition/base_plugin.py::<module>::CodingPackageMaterializer = 2
+src/loushang/coding/composition/base_plugin.py::prepare_coding_base_plugin_assembly::CodingPackageMaterializer = 1
+src/loushang/coding/composition/base_plugin.py::prepare_managed_coding_base_plugin_assembly::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/bootstrap.py::<module>::GitPackageMaterializerBackend = 1
-src/loushang/coding/composition/bootstrap.py::_create_agent_session::CodingPackageMaterializer = 1
+src/loushang/coding/composition/bootstrap.py::_create_agent_session::CodingPackageMaterializer = 2
 src/loushang/coding/composition/bootstrap.py::_create_agent_session.prepare_primary::CodingPackageMaterializer = 1
-src/loushang/coding/composition/bootstrap.py::_default_package_materializer::CodingPackageMaterializer = 2
-src/loushang/coding/composition/bootstrap.py::_default_package_materializer::GitPackageMaterializerBackend = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_from_services::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_result::CodingPackageMaterializer = 1
+src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMaterializer = 1
+src/loushang/coding/composition/capability_plugins.py::prepare_coding_capability_plugin_composition::CodingPackageMaterializer = 2
 src/loushang/coding/composition/continuity.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/continuity.py::<module>::GitPackageMaterializerBackend = 1
 src/loushang/coding/composition/continuity.py::<module>::PackageMaterializer = 1
-src/loushang/coding/composition/continuity.py::_coding_continuity_materializer::CodingPackageMaterializer = 2
-src/loushang/coding/composition/continuity.py::_coding_continuity_materializer::GitPackageMaterializerBackend = 1
-src/loushang/coding/composition/continuity.py::_require_continuity_package_authority::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::reopen_plugin_package = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::_inspect_continuity_source::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::publish_continuity_runtime::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
+src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
-src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 2
-src/loushang/coding/composition/managed_plugin_preparation.py::ManagedPluginPreparation::CodingPackageMaterializer = 1
+src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 3
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
-src/loushang/coding/lsp/_plugin_opt_in.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/lsp/_plugin_opt_in.py::assemble_coding_lsp_plugin_opt_in::CodingPackageMaterializer = 1
-src/loushang/coding/lsp/_plugin_opt_in.py::prepare_coding_lsp_plugin_opt_in::CodingPackageMaterializer = 1
+src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins.prepare_capability::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::PackageMaterializer = 1
 src/loushang/coding/session/agent_session.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/session/agent_session.py::AgentSession.__init__::CodingPackageMaterializer = 1
+src/loushang/harness/package_product/_legacy_runtime.py::<module>::PackageMaterializer = 2
+src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.matches_package_materializer::PackageMaterializer = 1
+src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.open_package_materializer::GitPackageMaterializerBackend = 2
 src/loushang/harness/plugin_management/assembly.py::<module>::PackageMaterializer = 1
 src/loushang/harness/plugin_management/assembly.py::_prepare_managed_plugin_runtime::PackageMaterializer = 1
 src/loushang/harness/plugin_management/assembly.py::_prepare_managed_plugin_runtime::reopen_plugin_package = 1
 src/loushang/harness/plugin_management/assembly.py::_resolve_managed_plugin_runtimes::PackageMaterializer = 1
-src/loushang/harness/plugin_management/assembly.py::_resolve_managed_plugin_runtimes::reopen_plugin_package = 1
 src/loushang/harness/resources/packages/__init__.py::<module>::GitPackageMaterializerBackend = 2
 src/loushang/harness/resources/packages/__init__.py::<module>::PackageMaterializer = 2
 src/loushang/harness/resources/packages/__init__.py::<module>::PackageOperationsRuntime = 2
@@ -1019,6 +1003,7 @@ src/loushang/harness/resources/packages/catalog.py::<module>::PackageMaterialize
 src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder._local_plugin_entry::PackageMaterializer = 1
 src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder.collect::PackageMaterializer = 1
 src/loushang/harness/resources/packages/catalog.py::PackageCatalogBuilder.remote_package_entry::PackageMaterializer = 1
+src/loushang/harness/resources/packages/catalog.py::collect_configured_package_catalog::PackageMaterializer = 1
 src/loushang/harness/resources/packages/catalog.py::collect_package_catalog::PackageMaterializer = 1
 src/loushang/harness/resources/packages/materializer.py::<module>::PluginRevisionStore = 1
 src/loushang/harness/resources/packages/materializer.py::GitPackageMaterializerBackend::GitPackageMaterializerBackend = 1
@@ -1027,6 +1012,7 @@ src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.__i
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.__init__::PythonPackageInstallerBackend = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.__init__::_plugin_revision_store = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer._bind_plugin_packages::_bind_plugin_packages = 1
+src/loushang/harness/resources/packages/materializer.py::PackageMaterializer._pending_update_record::prepare_remote_source = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer._run_backend_for_record::_run_backend_for_record = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer._run_backend_for_record_sync::_run_backend_for_record_sync = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.bind_plugin_packages::_bind_plugin_packages = 1
@@ -1057,10 +1043,8 @@ src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.reo
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_all_remote_sources::update_all_remote_sources = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_all_remote_sources::update_remote_source = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source::_run_backend_for_record = 1
-src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source::prepare_remote_source = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source::update_remote_source = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source_sync::_run_backend_for_record_sync = 1
-src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source_sync::prepare_remote_source = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source_sync::update_remote_source_sync = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.uses_storage_authority::_plugin_revision_store = 1
 src/loushang/harness/resources/packages/materializer.py::PythonPackageInstallerBackend::PythonPackageInstallerBackend = 1
@@ -1116,7 +1100,20 @@ src/loushang/harness/session/bootstrap_configuration.py::StandardAgentSessionCon
 src/loushang/harness/session/bootstrap_construction.py::<module>::GitPackageMaterializerBackend = 1
 src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 2
 src/loushang/harness/session/bootstrap_construction.py::AgentProductConstructionBinding.construct::PackageMaterializer = 1
-src/loushang/harness/session/bootstrap_construction.py::prepare_managed_plugin_startup::GitPackageMaterializerBackend = 1
+src/loushang/harness/session/bootstrap_construction.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
+src/loushang/harness/session/bootstrap_construction.py::_ManagedStartupLayout.matches_package_materializer::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityLifecycle.prepare_configured_installation::PackageMaterializer = 2
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::_inspect_continuity_source::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::publish_continuity_runtime::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::reopen_plugin_package = 1
+src/loushang/harness/session/product_composition_assembly.py::<module>::PackageMaterializer = 1
+src/loushang/harness/session/product_composition_assembly.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
+src/loushang/harness/session/product_composition_assembly.py::ProductBasePluginPolicy::PackageMaterializer = 1
+src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
+src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_published_base::PackageMaterializer = 1
 ```
 <!-- plc9b-effect-inventory:end -->
 

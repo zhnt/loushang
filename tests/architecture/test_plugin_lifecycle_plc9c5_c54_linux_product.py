@@ -508,12 +508,21 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             if imported.startswith("loushang.harness.worker")
         } == {history_proofs}
     }
-    assert worker_consumers - optional_initial_seal - optional_retirement_consumers == {
+    # Older trees re-exported the journal through Resume without using it.
+    retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
+    retired_package_consumers = {
+        CODING_ROOT / "package/product_worker_supervisor_journal.py",
+        CODING_ROOT / "package/product_worker_windows_gc_history.py",
+        CODING_ROOT / "package/product_worker_windows_provisioning.py",
+    }
+    assert (
+        worker_consumers | retired_package_consumers
+    ) - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
         CANARY,
         APPHOST_PRODUCT,
         APPHOST_CANARY,
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
-    }
+    } - retired_resume_consumer
     # These adapters use the common wire codec for their existing nominal records.
     windows_wire_records = {
         "product_worker_windows_opt_in_base.py",
@@ -533,6 +542,52 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
+        "product_worker_windows_recovery_inventory.py": ("_windows_semantic_contracts", "_RecoveryFacts"),
+    }
+    # Released delegates may drop specific imports transferred to the original owners.
+    retired_dependencies = {
+        "product_worker_windows_activation_state_journal.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "continuation.py": {"loushang.harness.worker.activation_state_journal"},
+        "product_worker_activation_base_v2.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "product_worker_activation_state_journal.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "product_worker_history_stream_snapshot.py": {
+            "loushang.harness.worker.history._snapshot_io",
+        },
+        "product_worker_start_gate_journal.py": {
+            "loushang.harness.worker.gated_start",
+            "loushang.harness.worker.history._start_gate_store",
+        },
+        "product_worker_supervisor_journal.py": {
+            "loushang.harness.worker.history._rooted_supervisor",
+        },
+        "product_worker_windows_gc_history.py": {
+            "loushang.harness.worker.history._windows_sources",
+        },
+        "product_worker_windows_recovery_inventory.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+            "loushang.harness.worker.activation_state_journal",
+            "loushang.harness.worker.journal",
+        },
+        "product_worker_windows_provisioning_base.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+        },
+        "product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal"},
+        "product_worker_windows_provisioning.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+            "loushang.harness.worker._native_profile_bridge",
+            "loushang.harness.worker.contracts",
+            "loushang.harness.worker.product_activation",
+        },
+        "product_worker_windows_payload.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+            "loushang.harness.worker.journal",
+        },
     }
     for path, allowed in PRODUCT_WORKER_BOUNDED_IMPORTS.items():
         actual = {
@@ -570,7 +625,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
                 }
                 if full_module not in loaded_modules and actual_symbols <= allowed_symbols:
                     actual.discard(full_module)
-        assert actual == allowed
+        assert allowed - retired_dependencies.get(path.name, set()) <= actual <= allowed
     assert not any(
         imported.startswith("loushang.hosting") for imported in _imports(CANARY)
     )
@@ -646,14 +701,16 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     )
     for token in ("discovery.resumable", "discovery.conflicts", "locator.conversation_id"):
         assert token in locator
-    assert "discovery.to_dict()" in fingerprint
+    assert "worker_session_discovery_fingerprint(" in fingerprint
+    shared_fingerprint = _function_source(
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+        "worker_session_discovery_fingerprint",
+    )
+    assert "discovery.to_dict()" in shared_fingerprint
     assert "return self._receipt" in entrypoint
     assert "CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in entrypoint
-    status = _class_method_source(
-        CANARY,
-        "CodingProductWorkerCanaryStatusV1",
-        "to_dict",
-    )
+    assert "class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus)" in _read(CANARY)
+    status = _class_method_source(CANARY_LIFECYCLE, "_WorkerReadinessStatus", "to_dict")
     for forbidden in ("path", "cwd", "sessionFile", "environment", "handle"):
         assert forbidden not in status
 

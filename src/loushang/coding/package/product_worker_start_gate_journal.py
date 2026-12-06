@@ -9,31 +9,16 @@ from __future__ import annotations
 
 from typing import Literal as Literal
 
-from loushang.harness.journal import (
-    SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
-)
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
 from loushang.harness.package_product._posix_worker_journals import (
     PosixProductStartGateJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.gated_start import (
-    WorkerNativeProcessIdentityV1 as WorkerNativeProcessIdentityV1,
-)
-from loushang.harness.worker.history._base_codec import history_record
-from loushang.harness.worker.history._start_gate import (
-    _DIGEST as _DIGEST,
-)
-from loushang.harness.worker.history._start_gate import (
-    _identity_dict as _identity_dict,
+from loushang.harness.worker.history._base_codec import (
+    history_journal_codec,
+    history_record,
 )
 from loushang.harness.worker.history._start_gate import (
     _StartGateRecordMethods,
-)
-from loushang.harness.worker.history._start_gate_store import (
-    StartGateHistory as StartGateHistory,
 )
 
 from .product_worker_activation_state_journal import (
@@ -51,9 +36,8 @@ class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
     pass
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingWorkerStartGateRecordV1.to_dict,
-    decoder=lambda value: CodingWorkerStartGateRecordV1.from_dict(value),
+_CODEC = history_journal_codec(
+    CodingWorkerStartGateRecordV1,
     message="Worker start gate record is invalid",
     code="coding_worker_start_gate_record_invalid",
 )

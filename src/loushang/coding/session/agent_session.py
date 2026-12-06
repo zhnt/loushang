@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
@@ -10,6 +10,7 @@ from loushang.ai.model import Model
 from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
+    CodingArchToolRegistrationSlot,
 )
 from loushang.coding.compaction.adapter import (
     coding_single_call_capacity_pressure,
@@ -18,10 +19,12 @@ from loushang.coding.compaction.adapter import (
 from loushang.coding.compaction.adapter import (
     execute_coding_compaction as _execute_coding_compaction,
 )
+from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
     CodingBasePluginSessionAssembly,
+    build_coding_base_plugin_owners,
 )
 from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
@@ -32,9 +35,6 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
-)
-from loushang.coding.composition.owner_binding import (
-    prepare_owner_bindings,
 )
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
@@ -54,6 +54,7 @@ from loushang.coding.lsp._deferred_generation import (
 )
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
+    CodingLspToolRegistrationSlot,
 )
 from loushang.coding.lsp._provider_api import (
     CODING_LSP_SESSION_REQUIREMENT,
@@ -106,7 +107,7 @@ from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
 from loushang.harness.capabilities.tools import ToolSelection
-from loushang.harness.commands import normalize_command_name
+from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
@@ -177,13 +178,13 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
-    admit_session_assembly_types,
     claim_prepared_session_owners,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.tool_owner_binding import (
+    prepare_catalog_owner_bindings,
     select_prepared_capability_tool_owner,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -349,30 +350,20 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         resource_catalog_refresh_bootstrap_factory: Any | None = None,
         resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None = None,
     ) -> None:
-        capability_plugin_assembly = admit_session_assembly_types(
+        worker = coding_product_worker_ordinary_binding
+        capability_plugin_assembly, product_selection = admit_prepared_product_session(
+            base=coding_base_product_session_assembly,
             capabilities=coding_capability_plugin_assembly,
             legacy_capabilities=coding_lsp_plugin_assembly,
             legacy_base=coding_base_plugin_assembly,
             legacy_session=coding_base_plugin_session_assembly,
-            product_base=coding_base_product_session_assembly,
             capability_type=CodingCapabilityPluginCompositionAssembly,
             legacy_base_type=CodingBasePluginAssembly,
             legacy_session_type=CodingBasePluginSessionAssembly,
             product_base_type=CodingBaseProductSessionAssembly,
-            product_label="Coding",
-        )
-        worker = coding_product_worker_ordinary_binding
-        product_selection = admit_prepared_product_session(
-            base=coding_base_product_session_assembly,
-            capabilities=capability_plugin_assembly,
             runtime=coding_base_product_runtime_binding,
             selected_capabilities=coding_selected_capability_manifests,
-            select_external=lambda: (
-                coding_external_data_product_compilation.selected_manifests
-                if coding_base_product_session_assembly is None
-                and coding_external_data_product_compilation is not None
-                else ()
-            ),
+            external=coding_external_data_product_compilation,
             desired_selections=coding_product_desired_selections,
             worker=worker,
             worker_type=_worker_binding_type,
@@ -382,10 +373,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            has_uncomposed_legacy_base=(
-                coding_base_plugin_assembly is not None
-                and coding_base_plugin_session_assembly is None
-            ),
             plugin_clock=coding_plugin_clock,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
@@ -427,16 +414,21 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
-        registrations = prepare_owner_bindings(
+        prepare_registrations = partial(
+            prepare_catalog_owner_bindings,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            base_assembly=coding_base_plugin_assembly,
-            base_session_assembly=coding_base_plugin_session_assembly,
+            legacy_base=coding_base_plugin_assembly,
+            legacy_session=coding_base_plugin_session_assembly,
+            capabilities=capability_plugin_assembly,
             product_base=product_base,
-            capability_assembly=capability_plugin_assembly,
-            lsp_tool_owner=lsp_tool_owner,
-            arch_tool_owner=arch_tool_owner,
-            settings_manager=settings_manager,
-            diagnostics_service=diagnostics_service,
+            build_legacy_base=build_coding_base_plugin_owners,
+            base_slot=CodingBaseToolRegistrationSlot,
+            capability_packs=(
+                (lsp_tool_owner, CodingLspToolRegistrationSlot),
+                (arch_tool_owner, CodingArchToolRegistrationSlot),
+            ),
+            settings=settings_manager,
+            diagnostics=diagnostics_service,
             clock=coding_plugin_clock,
             product_label="Coding",
         )
@@ -506,7 +498,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,
-            registrations=registrations, worker=worker, worker_tool=coding_worker_turn_tool,
+            prepare_registrations=prepare_registrations, worker=worker, worker_tool=coding_worker_turn_tool,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 
@@ -560,14 +552,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_root=workspace_root,
         )
 
-    def list_commands(self) -> list[object]:
-        commands = list(super().list_commands())
-        if not any(
-            getattr(command, "name", None) == LSP_SESSION_COMMAND_NAME
-            for command in commands
-        ):
-            commands.append(lsp_session_command_descriptor())
-        return commands
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        return {LSP_SESSION_COMMAND_NAME: (lsp_session_command_descriptor, self.execute_lsp_command)}
 
     def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
         from loushang.coding.package.product_worker_query_consumer import (
@@ -575,16 +563,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
 
         return bind_coding_worker_query_consumer(self)
-
-    async def execute_command_async(
-        self,
-        invocation_name: str,
-        args: str,
-    ) -> object | None:
-        await self.prepare_model_call_runtime()
-        if normalize_command_name(invocation_name) == LSP_SESSION_COMMAND_NAME:
-            return await self.execute_lsp_command(args)
-        return await self.commands.execute_command_async(invocation_name, args)
 
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(

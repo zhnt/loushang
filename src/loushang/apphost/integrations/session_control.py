@@ -300,42 +300,6 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
         "identity",
     )
 
-    @classmethod
-    async def open_product_request(
-        cls,
-        request: SessionOpenSpecV1,
-        *,
-        create: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
-        resume: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
-        matches: Callable[[SessionOpenSpecV1, SessionIdentityV1], bool],
-    ) -> Self:
-        """Open an owned Product binding and release it if publication is refused."""
-        if type(request) is not SessionOpenSpecV1 or request.product_id != cls._product_id:
-            raise ValueError(f"{cls._product_label} hosted open request is invalid")
-        binding = await (create if request.session_id is None else resume)(request)
-        try:
-            session = cls(binding)
-        except BaseException:
-            await cls._close_rejected_binding(binding)
-            raise
-        if not matches(request, session.identity):
-            await session.close()
-            raise ValueError(f"{cls._product_label} hosted binding identity mismatch")
-        return session
-
-    @staticmethod
-    async def _close_rejected_binding(binding: object) -> None:
-        close = getattr(binding, "close", None)
-        if not inspect.iscoroutinefunction(close):
-            return
-        task = asyncio.create_task(close())
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            with suppress(BaseException):
-                await asyncio.shield(task)
-            raise
-
     def __init__(
         self,
         binding: _HostedBinding[SnapshotT, EventT],
@@ -1464,7 +1428,8 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     __slots__ = (
         "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
-        "_managed_selection", "_open_consumed", "_publish_session", "_publish_scoped",
+        "_managed_selection", "_open_consumed", "_publish_session", "_scoped_work",
+        "_load_scoped_work",
         "_load_execution", "_managed_resolver_type",
     )
 
@@ -1489,8 +1454,11 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         execution: bool,
         method: object,
         method_type: type[object],
+        goal: object,
         publish_session: Callable[[LeasedBindingT], HostedSessionPortV1],
-        publish_scoped: Callable[[LeasedBindingT], HostedSessionPortV1] | None,
+        load_scoped_work: Callable[
+            [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
+        ],
         load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]],
         managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
@@ -1514,7 +1482,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         self._managed_selection = managed_selection
         self._open_consumed = False
         self._publish_session = publish_session
-        self._publish_scoped = publish_scoped
+        self._scoped_work: tuple[Literal["Goal", "Method"], object] | None = None
+        if goal is not None:
+            self._scoped_work = ("Goal", goal)
+        elif method is not None:
+            self._scoped_work = ("Method", method)
+        self._load_scoped_work = load_scoped_work
         self._load_execution = load_execution if execution else None
         self._managed_resolver_type = managed_resolver_type
 
@@ -1555,8 +1528,13 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
 
     async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
         async with self._open_binding(request) as owner:
-            if self._publish_scoped is not None:
-                return self._publish_scoped(owner)
+            if self._scoped_work is not None:
+                kind, configuration = self._scoped_work
+                binding = owner._binding
+                binding_type, publish_work = self._load_scoped_work(kind)
+                if type(binding) is not binding_type:
+                    raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
+                return publish_work(binding, configuration, owner=owner)
             if self._load_execution is not None:
                 publish = self._load_execution()
                 if self._managed_selection:
@@ -1572,7 +1550,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
             raise ValueError(f"{self._product_label} hosted open request is invalid")
         if not self.admits(request):
             raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
-        if self._publish_scoped is not None:
+        if self._scoped_work is not None:
             if request.session_id is not None or self._open_consumed:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._open_consumed = True
@@ -2652,7 +2630,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         self,
         cancel_requested: Callable[[], bool],
         *,
-        activate: Callable[[], Awaitable[_PublishedResumeInput]],
+        activate: Callable[[], Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
     ) -> None:
         super().__init__(cancel_requested)
@@ -2666,7 +2644,7 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         text: str,
         cancel_requested: Callable[[], bool],
         *,
-        activate: Callable[..., Awaitable[_PublishedResumeInput]],
+        activate: Callable[..., Awaitable[_PublishedResumeInput[_ResumeContinuationSession[Any]]]],
         on_success: Callable[[], None],
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
@@ -2764,9 +2742,13 @@ _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 
 _HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_RecordedActivationPlan")
 _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
-_HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
-_HostedResumeResultT = TypeVar("_HostedResumeResultT", bound="_PublishedResumeInput")
-_HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="AgentProductSession")
+_HostedCommittedResumeT = TypeVar(
+    "_HostedCommittedResumeT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
+)
+_HostedResumeResultT = TypeVar(
+    "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
+)
+_HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 _HostedResumeQueryT = TypeVar("_HostedResumeQueryT", bound="_ResumeInputQuery")
 _HostedResumeLookupT = TypeVar("_HostedResumeLookupT")
 _HostedWriterInputT = TypeVar(
@@ -3319,7 +3301,7 @@ class _HostedDeferredSession(
             self, text: str, *, scope: ScopedAppServicePortV1, subject_control: SessionSnapshotRequestV1,
             subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
             input_metadata: Mapping[str, JSONValue] | None = None,
-        ) -> _PublishedResumeInput: ...
+        ) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
 
     def _resume_policy(self) -> NativeResumePolicy:
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -3339,12 +3321,11 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None,
         input_metadata: Mapping[str, JSONValue] | None,
-        prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
+        prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
         select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
-        prepare_continuation: Callable[..., Awaitable[_HostedCommittedResumeT]],
-        read_session: Callable[[_HostedCommittedResumeT], _HostedResumeSessionT],
+        prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
         project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT],
-        deliver: Callable[[_HostedCommittedResumeT], _HostedResumeResultT],
+        build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT],
     ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
         prepare = partial(
@@ -3356,7 +3337,7 @@ class _HostedDeferredSession(
 
         def bind_continuation(
             model: Model, policy: PolicyEvaluator,
-        ) -> Callable[..., Awaitable[_HostedCommittedResumeT]]:
+        ) -> Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]:
             return partial(
                 prepare, images=images, input_metadata=input_metadata, model=model,
                 tools=self._tools, approval_resolver=self._approval, no_tools=self._no_tools,
@@ -3383,12 +3364,14 @@ class _HostedDeferredSession(
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
             bind=lambda committed: project(
-                read_session(committed), self.identity, self._approval,
+                committed.session, self.identity, self._approval,
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
         )
-        return deliver(continuation)
+        return build_result(
+            continuation.session, continuation.attempt_id, continuation.input_record_id,
+        )
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._control.emit

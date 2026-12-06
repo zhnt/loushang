@@ -24,9 +24,6 @@ from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
 )
 from loushang.coding.composition.product_capability_plugins import (
-    CodingBuiltinProductCompositionPreparation,
-)
-from loushang.coding.composition.product_capability_plugins import (
     _prepare_fenced_capabilities as _prepare_fenced_capabilities,
 )
 from loushang.coding.resources.catalog import (
@@ -35,10 +32,6 @@ from loushang.coding.resources.catalog import (
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogSourcePolicy,
     build_coding_initial_resource_catalog_adapter,
-    finalize_coding_package_plugin_plan_seed,  # noqa: F401
-)
-from loushang.coding.resources.catalog import (
-    prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
 from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogBasePreparer,
@@ -57,7 +50,6 @@ class InitialCatalogHandoff(
         CodingResourceCatalogSourcePolicy,
         CodingBaseProductCompilation,
         CodingExternalDataProductCompilation,
-        CodingBuiltinProductCompositionPreparation,
         CodingBasePluginAssembly,
         CodingBasePluginSessionPreparation,
         CodingCapabilityPluginCompositionRequest,

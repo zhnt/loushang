@@ -21,6 +21,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
 )
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
@@ -86,6 +87,7 @@ from loushang.harness.worker.history._windows_recovery import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
     _RecoveryFacts,
+    _WorkerBackupObservationFacts,
     find_unique_worker_attempt,
     launch_matches_intent,
     native_attempt_history_matches,
@@ -178,6 +180,19 @@ class _WindowsAttemptReferenceFacts(AttemptReference, Protocol):
 
 
 _ReferenceFactT = TypeVar("_ReferenceFactT", bound=_WindowsAttemptReferenceFacts)
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsAttemptGcObservationFields:
+    """Read-only Worker evidence joined to the current GC reservations."""
+
+    __slots__ = ()
+    attempt_reference: _WindowsAttemptReferenceFacts
+    active_gc_reservation_count: int
+    gc_reservation_revision: int
+    matching_revision_refs: tuple[PluginPackageRevisionRefV1, ...]
+    worker_backup_references: _WorkerBackupObservationFacts
+
 
 _ObservationT = TypeVar("_ObservationT")
 _OrphanReviewT = TypeVar("_OrphanReviewT", bound=_WindowsOrphanRuntimeReviewMethods)

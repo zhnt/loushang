@@ -116,6 +116,10 @@ if TYPE_CHECKING:
         SelectionFailure,
     )
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.transcript.session_factory import (
+        AgentTranscriptSessionFactory,
+    )
+    from loushang.harness.workspace.hosted import HostedWorkspace
 
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
@@ -883,6 +887,12 @@ class _DetachedResumeInputSource(Protocol[_DetachedWriterCo]):
     def writer_factory(self) -> object: ...
 
 
+class _ResumeWriterOptions(TypedDict, total=False):
+    required_writer_capabilities: frozenset[str]
+    _factory: AgentTranscriptSessionFactory[Any, Any]
+    _hosted_workspace: HostedWorkspace
+
+
 async def _open_resume_writer(
     manager_type: type[_WriterT],
     session_file: str | Path,
@@ -893,12 +903,12 @@ async def _open_resume_writer(
     required_capabilities: frozenset[str] | None = None,
     hosted_workspace: object | None = None,
 ) -> _WriterT:
-    options: dict[str, object] = {}
+    options: _ResumeWriterOptions = {}
     if required_capabilities is not None:
         options["required_writer_capabilities"] = required_capabilities
-    options["_factory"] = writer_factory
+    options["_factory"] = cast("AgentTranscriptSessionFactory[Any, Any]", writer_factory)
     if hosted_workspace is not None:
-        options["_hosted_workspace"] = hosted_workspace
+        options["_hosted_workspace"] = cast("HostedWorkspace", hosted_workspace)
     return await manager_type._load_resume_writer(
         session_file, plan=plan, current_owner_inputs=current_owner_inputs, **options,
     )
@@ -914,6 +924,13 @@ async def open_detached_resume_writer(
     )
 
 
+def require_first_resume_input_plan(
+    plan: _ResumePlanRead, *, recovery_error: Callable[[str], RuntimeError],
+) -> None:
+    if plan.status != "needs_final_validation" or plan.ancestry_digest is None:
+        raise recovery_error("input.plan_unavailable")
+
+
 async def prepare_first_resume_input(
     plan: _RecordedActivationPlan, *,
     prepare_epoch: Callable[[], str],
@@ -921,8 +938,8 @@ async def prepare_first_resume_input(
     select_worker: Callable[[], _InputOwnerT] | None = None,
     identify: Callable[[], tuple[str, str, _InputReferenceT]],
     subject_digest: str, clock: Callable[[], int],
-    make_attempt: Callable[..., _InputAttemptT],
-    require_attempt: Callable[[IntentT], _InputAttemptT],
+    attempt_type: type[_InputAttemptT],
+    recovery_error: Callable[[str], RuntimeError],
     without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
     with_plugins: Callable[
         [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
@@ -939,12 +956,18 @@ async def prepare_first_resume_input(
     attempt_id, request_id, reference = identify()
     owners = plugin_owners + (() if worker_owner is None else (worker_owner,))
     external = native_resume_effect_owner_ids(plugins=False, worker=worker_owner is not None)
+    make_attempt: Callable[..., _InputAttemptT] = attempt_type
     attempt = make_attempt(
         attempt_id=attempt_id, request_id=request_id, session_id=plan.session_id,
         original_leaf_id=plan.selected_leaf_id, ancestry_digest=plan.ancestry_digest,
         plan_fingerprint=plan.plan_id, epoch_fingerprint=epoch_fingerprint,
         subject_digest=subject_digest, effect_owners=tuple(sorted(owners, key=lambda item: item.identity)),
     )
+
+    def require_attempt(observed: IntentT) -> _InputAttemptT:
+        if type(observed) is not attempt_type:
+            raise recovery_error("input.effect_owner_set_unsupported")
+        return cast(_InputAttemptT, observed)
 
     def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
         current = require_attempt(observed)
@@ -1370,9 +1393,14 @@ class _DeferredSelectionSlot(Protocol):
     def active(self) -> _SelectionWitness | None: ...
 
 
-class _PublishedResumeInput(Protocol):
+_PublishedResumeSessionCo = TypeVar(
+    "_PublishedResumeSessionCo", bound="_ResumeContinuationSession[Any]", covariant=True,
+)
+
+
+class _PublishedResumeInput(Protocol[_PublishedResumeSessionCo]):
     @property
-    def session(self) -> _ResumeContinuationSession[Any]: ...
+    def session(self) -> _PublishedResumeSessionCo: ...
     @property
     def attempt_id(self) -> str: ...
     @property

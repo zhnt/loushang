@@ -13,16 +13,10 @@ from typing import Any, cast
 
 from loushang.agent.types import AgentTool
 from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.tools.authoring import ToolContextProvider
 from loushang.harness.tools.contribution import ToolPackDefinition
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace.external_tools import (
-    ExternalToolDownloader,
-    ExternalToolPolicy,
-    ExternalToolResolver,
-)
 from loushang.harness.tools.workspace.factory import (
     CORE_WORKSPACE_TOOL_NAMES,
     ToolName,
@@ -32,13 +26,10 @@ from loushang.harness.tools.workspace.factory import (
     create_profiled_workspace_tool_definitions,
     create_profiled_workspace_tools,
 )
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     platform_tool_names,
     platform_tool_profile,
 )
-from loushang.harness.workspace.exec import ExecService
-from loushang.harness.workspace.operations import ToolOperations
 
 CODING_TOOL_NAMES: tuple[ToolName, ...] = CORE_WORKSPACE_TOOL_NAMES
 CODING_BUILTIN_TOOL_NAMES: tuple[ToolName, ...] = (
@@ -198,48 +189,6 @@ def create_coding_tools(
         options=options,
         context_provider=context_provider,
         model=model,
-    )
-
-
-def register_coding_builtin_tools(
-    registry: WorkspaceToolRegistry,
-    *,
-    exec_service: ExecService | None = None,
-    diagnostics_service: DiagnosticsService | None = None,
-    operations: ToolOperations | None = None,
-    external_tool_resolver: ExternalToolResolver | None = None,
-    external_tool_downloader: ExternalToolDownloader | None = None,
-    external_tool_policy: ExternalToolPolicy | None = None,
-    allow_external_tool_downloads: bool = False,
-    require_external_tools: bool = False,
-    host_environment: HostEnvironment | None = None,
-    shell_path: str | None = None,
-    command_prefix: str | None = None,
-) -> WorkspaceToolRegistry:
-    """Compatibility helper for standalone registries, not Coding Sessions.
-
-    Catalog-owned Coding construction rejects these reserved identities when
-    supplied through ``tool_registry`` or ``tools``. New callers should use
-    the public tool-definition factories for non-Session authoring.
-    """
-    resolved_environment = host_environment or LocalHostEnvironmentProbe().detect()
-    profile = coding_workspace_tool_profile(resolved_environment)
-    options = ToolsOptions(
-        exec_service=exec_service or ExecService(),
-        diagnostics_service=diagnostics_service,
-        operations=operations,
-        external_tool_resolver=external_tool_resolver,
-        external_tool_downloader=external_tool_downloader,
-        external_tool_policy=external_tool_policy,
-        allow_external_tool_downloads=allow_external_tool_downloads,
-        require_external_tools=require_external_tools,
-        host_environment=resolved_environment,
-        shell_path=shell_path,
-        command_prefix=command_prefix,
-    )
-    return registry.register_profile(
-        profile,
-        options=options,
     )
 
 

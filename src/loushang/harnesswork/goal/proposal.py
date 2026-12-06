@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
@@ -34,6 +34,39 @@ class PlanningAction:
 
     def data(self) -> dict[str, object]:
         return {"action": self.name, "targets": list(self.targets)}
+
+
+_ActionT = TypeVar("_ActionT", bound=PlanningAction)
+
+
+def canonical_action_targets(
+    targets: Sequence[str], allowed: Collection[str], error: str,
+    exact_count: int | None, *, rejection: type[ValueError],
+) -> tuple[str, ...]:
+    """Validate a decoded target scope and return its canonical order."""
+    if (
+        bool(targets) != bool(allowed)
+        or (exact_count is not None and len(targets) != exact_count)
+        or any(target not in allowed for target in targets)
+    ):
+        raise rejection(error)
+    return tuple(sorted(targets))
+
+
+@dataclass(frozen=True)
+class PlanningProposal(Generic[_ActionT]):
+    """Validated model choice carried by the live and replayed Goal report."""
+
+    action: _ActionT
+    requirement_ids: tuple[str, ...]
+    rationale: str
+    expected_evidence: tuple[str, ...]
+    remaining_route: tuple[_ActionT, ...]
+    change_reason: str
+    evidence_refs: tuple[str, ...]
+
+    def data(self) -> dict[str, object]:
+        return planning_proposal_document(self)
 
 
 class PlanningProposalDecoder(Generic[_ProposalT]):

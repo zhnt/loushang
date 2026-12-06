@@ -8,17 +8,23 @@ from dataclasses import dataclass
 
 from loushang.harnesswork.goal import GoalError
 from loushang.harnesswork.goal.proposal import (
-    PLANNING_PROPOSAL_V1_FIELDS,
     PlanningAction,
+    PlanningProposal,
     PlanningProposalDecoder,
-    planning_proposal_document,
+    canonical_action_targets,
 )
 from loushang.harnesswork.goal.records import canonical
 
-_KEYS = PLANNING_PROPOSAL_V1_FIELDS
 POLICY_ID = "coding-calculator-model-planning/v1"
 TARGETS = frozenset({"subtraction", "clamp"})
 REQUIREMENT_IDS = frozenset({"R-SUB", "R-CLAMP", "R-FILES"})
+_FOCUS_SCOPE = (TARGETS, "unknown or empty inspection/check targets", None)
+_NO_SCOPE: tuple[Collection[str], str, int | None] = ((), "verify_all/stop do not take targets", 0)
+_ACTION_SCOPES: dict[str, tuple[Collection[str], str, int | None]] = {
+    "inspect": _FOCUS_SCOPE,
+    "check": _FOCUS_SCOPE,
+    "repair": (("calculator",), "repair requires whole-calculator scope", 1),
+}
 EXPECTED_EVIDENCE = {
     "inspect": frozenset({"goal_inspection_report"}),
     "check": frozenset({"report", "validation"}),
@@ -49,16 +55,8 @@ class Action(PlanningAction):
         name = _text(name)
         if name not in EXPECTED_EVIDENCE:
             raise ProposalRejected("unknown planning action")
-        selected = tuple(sorted(_strings(targets)))
-        if name in {"inspect", "check"}:
-            if not selected or not set(selected) <= TARGETS:
-                raise ProposalRejected("unknown or empty inspection/check targets")
-        elif name == "repair":
-            if selected != ("calculator",):
-                raise ProposalRejected("repair requires whole-calculator scope")
-        elif selected:
-            raise ProposalRejected("verify_all/stop do not take targets")
-        return cls(name, selected)
+        scope = _ACTION_SCOPES.get(name, _NO_SCOPE)
+        return cls(name, canonical_action_targets(_strings(targets), *scope, rejection=ProposalRejected))
 
     @property
     def required_requirements(self) -> frozenset[str]:
@@ -77,17 +75,9 @@ class Action(PlanningAction):
 
 
 @dataclass(frozen=True)
-class Proposal:
+class Proposal(PlanningProposal[Action]):
     action: Action
-    requirement_ids: tuple[str, ...]
-    rationale: str
-    expected_evidence: tuple[str, ...]
     remaining_route: tuple[Action, ...]
-    change_reason: str
-    evidence_refs: tuple[str, ...]
-
-    def data(self) -> dict[str, object]:
-        return planning_proposal_document(self)
 
 
 _DECODER = PlanningProposalDecoder(ProposalRejected, Proposal)
@@ -99,14 +89,6 @@ def _text(value: object, *, empty: bool = False) -> str:
 
 def _strings(value: object) -> tuple[str, ...]:
     return _DECODER.strings(value)
-
-
-def _object(pairs):
-    return _DECODER.object_pairs(pairs)
-
-
-def _constant(value):
-    return _DECODER.reject_constant(value)
 
 
 def parse_proposal(

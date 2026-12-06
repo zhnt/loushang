@@ -102,10 +102,8 @@ from loushang.coding.package.legacy_windows_receipt import (
     write_windows_private_receipt,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-    reopen_coding_package_cutover,
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.package.private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -195,9 +193,6 @@ from loushang.coding.package.product_worker_windows_crash_recovery import (
     _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
-from loushang.coding.package.product_worker_windows_crash_stage_review import (
-    review_coding_windows_product_worker_crash_stage,
-)
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
 )
@@ -208,11 +203,10 @@ from loushang.coding.package.product_worker_windows_installed_backend import (
     read_coding_windows_worker_installed_backend_release,
 )
 from loushang.coding.package.product_worker_windows_launch_intent import (
+    _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
     commit_coding_windows_product_worker_launch_intent,
-    inspect_coding_windows_product_worker_launch_intents,
-    read_coding_windows_product_worker_launch_intent,
 )
 from loushang.coding.package.product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -226,10 +220,6 @@ from loushang.coding.package.product_worker_windows_opt_in_journal import (
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
 )
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    repair_coding_windows_product_worker_clean_exit_orphan_runtime,
-    review_coding_windows_product_worker_orphan_runtime,
-)
 from loushang.coding.package.product_worker_windows_partial_stage_review import (
     review_coding_windows_product_worker_partial_stage,
 )
@@ -239,12 +229,8 @@ from loushang.coding.package.product_worker_windows_payload import (
     materialize_coding_windows_product_worker_payload,
     plan_coding_windows_product_worker_pending_launch,
 )
-from loushang.coding.package.product_worker_windows_payload_inventory import (
-    inspect_coding_windows_product_worker_payload_attempts,
-)
 from loushang.coding.package.product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-    open_coding_windows_product_worker_provisioning_state_store,
+    CodingWindowsProductWorkerProvisioningStateStore,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
     open_coding_windows_product_selected_worker_receipt_owner,
@@ -254,6 +240,7 @@ from loushang.coding.package.product_worker_windows_receipt_journal import (
     CodingWindowsWorkerReceiptJournal,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAdmissionError,
     inspect_coding_windows_product_worker_attempt_gc_observations,
     inspect_coding_windows_product_worker_attempt_references,
@@ -266,8 +253,8 @@ from loushang.coding.package.product_worker_windows_stage_retirement import (
     retire_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_stage_review import (
+    _STAGE_REVIEWS,
     CodingWindowsWorkerStageReviewError,
-    review_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
@@ -724,7 +711,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.coding.composition.bootstrap._default_package_materializer',
+            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):
@@ -740,7 +727,7 @@ def test_windows_public_ordinary_session_enters_fresh_b_product(
             assert session._package_controller.get_package_materializer() is None
         finally:
             asyncio.run(session.dispose())
-    assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
     assert not lifecycle.desired_state.exists()
     assert not (lifecycle.package_root / "package-lock.json").exists()
 
@@ -772,7 +759,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.coding.composition.bootstrap._default_package_materializer',
+            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):
@@ -792,7 +779,7 @@ def test_windows_public_runtime_session_enters_fresh_b_product(
                 await runtime.dispose_session_runtime()
 
         asyncio.run(create_and_close())
-    assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows native orphan lock")
@@ -923,7 +910,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.coding.composition.bootstrap._default_package_materializer',
+            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):
@@ -985,7 +972,7 @@ def test_windows_candidate_ordinary_session_uses_fresh_b_product(
                 asyncio.run(session.dispose())
         finally:
             selection.close()
-        assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
         assert not lifecycle.desired_state.exists()
         assert not (lifecycle.package_root / "package-lock.json").exists()
         resumed = CodingFencedProductApplicationSelection(windows_candidate=True)
@@ -1150,7 +1137,7 @@ def test_windows_arch_private_data_uses_product_selected_native_acl(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -1388,7 +1375,7 @@ def test_windows_arch_private_data_confirmation_accepts_absent_target(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -1513,7 +1500,7 @@ def test_windows_arch_private_data_deletion_recovers_after_rename(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -1763,7 +1750,7 @@ def test_windows_arch_backup_expiry_recovers_across_native_effects(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -2066,7 +2053,7 @@ def test_windows_arch_private_data_reopens_same_installation_in_new_process(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -2682,7 +2669,7 @@ with (
     crashed = run("crash")
     assert crashed.returncode == 52, crashed.stderr
     assert crashed.stdout == ""
-    assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
     epoch = resolve_coding_package_epoch_layout(lifecycle)
     fence = (epoch.control_root / "epoch.jsonl").read_bytes()
     desired_path = epoch.control_root / "product-state" / "desired-state.jsonl"
@@ -2750,7 +2737,7 @@ def test_windows_candidate_ordinary_session_retries_interrupted_fresh_bootstrap(
         finally:
             first.close()
         assert interrupted
-        assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
         retry = CodingFencedProductApplicationSelection(windows_candidate=True)
         try:
             factory = retry.factory_for_session(manager, settings_manager=settings)
@@ -3129,7 +3116,7 @@ def _assert_windows_product_worker_provisioning_state(
     with pytest.raises(ValueError, match="requires enabled Hosting policy"):
         replace(receipt, policy=replace(policy, enabled=False))
     with pytest.raises(ValueError, match="provisioning binding is invalid"):
-        open_coding_windows_product_worker_provisioning_state_store(
+        CodingWindowsProductWorkerProvisioningStateStore(
             product,
             runtime=product_runtime,
             selected=selected,
@@ -3138,7 +3125,7 @@ def _assert_windows_product_worker_provisioning_state(
             plan=plan,
         )
     with pytest.raises(ValueError, match="provisioning binding is invalid"):
-        open_coding_windows_product_worker_provisioning_state_store(
+        CodingWindowsProductWorkerProvisioningStateStore(
             product,
             runtime=product_runtime,
             selected=selected,
@@ -3146,7 +3133,7 @@ def _assert_windows_product_worker_provisioning_state(
             worker_request=request,
             plan=plan,
         )
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product,
         runtime=product_runtime,
         selected=selected,
@@ -3166,7 +3153,7 @@ def _assert_windows_product_worker_provisioning_state(
         "witness": None,
     }
     assert store.compare_and_swap(expected_revision=0, document=document)
-    inventory = inspect_coding_windows_product_worker_provisioning_attempts(product)
+    inventory = _HISTORY_INVENTORY.inspect_native(product)
     expected_attempts = {identity.attempt_id}
     if prior_settled_attempt_id is not None:
         expected_attempts.add(prior_settled_attempt_id)
@@ -3190,7 +3177,7 @@ def _assert_windows_product_worker_provisioning_state(
         assert prior_attempt.phase == "settled"
         assert not prior_attempt.unsettled
         assert prior_attempt.settlement_fingerprint is not None
-    reopened = open_coding_windows_product_worker_provisioning_state_store(
+    reopened = CodingWindowsProductWorkerProvisioningStateStore(
         product,
         runtime=product_runtime,
         selected=selected,
@@ -3403,7 +3390,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                     product, attempt_id=attempt_id
                 )
         assert (
-            review_coding_windows_product_worker_orphan_runtime(
+            _HISTORY_INVENTORY.review_orphan(
                 product, attempt_id=attempt_id
             ).attempt.supervisor_phase
             != "process_settled"
@@ -3459,7 +3446,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 assert "windows_worker_candidate_recovery_unavailable" in (
                     capsys.readouterr().err
                 )
-                after_supervisor = review_coding_windows_product_worker_orphan_runtime(
+                after_supervisor = _HISTORY_INVENTORY.review_orphan(
                     product, attempt_id=attempt_id
                 )
                 assert after_supervisor.attempt is not None
@@ -3478,7 +3465,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 assert "windows_worker_candidate_recovery_unavailable" in (
                     capsys.readouterr().err
                 )
-                before_c5 = review_coding_windows_product_worker_orphan_runtime(
+                before_c5 = _HISTORY_INVENTORY.review_orphan(
                     product, attempt_id=attempt_id
                 )
                 assert before_c5.attempt is not None
@@ -3525,7 +3512,7 @@ module["_exercise_windows_worker_wheel_transaction"](
                 product, expected_review=lease_review
             )
             assert repaired == first.orphan_review.orphan_leases[0]
-            stage_review = review_coding_windows_product_worker_crash_stage(
+            stage_review = _CRASH_STAGE.review_offline(
                 product, attempt_id=attempt_id
             )
             retired = _CRASH_STAGE.retire(
@@ -3894,8 +3881,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_checkpoint import (
         _HISTORY_COMMANDS,
-        publish_coding_windows_worker_history_checkpoint,
-        read_coding_windows_worker_history_checkpoint,
     )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
@@ -3909,7 +3894,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_history_preparation import (
         CodingWindowsWorkerHistoryPreparationV1,
-        prepare_coding_windows_worker_history,
     )
     from loushang.coding.package.product_worker_windows_history_sources import (
         read_coding_windows_worker_history_semantics,
@@ -3918,14 +3902,8 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_launch_intent_base import (
         CodingWindowsWorkerLaunchIntentSemanticBaseV1,
     )
-    from loushang.coding.package.product_worker_windows_package_references import (
-        review_coding_windows_worker_package_references,
-    )
     from loushang.coding.package.product_worker_windows_persisted_bases import (
         _PERSISTED_HISTORY,
-        _read_coding_windows_worker_persisted_bases_under_gc_guard,
-        read_coding_windows_worker_persisted_bases,
-        read_coding_windows_worker_persisted_cutover,
     )
     from loushang.coding.package.product_worker_windows_provisioning_base import (
         CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
@@ -3958,7 +3936,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert live_stage.value.code == "plugin_package_gc_worker_payload_unsettled"
 
         if partial_attempt_id is None:
-            review = review_coding_windows_product_worker_complete_stage(
+            review = _STAGE_REVIEWS.review_complete(
                 product, attempt_id="9" * 32
             )
             retire_coding_windows_product_worker_complete_stage(
@@ -4195,7 +4173,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         desired_review = CodingWindowsWorkerDesiredReferenceReviewV1.from_semantic_read(
             CodingWindowsWorkerHistoryPreparationV1.create(semantic), semantic
         )
-        package_review = review_coding_windows_worker_package_references(product)
+        package_review = _HISTORY_COMMANDS.review_references(product)
         assert package_review.desired_review_digest == desired_review.review_digest
         assert package_review.history_join_digest == joined.review_digest
         assert package_review.lease_owner_revision == (
@@ -4204,11 +4182,11 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert {
             attempt_id for attempt_id, _ in package_review.worker_backup_observations
         } == {item.attempt_id for item in semantic.offline_recovery.attempts}
-        prepared = prepare_coding_windows_worker_history(product)
+        prepared = _HISTORY_COMMANDS.prepare(product)
         with pytest.raises(ValueError, match="checkpoint is absent"):
-            read_coding_windows_worker_history_checkpoint(product)
-        checkpoint = publish_coding_windows_worker_history_checkpoint(product)
-        assert read_coding_windows_worker_history_checkpoint(product) == checkpoint
+            _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
+        checkpoint = _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
+        assert _HISTORY_COMMANDS.checkpoint_publication(product, publish=False) == checkpoint
         with pytest.raises(ValueError, match="base is absent"):
             _HISTORY_COMMANDS.history_bases(product, publish=False)
         base_stage = product.state_root / "worker-history-base-opt-in-v1.json.stage"
@@ -4231,11 +4209,11 @@ def _assert_windows_worker_retired_history_allows_gc(
         assert _HISTORY_COMMANDS.history_bases(product, publish=True) == checkpoint
         assert _HISTORY_COMMANDS.history_bases(product, publish=False) == checkpoint
         assert not base_stage.exists()
-        persisted = read_coding_windows_worker_persisted_bases(product)
+        persisted = _PERSISTED_HISTORY.read_bases(product)
         assert persisted.checkpoint == checkpoint
         assert persisted.native_provisioning == joined.native_provisioning
         with pytest.raises(ValueError, match="cutover marker is absent"):
-            read_coding_windows_worker_persisted_cutover(product)
+            _PERSISTED_HISTORY.read_cutover(product)
         marker = CodingWindowsWorkerHistoryCutoverRecordV1.from_persisted_bases(
             persisted
         )
@@ -4270,8 +4248,8 @@ def _assert_windows_worker_retired_history_allows_gc(
                     product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
                 )
             with pytest.raises(ValueError, match="state owner is unrecognized"):
-                read_coding_windows_worker_persisted_bases(product)
-            assert read_coding_windows_worker_persisted_cutover(product) == (
+                _PERSISTED_HISTORY.read_bases(product)
+            assert _PERSISTED_HISTORY.read_cutover(product) == (
                 marker,
                 persisted,
             )
@@ -4279,12 +4257,12 @@ def _assert_windows_worker_retired_history_allows_gc(
                 with (
                     product.epoch_runtime.borrow_product_state_root_descriptor() as root
                 ):
-                    assert _read_coding_windows_worker_persisted_bases_under_gc_guard(
+                    assert _PERSISTED_HISTORY.read_under_guard(
                         product, root, require_cutover=True
                     ) == (persisted, marker)
             marker_path.write_bytes(b"changed-marker")
             with pytest.raises(ValueError, match="cutover record is invalid"):
-                read_coding_windows_worker_persisted_cutover(product)
+                _PERSISTED_HISTORY.read_cutover(product)
         finally:
             marker_path.unlink()
         checkpoint_stage = (
@@ -4297,7 +4275,7 @@ def _assert_windows_worker_retired_history_allows_gc(
                     product, record_type=CodingWindowsWorkerHistoryCutoverRecordV1,
                 )
             with pytest.raises(RuntimeError, match="unexpected stage"):
-                read_coding_windows_worker_history_checkpoint(product)
+                _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
         finally:
             checkpoint_stage.unlink()
         assert checkpoint.preparation_digest == prepared.record_digest
@@ -4469,7 +4447,7 @@ module["_exercise_windows_worker_wheel_transaction"](
             product, expected_review=lease_review
         )
         assert repaired == first.orphan_review.orphan_leases[0]
-        stage_review = review_coding_windows_product_worker_crash_stage(
+        stage_review = _CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
         retired = _CRASH_STAGE.retire(
@@ -4554,7 +4532,7 @@ def _exercise_windows_worker_wheel_transaction(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="e" * 64,
@@ -5600,7 +5578,7 @@ finally:
                         )
                         attempt_id = history[-1].attempt_id
                         provisioning = (
-                            inspect_coding_windows_product_worker_provisioning_attempts(
+                            _HISTORY_INVENTORY.inspect_native(
                                 worker_product
                             )
                         )
@@ -5608,7 +5586,7 @@ finally:
                             (item.attempt_id, item.phase) for item in provisioning
                         ) == ((attempt_id, "settled"),)
                         orphan_review = (
-                            review_coding_windows_product_worker_orphan_runtime(
+                            _HISTORY_INVENTORY.review_orphan(
                                 worker_product, attempt_id=attempt_id
                             )
                         )
@@ -5676,7 +5654,7 @@ finally:
                         )
                     )
                     assert (
-                        inspect_coding_windows_product_worker_payload_attempts(
+                        _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                         == ()
@@ -5687,7 +5665,7 @@ finally:
                         )
                         == ()
                     )
-                    absent_orphan = review_coding_windows_product_worker_orphan_runtime(
+                    absent_orphan = _HISTORY_INVENTORY.review_orphan(
                         worker_product, attempt_id="9" * 32
                     )
                     assert absent_orphan.attempt is None
@@ -5793,7 +5771,7 @@ finally:
                     assert pending.receipt_fingerprint == receipt.fingerprint
                     assert pending.identity.attempt_id == "7" * 32
                     assert (
-                        inspect_coding_windows_product_worker_payload_attempts(
+                        _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                         == ()
@@ -5853,7 +5831,7 @@ finally:
                         receipt.policy.expected_native_policy_closure_fingerprint
                     )
                     with pytest.raises(ValueError, match="launch intent is invalid"):
-                        open_coding_windows_product_worker_provisioning_state_store(
+                        CodingWindowsProductWorkerProvisioningStateStore(
                             worker_product,
                             runtime=runtime,
                             selected=selected,
@@ -5906,12 +5884,12 @@ finally:
                         payload_lease=lease,
                     )
                     assert (
-                        read_coding_windows_product_worker_launch_intent(
+                        _INTENT_RECORDS.read(
                             worker_product, attempt_id="7" * 32
                         )
                         == launch_intent
                     )
-                    assert inspect_coding_windows_product_worker_launch_intents(
+                    assert _INTENT_RECORDS.inspect(
                         worker_product
                     ) == (launch_intent,)
                     with pytest.raises(
@@ -5935,7 +5913,7 @@ finally:
                         with pytest.raises(
                             ValueError, match="launch intent is invalid"
                         ):
-                            open_coding_windows_product_worker_provisioning_state_store(
+                            CodingWindowsProductWorkerProvisioningStateStore(
                                 worker_product,
                                 runtime=runtime,
                                 selected=selected,
@@ -5952,7 +5930,7 @@ finally:
                     )
                     assert {
                         item.attempt_id
-                        for item in inspect_coding_windows_product_worker_payload_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                     } == {"7" * 32}
@@ -5967,7 +5945,7 @@ finally:
                             attempt_id="7" * 32,
                         )
                     native_store = (
-                        open_coding_windows_product_worker_provisioning_state_store(
+                        CodingWindowsProductWorkerProvisioningStateStore(
                             worker_product,
                             runtime=runtime,
                             selected=selected,
@@ -6022,7 +6000,7 @@ finally:
                             assert supervisor.status.state == "healthy"
                             await native_profile.verify_current()
                             live_job = (
-                                review_coding_windows_product_worker_orphan_runtime(
+                                _HISTORY_INVENTORY.review_orphan(
                                     worker_product, attempt_id="7" * 32
                                 )
                             )
@@ -6086,7 +6064,7 @@ finally:
                     )
                     settled_attempt = next(
                         item
-                        for item in inspect_coding_windows_product_worker_provisioning_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_native(
                             worker_product
                         )
                         if item.attempt_id == "7" * 32
@@ -6207,7 +6185,7 @@ finally:
                             )
                     assert {
                         item.attempt_id
-                        for item in inspect_coding_windows_product_worker_payload_attempts(
+                        for item in _HISTORY_INVENTORY.inspect_payloads(
                             worker_product
                         )
                     } == {"7" * 32, "8" * 32}
@@ -6240,7 +6218,7 @@ finally:
                     }
                     assert set(recovery) == {"5" * 32, "7" * 32, "8" * 32}
                     stage_retention_expected = True
-                    orphan_review = review_coding_windows_product_worker_orphan_runtime(
+                    orphan_review = _HISTORY_INVENTORY.review_orphan(
                         worker_product, attempt_id="7" * 32
                     )
                     assert orphan_review.attempt == recovery["7" * 32]
@@ -6253,7 +6231,7 @@ finally:
                     assert orphan_review.missing_proofs == ("orphan_lease_absent",)
                     assert not orphan_review.clean_exit_repair_candidate
                     with pytest.raises(ValueError, match="unproven"):
-                        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+                        _HISTORY_INVENTORY.repair_clean_exit_orphan(
                             worker_product, expected_review=orphan_review
                         )
                     assert recovery["5" * 32].native_phase == "reserved"
@@ -6299,7 +6277,7 @@ finally:
                         CodingWindowsWorkerStageReviewError,
                         match="coding_worker_stage_review_runtime_active",
                     ):
-                        review_coding_windows_product_worker_complete_stage(
+                        _STAGE_REVIEWS.review_complete(
                             worker_product, attempt_id="7" * 32
                         )
                     with pytest.raises(WorkerBindingError, match="selection changed"):
@@ -6421,10 +6399,7 @@ from dataclasses import replace
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    repair_coding_windows_product_worker_clean_exit_orphan_runtime,
-    review_coding_windows_product_worker_orphan_runtime,
-)
+from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
@@ -6452,7 +6427,7 @@ try:
         capture_output=True, text=True, timeout=30, check=False,
     )
     assert crashed.returncode == 0, crashed.stderr
-    review = review_coding_windows_product_worker_orphan_runtime(
+    review = _HISTORY_INVENTORY.review_orphan(
         product, attempt_id="7" * 32
     )
     assert review.native_job_absent is True
@@ -6460,7 +6435,7 @@ try:
     assert len(review.orphan_leases) == 1
     assert review.attempt is not None
     try:
-        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+        _HISTORY_INVENTORY.repair_clean_exit_orphan(
             product, expected_review=replace(review, native_job_absent=False)
         )
     except ValueError:
@@ -6476,7 +6451,7 @@ try:
     )
     assert stale.clean_exit_repair_candidate
     try:
-        repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+        _HISTORY_INVENTORY.repair_clean_exit_orphan(
             product, expected_review=stale
         )
     except ValueError as error:
@@ -6484,7 +6459,7 @@ try:
     else:
         raise AssertionError("Stale Supervisor revision was accepted")
     assert registry.review_orphans(store_id=registry.store_id) == review.orphan_leases
-    repaired = repair_coding_windows_product_worker_clean_exit_orphan_runtime(
+    repaired = _HISTORY_INVENTORY.repair_clean_exit_orphan(
         product, expected_review=review
     )
     assert repaired == review.orphan_leases[0]
@@ -6542,12 +6517,12 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_native_approval_owner import CodingWindowsWorkerNativeApprovalOwner
 from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
-from loushang.coding.package.product_worker_windows_provisioning import inspect_coding_windows_product_worker_provisioning_attempts
+from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from loushang.coding.package.product_worker_windows_receipt import read_coding_windows_product_worker_receipt_record
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
 from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
-from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import CodingWindowsWorkerStageReviewError, _STAGE_REVIEWS
 
 workspace = Path(sys.argv[1])
 lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(Path(sys.argv[2]), cwd=workspace)
@@ -6577,7 +6552,7 @@ try:
     assert str(owner.runtime_owner.product_owner.state_root) == sys.argv[4], (
         "Worker Product state root changed across processes"
     )
-    attempts = inspect_coding_windows_product_worker_provisioning_attempts(
+    attempts = _HISTORY_INVENTORY.inspect_native(
         owner.runtime_owner.product_owner
     )
     recovery = inspect_coding_windows_product_worker_recovery_inventory(
@@ -6604,7 +6579,7 @@ try:
             assert error.code == "coding_worker_crash_cleanup_history_unverified"
         else:
             raise AssertionError("Incomplete Worker crash cleanup was accepted")
-    reviewed = review_coding_windows_product_worker_complete_stage(
+    reviewed = _STAGE_REVIEWS.review_complete(
         owner.runtime_owner.product_owner, attempt_id="7" * 32
     )
     partial = review_coding_windows_product_worker_partial_stage(
@@ -6630,7 +6605,7 @@ try:
             raise AssertionError("Unverified reservation was accepted")
     for incomplete in ("5" * 32, "8" * 32):
         try:
-            review_coding_windows_product_worker_complete_stage(
+            _STAGE_REVIEWS.review_complete(
                 owner.runtime_owner.product_owner, attempt_id=incomplete
             )
         except CodingWindowsWorkerStageReviewError as error:
@@ -6760,7 +6735,7 @@ from loushang.coding.package.product_runtime import open_coding_fenced_product_a
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_partial_stage_review import review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_stage_retirement import _PARTIAL_STAGE
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 
 workspace = Path(sys.argv[1])
@@ -6771,7 +6746,7 @@ owner = open_coding_fenced_product_application_owner(
 )
 try:
     product = owner.runtime_owner.product_owner
-    review = review_coding_windows_product_worker_complete_stage(product, attempt_id="7" * 32)
+    review = _STAGE_REVIEWS.review_complete(product, attempt_id="7" * 32)
     first = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     repeated = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     partial_review = review_coding_windows_product_worker_partial_stage(product, attempt_id="8" * 32)
@@ -6917,10 +6892,10 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
 from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_provisioning import open_coding_windows_product_worker_provisioning_state_store
+from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.coding.package.product_worker_windows_supervisor_journal import open_coding_windows_product_worker_supervisor_journal
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
@@ -6946,7 +6921,7 @@ try:
         assert before.attempts[0].payload_directory_identity is None
         assert before.attempts[0].supervisor_phase == "process_settled"
     else:
-        review = review_coding_windows_product_worker_complete_stage(product, attempt_id="7" * 32)
+        review = _STAGE_REVIEWS.review_complete(product, attempt_id="7" * 32)
         retired = retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
         assert retired == retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     print("rotation:old-stage-retired", file=sys.stderr, flush=True)
@@ -6979,7 +6954,7 @@ try:
         request=request, payload_lease=lease,
     )
     plan = receipt_owner.plan_current_native_attempt(receipt, request)
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product, runtime=runtime, selected=selected, receipt=receipt,
         worker_request=request, plan=plan,
     )
@@ -7099,9 +7074,9 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
 from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
-from loushang.coding.package.product_worker_windows_provisioning import open_coding_windows_product_worker_provisioning_state_store
+from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from loushang.coding.package.product_worker_windows_stage_review import review_coding_windows_product_worker_complete_stage
+from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
 from loushang.coding.package.product_worker_windows_stage_retirement import retire_coding_windows_product_worker_complete_stage
 from loushang.harness.package_product.product_runtime import PackageProductRuntimeRequestV1
 from loushang.harness.worker._native_profile_bridge import _windows_lpac_provisioning_identity
@@ -7116,7 +7091,7 @@ runtime = None
 factory = None
 try:
     product = owner.runtime_owner.product_owner
-    review = review_coding_windows_product_worker_complete_stage(product, attempt_id="9" * 32)
+    review = _STAGE_REVIEWS.review_complete(product, attempt_id="9" * 32)
     retire_coding_windows_product_worker_complete_stage(product, expected_review=review)
     factory = product.factory_for_session(
         session_id="session:windows-worker-reservation", cwd=workspace,
@@ -7146,7 +7121,7 @@ try:
         request=request, payload_lease=lease,
     )
     plan = receipt_owner.plan_current_native_attempt(receipt, request)
-    store = open_coding_windows_product_worker_provisioning_state_store(
+    store = CodingWindowsProductWorkerProvisioningStateStore(
         product, runtime=runtime, selected=selected, receipt=receipt,
         worker_request=request, plan=plan,
     )
@@ -7343,7 +7318,7 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
 
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -7352,8 +7327,8 @@ def test_windows_coding_first_b_captures_real_fresh_workspace(
     )
 
     assert cutover.attempt.result.disposition == "fenced"
-    assert reopen_coding_package_cutover(lifecycle) == cutover.attempt.result
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle) == cutover.attempt.result
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     switch = cutover.attempt.result.switch_receipt
     assert switch is not None
     evidence = read_windows_product_pre_b_snapshot(
@@ -7440,7 +7415,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     old_path = tmp_path / "old-builtin.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -7467,7 +7442,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     )
     lifecycle.desired_state.write_bytes(old_path.read_bytes())
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -7743,7 +7718,7 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     old_path = tmp_path / "old-builtin.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -7873,13 +7848,13 @@ def test_windows_coding_first_b_refuses_live_old_process_then_retries(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     fences = PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl")
     registration = PackageWindowsPreFenceRegistrationOwner(
         epoch.control_root, store_id=epoch.store_id, fences=fences
     ).register(startup_id="old-coding-session")
     try:
-        refused = prepare_and_cutover_coding_package_store_from_legacy(
+        refused = _SNAPSHOT_CUTOVER.prepare_and_commit(
             lifecycle,
             settings,
             namespace_id="b" * 64,
@@ -7892,7 +7867,7 @@ def test_windows_coding_first_b_refuses_live_old_process_then_retries(
     finally:
         registration.release()
 
-    accepted = prepare_and_cutover_coding_package_store_from_legacy(
+    accepted = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="b" * 64,
@@ -7914,7 +7889,7 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="e" * 64,
@@ -8000,7 +7975,7 @@ def test_windows_coding_product_gc_reclaims_only_removed_builtin_root(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="f" * 64,
@@ -8574,7 +8549,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
         global_settings_path=settings_path,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     old_path = tmp_path / "old-desired.jsonl"
     PluginDesiredStateLedger(old_path).commit(
         PluginDesiredStateMutationV1(
@@ -8605,7 +8580,7 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -8656,7 +8631,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="9" * 64,
@@ -8708,7 +8683,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
@@ -8842,7 +8817,7 @@ def test_windows_coding_default_cutover_refuses_old_plugin_state_before_fence(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     (lifecycle.package_root / "package-lock.json").write_bytes(b"{}")
     settings = SettingsManager(
         global_settings_path=tmp_path / "global" / "settings.json",
@@ -8850,7 +8825,7 @@ def test_windows_coding_default_cutover_refuses_old_plugin_state_before_fence(
     )
 
     with pytest.raises(RuntimeError, match="pre-B workspace is unsupported"):
-        prepare_and_cutover_coding_package_store_from_legacy(
+        _SNAPSHOT_CUTOVER.prepare_and_commit(
             lifecycle,
             settings,
             namespace_id="d" * 64,
@@ -8883,13 +8858,14 @@ def test_windows_coding_write_cli_refuses_before_first_fence(
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
     with pytest.raises(RuntimeError, match="not yet admitted"):
-        cutover_and_bootstrap_coding_package_product(
+        _FRESH_BOOTSTRAP.first_cutover(
             lifecycle,
             settings,
             workspace=workspace,
             namespace_id="c" * 64,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            windows_candidate=False,
         )
     assert not (epoch.control_root / "epoch.jsonl").exists()
 
@@ -8906,7 +8882,7 @@ def test_windows_fresh_cutover_bootstraps_builtins_through_candidate_product(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = cutover_and_bootstrap_coding_package_product(
+    cutover = _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,

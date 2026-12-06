@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-import loushang.coding.package.product_worker_windows_crash_stage_review as stage_review
 import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
@@ -190,7 +189,7 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     product = Product()
     state["active"] = ("active",)
     with pytest.raises(ValueError, match="active leases"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
@@ -198,7 +197,7 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     events.clear()
     state["native"] = SimpleNamespace(**{**vars(native), "state_revision": 9})
     with pytest.raises(ValueError, match="native identity changed"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
@@ -206,13 +205,13 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     events.clear()
     state["repaired"] = ()
     with pytest.raises(ValueError, match="lease repair is unverified"):
-        stage_review.review_coding_windows_product_worker_crash_stage(
+        retirement._CRASH_STAGE.review_offline(
             product, attempt_id=attempt_id
         )
     assert "stage.capture" not in events
     state["repaired"] = (repaired,)
     events.clear()
-    reviewed = stage_review.review_coding_windows_product_worker_crash_stage(
+    reviewed = retirement._CRASH_STAGE.review_offline(
         product, attempt_id=attempt_id
     )
     assert reviewed.supervisor_revision is None

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from re import Pattern
 from types import MappingProxyType
 
 from loushang.harness.capabilities.contracts import (
@@ -189,6 +190,11 @@ class WorkerSymbolQueryProfile:
                 allowed_execution_models=("local_worker",),
             )
         )
+
+    def validate_symbol(self, symbol: object, *, pattern: Pattern[str]) -> str:
+        if not isinstance(symbol, str) or pattern.fullmatch(symbol) is None:
+            raise ValueError(f"{self.label} symbol is invalid")
+        return symbol
 
     def decode_text(self, value: object) -> str:
         if type(value) is not dict or set(value) != {"text"}:

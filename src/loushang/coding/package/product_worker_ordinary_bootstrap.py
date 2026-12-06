@@ -18,9 +18,6 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.session.product_composition_assembly import (
-    _OrdinaryWorkerPlatform as _OrdinaryWorkerPlatform,
-)
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
 from .product_worker_pending_host import _PENDING_INPUTS as _POSIX_PENDING
@@ -30,8 +27,6 @@ from .product_worker_session_composition import (
 )
 from .product_worker_windows_pending_host import _PENDING_INPUTS as _WINDOWS_PENDING
 
-_STARTUP_MAX_FILES = 16
-_STARTUP_MAX_BYTES = 16 * 1024 * 1024
 _PROVIDER_ELIGIBILITY_DURATION = 300000
 _PROVIDER_ADMISSION_DURATION = 180000
 
@@ -71,7 +66,6 @@ def prepare_coding_product_worker_ordinary_binding(
         invalid_inputs="Coding Worker ordinary Product inputs are invalid",
         startup_type=CODING_COMPOSITION_STARTUP_TYPE,
         startup_label="Coding Session",
-        manifest_limits=(_STARTUP_MAX_FILES, _STARTUP_MAX_BYTES),
         startup_failure=_startup_failure,
         eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
         admission_duration=_PROVIDER_ADMISSION_DURATION,

@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsBorrowedArchiveExpiryJournal,
 )
@@ -56,8 +56,6 @@ from .private_data_windows_restore_journal import (
 
 _LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"
-_MAX_EVENTS = 4096
-_MAX_EVENT_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,8 +118,8 @@ class CodingWindowsArchBackupExpiryTransaction(
     _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
     _event_factory = CodingWindowsArchBackupExpiryEventV1
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _max_events: ClassVar[int] = _MAX_EVENTS
-    _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
+    _max_events: ClassVar[int]
+    _max_event_bytes: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
 
     _bind_product = staticmethod(lambda layout, product: _bind_arch_private_data_product(layout, product))

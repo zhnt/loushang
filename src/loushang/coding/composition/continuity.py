@@ -7,8 +7,6 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 
 from __future__ import annotations
 
-import os
-import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
@@ -51,19 +49,10 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapError,
     _ContinuityBootstrapStatus,
-    configured_continuity_request_fingerprint,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.plugin_management.configured_sources import (
-    read_configured_plugin_selection,
-)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
-)
-from loushang.harness.resources.plugins import (
-    PluginSourceBinding,
-    PluginSourceTrustSnapshotV1,
-    PublishedPluginPackage,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityApprovalPolicy,
@@ -73,6 +62,7 @@ from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins imp
 )
 
 _PRODUCT_POLICY_REVISION = "coding-continuity-production-1"
+_REQUEST_DIGEST_DOMAIN = b"loushang.coding-continuity-bootstrap-request/v2\0"
 _OWNER_POLICY_REVISION = "coding-continuity-owner-1"
 _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
@@ -206,9 +196,11 @@ async def bind_coding_configured_continuity(
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
         all_sessions=all_sessions,
-        read_selection=partial(_configured_sources, settings_manager, cwd=cwd),
+        settings_manager=settings_manager,
+        approval=_INSTALLED_CONTINUITY_APPROVAL,
+        request_digest_domain=_REQUEST_DIGEST_DOMAIN,
         resolve_workspace=lambda: state_layout or resolve_coding_continuity_state_layout(cwd),
-        plugin_layout=_common_lifecycle_layout,
+        plugin_layout_type=CodingPluginLifecycleStateLayout,
         legacy_startup=_MANAGEMENT_STARTUP,
         bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
             layout, settings_manager,
@@ -219,10 +211,6 @@ async def bind_coding_configured_continuity(
             code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
         ),
         current_composition=lambda: get_coding_continuity_composition(runtime),
-        has_settings=settings_manager is not None,
-        fingerprint=lambda sources, disabled: _bootstrap_request_fingerprint(
-            sources, disabled_plugins=disabled, cwd=cwd, all_sessions=all_sessions,
-        ),
         bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
         open_installation=partial(
             InstalledContinuityLifecycle.prepare_configured_installation,
@@ -230,9 +218,7 @@ async def bind_coding_configured_continuity(
             materializer_type=CodingPackageMaterializer,
             build_lifecycle=build_coding_plugin_lifecycle,
             runtime_id=runtime_id,
-            new_runtime_id=_new_runtime_id,
             approval=_INSTALLED_CONTINUITY_APPROVAL,
-            source_trust=_configured_source_trust,
             clock=clock,
             distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
             error_code_prefix="coding_continuity",
@@ -259,55 +245,6 @@ async def retry_coding_continuity_bootstrap(
     return await bind_coding_configured_continuity(runtime, **kwargs)  # type: ignore[arg-type]
 
 
-def _configured_sources(
-    settings_manager: object | None,
-    *,
-    cwd: str | Path,
-) -> tuple[tuple[str, ...], frozenset[str]]:
-    return read_configured_plugin_selection(
-        settings_manager,
-        cwd=cwd,
-        invalid=partial(_continuity_lifecycle_error, retryable=False),
-    )
-
-
-def _bootstrap_request_fingerprint(
-    sources: tuple[str, ...],
-    *,
-    disabled_plugins: frozenset[str],
-    cwd: str | Path,
-    all_sessions: bool,
-) -> str:
-    return configured_continuity_request_fingerprint(
-        sources,
-        disabled_plugins=disabled_plugins,
-        cwd=cwd,
-        all_sessions=all_sessions,
-        policy_revision=_PRODUCT_POLICY_REVISION,
-        digest_domain=b"loushang.coding-continuity-bootstrap-request/v2\0",
-    )
-
-
-def _common_lifecycle_layout(
-    layout: CodingContinuityStateLayout,
-) -> CodingPluginLifecycleStateLayout:
-    return layout.plugin_layout(CodingPluginLifecycleStateLayout)
-
-
-def _configured_source_trust(
-    package: PublishedPluginPackage, binding: PluginSourceBinding
-) -> PluginSourceTrustSnapshotV1:
-    return PluginSourceTrustSnapshotV1.trusted_binding(
-        package.manifest.name, binding,
-        trust_class=(
-            "materialized-remote"
-            if binding.source_identity.startswith("remote:")
-            else "configured-local"
-        ),
-        policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-    )
-
-
 def _approval_authorization() -> PluginApprovalAuthorizationV1:
     return PluginApprovalAuthorizationV1.direct(
         actor_id="product:coding",
@@ -327,10 +264,6 @@ _INSTALLED_CONTINUITY_APPROVAL = InstalledContinuityApprovalPolicy(
     authorization=_approval_authorization,
     error=_continuity_lifecycle_error,
 )
-
-
-def _new_runtime_id() -> str:
-    return f"coding-process:{os.getpid()}:{secrets.token_hex(12)}"
 
 
 __all__ = [

@@ -54,6 +54,7 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningStateJournal,
+    WindowsWorkerProvisioningStateJournalError,
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
@@ -87,6 +88,7 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
 )
 from loushang.harness.worker.payload._selected_payload import (
     _PendingPayload,
+    build_selected_payload_launch_request,
     require_current_pending_launch,
     worker_identity_from_receipt,
 )
@@ -1800,32 +1802,23 @@ class WindowsProductWorkerPayload(
                     error_prefix=self.error_prefix,
                 )
 
-        def validate_current() -> None:
-            try:
-                verify_current(initial=False)
-            except self.stale_errors as exc:
-                raise WorkerBindingError(
-                    self.stale_message, code="worker_product_selection_stale"
-                ) from exc
-
-        identity = (
-            pending_launch.identity
-            if pending_launch is not None
-            else worker_identity_from_receipt(
-                receipt=receipt,
-                owner_id=payload_lease.owner_id,
-                attempt_id=payload_lease.attempt_id,
-                supervisor_epoch=supervisor_epoch,
-                session_nonce=secrets.token_hex(32),
-            )
-        )
-        bound_request = ManagedWorkerLaunchRequestV1(
-            identity=identity,
-            runtime=payload_lease.runtime,
-            validate_current=validate_current,
+        bound_request = build_selected_payload_launch_request(
+            receipt=receipt,
+            payload=payload_lease,
+            read_owner_id=lambda: payload_lease.owner_id,
+            supervisor_epoch=supervisor_epoch,
+            pending_launch=pending_launch,
+            verify_current=partial(verify_current, initial=False),
+            stale_errors=(
+                *self.stale_errors,
+                WindowsWorkerProvisioningStateJournalError,
+                OSError,
+                ValueError,
+            ),
+            stale_message=self.stale_message,
         )
         with _BOUND_REQUESTS_LOCK:
-            _BOUND_REQUESTS[validate_current] = (
+            _BOUND_REQUESTS[bound_request.validate_current] = (
                 id(receipt_owner),
                 receipt.fingerprint,
                 bound_request.fingerprint,

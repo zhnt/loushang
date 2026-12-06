@@ -120,19 +120,8 @@ async def observe(case, monkeypatch):
                 raise errors["prepare"]
             return operation
 
-    owner = product._CONTINUITY_PAYLOAD_STAGING
     monkeypatch.setattr(_ContinuityPayloadStaging, "write_atomic", write)
     monkeypatch.setattr(_ContinuityPayloadStaging, "remove_atomic", remove)
-    monkeypatch.setattr(
-        product,
-        "_write_private_continuity_payload_atomic",
-        lambda root, payload: write(owner, root, payload),
-    )
-    monkeypatch.setattr(
-        product,
-        "_remove_private_continuity_payload_atomic",
-        lambda staged: remove(owner, staged),
-    )
     bridge = product.CodingContinuityActivationBridge(
         Runtime(), temporary_root="/private-input", fallback_cwd="/trusted-cwd"
     )

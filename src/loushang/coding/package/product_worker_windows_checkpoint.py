@@ -9,9 +9,6 @@ from __future__ import annotations
 from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistoryCommands,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
@@ -63,28 +60,6 @@ _HISTORY_COMMANDS = WindowsProductWorkerHistoryCommands(
 )
 
 
-def read_coding_windows_worker_history_checkpoint(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> CodingWindowsWorkerHistoryCheckpointV1:
-    """Reprove published checkpoint bytes against the current guarded Product."""
-
-    return _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
-
-
-def publish_coding_windows_worker_history_checkpoint(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> CodingWindowsWorkerHistoryCheckpointV1:
-    """Publish exact pre-cutover bytes under Package quiescence and the GC gate.
-
-    The old journals remain authoritative. A staged retry is completed only
-    when its full record still equals the freshly joined Product state.
-    """
-
-    return _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
-
-
 __all__ = [
     "CodingWindowsWorkerHistoryCheckpointV1",
-    "read_coding_windows_worker_history_checkpoint",
-    "publish_coding_windows_worker_history_checkpoint",
 ]

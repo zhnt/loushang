@@ -67,7 +67,7 @@ from .product_runtime import (
 )
 
 if TYPE_CHECKING:
-    from ._legacy_inventory import LegacyBuiltinReviewRecord
+    from ._legacy_inventory import LegacyBuiltinReviewRecord, LegacyDisabledReviewRecord
     from ._legacy_local_review import LegacyLocalReviewRecord
     from ._legacy_removed_review import LegacyRemovalReviewRecord
 
@@ -180,7 +180,14 @@ class _FreshWorkspaceLayoutResolver(Protocol[_FreshLayoutCo]):
 
 
 _FreshCutoverT = TypeVar("_FreshCutoverT", bound=_FreshCutover)
-_ReceiptT = TypeVar("_ReceiptT")
+
+
+class _AcceptedBootstrapReview(Protocol):
+    @property
+    def review(self) -> LegacyBuiltinReviewRecord | LegacyDisabledReviewRecord | LegacyRemovalReviewRecord: ...
+
+
+_ReceiptT = TypeVar("_ReceiptT", bound=_AcceptedBootstrapReview)
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,16 +225,14 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         workspace: Path,
         *,
         layout_for: Callable[[Path], _FreshLayoutT],
+        open_settings: Callable[[Path, Path], SettingsManager],
         namespace_id: str | None = None,
         runtime_version: str | None = None,
         windows_candidate: bool = False,
     ) -> tuple[SettingsManager, Callable[[], None]]:
         """Bind an isolated workspace for the original Product cutover."""
         layout = layout_for(workspace)
-        settings = SettingsManager(
-            global_settings_path=root / "global-settings.json",
-            project_settings_path=workspace / ".loushang" / "settings.json",
-        )
+        settings = open_settings(workspace, root / "global-settings.json")
 
         def bootstrap() -> None:
             self.first_cutover(
@@ -422,12 +427,13 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
         runtime_version: str,
         runtime_protocol_epoch: int,
         accept_review: Callable[..., _ReceiptT],
-        reviewed_choices: Callable[[_ReceiptT], ReviewedPluginChoices | frozenset[str]],
         removal_label: str = "",
         windows_candidate: bool = False,
         native_candidate_label: str | None = None,
     ) -> _ReceiptT:
         """Release the acceptance epoch before applying reviewed Product choices."""
+        from ._legacy_inventory import LegacyDisabledReviewRecord
+
         if native_candidate_label is not None:
             if type(windows_candidate) is not bool:
                 raise TypeError(f"{native_candidate_label} must be explicit")
@@ -449,14 +455,17 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
             ),
         ) as (receipt, application):
             product = application.runtime_owner.product_owner
-            choices = reviewed_choices(receipt)
-            if isinstance(choices, ReviewedPluginChoices):
-                replay_reviewed_product_plugins(
-                    product, choices=choices, removal_label=removal_label, policy=self.policy,
-                    strict_history=True, history_label=f"{self.label} builtin-only Product",
+            review = receipt.review
+            if isinstance(review, LegacyDisabledReviewRecord):
+                bootstrap_product_plugins(
+                    product, policy=self.policy, disabled_ids=frozenset(review.reviewed_disabled_ids()),
                 )
             else:
-                bootstrap_product_plugins(product, policy=self.policy, disabled_ids=choices)
+                replay_reviewed_product_plugins(
+                    product, choices=ReviewedPluginChoices.from_review(review),
+                    removal_label=removal_label, policy=self.policy,
+                    strict_history=True, history_label=f"{self.label} builtin-only Product",
+                )
             return receipt
 
     def review_cutover(
@@ -771,16 +780,18 @@ class ReviewedPluginChoices(NamedTuple):
     def from_review(
         cls,
         review: LegacyBuiltinReviewRecord | LegacyLocalReviewRecord | LegacyRemovalReviewRecord,
-        *,
-        operation_id_for: Callable[[str], str],
-        removed_local_ids: Collection[str] | None = None,
     ) -> ReviewedPluginChoices:
         """Project accepted review facts without changing operation identities."""
-        removed_ids = (
-            review.removed_builtin_ids
-            if removed_local_ids is None
-            else sorted(set(removed_local_ids).union(review.removed_builtin_ids))
-        )
+        from ._legacy_removed_review import LegacyRemovalReviewRecord
+
+        if isinstance(review, LegacyRemovalReviewRecord):
+            removed_ids: Collection[str] = sorted(
+                {item.plugin_id for item in review.removed_local}.union(review.removed_builtin_ids)
+            )
+            operation_id_for = review.removed_operation_id
+        else:
+            removed_ids = review.removed_builtin_ids
+            operation_id_for = review.removed_builtin_operation_id
         return cls(review.reviewed_disabled_ids(review.builtin_intent), removed_ids, operation_id_for)
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -25,6 +27,7 @@ from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapError,
     _ContinuityBootstrapStatus,
     _ContinuityCompositionLifetime,
+    configured_continuity_request_fingerprint,
 )
 from loushang.harness.continuity.plugin_declaration import (
     CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
@@ -42,6 +45,9 @@ from loushang.harness.plugin_management.assembly import (
     _ManagedPluginLease,
     _ManagedPluginLifecycle,
     _migrate_managed_plugin_enablement,
+)
+from loushang.harness.plugin_management.configured_sources import (
+    read_configured_plugin_selection,
 )
 from loushang.harness.plugin_management.continuity_adapter import (
     PluginContinuitySecurityRetirementJournal,
@@ -128,9 +134,7 @@ class _EnablementCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
 
-_LayoutT = TypeVar("_LayoutT")
 _InstalledLayoutT = TypeVar("_InstalledLayoutT", bound="InstalledContinuityStateLayout")
-_SourceSelection = tuple[tuple[str, ...], frozenset[str]]
 
 
 def _prepare_legacy_continuity_startup(
@@ -206,22 +210,28 @@ async def bind_configured_continuity(
     status: type[_ContinuityBootstrapStatus],
     cwd: str | Path,
     all_sessions: bool,
-    read_selection: Callable[[], _SourceSelection],
-    resolve_workspace: Callable[[], _LayoutT],
-    plugin_layout: Callable[[_LayoutT], _PluginLayoutT],
+    settings_manager: object | None,
+    approval: InstalledContinuityApprovalPolicy,
+    request_digest_domain: bytes,
+    resolve_workspace: Callable[[], _InstalledLayoutT],
+    plugin_layout_type: type[_PluginLayoutT],
     legacy_startup: LegacyPluginManagementStartup[_PluginLayoutT],
     bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
     fenced_workspace: bool,
     legacy_configuration_error: Callable[[], Exception],
     current_composition: Callable[[], _CompositionT | None],
-    has_settings: bool,
-    fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
     bind_base: Callable[[], _CompositionT],
     open_installation: Callable[
-        [_LayoutT, _PluginLayoutT], OpenedContinuityInstallation[_CompositionT]
+        [_InstalledLayoutT, _PluginLayoutT], OpenedContinuityInstallation[_CompositionT]
     ],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
+    read_selection = partial(
+        read_configured_plugin_selection,
+        settings_manager,
+        cwd=cwd,
+        invalid=partial(approval.error, retryable=False),
+    )
     try:
         sources, disabled = read_selection()
         if fenced_workspace and (sources or disabled):
@@ -234,19 +244,26 @@ async def bind_configured_continuity(
     installing = False
     try:
         layout = resolve_workspace()
-        common_layout = plugin_layout(layout)
+        common_layout = layout.plugin_layout(plugin_layout_type)
         existing = current_composition()
         writer = None
         if not fenced_workspace:
             writer = _prepare_legacy_continuity_startup(
                 lease, common_layout, startup=legacy_startup, existing=existing,
-                registration_required=bool(sources) or has_settings,
+                registration_required=bool(sources) or settings_manager is not None,
                 bind_compatibility=bind_compatibility,
             )
             if writer is not None:
                 sources, disabled = read_selection()
             source_count = len(sources)
-        request_fingerprint = fingerprint(sources, disabled)
+        request_fingerprint = configured_continuity_request_fingerprint(
+            sources,
+            disabled_plugins=disabled,
+            cwd=cwd,
+            all_sessions=all_sessions,
+            policy_revision=approval.policy_revision,
+            digest_domain=request_digest_domain,
+        )
         ready = partial(status._record_ready_status, runtime, diagnostics, configured_source_count=source_count)
         finish = partial(
             status._finish_configured_startup, runtime, diagnostics,
@@ -411,11 +428,7 @@ class InstalledContinuityLifecycle:
         materializer_type: type[PackageMaterializer],
         build_lifecycle: _BuildContinuityLifecycle[_PluginLayoutT],
         runtime_id: str | None,
-        new_runtime_id: Callable[[], str],
         approval: InstalledContinuityApprovalPolicy,
-        source_trust: Callable[
-            [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
-        ],
         clock: Callable[[], int],
         distribution_evidence_resolver: Callable[
             [], InstalledPythonDistributionEvidenceResolver
@@ -431,7 +444,7 @@ class InstalledContinuityLifecycle:
         all_sessions: bool,
     ) -> OpenedContinuityInstallation[_CompositionT]:
         """Open installed owners under startup registration before recovery takes over."""
-        generation_id = runtime_id or new_runtime_id()
+        generation_id = runtime_id or f"{approval.product_id}-process:{os.getpid()}:{secrets.token_hex(12)}"
         if (
             materializer is not None
             and not common_layout.matches_package_materializer(materializer)
@@ -454,7 +467,6 @@ class InstalledContinuityLifecycle:
                     resolve_installed_continuity_definitions,
                     approval=approval,
                     scope_id=layout.scope_id,
-                    source_trust=source_trust,
                     journal_path=layout.definition_decisions,
                     clock=clock,
                     distribution_evidence_resolver=distribution_evidence_resolver,
@@ -517,6 +529,18 @@ class InstalledContinuityApprovalPolicy:
     ttl_ms: int
     authorization: Callable[[], PluginApprovalAuthorizationV1]
     error: _ContinuitySelectionFailure
+
+    def _source_trust(self, binding: PluginSourceBinding) -> PluginSourceTrustSnapshotV1:
+        return PluginSourceTrustSnapshotV1.trusted_binding(
+            binding.plugin_id,
+            binding,
+            trust_class=(
+                "materialized-remote"
+                if binding.source_identity.startswith("remote:")
+                else "configured-local"
+            ),
+            policy_revision=self.source_trust_policy_revision,
+        )
 
     def _read_clock(self, clock: Callable[[], int]) -> int:
         value = clock()
@@ -605,9 +629,6 @@ def resolve_installed_continuity_definitions(
     *,
     approval: InstalledContinuityApprovalPolicy,
     scope_id: str,
-    source_trust: Callable[
-        [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
-    ],
     journal_path: Path,
     clock: Callable[[], int],
     distribution_evidence_resolver: Callable[
@@ -633,7 +654,7 @@ def resolve_installed_continuity_definitions(
         instance_refs=instance_refs,
         plugin_ids=tuple(package.manifest.name for package in packages),
         source_trust=(
-            source_trust(package, bindings[package.manifest.name])
+            approval._source_trust(bindings[package.manifest.name])
             for package in packages
         ),
         additions=(

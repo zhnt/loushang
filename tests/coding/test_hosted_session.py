@@ -777,7 +777,7 @@ def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
-    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    monkeypatch.setattr("loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy)
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -844,7 +844,6 @@ def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkey
 def test_hosted_product_runtime_requires_a_session_factory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
 
     async def scenario() -> None:
         candidate, claimed, identity, _ = await _construction(tmp_path)
@@ -858,7 +857,7 @@ def test_hosted_product_runtime_requires_a_session_factory(
             raise AssertionError("Hosted Product selection reached legacy startup")
 
         monkeypatch.setattr(
-            coding_bootstrap, "_default_package_materializer", reject_legacy
+            "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
         )
         factory = CodingRealHostedSessionFactoryV1(
             services_factory=lambda cwd: create_services(
@@ -891,7 +890,6 @@ def test_hosted_product_runtime_requires_a_session_factory(
 def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.plugin_manager.lifecycle import (
@@ -952,7 +950,7 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -1043,7 +1041,7 @@ def test_hosted_product_runtime_missing_selection_cannot_fall_back(
         raise AssertionError("Hosted Product startup reached legacy Plugin path")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     monkeypatch.setattr(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy

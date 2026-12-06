@@ -343,7 +343,6 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
 ) -> None:
     from typing import Any, cast
 
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.composition.plan import CODING_PRODUCT_ID
     from loushang.coding.resources.catalog import (
@@ -389,11 +388,11 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
                 mode="enforced",
             )
 
-    def forbid_default_materializer(_manager: object) -> None:
+    def forbid_default_materializer(**_options: object) -> None:
         raise AssertionError("Product runtime constructed a legacy materializer")
 
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", forbid_default_materializer
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", forbid_default_materializer
     )
     session = create_agent_session(
         session_manager=manager,
@@ -474,7 +473,7 @@ def test_product_base_missing_selected_manifest_cannot_fall_back(
         coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     with pytest.raises(PackageProductRuntimeActivationError) as failure:
         create_agent_session(
@@ -1382,7 +1381,6 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import (
         create_agent_session_runtime,
@@ -1417,7 +1415,7 @@ def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
 
     async def scenario() -> None:
@@ -1444,7 +1442,6 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
     import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
@@ -1476,7 +1473,7 @@ def test_direct_session_fenced_default_refuses_without_legacy_fallback(
         product_runtime, "open_coding_fenced_product_application_owner", refuse_product
     )
     monkeypatch.setattr(
-        coding_bootstrap, "_default_package_materializer", reject_legacy
+        "loushang.harness.session.bootstrap_construction.resolve_session_package_install_root", reject_legacy
     )
     manager = asyncio.run(
         SessionManager.new(
@@ -5276,7 +5273,7 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
 
 
 @pytest.mark.usefixtures("legacy_coding_route")
-@pytest.mark.parametrize("failure", [None, "evidence", "constructor"])
+@pytest.mark.parametrize("failure", [None, "selected_packages", "evidence", "constructor"])
 def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
     tmp_path, monkeypatch, failure
 ):
@@ -5289,9 +5286,21 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
     from loushang.harness.session.bootstrap_construction import SessionStartupCustody
 
     trace = []
+    startup_roots = []
+    selected_packages = SessionStartupCustody.selected_base_packages
     session_arguments = SessionStartupCustody.session_arguments
     capture_capabilities = ProductCatalogSelection.capture_capabilities_without_base
     init_session = bootstrap.AgentSession.__init__
+
+    def read_selected_packages(self):
+        assert self.base_assembly is not None
+        root = self.base_assembly.management_lease.lifecycle.layout.root
+        assert root.is_dir()
+        startup_roots.append(root)
+        trace.append("selected packages")
+        if failure == "selected_packages":
+            raise RuntimeError("injected selected packages failure")
+        return selected_packages(self)
 
     def prepare_arguments(self, **kwargs):
         trace.append("workspace arguments")
@@ -5309,6 +5318,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
             raise RuntimeError("injected session constructor failure")
         return init_session(self, **kwargs)
 
+    monkeypatch.setattr(SessionStartupCustody, "selected_base_packages", read_selected_packages)
     monkeypatch.setattr(SessionStartupCustody, "session_arguments", prepare_arguments)
     monkeypatch.setattr(ProductCatalogSelection, "capture_capabilities_without_base", capture)
     monkeypatch.setattr(bootstrap.AgentSession, "__init__", initialize)
@@ -5336,7 +5346,11 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
         assert set(plugin_startup_runtime._PROCESS_STARTUP_LEASES) == active_leases
 
     asyncio.run(scenario())
-    expected = ["workspace arguments", "package evidence"]
-    if failure != "evidence":
-        expected.append("session constructor")
+    [startup_root] = startup_roots
+    assert not startup_root.exists()
+    expected = ["selected packages"]
+    if failure != "selected_packages":
+        expected.extend(("workspace arguments", "package evidence"))
+        if failure != "evidence":
+            expected.append("session constructor")
     assert trace == expected

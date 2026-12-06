@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.plugin_management.private_data_backup import (
     PrivateArchiveManifestCodec,
     PrivateDataBackupReceiptWire,

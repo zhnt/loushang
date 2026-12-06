@@ -593,20 +593,6 @@ def instrumentation(recorder, stack):
             return value
 
         stack.enter_context(patch.object(module, name, revision))
-    original_create = hosted._create_identity
-
-    def create_identity(request):
-        value = original_create(request)
-        recorder.token(
-            value,
-            "CREATE:"
-            + recorder.string(request.creator_scope_id)
-            + ":"
-            + request.operation_id,
-        )
-        return value
-
-    stack.enter_context(patch.object(hosted, "_create_identity", create_identity))
     return hosted, managed
 
 

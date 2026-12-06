@@ -11,26 +11,20 @@ from typing import TYPE_CHECKING
 from typing import Literal as Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsAttemptGcObservationFields,
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
 )
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-)
-from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
     WindowsWorkerAttemptReferenceFields,
-    _WindowsOfflineRecoveryMethods,
 )
-from loushang.harness.worker.journal import WorkerAttemptPhase as WorkerAttemptPhase
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
 
 from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
@@ -52,7 +46,7 @@ from .product_worker_windows_payload_inventory import (
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
+    CodingWindowsProductWorkerSupervisorJournal,
 )
 
 if TYPE_CHECKING:
@@ -74,30 +68,20 @@ class CodingWindowsWorkerRecoveryAttemptV1(WindowsRecoveryAttemptV1):
     """Observed attempt facts; no member grants launch or cleanup authority."""
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerOfflineRecoverySnapshotV1(_WindowsOfflineRecoveryMethods):
+@compatibility_record
+class CodingWindowsWorkerOfflineRecoverySnapshotV1(_RecoveryFacts):
     """One lease-quiescent, no-effect view for a later recovery decision.
 
     Retained histories and GC/backup observations are checkpoint inputs only.
     This view grants no receipt retirement, Package GC, or pruning authority.
     """
 
-    store_id: str
-    lease_owner_revision: int
     attempts: tuple[CodingWindowsWorkerRecoveryAttemptV1, ...]
     opt_in_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
     receipt_records: tuple[CodingWorkerReceiptRecordV1, ...]
-    supervisor_records: tuple[WorkerAttemptRecordV1, ...]
-    activation_state_owner_present: bool
-    activation_state_revision: int
     retained_activation_attempts: tuple[CodingProductWorkerRetainedAttemptV1, ...]
-    native_job_absence: tuple[tuple[str, bool | None], ...]
-    gc_reservation_revision: int
-    gc_revision_refs: frozenset[PluginPackageRevisionRefV1]
     worker_backup_observations: tuple[CodingWorkerBackupReferenceObservationV1, ...]
-    activation_state_records: tuple[_StateRecord, ...] = ()
     launch_intents: tuple[CodingWindowsWorkerLaunchIntentV1, ...] = ()
-    native_provisioning_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] = ()
 
 
 @compatibility_record
@@ -109,8 +93,8 @@ class CodingWindowsWorkerAttemptReferenceV1(WindowsWorkerAttemptReferenceFields)
     """
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerAttemptGcObservationV1:
+@compatibility_record
+class CodingWindowsWorkerAttemptGcObservationV1(WindowsAttemptGcObservationFields):
     """One attempt reference joined to the current Package GC reservations.
 
     The reservation journal only names Package revisions. Even an empty match
@@ -118,9 +102,6 @@ class CodingWindowsWorkerAttemptGcObservationV1:
     """
 
     attempt_reference: CodingWindowsWorkerAttemptReferenceV1
-    active_gc_reservation_count: int
-    gc_reservation_revision: int
-    matching_revision_refs: tuple[PluginPackageRevisionRefV1, ...]
     worker_backup_references: CodingWorkerBackupReferenceObservationV1
 
 
@@ -173,7 +154,7 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     opt_in=CodingWindowsWorkerOptInJournal,
     receipt=CodingWindowsWorkerReceiptJournal,
     activation=CodingWindowsWorkerActivationStateJournal,
-    supervisor=open_coding_windows_product_worker_supervisor_journal,
+    supervisor=CodingWindowsProductWorkerSupervisorJournal,
     retained_type=CodingProductWorkerRetainedAttemptV1,
     orphan_review_type=_orphan_review_type,
     product_id="coding",

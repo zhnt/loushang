@@ -38,11 +38,13 @@ from loushang.apphost._ownership import (
 )
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.contracts import (
+    _STABLE_ID,
     AdmissionIdentityV1,
     AppHostAdmissionSubjectKind,
     AppHostSessionLeaseV1,
     OpenedProductCandidateV1,
     ProductProfileBindingV1,
+    ProfileLeaseV1,
     ProfileRegistrationV1,
     ScopedProductRuntimeV1,
     SessionBindingKeyV1,
@@ -461,6 +463,29 @@ class _BorrowedProfileLease:
 
     async def close(self) -> None:
         self._closed = True
+
+
+class _ForegroundProfileFactory:
+    """Validate a foreground profile identity before borrowing a Session."""
+
+    __slots__ = ()
+    _profile_id: str
+    _product_label: ClassVar[str]
+    _invalid_binding_code: ClassVar[str]
+    _execution_claimed: Callable[[object], bool]
+
+    @classmethod
+    def _validated_profile_id(cls, profile_id: str) -> str:
+        if not isinstance(profile_id, str) or _STABLE_ID.fullmatch(profile_id) is None:
+            raise ValueError(f"{cls._product_label} hosted profile identity is invalid")
+        return profile_id
+
+    async def bind_profile(self, runtime: ProductProfileBindingV1) -> ProfileLeaseV1:
+        return _BorrowedProfileLease.from_foreground(
+            self._profile_id, runtime, label=self._product_label,
+            invalid=lambda: RuntimeError(self._invalid_binding_code),
+            execution_claimed=self._execution_claimed,
+        )
 
 
 @dataclass(frozen=True, slots=True)

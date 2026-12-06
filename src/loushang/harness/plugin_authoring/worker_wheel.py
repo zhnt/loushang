@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from zipfile import ZIP_DEFLATED
 
 from loushang.harness.resources.packages._wheel_archive import (
     distribution_wheel_headers,
     pack_distribution_wheel,
+    require_author_wheel_identity,
 )
 from loushang.harness.resources.plugins.declarations import (
     PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
@@ -32,6 +33,47 @@ from loushang.harness.worker.native_executable_format import (
 _DEPENDENCY_PIN = re.compile(
     r"(?P<name>[a-z][a-z0-9]*(?:-[a-z0-9]+)*)==(?P<version>[0-9]+(?:\.[0-9]+){0,2})\Z"
 )
+
+
+def author_worker_wheel_filename(
+    *, plugin_id: str, version: str, wheel_tag: str, label: str, filename_limit: int,
+) -> str:
+    require_author_wheel_identity(plugin_id, version, label=label)
+    if not isinstance(wheel_tag, str) or not wheel_tag:
+        raise ValueError(f"{label} Wheel tag is invalid")
+    filename = f"{plugin_id}-{version}-{wheel_tag}.whl"
+    if len(filename) > filename_limit:
+        raise ValueError(f"{label} Wheel filename exceeds Product limit")
+    return filename
+
+
+def prepare_worker_candidate_wheel(
+    *, plugin_id: str, version: str, contribution_id: str, owner_id: str,
+    native_platform: WorkerNativeExecutablePlatform, wheel_tag: str, executable: bytes,
+    label: str, filename_limit: int,
+    platform_tags: Mapping[WorkerNativeExecutablePlatform, tuple[str, Callable[[str], object]]],
+    build: Callable[..., bytes],
+    dependency: str | None = None, dependencies: tuple[str, ...] = (),
+) -> tuple[str, bytes]:
+    """Compile exact Wheel bytes and bind the filename admitted for those inputs."""
+    filename = author_worker_wheel_filename(
+        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
+        label=label, filename_limit=filename_limit,
+    )
+    tag_policy = next(
+        (policy for platform, policy in platform_tags.items() if native_platform == platform),
+        None,
+    )
+    if tag_policy is None:
+        raise ValueError(f"{label} native platform is unsupported")
+    platform_label, accept_tag = tag_policy
+    if not accept_tag(wheel_tag):
+        raise ValueError(f"{label} {platform_label} Wheel tag is unsupported")
+    return filename, build(
+        plugin_id=plugin_id, version=version, contribution_id=contribution_id, owner_id=owner_id,
+        native_platform=native_platform, wheel_tag=wheel_tag, executable=executable,
+        dependency=dependency, dependencies=dependencies,
+    )
 
 
 def build_local_worker_candidate_wheel(

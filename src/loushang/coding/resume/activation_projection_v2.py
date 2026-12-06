@@ -5,13 +5,10 @@ No projection result establishes present admission or native effect settlement.
 
 from __future__ import annotations
 
-import re as re
 from collections.abc import Callable, Iterable
-from collections.abc import Mapping as Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from loushang.ai.types import UserMessage as UserMessage
 from loushang.coding.resume.activation_attempt import (
     _V1_ATTEMPT_RECORDS,
     CodingActivationAttemptV1,
@@ -67,12 +64,6 @@ from loushang.coding.resume.binding_v2 import (
     CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
 )
 from loushang.coding.resume.binding_v2 import (
-    _require_decoded_v2_binding as _require_decoded_v2_binding,
-)
-from loushang.coding.resume.binding_v2 import (
-    _require_v2_user_payload as _require_v2_user_payload,
-)
-from loushang.coding.resume.binding_v2 import (
     decode_coding_runtime_binding_v2 as decode_coding_runtime_binding_v2,
 )
 from loushang.coding.resume.binding_v2 import (
@@ -85,9 +76,7 @@ from loushang.harness.transcript._resume_records import (
     _ResumeRecordCodec,
     find_legacy_bound_input,
 )
-from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND as AGENT_MESSAGE_KIND
 from loushang.harness.transcript.types import AgentTranscriptRecord
-from loushang.harness.transcript.types import ExtensionData as ExtensionData
 
 
 @dataclass(frozen=True, slots=True)

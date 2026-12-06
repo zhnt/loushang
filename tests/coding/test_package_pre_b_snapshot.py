@@ -22,10 +22,8 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-    reopen_coding_package_cutover,
+    _FRESH_BOOTSTRAP,
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -157,14 +155,14 @@ def test_empty_coding_workspace_prepares_private_roots_and_cuts_over(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,
         minimum_runtime_version="2.0.0",
         minimum_runtime_protocol_epoch=2,
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     for root in (
         lifecycle.root,
         lifecycle.package_root,
@@ -174,7 +172,7 @@ def test_empty_coding_workspace_prepares_private_roots_and_cuts_over(
     ):
         assert stat.S_IMODE(root.lstat().st_mode) == 0o700
     assert cutover.attempt.result.disposition == "fenced"
-    assert reopen_coding_package_cutover(lifecycle) == cutover.attempt.result
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle) == cutover.attempt.result
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux rooted cutover")
@@ -191,7 +189,7 @@ def test_cutover_preparation_refuses_unsafe_existing_base_without_rewriting(
     )
 
     with pytest.raises(ValueError, match="not private"):
-        prepare_coding_package_cutover_roots(lifecycle)
+        _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
 
     assert stat.S_IMODE(private_base.lstat().st_mode) == 0o775
     assert not lifecycle.root.exists()
@@ -209,7 +207,7 @@ def test_combined_cutover_refuses_implicit_legacy_plugin_adoption(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    prepare_coding_package_cutover_roots(lifecycle)
+    _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     legacy_state = b"legacy desired state must survive\n"
     if legacy_kind == "journal":
         lifecycle.desired_state.write_bytes(legacy_state)
@@ -224,18 +222,19 @@ def test_combined_cutover_refuses_implicit_legacy_plugin_adoption(
     )
 
     with pytest.raises(RuntimeError, match="pre-B workspace is unsupported"):
-        cutover_and_bootstrap_coding_package_product(
+        _FRESH_BOOTSTRAP.first_cutover(
             lifecycle,
             settings,
             workspace=workspace,
             namespace_id="c" * 64,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            windows_candidate=False,
         )
 
     if legacy_kind == "journal":
         assert lifecycle.desired_state.read_bytes() == legacy_state
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     assert not (epoch.control_root / "epoch.jsonl").exists()
 
 
@@ -403,7 +402,7 @@ def test_ordinary_session_initializes_fresh_workspace_in_b_product(
             second = selection.factory_for_session(manager, settings_manager=settings)
             assert second is not None
             second.dispose_unbound_runtime()
-        assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
         assert not lifecycle.desired_state.exists()
         assert not (lifecycle.package_root / "package-lock.json").exists()
     finally:
@@ -656,7 +655,7 @@ def test_ordinary_session_retries_interrupted_fresh_product_bootstrap(
         finally:
             first.close()
         assert interrupted
-        assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
+        assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
         retry = CodingFencedProductApplicationSelection()
         try:
             factory = retry.factory_for_session(manager, settings_manager=settings)
@@ -796,11 +795,11 @@ def test_ordinary_session_does_not_bootstrap_old_snapshot_with_fresh_namespace(
         global_settings_path=global_settings,
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     namespace_id = sha256(
         b"loushang.coding-fresh-product-epoch/v1\0" + epoch.store_id.encode()
     ).hexdigest()
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id=namespace_id,
@@ -925,22 +924,24 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
 
     with patch.object(PluginManagementService, "submit", interrupt_enable):
         with pytest.raises(RuntimeError, match="injected enable interruption"):
-            cutover_and_bootstrap_coding_package_product(
+            _FRESH_BOOTSTRAP.first_cutover(
                 lifecycle,
                 settings,
                 workspace=workspace,
                 namespace_id="b" * 64,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                windows_candidate=False,
             )
-    assert reopen_coding_package_cutover(lifecycle).disposition == "fenced"
-    retry = cutover_and_bootstrap_coding_package_product(
+    assert _SNAPSHOT_CUTOVER.reopen(lifecycle).disposition == "fenced"
+    retry = _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
         namespace_id="b" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     assert retry.attempt.result.disposition == "fenced"
     assert not bootstrap_coding_builtin_product_plugins(
@@ -1007,7 +1008,7 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
             side_effect=AssertionError("legacy base assembly"),
         ),
         patch(
-            'loushang.coding.composition.bootstrap._default_package_materializer',
+            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
             side_effect=AssertionError("legacy package materializer"),
         ),
     ):

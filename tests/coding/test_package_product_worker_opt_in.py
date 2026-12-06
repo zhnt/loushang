@@ -7,11 +7,6 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    _head_bytes,
-    commit_coding_worker_active_segment,
-    initialize_coding_worker_active_head,
-)
 
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
@@ -37,6 +32,11 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
+)
+from loushang.harness.worker._segmented_history import (
+    _head_bytes,
+    commit_coding_worker_active_segment,
+    initialize_coding_worker_active_head,
 )
 from loushang.harness.worker.history._opt_in import opt_in_line
 

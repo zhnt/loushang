@@ -227,8 +227,7 @@ def run(wrapper: Path, trace: Path, argv: list[str]) -> None:
                         and fullname == 'loushang.coding.session.manager'
                     ):
                         manager = module.SessionManager
-                        descriptor = manager.__dict__["_load_resume_writer"]
-                        load_writer = descriptor.__func__
+                        load_writer = manager._load_resume_writer.__func__
 
                         async def observed_writer(cls, *args, **kwargs):
                             started = time.perf_counter()

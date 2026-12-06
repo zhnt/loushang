@@ -77,7 +77,7 @@ from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
 )
 from loushang.coding.package.product_runtime import (
-    require_fresh_coding_product_inputs_without_writes,
+    _FRESH_INPUTS,
 )
 from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
@@ -446,7 +446,7 @@ async def run_cli(
             require_fenced_or_fresh_package_workspace, services=services,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
             is_fenced=coding_fenced_product_exists,
-            require_fresh=require_fresh_coding_product_inputs_without_writes,
+            require_fresh=_FRESH_INPUTS.require_unopened,
         ),
         management_requested=plugin_management_option_requested, management_help=help_text,
         run_management=partial(

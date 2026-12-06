@@ -26,7 +26,11 @@ import pytest
 
 from loushang.coding.package import product_worker_payload as code
 from loushang.coding.package.product_worker_history_read_v2 import _HISTORY_READER
+from loushang.coding.package.product_worker_supervisor_journal import (
+    CodingProductWorkerSupervisorJournal,
+)
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
+from loushang.harness.package_product import _posix_worker_journals
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.payload._storage import PayloadStorage
@@ -228,8 +232,8 @@ def observe(name, base, patch):
                 fault()
 
     product = Product()
-    patch.setattr(code, "PosixLocalWheelProductSessionOwner", Product)
     patch.setattr(payload_custody, "PosixLocalWheelProductSessionOwner", Product)
+    patch.setattr(_posix_worker_journals, "PosixLocalWheelProductSessionOwner", Product)
 
     class Access:
         scope_id = "session-one"
@@ -260,19 +264,22 @@ def observe(name, base, patch):
         if kind == "complete" and case not in ("supervisor-present", "review-claimed"):
             _settle(seed_journal, attempt_id=ATTEMPT, epoch=1)
 
-    def supervisor_factory(product):
+    def init_supervisor(journal, _product):
         nonlocal sup_count
         sup_count += 1
         trace.append(["supervisor-factory", sup_count])
-        j = journal()
-        original_status = j.status
+        RootedSupervisorJournal.__init__(
+            journal, root / "worker-supervisor.jsonl",
+            access=Access(), history_reader=_HISTORY_READER,
+        )
+        original_status = journal.status
 
         def status(attempt):
             trace.append(["status", attempt])
             record = original_status(attempt)
             if phase == "repair" and published and case == "supervisor-late":
                 if record is None:
-                    record = j.claim(_identity(attempt="a", epoch=1), max_attempts=1)
+                    record = journal.claim(_identity(attempt="a", epoch=1), max_attempts=1)
                 else:
                     record = dataclasses.replace(
                         record, record_revision=record.record_revision + 1
@@ -285,10 +292,9 @@ def observe(name, base, patch):
                     (stage / "bin" / "worker").write_bytes(b"changed")
             return record
 
-        j.status = status
-        return j
+        journal.status = status
 
-    patch.setattr(code, "CodingProductWorkerSupervisorJournal", supervisor_factory)
+    patch.setattr(CodingProductWorkerSupervisorJournal, "__init__", init_supervisor)
     storage = getattr(code, "_STORAGE", code)
     fd = os.open(root, code._DIR_FLAGS)
     stage_fd = os.open(stage, code._DIR_FLAGS)

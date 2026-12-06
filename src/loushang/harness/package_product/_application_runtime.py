@@ -11,6 +11,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
@@ -1090,13 +1091,42 @@ class _FencedProductPreviewState:
     worker_candidates: bool = False
 
 
-class FencedProductManifestPreview(
-    _FencedProductPreviewState, Generic[_CandidateEvidenceT, _OptInDecisionT],
-):
-    """Own one read-only epoch and observe selected manifests under that lease."""
+class _FencedProductManifestCustody(_FencedProductPreviewState):
+    """Own the read-only epoch for one selected manifest observation."""
 
     __slots__ = ()
     _preview_label: str
+
+    def close(self) -> None:
+        self.epoch_runtime.close()
+
+    def __enter__(self) -> Self:
+        with handoff_product_open(
+            self, cleanup_note=f"{self._preview_label} Product preview epoch cleanup also failed"
+        ):
+            self.epoch_runtime.assert_current()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+@dataclass(slots=True)
+class _SettlementManifestReader(_FencedProductManifestCustody):
+    _preview_label: str = field(kw_only=True)
+
+
+class FencedProductManifestPreview(
+    _FencedProductManifestCustody, Generic[_CandidateEvidenceT, _OptInDecisionT],
+):
+    """Add Worker observations to the same read-only epoch custody."""
+
+    __slots__ = ()
     _candidate_evidence_type: type[_CandidateEvidenceT]
     _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
 
@@ -1122,26 +1152,22 @@ class FencedProductManifestPreview(
             policy=self.policy, gc_gate=self.gc_gate,
         )
 
-    def close(self) -> None:
-        self.epoch_runtime.close()
-
-    def __enter__(self) -> Self:
-        with handoff_product_open(
-            self, cleanup_note=f"{self._preview_label} Product preview epoch cleanup also failed"
-        ):
-            self.epoch_runtime.assert_current()
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
+class _SelectedWorkerEvidence(NamedTuple):
+    candidate: WorkerPackageCandidateV1
+    artifact_digest: str
+    native_platform: str
 
 
-_ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=FencedProductManifestPreview)
+@dataclass(slots=True)
+class _WorkerManifestReader(
+    FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT],
+):
+    _preview_label: str = field(kw_only=True)
+    _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]] = field(kw_only=True, repr=False)
+    _candidate_evidence_type = _SelectedWorkerEvidence
+
+
+_ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=_FencedProductManifestCustody)
 
 
 def open_fenced_product_manifest_reader(
@@ -1186,6 +1212,43 @@ def open_fenced_product_manifest_reader(
             gc_gate=gate,
             worker_candidates=include_worker_candidates,
         )
+
+
+def open_fenced_product_settlement_reader(
+    lifecycle: _SourceLayoutT,
+    *,
+    layout_type: type[_SourceLayoutT],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+) -> _FencedProductManifestCustody:
+    """Open the original read-only manifest lease for local adoption settlement."""
+    return open_fenced_product_manifest_reader(
+        lifecycle,
+        layout_type=layout_type,
+        workspace_guard=None,
+        source_catalogs=source_catalogs,
+        include_worker_candidates=False,
+        preview_type=partial(_SettlementManifestReader, _preview_label=source_catalogs.product_label),
+    )
+
+
+def open_fenced_product_worker_reader(
+    lifecycle: _SourceLayoutT,
+    *,
+    layout_type: type[_SourceLayoutT],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+    journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]],
+) -> FencedProductManifestPreview[_SelectedWorkerEvidence, _OptInDecisionT]:
+    """Hold selected Worker and opt-in evidence under the same read-only epoch."""
+    return open_fenced_product_manifest_reader(
+        lifecycle,
+        layout_type=layout_type,
+        workspace_guard=None,
+        source_catalogs=source_catalogs,
+        include_worker_candidates=True,
+        preview_type=partial(
+            _WorkerManifestReader, _preview_label=source_catalogs.product_label, _opt_in_journal=journal,
+        ),
+    )
 
 
 def bind_fenced_product_session_owner(

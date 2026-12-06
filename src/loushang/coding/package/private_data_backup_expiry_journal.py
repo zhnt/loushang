@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.harness.plugin_management._private_data_expiry import (
+    PRIVATE_DATA_BACKUP_EXPIRY_JOURNAL_NAME,
     PrivateDataBackupExpiryEventWire,
     PrivateDataExpiryJournal,
 )
@@ -22,10 +23,6 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryReceiptV1,
 )
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-
-_JOURNAL_NAME = "private-data-backup-expiries.jsonl"
-_MAX_RECORDS = 4096
-_MAX_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +61,8 @@ class CodingArchPrivateDataBackupExpiryJournal(
 
     __init__ = bind_product_state_journal(
         PrivateDataExpiryJournal.__init__,
-        _JOURNAL_NAME, "Coding Arch backup expiry state root is invalid", codec=_CODEC,
+        PRIVATE_DATA_BACKUP_EXPIRY_JOURNAL_NAME,
+        "Coding Arch backup expiry state root is invalid", codec=_CODEC,
     )
 
     _label = "Coding Arch"
@@ -73,14 +71,6 @@ class CodingArchPrivateDataBackupExpiryJournal(
     @property
     def _event_factory(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
         return CodingArchPrivateDataBackupExpiryEventV1
-
-    @property
-    def _max_records(self) -> int:
-        return _MAX_RECORDS
-
-    @property
-    def _max_bytes(self) -> int:
-        return _MAX_BYTES
 
 
 _SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingArchPrivateDataBackupExpiryEventV1._bind_expiry_event_schema()

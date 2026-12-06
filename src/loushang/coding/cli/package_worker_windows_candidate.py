@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
@@ -23,9 +26,6 @@ from loushang.coding.package.product_worker_windows_opt_in_owner import (
 )
 from loushang.coding.package.product_worker_windows_stage_retirement import (
     _operations as _NORMAL_STAGE_RETIREMENT,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,

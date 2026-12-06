@@ -29,9 +29,6 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority as OwnerContributionAuthority,
-)
-from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
 from loushang.harness.capabilities.provider_binding import (
@@ -42,32 +39,11 @@ from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.roots import (
-    SelectedPluginPackageInput as SelectedPluginPackageInput,
-)
-from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation as PluginContributionReservation,
-)
 from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
 )
-from loushang.harness.resources.plugins.selection import (
-    PluginSourceTrustSnapshotV1 as PluginSourceTrustSnapshotV1,
-)
-from loushang.harness.resources.plugins.selection import (
-    build_product_data_selection_plan as build_product_data_selection_plan,
-)
-from loushang.harness.resources.plugins.types import (
-    PluginSourceBinding as PluginSourceBinding,
-)
-from loushang.harness.resources.plugins.types import (
-    PublishedPluginPackage as PublishedPluginPackage,
-)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
-)
-from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PreparedCompositionCleanup as _PreparedCompositionCleanup,
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,
@@ -80,15 +56,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
-)
-from loushang.harness.session.product_composition_assembly import (
-    ProductPluginCompositionAssemblyRequest as ProductPluginCompositionAssemblyRequest,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_compiled_registration_packs as prepare_compiled_registration_packs,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_product_plugin_composition as prepare_product_plugin_composition,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -129,6 +96,11 @@ _BASE_PLUGIN = ProductBasePluginPolicy(
         "The Coding base request does not match the reserved Product policy",
         code="coding_base_request_mismatch",
     ),
+    legacy_materializer_type=CodingPackageMaterializer,
+    legacy_source_root=lambda: coding_base_plugin_root(),
+    detect_legacy_host=lambda: LocalHostEnvironmentProbe().detect(),
+    legacy_revision_namespace="coding-base-plc6-v1",
+    selected_store_revision_namespace="coding-base-plc9b-v1",
 )
 
 def _owner_bindings(
@@ -235,16 +207,12 @@ def prepare_coding_base_plugin_assembly(
 
     return CodingBasePluginAssembly.prepare_published_base(
         policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        materializer_type=CodingPackageMaterializer, host_environment=host_environment,
-        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
+        host_environment=host_environment,
         selected=_BaseContributions(
             include_tool_contribution, include_tool_claim_prompt,
             include_skill_contribution, include_command_contribution,
         ),
         composition=composition_set,
-        source_root=lambda: coding_base_plugin_root(),
-        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
-        fingerprint=lambda: composition_set.fingerprint,
     )
 
 
@@ -311,17 +279,13 @@ def prepare_managed_coding_base_plugin_assembly(
 
     return CodingBasePluginAssembly.prepare_managed_base(
         policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        materializer_type=CodingPackageMaterializer, lifecycle=lifecycle,
+        lifecycle=lifecycle,
         lifecycle_type=CodingPluginLifecycle, host_environment=host_environment,
-        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
         selected=_BaseContributions(
             include_tool_contribution, include_tool_claim_prompt,
             include_skill_contribution, include_command_contribution,
         ),
         composition=composition_set,
-        source_root=lambda: coding_base_plugin_root(),
-        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
-        fingerprint=lambda: composition_set.fingerprint,
         state_cleanup=state_cleanup, session_owner_id=session_owner_id,
         legacy_disabled=legacy_disabled, errors=_MANAGED_ASSEMBLY_ERRORS,
     )
@@ -420,10 +384,6 @@ def prepare_coding_base_product_plan(
         contributions=_BaseContributions(
             include_tool_contribution, include_tool_claim_prompt,
             include_skill_contribution, include_command_contribution,
-        ),
-        revision_base=lambda: (
-            f"coding-base-plc9b-v1:{composition_set.set_id}:{composition_set.fingerprint}:"
-            f"{selected.snapshot.committed_record.committed_set.set_id}"
         ),
         untrusted=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base has no Product source trust decision",

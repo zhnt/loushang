@@ -497,9 +497,8 @@ def test_post_restore_rejection_retains_original_session_on_cleanup_failure(tmp_
         scope = owner.scopes[0]
         rows = await owner.list_identities((scope.discovery_scope,), limit=256)
         restore = owner._owned_factory.restore_context
-        from loushang.coding.hosted.managed import catalog as module
 
-        def unsupported(*args):
+        def unsupported(_header):
             raise ValueError("runtime changed after restore")
 
         async def failed_cleanup():
@@ -510,7 +509,7 @@ def test_post_restore_rejection_retains_original_session_on_cleanup_failure(tmp_
             async def restore_then_reject(*args):
                 session = await restore(*args)
                 retained.append(session)
-                patch.setattr(module, "_validate_coding_restored_header", unsupported)
+                patch.setattr(owner, "_validate_managed_header", unsupported)
                 patch.setattr(session, "dispose", failed_cleanup)
                 return session
 

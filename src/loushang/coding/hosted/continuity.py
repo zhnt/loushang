@@ -2,12 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.apphost.application import _require_hosted_timeouts
-from loushang.apphost.continuity import (
-    HostedApplicationContinuityActivationV1,
-    _require_continuity_identities,
-    _require_continuity_store,
-)
 from loushang.apphost.integrations._continuity_preparation import (
     _ProductContinuityAttempt,
     _ProductContinuityRequest,
@@ -30,17 +24,9 @@ class CodingHostedContinuityRequestV1(
 
     foreground: CodingForegroundHostedApplicationRequestV1
 
-    def __post_init__(self) -> None:
-        if type(self.activation) is not HostedApplicationContinuityActivationV1:
-            raise TypeError("Coding hosted continuity requires explicit activation")
-        if type(self.foreground) is not CodingForegroundHostedApplicationRequestV1:
-            raise TypeError("invalid Coding foreground application request")
-        label = "Coding hosted continuity"
-        _require_continuity_identities(
-            self.application_id, self.owner_epoch, self.foreground.managed_mux, label=label
-        )
-        _require_continuity_store(self.store, label=label)
-        _require_hosted_timeouts(self.phase_timeout_seconds, label=label)
+    _foreground_type = CodingForegroundHostedApplicationRequestV1
+    _continuity_label = "Coding hosted continuity"
+    _foreground_label = "Coding foreground application"
 
 
 class CodingHostedContinuityAttemptV1(
@@ -48,22 +34,7 @@ class CodingHostedContinuityAttemptV1(
 ):
     """Published owner before Coding catalog admission or continuity acquisition."""
 
-    __slots__ = (
-        "_catalog",
-        "_close_lock",
-        "_close_task",
-        "_closed",
-        "_continuity",
-        "_continuity_runtime",
-        "_lease",
-        "_open_lock",
-        "_open_task",
-        "_product_factory",
-        "_request",
-        "_runtime",
-        "_settled",
-        "_transferred",
-    )
+    __slots__ = ()
     _attempt_closed_error = "coding_hosted_continuity_attempt_closed"
     _prefix_cleanup_error = "coding_hosted_continuity_cleanup_incomplete"
     _foreground_binding = _FOREGROUND_BINDING

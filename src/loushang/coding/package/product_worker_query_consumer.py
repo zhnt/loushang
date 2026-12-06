@@ -48,9 +48,7 @@ _SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}\Z")
 
 
 def validate_coding_worker_query_symbol(symbol: str) -> str:
-    if not isinstance(symbol, str) or _SYMBOL.fullmatch(symbol) is None:
-        raise ValueError("Coding Worker query symbol is invalid")
-    return symbol
+    return _CODING_WORKER_QUERY_PROFILE.validate_symbol(symbol, pattern=_SYMBOL)
 
 
 def coding_worker_query_owner_authority() -> CapabilityProviderOwnerAuthority:

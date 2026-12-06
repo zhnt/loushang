@@ -23,6 +23,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 from loushang.harness.worker.history._windows_product_journals import (
     WindowsActivationStateJournal,
+    WindowsHistoryAccess,
 )
 from loushang.harness.worker.product_activation import _ActivationStateStore
 
@@ -33,12 +34,35 @@ from .product_local_wheel_runtime import (
 
 WORKER_OPT_IN_JOURNAL_NAME = "worker-opt-in.jsonl"
 _JournalT = TypeVar("_JournalT")
+_JournalContra = TypeVar("_JournalContra", contravariant=True)
 _DecisionT = TypeVar("_DecisionT")
 _DecisionCo = TypeVar("_DecisionCo", covariant=True)
 
 
 class _ReadOnlyOptIn(Protocol[_DecisionCo]):
     def current_read_only(self, plugin_id: str) -> _DecisionCo | None: ...
+
+
+class _WindowsHistoryInitializer(Protocol[_JournalContra]):
+    def __call__(self, owner: _JournalContra, /, *, access: WindowsHistoryAccess) -> None: ...
+
+
+class _WindowsProductHistoryInitializer(Protocol[_JournalContra]):
+    def __call__(self, owner: _JournalContra, /, product: WindowsLocalWheelProductSessionOwner) -> None: ...
+
+
+def bind_windows_worker_history_initializer(
+    initialize: _WindowsHistoryInitializer[_JournalT], *,
+    product_id: str, unavailable: str,
+) -> _WindowsProductHistoryInitializer[_JournalT]:
+    """Admit the native Product before the journal takes its access binding."""
+    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
+        access = WindowsProductWorkerHistoryAccess.for_journal(
+            product, product_id=product_id, unavailable=unavailable,
+        )
+        initialize(self, access=access)
+
+    return __init__
 
 
 def bind_product_worker_opt_in_journal(

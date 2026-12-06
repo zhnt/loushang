@@ -11,7 +11,7 @@ import os
 import re
 import secrets
 import stat
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -93,7 +93,6 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
-    PackageProductLocalWheelPolicy,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     hold_legacy_product_projection_root,
@@ -104,6 +103,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
+    _FencedProductManifestCustody,
     hold_accepted_product_adoption,
 )
 from ._legacy_inventory import (
@@ -128,12 +128,15 @@ from ._legacy_removed_review import (
 )
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacyLifecyclePreBMembers,
+    LegacyPackagePreBStoreMembers,
     LegacySourceScope,
     LegacySourceSelection,
     _FencedRuntime,
     _LegacyEpoch,
     _LegacyFirstSnapshot,
     _LegacyPreBMembers,
+    _LegacyStateRoots,
     handoff_product_open,
     legacy_product_state_has_inputs,
     matches_epoch_layout,
@@ -153,7 +156,6 @@ from ._plugin_bootstrap import (
     route_project_package,
 )
 from .product_local_wheel_runtime import (
-    _LocalWheelSelectedManifestReader,
     local_wheel_product_desired_command,
 )
 from .product_runtime import hold_local_wheel_product_runtime
@@ -1593,6 +1595,9 @@ def match_legacy_replay_source(
 
 
 _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
+_AdoptionResultT = TypeVar("_AdoptionResultT")
+_InstallReceiptT = TypeVar("_InstallReceiptT", bound="_LegacyLocalInstallReceipt")
+_EnablementReceiptT = TypeVar("_EnablementReceiptT", bound="_LegacyLocalEnablementReceipt")
 
 
 _ReplayRoute = tuple[
@@ -1625,8 +1630,13 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         runtime_version: str,
         runtime_protocol_epoch: int,
         resource_kind: _LegacyResourceKind,
-    ) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
-        """Replay prerequisite removals and settle the reviewed local adoption."""
+        install_receipt: type[_InstallReceiptT],
+        enablement_receipt: type[_EnablementReceiptT],
+        adoption_result: Callable[
+            [_LocalReceiptT, _InstallReceiptT, _EnablementReceiptT | None], _AdoptionResultT
+        ],
+    ) -> _AdoptionResultT:
+        """Settle the reviewed local adoption before projecting its receipts."""
         require_legacy_local_resource_kind(resource_kind)
         binding = self.local_adoptions.bind(layout, workspace, plugin_id)
         self.replay(
@@ -1634,9 +1644,14 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             workspace=workspace, before_local_adoption=True,
             runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         )
-        return binding.adopt(
+        acceptance, installation, enablement = binding.adopt(
             accepted_review_id=accepted_review_id, runtime_version=runtime_version,
             runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
+        )
+        return adoption_result(
+            acceptance,
+            install_receipt._from_replay(installation, plugin_id),
+            None if enablement is None else enablement_receipt._from_replay(enablement, plugin_id),
         )
 
     def replay(
@@ -1753,9 +1768,8 @@ class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
     source_admission: _LegacySourceAdmission[_LayoutT]
     source_catalog: type[_LegacyLocalSourceCatalog[Any, Any, _LocalReceiptT]]
     install_policy: _LegacyLocalInstallPolicy
-    reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
-    open_preview: Callable[[_LayoutT], AbstractContextManager[_LegacyAdoptionPreview]]
+    open_manifests: Callable[[_LayoutT], _FencedProductManifestCustody]
     policy_revision: str
     trust_classes: Collection[str]
     product_label: str
@@ -1909,7 +1923,7 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
             if acceptance.review.desired_state == "installed_enabled" else None
         )
         with closing(open_application()) as application:
-            choices = self.product.reviewed_choices(acceptance)
+            choices = ReviewedPluginChoices.from_review(acceptance.review)
             replay_reviewed_product_plugins(
                 application.runtime_owner.product_owner,
                 choices=choices,
@@ -1934,17 +1948,17 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
             )
         if accepted is None or not consumed:
             return False
-        with self.product.open_preview(self.layout) as preview:
+        with self.product.open_manifests(self.layout) as manifests:
             return _verify_settled_legacy_local_installation(
                 accepted,
-                desired=preview.selected_manifests.root_reader.desired_state,
-                epoch_runtime=preview.epoch_runtime,
-                bindings=preview.policy.bindings,
+                desired=manifests.selected_manifests.root_reader.desired_state,
+                epoch_runtime=manifests.epoch_runtime,
+                bindings=manifests.policy.bindings,
                 scope_id=self.layout.scope_id,
                 plugin_id=self.plugin_id,
                 source_trust_class=self.product.install_policy.source_trust(resource_kind),
                 install_policy=self.product.install_policy,
-                choices=self.product.reviewed_choices(accepted),
+                choices=ReviewedPluginChoices.from_review(accepted.review),
                 bootstrap_policy=self.product.bootstrap_policy,
                 handoff_error=self.product.handoff_error,
             )
@@ -1956,6 +1970,43 @@ class _LegacyLocalInstallationResult(NamedTuple):
     install_command_id: str
     enable_operation_id: str
     package_revision: PluginPackageRevisionRefV1
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _LegacyLocalInstallReceipt:
+    __slots__ = ()
+
+    acceptance_id: str
+    operation_id: str
+    desired_command_id: str
+    plugin_id: str
+    package_revision: PluginPackageRevisionRefV1
+
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cast(Callable[..., Self], cls)(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            plugin_id, result.package_revision,
+        )
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _LegacyLocalEnablementReceipt:
+    __slots__ = ()
+
+    acceptance_id: str
+    install_operation_id: str
+    install_command_id: str
+    enable_operation_id: str
+    plugin_id: str
+    package_revision: PluginPackageRevisionRefV1
+
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cast(Callable[..., Self], cls)(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            result.enable_operation_id, plugin_id, result.package_revision,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -2250,7 +2301,7 @@ def _valid_snapshot_package_source(value: object) -> bool:
     )
 
 
-_FreshLayoutT = TypeVar("_FreshLayoutT")
+_FreshLayoutT = TypeVar("_FreshLayoutT", bound=_LegacyStateRoots)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2260,11 +2311,19 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
     projection: _LegacySourceProjection
     layout_type: type[_FreshLayoutT]
     settings_paths: Callable[[Path], tuple[Path, Path]]
-    state_roots: Callable[
-        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], _LegacyPreBMembers]]]
-    ]
+    observe_lifecycle: Callable[[_FreshLayoutT], LegacyLifecyclePreBMembers]
+    observe_store: Callable[[_FreshLayoutT], LegacyPackagePreBStoreMembers]
     snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
     namespace_domain: bytes
+
+    def state_roots(
+        self, lifecycle: _FreshLayoutT,
+    ) -> tuple[tuple[Path, Callable[[], _LegacyPreBMembers]], ...]:
+        """Bind each deployed root to the same inventory used for its snapshot."""
+        return (
+            (lifecycle.root, partial(self.observe_lifecycle, lifecycle)),
+            (lifecycle.package_root, partial(self.observe_store, lifecycle)),
+        )
 
     def namespace_id(self, store_id: str) -> str:
         return sha256(self.namespace_domain + store_id.encode()).hexdigest()
@@ -2813,17 +2872,6 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
             error_type=self.error_type,
         )
         return self.record_type(raw, classification, digest)
-
-
-class _LegacyAdoptionPreview(Protocol):
-    @property
-    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
-
-    @property
-    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
-
-    @property
-    def policy(self) -> PackageProductLocalWheelPolicy: ...
 
 
 def _verify_settled_legacy_local_installation(

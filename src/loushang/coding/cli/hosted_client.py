@@ -21,20 +21,12 @@ if TYPE_CHECKING:
 
 
 def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
-    from loushang.apphost.launcher import build_foreground_stdio_child_launch
+    from loushang.apphost.integrations._foreground_launch import (
+        build_foreground_execution_child_request,
+    )
 
-    return build_foreground_stdio_child_launch(
-        module="loushang.coding.cli.hosted",
-        arguments=(
-            "--workspace", str(launch.workspace),
-            "--application-root", str(launch.application_root),
-            "--application-id", launch.application_id,
-            "--cwd-sessions", str(launch.cwd_sessions),
-            "--home-sessions", str(launch.home_sessions),
-            "--session-discovery",
-            "--session-execution",
-        ),
-        cwd=launch.workspace,
+    return build_foreground_execution_child_request(
+        launch, module="loushang.coding.cli.hosted",
     )
 
 

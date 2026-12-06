@@ -8,6 +8,7 @@ from loushang.harness.plugin_management._private_data_journal import (
     bind_product_state_journal,
 )
 from loushang.harness.plugin_management.private_data_restore_journal import (
+    PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME,
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreConfirmationJournal,
 )
@@ -15,9 +16,7 @@ from loushang.harness.plugin_management.private_data_restore_journal import (
 from .private_data_backup_records import _PLUGIN_ID
 from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
 
-_JOURNAL_NAME = "private-data-restore-confirmations.jsonl"
-_MAX_RECORDS = 4096
-_MAX_BYTES = 32 * 1024 * 1024
+
 @dataclass(frozen=True, slots=True)
 class CodingArchPrivateDataRestoreConfirmationV1(PrivateDataRestoreConfirmation):
     _label = "Coding Arch"
@@ -40,9 +39,9 @@ class CodingArchPrivateDataRestoreConfirmationJournal(
 ):
     __init__ = bind_product_state_journal(
         PrivateDataRestoreConfirmationJournal.__init__,
-        _JOURNAL_NAME, "Coding Arch restore confirmation root is invalid",
+        PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME, "Coding Arch restore confirmation root is invalid",
         record_type=CodingArchPrivateDataRestoreConfirmationV1,
-        codec=_CODEC, label="Coding Arch", max_records=_MAX_RECORDS, max_bytes=_MAX_BYTES,
+        codec=_CODEC, label="Coding Arch",
     )
 
 

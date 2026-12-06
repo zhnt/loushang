@@ -308,15 +308,6 @@ async def bind_coding_plugin_continuity(
     )
 
 
-_write_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.write
-_remove_private_continuity_payload = _CONTINUITY_PAYLOAD_STAGING.remove
-_write_private_continuity_payload_atomic = _CONTINUITY_PAYLOAD_STAGING.write_atomic
-_remove_private_continuity_payload_atomic = _CONTINUITY_PAYLOAD_STAGING.remove_atomic
-_supports_continuity_directory_handles = (
-    _CONTINUITY_PAYLOAD_STAGING.supports_directory_handles
-)
-
-
 async def shutdown_coding_continuity(runtime: object) -> None:
     await _CONTINUITY_BINDING.shutdown(runtime)
 
@@ -331,7 +322,7 @@ def get_coding_continuity_composition(
 def supports_coding_continuity_secure_staging() -> bool:
     """Report whether portable Plugin payloads can be staged safely."""
 
-    return _supports_continuity_directory_handles()
+    return _CONTINUITY_PAYLOAD_STAGING.supports_directory_handles()
 
 
 def _require_runtime(value: object | None) -> CodingContinuityRuntimePort:

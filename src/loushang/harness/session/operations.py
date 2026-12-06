@@ -11,12 +11,13 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from loushang.ai.types import ImagePart
 from loushang.harness.runtime import SessionOperationResult
 from loushang.harness.session.facade import (
     SessionControlPort,
+    require_active_session,
     require_active_session_control,
 )
 
@@ -430,6 +431,22 @@ def session_operation_resolver(
         availability=availability,
         declared_input_capabilities=input_capabilities,
     )
+
+
+def _bind_session_operations(
+    *,
+    session: object,
+    runtime: object | None,
+    availability: SessionOperationAvailability | None = None,
+) -> tuple[Callable[[], object], SessionOperationResolver]:
+    """Bind action lookup and control resolution to the same Session mode."""
+    if runtime is not None:
+        return (
+            lambda: require_active_session(runtime),
+            current_session_operation_resolver(runtime, availability=availability),
+        )
+    control = cast(SessionControlPort, getattr(session, "session_control", session))
+    return lambda: session, session_operation_resolver(lambda: control, availability=availability)
 
 
 __all__ = [

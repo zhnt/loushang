@@ -24,6 +24,7 @@ from typing import (
     TypedDict,
     TypeVar,
     Unpack,
+    cast,
 )
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
@@ -170,6 +171,15 @@ class LegacyPluginLifecycleLayout:
     def _workspace_digest(cls, workspace: Path) -> str:
         return sha256(cls._workspace_digest_domain + os.fsencode(str(workspace))).hexdigest()
 
+    @staticmethod
+    def _scope_id_for_digest(digest: str) -> str:
+        return f"workspace:{digest}"
+
+    @classmethod
+    def workspace_scope_id(cls, workspace: Path) -> str:
+        """Project the same workspace identity used by the durable layout."""
+        return cls._scope_id_for_digest(cls._workspace_digest(workspace))
+
     @classmethod
     def matches_workspace(
         cls, workspace: object, layout: object,
@@ -236,7 +246,7 @@ class LegacyPluginLifecycleLayout:
             private_state_base=private_state_base,
             package_root=package_root,
             private_data_base=private_data_base,
-            scope_id=f"workspace:{digest}",
+            scope_id=cls._scope_id_for_digest(digest),
             desired_state=root / "desired-state.jsonl",
             management_operations=root / "management-operations.jsonl",
             retirement_intents=root / "retirement-intents.jsonl",
@@ -908,6 +918,53 @@ def classify_legacy_workspace_members(
     return LegacyWorkspaceFacts(kind, disabled, sources, lifecycle_names, store_names)
 
 
+_ScopedDisableT = TypeVar("_ScopedDisableT")
+_SourceConfigurationT = TypeVar("_SourceConfigurationT")
+_WorkspaceClassificationT = TypeVar("_WorkspaceClassificationT")
+
+
+@dataclass(frozen=True, slots=True)
+class LegacySourceClassifier(Generic[_ScopedDisableT, _SourceConfigurationT, _WorkspaceClassificationT]):
+    """Project authenticated legacy settings and member facts into Product records."""
+
+    classify_projection: Callable[[object], LegacySourceSelection]
+    lifecycle_type: type[LegacyLifecyclePreBMembers]
+    package_type: type[LegacyPackagePreBStoreMembers]
+    invalid_members: str
+    make_disable: Callable[[LegacySourceScope, str], _ScopedDisableT]
+    make_configuration: Callable[
+        [tuple[_ScopedDisableT, ...], tuple[str, ...]], _SourceConfigurationT
+    ]
+    make_workspace: Callable[
+        [LegacyWorkspaceKind, tuple[_ScopedDisableT, ...], tuple[str, ...], tuple[str, ...], tuple[str, ...]],
+        _WorkspaceClassificationT,
+    ]
+
+    def configuration(self, source_projection: object) -> _SourceConfigurationT:
+        disabled, sources = self.classify_projection(source_projection)
+        return self.make_configuration(self._scoped_disables(disabled), sources)
+
+    def workspace(
+        self, source_projection: object, *, lifecycle: object, package: object,
+    ) -> _WorkspaceClassificationT:
+        if not isinstance(lifecycle, self.lifecycle_type) or not isinstance(package, self.package_type):
+            raise TypeError(self.invalid_members)
+        return self.bind_workspace(classify_legacy_workspace_members(
+            self.classify_projection(source_projection), lifecycle.domain_members(), package.domain_members(),
+        ))
+
+    def bind_workspace(self, facts: LegacyWorkspaceFacts) -> _WorkspaceClassificationT:
+        return self.make_workspace(
+            facts.kind, self._scoped_disables(facts.disables), facts.source_keys,
+            facts.lifecycle_names, facts.store_names,
+        )
+
+    def _scoped_disables(
+        self, disabled: tuple[tuple[LegacySourceScope, str], ...],
+    ) -> tuple[_ScopedDisableT, ...]:
+        return tuple(self.make_disable(scope, plugin_id) for scope, plugin_id in disabled)
+
+
 class _SnapshotPreparation(Protocol):
     @property
     def owner(self) -> _PreBSnapshotOwner: ...
@@ -963,8 +1020,6 @@ class LegacyProductSnapshotCutover(
 
     inputs: FreshProductInputs[_SnapshotLifecycleT]
     resolve_epoch: Callable[[_SnapshotLifecycleT], _SnapshotEpochT]
-    observe_store: Callable[[_SnapshotLifecycleT], LegacyPackagePreBStoreMembers]
-    observe_lifecycle: Callable[[_SnapshotLifecycleT], LegacyLifecyclePreBMembers]
     bind_classification: Callable[[LegacyWorkspaceFacts], _SnapshotEvidenceT]
     bind_preparation: Callable[[_PreBSnapshotOwner, Path, _SnapshotEvidenceT], _SnapshotPreparationT]
     bind_result: Callable[[_CutoverAttempt, _PreBSnapshotOwner], _CutoverResultT]
@@ -1056,8 +1111,8 @@ class LegacyProductSnapshotCutover(
                 projection_label=f"{label} Source projection",
             ) as pointer_root,
         ):
-            store = self.observe_store(lifecycle)
-            observed_lifecycle = self.observe_lifecycle(lifecycle)
+            store = self.inputs.observe_store(lifecycle)
+            observed_lifecycle = self.inputs.observe_lifecycle(lifecycle)
             document = json.loads(read_legacy_product_projection(source_root, name=projection_name))
             selection = projection.classify(document)
             lifecycle_domains, store_domains = observed_lifecycle.domain_members(), store.domain_members()
@@ -1194,10 +1249,29 @@ def matches_epoch_layout(runtime: _FencedRuntime, epoch: _LegacyEpoch) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class _LegacyStartupPolicy:
+class LegacyPrivateTreePolicy:
+    """Prepare a Product-private directory with the original permission failures."""
+
     product_label: str
     error_code_prefix: str
     make_error: Callable[[str, str], RuntimeError]
+
+    def prepare_tree(self, path: Path, *, private_base: Path, label: str) -> None:
+        code = f"{self.error_code_prefix}_state_permissions_failed"
+        prepare_private_directory_tree(
+            path,
+            private_base=private_base,
+            outside_base_error=lambda: self.make_error(
+                f"{self.product_label} Plugin {label} root is outside its private base", code,
+            ),
+            private_error=lambda: self.make_error(
+                f"{self.product_label} Plugin state root is not private", code,
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _LegacyStartupPolicy(LegacyPrivateTreePolicy):
     registration_identity: Callable[[str], str]
 
 
@@ -1205,37 +1279,18 @@ _PROCESS_STARTUP_LEASES_LOCK = threading.Lock()
 _PROCESS_STARTUP_LEASES: dict[Path, AbstractContextManager[None]] = {}
 
 
-def _prepare_tree(
-    path: Path, *, private_base: Path, label: str, policy: _LegacyStartupPolicy
-) -> None:
-    prepare_private_directory_tree(
-        path,
-        private_base=private_base,
-        outside_base_error=lambda: policy.make_error(
-            f"{policy.product_label} Plugin {label} root is outside its private base",
-            f"{policy.error_code_prefix}_state_permissions_failed",
-        ),
-        private_error=lambda: policy.make_error(
-            f"{policy.product_label} Plugin state root is not private",
-            f"{policy.error_code_prefix}_state_permissions_failed",
-        ),
-    )
-
-
 def prepare_private_state_layout(
     layout: _LegacyStateRoots, *, policy: _LegacyStartupPolicy
 ) -> None:
-    _prepare_tree(
+    policy.prepare_tree(
         layout.root,
         private_base=layout.private_state_base,
         label="state",
-        policy=policy,
     )
-    _prepare_tree(
+    policy.prepare_tree(
         layout.package_root,
         private_base=layout.private_data_base,
         label="data",
-        policy=policy,
     )
     with journal_file_lock(layout.coordination_lock, "exclusive"):
         pass
@@ -1340,6 +1395,15 @@ class LegacyPluginManagementStartup(Generic[_LegacyStartupLayoutT]):
             finish_ports=finish_ports,
         )
 
+    def finish_command_binding(
+        self,
+        layout: _LegacyStartupLayoutT,
+        source: PluginSourceProjectionSourcePort,
+        finish: Callable[[PluginManagementApplicationPorts], _LegacyAssemblyT],
+    ) -> _LegacyAssemblyT:
+        """Publish the command binding before relinquishing startup custody."""
+        return cast(_LegacyAssemblyT, self.assemble(layout, source=source, finish_ports=finish))
+
 
 def _hold_process_startup_lease(
     layout: _LegacyStateRoots,
@@ -1387,17 +1451,15 @@ def _legacy_process_startup_scope(
         )
 
         epoch = resolve_epoch()
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.authority_root,
             private_base=layout.private_data_base,
             label="data",
-            policy=policy,
         )
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.control_root,
             private_base=layout.private_state_base,
             label="state",
-            policy=policy,
         )
         try:
             registration = register_package_product_legacy_runtime(
@@ -1421,11 +1483,10 @@ def _legacy_process_startup_scope(
         )
 
         epoch = resolve_epoch()
-        _prepare_tree(
+        policy.prepare_tree(
             epoch.control_root.parent,
             private_base=layout.private_state_base,
             label="state",
-            policy=policy,
         )
         try:
             prepare_windows_product_control_root(epoch.control_root)

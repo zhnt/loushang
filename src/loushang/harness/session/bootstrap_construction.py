@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from operator import methodcaller
@@ -99,7 +99,9 @@ from loushang.harness.resources.packages.catalog_diagnostics import (
     record_package_lockfile_diagnostics,
 )
 from loushang.harness.resources.packages.materializer import (
+    GitPackageMaterializerBackend,
     PackageMaterializer,
+    resolve_session_package_install_root,
 )
 from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleInventoryPort,
@@ -227,6 +229,7 @@ if TYPE_CHECKING:
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
+        ProductWorkspaceBaseSession,
         _PreparedCapabilityComposition,
         _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,
@@ -1211,9 +1214,11 @@ class _PreparedStartupPlugin(Protocol):
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedStartupPlugin)
 
 
+@contextmanager
 def hold_session_construction_resources(
     profile: ResolvedRuntimeProfile,
     *,
+    prepare_registrations: Callable[[], PreparedOwnerBindings],
     candidate: StagedResourceCompositionCandidate | None,
     side_question: LegacySideQuestionBinding | None,
     resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
@@ -1221,57 +1226,58 @@ def hold_session_construction_resources(
     capability: _PublishedCapabilityComposition | None,
     base: _PreparedStartupPlugin | None,
     product_label: str,
-) -> AbstractContextManager[
-    tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
+) -> Iterator[
+    tuple[
+        StagedResourceCompositionCandidate,
+        Callable[[], LegacySideQuestionBinding],
+        PreparedOwnerBindings,
+    ]
 ]:
-    """Retain only locally prepared bindings until direct Session construction succeeds."""
-    resolution = (
-        resolve_profile()
-        if resolve_profile is not None and (candidate is None or side_question is None)
-        else None
-    )
-    runtime = prepare_session_resource_candidate(
-        profile, candidate=candidate, resolution=resolution,
-    )
+    """Retain prepared bindings from registration through direct Session construction."""
+    runtime: StagedResourceCompositionCandidate | None = None
     owned_side_question = None
-
-    def bind_side_question() -> LegacySideQuestionBinding:
-        nonlocal owned_side_question
-        if side_question is not None:
-            return side_question
-        owned_side_question = (
-            resolution.bind_side_question()
-            if resolution is not None
-            else bind_legacy_side_question(runtime.profile)
+    try:
+        registrations = prepare_registrations()
+        resolution = (
+            resolve_profile()
+            if resolve_profile is not None and (candidate is None or side_question is None)
+            else None
         )
-        return owned_side_question
+        prepared = prepare_session_resource_candidate(
+            profile, candidate=candidate, resolution=resolution,
+        )
+        runtime = prepared
 
-    @contextmanager
-    def hold() -> Iterator[
-        tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
-    ]:
-        try:
-            yield runtime, bind_side_question
-        except BaseException as error:
-            lease = worker_tool_lease()
-            abort = capability.abort_unpublished if capability is not None else None
-            close = base.close if base is not None else None
-            steps: list[CleanupStep] = []
-            if lease is not None:
-                rollback = cast("Callable[[], None]", lease.rollback_registration)
-                steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
-            if abort is not None:
-                steps.append((f"{product_label} Capability Plugin evidence cleanup", abort))
-            if close is not None:
-                steps.append((f"{product_label} base Plugin evidence cleanup", close))
-            if owned_side_question is not None:
-                steps.append(("direct Session side-question cleanup", owned_side_question.dispose))
-            if candidate is None:
-                steps.append(("direct Session capability cleanup", runtime.dispose))
-            run_cleanup_steps(error, steps)
-            raise
+        def bind_side_question() -> LegacySideQuestionBinding:
+            nonlocal owned_side_question
+            if side_question is not None:
+                return side_question
+            owned_side_question = (
+                resolution.bind_side_question()
+                if resolution is not None
+                else bind_legacy_side_question(prepared.profile)
+            )
+            return owned_side_question
 
-    return hold()
+        yield prepared, bind_side_question, registrations
+    except BaseException as error:
+        lease = worker_tool_lease()
+        abort = capability.abort_unpublished if capability is not None else None
+        close = base.close if base is not None else None
+        steps: list[CleanupStep] = []
+        if lease is not None:
+            rollback = cast("Callable[[], None]", lease.rollback_registration)
+            steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
+        if abort is not None:
+            steps.append((f"{product_label} Capability Plugin evidence cleanup", abort))
+        if close is not None:
+            steps.append((f"{product_label} base Plugin evidence cleanup", close))
+        if owned_side_question is not None:
+            steps.append(("direct Session side-question cleanup", owned_side_question.dispose))
+        if candidate is None and runtime is not None:
+            steps.append(("direct Session capability cleanup", runtime.dispose))
+        run_cleanup_steps(error, steps)
+        raise
 
 
 class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
@@ -1320,7 +1326,7 @@ def initialize_prepared_agent_session(
     product_base: _PreparedSessionInputs | None,
     capabilities: _PublishedCapabilityComposition | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
-    registrations: PreparedOwnerBindings,
+    prepare_registrations: Callable[[], PreparedOwnerBindings],
     worker: _WorkerOrdinarySessionBindingMethods | None,
     worker_tool: _WorkerQueryTool | None,
     product_id: str,
@@ -1333,6 +1339,7 @@ def initialize_prepared_agent_session(
 
     with hold_session_construction_resources(
         profile,
+        prepare_registrations=prepare_registrations,
         candidate=candidate,
         side_question=side_question,
         resolve_profile=resolve_profile,
@@ -1340,7 +1347,7 @@ def initialize_prepared_agent_session(
         capability=capabilities,
         base=base_preparation,
         product_label=product_label,
-    ) as (runtime, bind_side_question):
+    ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
             defaults, base_tools, active=active, activate_new=activate_new,
         )
@@ -1627,11 +1634,29 @@ class _ManagedStartupSession(Protocol):
 
 
 _LayoutT = TypeVar("_LayoutT", bound=_ManagedStartupLayout)
+_LayoutCo = TypeVar("_LayoutCo", bound=_ManagedStartupLayout, covariant=True)
 _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
 _PrimaryT = TypeVar("_PrimaryT")
 _Cleanup = Callable[[], None]
 _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
+
+
+class _ResolvePersistentPluginLayout(Protocol[_LayoutCo]):
+    def __call__(
+        self, workspace: Path, /, *, historical_origin: Path | None,
+    ) -> _LayoutCo: ...
+
+
+def resolve_session_plugin_lifecycle_layout(
+    session: _ManagedStartupSession, *,
+    resolve: _ResolvePersistentPluginLayout[_LayoutT],
+) -> _LayoutT:
+    """Resolve the same durable Plugin namespace for startup and compatibility readers."""
+    return resolve(
+        session.package_product_workspace(),
+        historical_origin=session.legacy_plugin_workspace(),
+    )
 
 _ManagedRequestT = TypeVar("_ManagedRequestT")
 _ManagedConfigT = TypeVar("_ManagedConfigT")
@@ -1730,7 +1755,7 @@ def prepare_managed_plugin_startup(
     services: BootstrapServices,
     package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
     capability_startup: WorkspaceCapabilityStartup,
-    resolve_persistent_layout: Callable[..., _LayoutT],
+    resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
     materializer_type: type[_MaterializerT],
@@ -1780,9 +1805,8 @@ def prepare_managed_plugin_startup(
     try:
         cwd = session_manager.get_cwd()
         if ephemeral is None:
-            layout = resolve_persistent_layout(
-                session_manager.package_product_workspace(),
-                historical_origin=session_manager.legacy_plugin_workspace(),
+            layout = resolve_session_plugin_lifecycle_layout(
+                session_manager, resolve=resolve_persistent_layout,
             )
         else:
             layout = resolve_ephemeral_layout(ephemeral.name, cwd=cwd)
@@ -1969,7 +1993,6 @@ class _StartupInvocationProfile(Protocol):
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
-_BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
 _ConfigurationT = TypeVar("_ConfigurationT")
 _CatalogPolicyT = TypeVar("_CatalogPolicyT", bound=_CatalogSourcePolicy)
 _DeferredGenerationT = TypeVar(
@@ -1978,10 +2001,11 @@ _DeferredGenerationT = TypeVar(
 
 
 _WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
-_ProductBaseAssemblyCo = TypeVar("_ProductBaseAssemblyCo", covariant=True)
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
 _LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT")
-_ProductBaseAssemblyT = TypeVar("_ProductBaseAssemblyT")
+_ProductBaseAssemblyT = TypeVar(
+    "_ProductBaseAssemblyT", bound="ProductWorkspaceBaseSession[Any]",
+)
 _CatalogWorkerT = TypeVar("_CatalogWorkerT", bound="_WorkerOrdinarySessionBindingMethods")
 _CatalogWorkerToolT = TypeVar("_CatalogWorkerToolT", bound="WorkerSymbolQueryToolExecution")
 
@@ -2064,12 +2088,17 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     supplied_catalog: ProductCompositionAssemblyRequest | None
 
     def resolve_materializer(
-        self, make_default: Callable[[], _MaterializerT],
+        self, session: _CatalogStartupSession, *, materializer_type: type[_MaterializerT],
     ) -> _MaterializerT | None:
-        """Open legacy materialization only for the admitted legacy route."""
+        """Construct a legacy materializer only after admitting the legacy route."""
         if self.factory is not None:
             return None
-        return self.supplied_materializer or make_default()
+        return self.supplied_materializer or materializer_type(
+            install_root=resolve_session_package_install_root(
+                session_dir=session.get_session_dir(), cwd=session.get_cwd(),
+            ),
+            backend=GitPackageMaterializerBackend(),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -2245,14 +2274,6 @@ class _PreparedWorkspaceBase(Protocol[_WorkspaceAssemblyCo]):
     ) -> _WorkspaceAssemblyCo: ...
 
 
-class _CombinedWorkspaceAssembly(Protocol[_WorkspaceAssemblyCo, _ProductBaseAssemblyCo]):
-    @property
-    def capability_assembly(self) -> _WorkspaceAssemblyCo: ...
-
-    @property
-    def base_session(self) -> _ProductBaseAssemblyCo: ...
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CapabilityStartupRoots:
     persistent: bool
@@ -2261,12 +2282,6 @@ class CapabilityStartupRoots:
     private_plugin_id: str
     private_directory: str
     directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
-
-
-class _CatalogWorkspaceBase(
-    _PreparedWorkspaceBase[_WorkspaceAssemblyCo], _WorkspaceToolBase, Protocol,
-):
-    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -2289,8 +2304,7 @@ class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FencedCatalogPreparation(
-    Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-            _BuiltinPreparationT],
+    Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
     compile_base: _FencedBaseCompiler[_CatalogBaseT]
     compile_data: Callable[
@@ -2300,7 +2314,7 @@ class FencedCatalogPreparation(
     prepare_capabilities: Callable[
         [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
          Mapping[str, _StartupConfigurationT], tuple[str, ...]],
-        tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
+        tuple[_CatalogBaseT | None, _CatalogPreparationT],
     ]
     require_capabilities: bool
     private_cleanup_label: str
@@ -2371,7 +2385,7 @@ class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
     Generic[
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
-        _BuiltinPreparationT, _CatalogSeedSourceT, _LegacyCatalogBaseT,
+        _CatalogSeedSourceT, _LegacyCatalogBaseT,
         _StartupRequestT, _StartupConfigurationT, _CapabilityAssemblyT,
     ],
 ):
@@ -2396,7 +2410,7 @@ class SessionStartupCustody(
     capability_startup: WorkspaceCapabilityStartup
     managed: _ManagedCatalogStartup[
         _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
-    ] | None = field(repr=False)
+    ] | None = field(default=None, init=False, repr=False)
     include_configured: bool
     legacy_packages: CatalogPackageCompiler
     legacy_base_refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None]
@@ -2410,7 +2424,6 @@ class SessionStartupCustody(
     )
     base: _CatalogBaseT | None = field(default=None, init=False)
     external: _CatalogDataT | None = field(default=None, init=False)
-    builtin_preparation: _BuiltinPreparationT | None = field(default=None, init=False)
     _constructed_session: AgentProductSession | None = field(
         default=None, init=False, repr=False
     )
@@ -2496,7 +2509,6 @@ class SessionStartupCustody(
         configure: _ConfigureCatalogCapabilities[_StartupConfigurationT],
         preparation: FencedCatalogPreparation[
             _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-            _BuiltinPreparationT,
         ],
     ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
@@ -2510,7 +2522,7 @@ class SessionStartupCustody(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
             max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
         )
-        base = external = receipt = evaluated_at = builtin = None
+        base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
@@ -2536,7 +2548,7 @@ class SessionStartupCustody(
                 external_ids = (
                     runtime.selected_external_data_plugin_ids() if base is not None else ()
                 )
-                base, self.preparation, builtin = preparation.prepare_capabilities(
+                base, self.preparation = preparation.prepare_capabilities(
                     runtime, base, state_root, configuration, external_ids,
                 )
             except BaseException as error:
@@ -2584,7 +2596,7 @@ class SessionStartupCustody(
                 else external.selected_manifests if external is not None else ()
             ),
         )
-        self.base, self.external, self.builtin_preparation = base, external, builtin
+        self.base, self.external = base, external
         return bundle
 
     def _compile_legacy_composition(
@@ -2839,6 +2851,7 @@ class SessionStartupCustody(
     def bind_catalog_workspace_session(
         self,
         *,
+        product_base_type: type[_ProductBaseAssemblyT],
         defaults: DefaultToolProfileSnapshot,
         allowed_tools: list[str] | ToolSelection | None,
         requested_active_tools: list[str] | None,
@@ -2865,16 +2878,13 @@ class SessionStartupCustody(
     ]:
         """Combine the configured Agent and the staged Catalog on their original owners."""
         manager = self.session_manager
-        legacy_tools = self.base_assembly
 
         def create(
             capability_runtime, side_question_binding, agent, bundle, extension_runner,
             registry, initial_active, base_prompt, mode, lifecycle, inventory, lifecycle_mode,
         ):
             selection = self.catalog_selection
-            # The configured Product preparers supply the concrete types accepted
-            # by construct_product and the Worker preparer.
-            product_base = cast(_CatalogWorkspaceBase[_ProductBaseAssemblyT] | None, self.base)
+            product_base = self.base
             product_runtime = selection.runtime
             workspace_factory = partial(
                 bind_workspace, self.services, manager.get_cwd,
@@ -2886,7 +2896,7 @@ class SessionStartupCustody(
                 arguments = self.session_arguments(
                     defaults=defaults,
                     model_override=lambda: agent.model if has_model_override else None,
-                    base_tools=product_base if product_base is not None else legacy_tools,
+                    base_tools=product_base if product_base is not None else self.base_assembly,
                     registry=registry,
                     allowed=allowed_tools, requested_active=requested_active_tools,
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
@@ -2915,10 +2925,7 @@ class SessionStartupCustody(
 
             return self.construct_catalog_workspace_session(
                 bundle=bundle, bind_workspace=workspace_factory,
-                builtin=cast(
-                    _PreparedWorkspacePlugin[_CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]] | None,
-                    self.builtin_preparation,
-                ),
+                product_base_type=product_base_type,
                 capability=cast("_PreparedCapabilityComposition[_CapabilityAssemblyT] | None", self.preparation),
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
@@ -2935,12 +2942,10 @@ class SessionStartupCustody(
         *,
         bundle: ResourceBundle,
         bind_workspace: Callable[[], tuple[_RuntimeT, CapabilityBundleProviderBinding]],
-        builtin: _PreparedWorkspacePlugin[
-            _CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]
-        ] | None,
+        product_base_type: type[_ProductBaseAssemblyT],
         capability: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
-        product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
+        product_base: _CatalogBaseT | None,
         tool_modes: Mapping[str, CapabilityMountMode],
         worker_startup: _OrdinaryWorkerStartup | None,
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
@@ -2972,28 +2977,22 @@ class SessionStartupCustody(
                 if capability is not None
                 else {}
             )
-            builtin_product_session = (
-                builtin.bind_workspace(
-                    workspace_binding,
-                    host_boot_id=self.host_boot_id,
-                    tool_modes=selected_tool_modes,
-                    clock=self.clock,
-                )
-                if builtin is not None
-                else None
-            )
-            capability_plugin_assembly = (
-                builtin_product_session.capability_assembly
-                if builtin_product_session is not None
-                else capability.bind_workspace(
-                    workspace_binding=workspace_binding,
-                    host_boot_id=self.host_boot_id,
-                    tool_modes=selected_tool_modes,
-                    clock=self.clock,
-                )
-                if capability is not None
-                else None
-            )
+            product_base_session_assembly = None
+            capability_plugin_assembly = None
+            if capability is not None:
+                if runtime_binding is not None and product_base is not None:
+                    product_base_session_assembly, capability_plugin_assembly = (
+                        product_base_type.bind_with_capabilities(
+                            capability, workspace_binding, read_base=lambda: product_base,
+                            host_boot_id=self.host_boot_id, tool_modes=selected_tool_modes,
+                            clock=self.clock, combine=lambda base, assembly: (base, assembly),
+                        )
+                    )
+                else:
+                    capability_plugin_assembly = capability.bind_workspace(
+                        workspace_binding=workspace_binding, host_boot_id=self.host_boot_id,
+                        tool_modes=selected_tool_modes, clock=self.clock,
+                    )
             if capability_plugin_assembly is not None:
                 cleanup = (
                     f"{self.product_label} Capability Plugin assembly cleanup",
@@ -3004,13 +3003,10 @@ class SessionStartupCustody(
                 if legacy_base is not None
                 else None
             )
-            product_base_session_assembly = (
-                builtin_product_session.base_session
-                if builtin_product_session is not None
-                else product_base.bind_workspace(workspace_binding)
-                if product_base is not None
-                else None
-            )
+            if product_base_session_assembly is None and product_base is not None:
+                product_base_session_assembly = product_base_type.bind_base(
+                    product_base, workspace_binding, label=f"{self.product_label} base Product",
+                )
 
             worker = None
             worker_tool = None
@@ -3189,39 +3185,44 @@ class SessionStartupCustody(
         self,
         construct: Callable[..., _StartupResultT],
         *,
+        prepare_managed: Callable[
+            [], _ManagedCatalogStartup[
+                _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
+            ] | None,
+        ],
         restore_history: bool,
         blocked_image_placeholder: str,
         configure_capabilities: _ConfigureCatalogCapabilities[_StartupConfigurationT],
         legacy: LegacyCatalogPreparation[_StartupRequestT, _StartupConfigurationT],
         fenced: FencedCatalogPreparation[
             _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-            _BuiltinPreparationT,
         ],
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
         private_label: str,
         deferred_label: str,
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
-        prepare_capabilities = (
-            partial(
-                self.prepare_managed_startup_capabilities,
-                default_revision=legacy.default_revision,
-                make_request=legacy.make_request, configure=configure_capabilities,
-                management_disabled=legacy.management_disabled,
-            )
-            if self.capability_startup.eager else None
-        )
-        base_plugin_id = self.package_startup.base_plugin_id
-        prepare_fenced = (
-            partial(
-                self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
-                configure=configure_capabilities, preparation=fenced,
-            )
-            if base_plugin_id is not None else None
-        )
-        selected_plugin_packages = self.selected_base_packages()
-        session_manager = self.session_manager
+        self.managed = prepare_managed()
         try:
+            prepare_capabilities = (
+                partial(
+                    self.prepare_managed_startup_capabilities,
+                    default_revision=legacy.default_revision,
+                    make_request=legacy.make_request, configure=configure_capabilities,
+                    management_disabled=legacy.management_disabled,
+                )
+                if self.capability_startup.eager else None
+            )
+            base_plugin_id = self.package_startup.base_plugin_id
+            prepare_fenced = (
+                partial(
+                    self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
+                    configure=configure_capabilities, preparation=fenced,
+                )
+                if base_plugin_id is not None else None
+            )
+            selected_plugin_packages = self.selected_base_packages()
+            session_manager = self.session_manager
             from loushang.harness.transcript.profile import (
                 context_items_to_model_messages,
             )

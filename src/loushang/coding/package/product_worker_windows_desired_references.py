@@ -17,9 +17,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
-)
 from .product_worker_windows_receipt_base import (
     CodingWindowsWorkerReceiptSemanticBaseV1,
 )

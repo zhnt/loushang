@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
-from typing import cast as cast
 
 from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
@@ -17,9 +16,6 @@ from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttempt
 from loushang.coding.resume.plugin_effects import (
     require_no_capability_plugin_effects,
     resume_capability_plugins_required,
-)
-from loushang.harness.resume_effects import (
-    native_resume_effect_owner_ids as native_resume_effect_owner_ids,
 )
 from loushang.harness.session._resume_continuation import prepare_first_resume_input
 from loushang.harness.session.composition_evidence import (
@@ -35,19 +31,6 @@ if TYPE_CHECKING:
     from loushang.harness.session.bootstrap_utils import NoToolsMode
 
     CodingFirstResumeInput = FirstResumeInput[CodingActivationAttemptV1, CodingActivationAttemptV2]
-
-
-def require_first_input_plan(plan: SessionActivationPlanV1) -> None:
-    if plan.status != "needs_final_validation" or plan.ancestry_digest is None:
-        raise CodingResumeRecoveryRequired("input.plan_unavailable")
-
-
-def require_first_input_attempt(
-    observed: CodingActivationAttemptV1,
-) -> CodingActivationAttemptV2:
-    if type(observed) is not CodingActivationAttemptV2:
-        raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-    return observed
 
 
 def _settle_plugins(
@@ -72,8 +55,8 @@ def _settle_plugins(
 
 prepare_first_input = partial(
     prepare_first_resume_input,
-    make_attempt=CodingActivationAttemptV2,
-    require_attempt=require_first_input_attempt,
+    attempt_type=CodingActivationAttemptV2,
+    recovery_error=CodingResumeRecoveryRequired,
     with_plugins=_settle_plugins,
     without_plugins=lambda attempt, receipt, set_id, external: require_no_capability_plugin_effects(
         attempt, receipt, expected_set_id=set_id, allowed_owner_ids=external,

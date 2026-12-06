@@ -1305,6 +1305,14 @@ def test_installation_binds_root_input_to_the_existing_queue() -> None:
     assert session.multiagent_runtime is runtime
     assert session.multiagent_input.queue is session.runtime.queue.input_queue
 
+    with pytest.raises(RuntimeError, match="^Coding multi-agent runtime is already installed$"):
+        install_coding_multiagent_session(
+            session,  # type: ignore[arg-type]
+            child_factory=_UnusedFactory(),
+            agent_types=coding_read_only_agent_types(),
+        )
+    assert session.multiagent_runtime is runtime
+
 
 def test_coding_spawn_tool_describes_admitted_agent_types() -> None:
     session = _RootSession()

@@ -42,6 +42,7 @@ from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
     WorkerPackageCandidateV1,
+    _capture_selected_worker_manifest,
     _capture_worker_opt_in_selection,
     _read_product_selected_worker_payload_facts,
     verify_product_selected_worker_candidate,
@@ -431,8 +432,6 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
     _receipt_factory_label: ClassVar[str]
     _receipt_session_label: ClassVar[str]
-    _receipt_manifest_max_files: ClassVar[int]
-    _receipt_manifest_max_bytes: ClassVar[int]
 
     @staticmethod
     def _receipt_session_type() -> type[_AttachedTranscriptReadPort]:
@@ -504,11 +503,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         else:
             windows_owner = cast(WindowsLocalWheelProductSessionOwner, product_owner)
             windows_owner.assert_session_runtime_current(runtime)
-        selected = runtime.capture_selected_plugin_manifest_for(
-            plugin_id,
-            max_files=cls._receipt_manifest_max_files,
-            max_total_bytes=cls._receipt_manifest_max_bytes,
-        )
+        selected = _capture_selected_worker_manifest(runtime, plugin_id)
         return selected, selected_session_file
 
     @classmethod
@@ -616,6 +611,19 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     ) -> PayloadT:
         raise NotImplementedError("the existing payload owner is required")
 
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        payload = self.current_selected_payload(receipt)
+        candidate = verify_product_selected_worker_candidate(
+            selected,
+            contribution_id=receipt.policy.contribution_id,
+            native_platform=self._provider_native_platform,
+        )
+        return payload, candidate
+
     def prepare_provider_candidate(
         self,
         *,
@@ -631,13 +639,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             if self.current_witness(receipt) != receipt.authority_witness:
                 raise failure("receipt_stale")
             selected = self.current_selected_manifest(receipt)
-            payload = self.current_selected_payload(receipt)
+            payload, candidate = self._provider_payload_and_candidate(receipt, selected)
             native_platform = type(self)._provider_native_platform
-            candidate = verify_product_selected_worker_candidate(
-                selected,
-                contribution_id=receipt.policy.contribution_id,
-                native_platform=native_platform,
-            )
             trust = selected.source_trust_snapshot
             snapshot = selected.snapshot
             policy = receipt.policy
@@ -1502,21 +1505,38 @@ class _PosixWorkerProductReceiptAuthority(
         with self._product.gc_gate.guard():
             material = self.current_native_launch_material(receipt)
             selected = self.current_selected_manifest(receipt)
-            candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
-            if (
-                body is None
-                or material.closure.native_platform != "linux-x86_64"
-                or self._selected_worker_payload_is_stale(
-                    receipt, selected, candidate, body
-                )
-                or (self.current_witness(receipt) != receipt.authority_witness)
-            ):
-                raise self._receipt_error(self._error_prefix + "selected_payload_stale")
-            return self._make_payload(
-                configuration=configuration,
-                body=body,
-                digest=candidate.executable_digest,
+            payload, _ = self._checked_selected_payload(receipt, selected, material)
+            return payload
+
+    def _provider_payload_and_candidate(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        # Provider preparation retains the GC write guard and has just captured
+        # the manifest. Native material and the final payload still recheck it.
+        material = self.current_native_launch_material(receipt)
+        return self._checked_selected_payload(receipt, selected, material)
+
+    def _checked_selected_payload(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+        material: MaterialT,
+    ) -> tuple[PayloadT, WorkerPackageCandidateV1]:
+        candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
+        if (
+            body is None
+            or material.closure.native_platform != "linux-x86_64"
+            or self._selected_worker_payload_is_stale(
+                receipt, selected, candidate, body
             )
+            or self.current_witness(receipt) != receipt.authority_witness
+        ):
+            raise self._receipt_error(self._error_prefix + "selected_payload_stale")
+        return self._make_payload(
+            configuration=configuration, body=body, digest=candidate.executable_digest
+        ), candidate
 
     def current_runtime_binding(
         self, receipt: ProductWorkerActivationReceiptV1

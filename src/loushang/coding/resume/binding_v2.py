@@ -7,9 +7,8 @@ native effect settlement. Transcript still owns the durable commit.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
@@ -50,10 +49,7 @@ def decode_coding_runtime_binding_v2(
         metadata_prefix="coding.runtimeBinding",
         metadata_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
         decode_legacy=_decode_runtime_binding_fields,
-        bind_intent=lambda base, digest: CodingRuntimeBindingV2(
-            **{item.name: getattr(base, item.name) for item in fields(base)},
-            intent_digest=digest,
-        ),
+        construct=CodingRuntimeBindingV2,
     )
 
 
@@ -61,10 +57,6 @@ _V2_INPUT_RECORDS = _records._VersionedResumeInputRecords(
     binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
     metadata_prefix="coding.runtimeBinding", decode=decode_coding_runtime_binding_v2,
     digest=coding_user_payload_digest,
-)
-_require_intent = partial(
-    _records.require_versioned_resume_intent,
-    binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
 )
 
 
@@ -87,14 +79,3 @@ def validate_coding_resume_v2_user_record(
     intent: CodingActivationAttemptV2,
 ) -> CodingRuntimeBindingV2:
     return _V2_INPUT_RECORDS.validate(record, intent=intent)
-
-
-_require_v2_user_payload = _records.require_versioned_resume_user_payload
-def _require_decoded_v2_binding(
-    record: AgentTranscriptRecord,
-    binding: CodingRuntimeBindingV2,
-    *,
-    payload: UserMessage,
-    intent: CodingActivationAttemptV2,
-) -> None:
-    _V2_INPUT_RECORDS.require_decoded(record, binding, payload=payload, intent=intent)

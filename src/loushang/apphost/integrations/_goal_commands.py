@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar, cast
@@ -53,11 +53,11 @@ OwnerT = TypeVar("OwnerT", bound=_GoalOwner, contravariant=True)
 class HostedGoalCommands(Generic[OwnerT]):
     def __init__(
         self, *,
-        execute: Callable[[OwnerT, _Command], Awaitable[None]],
+        review_owner_type: Callable[[], type[_GoalOwner]],
         error: type[Exception],
         task_name: str,
     ) -> None:
-        self._execute = execute
+        self._review_owner_type = review_owner_type
         self._error = error
         self._task_name = task_name
         self._commands: dict[str, InteractiveGoalCommandViewV1] = {}
@@ -172,6 +172,21 @@ class HostedGoalCommands(Generic[OwnerT]):
         control_observed_goal(
             owner, goal_id, state, action, command_id=f"hosted-{uuid4().hex}", reason=reason,
         )
+
+    async def _execute(self, owner: OwnerT, command: _Command) -> None:
+        from loushang.harnesswork.integrations.goal_run import (
+            run_goal,
+            submit_goal_review,
+        )
+
+        if isinstance(command, InteractiveGoalReviewSubmissionV1):
+            if not isinstance(owner, self._review_owner_type()):
+                raise self._error("current Goal cannot be reviewed")
+            await submit_goal_review(owner, command)
+        else:
+            await run_goal(
+                owner, command.goal_id, steps=1 if command.action == "step" else 24,
+            )
 
     async def _run(
         self, owner: OwnerT, command: _Command, published: asyncio.Future[None],

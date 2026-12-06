@@ -11,13 +11,9 @@ from functools import partial
 from pathlib import Path
 from typing import Protocol
 
-from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.journal import (
-    SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
-)
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
+from loushang.harness.package_product._worker_history_access import (
+    PosixProductWorkerHistoryAccess,
 )
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
@@ -36,7 +32,10 @@ from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    history_journal_codec,
+    history_record,
+)
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -90,9 +89,8 @@ class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
     pass
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingWorkerReceiptRecordV1.to_dict,
-    decoder=lambda value: CodingWorkerReceiptRecordV1.from_dict(value),
+_CODEC = history_journal_codec(
+    CodingWorkerReceiptRecordV1,
     message="Coding Worker receipt record is invalid",
     code="coding_worker_receipt_record_invalid",
 )
@@ -102,7 +100,7 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
     _record_type = CodingWorkerReceiptRecordV1
     _record_codec = _CODEC
 
-    def __init__(self, path: Path, *, access: _CodingHistoryAccess) -> None:
+    def __init__(self, path: Path, *, access: PosixProductWorkerHistoryAccess) -> None:
         super().__init__(
             path,
             access=access,
@@ -120,8 +118,6 @@ class _CodingWorkerReceiptAuthority(
     _receipt_session_label = "Coding Session owner"
     _receipt_session_type = staticmethod(lambda: SessionManager)
     _receipt_discovery_type = staticmethod(lambda: CodingWorkerTranscriptDiscoveryReader)
-    _receipt_manifest_max_files = 16
-    _receipt_manifest_max_bytes = 16 * 1024 * 1024
     _max_files = 64
     _max_total_bytes = 16 * 1024 * 1024
     _opt_in_type = CodingWorkerOptInV1

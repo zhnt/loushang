@@ -19,8 +19,8 @@ from loushang.coding.composition.external_data import (
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.coding.plugin_manager.lifecycle import (
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import (
     _workspace_scope_id as _workspace_scope_id,
 )
 from loushang.coding.resources.catalog import (

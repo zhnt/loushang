@@ -3,30 +3,42 @@
 from __future__ import annotations
 
 import hashlib
-import json as json
 import secrets
-import sys as sys
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from importlib.metadata import version as version
-from pathlib import Path
 from typing import Literal, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.package.epoch_layout import (
+    _PRIVATE_TREE_POLICY,
+    _lifecycle_error,
+)
+from loushang.coding.package.epoch_layout import (
+    CodingPluginLifecycleError as CodingPluginLifecycleError,
+)
+from loushang.coding.package.epoch_layout import (
+    CodingPluginLifecycleStateLayout as CodingPluginLifecycleStateLayout,
+)
+from loushang.coding.package.epoch_layout import (
+    _prepare_private_tree as _prepare_private_tree,
+)
+from loushang.coding.package.epoch_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.coding.package.epoch_layout import (
+    matches_coding_workspace_layout as matches_coding_workspace_layout,
+)
+from loushang.coding.package.epoch_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.coding.package.epoch_layout import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
 from loushang.coding.plugin_manager.owner_generations import (
     CodingOwnerGenerationEvidenceEventV1,
     CodingOwnerGenerationEvidenceLedger,
     CodingOwnerGenerationFamilyEvidence,
-)
-from loushang.foundation.platform_paths import PlatformPaths
-from loushang.harness.journal import (
-    JournalLoadPolicy as JournalLoadPolicy,
-)
-from loushang.harness.journal import (
-    journal_file_lock_at as journal_file_lock_at,
-)
-from loushang.harness.journal import (
-    read_journal_file_at as read_journal_file_at,
 )
 from loushang.harness.package_product import _legacy_runtime
 from loushang.harness.plugin_management import (
@@ -36,18 +48,6 @@ from loushang.harness.plugin_management import (
     PluginPackageRevisionRefV1,
     PluginSourceProjectionSourcePort,
     _enablement_capture,
-)
-from loushang.harness.plugin_management import (
-    PluginManagementCommandApplication as PluginManagementCommandApplication,
-)
-from loushang.harness.plugin_management import (
-    PluginManagementReadModelProjector as PluginManagementReadModelProjector,
-)
-from loushang.harness.plugin_management import (
-    decode_plugin_desired_state_snapshot as decode_plugin_desired_state_snapshot,
-)
-from loushang.harness.plugin_management import (
-    decode_plugin_enablement_migration_snapshots as decode_plugin_enablement_migration_snapshots,
 )
 from loushang.harness.plugin_management.assembly import (
     _LegacyPluginManagementPolicy,
@@ -84,22 +84,10 @@ _LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
 _MEMBERSHIP_INSTALLATION_SCOPE: Literal["workspace"] = "workspace"
 
 
-class CodingPluginLifecycleError(RuntimeError):
-    """Stable Product failure at the common management boundary."""
-
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-def _lifecycle_error(message: str, code: str) -> CodingPluginLifecycleError:
-    return CodingPluginLifecycleError(message, code=code)
-
-
 _STARTUP_POLICY = _legacy_runtime._LegacyStartupPolicy(
-    product_label="Coding",
-    error_code_prefix="coding_plugin",
-    make_error=_lifecycle_error,
+    product_label=_PRIVATE_TREE_POLICY.product_label,
+    error_code_prefix=_PRIVATE_TREE_POLICY.error_code_prefix,
+    make_error=_PRIVATE_TREE_POLICY.make_error,
     registration_identity=lambda startup_id: (
         "coding:" + hashlib.sha256(startup_id.encode("utf-8")).hexdigest()
     ),
@@ -112,7 +100,6 @@ class _ProcessSessionOwnerLease(_owner_lease._SessionOwnerLease):
         product_label="Coding",
         error_code_prefix="coding_plugin",
         make_error=_lifecycle_error,
-        normalize_identifier=lambda value, name: _nonempty(value, name=name),
     )
 
 
@@ -122,19 +109,6 @@ def _resolve_startup_epoch(
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
     return resolve_coding_package_epoch_layout(layout)
-
-
-def _prepare_private_tree(path: Path, *, private_base: Path, label: str) -> None:
-    _legacy_runtime._prepare_tree(
-        path,
-        private_base=private_base,
-        label=label,
-        policy=_STARTUP_POLICY,
-    )
-
-
-# Public component boundary; the historical function identity remains stable.
-prepare_coding_plugin_private_tree = _prepare_private_tree
 
 
 def _owner_retirement_unavailable_error(
@@ -176,17 +150,6 @@ _MEMBERSHIP_POLICY = _MembershipPolicy(
     startup_policy=_STARTUP_POLICY,
     retirement_policy=_CODING_OWNER_RETIREMENT_REPORT_POLICY,
 )
-
-
-@compatibility_record
-class CodingPluginLifecycleStateLayout(_legacy_runtime.LegacyPluginLifecycleLayout):
-    """One workspace namespace for every Coding Plugin Installation."""
-
-    # Keep the deployed Continuity namespace so existing journals stay reachable.
-    _workspace_digest_domain = b"loushang.coding-continuity-workspace/v1\0"
-    _state_workspace_path = ("plugins", "coding", "continuity", "workspaces")
-    _data_workspace_path = ("plugins", "coding", "workspaces")
-    _session_namespace = "coding-lifecycle"
 
 
 _MANAGEMENT_STARTUP = _legacy_runtime.LegacyPluginManagementStartup(
@@ -241,14 +204,6 @@ class CodingPluginLifecycle(
         family_release=_MEMBERSHIP_POLICY.family_release,
     )
 
-    def installation_key(self, plugin_id: str) -> PluginInstallationKeyV1:
-        return PluginInstallationKeyV1(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope="workspace",
-            scope_id=self.layout.scope_id,
-            plugin_id=_nonempty(plugin_id, name="Plugin id"),
-        )
-
     def acquire_session(
         self,
         key: PluginInstallationKeyV1,
@@ -291,40 +246,6 @@ class CodingPluginSessionLease(
 @compatibility_record
 class CodingPluginManagementChange(_PluginManagementChangeFields):
     pass
-
-
-def _workspace_scope_id(workspace: Path) -> str:
-    return f"workspace:{CodingPluginLifecycleStateLayout._workspace_digest(workspace)}"
-
-
-def resolve_coding_plugin_lifecycle_state_layout(
-    cwd: str | Path,
-    *,
-    platform_paths: PlatformPaths | None = None,
-    historical_origin: Path | None = None,
-) -> CodingPluginLifecycleStateLayout:
-    return CodingPluginLifecycleStateLayout._for_workspace(
-        cwd,
-        platform_paths=platform_paths,
-        historical_origin=historical_origin,
-    )
-
-
-def matches_coding_workspace_layout(workspace: object, layout: object) -> bool:
-    """Check the deployed Product layout after canonical workspace admission."""
-    return CodingPluginLifecycleStateLayout.matches_workspace(
-        workspace, layout, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-    )
-
-
-def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
-    session_dir: str | Path,
-    *,
-    cwd: str | Path,
-) -> CodingPluginLifecycleStateLayout:
-    """Bind non-persistent Sessions to disposable management evidence."""
-
-    return CodingPluginLifecycleStateLayout._for_disposable_session(session_dir, cwd=cwd)
 
 
 def build_coding_plugin_lifecycle(
@@ -399,12 +320,6 @@ def _capture_existing_plugin_enablement_state(
         layout,
         error_factory=_private_state_read_error,
     )
-
-
-def _nonempty(value: str, *, name: str) -> str:
-    if not isinstance(value, str) or not value or value.strip() != value:
-        raise ValueError(f"{name} must be non-empty")
-    return value
 
 
 __all__ = [

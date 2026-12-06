@@ -14,7 +14,6 @@ from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import (
-    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -353,9 +352,8 @@ class _ResumeContinuationTranscript(
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
 
-    if TYPE_CHECKING:
-        @classmethod
-        async def _load_resume_writer(cls, *args: Any, **kwargs: Any) -> Self: ...
+    _resume_writer_plan_proof: _ResumeWriterPlanProof[PlanT, Any, Any]
+    _validate_resume_writer_header: Callable[[ConversationHeader, BindingInputT, bool], None]
 
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
     _resume_runtime_publication_pending: bool = False
@@ -394,30 +392,26 @@ class _ResumeContinuationTranscript(
             raise cls._resume_recovery_error("writer.resume_protocol_unsupported")
 
     @classmethod
-    async def _load_verified_resume_writer(
+    async def _load_resume_writer(
         cls,
         session_file: str | Path,
         *,
         plan: PlanT,
-        plan_proof: _ResumeWriterPlanProof[PlanT, WriterHistoryT, _WriterInputContra],
-        current_owner_inputs: Sequence[_WriterInputContra],
-        required_writer_capabilities: frozenset[str],
-        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT] | None,
-        validate_historical_header: Callable[
-            [ConversationHeader, BindingInputT, bool], None
-        ],
-        hosted_workspace: HostedWorkspace | None = None,
+        current_owner_inputs: Sequence[object],
+        required_writer_capabilities: frozenset[str] = frozenset(),
+        _hosted_workspace: HostedWorkspace | None = None,
+        _factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT] | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
-        workspace_cwd = str(hosted_workspace.cwd) if hosted_workspace is not None else None
+        workspace_cwd = str(_hosted_workspace.cwd) if _hosted_workspace is not None else None
         cls._require_resume_writer_capabilities(required_writer_capabilities)
-        if factory is None:
-            factory = cls._factory_for_persistence(True)
+        factory = cls._factory_for_persistence(True) if _factory is None else _factory
         label = f"{cls._resume_label} Writer"
         if not isinstance(factory, AgentTranscriptSessionFactory):
             raise TypeError(f"{label} factory is invalid")
         if not factory.owns_persistent_sessions:
             raise ValueError(f"{label} requires its application-owned factory")
+        plan_proof = cls._resume_writer_plan_proof
         if not isinstance(plan, plan_proof.plan_type) or plan.status != "needs_final_validation":
             raise ValueError(f"{label} requires an available activation Plan")
         plan_proof.require_current_inputs(plan, current_owner_inputs)
@@ -432,7 +426,7 @@ class _ResumeContinuationTranscript(
             raise plan_proof.stale(f"{label} Plan differs from current history")
 
         binding = factory._resolve_binding_input(True)
-        validate_historical_header(context.header, binding, False)
+        cls._validate_resume_writer_header(context.header, binding, False)
         records = history.records
         selected_leaf_id = history.selected_leaf_id
         selected_records = history.selected_records
@@ -450,7 +444,7 @@ class _ResumeContinuationTranscript(
             ):
                 raise plan_proof.stale(changed)
             writer._resume_writer_plan = plan
-            writer._bind_hosted_workspace(hosted_workspace)
+            writer._bind_hosted_workspace(_hosted_workspace)
 
         return await cls._construct_product(
             factory,

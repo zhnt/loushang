@@ -14,9 +14,6 @@ from typing import cast as cast
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixProductWorkerPayloadCustody,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
@@ -34,17 +31,10 @@ from loushang.harness.worker.payload._records import (
     PayloadReviewMethods,
     PayloadValueTypes,
 )
-from loushang.harness.worker.payload._records import (
-    plan_fields as plan_fields,
-)
-from loushang.harness.worker.payload._records import (
-    unmarked_fields as unmarked_fields,
-)
 from loushang.harness.worker.payload._selected_payload import (
     PendingPayloadMethods,
 )
 from loushang.harness.worker.payload._storage import _DIR_FLAGS as _DIR_FLAGS
-from loushang.harness.worker.payload._storage import _MARKER as _MARKER
 from loushang.harness.worker.payload._storage import (
     _MAX_UNMARKED_DEPTH as _MAX_UNMARKED_DEPTH,
 )
@@ -83,12 +73,9 @@ class CodingProductWorkerPendingLaunchV1(PendingPayloadMethods):
     _pending_invalid_message = "Coding Worker pending launch identity is invalid"
 
 
-def open_coding_product_worker_supervisor_journal(
-    product: PosixLocalWheelProductSessionOwner,
-) -> CodingProductWorkerSupervisorJournal:
-    """Bind every Coding Worker attempt to this Product's durable state root."""
-
-    return CodingProductWorkerSupervisorJournal.open_current(product)
+open_coding_product_worker_supervisor_journal = (
+    CodingProductWorkerSupervisorJournal.open_current
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +151,7 @@ class _CodingPosixPayloadCustody(
 
 _PAYLOAD_CUSTODY = _CodingPosixPayloadCustody(
     storage=_STORAGE,
-    supervisor=open_coding_product_worker_supervisor_journal,
+    supervisor=CodingProductWorkerSupervisorJournal.open_current,
     recovery_type=CodingWorkerPayloadRecoveryReviewV1,
     lease_type=CodingProductWorkerPayloadLeaseV1,
     pending_type=CodingProductWorkerPendingLaunchV1,

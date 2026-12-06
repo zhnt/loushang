@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Any,
     Generic,
     Literal,
     Protocol,
@@ -37,6 +38,7 @@ from loushang.harness.session import (
 from loushang.harness.session._resume_continuation import (
     _DisplayedResumeHistory,
     _PublishedResumeInput,
+    _ResumeContinuationSession,
 )
 from loushang.harness.session.model_selection import (
     get_session_model_identity,
@@ -1210,7 +1212,9 @@ class _ScreenResumeHistory(_DisplayedResumeHistory, _ResumeViewHistory, Protocol
     pass
 
 
-class _ObservedResumeInput(_PublishedResumeInput, Protocol):
+class _ObservedResumeInput(
+    _PublishedResumeInput[_ResumeContinuationSession[Any]], Protocol
+):
     @property
     def input_lookup_query(self) -> object: ...
 

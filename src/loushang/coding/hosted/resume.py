@@ -31,11 +31,11 @@ from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
+from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
 from loushang.coding.resume.activation_plan import SessionActivationPlanV1
 from loushang.coding.resume.activation_projection_v2 import (
     project_coding_activation_attempt_path_v2,
 )
-from loushang.coding.resume.first_input import require_first_input_plan
 from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     CodingResumeInputLookupResultV1,
@@ -103,7 +103,7 @@ class CodingDeferredHostedSessionV1(
             read_history=lambda: self._source.history,
             read_policy=lambda: self._resume_policy(),
             configuration=lambda policy: self._planning_configuration(policy),
-            require_plan=require_first_input_plan,
+            recovery_error=CodingResumeRecoveryRequired,
         )
 
     @property
@@ -161,11 +161,8 @@ class CodingDeferredHostedSessionV1(
             prepare_first_input=prepare_first_input,
             select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,
-            read_session=lambda continuation: continuation.session,
             project=CodingRealHostedSessionV1,
-            deliver=lambda continuation: _ActivatedHostedResumeV1(
-                continuation.session, continuation.attempt_id, continuation.input_record_id,
-            ),
+            build_result=_ActivatedHostedResumeV1,
         )
 
 

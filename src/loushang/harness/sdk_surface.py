@@ -14,6 +14,23 @@ from types import ModuleType
 from typing import Any
 
 
+def resolve_sdk_export(
+    name: str,
+    exports: Mapping[str, str | tuple[str, str]],
+    namespace: dict[str, Any],
+) -> Any:
+    """Resolve a declared export to its original object and cache successful lookups."""
+    try:
+        route = exports[name]
+    except KeyError as exc:
+        module = namespace["__name__"]
+        raise AttributeError(f"module {module!r} has no attribute {name!r}") from exc
+    module, attribute = (route, name) if isinstance(route, str) else route
+    value = getattr(import_module(module), attribute)
+    namespace[name] = value
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class SdkSurfaceSnapshot:
     export_names: tuple[str, ...]

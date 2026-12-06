@@ -12,18 +12,13 @@ from dataclasses import dataclass
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerPayload,
 )
-from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningStateJournalError,
-)
-from loushang.harness.worker.contracts import (
-    WorkerBindingError,
-    WorkerOperationError,
-    WorkerRuntimeBindingV1,
-)
 from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
-from loushang.harness.worker.journal import WorkerSupervisorJournalError
+from loushang.harness.worker.contracts import (
+    WorkerOperationError,
+    WorkerRuntimeBindingV1,
+)
 from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
 
 from .product_worker_receipt import CodingWorkerReceiptError
@@ -98,11 +93,6 @@ _PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
         CodingWindowsWorkerInstalledBackendError,
         CodingWindowsWorkerPayloadMaterializationError,
         CodingWindowsWorkerPayloadInventoryError,
-        WindowsWorkerProvisioningStateJournalError,
-        WorkerSupervisorJournalError,
-        WorkerBindingError,
-        OSError,
-        ValueError,
     ),
     stale_message="Coding Windows Product Worker selection changed",
 )

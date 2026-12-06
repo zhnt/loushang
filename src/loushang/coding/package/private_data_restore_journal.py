@@ -8,16 +8,13 @@ from loushang.harness.plugin_management._private_data_journal import (
     bind_product_state_journal,
 )
 from loushang.harness.plugin_management.private_data_restore_journal import (
+    PRIVATE_DATA_RESTORE_JOURNAL_NAME,
     PrivateDataRestoreEvent,
     PrivateDataRestoreJournal,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_records import _PLUGIN_ID
-
-_JOURNAL_NAME = "private-data-restores.jsonl"
-_MAX_EVENTS = 4096
-_MAX_JOURNAL_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,9 +44,9 @@ class CodingArchPrivateDataRestoreJournal(
     PrivateDataRestoreJournal[CodingArchPrivateDataRestoreEventV1]
 ):
     __init__ = bind_product_state_journal(
-        PrivateDataRestoreJournal.__init__, _JOURNAL_NAME, "Coding Arch restore state root is invalid",
+        PrivateDataRestoreJournal.__init__, PRIVATE_DATA_RESTORE_JOURNAL_NAME, "Coding Arch restore state root is invalid",
         event_type=CodingArchPrivateDataRestoreEventV1, identity_for=restore_id_for,
-        codec=_CODEC, label="Coding Arch", max_events=_MAX_EVENTS, max_bytes=_MAX_JOURNAL_BYTES,
+        codec=_CODEC, label="Coding Arch",
     )
 
 

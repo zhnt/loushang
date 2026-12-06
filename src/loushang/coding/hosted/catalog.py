@@ -9,7 +9,6 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -18,7 +17,6 @@ from loushang.apphost import (
     OpenedProductCandidateV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
-    SessionCreateRequestV1,
     SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
@@ -65,7 +63,6 @@ from loushang.coding.resume.model_outcome import (
 from loushang.coding.session.manager import (
     CODING_SESSION_TRANSCRIPT_FACTORY,
     SessionManager,
-    create_owned_coding_session_factory,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
@@ -90,6 +87,7 @@ _HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
     compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
     metadata_key=_METADATA_KEY,
     create_namespace="coding.hosted.create/v1",
+    workspace_namespace="coding.workspace.scope/v1",
     filename_prefix="hosted-",
     format_id="coding.jsonl",
 )
@@ -118,7 +116,7 @@ class CodingHostedScopeV1:
     def fingerprint(self) -> str:
         return canonical_hosted_scope_fingerprint(
             self, path_fingerprint=_scope_fingerprint,
-            workspace_namespace="coding.workspace.scope/v1",
+            workspace_namespace=_HOSTED_IDENTITY.workspace_namespace,
         )
 
     @property
@@ -338,12 +336,7 @@ class CodingHostedSessionCatalogV1(
             legacy_factory=_HOSTED_FACTORY,
             legacy_type=_HostedTranscript,
             owned_type=_OwnedHostedTranscript,
-            make_owned_factory=partial(
-                create_owned_coding_session_factory,
-                session_file_factory=_session_path,
-                store_state_root=store_state_root,
-                store_root_observed=store_root_observed,
-            ),
+            store_root_observed=store_root_observed,
         )
 
     _read_history_snapshot = staticmethod(read_coding_resume_snapshot)
@@ -369,19 +362,6 @@ class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
     """One canonical owner for create, detached opens, and shutdown."""
 
     open_candidate = CodingHostedSessionCatalogV1._open_existing_history
-
-
-def _create_identity(request: SessionCreateRequestV1) -> str:
-    return _HOSTED_IDENTITY.create_identity(request)
-
-
-def _hosted_header_identity(
-    header: ConversationHeader, *, scope: SessionScopeV1, fingerprint: str,
-) -> tuple[SessionIdentityV1, str, str]:
-    """Validate the original v1 identity independently of a selection view."""
-    return _HOSTED_IDENTITY.header_identity(
-        header, scope=scope, fingerprint=fingerprint, error=CodingHostedCatalogError,
-    )
 
 
 __all__ = [

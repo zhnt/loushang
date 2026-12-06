@@ -15,7 +15,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.resume.first_input import (
     prepare_first_input,
-    require_first_input_plan,
     select_first_input_plugins,
 )
 from loushang.coding.resume.history import (
@@ -133,7 +132,6 @@ class EmbeddedResumeInputCoordinator:
 
         return await self.runtime._prepare_embedded_first_input(
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
-            require_plan=require_first_input_plan,
             settings_manager=lambda: self.services.settings_manager,
             select_plugins=lambda plan, session_dir: select_first_input_plugins(
                 plan, history=history, session_dir=session_dir,

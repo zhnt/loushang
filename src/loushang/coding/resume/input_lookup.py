@@ -7,8 +7,6 @@ Current read authorization remains with the calling Hosted service owner.
 
 from __future__ import annotations
 
-from typing import Literal as Literal
-
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.transcript._resume_records import (
     _ResumeInputLookupQueryFields,

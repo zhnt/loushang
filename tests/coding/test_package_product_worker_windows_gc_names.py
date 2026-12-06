@@ -96,16 +96,13 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.pre_b_snapshot import (
-        cutover_and_bootstrap_coding_package_product,
+        _FRESH_BOOTSTRAP,
     )
     from loushang.coding.package.product_runtime import (
         open_coding_fenced_product_application_owner,
     )
     from loushang.coding.package.product_worker_windows_checkpoint import (
-        publish_coding_windows_worker_history_checkpoint,
-    )
-    from loushang.coding.package.product_worker_windows_history_preparation import (
-        prepare_coding_windows_worker_history,
+        _HISTORY_COMMANDS,
     )
     from loushang.coding.package.product_worker_windows_history_sources import (
         CodingWindowsWorkerHistorySemanticReadV1,
@@ -137,7 +134,7 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
         global_settings_path=tmp_path / "global" / "settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         lifecycle,
         settings,
         workspace=workspace,
@@ -167,12 +164,12 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
             side_effect=RuntimeError("injected preparation publication interruption"),
         ):
             with pytest.raises(RuntimeError, match="publication interruption"):
-                prepare_coding_windows_worker_history(product)
+                _HISTORY_COMMANDS.prepare(product)
         with pytest.raises(ValueError, match="stage remains"):
             capture_coding_windows_worker_history_sources(product)
-        prepared = prepare_coding_windows_worker_history(product)
+        prepared = _HISTORY_COMMANDS.prepare(product)
         assert prepared.source_snapshot == before
-        assert prepare_coding_windows_worker_history(product) == prepared
+        assert _HISTORY_COMMANDS.prepare(product) == prepared
         assert capture_coding_windows_worker_history_sources(product) == before
         assert read_coding_windows_worker_history_semantics(product) == semantic
         with patch(
@@ -180,12 +177,12 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
             side_effect=RuntimeError("injected checkpoint publication interruption"),
         ):
             with pytest.raises(RuntimeError, match="publication interruption"):
-                publish_coding_windows_worker_history_checkpoint(product)
+                _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
         with pytest.raises(ValueError, match="stage remains"):
             capture_coding_windows_worker_history_sources(product)
-        checkpoint = publish_coding_windows_worker_history_checkpoint(product)
+        checkpoint = _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
         assert checkpoint.source_snapshot == before
-        assert publish_coding_windows_worker_history_checkpoint(product) == checkpoint
+        assert _HISTORY_COMMANDS.checkpoint_publication(product, publish=True) == checkpoint
         assert capture_coding_windows_worker_history_sources(product) == before
         with pytest.raises(ValueError, match="semantic read is invalid"):
             CodingWindowsWorkerHistorySemanticReadV1(

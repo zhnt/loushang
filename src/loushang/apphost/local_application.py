@@ -21,6 +21,7 @@ from loushang.appserver.local_record import (
     read_app_tunnel_record,
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
+from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
@@ -45,6 +46,7 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
+    from .integrations._canonical_transcript_catalog import CanonicalTranscriptScope
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
         ManagedChildBootstrapV1,
@@ -185,6 +187,42 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
+class _ExplicitLocalApplicationLaunch(Protocol):
+    @property
+    def application_id(self) -> str: ...
+    @property
+    def workspace(self) -> Path: ...
+    @property
+    def application_root(self) -> Path: ...
+    @property
+    def cwd_sessions(self) -> Path: ...
+    @property
+    def home_sessions(self) -> Path: ...
+    @property
+    def scopes(self) -> tuple[CanonicalTranscriptScope, ...]: ...
+
+    def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
+
+
+class _ExplicitLocalLaunch(_LocalLaunchFacts, Protocol):
+    @property
+    def application(self) -> _ExplicitLocalApplicationLaunch: ...
+
+
+def _explicit_local_scopes(launch: _ExplicitLocalLaunch) -> tuple[LocalRecordScopeV1, ...]:
+    return tuple(
+        LocalRecordScopeV1(scope.scope, scope.fingerprint)
+        for scope in launch.application.scopes
+    )
+
+
+def _describe_explicit_local_launch(launch: _ExplicitLocalLaunch) -> dict[str, object]:
+    profile = (
+        AppConnectionProfileV1.LOCAL_DISCOVERY if launch.session_discovery else AppConnectionProfileV1.LOCAL
+    )
+    return {**launch.application.describe(profile=profile), "endpoint": launch.endpoint}
+
+
 class _ManagedApplicationLaunch(Protocol):
     __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
 
@@ -308,6 +346,25 @@ def _validate_local_launch(
         endpoint=launch.endpoint, application_id=application_id, product_id=product_id,
         instance="0" * 32 if instance is None else instance, key=bytes(32), port=1,
         scopes=launch.scopes, mux_management=mux_management,
+    )
+
+
+def _validate_explicit_local_launch(
+    launch: _ExplicitLocalLaunch, *,
+    application_type: type[_ExplicitLocalApplicationLaunch], product_id: str,
+) -> None:
+    """Admit the private listener against the exact foreground application."""
+    if type(launch.session_discovery) is not bool:
+        raise TypeError("invalid discovery activation")
+    application = launch.application
+    if type(application) is not application_type:
+        raise ValueError("invalid private connection root")
+    _validate_local_launch(
+        launch, host_root=application.workspace,
+        durable_roots=(application.application_root, application.cwd_sessions, application.home_sessions),
+        application_id=application.application_id, product_id=product_id,
+        root_error="invalid private connection root",
+        overlap_error="connection and durable roots must be separate",
     )
 
 

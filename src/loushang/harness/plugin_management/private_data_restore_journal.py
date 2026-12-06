@@ -14,7 +14,7 @@ from typing import ClassVar, Literal, Self, TypeVar
 
 from loushang.harness.journal import JournalRecordCodec
 
-from ._private_data_journal import _PrivateDataJournalStorage
+from ._private_data_journal import _DEFAULT_MAX_RECORDS, _PrivateDataJournalStorage
 from ._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRestoreRecordWire,
@@ -23,6 +23,10 @@ from ._private_data_records import (
     private_data_identity_digest,
 )
 from .records import PluginInstallationKeyV1
+
+PRIVATE_DATA_RESTORE_JOURNAL_NAME = "private-data-restores.jsonl"
+PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME = "private-data-restore-confirmations.jsonl"
+_MAX_RESTORE_JOURNAL_BYTES = 32 * 1024 * 1024
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
@@ -272,8 +276,8 @@ class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
         codec: JournalRecordCodec[_EventT],
         identity_for: Callable[[PluginInstallationKeyV1, str, str], str],
         label: str,
-        max_events: int,
-        max_bytes: int,
+        max_events: int = _DEFAULT_MAX_RECORDS,
+        max_bytes: int = _MAX_RESTORE_JOURNAL_BYTES,
     ) -> None:
         super().__init__(path, codec=codec)
         self._label = label
@@ -409,8 +413,8 @@ class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_Confirma
         record_type: type[_ConfirmationT],
         codec: JournalRecordCodec[_ConfirmationT],
         label: str,
-        max_records: int,
-        max_bytes: int,
+        max_records: int = _DEFAULT_MAX_RECORDS,
+        max_bytes: int = _MAX_RESTORE_JOURNAL_BYTES,
     ) -> None:
         super().__init__(path, codec=codec)
         self._label = label

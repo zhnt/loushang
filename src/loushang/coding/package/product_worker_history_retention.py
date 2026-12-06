@@ -44,12 +44,12 @@ from .product_worker_activation_state_journal import (
 from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
 from .product_worker_opt_in_owner import CodingWorkerProductOptInOwner
-from .product_worker_payload import open_coding_product_worker_supervisor_journal
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateRecordV1,
 )
+from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
 
 @compatibility_record
@@ -119,7 +119,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
         product_id="coding",
         product_label="Coding",
         gates=CodingWorkerStartGateJournal,
-        supervisor=open_coding_product_worker_supervisor_journal,
+        supervisor=CodingProductWorkerSupervisorJournal.open_current,
         receipts=CodingWorkerProductReceiptOwner._history_for_product,
         opt_in_type=CodingWorkerOptInJournal,
         admitted_opt_in=CodingWorkerProductOptInOwner,

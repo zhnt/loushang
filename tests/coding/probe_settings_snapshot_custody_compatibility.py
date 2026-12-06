@@ -278,7 +278,7 @@ def observe(spec, tmp_path, monkeypatch):
             code if old_reader else core, "json", SimpleNamespace(loads=parse)
         )
         try:
-            result = code.read_coding_settings_patch_without_writes(
+            result = code._source_projection.read_patch(
                 Path("relative") if spec.get("relative") else path
             )
         except BaseException as caught:

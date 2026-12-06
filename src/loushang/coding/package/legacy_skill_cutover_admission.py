@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_data_admission import (
     LegacyDataSnapshotAdmission,
 )

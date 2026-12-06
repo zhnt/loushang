@@ -406,15 +406,14 @@ def test_original_base_wire_admission_and_error_order(cls, raw, expected):
 def _large_stream_value():
     from hashlib import sha256
 
-    from loushang.coding.package.product_worker_history_segments import (
-        CodingWorkerSealedSegmentV1,
-    )
-
     from loushang.coding.package.product_worker_history_cutover_v2 import (
         CodingWorkerStreamCutoverV2,
     )
     from loushang.coding.package.product_worker_history_stream_snapshot import (
         _stream_fingerprint,
+    )
+    from loushang.harness.worker._segmented_history import (
+        CodingWorkerSealedSegmentV1,
     )
 
     count = 8192

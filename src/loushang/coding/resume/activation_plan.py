@@ -38,18 +38,6 @@ from loushang.harness.session._resume_continuation import (
     _ActivationOwnerSelectionRecord,
     _SessionActivationPlanRecord,
 )
-from loushang.harness.session._resume_continuation import (
-    checked_activation_plan_owner_refs as checked_activation_plan_owner_refs,
-)
-from loushang.harness.session._resume_continuation import (
-    project_activation_plan_identity as project_activation_plan_identity,
-)
-from loushang.harness.session._resume_continuation import (
-    require_activation_plan_workspace_root as require_activation_plan_workspace_root,
-)
-from loushang.harness.session._resume_continuation import (
-    resume_plan_matches_history as resume_plan_matches_history,
-)
 
 _ACTIVATION_PLAN_MAX_REFS = 64
 _ACTIVATION_PLAN_MAX_BYTES = 32 * 1024

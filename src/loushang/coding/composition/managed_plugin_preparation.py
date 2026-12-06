@@ -19,7 +19,6 @@ from loushang.coding.composition.capability_plugins import (
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycle,
-    CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -31,6 +30,7 @@ from loushang.harness.session.bootstrap_construction import (
     ManagedPluginStartup,
     PackageStartupSelection,
     prepare_managed_plugin_startup,
+    resolve_session_plugin_lifecycle_layout,
     session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
@@ -61,11 +61,10 @@ ManagedPluginPreparation = ManagedPluginStartup[
 ]
 
 
-def session_plugin_lifecycle_layout(session_manager: SessionManager) -> CodingPluginLifecycleStateLayout:
-    return resolve_coding_plugin_lifecycle_state_layout(
-        session_manager.package_product_workspace(),
-        historical_origin=session_manager.legacy_plugin_workspace(),
-    )
+session_plugin_lifecycle_layout = partial(
+    resolve_session_plugin_lifecycle_layout,
+    resolve=resolve_coding_plugin_lifecycle_state_layout,
+)
 
 
 def prepare_managed_plugins(

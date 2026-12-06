@@ -1,11 +1,12 @@
 """Trusted, bounded calculator Goal configuration; never client-selected code."""
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.apphost.integrations._foreground_launch import (
+    validate_foreground_goal_configuration,
+    validate_foreground_goal_deadline,
     validate_foreground_goal_roots,
 )
 from loushang.coding.adapters._goal_planning_limits import PlanningCallAllowance
@@ -22,17 +23,14 @@ class CodingHostedGoalV1:
     deadline_seconds: float = 120.0
 
     def __post_init__(self) -> None:
-        for path in (self.workspace, self.data_root):
-            if not isinstance(path, Path) or not path.is_absolute() or path != path.resolve():
-                raise ValueError("Goal paths must be canonical")
-        for value, maximum in ((self.max_advances, 8), (self.max_model_calls, 8), (self.max_output_tokens, 1024)):
-            if type(value) is not int or not 1 <= value <= maximum:
-                raise ValueError("invalid hosted Goal budget")
-        self._validate_deadline()
+        validate_foreground_goal_configuration(
+            self.workspace, self.data_root,
+            budgets=((self.max_advances, 8), (self.max_model_calls, 8), (self.max_output_tokens, 1024)),
+            validate_deadline=self._validate_deadline,
+        )
 
     def _validate_deadline(self) -> None:
-        if not _finite_positive(self.deadline_seconds) or self.deadline_seconds > 120:
-            raise ValueError("invalid hosted Goal deadline")
+        validate_foreground_goal_deadline(self.deadline_seconds, maximum=120)
 
     def validate_roots(self, launch) -> None:
         validate_foreground_goal_roots(self.workspace, self.data_root, launch)
@@ -46,10 +44,3 @@ class HostedGoalSetup:
         self.profile_id = "repository-closeout" if repository is not None else "calculator"
         self.allowance = PlanningCallAllowance(total_limit=config.max_model_calls, max_output_tokens=config.max_output_tokens)
         self.policy = repository.tool_policy(config.workspace) if repository is not None else PlanningToolPolicy(config.workspace)
-
-
-def _finite_positive(value):
-    try:
-        return type(value) in (int, float) and math.isfinite(value) and value > 0
-    except OverflowError:
-        return False

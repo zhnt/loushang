@@ -12,20 +12,20 @@ from loushang.coding.package.product_worker_history_deletion_v2 import (
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInJournal,
     CodingWorkerOptInJournalError,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
+)
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted

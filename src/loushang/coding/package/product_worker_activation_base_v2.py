@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.worker.activation_state_journal import (
-    _StateRecord as _StateRecord,
-)
 from loushang.harness.worker.history._activation_base import (
     _ActivationBaseMethods,
     _ActivationReplayFields,

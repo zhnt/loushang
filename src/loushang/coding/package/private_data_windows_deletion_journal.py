@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataMutationJournal,
 )
@@ -52,8 +52,6 @@ from .private_data_windows_preview import (
 )
 
 _EVENT_PREFIX = "arch-private-deletion-"
-_MAX_EVENT_BYTES = 4 * 1024 * 1024
-_MAX_EVENTS = 4096
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +86,8 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     _label: ClassVar[str] = "Windows Coding Arch"
     _owner_id: ClassVar[str] = _OWNER_ID
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
-    _max_events: ClassVar[int] = _MAX_EVENTS
+    _max_event_bytes: ClassVar[int]
+    _max_events: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io
     _tombstone_name = staticmethod(_tombstone_name)

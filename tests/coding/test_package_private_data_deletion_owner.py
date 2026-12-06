@@ -11,7 +11,7 @@ from loushang.coding.package.installation_private_data import (
     prepare_coding_product_arch_private_data_root,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
@@ -55,13 +55,14 @@ def test_product_arch_private_data_deletion_requires_remove_and_replays_receipt(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,
@@ -206,13 +207,14 @@ def test_product_arch_deletion_recovers_exact_started_target(
         global_settings_path=tmp_path / "global-settings.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         settings,
         workspace=workspace,
         namespace_id="a" * 64,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
     )
     app = open_coding_fenced_product_application_owner(
         layout,

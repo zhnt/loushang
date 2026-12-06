@@ -4265,8 +4265,7 @@ def _exercise_posix_local_wheel_product_composition(
     )
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.package.pre_b_snapshot import (
-        cutover_coding_package_store_from_legacy,
-        reopen_coding_package_cutover,
+        _SNAPSHOT_CUTOVER,
     )
     from loushang.coding.package.product_revisions import (
         open_coding_product_builtin_resolution,
@@ -4486,7 +4485,7 @@ def _exercise_posix_local_wheel_product_composition(
     )
 
     def attempt_cutover(namespace_id: str = "2" * 64):
-        return cutover_coding_package_store_from_legacy(
+        return _SNAPSHOT_CUTOVER.commit(
             legacy_layout,
             settings_manager,
             projection_parent=source_root,
@@ -4497,7 +4496,7 @@ def _exercise_posix_local_wheel_product_composition(
 
     if entrypoint == "session" and not with_dependency:
         with pytest.raises(PackagePosixEpochCutoverError) as missing_fence:
-            reopen_coding_package_cutover(legacy_layout)
+            _SNAPSHOT_CUTOVER.reopen(legacy_layout)
         assert missing_fence.value.code == "package_epoch_fence_stale"
         live_old_runtime = pre_fence.register(startup_id="legacy:live")
         try:
@@ -4531,7 +4530,7 @@ def _exercise_posix_local_wheel_product_composition(
         legacy_root.rename(hidden_store)
         legacy_layout.root.rename(hidden_lifecycle)
         try:
-            assert reopen_coding_package_cutover(legacy_layout) == cutover_result
+            assert _SNAPSHOT_CUTOVER.reopen(legacy_layout) == cutover_result
         finally:
             hidden_lifecycle.rename(legacy_layout.root)
             hidden_store.rename(legacy_root)
@@ -4550,7 +4549,7 @@ def _exercise_posix_local_wheel_product_composition(
         selected_root.mkdir(mode=0o700)
         try:
             with pytest.raises(PackagePosixEpochCutoverError) as changed_root:
-                reopen_coding_package_cutover(legacy_layout)
+                _SNAPSHOT_CUTOVER.reopen(legacy_layout)
             assert changed_root.value.code == "package_epoch_cutover_identity_changed"
         finally:
             selected_root.rmdir()
@@ -6005,7 +6004,7 @@ def _exercise_posix_local_wheel_product_composition(
                             side_effect=AssertionError("legacy coding.base assembly"),
                         ),
                         patch(
-                            'loushang.coding.composition.bootstrap._default_package_materializer',
+                            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                             side_effect=AssertionError("legacy package materializer"),
                         ),
                     ):
@@ -6135,7 +6134,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap._default_package_materializer',
+                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                     side_effect=AssertionError(
                                         "legacy package materializer"
                                     ),
@@ -7283,7 +7282,7 @@ def _exercise_posix_local_wheel_product_composition(
                             side_effect=AssertionError("legacy base assembly"),
                         ),
                         patch(
-                            'loushang.coding.composition.bootstrap._default_package_materializer',
+                            'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                             side_effect=AssertionError("legacy package materializer"),
                         ),
                     ):
@@ -7970,7 +7969,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap._default_package_materializer',
+                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                     side_effect=AssertionError("legacy materializer"),
                                 ),
                             ):
@@ -8039,7 +8038,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap._default_package_materializer',
+                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                     side_effect=AssertionError(
                                         "legacy materializer fallback"
                                     ),
@@ -8102,7 +8101,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap._default_package_materializer',
+                                    'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                     side_effect=AssertionError("legacy materializer"),
                                 ),
                             ):
@@ -8201,7 +8200,7 @@ def _exercise_posix_local_wheel_product_composition(
                                         ),
                                     ),
                                     patch(
-                                        'loushang.coding.composition.bootstrap._default_package_materializer',
+                                        'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                         side_effect=AssertionError(
                                             "legacy standalone materializer"
                                         ),
@@ -8253,7 +8252,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 side_effect=AssertionError("legacy direct Capability"),
                             ),
                             patch(
-                                'loushang.coding.composition.bootstrap._default_package_materializer',
+                                'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                 side_effect=AssertionError(
                                     "legacy direct materializer"
                                 ),
@@ -8419,7 +8418,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 return_value="2.0.0",
                             ),
                             patch(
-                                'loushang.coding.composition.bootstrap._default_package_materializer',
+                                'loushang.harness.session.bootstrap_construction.resolve_session_package_install_root',
                                 side_effect=AssertionError(
                                     "legacy startup materializer"
                                 ),

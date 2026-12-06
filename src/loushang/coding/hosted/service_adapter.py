@@ -3,16 +3,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
-from loushang.apphost.integrations._canonical_transcript_catalog import (
-    canonical_session_identity_from_envelope,
-    session_identity_matches_open,
-)
 from loushang.apphost.integrations._session_projection import (
     require_hosted_event_projection,
     require_hosted_snapshot_projection,
@@ -29,12 +23,9 @@ from loushang.apphost.integrations.session_control import (
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     SessionEventKindV1,
-    SessionIdentityV1,
-    SessionOpenSpecV1,
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
-from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.resume_ports import (
     ResumeInputLookupQueryV1,
     ResumeInputLookupResultV1,
@@ -77,11 +68,6 @@ class CodingHostedSessionBindingV1(
     """Owned Product binding returned by canonical create/resume composition."""
 
 
-CodingHostedOpen = Callable[
-    [SessionOpenSpecV1], Awaitable[CodingHostedSessionBindingV1]
-]
-
-
 class CodingHostedSessionV1(
     _SessionServiceAdapter[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1]
 ):
@@ -115,39 +101,6 @@ class CodingHostedSessionV1(
         )
 
 
-def coding_hosted_identity_from_envelope(
-    envelope: SessionIdentityEnvelopeV1,
-    *,
-    discovery_scope: SessionDiscoveryScope,
-    scope_fingerprint: str,
-) -> SessionIdentityV1:
-    """Project a canonical path-free AppHost envelope into the App Contract."""
-
-    return canonical_session_identity_from_envelope(
-        envelope, discovery_scope=discovery_scope, scope_fingerprint=scope_fingerprint,
-        product_id=CODING_PRODUCT_ID, label="Coding",
-    )
-
-
-class CodingHostedSessionResolverV1:
-    """Route explicit canonical create/resume requests to owned Coding bindings."""
-
-    __slots__ = ("_create", "_resume")
-
-    def __init__(self, *, create: CodingHostedOpen, resume: CodingHostedOpen) -> None:
-        if not callable(create) or not callable(resume):
-            raise TypeError("Coding hosted resolver callbacks must be callable")
-        self._create = create
-        self._resume = resume
-
-    async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
-        return await CodingHostedSessionV1.open_product_request(
-            request, create=self._create, resume=self._resume, matches=self._matches,
-        )
-
-    _matches = staticmethod(session_identity_matches_open)
-
-
 _MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 unavailable_recovery = unavailable_goal_recovery
 
@@ -163,8 +116,6 @@ def read_interactive_goal_recovery(directory: Path, session_id: str) -> Interact
 __all__ = [
     "CodingHostedEventProjectionV1",
     "CodingHostedSessionBindingV1",
-    "CodingHostedSessionResolverV1",
     "CodingHostedSessionV1",
     "CodingHostedSnapshotProjectionV1",
-    "coding_hosted_identity_from_envelope",
 ]

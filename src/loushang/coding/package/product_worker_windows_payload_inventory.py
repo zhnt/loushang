@@ -10,11 +10,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.payload._windows_stage_io import (
     inventory_windows_payload_stages,
@@ -31,18 +27,6 @@ class CodingWindowsWorkerPayloadInventoryError(WorkerOperationError):
 class CodingWindowsWorkerPayloadAttemptV1:
     attempt_id: str
     directory_identity: tuple[int, int]
-
-
-def inspect_coding_windows_product_worker_payload_attempts(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> tuple[CodingWindowsWorkerPayloadAttemptV1, ...]:
-    """List every retained payload attempt through the current Product root."""
-    from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
-
-    return cast(
-        tuple[CodingWindowsWorkerPayloadAttemptV1, ...],
-        _HISTORY_INVENTORY.inspect_payloads(product),
-    )
 
 
 def inspect_windows_worker_payload_stages(
@@ -63,5 +47,4 @@ def inspect_windows_worker_payload_stages(
 __all__ = [
     "CodingWindowsWorkerPayloadAttemptV1",
     "CodingWindowsWorkerPayloadInventoryError",
-    "inspect_coding_windows_product_worker_payload_attempts",
 ]

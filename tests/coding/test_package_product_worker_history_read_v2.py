@@ -6,18 +6,6 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from loushang.coding.package.product_worker_history_segments import (
-    _head_bytes,
-    _head_name,
-    _segment_name,
-    commit_coding_worker_active_segment,
-    read_coding_worker_segmented_history,
-    seal_coding_worker_active_segment,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
 
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
@@ -40,7 +28,19 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker._segmented_history import (
+    _head_bytes,
+    _head_name,
+    _segment_name,
+    commit_coding_worker_active_segment,
+    read_coding_worker_segmented_history,
+    seal_coding_worker_active_segment,
+)
 from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
+)
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
 from tests.coding.test_package_product_worker_opt_in_base_v2 import _allow

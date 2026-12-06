@@ -18,7 +18,6 @@ from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,
     ForkedHistory,
-    ForkTier,
     SubagentContextPlan,
     WorkspaceLeasePort,
 )
@@ -275,12 +274,7 @@ def coding_recipe_context_plan(
     return SubagentContextPlan(
         system_prompt=coding_agent_type_system_prompt(agent_type),
         model=model,
-        history=ForkedHistory(
-            requested_tier=ForkTier.none(),
-            effective_tier=ForkTier.none(),
-            watermark=None,
-            messages=(),
-        ),
+        history=ForkedHistory.empty(),
         allowed_tools=spec.allowed_tools,
     )
 
@@ -332,8 +326,6 @@ def install_coding_multiagent_session(
 ) -> SessionMultiAgentRuntime:
     """Bind one explicit Coding child factory to one live root session."""
 
-    if getattr(session, "multiagent_runtime", None) is not None:
-        raise RuntimeError("Coding multi-agent runtime is already installed")
     return bind_agent_session_multiagent(
         session,
         child_factory=child_factory,
@@ -344,6 +336,7 @@ def install_coding_multiagent_session(
             "implementation_worker": "implementation in an isolated worktree",
         },
         register_tools=register_tools,
+        product_label="Coding",
     )
 
 

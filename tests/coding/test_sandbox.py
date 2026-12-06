@@ -290,11 +290,11 @@ def test_enabled_coding_session_routes_registered_bash_through_bound_service(
     tmp_path: Path,
 ) -> None:
     from loushang.agent import Agent
-    from loushang.coding.resources.tool_pack import register_coding_builtin_tools
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
     from loushang.harness.workspace.exec import ExecResult
+    from tests.coding.workspace_tool_support import register_coding_fixture_tools
 
     class UnexpectedExecService:
         async def execute(self, request, **kwargs):
@@ -324,7 +324,7 @@ def test_enabled_coding_session_routes_registered_bash_through_bound_service(
             persist=False,
         )
         registry = WorkspaceToolRegistry()
-        register_coding_builtin_tools(
+        register_coding_fixture_tools(
             registry,
             exec_service=UnexpectedExecService(),  # type: ignore[arg-type]
         )

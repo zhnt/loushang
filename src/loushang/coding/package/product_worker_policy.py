@@ -14,12 +14,6 @@ from loushang.harness.package_product._worker_product_authority import (
     worker_session_discovery_fingerprint,
     worker_session_scope_id,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerNativeClosureFacts,
     ProductWorkerOptInFacts,
@@ -28,9 +22,6 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
     compatibility_record,
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,
 )
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker.contracts import WorkerOperationError
@@ -139,35 +130,9 @@ _DERIVE_SELECTED_WORKER_POLICY = partial(
 )
 
 
-def derive_coding_selected_worker_policy(
-    *,
-    runtime: PackageProductRuntimeBindingV1,
-    product_policy: PackageProductLocalWheelPolicy,
-    selected: PackageProductSelectedPluginManifestV1,
-    session_id: str,
-    product_runtime_id: str,
-    opt_in: CodingWorkerOptInV1 | None,
-    native_closure: CodingWorkerNativeClosureV1 | None = None,
-    session_discovery: SessionDiscoveryMetadata | None = None,
-) -> ProductWorkerActivationPolicyV1 | None:
-    """Recheck Product selection and derive one explicit, authority-free policy."""
-
-    return _DERIVE_SELECTED_WORKER_POLICY(
-        runtime=runtime,
-        product_policy=product_policy,
-        selected=selected,
-        session_id=session_id,
-        product_runtime_id=product_runtime_id,
-        opt_in=opt_in,
-        native_closure=native_closure,
-        session_discovery=session_discovery,
-    )
-
-
 __all__ = [
     "CodingWorkerOptInV1",
     "CodingWorkerNativeClosureV1",
     "CodingWorkerPolicySelectionError",
     "coding_worker_session_scope_id",
-    "derive_coding_selected_worker_policy",
 ]

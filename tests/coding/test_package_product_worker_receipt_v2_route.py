@@ -15,14 +15,6 @@ from loushang.coding.package.product_worker_history_deletion_v2 import (
 from loushang.coding.package.product_worker_history_read_v2 import (
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-)
-from loushang.coding.package.product_worker_history_v2_names import (
-    DELETION_LEDGER_NAME,
-    PRODUCT_OWNER_INDEX_NAME,
-)
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
@@ -34,6 +26,14 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
+)
+from loushang.harness.worker._segmented_history import (
+    _head_name,
+    _segment_name,
+)
+from loushang.harness.worker.history._v2_names import (
+    DELETION_LEDGER_NAME,
+    PRODUCT_OWNER_INDEX_NAME,
 )
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
 from tests.coding.test_package_product_worker_history_stage_v2 import _rooted
@@ -97,10 +97,12 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
         session_id=policy.session_id,
         product_runtime_id=policy.product_runtime_id,
     )
-    from loushang.coding.package.worker_history_access import _CodingHistoryAccess
+    from loushang.harness.package_product._worker_history_access import (
+        PosixProductWorkerHistoryAccess,
+    )
 
     receipt_module._CodingReceiptHistory.__init__(
-        owner, tmp_path / (stem + ".jsonl"), access=_CodingHistoryAccess(product)
+        owner, tmp_path / (stem + ".jsonl"), access=PosixProductWorkerHistoryAccess(product)
     )
     owner._derive = lambda _opt_in: policy  # type: ignore[method-assign]
 

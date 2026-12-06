@@ -35,6 +35,10 @@ from loushang.harness.worker.history._windows_base_names import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import _DIGEST
 
+_MAX_FILES = 8192
+_MAX_FILE_BYTES = 64 * 1024 * 1024
+_MAX_TOTAL_BYTES = 256 * 1024 * 1024
+
 
 @dataclass(frozen=True, slots=True)
 class WindowsHistoryNames:
@@ -242,7 +246,7 @@ class _WindowsHistorySourceFileMethods:
 
     @staticmethod
     def _file_limit() -> int:
-        raise NotImplementedError
+        return _MAX_FILE_BYTES
 
     name: str
     size: int
@@ -283,7 +287,7 @@ class _WindowsHistorySourceSnapshotMethods:
 
     @staticmethod
     def _source_limits() -> tuple[int, int, int]:
-        raise NotImplementedError
+        return _MAX_FILES, _MAX_FILE_BYTES, _MAX_TOTAL_BYTES
 
     @classmethod
     def _source_reader(
@@ -385,6 +389,7 @@ class _WindowsHistorySourceSnapshotMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySettlementMethods:
     __slots__ = ()
     _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]

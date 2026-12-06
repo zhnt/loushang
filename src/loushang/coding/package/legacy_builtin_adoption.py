@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 
 from .legacy_builtin_acceptance import (
@@ -13,7 +13,6 @@ from .legacy_builtin_acceptance import (
 from .legacy_builtin_acceptance import (
     accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
 )
-from .legacy_review import _reviewed_local_builtin_choices
 from .pre_b_snapshot import _FRESH_BOOTSTRAP
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
@@ -41,7 +40,6 @@ def adopt_coding_first_b_builtin_only(
         native_candidate_label="Windows builtin migration candidate",
         accept_review=accept_coding_first_b_builtin_only,
         removal_label=_REMOVAL_LABEL,
-        reviewed_choices=lambda receipt: _reviewed_local_builtin_choices(receipt.review),
     )
 
 

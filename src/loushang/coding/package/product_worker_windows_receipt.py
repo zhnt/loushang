@@ -20,9 +20,6 @@ from .product_worker_receipt import (
     CodingWorkerSelectedPayloadV1,
     _CodingWorkerReceiptAuthority,
 )
-from .product_worker_receipt import (
-    CodingWorkerSessionDiscoveryReadPort as CodingWorkerSessionDiscoveryReadPort,
-)
 from .product_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendError,
     CodingWindowsWorkerInstalledBackendReader,

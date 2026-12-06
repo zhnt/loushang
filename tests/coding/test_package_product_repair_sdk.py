@@ -9,7 +9,7 @@ import pytest
 
 from loushang.coding.package import product_repair
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_repair import (
     CodingPackageRepairError,
@@ -68,7 +68,7 @@ def fenced_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    cutover_and_bootstrap_coding_package_product(
+    _FRESH_BOOTSTRAP.first_cutover(
         layout,
         SettingsManager(
             global_settings_path=tmp_path / "global-settings.json",
@@ -78,6 +78,7 @@ def fenced_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         namespace_id="c" * 64,
         runtime_version=version("loushang"),
         runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        windows_candidate=False,
     )
     return workspace
 

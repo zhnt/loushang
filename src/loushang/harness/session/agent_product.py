@@ -92,6 +92,7 @@ from loushang.harness.capabilities.session_contracts import (
 )
 from loushang.harness.capabilities.tool_intent import DefaultToolProfileSnapshot
 from loushang.harness.capabilities.tools import ToolSelection
+from loushang.harness.commands import SessionCommandDescriptor, normalize_command_name
 from loushang.harness.config.agent import (
     CompactionSettings,
     RetrySettings,
@@ -663,12 +664,31 @@ class AgentProductSession(AgentSessionAdapterMixin):
         # has joined so the terminal source cursor includes those projections.
         await self._composition.session_runtime.settle_execution()
 
+    def _product_session_commands(self) -> Mapping[
+        str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
+    ]:
+        """Describe Product commands that execute before registered commands of the same name."""
+        return {}
+
+    def list_commands(self) -> list[object]:
+        commands = super().list_commands()
+        for name, (descriptor, _) in self._product_session_commands().items():
+            if not any(getattr(command, "name", None) == name for command in commands):
+                commands.append(descriptor())
+        return commands
+
     async def execute_command_async(
         self,
         invocation_name: str,
         args: str,
     ) -> object | None:
         await self.prepare_model_call_runtime()
+        bindings = self._product_session_commands()
+        if bindings:
+            command = bindings.get(normalize_command_name(invocation_name))
+            if command is not None:
+                _, execute = command
+                return await execute(args)
         return await super().execute_command_async(invocation_name, args)
 
     def __init__(

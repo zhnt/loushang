@@ -20,8 +20,7 @@ from loushang.coding.package.legacy_source_evidence import (
     read_coding_legacy_source_evidence,
 )
 from loushang.coding.package.pre_b_snapshot import (
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
+    _SNAPSHOT_CUTOVER,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -41,7 +40,7 @@ def test_first_b_source_settings_survive_mutable_settings_change(
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=workspace
     )
-    epoch = prepare_coding_package_cutover_roots(lifecycle)
+    epoch = _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
     (lifecycle.package_root / "installed").mkdir(mode=0o700)
     global_path = tmp_path / "global-settings.json"
     project_path = workspace / ".loushang" / "settings.json"
@@ -52,7 +51,7 @@ def test_first_b_source_settings_survive_mutable_settings_change(
         global_settings_path=global_path,
         project_settings_path=project_path,
     )
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
+    cutover = _SNAPSHOT_CUTOVER.prepare_and_commit(
         lifecycle,
         settings,
         namespace_id="a" * 64,

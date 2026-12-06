@@ -6,9 +6,6 @@ cannot replace the original journals, permit a fresh attempt, or delete bytes.
 
 from __future__ import annotations
 
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryPreparationMethods,
@@ -31,17 +28,6 @@ class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods)
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
 
 
-def prepare_coding_windows_worker_history(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> CodingWindowsWorkerHistoryPreparationV1:
-    """Durably bind guarded source/semantic proof without switching authority."""
-
-    from .product_worker_windows_checkpoint import _HISTORY_COMMANDS
-
-    return _HISTORY_COMMANDS.prepare(product)
-
-
 __all__ = [
     "CodingWindowsWorkerHistoryPreparationV1",
-    "prepare_coding_windows_worker_history",
 ]

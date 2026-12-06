@@ -399,7 +399,8 @@ def observe(case):
 
         cls = type(owner)
         if hasattr(cls, "_archive_parent_for"):
-            custody = importlib.import_module(cls._verify_backup.__module__)
+            verify = getattr(cls, "_verify_backup", cls.verify)
+            custody = importlib.import_module(verify.__module__)
             stack.enter_context(patch.object(custody, "WindowsPrivateDirectoryAcl", ACL))
             targets = cls._targets
             stack.enter_context(patch.object(

@@ -23,6 +23,7 @@ from loushang.harness.runtime import (
     VerifiedFileCopy,
     copy_file_exclusive,
 )
+from loushang.harness.session.bindings import read_session_id
 from loushang.harness.session.diagnostics import SessionDiagnosticsRuntime
 from loushang.harness.session.lifecycle import (
     ForkProfile,
@@ -497,17 +498,7 @@ def invoke_session_factory(
 
 
 def session_id_from_session(session: object | None) -> str | None:
-    if session is None:
-        return None
-    session_id = getattr(session, "session_id", None)
-    if isinstance(session_id, str) and session_id:
-        return session_id
-    manager = getattr(session, "session_manager", None)
-    get_header = getattr(manager, "get_header", None)
-    if not callable(get_header):
-        return None
-    value = getattr(get_header(), "conversation_id", None)
-    return value if isinstance(value, str) else None
+    return read_session_id(session)
 
 
 def session_file_from_manager(manager: object | None) -> str | None:
