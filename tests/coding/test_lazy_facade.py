@@ -112,6 +112,7 @@ allow_owner = False
 compatibility_modules = {{
     'loushang.coding._component_imports',
     'loushang.coding._compat',
+    'loushang.coding._compat.package_facades',
     'loushang.coding._compat.root_names',
     'loushang.coding.package',
     'loushang.coding.package._legacy_names',

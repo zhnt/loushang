@@ -152,13 +152,13 @@ Harness 核心继续不依赖 Coding、HarnessWork/Method、AppService/AppHost�
 
 ### F02 Worker 已有共享状态机，Product 存储/历史适配仍过厚
 
-[Coding Supervisor Journal](../../../../src/loushang/coding/package/product_worker_supervisor_journal.py#L67)继承原 Harness `WorkerSupervisorJournal`，说明状态迁移引擎已经复用。残留 [分段历史原语](../../../../src/loushang/harness/worker/_segmented_history.py)、多条 opt-in/receipt/start-gate/activation 流及 Windows 原生读写，应按统一 rooted/segmented storage 合同收敛。
+[Coding Supervisor Journal](../../../../src/loushang/coding/_compat/package_facades.py)继承原 Harness `WorkerSupervisorJournal`，说明状态迁移引擎已经复用。残留 [分段历史原语](../../../../src/loushang/harness/worker/_segmented_history.py)、多条 opt-in/receipt/start-gate/activation 流及 Windows 原生读写，应按统一 rooted/segmented storage 合同收敛。
 
 不要另建 Worker 引擎，也不要把每种 Journal 合成一份“统一业务日志”：启动批准、物理进程结清、声明选用和回执是不同事实。共享的是读取、codec、CAS/append、checkpoint/replay、身份固定和平台操作；Product 保留具体允许与选择政策。110 文件的 41,167 行是审查范围，不是承诺全部删除量。
 
 ### F03 四个 Journal 的重复读取与十处严格 JSON 检查
 
-[删除](../../../../src/loushang/harness/package_product/_coding_posix_private_deletion_journal.py)、[恢复](../../../../src/loushang/coding/package/private_data_restore_journal.py#L279)、[过期](../../../../src/loushang/coding/package/private_data_backup_expiry_journal.py#L282)、[恢复确认](../../../../src/loushang/coding/package/private_data_restore_confirmation.py#L274)先调用 `load_jsonl()`，再重新打开文件逐行 `json.loads()` 拒绝重复键。私有数据文件中还有十个 `_unique_object`，主要差异是错误文本。
+[删除](../../../../src/loushang/harness/package_product/_coding_posix_private_deletion_journal.py)、[恢复](../../../../src/loushang/coding/_compat/package_facades.py)、[过期](../../../../src/loushang/coding/_compat/package_facades.py)、[恢复确认](../../../../src/loushang/coding/_compat/package_facades.py)先调用 `load_jsonl()`，再重新打开文件逐行 `json.loads()` 拒绝重复键。私有数据文件中还有十个 `_unique_object`，主要差异是错误文本。
 
 应在原 Journal/序列化 owner 对同一份字节完成一次严格解析，保留各记录类型的状态投影。现有通用解析并不等价提供该检查，不能直接删除第二遍、改变旧格式接受范围或扩散全局严格策略。此项是私有数据纵向切片的一部分，不单独建设 JSON 框架或全局缓存。
 
@@ -174,7 +174,7 @@ Harness 核心继续不依赖 Coding、HarnessWork/Method、AppService/AppHost�
 | method descriptor | [Hosted application](../../../../src/loushang/coding/hosted/application.py#L901)、[AppHost composition](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py#L548) | 共用轻量验证机制；Product 端口要求保留 |
 | stream TTY probe | [Coding CLI](../../../../src/loushang/coding/cli/__main__.py#L24)与[Harness host](../../../../src/loushang/harness/host/product_host.py#L321) | 复用原机制，同时保留早期启动的轻量导入约束 |
 | Provider exact mapping | [Arch](../../../../src/loushang/coding/arch/_provider_api.py#L571)与[LSP](../../../../src/loushang/coding/lsp/_provider_api.py#L473) | 算法相同，`_reject` 的领域异常不同；通过已有边界校验/错误投影统一 |
-| Windows Worker raw journal read | [native approval](../../../../src/loushang/harness/package_product/_coding_worker_windows_native_approval_journal.py)、[opt-in](../../../../src/loushang/coding/package/product_worker_windows_opt_in_journal.py#L315)、receipt 等 | `_NAME`/上限/stream 校验可能不同，参数化原 native IO，不能删除 ACL 检查 |
+| Windows Worker raw journal read | [native approval](../../../../src/loushang/harness/package_product/_coding_worker_windows_native_approval_journal.py)、[opt-in](../../../../src/loushang/coding/_compat/package_facades.py)、receipt 等 | `_NAME`/上限/stream 校验可能不同，参数化原 native IO，不能删除 ACL 检查 |
 | 完整写入循环 | [Coding backup](../../../../src/loushang/coding/package/private_data_backup.py#L593)、[Continuity](../../../../src/loushang/coding/session/continuity.py#L1240)、Harness rooted/snapshot IO | offset 续写、fsync、错误语义分别保留；复用已有写原语 |
 | 私有目录准备 | [Plugin](../../../../src/loushang/coding/plugin_manager/lifecycle.py#L2134)与[Continuity](../../../../src/loushang/coding/composition/continuity.py#L1437) | 共同准入算法；现有 `create_private_directory_chain` 不负责修改已有目录，不能直接互换 |
 

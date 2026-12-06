@@ -13006,7 +13006,7 @@ recovery error mapping. The old Coding owner-record, enrollment, and seal
 forwards had only test callers. The tests now invoke the same coordinator
 operations used by the POSIX and Windows Worker preparation routes.
 [Harness Worker C5 settlement](../../../../src/loushang/harness/worker/product_activation.py)
-[Coding Resume admission](../../../../src/loushang/coding/package/product_worker_resume.py)
+[Harness Worker Resume settlement binding](../../../../src/loushang/harness/session/_worker_provider.py)
 
 The same 38 Linux cases passed at the frozen baseline `3e211f682` and
 after the change. They cover exact C5 membership, parent mismatch,

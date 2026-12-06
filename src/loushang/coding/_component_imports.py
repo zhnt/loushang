@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from loushang.harness.sdk_surface import SdkModuleImports, install_sdk_module_imports
 
+from ._compat.package_facades import PACKAGE_FACADES
 from ._compat.root_names import ALIASES as _SOURCE_ALIASES
 from ._compat.root_names import NAMES as _ROOT_NAMES
 from ._compat.root_names import OWNERS as _CURRENT_OWNERS
@@ -32,4 +33,5 @@ def install() -> SdkModuleImports:
         aliases=_ROUTES,
         legacy_identities=_LEGACY,
         bootstrap_marker="_coding_import_bootstrap",
+        facades={f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
     )
