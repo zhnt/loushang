@@ -447,6 +447,24 @@ Coding 和系统生产 Python 各净减 78 行，Harness 源码净变化为 0。
 Composition 减少 57 行至 4,335 行。Resume 减少 21 行至 1,904 行。
 Coding 归属 38,164 行，较固定基线少 21,303 行，距目标还差 23,164 行。
 
+### Resume 编解码旧重导入退役
+
+`42279132f` 删除八个 Resume 模块中的 31 个旧重导入及 5 个无消费者的
+私有转发。仓内调用扫描与 28 份压缩或 pickle 夹具核查未发现依赖。
+33 个保留函数和类的签名、历史模块解析与协议 4/5 pickle 字节一致。
+前后同一组 48 项 Linux 回归通过，覆盖历史预览、输入查询、模型结果和
+Writer 恢复。Ruff、定向 mypy 和文档检查通过。
+
+`66064a360` 让 C50 与 C54 已有检查接受 Resume 到 Worker Journal 的旧导入
+边退出。C54 继续限制原模块准许的 Worker 导入。C50 进一步核对时发现
+`7675e9282` 已迁入 AppHost 的 `ProcessLaunchRequest` 类型依赖遗漏在
+原清单中。`7fce62c19` 让清单接受已存在的公开类型边，C50 和 C54 的
+相关检查均已通过。架构测试源码净增 10 行。
+
+Coding 与系统生产 Python 各少 89 行，Harness 源码持平。含本轮 Binding
+解码迁移后，Coding 归属 37,849 行，较固定基线少 21,618 行，距目标还差
+22,849 行。
+
 ### Base 与 Resource Catalog 的旧重导入
 
 `ee961fa3b` 删除 Base 和 Catalog 中九个已无消费者的重导入。静态检查与
