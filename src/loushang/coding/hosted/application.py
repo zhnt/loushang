@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import field
 from functools import partial
 from secrets import token_hex
-from typing import TYPE_CHECKING, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
@@ -33,6 +33,7 @@ from loushang.apphost.integrations._foreground_application import (
     _open_scoped_foreground_application,
 )
 from loushang.apphost.integrations.session_control import (
+    _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
 )
@@ -201,12 +202,10 @@ def _load_scoped_work(
     return CodingRealHostedSessionV1, CodingHostedMethodSessionV1
 
 
-def _load_execution_publisher() -> Callable[[_LeasedCodingHostedBinding], HostedSessionPortV1]:
-    from loushang.coding.hosted.execution import create_leased_coding_execution_session
+def _load_execution_publisher() -> _ForegroundExecutionPublication[_LeasedCodingHostedBinding]:
+    from loushang.coding.hosted.execution import _EXECUTION_PUBLICATION
 
-    return lambda owner: create_leased_coding_execution_session(
-        cast(CodingHostedSessionBindingV1, owner._binding), owner,
-    )
+    return _EXECUTION_PUBLICATION
 
 
 class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):

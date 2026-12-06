@@ -1470,6 +1470,25 @@ def _require_execution_close_owner(
         raise ValueError("execution close owner must own the exact Product binding")
 
 
+@dataclass(frozen=True, slots=True)
+class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
+    """Publish the port appropriate to the Session held by the profile lease."""
+
+    history_type: type[object]
+    execution_types: tuple[type[object], ...]
+    publish_history: Callable[[LeasedBindingT], HostedSessionPortV1]
+    publish_execution: Callable[..., HostedSessionPortV1]
+
+    def publish(
+        self, binding: object, owner: LeasedBindingT, *, product_label: str,
+    ) -> HostedSessionPortV1:
+        if type(binding) is self.history_type:
+            return self.publish_history(owner)
+        if type(binding) not in self.execution_types:
+            raise TypeError(f"execution requires a {product_label} Product Session")
+        return self.publish_execution(binding, owner=owner)
+
+
 class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     """Admit, attach and publish a foreground binding under one AppHost owner."""
 
@@ -1506,7 +1525,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         load_scoped_work: Callable[
             [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
         ],
-        load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]],
+        load_execution: Callable[[], _ForegroundExecutionPublication[LeasedBindingT]],
         managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
         from loushang.apphost.runtime import AppHostRuntimeV1
@@ -1583,10 +1602,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
                     raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
                 return publish_work(binding, configuration, owner=owner)
             if self._load_execution is not None:
-                publish = self._load_execution()
+                publication = self._load_execution()
                 if self._managed_selection:
                     self._seal_managed_execution(owner, request)
-                return publish(owner)
+                return publication.publish(
+                    owner._binding, owner, product_label=self._product_label,
+                )
             return self._publish_session(owner)
 
     @asynccontextmanager

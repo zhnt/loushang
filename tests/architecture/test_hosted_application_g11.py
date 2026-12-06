@@ -260,7 +260,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
         ("_select_coding_execution_port",),
-        ("create_leased_coding_execution_session",),
+        ("_EXECUTION_PUBLICATION",),
     }
     assert len(execution_imports) == 2
     assert execution_imports == guarded_imports | loader_imports

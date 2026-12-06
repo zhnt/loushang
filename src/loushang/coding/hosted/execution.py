@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING
 
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
+    _ForegroundExecutionPublication,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedGoalInvocation as _HostedGoalInvocation,
@@ -47,6 +48,9 @@ from .service_adapter import (
     CodingHostedSnapshotProjectionV1,
 )
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
+
+if TYPE_CHECKING:
+    from .application import _LeasedCodingHostedBinding
 
 
 class CodingHostedExecutionSessionV1(
@@ -104,20 +108,14 @@ def create_coding_execution_service_binding(
     )
 
 
-def create_leased_coding_execution_session(
-    binding: object, owner: CodingHostedSessionBindingV1,
-) -> CodingHostedSessionV1:
-    if type(binding) is CodingHostedHistoryBindingV1:
-        return CodingHostedSessionV1(owner, execution_submission=True)
-    if type(binding) not in {
-        CodingRealHostedSessionV1,
-        CodingDeferredHostedSessionV1,
-    }:
-        raise TypeError("execution requires a Coding Product Session")
-    return CodingHostedExecutionSessionV1(
-        cast(CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1, binding),
-        owner=owner,
-    )
+_EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
+    _LeasedCodingHostedBinding
+] = _ForegroundExecutionPublication(
+    history_type=CodingHostedHistoryBindingV1,
+    execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
+    publish_history=lambda owner: CodingHostedSessionV1(owner, execution_submission=True),
+    publish_execution=CodingHostedExecutionSessionV1,
+)
 
 
 __all__ = ["CodingHostedExecutionSessionV1"]
