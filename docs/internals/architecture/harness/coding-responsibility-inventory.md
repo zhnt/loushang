@@ -1,6 +1,6 @@
 # Coding 逐文件职责与处置清单 R2
 
-源码链接跟随当前 `coding.package` 和 `coding.plugin_manager` 目录；表中原文件名、
+源码链接指向当前实现；表中原文件名、
 历史行数、SHA 与审计处置仍属于各自注明的历史基线，不代表本轮重新生成的事实。
 本轮内部组件化及其验证状态见 [Plugin Manager 迁移记录](../coding/reports/plugin-manager-component-migration.md)。
 
@@ -528,7 +528,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [workflow/command.py](../../../../src/loushang/coding/workflow/command.py) | C24 | 77 | R/K | C24 Scenario 工作流适配 | 8e61d7632580 | 77 | 8e61d7632580 |
 | [workspace_operations.py](../../../../src/loushang/coding/workspace/operations.py) | C06 | 118 | R/M | C06 其余根目录入口与策略 | 496522f74bb7 | 118 | 496522f74bb7 |
 | [worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | C06 | 158 | R/M | C06 其余根目录入口与策略 | 52d96c306803 | 158 | 52d96c306803 |
-| [_worker_history_access.py](../../../../src/loushang/coding/package/worker_history_access.py) | C07 | — | M | Worker原存储访问绑定；共享机制已部分归位 | — | 54 | fd4112bace44 |
+| `_worker_history_access.py` | C07 | — | M | Worker原存储访问绑定；共享机制已部分归位 | — | 54 | fd4112bace44 |
 | [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/worker_preparation_inputs.py) | C07 | — | M | Worker准备的Coding准入与配置；剩余须按场景复核 | — | 348 | 290a23d3566b |
 | [managed_service.py](../../../../src/loushang/coding/hosted/managed/service.py) | C02 | — | B | A156完整准入/控制/清理归原AppHost；保身份、时限、延迟factory及公开错误薄适配 | — | 75 | f2c519480049 |
 
