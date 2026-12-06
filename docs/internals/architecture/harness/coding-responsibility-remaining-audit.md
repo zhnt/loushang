@@ -16,8 +16,17 @@ Transcript 读者。脱离控制器从原历史读取同一条 Resume 记录，�
 迁移前版本 `08f04ead4` 的同组两个用例也达到原时限，超时发生在更靠后的
 步骤。最终 Writer 提交的实时读取用例通过，脱离模型设置用例再次在首个
 新会话打开时达到时限。完整模型设置路径的前后行为仍待核验。
+另有两个定向探针通过，验证原 Plan、原事实输入与 Writer 句柄的传递，
+以及当前准入失效时拒绝打开 Writer。
 [实时读者](../../../../src/loushang/apphost/integrations/_session_projection.py)
 [脱离控制](../../../../src/loushang/apphost/integrations/session_control.py)
+
+## 普通与 Resume 启动回执
+
+Harness Session 使用同一组已绑定的 Catalog、Worker 和发布证据生成普通
+启动与 Resume 的装配回执。原生产入口覆盖的装配选择、准入撤销、提交前后
+失败和取消场景在迁移前后同组各通过 75 项。
+[回执观察与发布](../../../../src/loushang/harness/session/_resume_continuation.py)
 
 ## 交付分支的本地复核
 
@@ -29,6 +38,10 @@ LPAC 标识和 AppHost 模块的旧静态清单。修正清单后按原测试文
 150 项亦已通过。
 在固定的交付候选上，原 Harness 五个失败项与兼容探针共 139 项全部通过。
 原 Harness 完整回归仍在先前的固定工作树运行。
+
+原 Linux Worker 产品 C54 通过 29 项与证据校验。C52 的本地 Make 入口
+沿用 Linux Actions 原选择器，省去单独走 Windows 路线的两项用例。Linux
+C52 复测通过 36 项，所需证据无跳过，证据清单校验通过。
 
 Worker 默认禁用和依赖边界检查的主要扫描由 2,202 次语法解析合并为
 1,061 次。原断言及允许清单沿用，单项复测通过。本机并行负载不同，
