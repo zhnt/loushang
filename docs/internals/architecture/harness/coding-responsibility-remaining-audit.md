@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Windows Worker 清点、审查与退休
+
+原离线清点入口直接调用 Harness Package Product 绑定的 payload 清单读者。
+完整、部分、崩溃和未启动四路退休使用同一组件持有的记录、审查和执行绑定。
+原 Worker History 编解码、平台回执 I/O 及现有退休执行体复用，Coding 提供
+已选 Product 的历史清单和预留记录类型。清点仍只返回观察，退休继续在原锁内
+重验审查、读回写入意图和重试，恢复清点取得当前绑定的四路证明。
+[退休执行绑定](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
+[清点读者](../../../../src/loushang/harness/package_product/_coding_windows_worker_payload_inventory.py)
+[原 SDK 退休入口](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py)
+
+迁移前 76 项 Linux 可运行用例通过，候选合并额外四个文件共 94 项通过。
+14 个旧路径公开对象的导出、名义身份、签名、注解、数据字段和适用的 pickle
+往返对照一致。原生 Windows 验收保留至既有平台路线。
+
+Windows 批次 Coding 减 170 行、Harness 增 237 行、系统生产 Python 净增
+67 行。另有上批 Resume 中两处相对导入切至 Harness，Coding 增 3 行。
+相对 `5deeb1e7c` 合计 Coding 减 167 行。目录内 34,367 行，目录外归属
+521 行，共 34,888 行，较主线少 2,702 行，较固定基线少 24,579 行，
+距目标差 19,888 行。原 SDK 薄入口保留，payload 清点旧执行体退出 Coding。
+
 ## Resume 首条输入的持久记录与历史投影
 
 Session Manager、Hosted、普通 Worker 和 Resume 继续从原生产入口运行，直接
