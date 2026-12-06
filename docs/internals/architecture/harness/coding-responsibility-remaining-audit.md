@@ -1,5 +1,24 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 旧安装首个围栏的审查记录和接纳日志
+
+禁用、内置、移除及本地安装四路在原 CLI、SDK 和 Product 重开入口绑定
+Harness Package Product 持有的审查记录、存量接纳回执和读写日志。原 Harness
+事务继续执行先记录回执后变更 Desired State 的顺序，沿用现有编解码、原生
+Windows 回执端口及诊断。Coding 提供冻结 Source 投影、原审查入口、Epoch
+布局和产品准入。历史内置 ID 由同一记录所有者提供给 Source 预留规则。
+[审查记录与四路日志](../../../../src/loushang/harness/package_product/_coding_legacy_records.py)
+[本地接纳与重开](../../../../src/loushang/coding/package/legacy_local_acceptance.py)
+[内置接纳](../../../../src/loushang/coding/package/legacy_builtin_acceptance.py)
+
+相对 `588a0c19d`，`bb63a7d01` 中 Coding 删除 444 行并增加 113 行入口、
+配置和兼容导入，净减 331 行。Harness 增加 496 行，系统生产 Python 净增
+165 行。冷加载 Harness 后核对 22 个对象的旧路径、名义身份、签名、注解
+及 pickle 往返，结果与迁移前一致。Coding Package 10,606 行，入度 12、
+出度 6。Coding 目录内 35,469 行，加目录外归属 521 行共 35,990 行。
+较 `87a5e82bf` 主线减少 1,600 行，较固定基线减少 23,477 行，
+距 15,000 行目标还差 20,990 行。
+
 ## 显式 Hosted canary 选用与结清
 
 已安装 canary 的准入、启用和回滚继续由 AppHost 的原生 canary 执行链协调。
@@ -41,7 +60,9 @@ Coding 目录内 35,917 行，目录外归属 521 行，合计 36,438 行。
 较 `87a5e82bf` 的 main 减少 1,152 行，较固定基线减少 23,029 行，
 距 15,000 行目标还差 21,438 行。
 
-基线与候选各通过 17 项存量记录、Journal 和恢复历史合同探针。归档清点
+私有数据 CLI、SDK 与恢复合并回归通过 99 项。原归档清点探针的 3 项旧替身
+故障已用下述两边对照复验。基线与候选各通过 17 项存量记录、Journal 和恢复
+历史合同探针。归档清点
 探针切到共享归档枚举入口后，基线与候选另各通过 3 组，覆盖 26 个场景。
 清点探针从已解析的归档父路径开始，保留冻结结果及枚举、读取、关闭和失败
 顺序。Ruff、28 个模块的定向 mypy、文档和仓库依赖图检查通过。
