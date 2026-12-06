@@ -11,7 +11,8 @@
 [显式 canary 生产入口](../../../../src/loushang/coding/hosted/canary.py)
 
 冷加载 AppHost 后核对两条 Coding 导入路径，8 个对象的类型身份、签名、
-运行时注解和 pickle 往返与迁移前一致。Linux 本机安装 CLI 完成启用、原生
+运行时注解和 pickle 往返与迁移前一致。基线和候选各通过 32 项控制、
+结清与依赖边界检查。Linux 本机安装 CLI 完成启用、原生
 运行、回滚和状态读回。启用及运行的代次为 1，回滚及读回为 2。运行返回
 `posix-process-group-v1`。固定 30 秒子进程用例在基线和候选上均触发时限。
 单独的完整 CLI 链路测得各调用约 29 至 32 秒。Windows 原生仍待验证。
