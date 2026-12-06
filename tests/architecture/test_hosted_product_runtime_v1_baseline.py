@@ -727,6 +727,9 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             - (
                 {
                     execution_work + "._DeferredSessionControl",
+                    execution_work + "._HostedDeferredSession",
+                    execution_work + "._HostedResumeActivation",
+                    execution_work + "._HostedResumePreparationInput",
                     resource_access,
                     resource_access + ".HostedResourceAccess",
                     resource_tools,
