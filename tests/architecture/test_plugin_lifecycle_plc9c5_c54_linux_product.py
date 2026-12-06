@@ -672,7 +672,7 @@ def test_c54_health_precedes_domain_publication_and_ambiguity_is_reclaimed() -> 
 
 
 def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
-    assert _literal_collection(CANARY, "_ROLLBACK_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_ROLLBACK_STEPS") == (
         "R1-LATCH-FUTURE",
         "R2-FENCE-ATTEMPTS",
         "R3-REVOKE-DRAIN",
@@ -681,7 +681,7 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
         "R6-SETTLE-READINESS",
         "R7-ISSUE-CURRENT",
     )
-    assert _literal_collection(CANARY, "_RECOVERY_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_RECOVERY_STEPS") == (
         "V1-PRIOR-ABSENT",
         "V2-EXACT-REAPED",
         "V3-SAMEBOOT-UNKNOWN",
@@ -705,12 +705,7 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
     )
     assert "current_owner.start" not in rollback
     recover = _class_method_source(CANARY_LIFECYCLE, "_ProductWorkerAttemptLifecycle", "recover")
-    assert (
-        "steps != self._expected_recovery_steps()" in recover
-        and "return _RECOVERY_STEPS" in _class_method_source(
-            CANARY, "CodingProductWorkerCanary", "_expected_recovery_steps"
-        )
-    )
+    assert "steps != _RECOVERY_STEPS" in recover
     assert (
         'self._lifecycle_code("worker_recovery_incomplete")' in recover
         and 'return "coding_" + reason' in _class_method_source(
