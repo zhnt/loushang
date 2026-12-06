@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Windows Worker 崩溃结清及两平台 C5 状态
+
+Package Product 持有 Windows 崩溃恢复的固定组装、原审查值和两平台 C5 状态
+入口。崩溃恢复仍经同一 native cleanup、Supervisor、Package lease 和 payload
+retirement 所有者，沿用原锁顺序。Coding 继续提供当前 Product 的 cleanup
+evidence 和 stage-retirement 准入。普通 Worker 准备和 POSIX 注册后恢复
+直接打开共享 C5 Store。Windows 历史读取直接复用原两类 Windows Journal。
+[Windows 恢复组装](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
+[POSIX C5](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+[Windows C5](../../../../src/loushang/harness/package_product/_coding_windows_worker_activation_state_journal.py)
+
+相对 `7fa086088`，Coding 减 88 行、Harness 增 125 行、生产 Python 净增
+37 行。其中 C5 兼容入口占 17 行，Windows 崩溃审查的两条旧路径继续提供
+原嵌套类型注解。Coding 目录内 29,422 行，目录外 521 行，归属共 29,943 行，
+比固定基线减 29,524 行，距目标差 14,943 行。13 项 SDK 签名、可解析注解、
+名义身份和 pickle 往返一致，Harness 执行体可独立冷导入。11 个模块的定向类型
+检查通过。Windows 原生运行及 P1–P4 整体验收仍待完成。
+
 ## Worker 七条持久日志的固定绑定
 
 普通候选、原生 Worker CLI 与离线恢复直接取得既有 Harness Journal。POSIX 侧
