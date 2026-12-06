@@ -24,9 +24,6 @@ from loushang.coding.composition.external_data import (
     CodingExternalDataProductCompilation,
 )
 from loushang.coding.composition.product_capability_plugins import (
-    CodingBuiltinProductCompositionPreparation,
-)
-from loushang.coding.composition.product_capability_plugins import (
     _prepare_fenced_capabilities as _prepare_fenced_capabilities,
 )
 from loushang.coding.resources.catalog import (
@@ -53,7 +50,6 @@ class InitialCatalogHandoff(
         CodingResourceCatalogSourcePolicy,
         CodingBaseProductCompilation,
         CodingExternalDataProductCompilation,
-        CodingBuiltinProductCompositionPreparation,
         CodingBasePluginAssembly,
         CodingBasePluginSessionPreparation,
         CodingCapabilityPluginCompositionRequest,

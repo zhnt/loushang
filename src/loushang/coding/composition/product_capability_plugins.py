@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from dataclasses import replace as replace
 from pathlib import Path
+from typing import TypeVar
 
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
@@ -30,32 +30,21 @@ from loushang.coding.composition.capability_specs import (
     CodingCapabilityPluginConfig,
 )
 from loushang.coding.package.product_revisions import _SELECTED_REVISIONS
-from loushang.coding.package.product_revisions import (
-    open_coding_product_builtin_resolution as open_coding_product_builtin_resolution,
-)
-from loushang.coding.package.product_revisions import (
-    open_coding_product_capability_resolution as open_coding_product_capability_resolution,
-)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.package_product._selected_plugin_revisions import (
-    SelectedProductPreparationScope as SelectedProductPreparationScope,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resources.packages._private_directory import (
     prepare_product_approval_state_root,
 )
-from loushang.harness.session.product_composition_assembly import (
-    ProductPluginPlanSeed as ProductPluginPlanSeed,
-)
 
 _MAX_FILES = 64
 _MAX_BYTES = 1024 * 1024
 _MISSING_SOURCE_TRUST = "Coding Product Capability trust is missing"
+_PreparedResultT = TypeVar("_PreparedResultT")
 
 
 def coding_session_plugin_state_relative_path(session_id: str) -> Path:
@@ -73,9 +62,6 @@ def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
         state_root, label="Coding Product approval state",
         windows_leaf="product-private", max_windows_missing=8,
     )
-
-
-_prepare_product_approval_state_root = prepare_coding_product_approval_state_root
 
 
 @dataclass(slots=True)
@@ -132,12 +118,18 @@ def prepare_coding_builtin_product_composition(
 
     if not isinstance(base_compilation, CodingBaseProductCompilation):
         raise TypeError("Coding Product base compilation is invalid")
-    _, _, builtin = _prepare_fenced_capabilities(
+
+    def complete(
+        base: CodingBaseProductCompilation | None,
+        prepared: CodingCapabilityPluginCompositionPreparation,
+    ) -> CodingBuiltinProductCompositionPreparation:
+        assert base is not None
+        return CodingBuiltinProductCompositionPreparation(base, prepared)
+
+    return _prepare_fenced_capabilities(
         product_runtime, base_compilation, state_root, configurations, external_data_plugin_ids,
-        session_id=session_id, clock=clock, resume_parents=resume_parents,
+        session_id=session_id, clock=clock, resume_parents=resume_parents, complete=complete,
     )
-    assert builtin is not None
-    return builtin
 
 
 def prepare_coding_product_capability_plugin_composition(
@@ -157,12 +149,12 @@ def prepare_coding_product_capability_plugin_composition(
     requires the normal host-Provider binding and Session graph publication.
     """
 
-    _, preparation, _ = _prepare_fenced_capabilities(
+    return _prepare_fenced_capabilities(
         product_runtime, None, state_root, configurations, (),
         session_id=session_id, clock=clock, resume_parents=resume_parents,
         product_policy_revision=product_policy_revision,
+        complete=lambda _base, preparation: preparation,
     )
-    return preparation
 
 
 def _prepare_fenced_capabilities(
@@ -175,15 +167,15 @@ def _prepare_fenced_capabilities(
     session_id: str,
     clock: Callable[[], int],
     resume_parents: CodingResumePluginParents | None,
+    complete: Callable[
+        [CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation],
+        _PreparedResultT,
+    ],
     product_policy_revision: str = _PRODUCT_POLICY_REVISION,
-) -> tuple[
-    CodingBaseProductCompilation | None,
-    CodingCapabilityPluginCompositionPreparation,
-    CodingBuiltinProductCompositionPreparation | None,
-]:
+) -> _PreparedResultT:
     return _CAPABILITY_WORKSPACE.prepare_store(
         product_runtime, base_compilation, base_type=CodingBaseProductCompilation,
-        prepare_state_root=lambda root: _prepare_product_approval_state_root(root),
+        prepare_state_root=prepare_coding_product_approval_state_root,
         external_ids=external_data_plugin_ids, configurations=configurations,
         session_id=session_id, state_root=state_root, clock=clock, resume_parents=resume_parents,
         policy_revision=product_policy_revision,
@@ -196,7 +188,7 @@ def _prepare_fenced_capabilities(
             source_trust_policy_revision=trust,
         ),
         resource_bodies=_resource_bodies,
-        combine=CodingBuiltinProductCompositionPreparation,
+        complete=complete,
     )
 
 

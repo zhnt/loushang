@@ -3342,7 +3342,7 @@ class _FencedBaseCompilation(Protocol):
 
 _FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[Any])
-_BuiltinT = TypeVar("_BuiltinT")
+_StorePreparationResultT = TypeVar("_StorePreparationResultT")
 
 
 class _SelectedPluginConfiguration(Protocol):
@@ -3666,8 +3666,8 @@ class CapabilityWorkspacePlanPolicy(
         missing_trust: str,
         approval_request: Callable[[frozenset[str], str, str], _WorkspaceRequestT],
         resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
-        combine: Callable[[_FencedBaseT, _PreparationT], _BuiltinT],
-    ) -> tuple[_FencedBaseT | None, _PreparationT, _BuiltinT | None]:
+        complete: Callable[[_FencedBaseT | None, _PreparationT], _StorePreparationResultT],
+    ) -> _StorePreparationResultT:
         """Keep selected revisions in custody until the complete preparation can be delivered."""
         from loushang.harness.package_product._selected_plugin_revisions import (
             SelectedProductPreparationScope,
@@ -3722,7 +3722,7 @@ class CapabilityWorkspacePlanPolicy(
             )
             prepared.selection_recheck = selected_runtime_recheck(runtime)
             if base_compilation is None:
-                return None, prepared, None
+                return complete(None, prepared)
             assert base is not None
             product = prepared.product
             combined_base = _complete_product_base_compilation(
@@ -3732,7 +3732,7 @@ class CapabilityWorkspacePlanPolicy(
                 capture_bodies=resource_bodies,
                 read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
             )
-            return combined_base, prepared, combine(combined_base, prepared)
+            return complete(combined_base, prepared)
 
 
 def prepare_selected_agent_capabilities(

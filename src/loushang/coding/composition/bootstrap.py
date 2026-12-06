@@ -754,6 +754,7 @@ def _create_agent_session(
         prepare_capabilities=partial(
             package_catalog._prepare_fenced_capabilities,
             session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+            complete=lambda base, preparation: (base, preparation),
         ),
         require_capabilities=_resume_plugin_parents is not None,
         private_cleanup_label="Coding Product Arch private-state cleanup",
@@ -802,6 +803,7 @@ def _create_agent_session(
         )
 
     create_session = initial_catalog.bind_catalog_workspace_session(
+        product_base_type=CodingBaseProductSessionAssembly,
         defaults=CODING_SESSION_TOOL_DEFAULTS,
         allowed_tools=allowed_tool_names,
         requested_active_tools=active_tool_names, has_model_override=model is not None,
