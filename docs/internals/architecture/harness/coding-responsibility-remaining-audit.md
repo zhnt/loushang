@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 七条持久日志的固定绑定
+
+普通候选、原生 Worker CLI 与离线恢复直接取得既有 Harness Journal。POSIX 侧
+包含 opt-in、回执、C5、启动门、Supervisor，Windows 侧包含 opt-in 与回执。
+沿用同一 retained reader、记录 codec、Product 访问与 GC 围栏。Coding 继续提供
+候选选择、准入和 Profile。各日志类的两个原 SDK 路径共用同一实现。
+[POSIX 启动门与 Supervisor](../../../../src/loushang/harness/package_product/_posix_worker_journals.py)
+[POSIX 回执访问](../../../../src/loushang/harness/package_product/_worker_history_access.py)
+[Windows opt-in 和回执](../../../../src/loushang/harness/worker/history/_windows_record_journals.py)
+
+相对 `7350c9052`，Coding 减 160 行、Harness 增 198 行、生产 Python 净增
+38 行。已退出七处 Coding 日志执行或固定绑定，六个独立兼容模块共 103 行，
+原回执模块保留共享类的引入。Coding 目录内 29,510 行，目录外 521 行，归属共
+30,031 行，较固定基线减 29,436 行，距目标差 15,031 行。
+
+原 POSIX opt-in 和回执及受控 Windows 的相同 265 项用例在迁移前后通过。八项
+启动门冻结探针改在实际激活日志绑定处注入故障后通过。Supervisor 的 changed-scope
+冻结探针在迁移前后均多观察到一次 Store 身份读取，原断言保留。八个 SDK 名称的
+签名、注解、codec 类型、旧模块身份及适用的 pickle 一致。24 个模块的类型检查
+通过，Harness 日志可以独立冷导入。Windows 原生执行与 P1–P4 整体验收仍待完成。
+
 ## 普通启动与首条 Resume 输入的批准目录
 
 Harness Approval 持有会话批准目录的稳定身份与原生准备。普通启动、首次 Resume
