@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## POSIX 插件私有归档、删除、恢复与回收
+
+原 `plugin private-data` CLI 和备份 SDK 调用 Harness Package Product 的
+归档读者、删除日志、恢复和过期回收。四条链路共用原安装根、归档编解码、离线围栏、
+确认记录和重放逻辑。Coding 继续提供备份写入准入、工作区应用入口和操作员策略。
+[归档与备份读取](../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py)
+[删除](../../../../src/loushang/harness/package_product/_coding_posix_private_deletion.py)
+[恢复](../../../../src/loushang/harness/package_product/_coding_posix_private_restore.py)
+[过期回收](../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py)
+
+相对 `aa3d715a2`，Coding 减 485 行、Harness 增 574 行、生产 Python 净增 89 行。
+14 条兼容映射覆盖两套旧路径，18 个 SDK 对象的签名、注解、字段和适用的 pickle
+对照一致。Harness 可独立加载回收 owner。Coding 目录内 29,739 行，加目录外
+521 行共 30,260 行，比主线少 7,330 行，比固定基线少 29,207 行，距目标 15,260 行。
+
 ## Worker 原生发行物审查、批准、安装及读回
 
 原 Linux Worker CLI 和 Windows 候选 CLI 直接调用 Harness Package Product 的

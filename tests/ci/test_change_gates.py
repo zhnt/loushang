@@ -287,7 +287,7 @@ class ScopeTests(unittest.TestCase):
             "src/loushang/harness/package_product/_coding_windows_private_target.py",
             "src/loushang/coding/package/private_data_windows_backup.py",
             "src/loushang/harness/package_product/_coding_windows_private_expiry.py",
-            "src/loushang/coding/package/private_data_backup_records.py",
+            "src/loushang/harness/package_product/_coding_private_backup_records.py",
             "src/loushang/foundation/windows_private_acl.py",
             "src/loushang/harness/package_product/product_local_wheel_runtime.py",
         ):
