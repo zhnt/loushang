@@ -199,6 +199,14 @@ def _restore_identity(value: Any, canonical: str, legacy: str, seen: set[int]) -
         value.__module__ = legacy
 
 
+def _restore_module_identities(
+    namespace: Mapping[str, object], canonical: str, legacy: str,
+) -> None:
+    seen: set[int] = set()
+    for value in tuple(namespace.values()):
+        _restore_identity(value, canonical, legacy, seen)
+
+
 class _ComponentLoader(Loader):
     def __init__(
         self, delegate: Any, canonical: str, legacy: str, aliases: Mapping[str, str]
@@ -231,9 +239,7 @@ class _ComponentLoader(Loader):
         # observes the module protected by Python's ordinary import lock.
         module.__name__ = self._canonical
         self._delegate.exec_module(module)
-        seen: set[int] = set()
-        for value in tuple(vars(module).values()):
-            _restore_identity(value, self._canonical, self._legacy, seen)
+        _restore_module_identities(vars(module), self._canonical, self._legacy)
         module.__name__ = self._legacy
         sys.modules[self._legacy] = module
         parent, _, name = self._legacy.rpartition(".")

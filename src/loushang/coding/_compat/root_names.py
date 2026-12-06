@@ -173,6 +173,13 @@ _RESUME_ALIASES = {
 
 ALIASES = {
     **{
+        f"loushang.coding.lsp.{name}": f"loushang.harness.workspace.process._lsp_{name}"
+        for name in (
+            "model", "positions", "status", "selector", "catalog", "client",
+            "documents", "supervisor", "ports", "diagnostics", "binding", "runtime",
+        )
+    },
+    **{
         f"loushang.coding.{component}{separator}{name}": target
         for component, routes in (("package", _PACKAGE_ALIASES), ("resume", _RESUME_ALIASES))
         for name, target in routes.items()
