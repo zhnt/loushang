@@ -1,5 +1,25 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Catalog 启动交接
+
+Harness 的 `SessionStartupCustody` 将准备完成的 Base、兼容 Plugin、Capability、
+Worker 和 Package 证据封装成一份记录。Session 复用现有准入和租约收尾流程，
+Coding 启动删除了逐项重组这些证据的回调。直接构造 Session 的原有调用参数沿用
+既有路径，同时提交这两套证据会在认领前拒绝并清理准备阶段的资源。
+
+在 `e97876e22` 与 `d20e2077f` 上通过同一组定向入口复核 Catalog 交接顺序、
+准备失败和构造失败的清理、LSP 与 Base 所有者发布、Worker 选用拒绝以及
+Resume 运行时发布。迁移前 37 项通过，迁移后 38 项通过。新增项覆盖混用
+两套证据的拒绝，并验证原管理根和启动租约释放。
+
+本批 Coding 减 14 行，Harness 增 4 行，系统生产 Python 净减 10 行。
+Coding 原装配回调退出 29 行，Session 直接调用兼容及交接接线净增 15 行。
+候选目录内 27,403 行，目录外归属 521 行，合计 27,924 行，较固定基线少
+31,543 行，距 10,000 行目标还差 17,924 行。P1–P4 整体验收和 Windows
+原生验证仍待完成。
+[启动所有者](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[回归用例](../../../../tests/coding/test_bootstrap.py)
+
 ## Workspace 语言服务器会话
 
 Coding Capability Provider 直接启动 Harness Workspace 的语言服务器绑定。
