@@ -343,4 +343,103 @@ PACKAGE_FACADES = {
         ),
         exports=('CodingWindowsWorkerReceiptJournal',),
     ),
+    'external_dependency_wheel': SdkModuleFacade(
+        docstring='Compatibility imports for the dependency Wheel Source contracts.',
+        imports=(
+            ('typing', ('ClassVar',)),
+            (
+                'loushang.harness.package_product._coding_wheel_sources',
+                (
+                    '_DIRECTORY',
+                    '_INSPECTION_BUDGET',
+                    '_MAX_WHEEL_BYTES',
+                    '_MAX_WHEEL_FILENAME',
+                    'CodingExternalDependencyWheelBindingV1',
+                    'CodingExternalDependencyWheelCatalog',
+                    'CodingExternalDependencyWheelError',
+                ),
+            ),
+        ),
+        exports=(
+            'CodingExternalDependencyWheelBindingV1',
+            'CodingExternalDependencyWheelCatalog',
+            'CodingExternalDependencyWheelError',
+        ),
+        postponed_annotations=True,
+    ),
+    'private_data_windows_archive_snapshot': SdkModuleFacade(
+        docstring='Bounded metadata for one immutable Windows Arch backup archive.',
+        imports=(
+            ('typing', ('ClassVar',)),
+            (
+                'loushang.harness.plugin_management._arch_private_data_records',
+                (
+                    'CodingArchPrivateDataMemberV1',
+                    'CodingArchPrivateDataTargetSnapshotV1',
+                    'CodingWindowsArchBackupArchiveSnapshotV1',
+                ),
+            ),
+        ),
+        exports=('CodingWindowsArchBackupArchiveSnapshotV1',),
+        postponed_annotations=True,
+    ),
+    'product_worker_opt_in': SdkModuleFacade(
+        docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
+        imports=(
+            ('typing', ('Literal',)),
+            ('loushang.harness.journal', ('SORTED_UNICODE_JSONL_FORMAT',)),
+            (
+                'loushang.harness.worker.history._opt_in',
+                (
+                    ('_CODING_OPT_IN_CODEC', '_CODEC'),
+                    'CodingWorkerOptInDecisionV1',
+                    'CodingWorkerOptInJournalError',
+                    'CodingWorkerOptInRetentionProjectionV1',
+                ),
+            ),
+            ('loushang.harness.worker.history._opt_in_store', ('_STEM', 'CodingWorkerOptInJournal')),
+            ('loushang.harness.worker.product_facts', ('CodingWorkerOptInV1',)),
+        ),
+        exports=(
+            'CodingWorkerOptInDecisionV1',
+            'CodingWorkerOptInJournal',
+            'CodingWorkerOptInJournalError',
+            'CodingWorkerOptInRetentionProjectionV1',
+        ),
+    ),
+    'product_worker_start_gate_journal': SdkModuleFacade(
+        docstring='Compatibility names for the shared Worker journal.\n\nProduct-fixed intent and native-identity history for gated Linux Workers.\n',
+        imports=(
+            ('typing', ('Literal',)),
+            (
+                'loushang.harness.package_product._posix_worker_journals',
+                (
+                    ('_CODING_START_GATE_CODEC', '_CODEC'),
+                    'CodingWorkerStartGateJournal',
+                    'CodingWorkerStartGateJournalError',
+                ),
+            ),
+            ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
+        ),
+        exports=(
+            'CodingWorkerStartGateJournal',
+            'CodingWorkerStartGateJournalError',
+            'CodingWorkerStartGateRecordV1',
+        ),
+    ),
+    'product_worker_windows_stage_review': SdkModuleFacade(
+        docstring='Coding entry for the shared Windows Worker stage reviews.',
+        imports=(
+            ('loushang.foundation.windows_private_acl', ('WindowsPrivateDirectoryAcl',)),
+            (
+                'loushang.harness.package_product._coding_windows_worker_retirement',
+                (
+                    'CodingWindowsWorkerStageReviewError',
+                    'CodingWindowsWorkerStageReviewV1',
+                ),
+            ),
+            ('loushang.coding.package.product_worker_windows_recovery_inventory', ('_STAGE_REVIEWS',)),
+        ),
+        exports=('CodingWindowsWorkerStageReviewError', 'CodingWindowsWorkerStageReviewV1'),
+    ),
 }

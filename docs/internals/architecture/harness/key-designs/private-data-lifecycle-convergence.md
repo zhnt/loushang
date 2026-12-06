@@ -206,7 +206,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | [package_private_data_restore_confirmation.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 326 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_restore_journal.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 364 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_restore_records.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 93 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
-| [package_private_data_windows_archive_snapshot.py](../../../../../src/loushang/coding/package/private_data_windows_archive_snapshot.py) | 254 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
+| [package_private_data_windows_archive_snapshot.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 254 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
 | [package_private_data_windows_backup.py](../../../../../src/loushang/coding/package/private_data_windows_backup.py) | 906 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_windows_backup_client.py](../../../../../src/loushang/coding/package/private_data_windows_backup_client.py) | 344 | 原 Product 读/写准入与动作装配 | 公开构造器、workspace 校验输入、薄 API/错误投影 | PD-D |
 | [package_private_data_windows_backup_expiry_journal.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) | 427 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |

@@ -2253,7 +2253,6 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             assert (
                 path.parent == Path("src/loushang/coding/package")
                 or path.name.startswith("package_")
-                or path == Path("src/loushang/coding/plugin_manager/lifecycle.py")
                 or path == Path("src/loushang/coding/composition/external_data.py")
                 or path == Path("src/loushang/coding/composition/product_capability_plugins.py")
                 or path.name in {

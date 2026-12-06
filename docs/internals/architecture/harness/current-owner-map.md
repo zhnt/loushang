@@ -13184,7 +13184,7 @@ that use those locks and tables. The startup path namespaces and the
 public lifecycle declarations have the same values and signatures.
 [Package startup owner](../../../../src/loushang/harness/package_product/_legacy_runtime.py)
 [Session lease owner](../../../../src/loushang/harness/session/plugin_lifecycle/_owner_lease.py)
-[Coding lifecycle binding](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+[Coding lifecycle binding](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
 
 The same ten lease cases passed at the baseline and on the implementation,
 including last-owner release, concurrent replacement, unlock failure,

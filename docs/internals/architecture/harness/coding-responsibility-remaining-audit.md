@@ -531,7 +531,7 @@ Definition 与 Component 日志校验。产品仍提供受审批准入和 Capabi
 直接取得同一启动对象。继续复用 Package Product 的启动租约恢复和持久化实现。
 Coding 提供首次启用的产品准入、策略、会话名义类型和现行 SDK 入口。
 [共享进程与成员状态](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py)
-[产品生命周期入口](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+[产品生命周期入口](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
 
 相对 `ba01a5d9e`，Coding 减 36 行，Harness 增 53 行，系统生产 Python 净增
 17 行。三个原私有绑定名称继续导出既有对象，旧路径无需新模块；本批迁移了
@@ -794,7 +794,7 @@ Harness Session 直接持有成员身份域、所有者证据日志及退休和�
 沿用原锁、精确实例族重放和最后一个成员释放的顺序。Coding 提供启动准入、
 布局、错误映射和产品实例选择。两条旧证据模块路径均解析到同一 Harness 模块。
 [证据与结清持有方](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py)
-[实际 Coding 入口](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+[实际 Coding 入口](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
 
 前后四项公开对象的名义身份、签名和 pickle 往返一致。成员身份域、退休错误
 及结清字段逐项一致。基线的 12 项用例通过，候选通过同一批加两项启动围栏
@@ -2825,7 +2825,7 @@ A72窗口实物（历史物理行）：
 | [_base_product_composition.py](../../../../src/loushang/coding/composition/base_product.py) | 747 |
 | [_base_plugin.py](../../../../src/loushang/coding/composition/base_plugin.py) | 1082 |
 | [_base_plugin_owners.py](../../../../src/loushang/coding/composition/base_owners.py) | 522 |
-| [_plugin_lifecycle.py](../../../../src/loushang/coding/plugin_manager/lifecycle.py) | 1163 |
+| [_plugin_lifecycle.py](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py) | 1163 |
 | [_resource_catalog_adapter.py](../../../../src/loushang/coding/resources/catalog.py) | 445 |
 | [_plugin_owner_generations.py](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py) | 301 |
 | **合计** | **12560** |

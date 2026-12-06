@@ -23,10 +23,10 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 
+from .product_worker_windows_recovery_inventory import _STAGE_REVIEWS
 from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
 )
-from .product_worker_windows_stage_review import _STAGE_REVIEWS
 
 
 def review_coding_windows_product_worker_reserved_no_effect(
