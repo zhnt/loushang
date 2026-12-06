@@ -67,6 +67,7 @@ from loushang.harness.worker.history._windows_recovery import (
     _WindowsOrphanRuntimeReviewMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
+from loushang.harness.worker.journal import WorkerAttemptPhase as WorkerAttemptPhase
 
 
 @dataclass(frozen=True, slots=True)
