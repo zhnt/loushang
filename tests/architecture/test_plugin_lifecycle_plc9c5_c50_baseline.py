@@ -900,6 +900,7 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.history._receipts.CodingWorkerReceiptError",
             f"{worker}.history._receipts.CodingWorkerReceiptRecordV1",
             f"{worker}.history._receipts._CODING_RECEIPT_CODEC",
+            f"{worker}.history._receipts.WORKER_RECEIPT_JOURNAL_NAME",
             f"{worker}.history._activation_store",
             f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._windows_product_journals",

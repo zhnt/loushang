@@ -161,6 +161,7 @@ from ._worker_history_access import (
     bind_posix_product_worker_opt_in_journal,
     bind_windows_product_worker_journal,
     is_posix_worker_candidate_product,
+    open_posix_product_worker_receipt_history,
     require_windows_worker_candidate_product,
 )
 
@@ -1465,12 +1466,9 @@ class _PosixWorkerProductReceiptAuthority(
     def _history_for_product(
         cls, product: PosixLocalWheelProductSessionOwner
     ) -> ReceiptHistory[R]:
-        if not isinstance(product, PosixLocalWheelProductSessionOwner):
-            raise TypeError(f"{cls._receipt_factory_label} Product owner is required")
-        create: Callable[..., ReceiptHistory[R]] = cls._receipt_history_type
-        return create(
-            product.state_root / WORKER_RECEIPT_JOURNAL_NAME,
-            access=PosixProductWorkerHistoryAccess(product),
+        return open_posix_product_worker_receipt_history(
+            product, create=cls._receipt_history_type,
+            product_label=cls._receipt_factory_label,
         )
 
     @classmethod

@@ -71,9 +71,6 @@ __all__ = [
 def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
-    from .product_worker_receipt import CodingWorkerProductReceiptOwner
-
     return bind_coding_posix_history_proofs(
-        receipts=CodingWorkerProductReceiptOwner._history_for_product,
         backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )

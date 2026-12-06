@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar, cast
@@ -28,9 +29,11 @@ from loushang.harness.package_product._posix_worker_snapshots import (
 )
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
+    _CodingReceiptHistory,
     bind_posix_product_worker_activation_journal,
     bind_posix_product_worker_opt_in_journal,
     is_exact_posix_worker_history_product,
+    open_posix_product_worker_receipt_history,
     posix_worker_activation_journal_path,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -1502,7 +1505,6 @@ def _checkpoint_commands() -> CheckpointCommands[
 
 def bind_coding_posix_history_proofs(
     *,
-    receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory],
     backup_attestation: Callable[..., BackupObservation],
 ) -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
     """Use the original five streams for checkpoint, GC and recovery proofs."""
@@ -1524,7 +1526,11 @@ def bind_coding_posix_history_proofs(
         product_label="Coding",
         gates=CodingWorkerStartGateJournal,
         supervisor=CodingProductWorkerSupervisorJournal.open_current,
-        receipts=receipts,
+        receipts=partial(
+            open_posix_product_worker_receipt_history,
+            create=_CodingReceiptHistory,
+            product_label="Coding Worker",
+        ),
         opt_in_type=CodingWorkerOptInJournal,
         admitted_opt_in=CodingWorkerProductOptInOwner,
         activation_type=CodingProductWorkerActivationStateJournal,
