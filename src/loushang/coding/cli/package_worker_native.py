@@ -13,9 +13,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
-from loushang.coding.package.product_worker_opt_in_owner import (
-    CodingWorkerProductOptInOwner,
-)
 from loushang.coding.package.product_worker_registered_recovery import (
     _REGISTERED_RECOVERY,
 )
@@ -42,6 +39,9 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 )
 from loushang.harness.package_product._coding_worker_native_approval import (
     CodingWorkerNativeApprovalJournal,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerProductOptInOwner,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

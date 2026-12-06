@@ -8,6 +8,7 @@ from loushang.harness.package_product._coding_worker_windows_installed_backend i
     CodingWindowsWorkerInstalledBackendV1,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    CodingWindowsWorkerProductOptInOwner,
     _WindowsWorkerPreparationBindings,
     _WindowsWorkerProductReceiptAuthority,
 )
@@ -30,7 +31,6 @@ from .product_worker_receipt import (
     CodingWorkerSelectedPayloadV1,
     _CodingWorkerReceiptAuthority,
 )
-from .product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 
 
 class CodingWindowsWorkerProductReceiptOwner(

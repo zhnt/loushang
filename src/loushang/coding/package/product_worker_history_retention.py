@@ -16,6 +16,9 @@ from loushang.harness.package_product._linux_worker_history import (
     bind_coding_posix_history_proofs,
     review_history,
 )
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerProductOptInOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -50,7 +53,6 @@ from .product_backup_types import (
 from .product_backup_types import (
     observe_coding_worker_backup_references_under_gc_guard,
 )
-from .product_worker_opt_in_owner import CodingWorkerProductOptInOwner
 
 GatedGroupStatus = _GatedGroupStatus
 

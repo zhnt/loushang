@@ -28,11 +28,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_crash_recovery.py": {
         "loushang.harness.worker.history._activation",
     },
-    CODING_ROOT / "package/product_worker_windows_opt_in_owner.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.product_facts",
-        "loushang.harness.worker.history._windows_record_journals",
-    },
     CODING_ROOT / "package/product_worker_windows_receipt.py": {
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._windows_record_journals",
@@ -263,11 +258,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._prepared",
         "loushang.harness.worker.history._publication",
         "loushang.harness.worker.history._read_v2",
-    },
-    CODING_ROOT / "package/product_worker_opt_in_owner.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_facts",
-        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
@@ -549,8 +539,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         if path == CODING_ROOT / "package/product_worker_windows_payload.py":
             # The stage format lives behind the shared attempt owner now.
             actual.discard("loushang.harness.worker.payload._windows_stage_io")
-        if path == CODING_ROOT / "package/product_worker_opt_in_owner.py":
-            actual.discard("loushang.harness.worker.history._opt_in")
         record_helpers = {}
         if path.name in windows_wire_records:
             record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}

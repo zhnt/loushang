@@ -88,7 +88,10 @@ from loushang.harness.worker.capability_query import (
     CapabilityWorkerBindingV1,
     CapabilityWorkerFacetGrantV1,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.facet_owner import (
     CapabilityWorkerFacetOwnerError,
     CapabilityWorkerFacetOwnerPolicy,
@@ -98,11 +101,16 @@ from loushang.harness.worker.gated_start import (
     WorkerNativeProcessIdentityV1,
 )
 from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInRetentionProjectionV1,
     CurrentOptIn,
     _OptInDecisionMethods,
     _OptInValue,
 )
-from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._opt_in_store import (
+    CodingWorkerOptInJournal,
+    OptInJournal,
+)
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
     WORKER_RECEIPT_JOURNAL_NAME,
@@ -112,6 +120,7 @@ from loushang.harness.worker.history._receipts import (
     latest_receipt_record,
 )
 from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
     WindowsOptInRecords,
     WindowsReceiptRecords,
 )
@@ -128,6 +137,7 @@ from loushang.harness.worker.product_activation import (
     _fingerprint,
 )
 from loushang.harness.worker.product_facts import (
+    CodingWorkerOptInV1,
     ProductWorkerNativeClosureFacts,
     ProductWorkerOptInFacts,
 )
@@ -136,6 +146,12 @@ from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1,
 )
 
+from ._coding_worker_installed_native import (
+    open_coding_product_installed_worker_release_reader,
+)
+from ._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendV1,
+)
 from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
 from ._worker_history_access import (
     WORKER_OPT_IN_JOURNAL_NAME,
@@ -2222,6 +2238,50 @@ class _WindowsWorkerProductOptInAuthority(
                 action="revoke",
                 opt_in=None,
             )
+
+
+class CodingWorkerProductOptInError(WorkerOperationError):
+    pass
+
+
+class _CodingWorkerOptInPolicy:
+    _opt_in_error: ClassVar[type[RuntimeError]] = CodingWorkerProductOptInError
+    _error_prefix: ClassVar[str] = "coding_worker_"
+    _product_id: ClassVar[str] = "coding"
+    _requiredness_error: ClassVar[str] = "Coding Worker requiredness must be boolean"
+    _selection_error_prefix: ClassVar[str] = "coding_worker"
+    _opt_in_type: ClassVar[type[_OptInValue]] = CodingWorkerOptInV1
+
+
+class CodingWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
+    _PosixWorkerProductOptInAuthority[
+        CodingWorkerOptInDecisionV1,
+        CodingWorkerOptInRetentionProjectionV1,
+        CodingWorkerOptInV1,
+    ],
+):
+    """Derive an operator decision from current Product facts, without launching."""
+
+    _candidate_required = "Coding Worker candidate Product owner is required"
+    _journal_type = CodingWorkerOptInJournal
+    _open_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
+
+
+class CodingWindowsWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
+    _WindowsWorkerProductOptInAuthority[CodingWorkerOptInDecisionV1, CodingWorkerOptInV1],
+):
+    _journal_type = CodingWindowsWorkerOptInJournal
+    _backend_type = CodingWindowsWorkerInstalledBackendV1
+
+
+for _opt_in_export in (CodingWorkerProductOptInError, _CodingWorkerOptInPolicy, CodingWorkerProductOptInOwner):
+    _restore_identity(_opt_in_export, __name__, "loushang.coding.package_product_worker_opt_in_owner", set())
+_restore_identity(
+    CodingWindowsWorkerProductOptInOwner, __name__,
+    "loushang.coding.package_product_worker_windows_opt_in_owner", set(),
+)
 
 
 _CrashProductT = TypeVar(

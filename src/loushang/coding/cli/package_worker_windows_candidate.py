@@ -12,9 +12,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_windows_crash_recovery import (
     _RECOVER_CRASH,
 )
-from loushang.coding.package.product_worker_windows_opt_in_owner import (
-    CodingWindowsWorkerProductOptInOwner,
-)
 from loushang.coding.package.product_worker_windows_stage_retirement import (
     _operations as _NORMAL_STAGE_RETIREMENT,
 )
@@ -34,6 +31,9 @@ from loushang.harness.package_product._coding_worker_windows_installed_backend i
 )
 from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWindowsWorkerProductOptInOwner,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,

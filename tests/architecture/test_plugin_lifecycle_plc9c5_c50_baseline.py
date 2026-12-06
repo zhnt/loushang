@@ -1117,7 +1117,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "cli/package_worker_native.py",
         CODING_ROOT / "package/product_runtime.py",
         CODING_ROOT / "package/product_worker_windows_crash_recovery.py",
-        CODING_ROOT / "package/product_worker_windows_opt_in_owner.py",
         CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "package/product_worker_capability.py",
         CODING_ROOT / "package/product_worker_activation_state_journal.py",
@@ -1167,7 +1166,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_reserved_review.py",
         CODING_ROOT / "package/product_worker_windows_checkpoint.py",
         CODING_ROOT / "package/product_worker_history_preflight_v2.py",
-        CODING_ROOT / "package/product_worker_opt_in_owner.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
         CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
     }
