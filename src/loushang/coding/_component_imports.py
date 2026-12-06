@@ -20,7 +20,7 @@ _ROUTES = {
     **_ROOT_NAMES,
     **{
         f"loushang.coding.package_{name}": f"loushang.coding.package.{name}"
-        for name in _PACKAGE_NAMES
+        for name in (*_PACKAGE_NAMES, *PACKAGE_FACADES)
     },
     **{
         f"loushang.coding.{old}": f"loushang.coding.plugin_manager.{new}"

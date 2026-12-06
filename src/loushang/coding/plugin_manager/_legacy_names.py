@@ -4,7 +4,6 @@ NAMES = {
     "_plugin_lifecycle": "lifecycle",
     "plugin_enablement_compatibility": "enablement_compatibility",
     "plugin_local_discovery": "local_discovery",
-    "plugin_management_cli": "cli",
     "plugin_management_command_rpc": "command_rpc",
     "plugin_management_command_sdk": "command_sdk",
     "plugin_management_explanation": "explanation",

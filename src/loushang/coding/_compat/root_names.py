@@ -88,7 +88,7 @@ NAMES = {
     'loushang.coding.worktree': 'loushang.coding.workspace.worktree',
 }
 
-# Current owners override only the two earlier component destinations.
+# Flat CLI entry points bind directly to the current management owners.
 OWNERS = {
     'loushang.coding.plugin_management_cli': 'loushang.coding.plugin_manager.binding',
     'loushang.coding.package_product_management_cli': 'loushang.coding.package.management_binding',
