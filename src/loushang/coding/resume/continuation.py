@@ -7,18 +7,15 @@ settles no external effects and supplies no restart or automatic replay grant.
 
 from __future__ import annotations
 
-import inspect as inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import cast as cast
 
 from loushang.agent import ThinkingLevel
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
-from loushang.ai.types import UserMessage as UserMessage
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.composition.bootstrap import (
     coding_capability_plugin_state_root as _coding_capability_plugin_state_root,
@@ -39,10 +36,6 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
-)
-from loushang.coding.resume._cleanup import discard_candidate as discard_candidate
-from loushang.coding.resume._cleanup import (
-    retain_resume_cleanup_failure as retain_resume_cleanup_failure,
 )
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
@@ -88,37 +81,16 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.approval.plugin_activation import (
-    PluginActivationJournalError as PluginActivationJournalError,
-)
-from loushang.harness.approval.plugin_execution import (
-    PluginExecutionJournalError as PluginExecutionJournalError,
-)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resume_effects import (
-    select_native_resume_parents as select_native_resume_parents,
-)
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.session._resume_continuation import (
     ResumeWriterAdmission,
     _AdmittedResumeWriterInputs,
     prepare_resume_continuation,
 )
-from loushang.harness.session._resume_continuation import (
-    require_native_resume_journal_writers as require_native_resume_journal_writers,
-)
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript import AgentTranscriptSessionFactory
-from loushang.harness.transcript._resume_continuation import (
-    resume_intent_matches_plan as resume_intent_matches_plan,
-)
-from loushang.harness.worker.activation_state_journal import (
-    WorkerActivationStateJournal as WorkerActivationStateJournal,
-)
-from loushang.harness.worker.activation_state_journal import (
-    WorkerActivationStateJournalError as WorkerActivationStateJournalError,
-)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 

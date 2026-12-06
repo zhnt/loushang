@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
-from typing import cast as cast
 
 from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
@@ -17,9 +16,6 @@ from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttempt
 from loushang.coding.resume.plugin_effects import (
     require_no_capability_plugin_effects,
     resume_capability_plugins_required,
-)
-from loushang.harness.resume_effects import (
-    native_resume_effect_owner_ids as native_resume_effect_owner_ids,
 )
 from loushang.harness.session._resume_continuation import prepare_first_resume_input
 from loushang.harness.session.composition_evidence import (

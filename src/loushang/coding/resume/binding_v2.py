@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
@@ -59,10 +58,6 @@ _V2_INPUT_RECORDS = _records._VersionedResumeInputRecords(
     metadata_prefix="coding.runtimeBinding", decode=decode_coding_runtime_binding_v2,
     digest=coding_user_payload_digest,
 )
-_require_intent = partial(
-    _records.require_versioned_resume_intent,
-    binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
-)
 
 
 def prepare_coding_resume_v2_user_record(
@@ -84,14 +79,3 @@ def validate_coding_resume_v2_user_record(
     intent: CodingActivationAttemptV2,
 ) -> CodingRuntimeBindingV2:
     return _V2_INPUT_RECORDS.validate(record, intent=intent)
-
-
-_require_v2_user_payload = _records.require_versioned_resume_user_payload
-def _require_decoded_v2_binding(
-    record: AgentTranscriptRecord,
-    binding: CodingRuntimeBindingV2,
-    *,
-    payload: UserMessage,
-    intent: CodingActivationAttemptV2,
-) -> None:
-    _V2_INPUT_RECORDS.require_decoded(record, binding, payload=payload, intent=intent)

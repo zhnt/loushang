@@ -7,29 +7,15 @@ Missing snapshots or outcomes remain unknown, including after a restart.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal as Literal
-from typing import TypeAlias as TypeAlias
 
 from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
-from loushang.coding.resume.activation_projection_v2 import (
-    find_legacy_model_input as find_legacy_model_input,
-)
 from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
 from loushang.harness.transcript._resume_records import (
-    _OBSERVED_STATUS as _OBSERVED_STATUS,
-)
-from loushang.harness.transcript._resume_records import (
     ResumeModelOutcomeStatus as CodingResumeModelOutcomeStatus,
-)
-from loushang.harness.transcript.model_call import (
-    ModelCallInvocationState as ModelCallInvocationState,
-)
-from loushang.harness.transcript.model_call import (
-    find_initial_model_invocation as find_initial_model_invocation,
 )
 
 

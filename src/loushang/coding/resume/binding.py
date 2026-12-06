@@ -9,14 +9,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial as partial
 from typing import Literal
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.foundation.json import JSONValue
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript._resume_records import matches_intent as matches_intent
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_RUNTIME_BINDING_METADATA_KEY = "coding.runtimeBindingV1"
@@ -160,12 +158,6 @@ def validate_coding_runtime_binding_record(
     """Check the historical fact in one stored message, not live authority."""
 
     return _V1_INPUT_RECORDS.validate(record, expected_session_id=expected_session_id)
-
-
-_require_v1_user_payload = _records.require_legacy_resume_user_payload
-_require_decoded_v1_binding = partial(
-    _records.require_resume_binding, digest=coding_user_payload_digest
-)
 
 
 __all__ = [
