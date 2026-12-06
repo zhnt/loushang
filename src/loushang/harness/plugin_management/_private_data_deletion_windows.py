@@ -126,6 +126,7 @@ class WindowsPrivateDeletionTransaction(
     state_root: Path
     state_fd: int
     _event_kind = "deletion"
+    _max_event_bytes: ClassVar[int] = 4 * 1024 * 1024
     _owner_id: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
     _tombstone_name: Callable[[_EventT], str]

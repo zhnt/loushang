@@ -216,7 +216,7 @@ class WindowsPrivateDataConfirmationCustody:
     __slots__ = ()
     _confirmation_label: ClassVar[str]
     _confirmation_owner_id: ClassVar[str]
-    _confirmation_max_bytes: ClassVar[int]
+    _confirmation_max_bytes: ClassVar[int] = 16 * 1024
     _write_max_bytes: ClassVar[int]
     _confirmation_io: ClassVar[WindowsPrivateReceiptIO]
 

@@ -43,6 +43,8 @@ if TYPE_CHECKING:
         WindowsPrivateReceiptIO,
     )
 
+_DEFAULT_MAX_RECORDS = 4096
+
 _RecordT = TypeVar("_RecordT")
 _JournalT = TypeVar("_JournalT")
 _JournalContra = TypeVar("_JournalContra", contravariant=True)
@@ -165,7 +167,7 @@ class _WindowsPrivateEventReader(Generic[_EventT]):
     _label: ClassVar[str]
     _event_kind: ClassVar[str]
     _event_prefix: ClassVar[str]
-    _max_events: ClassVar[int]
+    _max_events: ClassVar[int] = _DEFAULT_MAX_RECORDS
     _max_event_bytes: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
 

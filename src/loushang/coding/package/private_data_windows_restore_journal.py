@@ -47,12 +47,8 @@ from .private_data_windows_preview import (
 )
 
 _EVENT_PREFIX = "arch-private-restore-"
-_MAX_EVENTS = 4096
-_MAX_EVENT_BYTES = 16 * 1024
 _PUBLICATION_PREFIX = "arch-restore-publication-"
-_PUBLICATION_MAX_BYTES = 4096
 _CONFIRM_PREFIX = "arch-restore-confirmation-"
-_CONFIRM_MAX_BYTES = 16 * 1024
 _RESTORE_STAGE_PREFIX = ".arch-restore-"
 
 
@@ -111,10 +107,6 @@ class _CodingWindowsRestoreHistory(
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
     _publication_prefix: ClassVar[str] = _PUBLICATION_PREFIX
     _confirmation_prefix: ClassVar[str] = _CONFIRM_PREFIX
-    _max_events: ClassVar[int] = _MAX_EVENTS
-    _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
-    _publication_max_bytes: ClassVar[int] = _PUBLICATION_MAX_BYTES
-    _confirmation_max_bytes: ClassVar[int] = _CONFIRM_MAX_BYTES
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
 
     _event_type = CodingArchPrivateDataRestoreEventV1

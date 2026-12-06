@@ -215,6 +215,7 @@ class WindowsPrivateExpiryTransaction(
     __slots__ = ()
     _tree_io: ClassVar[PrivateWindowsTreeIO]
     _event_kind = "backup expiry"
+    _max_event_bytes: ClassVar[int] = 16 * 1024 * 1024
     _completed_phrase: ClassVar[str] = "already completed"
     _confirmation_type: type[_ConfirmationT]
     layout: object

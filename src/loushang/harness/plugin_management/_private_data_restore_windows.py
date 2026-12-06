@@ -257,8 +257,9 @@ class WindowsPrivateRestoreHistory(
     _event_kind = "restore"
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
-    _publication_max_bytes: ClassVar[int]
-    _confirmation_max_bytes: ClassVar[int]
+    _max_event_bytes: ClassVar[int] = 16 * 1024
+    _publication_max_bytes: ClassVar[int] = 4096
+    _confirmation_max_bytes: ClassVar[int] = 16 * 1024
 
     @property
     def _state_root(self) -> Path:

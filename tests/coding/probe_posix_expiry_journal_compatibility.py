@@ -152,10 +152,10 @@ def observe(case, base, monkeypatch):
         elif case == "other_actor":
             confirm(actor="operator:two")
         elif case == "capacity_after_open":
-            monkeypatch.setattr(mod, "_MAX_RECORDS", 1)
+            monkeypatch.setattr(type(owner), "_max_records", property(lambda _: 1))
             call("begin", plan, confirmation, archive)
         elif case == "bytes_after_open":
-            monkeypatch.setattr(mod, "_MAX_BYTES", 1)
+            monkeypatch.setattr(type(owner), "_max_bytes", property(lambda _: 1))
             call("events")
         else:
             started = call("begin", plan, confirmation, archive)

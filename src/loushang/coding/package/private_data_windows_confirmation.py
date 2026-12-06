@@ -26,7 +26,6 @@ from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"
-_MAX_CONFIRMATION_BYTES = 16 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +39,6 @@ class CodingWindowsArchPrivateDataConfirmationOwner(
     _confirmation_label = "Windows Coding Arch"
     _confirmation_owner_id = _OWNER_ID
     _confirmation_domain = b"loushang.coding-arch-windows-private-data-confirmation/v1\0"
-    _confirmation_max_bytes = _MAX_CONFIRMATION_BYTES
     _write_max_bytes = _MAX_RECEIPT_BYTES
     _confirmation_io = _receipt_io
     _targets = _ARCH_TARGET_ACCESS
