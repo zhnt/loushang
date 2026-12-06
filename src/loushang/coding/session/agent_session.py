@@ -165,11 +165,6 @@ from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.model_call import SessionModelCallCapabilityConsumer
-from loushang.harness.session.plugin_lifecycle._publication import (
-    _owner_set_publication,
-    _OwnerPublicationHooks,
-    _single_owner_publication,
-)
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
@@ -410,7 +405,12 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
         self._init_resume_runtime_state(session_manager)
-        owner_publication_hooks = self._create_coding_owner_publication_bindings()
+        owner_publication_hooks = self._bind_profile_owner_publications(
+            read_base=lambda: self._coding_base_plugin_assembly,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
+            base_plugin_id="coding.base",
+            product_label="Coding",
+        )
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
@@ -661,8 +661,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             base=self._coding_base_product_compilation,
             external=external.product_composition if external is not None else None,
             capability=self._coding_capability_plugin_assembly,
-            base_publication=self._coding_base_owner_publication,
-            capability_publication=self._coding_capability_owner_publication,
+            base_publication=self._base_owner_publication,
+            capability_publication=self._capability_owner_publication,
             catalog_snapshot=(
                 prepared_catalog_snapshot
                 if prepared_catalog_snapshot is not None
@@ -677,28 +677,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
         return info
 
-    def _create_coding_owner_publication_bindings(
-        self,
-    ) -> tuple[_OwnerPublicationHooks, ...]:
-        self._coding_base_owner_publication = _single_owner_publication(
-            lambda: self._coding_base_plugin_assembly,
-            plugin_id="coding.base",
-            missing_candidate_message="Coding base Resource owner generation is not mounted",
-        )
-        self._coding_capability_owner_publication = _owner_set_publication(
-            lambda: self._coding_capability_plugin_assembly,
-        )
-        publications = (self._coding_capability_owner_publication, self._coding_base_owner_publication)
-        return tuple(publication for publication in publications if publication is not None)
-
     async def _dispose_session_runtime_profile(self) -> None:
-        await self._retire_session_profile_owners(
-            base_plugin_assembly_attribute="_coding_base_plugin_assembly",
-            base_owner_publication_attribute="_coding_base_owner_publication",
-            capability_plugin_assembly_attribute="_coding_capability_plugin_assembly",
-            capability_owner_publication_attribute="_coding_capability_owner_publication",
-            diagnostic_prefix="Coding",
-        )
+        await self._retire_session_profile_owners(diagnostic_prefix="Coding")
 
     def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None

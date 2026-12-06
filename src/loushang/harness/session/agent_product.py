@@ -225,13 +225,16 @@ from loushang.harness.session.output_artifacts import (
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _Closeable,
-    _PublishedCompositionCleanup,
+    _PublishedCapabilityComposition,
 )
 from loushang.harness.session.plugin_lifecycle._publication import (
     OwnerReceiptGroups,
     OwnerReceipts,
+    _BaseOwnerEvidence,
+    _owner_set_publication,
     _OwnerPublication,
     _OwnerPublicationHooks,
+    _single_owner_publication,
 )
 from loushang.harness.session.request_evidence import (
     SessionRequestEvidenceRuntime,
@@ -416,9 +419,8 @@ def prepare_worker_symbol_query_tool(
     return tool
 
 
-class _SessionBasePluginEvidence(_Closeable, Protocol):
-    @property
-    def management_lease(self) -> _Closeable | None: ...
+class _SessionBasePluginEvidence(_Closeable, _BaseOwnerEvidence, Protocol):
+    pass
 
 
 class _QueryOnlyFooter:
@@ -488,6 +490,10 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
+    _base_owner_publication: _OwnerPublication[OwnerReceipts] | None
+    _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None
+    _read_profile_base: Callable[[], _SessionBasePluginEvidence | None]
+    _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None]
     _sandbox_runtime: SandboxExecutionRuntime | None
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
@@ -1740,13 +1746,31 @@ class AgentProductSession(AgentSessionAdapterMixin):
             lease.activate()
             self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
 
+    def _bind_profile_owner_publications(
+        self,
+        *,
+        read_base: Callable[[], _SessionBasePluginEvidence | None],
+        read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
+        base_plugin_id: str,
+        product_label: str,
+    ) -> tuple[_OwnerPublicationHooks, ...]:
+        """Use the same publication records for graph startup and retirement."""
+        self._read_profile_base = read_base
+        self._read_profile_capabilities = read_capabilities
+        self._base_owner_publication = _single_owner_publication(
+            read_base, plugin_id=base_plugin_id,
+            missing_candidate_message=f"{product_label} base Resource owner generation is not mounted",
+        )
+        self._capability_owner_publication = _owner_set_publication(read_capabilities)
+        return tuple(
+            publication
+            for publication in (self._capability_owner_publication, self._base_owner_publication)
+            if publication is not None
+        )
+
     async def _retire_session_profile_owners(
         self,
         *,
-        base_plugin_assembly_attribute: str,
-        base_owner_publication_attribute: str,
-        capability_plugin_assembly_attribute: str,
-        capability_owner_publication_attribute: str,
         diagnostic_prefix: str,
     ) -> None:
         primary_error: BaseException | None = None
@@ -1780,14 +1804,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 primary_error = exc
             else:
                 primary_error.add_note(f"Session runtime retirement also failed: {exc}")
-        base_plugin_assembly = cast(
-            "_SessionBasePluginEvidence | None",
-            getattr(self, base_plugin_assembly_attribute, None),
-        )
-        base_publication = cast(
-            "_OwnerPublication[OwnerReceipts] | None",
-            getattr(self, base_owner_publication_attribute, None),
-        )
+        base_plugin_assembly = self._read_profile_base()
+        base_publication = self._base_owner_publication
         if (
             primary_error is None
             and base_plugin_assembly is not None
@@ -1805,10 +1823,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                     ),
                 ),
             )
-        plugin_assembly = cast(
-            "_PublishedCompositionCleanup | None",
-            getattr(self, capability_plugin_assembly_attribute, None),
-        )
+        plugin_assembly = self._read_profile_capabilities()
         if plugin_assembly is not None:
             primary_error = run_cleanup_steps(
                 primary_error,
@@ -1821,10 +1836,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
             if primary_error is None:
                 try:
-                    publication = cast(
-                        "_OwnerPublication[OwnerReceiptGroups] | None",
-                        getattr(self, capability_owner_publication_attribute),
-                    )
+                    publication = self._capability_owner_publication
                     if publication is not None:
                         publication.retire_after_graph()
                     plugin_assembly.confirm_runtime_retirement(
