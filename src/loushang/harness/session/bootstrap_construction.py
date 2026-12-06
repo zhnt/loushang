@@ -3276,10 +3276,20 @@ class SessionStartupCustody(
         construct: Callable[..., _StartupResultT],
         *,
         prepare_managed: Callable[
-            [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object]],
+            [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
+             _CatalogTranscriptT, BootstrapServices],
             _ManagedCatalogStartup[
                 _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
             ] | None,
+        ],
+        read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
+        exact_capability_tools: Mapping[str, tuple[str, ...]],
+        approval_resolver: InteractiveApprovalResolver | None,
+        host_environment: HostEnvironment,
+        runtime_builder: Callable[..., ChildSessionRuntime],
+        load_subagents: Callable[
+            [], tuple[Callable[..., SessionSubagentFactory], _InstallRootMultiagent[_StartupSessionT],
+                      Callable[[str], WorkspaceLeasePort]],
         ],
         blocked_image_placeholder: str,
         configure_capabilities: _ConfigureCatalogCapabilities[_StartupConfigurationT],
@@ -3293,7 +3303,7 @@ class SessionStartupCustody(
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
         startup = self.workspace_startup
-        self.managed = prepare_managed(startup)
+        self.managed = prepare_managed(startup, self.session_manager, self.services)
         try:
             prepare_capabilities = (
                 partial(
@@ -3341,6 +3351,13 @@ class SessionStartupCustody(
                 tool_registry=startup.tools.registry,
                 append_system_prompt=startup.tools.append_system_prompt,
                 restore_history=startup.restore_history,
+                set_scoped_models=lambda session, scoped_models: session.set_scoped_models(scoped_models),
+                finish_startup=partial(
+                    self.finish_root_session,
+                    read_capability=read_capability, exact_capability_tools=exact_capability_tools,
+                    approval_resolver=approval_resolver, host_environment=host_environment,
+                    runtime_builder=runtime_builder, load_subagents=load_subagents,
+                ),
                 convert_to_llm=lambda messages: context_items_to_model_messages(
                     messages,
                     image_placeholder=(

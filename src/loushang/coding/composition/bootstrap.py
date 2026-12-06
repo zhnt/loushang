@@ -789,27 +789,20 @@ def _create_agent_session(
             stream_fn=stream_fn,
             agent_factory=agent_factory,
             session_factory=create_session,
-            set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
-                cast(list[dict[str, object]], scoped_models)
-            ),
-            finish_startup=partial(
-                initial_catalog.finish_root_session,
-                read_capability=lambda session: session._coding_capability_plugin_assembly,
-                exact_capability_tools={
-                    "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                    "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
-                },
-                approval_resolver=approval_resolver, host_environment=session_host_environment,
-                runtime_builder=partial(
-                    _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
-                    tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
-                ),
-                load_subagents=load_subagent_bindings,
-            ),
         ),
+        read_capability=lambda session: session._coding_capability_plugin_assembly,
+        exact_capability_tools={
+            "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
+        },
+        approval_resolver=approval_resolver, host_environment=session_host_environment,
+        runtime_builder=partial(
+            _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
+            tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
+        ),
+        load_subagents=load_subagent_bindings,
         prepare_managed=partial(
             prepare_managed_plugins,
-            session_manager=session_manager, services=workspace_services,
             prepare_primary=partial(
                 prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
                 session_id=session_id, host_environment=session_host_environment,

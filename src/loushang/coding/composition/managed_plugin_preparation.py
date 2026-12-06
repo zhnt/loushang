@@ -64,9 +64,9 @@ session_plugin_lifecycle_layout = partial(
 
 def prepare_managed_plugins(
     startup: CatalogWorkspaceStartup[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer, object],
-    *,
     session_manager: SessionManager,
     services: BootstrapServices,
+    *,
     prepare_primary: ManagedPrimaryPreparation[
         CodingPluginLifecycle, CodingPackageMaterializer, CodingBasePluginAssembly,
     ],
