@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 两平台载荷与原生准备绑定
+
+原普通 Session 的 POSIX 和 Windows 准备入口从 Package Product 获得固定载荷、
+C5、Supervisor 和 Windows 启动意图绑定。Windows 继续共用原 payload program、
+历史读者和意图存储。Coding 提供当前候选回执类型、证据、启动门、provisioning
+以及载荷限额；原两套 SDK 路径与生产准备引用同一实例。
+[POSIX 载荷与日志](../../../../src/loushang/harness/package_product/_posix_worker_journals.py)
+[Windows 载荷](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
+[原生准备](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
+
+相对 `292432e3e`，Coding 减 68 行、Harness 增 129 行、生产 Python 净增
+61 行。两个原 SDK 门面保留别名与反射能力，保留原生限额的产品输入；旧固定绑定
+执行体退出，未新增平行载荷存储。Coding 目录内 29,354 行，目录外 521 行，归属
+共 29,875 行，较固定基线少 29,592 行，距目标差 14,875 行。七个载荷方法的签名、
+名义身份和 pickle 表现一致。七模块定向类型检查通过，Windows 载荷所有者可独立
+冷导入。原冻结探针改为在实际共享的 Windows 收据所有者处注入，前后实际轨迹正在
+对照，原生平台验收仍待完成。
+
 ## Windows Worker 崩溃结清及两平台 C5 状态
 
 Package Product 持有 Windows 崩溃恢复的固定组装、原审查值和两平台 C5 状态
