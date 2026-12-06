@@ -17,6 +17,9 @@ from loushang.harness.worker.history._checkpoint_history import (
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
 )
+from loushang.harness.worker.history._snapshot import (
+    CodingWorkerHistoryStreamSnapshotV1 as CodingWorkerHistoryStreamSnapshotV1,
+)
 
 from .product_worker_history_retention import _history_proof_bindings
 from .product_worker_history_stream_snapshot import (

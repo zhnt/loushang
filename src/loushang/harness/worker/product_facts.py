@@ -190,6 +190,10 @@ CodingWorkerNativeClosureV1._record_schema = RecordSchema.for_dataclass(
     CodingWorkerNativeClosureV1, lambda value: value
 )
 
+# The policy type is also visible in the historical records' annotations.
+_ProductWorkerFactPolicy.__module__ = "loushang.harness.package_product.product_worker_candidate"
+
+
 retain_history_value_identity(
     __name__,
     "product_worker_policy",

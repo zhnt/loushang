@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 import secrets
 from collections.abc import Callable
+from collections.abc import Mapping as Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from re import Pattern as Pattern
 from typing import Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
