@@ -4233,6 +4233,8 @@ def _exercise_posix_local_wheel_product_composition(
     entrypoint: str,
     workspace: Path | None = None,
 ) -> None:
+    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
     from loushang.coding.composition.base_plugin import (
@@ -4263,7 +4265,6 @@ def _exercise_posix_local_wheel_product_composition(
         CODING_BASE_PRODUCT_WHEEL_FILENAME,
         build_coding_base_product_wheel,
     )
-    from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.package.pre_b_snapshot import (
         _SNAPSHOT_CUTOVER,
     )

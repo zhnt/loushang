@@ -63,7 +63,7 @@ from ._coding_posix_private_archive import (
     _private_io,
 )
 from ._coding_private_backup_records import (
-    backup_parent as _backup_parent,
+    backup_parent as _backup_parent,  # noqa: F401 (legacy restore probe)
 )
 
 _RESTORE_STAGE_PREFIX = ".arch-restore-"
