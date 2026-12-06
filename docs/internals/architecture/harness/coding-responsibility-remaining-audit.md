@@ -1,5 +1,16 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 会话运行所有者的预检与认领
+
+Harness Session 按原顺序复核工作区见证、Package 选择及已激活的延迟
+Capability，然后认领准备好的运行所有者。回执与认领均通过原会话的实时
+Capability 读者取得证据。Coding 继续提供重启诊断策略与运行认领标识。
+回执、撤销准入与冻结发布兼容共 59 项通过，Ruff 与定向 mypy 通过。
+
+相对 `13e801c6d`，Coding 减 28 行、Harness 增 15 行，生产 Python
+净减 13 行。目录内 28,554 行，加目录外 521 行共 29,075 行，距目标差
+14,075 行。[会话运行预检](../../../../src/loushang/harness/session/_resume_continuation.py)
+
 ## Hosted Resume 读取与脱离 Writer
 
 AppHost 的实时会话绑定负责检查关闭状态和原 Transcript 身份，并调用原
