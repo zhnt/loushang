@@ -1,5 +1,29 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 普通与恢复启动的工作区准备
+
+普通 Session 和恢复候选从同一生产入口调用 Harness 的 Package Startup
+选用结果准备工作区。Harness 从原 Transcript 读取一次历史，用同一快照
+决定能力挂载和恢复，再依次核对产品准入、冻结能力配置、准备共享工具注册表、
+选用 legacy materializer、读取会话 ID。Coding 提供可挂载的能力、恢复
+参与方准入、LSP 配置和产品提示词。后续插件挂载、发布和失败回滚继续由
+现有 Session Startup Custody 持有。
+[工作区准备](../../../../src/loushang/harness/session/bootstrap_construction.py)
+[Coding 生产入口](../../../../src/loushang/coding/composition/bootstrap.py)
+
+相对 `f19499610`，Coding 减 9 行，Harness 增 37 行，生产 Python
+净增 28 行。Harness 增量包含带类型的准备结果；三个原执行步骤的调用顺序
+集中在同一个方法，原独立能力准备函数退出。支持中的 Coding 公开入口
+保持原签名。Coding 目录 36,383 行，目录外归属 521 行，共 36,904 行。
+较 `87a5e82bf` 的 main 减少 686 行，较固定基线减少 22,563 行，
+距 15,000 行目标还差 21,904 行。
+
+精确基线和候选各通过 24 项定向检查，覆盖 8 个恢复场景、原 Header
+保留、按需 LSP、工具限制、非法资源策略拒绝、插件发布回滚和启动租约释放。
+使用各自 checkout 的 editable 安装元数据复跑，排除了共享开发环境初次
+触发的 LSP 来源核验错误。8 个公开函数签名、Ruff、定向 mypy 和文档
+检查均通过。
+
 ## Hosted Catalog 的受管视图、创建和恢复
 
 普通和受管 Hosted 入口继续构造原 Coding Catalog。AppHost 现有 Catalog
