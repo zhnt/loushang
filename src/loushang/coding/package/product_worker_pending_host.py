@@ -5,13 +5,15 @@ from __future__ import annotations
 from loushang.coding.package.worker_preparation_inputs import (
     bind_pending_session_inputs,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    CodingProductWorkerPendingLaunchV1,
+)
 from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_posix_native_worker,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
-from .product_worker_payload import CodingProductWorkerPendingLaunchV1
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
 
 

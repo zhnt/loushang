@@ -10,6 +10,9 @@ from __future__ import annotations
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixWorkerGatedRecovery,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerPayloadDebtPlanV1,
+)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._receipts import (
@@ -28,10 +31,7 @@ from .product_worker_history_retention import (
 from .product_worker_native_release import (
     CodingWorkerNativeReleaseError as CodingWorkerNativeReleaseError,
 )
-from .product_worker_payload import (
-    _PAYLOAD_CUSTODY,
-    CodingWorkerPayloadDebtPlanV1,
-)
+from .product_worker_payload import _PAYLOAD_CUSTODY
 
 _ABANDONED_FAILURE_CODE = "coding_worker_host_lost"
 

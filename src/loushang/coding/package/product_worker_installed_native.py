@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 
@@ -11,11 +10,11 @@ from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxReleaseRootReadBinding,
     _LinuxWorkerNativeReleaseCustody,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeLaunchMaterialFacts,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -36,18 +35,6 @@ from .product_worker_native_release import (
     CodingWorkerNativeReleaseError,
     _release_verifier,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerNativeLaunchMaterialV1(ProductWorkerNativeLaunchMaterialFacts):
-    """Verified Product locator for Hosting's descriptor-sealing capture.
-
-    This is not a launch capability. Hosting must capture and verify the
-    launcher descriptor, and the Worker receipt must still be current.
-    """
-
-    launcher_path: Path
-    closure: CodingWorkerNativeClosureV1
 
 
 class CodingProductInstalledWorkerReleaseReader(

@@ -8,34 +8,49 @@ an exact attempt name as debt and a replay refuses to reuse it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import cast as cast
 
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixProductWorkerPayloadCustody,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE as _STORAGE,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingProductWorkerPayloadLeaseV1 as CodingProductWorkerPayloadLeaseV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingProductWorkerPendingLaunchV1 as CodingProductWorkerPendingLaunchV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerEmptyPayloadDebtPlanV1 as CodingWorkerEmptyPayloadDebtPlanV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerPayloadDebtPlanV1 as CodingWorkerPayloadDebtPlanV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerPayloadMaterializationError as CodingWorkerPayloadMaterializationError,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerPayloadRecoveryReviewV1 as CodingWorkerPayloadRecoveryReviewV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerUnmarkedPayloadDebtReviewV1 as CodingWorkerUnmarkedPayloadDebtReviewV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerUnmarkedPayloadMemberV1 as CodingWorkerUnmarkedPayloadMemberV1,
+)
 from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.contracts import (
-    WorkerOperationError,
-    WorkerRuntimeBindingV1,
+    WorkerRuntimeBindingV1 as WorkerRuntimeBindingV1,
 )
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
 )
 from loushang.harness.worker.journal import (
-    WorkerAttemptRecordV1,
-)
-from loushang.harness.worker.payload._records import (
-    EmptyPayloadPlanMethods,
-    PayloadMemberMethods,
-    PayloadPlanMethods,
-    PayloadReviewMethods,
-    PayloadValueTypes,
-)
-from loushang.harness.worker.payload._selected_payload import (
-    PendingPayloadMethods,
+    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
 from loushang.harness.worker.payload._storage import _DIR_FLAGS as _DIR_FLAGS
 from loushang.harness.worker.payload._storage import (
@@ -44,97 +59,19 @@ from loushang.harness.worker.payload._storage import (
 from loushang.harness.worker.payload._storage import (
     _MAX_UNMARKED_PATH_BYTES as _MAX_UNMARKED_PATH_BYTES,
 )
-from loushang.harness.worker.payload._storage import PayloadStorage
 
-from .product_worker_installed_native import CodingWorkerNativeLaunchMaterialV1
+from .product_worker_installed_native import (
+    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
+)
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
 from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
-
-class CodingWorkerPayloadMaterializationError(WorkerOperationError):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class CodingProductWorkerPayloadLeaseV1:
-    """Physical input valid only while its materialization context is open."""
-
-    attempt_id: str
-    runtime: WorkerRuntimeBindingV1
-    native_material: CodingWorkerNativeLaunchMaterialV1
-    receipt_fingerprint: str
-
-
-@dataclass(frozen=True, slots=True)
-class CodingProductWorkerPendingLaunchV1(PendingPayloadMethods):
-    """No-effect identity pinned before asynchronous Worker preparation."""
-
-    _pending_exact_identity = False
-    _pending_invalid_message = "Coding Worker pending launch identity is invalid"
-
-
 open_coding_product_worker_supervisor_journal = (
     CodingProductWorkerSupervisorJournal.open_current
 )
 
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerPayloadDebtPlanV1(PayloadPlanMethods):
-    """Exact complete stage accepted for offline deletion."""
-
-    _invalid_message = "Coding Worker payload debt plan is invalid"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerEmptyPayloadDebtPlanV1(EmptyPayloadPlanMethods):
-    """An empty pre-marker stage for an attempt never claimed by Supervisor."""
-
-    _invalid_message = "Coding Worker empty payload debt plan is invalid"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerUnmarkedPayloadMemberV1(PayloadMemberMethods):
-    """One no-follow member of an incomplete, single-path Product stage."""
-
-    _invalid_message = "Coding Worker unmarked payload member is invalid"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerUnmarkedPayloadDebtReviewV1(PayloadReviewMethods):
-    """Exact tree evidence; cleanup needs a separate durable intent."""
-
-    members: tuple[CodingWorkerUnmarkedPayloadMemberV1, ...]
-    _invalid_message = "Coding Worker unmarked payload review is invalid"
-    _invalid_member_message = "Coding Worker unmarked payload member is invalid"
-    _chain_changed_message = "Coding Worker unmarked payload chain changed"
-    _member_type = CodingWorkerUnmarkedPayloadMemberV1
-    _maximum_depth = staticmethod(lambda: _MAX_UNMARKED_DEPTH)
-    _maximum_path_bytes = staticmethod(lambda: _MAX_UNMARKED_PATH_BYTES)
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerPayloadRecoveryReviewV1:
-    """Offline facts for one debt; only a stopped attempt records process wait."""
-
-    plan: CodingWorkerPayloadDebtPlanV1
-    attempt_record: WorkerAttemptRecordV1 | None
-
-    @property
-    def process_wait_recorded(self) -> bool:
-        return self.attempt_record is not None and self.attempt_record.process_settled
-
-
-_STORAGE = PayloadStorage(
-    PayloadValueTypes(
-        CodingWorkerPayloadDebtPlanV1,
-        CodingWorkerEmptyPayloadDebtPlanV1,
-        CodingWorkerUnmarkedPayloadMemberV1,
-        CodingWorkerUnmarkedPayloadDebtReviewV1,
-    ),
-    CodingWorkerPayloadMaterializationError,
-)
 
 class _CodingPosixPayloadCustody(
     PosixProductWorkerPayloadCustody[

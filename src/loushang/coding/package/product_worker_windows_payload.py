@@ -7,8 +7,15 @@ joined by a separate recovery owner before retirement is possible.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsProductWorkerPendingLaunchV1 as CodingWindowsProductWorkerPendingLaunchV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsWorkerPayloadLeaseV1 as CodingWindowsWorkerPayloadLeaseV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsWorkerPayloadMaterializationError as CodingWindowsWorkerPayloadMaterializationError,
+)
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerPayload,
 )
@@ -16,13 +23,11 @@ from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.contracts import (
-    WorkerOperationError,
-    WorkerRuntimeBindingV1,
+    WorkerRuntimeBindingV1 as WorkerRuntimeBindingV1,
 )
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
 )
-from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
 
 from .product_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendError,
@@ -38,30 +43,6 @@ from .product_worker_windows_recovery_inventory import (
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
 _MAX_RETAINED_ATTEMPTS = 1024
-
-
-class CodingWindowsWorkerPayloadMaterializationError(WorkerOperationError):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerPayloadLeaseV1:
-    """Physical input only; it grants no Worker start or recovery authority."""
-
-    attempt_id: str
-    runtime: WorkerRuntimeBindingV1
-    receipt_fingerprint: str
-    payload_digest: str
-    owner_id: str
-    stage_identity: tuple[int, int]
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsProductWorkerPendingLaunchV1(PendingPayloadMethods):
-    """Product-checked identity held before Windows payload materialization."""
-
-    _pending_exact_identity = True
-    _pending_invalid_message = "Windows Worker pending launch identity is invalid"
 
 
 __all__ = [
