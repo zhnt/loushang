@@ -770,7 +770,7 @@ receipt Journal、备份准入和当前绑定的退休证明。保留原回执�
 重验审查、读回写入意图和重试，恢复清点取得当前绑定的四路证明。
 [退休执行绑定](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
 [清点读者](../../../../src/loushang/harness/package_product/_coding_windows_worker_payload_inventory.py)
-[原 SDK 退休入口](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py)
+[原 SDK 退休入口](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
 
 迁移前 76 项 Linux 可运行用例通过，候选合并额外四个文件共 94 项通过。
 14 个旧路径公开对象的导出、名义身份、签名、注解、数据字段和适用的 pickle
@@ -937,7 +937,7 @@ Coding 保留平台和产品选择、现有公开入口与仍使用的持久化�
 [Package Product 记录](../../../../src/loushang/harness/package_product/_worker_payload_records.py)
 [Linux 待处理入口](../../../../src/loushang/coding/package/product_worker_pending_host.py)
 [Windows 待处理入口](../../../../src/loushang/coding/package/product_worker_windows_pending_host.py)
-[启动门控恢复](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[启动门控恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 
 相对 `a6be1f58d`，`6b75681ea` 中 Coding 净减 128 行，Harness 增 243 行，
 系统生产 Python 净增 115 行。17 项迁移对象共用原兼容身份，前后通过冷加载

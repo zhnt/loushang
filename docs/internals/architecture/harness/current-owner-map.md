@@ -11910,7 +11910,7 @@ while evaluating reuse of the existing compatible-record helper. A broader
 record consolidation needs the same evidence for each family before
 counting any source as removable.
 [Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
-[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
 
@@ -11970,7 +11970,7 @@ their type names, Product-typed fields, validation policy and wire schema
 bindings. The exclusive recovery, history and journal operations
 continue to go through their existing owners.
 [Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
-[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 
 On Linux, the same 197 targeted nodes had 196 passes and one existing
@@ -12616,7 +12616,7 @@ admission, historical proof checks, pinned handles, deletion and retry.
 Coding supplies the review schemas, receipt type and error policy.
 [Harness recovery inventory](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Harness retirement commands](../../../../src/loushang/harness/package_product/_windows_worker_retirement.py)
-[Coding retirement profile](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py)
+[Coding retirement profile](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
 
 The three special retirement forwarding modules and their historical root
 imports have exited. The two special error classes now resolve from the
