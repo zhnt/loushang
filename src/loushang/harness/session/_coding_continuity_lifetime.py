@@ -186,11 +186,13 @@ for _value in (
     _restore_identity(_value, __name__, "loushang.coding.continuity", _seen)
 
 
-_seen: set[int] = set()
-for _value in (
+_seen_bootstrap_exports: set[int] = set()
+for _bootstrap_export in (
     CodingContinuityBootstrapError,
     CodingContinuityBootstrapStatus,
     CodingContinuityStateLayout,
     get_coding_continuity_bootstrap_status,
 ):
-    _restore_identity(_value, __name__, "loushang.coding.continuity_bootstrap", _seen)
+    _restore_identity(
+        _bootstrap_export, __name__, "loushang.coding.continuity_bootstrap", _seen_bootstrap_exports
+    )
