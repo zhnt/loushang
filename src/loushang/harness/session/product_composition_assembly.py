@@ -16,6 +16,7 @@ from typing import (
     Generic,
     Protocol,
     Self,
+    TypedDict,
     TypeVar,
     cast,
 )
@@ -1542,6 +1543,27 @@ class _BaseSessionLease(Protocol[_BaseChangeT]):
     def evaluate_management_change(self) -> _BaseChangeT: ...
 
 
+class _BasePluginStartupOptions(TypedDict):
+    include_tool_contribution: bool
+    include_tool_claim_prompt: bool
+    include_skill_contribution: bool
+    include_command_contribution: bool
+
+
+class _BasePluginStartupProfile(Protocol):
+    @property
+    def include_base_tool_contribution(self) -> bool: ...
+
+    @property
+    def include_base_tool_claim_prompt(self) -> bool: ...
+
+    @property
+    def include_base_skill_contribution(self) -> bool: ...
+
+    @property
+    def include_base_command_contribution(self) -> bool: ...
+
+
 @dataclass(frozen=True, slots=True)
 class BasePluginContributionSelection(ABC):
     """Project selected base contributions into the installed owner plan."""
@@ -1560,6 +1582,22 @@ class BasePluginContributionSelection(ABC):
     @staticmethod
     @abstractmethod
     def _builtin_tool_names(environment: HostEnvironment) -> Collection[str]: ...
+
+    @staticmethod
+    def startup_options(
+        *, allow_base_tools: bool, profile: _BasePluginStartupProfile | None,
+    ) -> _BasePluginStartupOptions:
+        """Use the same base contribution selection for managed and fenced startup."""
+        return _BasePluginStartupOptions(
+            include_tool_contribution=allow_base_tools and (
+                profile is None or profile.include_base_tool_contribution
+            ),
+            include_tool_claim_prompt=allow_base_tools and (
+                profile is None or profile.include_base_tool_claim_prompt
+            ),
+            include_skill_contribution=profile is None or profile.include_base_skill_contribution,
+            include_command_contribution=profile is None or profile.include_base_command_contribution,
+        )
 
     def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
         tool = self._windows_tool if os_family == "windows" else self._tool

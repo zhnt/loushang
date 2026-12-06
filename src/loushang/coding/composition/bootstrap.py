@@ -52,7 +52,6 @@ from loushang.coding.composition.invocation_profile import (
     canonical_coding_agent_invocation_product_profile,
 )
 from loushang.coding.composition.managed_plugin_preparation import (
-    _session_manager_plugin_owner_id,
     prepare_managed_plugins,
     session_plugin_lifecycle_layout,
 )
@@ -232,6 +231,7 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
 )
 from loushang.harness.session.product_composition_assembly import (
+    BasePluginContributionSelection,
     ProductCompositionAssemblyRequest,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -631,26 +631,16 @@ def _create_agent_session(
         return time.time_ns() // 1_000_000
 
     use_managed_base = "coding.base" in requested_plugin_ids
-    include_base_tools = session_no_tools_mode is None and (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_tool_contribution
+    base_contributions = BasePluginContributionSelection.startup_options(
+        allow_base_tools=session_no_tools_mode is None,
+        profile=resolved_invocation_profile,
     )
-    include_base_tool_claim = session_no_tools_mode is None and (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_tool_claim_prompt
-    )
-    include_base_skills = (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_skill_contribution
-    )
-    include_base_commands = (
-        resolved_invocation_profile is None
-        or resolved_invocation_profile.include_base_command_contribution
-    )
+
     def prepare_primary(
         lifecycle: CodingPluginLifecycle,
         selected_materializer: PackageMaterializer,
         cleanup: Callable[[], None] | None,
+        session_owner_id: str,
     ) -> CodingBasePluginAssembly | None:
         return prepare_managed_coding_base_plugin_assembly(
             resolved_composition_set,
@@ -659,12 +649,9 @@ def _create_agent_session(
             lifecycle=lifecycle,
             legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
             host_environment=session_host_environment,
-            include_tool_contribution=include_base_tools,
-            include_tool_claim_prompt=include_base_tool_claim,
-            include_skill_contribution=include_base_skills,
-            include_command_contribution=include_base_commands,
             state_cleanup=cleanup,
-            session_owner_id=_session_manager_plugin_owner_id(session_manager),
+            session_owner_id=session_owner_id,
+            **base_contributions,
         )
 
     initial_catalog = InitialCatalogHandoff(
@@ -733,10 +720,7 @@ def _create_agent_session(
         compile_base=partial(
             compile_coding_base_product_selection, composition_set=resolved_composition_set,
             session_id=session_id, host_environment=session_host_environment,
-            include_tool_contribution=include_base_tools,
-            include_tool_claim_prompt=include_base_tool_claim,
-            include_skill_contribution=include_base_skills,
-            include_command_contribution=include_base_commands,
+            **base_contributions,
         ),
         compile_data=partial(
             compile_coding_selected_data_resources,

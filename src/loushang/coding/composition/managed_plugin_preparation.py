@@ -51,7 +51,7 @@ _SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE = "_loushang_coding_plugin_owner_id"
 
 _Cleanup = Callable[[], None]
 _PreparePrimary = Callable[
-    ["CodingPluginLifecycle", "CodingPackageMaterializer", _Cleanup | None],
+    ["CodingPluginLifecycle", "CodingPackageMaterializer", _Cleanup | None, str],
     "CodingBasePluginAssembly | None",
 ]
 
@@ -95,7 +95,7 @@ def prepare_managed_plugins(
             package_materializer=materializer,
             lifecycle=lifecycle,
             legacy_disabled_plugin_ids=package_startup.legacy_disabled,
-            session_owner_id=_session_manager_plugin_owner_id(session_manager),
+            session_owner_id=state.session_owner_id,
             management_state_cleanup=state.management_cleanup,
             state_root=state.state_root,
             clock=clock,
@@ -117,6 +117,7 @@ def prepare_managed_plugins(
         resolved_package_materializer=resolved_package_materializer,
         ephemeral_prefix=ephemeral_prefix,
         prepare_primary=prepare_primary,
+        read_session_owner_id=partial(_session_manager_plugin_owner_id, session_manager),
         session_id=session_id,
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
         read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,

@@ -1644,6 +1644,7 @@ class ManagedCapabilityStartupState(Generic[_PrimaryT]):
     """The base, plan and cleanup custody available to one capability phase."""
 
     state_root: Path
+    session_owner_id: str
     primary: _PrimaryT | None = None
     plan_seed: ProductPluginPlanSeed | None = None
     management_cleanup: _Cleanup | None = None
@@ -1675,6 +1676,7 @@ class ManagedPluginStartup(
         _ManagedPreparationT,
     ]
     _deferred_request: Callable[[frozenset[str]], _ManagedRequestT]
+    _read_session_owner_id: Callable[[], str]
 
     def prepare_eager(
         self,
@@ -1688,7 +1690,7 @@ class ManagedPluginStartup(
         return self._prepare(
             self.lifecycle, self.materializer, request, configurations,
             ManagedCapabilityStartupState(
-                state_root, primary=self.primary, plan_seed=plan_seed,
+                state_root, self._read_session_owner_id(), primary=self.primary, plan_seed=plan_seed,
                 management_cleanup=self.eager_cleanup, state_cleanup=state_cleanup,
                 private_cleanup=private_cleanup,
             ),
@@ -1704,7 +1706,7 @@ class ManagedPluginStartup(
         return self._prepare(
             self.lifecycle, self.materializer, request, configurations,
             ManagedCapabilityStartupState(
-                state_root,
+                state_root, self._read_session_owner_id(),
                 management_cleanup=self.deferred_cleanup,
                 state_cleanup=state_cleanup,
             ),
@@ -1737,7 +1739,8 @@ def prepare_managed_plugin_startup(
     materializer_type: type[_MaterializerT],
     resolved_package_materializer: _MaterializerT | None,
     ephemeral_prefix: str,
-    prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT | None] | None,
+    prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None, str], _PrimaryT | None] | None,
+    read_session_owner_id: Callable[[], str],
     session_id: str,
     authority_mismatch: Callable[[], Exception],
     read_failure_code: Callable[[BaseException], str | None],
@@ -1807,7 +1810,7 @@ def prepare_managed_plugin_startup(
             )
         lifecycle.complete_startup_recovery()
         primary = (
-            prepare_primary(lifecycle, materializer, primary_cleanup)
+            prepare_primary(lifecycle, materializer, primary_cleanup, read_session_owner_id())
             if prepare_primary is not None
             else None
         )
@@ -1836,7 +1839,7 @@ def prepare_managed_plugin_startup(
         raise
     return ManagedPluginStartup(
         lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
-        prepare_capability, make_deferred_request,
+        prepare_capability, make_deferred_request, read_session_owner_id,
     )
 
 
