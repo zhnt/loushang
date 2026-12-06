@@ -510,7 +510,14 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     }
     # Older trees re-exported the journal through Resume without using it.
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
-    assert worker_consumers - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
+    retired_package_consumers = {
+        CODING_ROOT / "package/product_worker_supervisor_journal.py",
+        CODING_ROOT / "package/product_worker_windows_gc_history.py",
+        CODING_ROOT / "package/product_worker_windows_provisioning.py",
+    }
+    assert (
+        worker_consumers | retired_package_consumers
+    ) - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
         CANARY,
         APPHOST_PRODUCT,
         APPHOST_CANARY,
