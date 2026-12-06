@@ -6,6 +6,8 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
+from pathlib import Path as Path
+
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._coding_launch import (
