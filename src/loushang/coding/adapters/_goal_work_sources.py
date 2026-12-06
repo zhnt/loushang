@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork.goal import GoalError, GoalHeader
+from loushang.harnesswork.goal import GoalHeader
+from loushang.harnesswork.integrations.goal_store import (
+    GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
+)
+from loushang.harnesswork.integrations.goal_store import (
+    GoalWorkSourceView as GoalWorkSourceView,
+)
 from loushang.harnesswork.integrations.goal_store import (
     _goal_work_facts as _goal_work_facts,
 )
@@ -16,46 +20,13 @@ from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_work_sources,
 )
 from loushang.harnesswork.integrations.transcript import (
-    WorkTranscriptResolution,
+    WorkTranscriptResolution as WorkTranscriptResolution,
 )
-from loushang.harnesswork.recording import WorkRecording
+from loushang.harnesswork.recording import WorkRecording as WorkRecording
 
 from ._goal_calculator import POLICY_ID
-from ._goal_store import GoalJournal
+from ._goal_store import GoalJournal as GoalJournal
 from ._goal_store import goal_journal_path as goal_journal_path
-
-
-@dataclass(frozen=True)
-class GoalWorkSourceView:
-    """One historical batch's source observation, never Goal acceptance."""
-
-    batch_id: str
-    operation_id: str
-    status: Literal[
-        "not_submitted", "unresolved", "not_declared", "complete", "incomplete"
-    ]
-    recording: WorkRecording | None = None
-    resolution: WorkTranscriptResolution | None = None
-
-
-class GoalWorkSourceCleanupError(GoalError):
-    """Retain the owned Goal journal when its close needs an explicit retry.
-
-    Call owner.close() again on this same object. The injected Transcript reader
-    is still caller-owned; read_error preserves a failure or cancellation which
-    preceded cleanup_error, and is None if the read itself succeeded.
-    """
-
-    def __init__(
-        self,
-        owner: GoalJournal,
-        read_error: BaseException | None,
-        cleanup_error: BaseException,
-    ):
-        super().__init__("Goal source journal cleanup pending")
-        self.owner = owner
-        self.read_error = read_error
-        self.cleanup_error = cleanup_error
 
 
 async def read_goal_work_sources(
@@ -75,15 +46,12 @@ async def read_goal_work_sources(
     """
     return await _read_cold_goal_work_sources(
         data_root=data_root, policy_id=POLICY_ID,
-        new_read_only_store=partial(GoalJournal, read_only=True),
         session_id=session_id,
         goal_id=goal_id,
         reader=reader,
         supported_headers=lambda: _supported_source_headers(session_id),
         selection_decoder=_source_selection_decoder,
         binding_namespace="coding-goal",
-        view_factory=GoalWorkSourceView,
-        cleanup_error_factory=GoalWorkSourceCleanupError,
     )
 
 

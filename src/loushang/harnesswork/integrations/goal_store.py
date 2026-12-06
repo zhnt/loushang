@@ -12,6 +12,7 @@ from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.journal import (
     FunctionalJournalHeaderCodec,
@@ -26,6 +27,7 @@ from loushang.harness.journal.owned import (
     RootedFileIO,
     borrow_root_io,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript.jsonl_file import _read_stable_regular_file
 from loushang.harness.transcript.session_catalog import (
     session_file_authority_fingerprint,
@@ -55,16 +57,22 @@ from loushang.harnesswork.goal.records import (
 )
 from loushang.harnesswork.goal.tasks import TASK_POLICY
 from loushang.harnesswork.integrations.transcript import (
+    WorkTranscriptResolution,
     WorkTranscriptSource,
     project_work_transcript,
     resolve_work_transcript,
 )
-from loushang.harnesswork.recording import _RecordingObserver, project_work_recording
+from loushang.harnesswork.recording import (
+    WorkRecording,
+    _RecordingObserver,
+    project_work_recording,
+)
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkRun
 
 _GOAL_JOURNAL_NAME = re.compile(r"[0-9a-f]{64}\.goal(?:\.work)?\.jsonl")
 _MISSING_GOAL_JOURNAL = "unknown Goal: Session has no Goal journal"
+_GOAL_STORE_OWNER_ID = "coding-goal"
 
 
 def is_goal_journal_filename(name: str) -> bool:
@@ -227,6 +235,67 @@ class JsonlGoalRecordStore:
         if self._io is not None:
             self._io.cleanup()
         self._lease.close()
+
+
+def open_goal_transcript_reader(session_file: Path, session_id: str) -> TranscriptSourceReader:
+    return TranscriptSourceReader(
+        session_file=session_file, conversation_id=session_id,
+        store_state_root=resolve_platform_home() / "state/session-stores",
+    )
+
+
+class GoalJournal(JsonlGoalRecordStore):
+    """Retain this owner before open; close even an unsuccessful admission."""
+
+    def __init__(
+        self, session_dir: Path, header: GoalHeader, *, read_only: bool = False,
+    ):
+        super().__init__(
+            goal_journal_path(session_dir, header.session_id), header,
+            owner_id=_GOAL_STORE_OWNER_ID, read_only=read_only,
+        )
+
+
+@dataclass(frozen=True)
+class GoalWorkSourceView:
+    """One historical batch's source observation, never Goal acceptance."""
+
+    batch_id: str
+    operation_id: str
+    status: Literal[
+        "not_submitted", "unresolved", "not_declared", "complete", "incomplete"
+    ]
+    recording: WorkRecording | None = None
+    resolution: WorkTranscriptResolution | None = None
+
+
+class GoalWorkSourceCleanupError(GoalError):
+    """Retain the owned Goal journal when its close needs an explicit retry.
+
+    Call owner.close() again on this same object. The injected Transcript reader
+    is still caller-owned; read_error preserves a failure or cancellation which
+    preceded cleanup_error, and is None if the read itself succeeded.
+    """
+
+    def __init__(
+        self,
+        owner: GoalJournal,
+        read_error: BaseException | None,
+        cleanup_error: BaseException,
+    ):
+        super().__init__("Goal source journal cleanup pending")
+        self.owner = owner
+        self.read_error = read_error
+        self.cleanup_error = cleanup_error
+
+
+for _legacy_goal_member, _legacy_goal_module in (
+    (GoalJournal, "loushang.coding.adapters._goal_store"),
+    (open_goal_transcript_reader, "loushang.coding.adapters._goal_store"),
+    (GoalWorkSourceView, "loushang.coding.adapters._goal_work_sources"),
+    (GoalWorkSourceCleanupError, "loushang.coding.adapters._goal_work_sources"),
+):
+    _restore_identity(_legacy_goal_member, __name__, _legacy_goal_module, set())
 
 
 _GoalSourceViewT = TypeVar("_GoalSourceViewT")
@@ -520,27 +589,23 @@ async def _read_cold_goal_work_sources(
     *,
     data_root: Path,
     policy_id: str,
-    new_read_only_store: Callable[[Path, GoalHeader], _GoalSourceStoreT],
     session_id: str,
     goal_id: str,
     reader: TranscriptSourceReader,
     supported_headers: Callable[[], Sequence[GoalHeader]],
     selection_decoder: Callable[[], Callable[..., object]],
     binding_namespace: str,
-    view_factory: Callable[..., _GoalSourceViewT],
-    cleanup_error_factory: Callable[
-        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
-    ],
-) -> tuple[_GoalSourceViewT, ...]:
+) -> tuple[GoalWorkSourceView, ...]:
     """Read historical sources and settle this store, borrowing the reader."""
     if reader.conversation_id != session_id:
         raise GoalError("Goal source reader conversation mismatch")
     directory, store = _cold_goal_store(
         data_root=data_root, session_id=session_id, policy_id=policy_id,
-        new_read_only_store=new_read_only_store, session_directory=data_root.resolve() / "sessions",
+        new_read_only_store=lambda directory, header: GoalJournal(directory, header, read_only=True),
+        session_directory=data_root.resolve() / "sessions",
     )
     with _read_cold_goal_history(
-        store, supported_headers=supported_headers, cleanup_error_factory=cleanup_error_factory
+        store, supported_headers=supported_headers, cleanup_error_factory=GoalWorkSourceCleanupError,
     ) as history:
         assert history is not None
         history.goal(goal_id)
@@ -554,11 +619,11 @@ async def _read_cold_goal_work_sources(
                 continue
             identity = (batch.id, batch.operation_id)
             if batch.not_submitted:
-                views.append(view_factory(*identity, "not_submitted"))
+                views.append(GoalWorkSourceView(*identity, "not_submitted"))
                 continue
             run = by_operation.get(batch.operation_id)
             if run is None:
-                views.append(view_factory(*identity, "unresolved"))
+                views.append(GoalWorkSourceView(*identity, "unresolved"))
                 continue
             recording = project_work_recording(entries, run.run_id)
             if recording is None:
@@ -574,7 +639,7 @@ async def _read_cold_goal_work_sources(
                     "delegated child cannot declare a parent Transcript source"
                 )
             if handoffs is None:
-                views.append(view_factory(*identity, "not_declared", recording))
+                views.append(GoalWorkSourceView(*identity, "not_declared", recording))
                 continue
             if handoffs.binding_id != f"{binding_namespace}:{session_id}":
                 raise GoalError("Goal source binding mismatch")
@@ -585,7 +650,7 @@ async def _read_cold_goal_work_sources(
             )
             resolved = await resolve_work_transcript(recording, entries, source=source)
             views.append(
-                view_factory(
+                GoalWorkSourceView(
                     *identity,
                     "complete" if resolved.handoffs.complete else "incomplete",
                     recording,
