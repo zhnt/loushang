@@ -6,16 +6,27 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TextIO, cast
+from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar, cast
 
 from loushang.harness.cli.parser import RaisingArgumentParser
+from loushang.harness.workspace.process.language_server_discovery import (
+    WorkspaceLanguageServerDiscovery,
+)
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-    from loushang.harness.workspace.process.language_server_discovery import (
-        _AdmissionRecord,
+    from loushang.harness.workspace.process.language_server_config import (
+        LanguageServerDefinition,
     )
+    from loushang.harness.workspace.process.language_server_discovery import (
+        ConfigPath,
+        _AdmissionRecord,
+        _DiscoverWorkspaceCatalog,
+    )
+
+
+_DefinitionT = TypeVar("_DefinitionT", bound="LanguageServerDefinition")
 
 
 class _CatalogSnapshot(Protocol):
@@ -35,7 +46,10 @@ def run_language_server_report(
     cwd: str | Path | None,
     services: object | None,
     build_services: Callable[[Path], object],
-    read_catalog: Callable[[object | None, Path], tuple[str, _CatalogSnapshot]],
+    read_mount_mode: Callable[[object | None, str], str],
+    config_paths: Callable[[object | None, Path], tuple[ConfigPath, ConfigPath]],
+    discover: _DiscoverWorkspaceCatalog[_DefinitionT, _CatalogSnapshot],
+    default_environment: Callable[[], dict[str, str]],
     parser: RaisingArgumentParser,
     capability: str,
     missing_message: str,
@@ -56,7 +70,16 @@ def run_language_server_report(
     try:
         resolved_services = services or build_services(project_root)
         settings_manager = getattr(resolved_services, "settings_manager", None)
-        mode, snapshot = read_catalog(settings_manager, project_root)
+        mode = read_mount_mode(settings_manager, capability)
+        paths = config_paths(settings_manager, project_root)
+        snapshot = WorkspaceLanguageServerDiscovery(
+            workspace=lambda: project_root,
+            config_paths=lambda: paths,
+            discover=discover,
+            baseline_environment=None,
+            explicit_definitions=(),
+            default_environment=default_environment,
+        ).current()
     except (OSError, UnicodeError, TypeError, ValueError) as error:
         stderr.write(f"Error: {error}\n")
         return 1

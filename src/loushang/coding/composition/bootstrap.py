@@ -243,7 +243,7 @@ from loushang.harness.transcript._coding_resume_attempt import CodingActivationA
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_discovery import (
-    SessionLanguageServerDiscovery,
+    WorkspaceLanguageServerDiscovery,
 )
 
 if TYPE_CHECKING:
@@ -577,12 +577,12 @@ def _create_agent_session(
         workspace_services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
-    lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
+    lsp_discovery = WorkspaceLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
         config_paths=lambda: coding_lsp_config_paths(
             workspace_services.settings_manager, workspace_root=session_manager.get_cwd(),
         ),
-        discover=lambda **options: discover_lsp_catalog(**options).definitions,
+        discover=discover_lsp_catalog,
         baseline_environment=lsp_baseline_environment,
         explicit_definitions=lsp_definitions,
         default_environment=default_lsp_environment,
@@ -612,6 +612,7 @@ def _create_agent_session(
         ),
         configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
             CodingLspPluginConfigV1.from_runtime_inputs,
+            read_definitions=lambda catalog: catalog.definitions,
             eager="coding.lsp.default" in capability.eager, enabled="coding.lsp.default" in capability.enabled,
             reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
         ),
