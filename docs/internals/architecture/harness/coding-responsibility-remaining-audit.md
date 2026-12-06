@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 显式 AppHost Product 接管与 canary 结清
+
+原 `loushang apphost canary` 入口仍注入原生进程宿主。已选 Product 的
+接管、注册、显式组合构造、rollback latch 和关闭报告由 AppHost 持有。
+Harness Worker 持有有界 readiness 记录。Coding 的普通 Worker 准入与
+CLI 平台选择仍使用原 Profile 和公开入口。
+[显式产品接管](../../../../src/loushang/apphost/integrations/_coding_explicit_product.py)
+[显式 runtime 构造与回滚](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py)
+[canary 执行](../../../../src/loushang/apphost/integrations/_coding_explicit_canary.py)
+[原 CLI 绑定](../../../../src/loushang/coding/hosted/canary.py)
+
+31 项 SDK 公开入口对照一致，包括固定字段、适用的 pickle 往返、
+可解析注解和默认进程工厂。原生 CLI 固定时限在迁移前和候选均触发。
+上一批 Hosted 历史 75 项通过，跨进程 Writer 用例的 20 秒时限
+在迁移前的同一入口复现。没有改动原门禁和超时时间。
+
+相对 `47a7f7a0c`，Coding 减 507 行、AppHost 增 586 行、Harness
+增 36 行，系统生产 Python 净增 115 行。Coding 目录内 32,898 行，
+目录外归属 521 行，共 33,419 行。比主线少 4,171 行，比固定基线少
+26,048 行，距目标差 18,419 行。
+
 ## Hosted 作用域与只读 Resume 历史
 
 Hosted 创建、历史候选和发现继续通过原 Coding Catalog 入口。AppHost 持有
