@@ -7,47 +7,28 @@ from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.integrations._coding_launch import (
+    CodingLocalLaunchV1 as CodingLocalLaunchV1,
+)
+from loushang.apphost.integrations._coding_launch import (
+    prepare_coding_hosted_session_roots,
+)
 from loushang.apphost.local import (
     _failed as _failed,
 )
 from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
-    _describe_explicit_local_launch,
-    _explicit_local_scopes,
     _LocalApplicationStartup,
-    _LocalLaunchFields,
-    _validate_explicit_local_launch,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
 )
-from loushang.appserver.local_record import (
-    LocalRecordScopeV1,
-)
 from loushang.coding.hosted.bootstrap import (
-    CodingHostedLaunchV1,
     create_coding_hosted_attempt,
-    prepare_coding_hosted_session_roots,
 )
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
-from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
-
-
-@compatibility_record
-class CodingLocalLaunchV1(_LocalLaunchFields):
-    application: CodingHostedLaunchV1
-
-    def __post_init__(self) -> None:
-        _validate_explicit_local_launch(self, application_type=CodingHostedLaunchV1, product_id="coding")
-
-    @property
-    def scopes(self) -> tuple[LocalRecordScopeV1, ...]:
-        return _explicit_local_scopes(self)
-
-    def describe(self) -> dict[str, object]:
-        return _describe_explicit_local_launch(self)
 
 
 class CodingLocalCommandV1(_LocalApplicationStartup):

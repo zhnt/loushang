@@ -52,14 +52,12 @@ def coding_managed_process_request(
 
 
 def _load_application() -> ManagedChildApplicationPreparation:
-    from loushang.apphost.local_application import _prepare_managed_local_child
-    from loushang.coding.hosted.managed.bootstrap import (
+    from loushang.apphost.integrations._coding_launch import (
         CodingManagedApplicationLaunchV1,
-    )
-    from loushang.coding.hosted.managed.local import (
-        CodingManagedLocalCommandV1,
         CodingManagedLocalLaunchV1,
     )
+    from loushang.apphost.local_application import _prepare_managed_local_child
+    from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 
     return _prepare_managed_local_child(
         product_id="coding", application_id=APPLICATION_ID, endpoint=ENDPOINT,

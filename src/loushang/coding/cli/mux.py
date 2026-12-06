@@ -59,8 +59,12 @@ def _prepare_foreground(
     endpoint: str,
     session_discovery: bool,
 ) -> tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]]:
-    from ..hosted.bootstrap import CodingHostedLaunchV1
-    from ..hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
+    from loushang.apphost.integrations._coding_launch import (
+        CodingHostedLaunchV1,
+        CodingLocalLaunchV1,
+    )
+
+    from ..hosted.local import CodingLocalCommandV1
 
     launch = CodingLocalLaunchV1(
         CodingHostedLaunchV1(*resolve_launch()), root, endpoint,

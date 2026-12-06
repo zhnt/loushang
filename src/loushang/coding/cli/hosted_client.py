@@ -9,13 +9,13 @@ from functools import partial
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
+    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
     from loushang.apphost.integrations._foreground_client_control import (
         _ShellFactory,
         _TerminalRunner,
     )
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.protocol import MuxSelectorV1
-    from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 
@@ -92,7 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     def load_launch() -> type[CodingHostedLaunchV1]:
-        from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+        from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
 
         return CodingHostedLaunchV1
 
