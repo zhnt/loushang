@@ -26,13 +26,7 @@ from loushang.coding.resume.history import (
     read_coding_resume_snapshot,
 )
 from loushang.coding.session import AgentSession
-from loushang.coding.session.manager import (
-    CODING_SESSION_TRANSCRIPT_FACTORY,
-    SessionManager,
-)
-from loushang.coding.session.manager import (
-    bind_owned_coding_session_manager as _bind_owned_session_manager,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.session import AgentProductSessionRuntime
@@ -147,8 +141,6 @@ class AgentSessionRuntime(
             store_state_root=store_state_root,
             current_session=current_session,
             legacy_manager=SessionManager,
-            transcript_template=CODING_SESSION_TRANSCRIPT_FACTORY,
-            bind_owned_manager=_bind_owned_session_manager,
             product_selection=product_owner_selection,
             product_selection_type=CodingFencedProductApplicationSelection,
             start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),

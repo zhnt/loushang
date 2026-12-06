@@ -998,8 +998,6 @@ class AgentProductSessionRuntime(
         store_state_root: Path | None,
         current_session: SessionT | None,
         legacy_manager: type[TranscriptT],
-        transcript_template: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
-        bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
         product_selection: _SessionRuntimeSelectionOwner | None,
         product_selection_type: type[_SessionRuntimeSelectionOwner],
         start_planning: Callable[[], None],
@@ -1022,13 +1020,14 @@ class AgentProductSessionRuntime(
         )
         if product_selection is not None and not isinstance(product_selection, product_selection_type):
             raise TypeError(f"{product_label} Product owner selection is invalid")
+        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
         factory = (
             transcript_template._for_layout(
                 owned_product_id=product_id,
                 store_state_root=store_state_root,
                 enroll_legacy_shared_store=enroll_legacy_shared_store,
             )
-            if owned_transcripts else None
+            if transcript_template is not None else None
         )
         self._owned_transcript_factory = factory
         self._product_owner_selection = product_selection
@@ -1036,7 +1035,10 @@ class AgentProductSessionRuntime(
         start_planning()
         if self._owned_transcript_factory is None:
             return legacy_manager
-        return bind_owned_manager(self._owned_transcript_factory)
+        assert transcript_template is not None
+        return legacy_manager._bind_application_session_type(
+            self._owned_transcript_factory, template=transcript_template,
+        )
 
     async def _dispose_session_runtime_dependencies(
         self,

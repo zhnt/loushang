@@ -353,7 +353,6 @@ def observe(case, base, patch):
             return continuation
 
         patch.setattr(domain, "prepare_coding_resume_continuation", native_prepare)
-        patch.setattr(code, "_bind_owned_session_manager", lambda factory: factory)
         kwargs = dict(
             session_file=base / "saved.jsonl",
             plan=plan,
