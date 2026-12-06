@@ -1002,7 +1002,9 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             ),
         }
     }
-    assert coding_worker_consumers - optional_initial_seal - optional_retirement_proofs == {
+    # Older trees re-exported the journal through Resume without using it.
+    retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
+    assert coding_worker_consumers - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_CANARY,
         CODING_APPHOST_PRODUCT,
         CODING_APPHOST_CANARY,
@@ -1053,7 +1055,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_orphan_review.py",
         CODING_ROOT / "package/product_worker_windows_supervisor_base.py",
         CODING_ROOT / "package/product_worker_windows_supervisor_journal.py",
-        CODING_ROOT / 'resume/continuation.py',
         CODING_ROOT / "package/product_worker_history_checkpoint.py",
         CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py",
         CODING_ROOT / "package/product_worker_history_cutover_v2.py",

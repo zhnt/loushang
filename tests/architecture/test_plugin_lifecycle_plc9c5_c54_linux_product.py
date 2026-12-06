@@ -508,12 +508,14 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             if imported.startswith("loushang.harness.worker")
         } == {history_proofs}
     }
-    assert worker_consumers - optional_initial_seal - optional_retirement_consumers == {
+    # Older trees re-exported the journal through Resume without using it.
+    retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
+    assert worker_consumers - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
         CANARY,
         APPHOST_PRODUCT,
         APPHOST_CANARY,
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
-    }
+    } - retired_resume_consumer
     # These adapters use the common wire codec for their existing nominal records.
     windows_wire_records = {
         "product_worker_windows_opt_in_base.py",
@@ -537,6 +539,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
+        "continuation.py": {"loushang.harness.worker.activation_state_journal"},
         "product_worker_windows_provisioning_base.py": {
             "loushang.harness.worker._windows_provisioning_journal",
         },
