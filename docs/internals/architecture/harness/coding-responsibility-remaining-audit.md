@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 保留型 Git 工作区初始化
+
+`workspace` 命令和隔离子代理继续走同一个 Git 管理器。Harness Workspace
+现在解析默认状态根及显式覆盖，并选择默认 checkout 目录。Harness
+MultiAgent 在租约创建前检查工作目录和时限，再按需打开原 Git 管理器。
+Coding 提供产品目录名、错误文案和原入口。原记录和补丁格式沿用。
+[Coding 入口](../../../../src/loushang/coding/workspace/worktree.py)
+[Git 工作区管理器](../../../../src/loushang/harness/workspace/git_handoff.py)
+[MultiAgent 租约](../../../../src/loushang/harness/multiagent/workspace.py)
+
+相对 `ef820a02e`，`34d47e02e` 中 Coding 减 25 行，Harness 增 42 行，
+全系统生产 Python 净增 17 行。候选目录内 37,014 行，目录外归属 521 行，
+合计 37,535 行。较固定基线少 21,932 行，距 15,000 行目标还差 22,535 行。
+
+迁移前后各通过 12 项 Git 工作区、CLI 和隔离子代理回归。三处公开签名
+和 11 组对照结果一致，覆盖默认目录、路径覆盖、懒初始化、重复借用和拒绝
+顺序。Harness 原 Git 管理器的 13 项定向用例、Ruff 和定向 mypy 均通过。
+
 ## Resume 保留操作的交付
 
 原生 Resume 仍从 `AgentSessionRuntime.prepare_resume_continuation` 进入，
