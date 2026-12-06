@@ -271,11 +271,10 @@ def observe(kind, case, root, monkeypatch):
             for target in targets:
                 if hasattr(target, "windows_listdir_at"):
                     patch.setattr(target, "windows_listdir_at", listdir)
+            patch.setattr(cls, "_max_bytes", staticmethod(lambda: 8))
             if kind in {"supervisor", "activation_state"}:
-                patch.setattr(module, "_MAX_BYTES", 8)
                 owner = cls(Product())
             else:
-                patch.setattr(cls, "_max_bytes", staticmethod(lambda: 8))
                 owner = cls(path, scope_id="scope-a")
             io = getattr(owner, "_file_io", owner)
             acl = ACL()
