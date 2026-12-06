@@ -397,7 +397,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_session_manager = session_manager
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
-        self._init_resume_runtime_state(
+        owner_publication_hooks = self._bind_prepared_session_profile(
             session_manager,
             base=product_base,
             external=coding_external_data_product_compilation,
@@ -405,10 +405,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             read_legacy_base=lambda: self._coding_base_plugin_assembly,
             read_workspace_witness=lambda: self.coding_product_workspace_witness,
             worker=worker,
-        )
-        owner_publication_hooks = self._bind_profile_owner_publications(
-            read_base=lambda: self._coding_base_plugin_assembly,
-            read_capabilities=lambda: self._coding_capability_plugin_assembly,
             base_plugin_id="coding.base",
             product_label="Coding",
             publish_access=self._capture_lsp_access,

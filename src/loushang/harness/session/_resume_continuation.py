@@ -122,6 +122,9 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
+    from loushang.harness.session.plugin_lifecycle._publication import (
+        _OwnerPublicationHooks,
+    )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
         _ManagedCapabilitySelection,
@@ -1494,7 +1497,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         await self._record_session_startup()
         self._mark_runtime_preflight_complete()
 
-    def _init_resume_runtime_state(
+    def _bind_prepared_session_profile(
         self,
         transcript: ProductTranscriptSession,
         *,
@@ -1504,8 +1507,11 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         read_legacy_base: Callable[[], _PreparedBasePluginComposition[_ManagementChange] | None],
         read_workspace_witness: Callable[[], _SelectionWitness | None],
         worker: _WorkerOrdinarySessionBindingMethods | None,
-    ) -> None:
-        # Called at the Product's original construction point, before graph IO.
+        base_plugin_id: str,
+        product_label: str,
+        publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
+    ) -> tuple[_OwnerPublicationHooks, ...]:
+        """Bind startup publication and Resume to the same original owners before graph IO."""
         self._receipt_base = base
         self._receipt_external = external
         self._read_prepared_capabilities = read_capabilities
@@ -1527,6 +1533,13 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self._composition_had_entries_at_construction = any(
             entry.kind not in {MODEL_SELECTION_KIND, THINKING_SELECTION_KIND}
             for entry in transcript.get_entries()
+        )
+        return self._bind_profile_owner_publications(
+            read_base=read_legacy_base,
+            read_capabilities=read_capabilities,
+            base_plugin_id=base_plugin_id,
+            product_label=product_label,
+            publish_access=publish_access,
         )
 
     @property
