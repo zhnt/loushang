@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 普通与受管 Hosted Continuity 启动
+
+普通与受管 Hosted 启动都由 AppHost 选用原 Catalog、分配发布代次、准备
+前台请求并绑定 Continuity attempt。AppHost 沿用受管 Catalog 的精确类型和
+Mux 身份校验，以及原先按平台和注入工厂选择 Writer 的规则。原 attempt
+继续执行持久状态准备和失败后的资源结清。Coding 提供 Product Profile、
+Catalog 和 Session 工厂及模型和工具输入。原 Coding 中间构造函数已退出。
+[普通启动](../../../../src/loushang/coding/hosted/bootstrap.py)
+[受管启动](../../../../src/loushang/coding/hosted/managed/bootstrap.py)
+[AppHost 启动 owner](../../../../src/loushang/apphost/integrations/_continuity_preparation.py)
+
+相对 `c9532d3d3`，`42e9f3b8c` 中 Coding 减 26 行、AppHost 增 40 行，
+系统生产 Python 净增 14 行。Coding 目录内 36,882 行，目录外归属 521 行，
+合计 37,403 行。较固定基线减少 22,064 行，距 15,000 行目标还差 22,403 行。
+本批未增加兼容入口。
+
+两条公开启动签名一致。基线与候选的 60 组观察结果一致，涵盖普通和受管
+Catalog 的选用、平台与工厂组合、参数拒绝和构造前后的目录状态。
+Linux 运行中以替换平台标志覆盖 macOS 和 Windows 分支，该证据属于选用
+规则对照。定向 Ruff、mypy 及文档检查通过。
+
 ## 普通 Prompt 和固定 MethodPlan 的终端入口
 
 HarnessWork 现在为普通 Prompt 和固定 MethodPlan 绑定终端执行与 Work 提交，
