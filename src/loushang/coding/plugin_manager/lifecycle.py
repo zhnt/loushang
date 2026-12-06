@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from importlib.metadata import version as version
-from typing import Literal, cast
+from typing import cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.harness.package_product._coding_package_layout import (
@@ -32,13 +31,20 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout as resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._coding_plugin_enablement import (
+    _capture_existing_plugin_enablement_state as _capture_existing_plugin_enablement_state,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    _private_state_read_error as _private_state_read_error,
+)
+from loushang.harness.package_product._coding_plugin_enablement import (
+    project_coding_plugin_enablement_compatibility as project_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.plugin_management import (
-    PluginEnablementCompatibilityProjectionV1,
     PluginInstallationKeyV1,
     PluginManagementApplicationPorts,
     PluginPackageRevisionRefV1,
     PluginSourceProjectionSourcePort,
-    _enablement_capture,
 )
 from loushang.harness.plugin_management.assembly import (
     _LegacyPluginManagementPolicy,
@@ -46,7 +52,6 @@ from loushang.harness.plugin_management.assembly import (
 from loushang.harness.plugin_management.security_acceptance import (
     PluginInstanceSecurityRetirementJournal,
 )
-from loushang.harness.resources.packages import _private_directory as _private_state_io
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
@@ -78,7 +83,6 @@ _PRODUCT_POLICY_REVISION = "coding-plugin-lifecycle-v1"
 _DEFAULT_APPROVAL_REFERENCE = "coding-first-party-default"
 
 _LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
-_MEMBERSHIP_INSTALLATION_SCOPE: Literal["workspace"] = "workspace"
 
 
 @dataclass(slots=True)
@@ -191,21 +195,6 @@ def build_coding_plugin_management_application(
     )
 
 
-def project_coding_plugin_enablement_compatibility(
-    layout: CodingPluginLifecycleStateLayout,
-    *,
-    _capture: _enablement_capture._EnablementCapture | None = None,
-) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
-    """Read Coding's derived downgrade view without exposing owner stores."""
-
-    if not isinstance(layout, CodingPluginLifecycleStateLayout):
-        raise TypeError(_LAYOUT_REQUIRED)
-    return _enablement_capture.project_existing_plugin_enablement(
-        layout, product_id=CODING_PRODUCT_ID, installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
-        capture=_capture, open_capture=lambda: _capture_existing_plugin_enablement_state(layout),
-    )
-
-
 def package_revision_ref(
     *,
     plugin_id: str,
@@ -223,15 +212,6 @@ def package_revision_ref(
     )
 
 
-def _capture_existing_plugin_enablement_state(
-    layout: CodingPluginLifecycleStateLayout,
-) -> AbstractContextManager[_enablement_capture._EnablementCapture | None]:
-    return _enablement_capture._capture_existing_plugin_enablement_state(
-        layout,
-        error_factory=_private_state_read_error,
-    )
-
-
 __all__ = [
     "build_coding_plugin_management_application",
     "CodingPluginLifecycle",
@@ -245,17 +225,3 @@ __all__ = [
     "resolve_coding_plugin_lifecycle_state_layout",
     "resolve_ephemeral_coding_plugin_lifecycle_state_layout",
 ]
-
-
-def _private_state_read_error(
-    reason: _private_state_io._PrivateStateErrorReason,
-) -> CodingPluginLifecycleError:
-    message = {
-        "outside_base": "Coding Plugin state root is outside its private base",
-        "not_private": "Coding Plugin state root is not private",
-        "journal_not_private": "Coding Plugin state journal is not private",
-        "handles_unavailable": "Secure Coding Plugin state handles are unavailable",
-    }[reason]
-    return CodingPluginLifecycleError(
-        message, code="coding_plugin_state_permissions_failed"
-    )

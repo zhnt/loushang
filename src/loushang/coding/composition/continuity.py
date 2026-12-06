@@ -16,9 +16,6 @@ from typing import Protocol
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
 )
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
-)
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     build_coding_plugin_lifecycle,
@@ -45,6 +42,9 @@ from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.package_product._coding_plugin_enablement import (
+    bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )

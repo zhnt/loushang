@@ -108,9 +108,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
 )
-from loushang.coding.plugin_manager.enablement_compatibility import (
-    bind_coding_plugin_enablement_compatibility,
-)
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycle,
 )
@@ -169,6 +166,9 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
+from loushang.harness.package_product._coding_plugin_enablement import (
+    bind_coding_plugin_enablement_compatibility,
+)
 from loushang.harness.package_product._coding_private_installation import (
     prepare_coding_product_arch_private_data_root,
 )

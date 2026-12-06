@@ -96,6 +96,8 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.plugin_manager.enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
+    'loushang.coding.plugin_enablement_compatibility': 'loushang.harness.package_product._coding_plugin_enablement',
     'loushang.coding.package.private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
     'loushang.coding.package_private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
     'loushang.coding.package.private_data_backup_expiry_records': 'loushang.harness.package_product._coding_private_retention',

@@ -1,18 +1,11 @@
-"""Coding Product owner for the fenced legacy enablement downgrade view."""
+"""Bind Coding's deployed legacy enablement view to the existing owners."""
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from contextlib import nullcontext as nullcontext
 from dataclasses import dataclass, field
 
-from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    project_coding_plugin_enablement_compatibility,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    _capture_existing_plugin_enablement_state as _capture_existing_plugin_enablement_state,
-)
 from loushang.harness.config.agent._legacy_compatibility import (
     LegacyPluginCompatibilityRegistry as _ConfigLegacyPluginCompatibilityRegistry,
 )
@@ -21,6 +14,14 @@ from loushang.harness.config.agent._legacy_compatibility import (
 )
 from loushang.harness.config.agent.manager import (
     LegacyPluginCompatibilityProjectionV1 as LegacyPluginCompatibilityProjectionV1,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleError,
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.plugin_management import (
+    PluginEnablementCompatibilityProjectionV1,
+    _enablement_capture,
 )
 from loushang.harness.plugin_management import (
     PluginEnablementMigrationError as PluginEnablementMigrationError,
@@ -34,7 +35,12 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management._enablement_capture import (
     LegacyPluginEnablementWriter,
 )
+from loushang.harness.resources.packages import _private_directory as _private_state_io
+from loushang.harness.sdk_surface import _restore_identity
 
+CODING_PRODUCT_ID = "coding"
+_LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
+_MEMBERSHIP_INSTALLATION_SCOPE = "workspace"
 _COMPATIBILITY_CACHE_ATTRIBUTE = (
     "_loushang_coding_plugin_enablement_compatibility_writer"
 )
@@ -121,8 +127,64 @@ def bind_coding_plugin_enablement_compatibility(
     )
 
 
+
+def project_coding_plugin_enablement_compatibility(
+    layout: CodingPluginLifecycleStateLayout,
+    *,
+    _capture: _enablement_capture._EnablementCapture | None = None,
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    """Read Coding's derived downgrade view without exposing owner stores."""
+
+    if not isinstance(layout, CodingPluginLifecycleStateLayout):
+        raise TypeError(_LAYOUT_REQUIRED)
+    return _enablement_capture.project_existing_plugin_enablement(
+        layout, product_id=CODING_PRODUCT_ID, installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
+        capture=_capture, open_capture=lambda: _capture_existing_plugin_enablement_state(layout),
+    )
+
+
+def _capture_existing_plugin_enablement_state(
+    layout: CodingPluginLifecycleStateLayout,
+) -> AbstractContextManager[_enablement_capture._EnablementCapture | None]:
+    return _enablement_capture._capture_existing_plugin_enablement_state(
+        layout,
+        error_factory=_private_state_read_error,
+    )
+
+
+def _private_state_read_error(
+    reason: _private_state_io._PrivateStateErrorReason,
+) -> CodingPluginLifecycleError:
+    message = {
+        "outside_base": "Coding Plugin state root is outside its private base",
+        "not_private": "Coding Plugin state root is not private",
+        "journal_not_private": "Coding Plugin state journal is not private",
+        "handles_unavailable": "Secure Coding Plugin state handles are unavailable",
+    }[reason]
+    return CodingPluginLifecycleError(
+        message, code="coding_plugin_state_permissions_failed"
+    )
+
 __all__ = [
     "CodingPluginEnablementCompatibilityError",
     "CodingPluginEnablementCompatibilityWriter",
     "bind_coding_plugin_enablement_compatibility",
 ]
+
+_seen_exports: set[int] = set()
+for _value in (
+    CodingPluginEnablementCompatibilityError,
+    CodingPluginEnablementCompatibilityWriter,
+    _CodingPluginEnablementCompatibilityRegistry,
+    _migrated_compatibility_plugin_ids,
+    bind_coding_plugin_enablement_compatibility,
+):
+    _restore_identity(
+        _value, __name__, "loushang.coding.plugin_enablement_compatibility", _seen_exports
+    )
+for _value in (
+    project_coding_plugin_enablement_compatibility,
+    _capture_existing_plugin_enablement_state,
+    _private_state_read_error,
+):
+    _restore_identity(_value, __name__, "loushang.coding._plugin_lifecycle", _seen_exports)
