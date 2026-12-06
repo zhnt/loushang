@@ -99,6 +99,8 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.package.product_worker_windows_payload_inventory': 'loushang.harness.package_product._coding_windows_worker_payload_inventory',
+    'loushang.coding.package_product_worker_windows_payload_inventory': 'loushang.harness.package_product._coding_windows_worker_payload_inventory',
     'loushang.coding.resume.activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
     'loushang.coding.resume_activation_attempt': 'loushang.harness.transcript._coding_resume_attempt',
     'loushang.coding.resume.activation_attempt_v2': 'loushang.harness.transcript._coding_resume_attempt_v2',

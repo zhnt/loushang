@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from typing import Literal as Literal
 
+from loushang.harness.package_product._coding_windows_worker_payload_inventory import (
+    inspect_windows_worker_payload_stages,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsAttemptGcObservationFields,
     WindowsProductWorkerHistoryJournals,
@@ -47,9 +50,6 @@ from .product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
-from .product_worker_windows_payload_inventory import (
-    inspect_windows_worker_payload_stages,
-)
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
     CodingWindowsProductWorkerSupervisorJournal,

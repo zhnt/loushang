@@ -148,7 +148,6 @@ NAMES = frozenset(
         "product_worker_windows_package_references",
         "product_worker_windows_partial_stage_review",
         "product_worker_windows_payload",
-        "product_worker_windows_payload_inventory",
         "product_worker_windows_pending_host",
         "product_worker_windows_persisted_bases",
         "product_worker_windows_provisioning",

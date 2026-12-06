@@ -11,6 +11,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.payload._windows_stage_io import (
     inventory_windows_payload_stages,
@@ -48,3 +49,17 @@ __all__ = [
     "CodingWindowsWorkerPayloadAttemptV1",
     "CodingWindowsWorkerPayloadInventoryError",
 ]
+
+
+_legacy_seen: set[int] = set()
+for _value in (
+    CodingWindowsWorkerPayloadInventoryError,
+    CodingWindowsWorkerPayloadAttemptV1,
+    inspect_windows_worker_payload_stages,
+):
+    _restore_identity(
+        _value,
+        __name__,
+        "loushang.coding.package_product_worker_windows_payload_inventory",
+        _legacy_seen,
+    )

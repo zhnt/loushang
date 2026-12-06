@@ -1,0 +1,178 @@
+"""Retain the Windows Coding stage review and retirement wire and operation bindings."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsProductWorkerHistoryJournals,
+    WindowsProductWorkerStageReviews,
+    WindowsWorkerRetirementProofs,
+)
+from loushang.harness.package_product._windows_worker_retirement import (
+    WindowsProductWorkerCompleteStageRetirement,
+    WindowsProductWorkerCrashStageRetirement,
+    WindowsProductWorkerPartialStageRetirement,
+    WindowsProductWorkerUnlaunchedStageRetirement,
+)
+from loushang.harness.package_product._worker_windows_attempt import (
+    WindowsWorkerRetirementRecords,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
+)
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
+from loushang.harness.worker.history._windows_recovery import (
+    _WindowsStageRetirementReceiptMethods,
+)
+from loushang.harness.worker.history._windows_stage_review_wire import (
+    _WindowsCompleteStageReviewMethods,
+    _WindowsCrashStageReviewMethods,
+    _WindowsPartialStageReviewMethods,
+    _WindowsReservedStageReviewMethods,
+)
+
+
+class CodingWindowsWorkerStageReviewError(WorkerOperationError):
+    pass
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerStageReviewV1(_WindowsCompleteStageReviewMethods):
+    _fingerprint_domain = b"loushang.coding-windows-worker-stage-review/v1\x00"
+    _record_error = CodingWindowsWorkerStageReviewError
+    _record_error_code = "coding_worker_stage_review_record_invalid"
+
+
+class CodingWindowsWorkerPartialStageReviewError(WorkerOperationError):
+    pass
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerPartialStageReviewV1(_WindowsPartialStageReviewMethods):
+    _fingerprint_domain = b"loushang.coding-windows-worker-partial-stage-review/v1\x00"
+    _record_error = CodingWindowsWorkerPartialStageReviewError
+    _record_error_code = "coding_worker_partial_stage_review_invalid"
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerCrashStageReviewV1(_WindowsCrashStageReviewMethods):
+    _fingerprint_domain = b"loushang.coding-windows-worker-crash-stage-review/v1\x00"
+
+
+class CodingWindowsWorkerStageRetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerPartialStageRetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerUnlaunchedRetirementError(WorkerOperationError):
+    pass
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerStageRetirementReceiptV1(
+    _WindowsStageRetirementReceiptMethods
+):
+    _wire_error_type = CodingWindowsWorkerStageRetirementError
+    _wire_error_code = "coding_worker_stage_retirement_receipt_invalid"
+
+
+def bind_stage_reviews(
+    histories: WindowsProductWorkerHistoryJournals,
+) -> WindowsProductWorkerStageReviews[CodingWindowsWorkerStageReviewV1]:
+    return WindowsProductWorkerStageReviews(
+        histories=histories,
+        complete_type=CodingWindowsWorkerStageReviewV1,
+        complete_error_prefix="coding_worker_stage_review",
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _StageRetirement:
+    complete: WindowsProductWorkerCompleteStageRetirement[
+        CodingWindowsWorkerStageReviewV1, CodingWindowsWorkerStageRetirementReceiptV1
+    ]
+    partial: WindowsProductWorkerPartialStageRetirement[
+        CodingWindowsWorkerPartialStageReviewV1, CodingWindowsWorkerStageRetirementReceiptV1
+    ]
+    crash: WindowsProductWorkerCrashStageRetirement[
+        CodingWindowsWorkerCrashStageReviewV1, CodingWindowsWorkerStageRetirementReceiptV1
+    ]
+    unlaunched: WindowsProductWorkerUnlaunchedStageRetirement[
+        _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
+    ]
+
+    def proofs(self) -> WindowsWorkerRetirementProofs:
+        return WindowsWorkerRetirementProofs(
+            partial=self.partial, crash=self.crash,
+            unlaunched=self.unlaunched, complete=self.complete,
+        )
+
+
+def bind_stage_retirement(
+    reviews: WindowsProductWorkerStageReviews[CodingWindowsWorkerStageReviewV1],
+    reserved_type: type[_WindowsReservedStageReviewMethods],
+) -> _StageRetirement:
+    complete = WindowsProductWorkerCompleteStageRetirement(
+        records=WindowsWorkerRetirementRecords(
+            stem="worker-stage",
+            review_type=CodingWindowsWorkerStageReviewV1,
+            receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
+            io=_receipt_io,
+            error_type=CodingWindowsWorkerStageRetirementError,
+            start_invalid="coding_worker_stage_retirement_start_invalid",
+            root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
+            receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
+        ),
+        reviews=reviews,
+        error_prefix="coding_worker_stage_retirement",
+        entry_product_id="coding",
+        entry_required_message="Windows Worker stage retirement requires a Product review",
+    )
+
+    partial = complete.partial_stage(
+        CodingWindowsWorkerPartialStageReviewV1,
+        error_type=CodingWindowsWorkerPartialStageRetirementError,
+        error_prefix="coding_worker_partial_retirement",
+    )
+    crash = complete.crash_stage(CodingWindowsWorkerCrashStageReviewV1)
+    unlaunched = complete.unlaunched_stage(
+        reserved_type,
+        error_type=CodingWindowsWorkerUnlaunchedRetirementError,
+        error_prefix="coding_worker_unlaunched_retirement",
+    )
+
+    return _StageRetirement(complete, partial, crash, unlaunched)
+
+
+# Restore the original SDK identities used by existing pickles.
+for _legacy_module, _records in (
+    ("stage_review", (CodingWindowsWorkerStageReviewError, CodingWindowsWorkerStageReviewV1)),
+    (
+        "partial_stage_review",
+        (CodingWindowsWorkerPartialStageReviewError, CodingWindowsWorkerPartialStageReviewV1),
+    ),
+    ("crash_stage_review", (CodingWindowsWorkerCrashStageReviewV1,)),
+    (
+        "stage_retirement",
+        (
+            CodingWindowsWorkerStageRetirementError,
+            CodingWindowsWorkerPartialStageRetirementError,
+            CodingWindowsWorkerUnlaunchedRetirementError,
+            CodingWindowsWorkerStageRetirementReceiptV1,
+        ),
+    ),
+):
+    _legacy = f"loushang.coding.package_product_worker_windows_{_legacy_module}"
+    _seen: set[int] = set()
+    for _record in _records:
+        _restore_identity(_record, __name__, _legacy, _seen)
