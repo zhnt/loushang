@@ -24,6 +24,9 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryReceiptV1 as CodingArchPrivateDataBackupExpiryReceiptV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingWindowsArchBackupExpiryEventV1 as CodingWindowsArchBackupExpiryEventV1,
 )
 from loushang.harness.plugin_management._private_data_expiry_windows import (
