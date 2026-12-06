@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
-
-from .activation_attempt import CodingActivationAttemptV1
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 
 HostedResumeSubjectScope = ScopedAppServicePortV1
 HostedResumeSubjectControl = SessionSnapshotRequestV1
