@@ -18,11 +18,10 @@ from loushang.coding.arch._provider_api import (
 )
 from loushang.coding.composition import package_catalog
 from loushang.coding.composition.base_plugin import (
-    CodingBasePluginAssembly,
-    prepare_managed_coding_base_plugin_assembly,
+    CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_plugin import (
-    CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
+    prepare_managed_coding_base_plugin_assembly,
 )
 from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
@@ -221,9 +220,6 @@ from loushang.harness.session.bootstrap_services import (
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
-)
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    CodingPluginLifecycle,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
@@ -563,7 +559,6 @@ def _create_agent_session(
         allowed_tools=allowed_tool_names, approval=approval_resolver,
         read_settings=lambda: workspace_services.settings_manager,
     )
-    legacy_disabled_plugin_ids = package_startup.legacy_disabled
     lsp_mode = coding_capability_mount_mode(
         workspace_services.settings_manager,
         CODING_LSP_CAPABILITY,
@@ -625,29 +620,10 @@ def _create_agent_session(
     def coding_plugin_clock() -> int:
         return time.time_ns() // 1_000_000
 
-    use_managed_base = "coding.base" in requested_plugin_ids
     base_contributions = BasePluginContributionSelection.startup_options(
         allow_base_tools=session_no_tools_mode is None,
         profile=resolved_invocation_profile,
     )
-
-    def prepare_primary(
-        lifecycle: CodingPluginLifecycle,
-        selected_materializer: PackageMaterializer,
-        cleanup: Callable[[], None] | None,
-        session_owner_id: str,
-    ) -> CodingBasePluginAssembly | None:
-        return prepare_managed_coding_base_plugin_assembly(
-            resolved_composition_set,
-            session_id=session_id,
-            package_materializer=selected_materializer,
-            lifecycle=lifecycle,
-            legacy_disabled=("coding.base" in legacy_disabled_plugin_ids),
-            host_environment=session_host_environment,
-            state_cleanup=cleanup,
-            session_owner_id=session_owner_id,
-            **base_contributions,
-        )
 
     initial_catalog = InitialCatalogHandoff(
         services=workspace_services, session_manager=session_manager,
@@ -841,8 +817,11 @@ def _create_agent_session(
         prepare_managed=partial(
             prepare_managed_plugins,
             session_manager=session_manager, services=workspace_services,
-            ephemeral_prefix="loushang-coding-plugin-",
-            prepare_primary=prepare_primary if use_managed_base else None,
+            prepare_primary=partial(
+                prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
+                session_id=session_id, host_environment=session_host_environment,
+                **base_contributions,
+            ),
             clock=coding_plugin_clock,
         ),
         blocked_image_placeholder="Image reading is disabled.",

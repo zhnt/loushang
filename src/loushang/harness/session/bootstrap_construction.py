@@ -1613,6 +1613,9 @@ _LayoutCo = TypeVar("_LayoutCo", bound=_ManagedStartupLayout, covariant=True)
 _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
 _PrimaryT = TypeVar("_PrimaryT")
+_PrimaryCo = TypeVar("_PrimaryCo", covariant=True)
+_LifecycleContra = TypeVar("_LifecycleContra", bound=_ManagedStartupLifecycle, contravariant=True)
+_MaterializerContra = TypeVar("_MaterializerContra", bound=PackageMaterializer, contravariant=True)
 _Cleanup = Callable[[], None]
 _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
 
@@ -1726,21 +1729,26 @@ def session_plugin_owner_id(
         return owner_id
 
 
+class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, _PrimaryCo]):
+    def __call__(
+        self, *, lifecycle: _LifecycleContra, package_materializer: _MaterializerContra,
+        state_cleanup: _Cleanup | None, session_owner_id: str, legacy_disabled: bool,
+    ) -> _PrimaryCo | None: ...
+
+
 def prepare_managed_plugin_startup(
     *,
     session_manager: _ManagedStartupSession,
     services: BootstrapServices,
-    package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
-    capability_startup: WorkspaceCapabilityStartup,
+    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
     materializer_type: type[_MaterializerT],
-    resolved_package_materializer: _MaterializerT | None,
     ephemeral_prefix: str,
-    prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None, str], _PrimaryT | None] | None,
+    primary_plugin_id: str,
+    prepare_primary: ManagedPrimaryPreparation[_LifecycleT, _MaterializerT, _PrimaryT],
     read_session_owner_id: Callable[[], str],
-    session_id: str,
     authority_mismatch: Callable[[], Exception],
     read_failure_code: Callable[[BaseException], str | None],
     failure_check: str,
@@ -1754,13 +1762,18 @@ def prepare_managed_plugin_startup(
     _ManagedConfigT, _ManagedPreparationT,
 ] | None:
     """Hand off the original startup lease and temporary root, or recover both."""
+    package_startup = startup.packages
+    capability_startup = startup.capabilities
+    primary_selected = primary_plugin_id in startup.requested_plugins
     if (
         package_startup.factory is not None
         or package_startup.supplied_catalog is not None
-        or (prepare_primary is None and not capability_startup.enabled)
+        or (not primary_selected and not capability_startup.enabled)
     ):
         return None
     package_materializer = package_startup.supplied_materializer
+    resolved_package_materializer = startup.materializer
+    session_id = startup.session_id
     session_persistent = session_manager.persist
     diagnostics_service = services.diagnostics_service
     # Configured settings retain durable Desired State even with a temporary transcript.
@@ -1803,14 +1816,18 @@ def prepare_managed_plugin_startup(
             primary_cleanup, eager_cleanup, deferred_cleanup = share_startup_cleanup(
                 lifecycle.release_owned_process_startup_lease,
                 ephemeral.cleanup,
-                primary=prepare_primary is not None,
+                primary=primary_selected,
                 eager=bool(capability_startup.eager),
                 deferred=bool(capability_startup.deferred),
             )
         lifecycle.complete_startup_recovery()
         primary = (
-            prepare_primary(lifecycle, materializer, primary_cleanup, read_session_owner_id())
-            if prepare_primary is not None
+            prepare_primary(
+                lifecycle=lifecycle, package_materializer=materializer,
+                state_cleanup=primary_cleanup, session_owner_id=read_session_owner_id(),
+                legacy_disabled=primary_plugin_id in package_startup.legacy_disabled,
+            )
+            if primary_selected
             else None
         )
     except BaseException as error:
@@ -2059,6 +2076,7 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     """Inputs selected from one workspace and transcript observation."""
 
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
+    requested_plugins: frozenset[str]
     capabilities: WorkspaceCapabilityStartup
     restore_history: bool
     configuration: _WorkspaceConfigurationCo
@@ -2116,8 +2134,9 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
         history = session.get_entries()
         restore_history = bool(history)
+        requested_plugins = frozenset(requested)
         capabilities = select_workspace_capability_startup(
-            requested=requested, modes=modes, excluded=excluded, may_defer=may_defer,
+            requested=requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
             allow_workspace_tools=has_workspace_tools and no_tools != "all",
             legacy_disabled=self.legacy_disabled, has_history=restore_history,
             read_startup=lambda: read_startup(history),
@@ -2131,7 +2150,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         )
         materializer = self.resolve_materializer(session, materializer_type=materializer_type)
         return CatalogWorkspaceStartup(
-            self, capabilities, restore_history, configuration, startup_tools,
+            self, requested_plugins, capabilities, restore_history, configuration, startup_tools,
             materializer, session.get_header().conversation_id,
         )
 
