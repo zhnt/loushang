@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Session 能力图、插件发布记录和退休
+
+Harness Session 在原构造点绑定基础插件与能力插件发布记录，在原能力图
+准备前取得受管程序集，复用已有证据保护、图发布和退休逻辑。两类发布
+记录由同一 Session 保存，供图提交、恢复回执和退休重试读取。关闭路径用
+原程序集读取端口获取最新状态，保留基础插件、能力插件和沙箱的释放
+顺序。Coding 继续提供插件身份及 LSP 访问投影。
+[Harness Session](../../../../src/loushang/harness/session/agent_product.py)
+[Coding 入口](../../../../src/loushang/coding/session/agent_session.py)
+
+相对 `cac16f60e`，Coding 减 28 行，Harness 增 25 行，全系统生产 Python
+净减 3 行。6 个声明的公开 Session 方法签名一致，包括构造函数。
+Coding 目录内 36,355 行，加目录外归属 521 行为 36,876 行。
+较 `87a5e82bf` 的 main 减少 714 行，较固定基线减 22,591 行，
+距 15,000 行目标还差 21,876 行。
+
+精确基线与候选各通过 4 项真实 Session 用例，覆盖基础插件发布失败回滚、
+LSP 能力图挂载与关闭、工具暂存失败回滚。原发布、退休与基础插件用例
+189 项在两边通过。探针改读 Harness 的私有字段，冻结预期保留原内容。
+Ruff、定向 mypy 与文档检查通过。
+
 ## 普通与恢复启动的工作区准备
 
 普通 Session 和恢复候选从同一生产入口调用 Harness 的 Package Startup
