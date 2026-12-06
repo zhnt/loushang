@@ -538,6 +538,19 @@ Windows 宿主验收另需证据。
 净减 42 行。Coding 目录内 37,181 行，计入目录外 521 行后为 37,702 行，
 较固定基线减 21,765 行，距 15,000 行目标差 22,702 行。
 
+### Fenced Catalog 直接绑定 Store base 与能力插件
+
+普通 Coding Session 由 `SessionStartupCustody` 持有当前 Store base 与已准备的
+能力插件，直接用 `ProductWorkspaceBaseSession` 绑定。联合绑定在同一个 Provider
+构造事务内交付，独立 base 及仅能力插件也沿原有 Binder。原生产路径中的 builtin
+准备对象、Session 对象和 Catalog 中的重复字段退出。公开兼容构造仍在原
+Selected Product Scope 内创建原名义类型。Coding 提供具体 base 类型和产品策略。
+
+相对 `164fce66a`，Coding 减 12 行，Harness 减 32 行，系统生产 Python 净减
+44 行。未新增兼容适配，移除五个旧重导出与私有审批目录转发。Coding 目录
+37,169 行，计入目录外 521 行后为 37,690 行，较固定基线减 21,777 行，
+距 15,000 行目标差 22,690 行。
+
 ### Worker 编解码入口与 SDK 懒加载
 
 `9cf5cf252` 将收据、启动门、原生批准和选用日志切到 Harness 编解码函数的
