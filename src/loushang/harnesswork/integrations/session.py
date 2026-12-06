@@ -11,7 +11,6 @@ from functools import partial
 from typing import (
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Literal,
     Protocol,
     TextIO,
@@ -999,31 +998,30 @@ class SessionWorkHostPort:
         )
 
 
+@dataclass(frozen=True, slots=True)
 class SessionWorkPromptCommands:
     """Bind plain prompt rendering to the original direct and recorded Work routes."""
 
-    _build_renderer: ClassVar[Callable[[TextIO, TextIO], object]]
-    _prepare_session: ClassVar[Callable[[object], Awaitable[object]]]
-    _open_work: ClassVar[_OpenPromptWork]
-    _plain_prompt: ClassVar[Callable[..., Awaitable[int]]]
-    _plain_prompt_plan: ClassVar[Callable[..., Awaitable[int]]]
+    build_renderer: Callable[[TextIO, TextIO], object]
+    prepare_session: Callable[[object], Awaitable[object]]
+    open_work: _OpenPromptWork
+    plain_prompt: Callable[..., Awaitable[int]]
+    plain_prompt_plan: Callable[..., Awaitable[int]]
 
-    @classmethod
     def _bind_host(
-        cls, host: Callable[..., Awaitable[int]], *,
+        self, host: Callable[..., Awaitable[int]], *,
         runtime: object, session: object, stdout: TextIO, stderr: TextIO,
         verbose: bool, dispose: bool,
     ) -> Callable[..., Awaitable[int]]:
         return partial(
             host,
-            runtime=runtime, renderer=cls._build_renderer(stdout, stderr),
-            prepare=partial(cls._prepare_session, session),
+            runtime=runtime, renderer=self.build_renderer(stdout, stderr),
+            prepare=partial(self.prepare_session, session),
             stderr=stderr, verbose=verbose, dispose=dispose,
         )
 
-    @classmethod
     async def run_prompt_command(
-        cls,
+        self,
         *,
         runtime: Any,
         session: Any,
@@ -1047,8 +1045,8 @@ class SessionWorkPromptCommands:
         dispose: bool = True,
     ) -> int:
         """Run one prompt with the selected renderer and Work recording policy."""
-        host = cls._bind_host(
-            cls._plain_prompt, runtime=runtime, session=session,
+        host = self._bind_host(
+            self.plain_prompt, runtime=runtime, session=session,
             stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
         )
         first_turn = SessionWorkTurn(
@@ -1066,12 +1064,11 @@ class SessionWorkPromptCommands:
         )
         return await SessionWorkHostPort.run_prompt(
             host, session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
-            event_log=work_event_log, work_runtime=work_runtime, open_work=cls._open_work,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
         )
 
-    @classmethod
     async def run_prompt_plan_command(
-        cls,
+        self,
         *,
         runtime: Any,
         session: Any,
@@ -1084,13 +1081,13 @@ class SessionWorkPromptCommands:
         dispose: bool = True,
     ) -> int:
         """Render the prepared plan while Work retains the plan submission."""
-        host = cls._bind_host(
-            cls._plain_prompt_plan, runtime=runtime, session=session,
+        host = self._bind_host(
+            self.plain_prompt_plan, runtime=runtime, session=session,
             stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
         )
         return await SessionWorkHostPort.run_prompt_plan(
             host, session=session, turns=turns,
-            event_log=work_event_log, work_runtime=work_runtime, open_work=cls._open_work,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
         )
 
 
