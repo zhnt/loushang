@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted Session 桥接与原始 Resume 查询
+
+AppHost 的现有会话控制同时持有具名 Hosted Session 桥接和 Resume 输入
+查询。Coding 保留产品 Goal 读入与旧 SDK 重导出。查询继续通过原作用域
+检查、Transcript 记录映射和关闭门。两个旧会话类型的签名、模块、pickle
+以及查询注解与日志名称对照一致。[会话控制](../../../../src/loushang/apphost/integrations/session_control.py)
+
+相对 `b185ee9d2`，Coding 减 38 行、AppHost 增 50 行、生产 Python 净增
+12 行。Coding 目录内 28,916 行，加目录外 521 行共 29,437 行，较基线少
+30,030 行，距目标差 14,437 行。
+
+交付验证同时定位到会话发布尚未装配时的清理回归。共享 Session 将未装配
+的发布对象和读者初始化为空状态，保留底层原始失败及沙箱关闭顺序。主线
+三个原测试通过，交付提交在相同三个用例均因缺少发布读者提前终止。修复
+候选的清理和冻结发布回归共 123 项通过。
+
 ## Hosted 快照与事件契约
 
 AppHost 的现有投影组件同时持有快照、事件的记录定义和入参检查。
