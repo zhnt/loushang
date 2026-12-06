@@ -12648,7 +12648,7 @@ Coding supplies the Arch shape, bound root inspection, input limits and
 snapshot schema. The old Coding preview class has exited. The native
 regressions call the bound target reader directly.
 [Harness target reader](../../../../src/loushang/harness/package_product/_private_data_custody.py)
-[Coding Arch target profile](../../../../src/loushang/coding/package/private_data_windows_preview.py)
+[Coding Arch target profile](../../../../src/loushang/harness/package_product/_coding_windows_private_target.py)
 
 The fenced Coding CLI passes one unchanged Product profile to the Harness
 install, update and removal routes. The old forwarding functions, their

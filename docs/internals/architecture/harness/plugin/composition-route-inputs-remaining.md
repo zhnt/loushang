@@ -33,7 +33,7 @@
 两处 B 配置调用相同，仍不等于其整段准备过程是纯函数：
 
 1. 保留“已由原分支选定的能力 → 配置值”的职责；desired enabled/disabled、base/external-data 选择及 snapshot 捕获仍由原 owner 决定。
-2. 保留原 LSP → Arch 求值顺序，只有选中 Arch 时才准备它的私有根。`prepare_coding_product_arch_private_data_root` [109–173 行](../../../../../src/loushang/coding/package/installation_private_data.py#L109) 会检查安装/Session 身份、捕获当前选择并创建目录；Windows 还绑定目录身份、设置 ACL 后重新捕获，不是纯 Path 拼接。
+2. 保留原 LSP → Arch 求值顺序，只有选中 Arch 时才准备它的私有根。`prepare_coding_product_arch_private_data_root` [私有根准备入口](../../../../../src/loushang/harness/package_product/_coding_private_installation.py#L80) 会检查安装/Session 身份、捕获当前选择并创建目录；Windows 还绑定目录身份、设置 ACL 后重新捕获，不是纯 Path 拼接。
 3. 临时目录和 cleanup 凭据仍由原调用分支持有；不把目录准备提前到 LSP 配置校验之前，不改变失败前缀或关闭责任。
 4. 选一个原 bootstrap 内的私有函数或原 Coding 适配模块即可；不提升为公共 facade、配置注册表或 Harness policy engine。若必须增加一组新回调、方案开关或跨调用缓存才能复用，应重新评估收益。
 5. 后续验收先复用现有 bootstrap、hosted/Store 和 LSP/Arch 配置用例，再仅补必要的构造顺序、路径准备次数、字段与异常轨迹差分；不重跑已交付 Goal 试验，不扩大 PR gate。具体接口与验收包属于后续专项设计，本轮不预定。

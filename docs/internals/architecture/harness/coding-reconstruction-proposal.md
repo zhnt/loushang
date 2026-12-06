@@ -170,7 +170,7 @@ Harness 核心继续不依赖 Coding、HarnessWork/Method、AppService/AppHost�
 | --- | --- | --- |
 | entry existence | [Coding backup](../../../../src/loushang/coding/package/private_data_backup.py#L616)、deletion owner、Harness POSIX snapshot/materialization | 同一 `stat(dir_fd, follow_symlinks=False)`；只共享观察，不授予路径操作权 |
 | link/reparse | [Coding lifecycle](../../../../src/loushang/coding/plugin_manager/lifecycle.py#L2100)与[Harness Journal](../../../../src/loushang/harness/journal/jsonl.py#L1229) | 共享分类，原错误/准入留原 owner |
-| deletion receipt / tombstone | [POSIX Journal](../../../../src/loushang/coding/package/private_data_deletion_journal.py#L181)、[Windows transaction](../../../../src/loushang/coding/package/private_data_windows_deletion_journal.py#L139)及两处 tombstone 派生 | 共享纯记录查询/身份；锁、事务活性和持久名称不变 |
+| deletion receipt / tombstone | [POSIX Journal](../../../../src/loushang/coding/package/private_data_deletion_journal.py#L181)、[Windows transaction](../../../../src/loushang/harness/package_product/_coding_windows_private_deletion_journal.py#L126)及两处 tombstone 派生 | 共享纯记录查询/身份；锁、事务活性和持久名称不变 |
 | method descriptor | [Hosted application](../../../../src/loushang/coding/hosted/application.py#L901)、[AppHost composition](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py#L548) | 共用轻量验证机制；Product 端口要求保留 |
 | stream TTY probe | [Coding CLI](../../../../src/loushang/coding/cli/__main__.py#L24)与[Harness host](../../../../src/loushang/harness/host/product_host.py#L321) | 复用原机制，同时保留早期启动的轻量导入约束 |
 | Provider exact mapping | [Arch](../../../../src/loushang/coding/arch/_provider_api.py#L571)与[LSP](../../../../src/loushang/coding/lsp/_provider_api.py#L473) | 算法相同，`_reject` 的领域异常不同；通过已有边界校验/错误投影统一 |
