@@ -270,6 +270,8 @@ class ScopeTests(unittest.TestCase):
             "src/loushang/coding/package/pre_b_snapshot.py",
             "src/loushang/harness/package_product/_coding_private_installation.py",
             "src/loushang/coding/package/legacy_windows_receipt.py",
+            "src/loushang/harness/package_product/_coding_legacy_snapshot_member.py",
+            "src/loushang/harness/package_product/_coding_legacy_local_acceptance.py",
             "src/loushang/coding/package/external_worker_wheel.py",
             "src/loushang/coding/cli/package_cutover.py",
             "tests/coding/test_package_windows_pre_b_snapshot.py",
