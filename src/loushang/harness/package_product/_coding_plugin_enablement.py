@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import AbstractContextManager
 from contextlib import nullcontext as nullcontext
 from dataclasses import dataclass, field
+from typing import Literal
 
 from loushang.harness.config.agent._legacy_compatibility import (
     LegacyPluginCompatibilityRegistry as _ConfigLegacyPluginCompatibilityRegistry,
@@ -40,7 +41,7 @@ from loushang.harness.sdk_surface import _restore_identity
 
 CODING_PRODUCT_ID = "coding"
 _LAYOUT_REQUIRED = "Coding Plugin lifecycle layout is required"
-_MEMBERSHIP_INSTALLATION_SCOPE = "workspace"
+_MEMBERSHIP_INSTALLATION_SCOPE: Literal["workspace"] = "workspace"
 _COMPATIBILITY_CACHE_ATTRIBUTE = (
     "_loushang_coding_plugin_enablement_compatibility_writer"
 )
@@ -182,9 +183,9 @@ for _value in (
     _restore_identity(
         _value, __name__, "loushang.coding.plugin_enablement_compatibility", _seen_exports
     )
-for _value in (
+for _lifecycle_export in (
     project_coding_plugin_enablement_compatibility,
     _capture_existing_plugin_enablement_state,
     _private_state_read_error,
 ):
-    _restore_identity(_value, __name__, "loushang.coding._plugin_lifecycle", _seen_exports)
+    _restore_identity(_lifecycle_export, __name__, "loushang.coding._plugin_lifecycle", _seen_exports)

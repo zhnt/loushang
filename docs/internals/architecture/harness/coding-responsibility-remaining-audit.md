@@ -9,8 +9,8 @@ desired 与 migration 日志，现有 Config registry 持有设置所有者缓�
 CLI 与启动选择继续由 Coding 提供。旧扁平和组件路径指向同一模块，生命周期
 门面保留三个原绑定。[兼容协调绑定](../../../../src/loushang/harness/package_product/_coding_plugin_enablement.py)
 
-相对 `b0e37a295`，Coding 减 160 行，Harness 增 190 行，生产 Python 净增
-30 行。兼容适配为两条路由及三个生命周期重导出。目录内 29,085 行，加目录外
+相对 `b0e37a295`，Coding 减 160 行，Harness 增 191 行，生产 Python 净增
+31 行。兼容适配为两条路由及三个生命周期重导出。目录内 29,085 行，加目录外
 521 行共 29,606 行，较固定基线少 29,861 行，距目标差 14,606 行。
 六个原接口的签名、类型注解、名义模块及 pickle 往返对照一致。Harness
 实现可独立冷导入。Windows 原生目录身份与锁行为仍需既有平台路线验收。
