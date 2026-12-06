@@ -1,5 +1,27 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 载荷、原生定位与登记修复记录
+
+普通 Linux 和 Windows Worker 待处理操作、历史证据验证及启动门控恢复直接
+使用 Harness Package Product 持有的载荷、定位、孤儿恢复和登记修复记录。
+Linux 载荷继续用同一个存储合同，登记修复继续复用原无效果结清匹配逻辑。
+Coding 保留平台和产品选择、现有公开入口与仍使用的持久化身份。
+[Package Product 记录](../../../../src/loushang/harness/package_product/_worker_payload_records.py)
+[Linux 待处理入口](../../../../src/loushang/coding/package/product_worker_pending_host.py)
+[Windows 待处理入口](../../../../src/loushang/coding/package/product_worker_windows_pending_host.py)
+[启动门控恢复](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+
+相对 `a6be1f58d`，`6b75681ea` 中 Coding 净减 128 行，Harness 增 243 行，
+系统生产 Python 净增 115 行。17 项迁移对象共用原兼容身份，前后通过冷加载
+对照核实名义类型、签名、运行时注解、记录字段和 pickle 往返。
+Coding 目录内 36,227 行，目录外归属 521 行，共 36,748 行。
+较 `87a5e82bf` 的 main 减少 842 行，较固定基线减少 22,719 行，
+距 15,000 行目标还差 21,748 行。
+
+候选 525 项定向兼容与恢复用例通过。唯一失败为登记恢复的冻结 API 快照，
+精确基线同一项也失败，实际签名对照一致。Ruff、十个模块的定向 mypy
+和文档检查通过。Windows 载荷捕获在 Linux 上复核，Windows 原生验收仍开放。
+
 ## Continuity 屏幕引用边界与上一批架构复测
 
 HarnessTUI 的屏幕启动只依赖提供 `StableContinuityReference` 的端口。
