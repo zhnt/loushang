@@ -27,7 +27,6 @@ from loushang.harness.session.bootstrap_construction import (
     CatalogWorkspaceStartup,
     ManagedCapabilityStartupState,
     ManagedPluginStartup,
-    PackageStartupSelection,
     prepare_managed_plugin_startup,
     resolve_session_plugin_lifecycle_layout,
     session_plugin_owner_id,
@@ -70,8 +69,7 @@ session_plugin_lifecycle_layout = partial(
 
 
 def prepare_managed_plugins(
-    package_startup: PackageStartupSelection[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer],
-    startup: CatalogWorkspaceStartup[CodingPackageMaterializer, object],
+    startup: CatalogWorkspaceStartup[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer, object],
     *,
     session_manager: SessionManager,
     services: BootstrapServices,
@@ -92,7 +90,7 @@ def prepare_managed_plugins(
             configurations=configurations,
             package_materializer=materializer,
             lifecycle=lifecycle,
-            legacy_disabled_plugin_ids=package_startup.legacy_disabled,
+            legacy_disabled_plugin_ids=startup.packages.legacy_disabled,
             session_owner_id=state.session_owner_id,
             management_state_cleanup=state.management_cleanup,
             state_root=state.state_root,
@@ -106,7 +104,7 @@ def prepare_managed_plugins(
     message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
     return prepare_managed_plugin_startup(
         session_manager=session_manager, services=services,
-        package_startup=package_startup,
+        package_startup=startup.packages,
         capability_startup=startup.capabilities,
         resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
         resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,

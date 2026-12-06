@@ -663,7 +663,6 @@ def _create_agent_session(
         admission_failure=CodingResourceCatalogAdmissionError,
         workspace_startup=startup,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-        package_startup=package_startup,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None

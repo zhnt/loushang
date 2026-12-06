@@ -2058,9 +2058,10 @@ class _OrdinaryWorkerStartup:
 
 
 @dataclass(frozen=True, slots=True)
-class CatalogWorkspaceStartup(Generic[_MaterializerT, _WorkspaceConfigurationCo]):
+class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo]):
     """Inputs selected from one workspace and transcript observation."""
 
+    packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
     capabilities: WorkspaceCapabilityStartup
     restore_history: bool
     configuration: _WorkspaceConfigurationCo
@@ -2112,7 +2113,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
             [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
         materializer_type: type[_MaterializerT],
-    ) -> CatalogWorkspaceStartup[_MaterializerT, _ConfigurationT]:
+    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT]:
         """Admit capability effects before resolving Tool and Package inputs."""
         hosted_workspace = session._hosted_workspace
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
@@ -2133,7 +2134,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         )
         materializer = self.resolve_materializer(session, materializer_type=materializer_type)
         return CatalogWorkspaceStartup(
-            capabilities, restore_history, configuration, startup_tools,
+            self, capabilities, restore_history, configuration, startup_tools,
             materializer, session.get_header().conversation_id,
         )
 
@@ -2427,9 +2428,8 @@ class SessionStartupCustody(
     max_manifest_files: int
     max_manifest_bytes: int
     admission_failure: type[ResourceCatalogAdmissionError]
-    workspace_startup: CatalogWorkspaceStartup[_MaterializerT, object] = field(repr=False)
+    workspace_startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object] = field(repr=False)
     exact_tool_names: frozenset[str]
-    package_startup: PackageStartupSelection[_CatalogPolicyT, _MaterializerT] = field(repr=False)
     disabled_source_policy: _CatalogPolicyT
     initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int]
@@ -2652,10 +2652,10 @@ class SessionStartupCustody(
             )
         if (
             base is not None and seed is None
-            and (not refresh or self.package_startup.source_policy.include_package_resources)
+            and (not refresh or self.workspace_startup.packages.source_policy.include_package_resources)
         ):
             raise self.admission_failure(("product_selected_package_missing",))
-        supplied = self.package_startup.supplied_catalog
+        supplied = self.workspace_startup.packages.supplied_catalog
         if supplied is not None and (not refresh or base is None):
             if not refresh and prepare_capabilities is not None:
                 raise self.admission_failure(("peer_product_compilation",))
@@ -2755,7 +2755,9 @@ class SessionStartupCustody(
             product_snapshot_resources=resources,
             package_admission_now=evaluated_at,
             clock=clock,
-            source_policy=self.package_startup.source_policy if source_policy is None else source_policy,
+            source_policy=(
+                self.workspace_startup.packages.source_policy if source_policy is None else source_policy
+            ),
         )
 
     def _build_fenced_catalog_adapter(
@@ -2774,7 +2776,7 @@ class SessionStartupCustody(
                 disabled_composition = external.product_composition
             elif (preparation := self.preparation) is not None:
                 disabled_composition = preparation.product_composition
-        policy = self.package_startup.source_policy
+        policy = self.workspace_startup.packages.source_policy
         if base is None:
             policy = (
                 (enabled_data_policy or policy)
@@ -2961,7 +2963,7 @@ class SessionStartupCustody(
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
                 tool_modes=tool_modes,
-                worker_startup=self.package_startup.worker, worker_preparer=worker_preparer,
+                worker_startup=self.workspace_startup.packages.worker, worker_preparer=worker_preparer,
                 make_worker_tool=make_worker_tool, registry=registry,
                 construct=construct, finish=finish,
             )
@@ -3217,8 +3219,7 @@ class SessionStartupCustody(
         construct: Callable[..., _StartupResultT],
         *,
         prepare_managed: Callable[
-            [PackageStartupSelection[_CatalogPolicyT, _MaterializerT],
-             CatalogWorkspaceStartup[_MaterializerT, object]],
+            [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object]],
             _ManagedCatalogStartup[
                 _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
             ] | None,
@@ -3235,7 +3236,7 @@ class SessionStartupCustody(
     ) -> _StartupResultT:
         """Construct and publish through this Catalog's original rollback custody."""
         startup = self.workspace_startup
-        self.managed = prepare_managed(self.package_startup, startup)
+        self.managed = prepare_managed(startup)
         try:
             prepare_capabilities = (
                 partial(
@@ -3246,7 +3247,7 @@ class SessionStartupCustody(
                 )
                 if self.workspace_startup.capabilities.eager else None
             )
-            base_plugin_id = self.package_startup.base_plugin_id
+            base_plugin_id = startup.packages.base_plugin_id
             prepare_fenced = (
                 partial(
                     self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
@@ -3278,7 +3279,7 @@ class SessionStartupCustody(
                 selected_plugin_packages=selected_plugin_packages,
                 services=self.services,
                 package_materializer=startup.materializer,
-                package_product_runtime_factory=self.package_startup.factory,
+                package_product_runtime_factory=startup.packages.factory,
                 tools=startup.tools.construction_tools,
                 tool_registry=startup.tools.registry,
                 append_system_prompt=startup.tools.append_system_prompt,
