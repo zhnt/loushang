@@ -11,6 +11,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar
 
+from loushang.harness.sdk_surface import _restore_module_identities
+
+from ._lsp_model import LspServerDefinition
 from .language_server_config import (
     LSP_SERVER_DEFINITION_FIELDS,
     LanguageServerDefinition,
@@ -21,6 +24,34 @@ from .language_server_config import (
 LspAdmissionState = Literal["admitted", "disabled", "rejected", "unavailable"]
 ExecutableResolver = Callable[[str, Mapping[str, str]], str | None]
 ConfigPath = str | Path | Literal[False] | None
+
+@dataclass(frozen=True, slots=True)
+class LspAdmissionRecord:
+    definition_id: str
+    source: str
+    state: LspAdmissionState
+    detail: str
+    executable: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LspCatalogSnapshot:
+    """One immutable workspace catalog with its admission facts."""
+
+    generation: str
+    definitions: tuple[LspServerDefinition, ...]
+    records: tuple[LspAdmissionRecord, ...]
+
+    @property
+    def admitted_count(self) -> int:
+        return len(self.definitions)
+
+
+_restore_module_identities(
+    {"LspAdmissionRecord": LspAdmissionRecord, "LspCatalogSnapshot": LspCatalogSnapshot},
+    __name__, "loushang.coding.lsp.discovery",
+)
+
 
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
 _ConfigurationT = TypeVar("_ConfigurationT")
