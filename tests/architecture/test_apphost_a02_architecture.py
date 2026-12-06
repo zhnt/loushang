@@ -236,8 +236,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/managed/service.py'),
         Path('src/loushang/coding/hosted/macos_service.py'),
         Path('src/loushang/coding/hosted/canary.py'),
-        Path('src/loushang/apphost/integrations/_coding_explicit_composition.py'),
-        Path('src/loushang/apphost/integrations/_coding_explicit_product.py'),
+        Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
