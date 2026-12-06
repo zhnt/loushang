@@ -117,19 +117,12 @@ def test_G17_COMMAND_is_one_optional_product_composition_with_fixed_dependencies
             elif node.module.startswith("loushang."):
                 project_imports.add(node.module)
     expected_imports = {
+        "loushang.apphost.integrations._foreground_client_control",
         "loushang.apphost.launcher", "loushang.appserver.protocol",
         "loushang.apphost.integrations._foreground_launch",
-        "loushang.appserver.protocol.connection_profile",
-        "loushang.hosting.contracts", "loushang.hosting.runtime",
         "loushang.harnesstui.mux.shell", "loushang.harnesstui.mux.terminal",
-        # Hosted and Embedded clients share the same Markdown presentation.
-        "loushang.harnesstui.conversation.theme",
         'loushang.coding.hosted.bootstrap',
     }
-    # A180: accept the migrated exact imports as well as the original source.
-    control = "loushang.apphost.integrations._foreground_client_control"
-    if control in project_imports:
-        expected_imports |= {control, "loushang.appserver.client"}
     assert project_imports == expected_imports
     for entry in (
         "src/loushang/coding/cli/__main__.py", "src/loushang/coding/cli/application.py", "src/loushang/coding/ui/cli.py",

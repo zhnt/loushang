@@ -13,9 +13,11 @@ from types import SimpleNamespace
 import pytest
 
 from loushang.apphost.integrations._foreground_client_control import _LaunchPreparation
+from loushang.apphost.integrations._foreground_launch import (
+    build_foreground_execution_child_request,
+)
 from loushang.coding.cli.hosted_client import (
     CodingHostedTuiCommandV1,
-    _launch_request,
     main,
 )
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
@@ -24,6 +26,12 @@ from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 def _launch(root):
     return CodingHostedLaunchV1(
         root, root / "application", "coding.default", root / "cwd", root / "home"
+    )
+
+
+def _request(root):
+    return build_foreground_execution_child_request(
+        _launch(root), module="loushang.coding.cli.hosted",
     )
 
 
@@ -51,8 +59,20 @@ def test_G17_COMMAND_help_describe_and_non_tty_have_no_state_effects(tmp_path, c
     assert not tuple(tmp_path.iterdir())
 
 
-def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_path):
-    request = _launch_request(_launch(tmp_path))
+def test_G17_ADMISSION_request_preserves_venv_and_uses_isolated_fixed_child(tmp_path, monkeypatch):
+    from loushang.apphost import launcher
+    from loushang.hosting import runtime
+
+    requests = []
+
+    def record_request(request, **_options):
+        requests.append(request)
+        return SimpleNamespace()
+
+    monkeypatch.setattr(launcher, "HostedForegroundClientV1", record_request)
+    monkeypatch.setattr(runtime, "create_process_host", lambda **_options: object())
+    CodingHostedTuiCommandV1(_launch(tmp_path))
+    (request,) = requests
     assert request.argv[:4] == (
         sys.executable, "-I", "-m", "loushang.coding.cli.hosted"
     )
@@ -65,7 +85,7 @@ def test_G17_ADMISSION_preparation_rejects_changed_complete_request(tmp_path, fi
     from loushang.hosting.contracts import ProcessStderrMode
 
     async def scenario():
-        request = _launch_request(_launch(tmp_path))
+        request = _request(tmp_path)
         port = _LaunchPreparation(request)
         changes = {
             "argv": (*request.argv, "--describe"),
@@ -86,9 +106,17 @@ def test_G17_ADMISSION_preparation_rejects_changed_complete_request(tmp_path, fi
     asyncio.run(scenario())
 
 
-def test_G17_COMMAND_budget_exhausted_before_construction_cannot_start_host(tmp_path):
+def test_G17_COMMAND_budget_exhausted_before_construction_cannot_start_host(tmp_path, monkeypatch):
     import time
 
+    from loushang.apphost.integrations import _foreground_client_control
+
+    def unexpected_request(*_args, **_kwargs):
+        pytest.fail("an expired startup may not build a process request")
+
+    monkeypatch.setattr(
+        _foreground_client_control, "build_foreground_execution_child_request", unexpected_request,
+    )
     with pytest.raises(TimeoutError):
         CodingHostedTuiCommandV1(_launch(tmp_path), started_at=time.monotonic() - 31)
 
@@ -335,7 +363,7 @@ def test_G17_ADMISSION_changed_executable_identity_is_rejected_at_spawn_check(tm
     async def scenario():
         executable = tmp_path / "admitted-python"
         executable.write_bytes(b"original")
-        request = _launch_request(_launch(tmp_path))
+        request = _request(tmp_path)
         request = replace(request, argv=(str(executable), *request.argv[1:]))
         port = _LaunchPreparation(request)
         prepared = await port.prepare(request)
