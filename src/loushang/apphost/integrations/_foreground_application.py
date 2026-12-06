@@ -9,9 +9,9 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar
+from typing import TYPE_CHECKING, Generic, Literal, Protocol, Self, TypeVar, cast
 
-from loushang.appservice import HostedSessionResolverV1
+from loushang.appservice import HostedSessionPortV1, HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     HostedSessionDiscoveryPortV1,
@@ -19,8 +19,12 @@ from loushang.appservice.discovery_ports import (
     require_admitted_scopes,
     require_discovery_context,
 )
+from loushang.appservice.execution_ports import HostedExecutionPortV1
+from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.goal import HostedGoalPortV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.appservice.method_work import HostedMethodWorkPortV1
 from loushang.appservice.ports import HostedWorkspacePort
 from loushang.foundation._owned_tasks import _join_failure_first
 
@@ -60,6 +64,45 @@ if TYPE_CHECKING:
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_catalog import CanonicalTranscriptScope
+
+
+_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
+
+
+def _execution_port_selector(
+    port_type: type[_ExecutionPortT],
+) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
+    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
+        return port if isinstance(port, port_type) else None
+
+    return select
+
+
+def _bind_hosted_execution_profile(
+    application_id: str,
+    port: (
+        Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
+        | type[HostedExecutionPortV1]
+    ),
+    *,
+    service_instance_id: str | None,
+    limits: ExecutionLimitsV1,
+    scoped_work: Literal["method", "goal"] | None = None,
+) -> HostedExecutionServiceBindingV1:
+    """Bind an explicit application profile to the same Session for all its ports."""
+    select = _execution_port_selector(port) if isinstance(port, type) else port
+    method = (
+        cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
+        if scoped_work == "method" else None
+    )
+    goal = (
+        cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
+        if scoped_work == "goal" else None
+    )
+    return HostedExecutionServiceBindingV1._for_profile(
+        application_id, select, service_instance_id=service_instance_id, limits=limits,
+        select_work_port=method, select_goal_port=goal,
+    )
 
 
 class _ForegroundCatalogScopes(Protocol):

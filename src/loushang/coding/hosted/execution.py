@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+    _execution_port_selector,
+)
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
     _ForegroundExecutionPublication,
@@ -23,7 +27,6 @@ from loushang.apphost.integrations.session_product import (
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import (
     HostedExecutionServiceBindingV1,
-    _execution_port_selector,
 )
 
 from ._execution_work import (
@@ -104,7 +107,7 @@ def create_coding_execution_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(),
 ) -> HostedExecutionServiceBindingV1:
     """Explicit composition selection; create a fresh value per application instance."""
-    return HostedExecutionServiceBindingV1._for_profile(
+    return _bind_hosted_execution_profile(
         application_id, _select_coding_execution_port,
         service_instance_id=service_instance_id, limits=limits,
     )
