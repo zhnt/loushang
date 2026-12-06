@@ -1,5 +1,27 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Resume 保留操作的交付
+
+原生 Resume 仍从 `AgentSessionRuntime.prepare_resume_continuation` 进入，
+由原 Session lifecycle 持有候选。Harness 现在也持有交付句柄的消费、取消、
+已提交首条输入的运行入口及消费状态投影。Coding 保留原具名返回类型和
+审批、效果结清等产品输入。交付仍交给原 runtime 检查当前 Session、
+操作归属与事件循环。
+[Coding 入口](../../../../src/loushang/coding/runtime/agent_session_runtime.py)
+[Harness 交付](../../../../src/loushang/harness/session/agent_product_runtime.py)
+
+相对 `fd10245cb`，`2beeb0cb0` 中 Coding 减 19 行、Harness 增 16 行，
+系统生产 Python 净减 3 行。合计目录内 37,039 行，目录外归属 521 行，
+候选共 37,560 行。较固定基线少 21,907 行，距 15,000 行目标仍有
+22,560 行。公开准备入口、返回对象构造签名和字段顺序的实测一致。
+使用替身字段的两种 pickle 协议也得到相同字节并可回读。
+
+前后相同的本地 Linux 用例各通过 74 项，涵盖 37 项 Resume 运行和规划
+回归、37 条冻结轨迹。回归覆盖候选交付、拒绝、取消、关闭失败、错误 Root、
+清理重试和首条输入的运行。另有 3 项既有架构检查通过，定向 Ruff、mypy
+和文档检查通过。证据来自本地非 live、跳过 host-runtime 的路线，P1–P4
+整体验收仍在进行。
+
 ## CLI 启动与运行前操作
 
 以合并后的 `87a5e82bf` 为切点，普通 CLI 与首屏启动使用同一个
