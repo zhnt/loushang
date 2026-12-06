@@ -73,6 +73,9 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PublishedCapabilityComposition,
 )
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    read_plugin_management_changes,
+)
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
     CapabilityWorkspacePolicy,
@@ -283,10 +286,7 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
     def evaluate_management_changes(
         self,
     ) -> Mapping[str, CodingPluginManagementChange]:
-        return {
-            plugin_id: lease.evaluate_management_change()
-            for plugin_id, lease in self.management_leases.items()
-        }
+        return read_plugin_management_changes(self.management_leases)
 
 
 @dataclass(slots=True)

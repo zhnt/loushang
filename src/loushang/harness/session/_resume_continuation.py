@@ -129,7 +129,6 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
         _ManagedBaseRuntime,
-        _ManagedCapabilitySelection,
     )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
@@ -1562,7 +1561,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _prepare_resource_refresh(self) -> None:
         self._session_plugin_restart.require_management_current(
-            cast("_ManagedCapabilitySelection | None", self._read_prepared_capabilities()),
+            self._read_prepared_capabilities(),
             self._read_prepared_legacy_base(),
             record=self._record_runtime_diagnostic,
         )

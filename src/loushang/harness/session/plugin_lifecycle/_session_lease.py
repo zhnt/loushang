@@ -49,6 +49,20 @@ class _ManagementChange(Protocol):
     def diagnostic_details(self) -> dict[str, object]: ...
 
 
+_ChangeT = TypeVar("_ChangeT", bound=_ManagementChange, covariant=True)
+
+
+class _ManagementChangeReader(Protocol[_ChangeT]):
+    def evaluate_management_change(self) -> _ChangeT: ...
+
+
+def read_plugin_management_changes(
+    leases: Mapping[str, _ManagementChangeReader[_ChangeT]],
+) -> dict[str, _ChangeT]:
+    """Read every pinned capability lease before selecting a restart diagnostic."""
+    return {plugin_id: lease.evaluate_management_change() for plugin_id, lease in leases.items()}
+
+
 def plugin_management_restart_diagnostic(
     *,
     capability_changes: Mapping[str, _ManagementChange],
@@ -81,7 +95,8 @@ def plugin_management_restart_diagnostic(
 
 
 class _ManagedCapabilitySelection(Protocol):
-    def evaluate_management_changes(self) -> Mapping[str, _ManagementChange]: ...
+    @property
+    def management_leases(self) -> Mapping[str, _ManagementChangeReader[_ManagementChange]]: ...
 
 
 class _ManagedBaseSelection(Protocol):
@@ -149,7 +164,10 @@ class SessionPluginRestartPolicy:
     ) -> None:
         capability_code = f"{self.code_prefix}_capability_management_restart_required"
         restart = plugin_management_restart_diagnostic(
-            capability_changes=capabilities.evaluate_management_changes() if capabilities is not None else {},
+            capability_changes=(
+                read_plugin_management_changes(capabilities.management_leases)
+                if capabilities is not None else {}
+            ),
             read_base_change=base.evaluate_management_change if base is not None else None,
             base_plugin_id=self.base_plugin_id,
             capability_code=capability_code,
@@ -265,6 +283,9 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
     _session_owner_lease: LeaseT = field(repr=False)
     _closed: bool = field(default=False, init=False, repr=False)
     _membership_policy: ClassVar[_MembershipPolicy]
+
+    def evaluate_management_change(self) -> _PluginManagementChangeFields:
+        return self._project_management_change(_PluginManagementChangeFields)
 
     def _project_management_change(
         self, result_type: type[_ManagementChangeT],
