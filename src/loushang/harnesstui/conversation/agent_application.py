@@ -151,7 +151,6 @@ from loushang.tui.prompt import run_non_interactive_prompt_loop
 from loushang.tui.transcript import DisplayRecord
 
 if TYPE_CHECKING:
-    from loushang.harness.continuity.hub import ContinuityHub
     from loushang.harness.session import AgentProductSession
     from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -260,9 +259,13 @@ class AgentScreenControls(Generic[SurfaceT]):
     sdk_preparation: _ScreenSdkPreparation
 
 
+class _ContinuityReferenceSource(Protocol):
+    def reference(self) -> StableContinuityReference: ...
+
+
 class _ScreenContinuityComposition(Protocol):
     @property
-    def hub(self) -> ContinuityHub: ...
+    def hub(self) -> _ContinuityReferenceSource: ...
 
 
 class AgentScreenSessionBinding:

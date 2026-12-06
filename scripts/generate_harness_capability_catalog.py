@@ -24,6 +24,8 @@ from loushang.harness.capabilities.contracts import (  # noqa: E402
 
 SymbolRef = str
 ConsumerRole = tuple[SymbolRef, tuple[SymbolRef, ...]]
+_WORKER_PROFILE_MODULE = "loushang.harness.worker.facet_owner"
+_WORKER_QUERY_MODULE = "loushang.coding.package.product_worker_query_consumer"
 
 
 @dataclass(frozen=True)
@@ -609,6 +611,7 @@ def _discover_definition_refs() -> frozenset[SymbolRef]:
             if isinstance(node, ast.Call) and _call_name(node.func) in call_names
         }
         declared: set[int] = set()
+        worker_profiles: set[str] = set()
         for node in tree.body:
             value: ast.expr | None
             targets: tuple[ast.expr, ...]
@@ -618,6 +621,19 @@ def _discover_definition_refs() -> frozenset[SymbolRef]:
                 value, targets = node.value, (node.target,)
             else:
                 continue
+            # The query profile owns construction; Coding exports its exact definition.
+            if module == _WORKER_QUERY_MODULE:
+                if isinstance(value, ast.Call) and _call_name(value.func) == "WorkerSymbolQueryProfile":
+                    worker_profiles.update(target.id for target in targets if isinstance(target, ast.Name))
+                if (
+                    isinstance(value, ast.Attribute)
+                    and value.attr == "definition"
+                    and isinstance(value.value, ast.Name)
+                    and value.value.id in worker_profiles
+                ):
+                    discovered.update(
+                        f"{module}:{target.id}" for target in targets if isinstance(target, ast.Name)
+                    )
             if (
                 not isinstance(value, ast.Call)
                 or _call_name(value.func) not in call_names
@@ -629,6 +645,8 @@ def _discover_definition_refs() -> frozenset[SymbolRef]:
                 for target in targets
                 if isinstance(target, ast.Name)
             )
+        if module == _WORKER_PROFILE_MODULE:
+            declared.update(_worker_profile_definition_calls(tree))
         if undeclared := calls.keys() - declared:
             lines = sorted(calls[identity].lineno for identity in undeclared)
             raise RuntimeError(
@@ -636,6 +654,21 @@ def _discover_definition_refs() -> frozenset[SymbolRef]:
                 f"{path.relative_to(ROOT)}:{lines}"
             )
     return frozenset(discovered)
+
+
+def _worker_profile_definition_calls(tree: ast.Module) -> tuple[int, ...]:
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "WorkerSymbolQueryProfile":
+            for method in node.body:
+                if isinstance(method, ast.FunctionDef) and method.name == "__post_init__":
+                    return tuple(
+                        id(statement.value)
+                        for statement in method.body
+                        if isinstance(statement, ast.Assign)
+                        and isinstance(statement.value, ast.Call)
+                        and _call_name(statement.value.func) == "CapabilityDefinition"
+                    )
+    return ()
 
 
 def _parts(reference: SymbolRef) -> tuple[str, str]:
