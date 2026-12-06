@@ -511,7 +511,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [session_manager.py](../../../../src/loushang/coding/session/manager.py) | C03 | 1,403 | M | A218完整应用四操作绑定归原Transcript；保Code双factory配置/Resume政策 | 60b22db73913 | 749 | 78931c3350e7 |
 | [tool_pack.py](../../../../src/loushang/coding/resources/tool_pack.py) | C01 | 266 | K | C01 启动、Plugin 与资源装配 | 14a6cfdd5298 | 266 | 14a6cfdd5298 |
 | [ui/__init__.py](../../../../src/loushang/coding/ui/__init__.py) | C16 | 1 | R/K | C16 Native UI Product 绑定 | 60db0b21525c | 1 | 60db0b21525c |
-| [ui/_plugin_completion.py](../../../../src/loushang/coding/ui/_plugin_completion.py) | C16 | 44 | R/K | C16 Native UI Product 绑定 | bdde3276549f | 44 | bdde3276549f |
+| [ui/_plugin_completion.py](../../../../src/loushang/harnesstui/completion/host.py) | C16 | 44 | R/K | C16 Native UI Product 绑定 | bdde3276549f | 44 | bdde3276549f |
 | [ui/cli.py](../../../../src/loushang/coding/ui/cli.py) | C16 | 13 | R/K | C16 Native UI Product 绑定 | 3b0ebfe7f593 | 23 | 5ee1872e6b85 |
 | [ui/completion.py](../../../../src/loushang/coding/ui/completion.py) | C16 | 52 | R/K | C16 Native UI Product 绑定 | 32987da385ea | 52 | 32987da385ea |
 | [ui/hotkeys.py](../../../../src/loushang/coding/ui/hotkeys.py) | C16 | 117 | R/K | C16 Native UI Product 绑定 | 938b45277daf | 117 | 938b45277daf |

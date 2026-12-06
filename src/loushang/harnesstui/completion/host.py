@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from loushang.harnesstui.commands.catalog import (
@@ -41,6 +41,33 @@ class PreparedCatalogCompletionHost:
     command_provider_source: CompletionProviderSource
     model_provider_source: CompletionProviderSource
     profile: CatalogCompletionProfile
+
+    def with_local_commands(
+        self,
+        *,
+        reserved: CompletionItem,
+        read_session_command_provider: Callable[[], object],
+        conflict_description: str,
+        invalid_provider: str,
+        additional: tuple[CompletionItem, ...] = (),
+    ) -> PreparedCatalogCompletionHost:
+        """Present a reserved local command and any additional local commands."""
+        async def commands() -> CompletionProvider:
+            provider = await _resolve_provider(self.command_provider_source)
+            if not isinstance(provider, CompletionProvider):
+                raise TypeError(invalid_provider)
+
+            list_commands = read_session_command_provider()
+            raw_commands = list_commands() if callable(list_commands) else ()
+            if inspect.isawaitable(raw_commands):
+                raw_commands = await raw_commands
+            name = reserved.value.removeprefix("/")
+            conflicts = any(getattr(command, "name", None) == name for command in raw_commands)
+            local = replace(reserved, description=conflict_description) if conflicts else reserved
+            items = tuple(item for item in provider.items if item.value != reserved.value)
+            return CompletionProvider(items + (local,) + additional)
+
+        return replace(self, command_provider_source=commands)
 
     async def complete(self, text: str) -> tuple[CompletionItem, ...]:
         provider = await self.input_provider(text)
