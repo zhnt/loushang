@@ -6,6 +6,28 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def coding_package_sources(root: Path) -> tuple[Path, ...]:
+    """Include the virtual SDK files when checking Coding's package boundary."""
+    from loushang.coding._compat.package_facades import PACKAGE_FACADES
+
+    package = root / "package"
+    facades = (package / f"{name}.py" for name in PACKAGE_FACADES)
+    return tuple(sorted({*root.rglob("*.py"), *facades}))
+
+
+def read_python_source(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if path.parent.as_posix().endswith("/loushang/coding/package"):
+            from loushang.coding._compat.package_facades import PACKAGE_FACADES
+
+            facade = PACKAGE_FACADES.get(path.stem)
+            if facade is not None:
+                return facade.source()
+        raise
+
+
 @lru_cache(maxsize=4096)
 def _import_facts(filename: str, source: str) -> tuple[tuple[int | None, str, tuple[str, ...]], ...]:
     facts = []
@@ -23,7 +45,7 @@ def resolved_imports(path: Path, source: str | None = None, *,
     # Read content each time: edits remain visible even if timestamps/size repeat.
     # Cache only immutable facts, never a mutable AST or Product/runtime state.
     if source is None:
-        source = path.read_text(encoding="utf-8")
+        source = read_python_source(path)
     try:
         package = path.parent.relative_to("src").parts
     except ValueError:
@@ -56,7 +78,7 @@ def imported_modules(path: Path, source: str | None = None) -> set[str]:
     reparsing the same source in every architecture contract.
     """
     if source is None:
-        source = path.read_text(encoding="utf-8")
+        source = read_python_source(path)
     modules: set[str] = set()
     for level, module, names in _import_facts(str(path), source):
         if level is None:

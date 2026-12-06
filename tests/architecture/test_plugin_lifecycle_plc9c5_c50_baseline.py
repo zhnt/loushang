@@ -4,7 +4,11 @@ import ast
 import re
 from pathlib import Path
 
-from tests.architecture._source_imports import resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    read_python_source,
+    resolved_imports,
+)
 
 BASELINE = Path(
     "docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9c5-c50-baseline.md"
@@ -433,7 +437,7 @@ EXPECTED_DRILL_LEDGER = (
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _section(text: str, heading: str) -> str:
@@ -876,6 +880,10 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     }
     worker = "loushang.harness.worker"
     optional_product_edges = {
+        HARNESS_ROOT / "package_product/_coding_product_state.py": {
+            f"{worker}.history._opt_in_store",
+            f"{worker}.history._opt_in_store.CodingWorkerOptInJournal",
+        },
         HARNESS_ROOT / "package_product/_application_runtime.py": {
             f"{worker}.package_candidate",
             f"{worker}.package_candidate.WorkerPackageCandidateV1",
@@ -883,6 +891,15 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation.ProductWorkerActivationCoordinator",
         },
         HARNESS_ROOT / "package_product/_worker_history_access.py": {
+            f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._receipt_store",
+            f"{worker}.history._receipt_store.ReceiptHistory",
+            f"{worker}.history._receipts",
+            f"{worker}.history._receipts.CodingWorkerReceiptError",
+            f"{worker}.history._receipts.CodingWorkerReceiptRecordV1",
+            f"{worker}.history._receipts._CODING_RECEIPT_CODEC",
             f"{worker}.history._activation_store",
             f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._windows_product_journals",
@@ -892,6 +909,9 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation._ActivationStateStore",
         },
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._snapshot.CodingWorkerHistoryStreamSnapshotV1",
             f"{worker}._segmented_history",
             f"{worker}._segmented_history.CodingWorkerSegmentedHistoryV1",
             f"{worker}.history._snapshot",
@@ -900,6 +920,15 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.history._snapshot_io.SnapshotHistory",
         },
         HARNESS_ROOT / "package_product/_posix_worker_journals.py": {
+            f"{worker}.contracts",
+            f"{worker}.contracts.WorkerOperationError",
+            f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
+            f"{worker}.history._base_codec",
+            f"{worker}.history._base_codec.history_journal_codec",
+            f"{worker}.history._read_v2._CODING_HISTORY_READER",
+            f"{worker}.history._receipts",
+            f"{worker}.history._receipts.CodingWorkerReceiptError",
+            f"{worker}.history._start_gate.CodingWorkerStartGateRecordV1",
             f"{worker}.history._activation_store",
             f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._read_v2",
@@ -1051,7 +1080,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
 
     coding_worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports_containing(path, "worker")

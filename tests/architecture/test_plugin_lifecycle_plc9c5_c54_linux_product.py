@@ -4,7 +4,12 @@ import ast
 import json
 from pathlib import Path
 
-from tests.architecture._source_imports import imported_modules, resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    imported_modules,
+    read_python_source,
+    resolved_imports,
+)
 
 CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
@@ -305,7 +310,7 @@ C54_CASES = {
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _imports(path: Path) -> set[str]:
@@ -385,7 +390,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     assert source.count("def bind_coding_product_worker_canary(") == 1
     worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports(path)
