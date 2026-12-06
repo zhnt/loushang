@@ -1093,6 +1093,12 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "control/sandbox.py",
     }
+    foreground_launch = APPHOST_ROOT / "integrations/_foreground_launch.py"
+    if {
+        imported for imported in _imports_containing(foreground_launch, "hosting")
+        if imported.startswith("loushang.hosting")
+    } <= {"loushang.hosting.contracts", "loushang.hosting.contracts.ProcessLaunchRequest"}:
+        optional_shared_hosting_consumers.add(foreground_launch)
     assert hosting_consumers - optional_shared_hosting_consumers == {
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
