@@ -17,8 +17,13 @@ CLI 平台选择仍使用原 Profile 和公开入口。
 完成 enable/run/rollback/status，耗时分别为 43.42、37.88、30.34、
 27.15 秒。启用及运行代次为 1，运行返回 posix-process-group-v1，
 并观察到 published/exited/closed；回滚及读回代次为 2。既有 30 秒
-原生门禁保持。Windows 原生仍待验收。上一批 Hosted 历史 75 项通过，
-跨进程 Writer 用例的 20 秒时限在迁移前同一入口复现。
+原生门禁保持，候选在本工作树的独立 editable 环境下通过原门禁用例。
+Windows 原生仍待验收。上一批 Hosted 历史 75 项通过，跨进程 Writer
+用例的 20 秒时限在迁移前及候选的原入口复现。
+
+七项历史架构检查复验通过。精确检查追踪真实的 Worker 消费者及
+AppHost 反向依赖，删除已经迁走的 Coding 路径，并核对现有绑定的
+导入模块。共享实现未增加新的门禁、用例或平台。
 
 相对 `47a7f7a0c`，Coding 减 507 行、AppHost 增 586 行、Harness
 增 36 行，系统生产 Python 净增 115 行。Coding 目录内 32,898 行，
