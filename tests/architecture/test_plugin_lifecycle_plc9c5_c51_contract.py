@@ -669,7 +669,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         *relocated_consumers,
         Path("src/loushang/coding/package/product_worker_capability.py"),
         Path("src/loushang/coding/package/product_worker_policy.py"),
-        Path("src/loushang/coding/package/product_worker_resume.py"),
         Path("src/loushang/coding/package/product_worker_provider.py"),
         Path("src/loushang/coding/package/product_worker_session_composition.py"),
         Path("src/loushang/coding/package/product_worker_receipt.py"),

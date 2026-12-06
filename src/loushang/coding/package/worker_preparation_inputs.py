@@ -23,10 +23,6 @@ from loushang.coding.package.product_worker_query_consumer import (
 from loushang.coding.package.product_worker_receipt import (
     open_coding_product_selected_worker_receipt_owner as open_coding_product_selected_worker_receipt_owner,
 )
-from loushang.coding.package.product_worker_resume import (
-    CodingWorkerResumeSettlementBinding,
-    _parent_failure,
-)
 from loushang.coding.package.product_worker_session_composition import (
     _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
@@ -44,6 +40,10 @@ from loushang.coding.package.product_worker_windows_provisioning import (
 from loushang.harness.package_product._worker_product_authority import (
     bind_coding_posix_worker_preparation,
     bind_coding_windows_worker_preparation,
+)
+from loushang.harness.session._worker_provider import (
+    CodingWorkerResumeSettlementBinding,
+    _parent_failure,
 )
 
 _POSIX_PREPARATION = bind_coding_posix_worker_preparation(

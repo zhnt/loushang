@@ -24,7 +24,10 @@ from loushang.harness.capabilities.provider_selection import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
-from loushang.harness.session._worker_provider import _prepare_worker_session_inputs
+from loushang.harness.session._worker_provider import (
+    CodingWorkerResumeSettlementBinding,
+    _prepare_worker_session_inputs,
+)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
 )
@@ -55,7 +58,6 @@ from .product_worker_query_consumer import (
     coding_worker_query_owner_authority,
 )
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
-from .product_worker_resume import CodingWorkerResumeSettlementBinding
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 

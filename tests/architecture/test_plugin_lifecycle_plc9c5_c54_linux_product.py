@@ -49,12 +49,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.product_facts",
         "loushang.harness.worker.history._opt_in_store",
     },
-    # Resume binds to the original C5 owner and reads its existing settlement;
-    # neither consumer introduces a second Worker activation authority.
-    CODING_ROOT / "package/product_worker_resume.py": {
-        "loushang.harness.worker.product_activation",
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
     },

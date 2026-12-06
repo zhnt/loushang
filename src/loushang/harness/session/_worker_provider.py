@@ -35,10 +35,18 @@ from loushang.harness.capabilities.provider_selection import (
     ResolvedCapabilityProviderSet,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session.capability_composition_inputs import (
     PreparedSessionWorkerCapabilityComponent,
     SessionCapabilityCompositionInputs,
     SessionCapabilityWorkerComponentRequest,
+)
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
 )
 from loushang.harness.worker._ordinary_prepare import (
     _NativeWorkerAttempt,
@@ -56,6 +64,7 @@ from loushang.harness.worker.capability_query import (
     _binding_for_worker,
     bind_capability_query_worker_adapter,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 from loushang.harness.worker.payload._selected_payload import _PendingPayload
 from loushang.harness.worker.product_activation import (
@@ -677,6 +686,53 @@ class PendingWorkerSessionPolicy:
 
     def failure(self, code: str) -> RuntimeError:
         return self.error_type(f"{self.error_prefix}_pending_{code}")
+
+
+class CodingWorkerResumeParentError(WorkerOperationError):
+    pass
+
+
+def _parent_failure(code: str) -> CodingWorkerResumeParentError:
+    return CodingWorkerResumeParentError("coding_worker_resume_" + code)
+
+
+class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
+    """Bind Coding intent policy to the original Worker C5 settlement owner."""
+
+    _invalid_settlement_inputs = "Coding Worker Resume settlement inputs are invalid"
+    _invalid_settlement_owner = "Coding Worker Resume settlement owner is invalid"
+    _settlement_failure = staticmethod(_parent_failure)
+
+    def require_current(self, attempt: CodingActivationAttemptV2) -> None:
+        """Require sealed exact membership and current live or cleanup proof."""
+
+        _require_coding_worker_resume_settlement(attempt, self, require_unique=False)
+
+
+def _require_coding_worker_resume_settlement(
+    attempt: CodingActivationAttemptV1,
+    settlement: CodingWorkerResumeSettlementBinding | None,
+    *,
+    require_unique: bool = True,
+) -> None:
+    _WorkerResumeSettlementMethods.require_intent_settlement(
+        attempt if type(attempt) is CodingActivationAttemptV2 else None,
+        settlement,
+        require_unique=require_unique,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
+        failure=lambda _code: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
+    )
+
+
+for _settlement_export in (
+    CodingWorkerResumeParentError,
+    CodingWorkerResumeSettlementBinding,
+    _parent_failure,
+    _require_coding_worker_resume_settlement,
+):
+    _restore_identity(
+        _settlement_export, __name__, "loushang.coding.package_product_worker_resume", set(),
+    )
 
 
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)

@@ -68,9 +68,6 @@ from loushang.coding.lsp.commands import (
 from loushang.coding.lsp.runtime import CodingLspSessionAccess
 from loushang.coding.lsp.status import LspSessionStatus, disabled_lsp_session_status
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
-from loushang.coding.package.product_worker_resume import (
-    _require_coding_worker_resume_settlement,
-)
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.runtime import (
     CodingPackageMaterializer as PackageMaterializer,
@@ -143,6 +140,9 @@ from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
+)
+from loushang.harness.session._worker_provider import (
+    _require_coding_worker_resume_settlement,
 )
 from loushang.harness.session.bootstrap_construction import (
     initialize_prepared_agent_session,
