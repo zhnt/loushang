@@ -858,6 +858,19 @@ class FirstResumeInput(TypedDict, Generic[IntentT, _InputAttemptT]):
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None]
 
 
+class _FirstResumePluginSettlement(Protocol[_FirstResumeAttemptT]):
+    def __call__(
+        self,
+        attempt: _FirstResumeAttemptT,
+        receipt: Mapping[str, object],
+        /,
+        *,
+        state_root: Path,
+        clock: Callable[[], int],
+        allowed_external_owner_ids: frozenset[str],
+    ) -> None: ...
+
+
 class _FirstResumeContinuation(Protocol[_FirstResumeIntentT, _FirstResumeAttemptT, _FirstResumeResultT]):
     def __call__(
         self, **input: Unpack[FirstResumeInput[_FirstResumeIntentT, _FirstResumeAttemptT]],
@@ -941,9 +954,8 @@ async def prepare_first_resume_input(
     attempt_type: type[_InputAttemptT],
     recovery_error: Callable[[str], RuntimeError],
     without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
-    with_plugins: Callable[
-        [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
-    ],
+    with_plugins: _FirstResumePluginSettlement[_InputAttemptT],
+    prepare_plugin_state_root: Callable[[Path], Path],
     require_current: Callable[[_InputAttemptT], None],
     created_at: Callable[[], datetime],
     identify_record: Callable[[_InputReferenceT], str],
@@ -972,7 +984,13 @@ async def prepare_first_resume_input(
     def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
         current = require_attempt(observed)
         if plugin_owners:
-            with_plugins(current, receipt, state_root, clock, external)
+            with_plugins(
+                current,
+                receipt,
+                state_root=prepare_plugin_state_root(state_root),
+                clock=clock,
+                allowed_external_owner_ids=external,
+            )
         else:
             without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
 

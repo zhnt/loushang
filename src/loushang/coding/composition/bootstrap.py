@@ -65,7 +65,6 @@ from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation as CodingBuiltinProductCompositionPreparation,
 )
 from loushang.coding.composition.product_capability_plugins import (
-    coding_session_plugin_state_relative_path,
     prepare_coding_product_capability_plugin_composition,
 )
 from loushang.coding.composition.provenance import (
@@ -155,6 +154,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
+from loushang.harness.approval._plugin_resume_parents import (
+    coding_session_plugin_state_relative_path,
+)
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
 )
