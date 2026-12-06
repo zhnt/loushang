@@ -13,6 +13,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.private_data_deletion_preview import (
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 
 import loushang.coding.package.private_data_windows_backup as coding
 from loushang.coding.package.private_data_backup_records import (
@@ -20,9 +23,6 @@ from loushang.coding.package.private_data_backup_records import (
 )
 from loushang.coding.package.private_data_backup_records import (
     backup_id as backup_id_for,
-)
-from loushang.coding.package.private_data_deletion_preview import (
-    CodingArchPrivateDataTargetSnapshotV1,
 )
 from loushang.harness.plugin_management import _private_data_backup_windows as action
 from loushang.harness.resources.packages import _file_consumption
@@ -417,6 +417,9 @@ def observe(case):
                 )
             ))
             stack.enter_context(patch.object(cls, "_archive_parent_for", staticmethod(lambda *_: parent)))
+            stack.enter_context(patch.object(cls, "_archive_io", replace(
+                cls._archive_io, capture=lambda path, identity: capture(path, expected_root=identity),
+            )))
         else:
             if hasattr(coding, "_ARCH_TARGET_ACCESS"):
                 stack.enter_context(patch.object(
@@ -441,7 +444,7 @@ def observe(case):
                 coding, "inspect_coding_windows_arch_installation_root", inspect_source
             ))
             stack.enter_context(patch.object(coding, "backup_parent", lambda *_: parent))
-        stack.enter_context(patch.object(coding, "_capture_windows_target_snapshot", capture))
+            stack.enter_context(patch.object(coding, "_capture_windows_target_snapshot", capture))
         stack.enter_context(
             patch.object(
                 action,

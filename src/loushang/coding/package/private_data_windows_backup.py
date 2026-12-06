@@ -18,6 +18,9 @@ from loushang.harness.package_product._coding_windows_private_archive import (
 from loushang.harness.package_product._coding_windows_private_target import (
     _ARCH_TARGET_ACCESS,
 )
+from loushang.harness.package_product._coding_windows_private_target import (
+    _native_io as _native_io,
+)
 from loushang.harness.package_product._private_data_custody import WindowsProductBackup
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
