@@ -25,8 +25,8 @@ WORKER_FACADE = WORKER_ROOT / "__init__.py"
 IMPLEMENTATION = WORKER_ROOT / "product_activation.py"
 NATIVE_BRIDGE = WORKER_ROOT / "_native_profile_bridge.py"
 CODING_CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
-CODING_APPHOST_PRODUCT = Path('src/loushang/coding/hosted/product.py')
-CODING_APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
+CODING_APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
+CODING_APPHOST_CANARY = Path("src/loushang/apphost/integrations/_coding_explicit_canary.py")
 CODING_PRODUCT_START_GATE = Path(
     "src/loushang/coding/package/product_worker_start_gate.py"
 )

@@ -8,7 +8,7 @@ from tests.architecture._source_imports import imported_modules, resolved_import
 
 CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
-APPHOST_PRODUCT = Path('src/loushang/coding/hosted/product.py')
+APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 APPHOST_CANARY = Path('src/loushang/coding/hosted/canary.py')
 CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
@@ -519,8 +519,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         worker_consumers | retired_package_consumers
     ) - optional_initial_seal - optional_retirement_consumers - retired_resume_consumer == {
         CANARY,
-        APPHOST_PRODUCT,
-        APPHOST_CANARY,
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
     } - retired_resume_consumer
     # These adapters use the common wire codec for their existing nominal records.
@@ -709,7 +707,8 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     assert "discovery.to_dict()" in shared_fingerprint
     assert "return self._receipt" in entrypoint
     assert "CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in entrypoint
-    assert "class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus)" in _read(CANARY)
+    status_owner = WORKER_ROOT / "_coding_canary_status.py"
+    assert "class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus)" in _read(status_owner)
     status = _class_method_source(CANARY_LIFECYCLE, "_WorkerReadinessStatus", "to_dict")
     for forbidden in ("path", "cwd", "sessionFile", "environment", "handle"):
         assert forbidden not in status

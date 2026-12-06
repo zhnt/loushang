@@ -6024,7 +6024,7 @@ In `726ee7f17`, the same AppHost integration took over reading the opened
 candidate, applying the existing Worker receipt and readiness checks, and
 handing the joined Worker to the exact runtime close owner. It reuses the
 existing Worker join and unpublished cleanup in Harness. The
-[Coding Product factory](../../../../src/loushang/coding/hosted/product.py)
+[Coding Product factory](../../../../src/loushang/apphost/integrations/_coding_explicit_product.py)
 continues to supply the typed attempt, error codes and non-owning binding
 projection. The former Coding implementations of the static candidate and
 Profile assembly, scoped runtime wrapper and receipt/status joining exited.
