@@ -4,6 +4,7 @@ import asyncio as asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -34,10 +35,10 @@ from loushang.coding.session.manager import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
     _ConfiguredSessionResumePlanning,
+    _PreparedAgentProductResume,
 )
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
@@ -73,30 +74,12 @@ SessionFactory = Callable[..., AgentSession]
 
 
 @dataclass(frozen=True, slots=True)
-class CodingRuntimePreparedResume:
-    """One original lifecycle operation and its already committed input."""
+class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
+    """Coding identity for the original retained Resume delivery."""
 
     _root: AgentSessionRuntime
     _operation: PreparedSessionLifecycleOperation[AgentSession, str]
     continuation: CodingResumePreparedContinuation
-
-    @property
-    def session(self) -> AgentSession:
-        return self.continuation.session
-
-    @property
-    def consumed(self) -> bool:
-        return self._operation.consumed
-
-    async def consume(self) -> SessionOperationResult[AgentSession, str | None]:
-        return await self._root._consume_resume_preparation(self)
-
-    async def abort(self) -> None:
-        await self._root._abort_resume_preparation(self)
-
-    async def run_first_input(self) -> None:
-        """Run the committed input after original lifecycle delivery, once."""
-        await self._root._run_resume_first_input(self)
 
 
 class AgentSessionRuntime(
@@ -256,9 +239,7 @@ class AgentSessionRuntime(
             ),
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
-            deliver=lambda operation, continuation: CodingRuntimePreparedResume(
-                self, operation, continuation
-            ),
+            deliver=partial(CodingRuntimePreparedResume, self),
         )
 
     @staticmethod

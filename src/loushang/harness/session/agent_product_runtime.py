@@ -123,15 +123,31 @@ _DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
-class _OwnedResumePreparation(Protocol[SessionT]):
+@dataclass(frozen=True, slots=True)
+class _PreparedAgentProductResume(Generic[SessionT]):
+    """The original runtime's retained delivery and already published input."""
+
+    _root: AgentProductSessionRuntime[SessionT, Any]
+    _operation: PreparedSessionLifecycleOperation[SessionT, str]
+    continuation: _PublishedResumeInput[_ResumeContinuationSession[Any]]
+
     @property
-    def _root(self) -> object: ...
+    def session(self) -> SessionT:
+        return cast(SessionT, self.continuation.session)
+
     @property
-    def _operation(self) -> PreparedSessionLifecycleOperation[SessionT, str]: ...
-    @property
-    def consumed(self) -> bool: ...
-    @property
-    def continuation(self) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
+    def consumed(self) -> bool:
+        return self._operation.consumed
+
+    async def consume(self) -> SessionOperationResult[SessionT, str | None]:
+        return await self._root._consume_resume_preparation(self)
+
+    async def abort(self) -> None:
+        await self._root._abort_resume_preparation(self)
+
+    async def run_first_input(self) -> None:
+        """Run the committed input after original lifecycle delivery, once."""
+        await self._root._run_resume_first_input(self)
 
 
 class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
@@ -1367,7 +1383,7 @@ class AgentProductSessionRuntime(
         return RuntimeError(reason_code)
 
     async def _consume_resume_preparation(
-        self, prepared: _OwnedResumePreparation[SessionT],
+        self, prepared: _PreparedAgentProductResume[SessionT],
     ) -> SessionOperationResult[SessionT, str | None]:
         prefix = self._resume_shutdown_error_prefix
         if self._resume_history_closed:
@@ -1378,14 +1394,14 @@ class AgentProductSessionRuntime(
         return await self.lifecycle.consume_retained_preparation(operation, error_prefix=prefix)
 
     async def _abort_resume_preparation(
-        self, prepared: _OwnedResumePreparation[SessionT],
+        self, prepared: _PreparedAgentProductResume[SessionT],
     ) -> None:
         if prepared._root is not self:
             raise RuntimeError(f"{self._resume_shutdown_error_prefix}_preparation_not_owned")
         await self.lifecycle.abort_retained_preparation(prepared._operation)
 
     async def _run_resume_first_input(
-        self, prepared: _OwnedResumePreparation[SessionT],
+        self, prepared: _PreparedAgentProductResume[SessionT],
     ) -> None:
         """Run the already published input after delivery by its original slot."""
         if self._resume_history_closed:
