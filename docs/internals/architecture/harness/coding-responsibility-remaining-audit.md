@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 会话资源刷新与退役
+
+Harness Session 在原刷新入口读取当前 Capability 和 base 管理租约，先检查
+是否需要重启，再重载设置与 Package 资源根。退役由同一 Session 入口调用既有
+所有者关闭程序，继续按原顺序保留失败后可重试的资源。Coding 提供诊断和产品绑定。
+
+刷新与重启的同组用例在迁移前后各通过 8 项，冻结退役回归通过 120 项，覆盖
+关闭顺序、部分失败、取消与重试。相对此前候选，Coding 减 11 行、Harness
+增 16 行，生产 Python 净增 5 行。公开入口和兼容适配增加 0 行。
+[会话所有者](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+[交付 PR #962](https://github.com/zhnt/loushang/pull/962) 已合并到
+`781ce661a`，38 项 Actions 检查通过，6 项由原路由跳过。控制工作树与
+Harness 集成分支已同步。主线 Coding 归属 30,278 行，较冻结基线减
+29,189 行，距 15,000 行还差 15,278 行。
+
 ## 会话运行所有者的预检与认领
 
 Harness Session 按原顺序复核工作区见证、Package 选择及已激活的延迟
