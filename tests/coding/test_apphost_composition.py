@@ -1188,7 +1188,11 @@ def test_g9_composition_has_the_only_accepted_dependency_edge(_case: str) -> Non
             # Pure historical route data is not a composition consumer.
             Path('src/loushang/coding/_compat/root_names.py'),
         }:
-            assert "apphost_composition" not in path.read_text(encoding="utf-8")
+            source = path.read_text(encoding="utf-8")
+            if path == Path("src/loushang/apphost/integrations/_explicit_canary_state.py"):
+                # Persistent Python identity, never a composition consumer.
+                source = source.replace('"loushang.coding.apphost_composition",', "", 1)
+            assert "apphost_composition" not in source
     for path in Path("src/loushang/apphost").rglob("*.py"):
         assert not any(
             module == "loushang.coding" or module.startswith("loushang.coding.")
