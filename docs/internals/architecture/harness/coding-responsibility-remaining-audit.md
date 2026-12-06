@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 双平台 Worker 会话图准备
+
+普通 Session 启动经原 Worker 选择把 Product 回执所有者、暂存输入类型和
+错误类型交给现有 Harness Session Worker Provider。其固定绑定选择对应的
+原生准备、清理任务和关联标识。Windows 在准备原生资源前复核原 C5 恢复状态
+并要求精确回执所有者。Coding 继续提供 Worker 准入与产品能力 Profile。
+原两份会话图装配退出，公开准备入口沿用原绑定对象与参数。
+[会话图准备](../../../../src/loushang/harness/session/_worker_provider.py)
+
+相对 `21fe1b72c`，Coding 减 24 行、Harness 增 40 行，生产 Python 净增
+16 行。原兼容入口保留两条策略对象引用和 Windows C5 测试错误构造器。
+目录内 29,061 行，加目录外 521 行共 29,582 行。较固定基线少 29,885 行，
+距目标差 14,582 行。迁移前后的六组探针轨迹一致，包括非法图代次、Windows
+C5 未结清拒绝和成功交接。两个旧准备入口的签名相同，关联标识、原生准备
+函数和清理任务标签保持原值。探针在原生执行边界注入结果。
+
 ## 插件启用状态兼容协调
 
 普通会话准备、configured Continuity 和插件管理 CLI 直接调用 Package
