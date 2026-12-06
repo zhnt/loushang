@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Plugin lifecycle 与 Worker 兼容转发文件退出
+
+已在 Harness 执行的 Plugin lifecycle、依赖 Wheel、Windows 私有归档与
+阶段审阅，以及 Linux Worker opt-in 和启动门 Journal，共退出 6 个 Coding
+转发文件。原平面及组件导入路径由既有 SDK 加载器提供明确的导出清单。
+两个真实 Windows 审阅调用方直接读取原 Recovery Inventory 的阶段所有者。
+
+`1987d7cbf` 和 `e1ac89cb0` 的两种导入顺序对照通过，覆盖完整导出、
+文档字符串、可读签名和 pickle 协议 4/5。进程启动标识单独核对为原 Harness
+值。旧叶模块仍可读取加载器源码，源码路径使用虚拟位置。
+Ruff 和文档检查通过，完整 Worker、Plugin 及架构回归待运行。
+
+本批退出 228 行转发文件，兼容声明和接线等共增 190 行。
+Coding 与系统生产 Python 均净减 38 行，Harness 生产行数持平。
+候选目录内 27,151 行，Coding 归属合计 27,672 行。
+[Plugin 兼容声明](../../../../src/loushang/coding/_compat/plugin_facades.py)
+[Package 兼容声明](../../../../src/loushang/coding/_compat/package_facades.py)
+
 ## 交互 Goal 状态从原所有者读取
 
 HarnessWork 的既有前台 Goal 命令负责缺失日志、未选 Goal、已关闭和活跃 Goal
