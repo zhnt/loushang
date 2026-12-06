@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## CLI 会话操作与包来源策略
+
+Harness CLI 从现有会话上下文取得 Method 列表请求、包清单所需服务和输出流，
+继续按原顺序执行导出、列举和包操作。启动前的插件来源配置和会话建立后的包安装
+共用同一套来源拒绝策略及服务诊断。Coding 提供 Method 发现和编译。
+[Coding CLI 入口](../../../../src/loushang/coding/cli/application.py)
+[Harness 会话操作](../../../../src/loushang/harness/cli/host_operations.py)
+[Harness 包生命周期](../../../../src/loushang/harness/cli/package_lifecycle.py)
+
+相对 `96add3801`，`1b7137a34` 中 Coding 减 34 行、Harness 增 30 行，
+系统生产 Python 净减 4 行。候选目录内 36,980 行，目录外归属 521 行，
+合计 37,501 行，较固定基线少 21,966 行，距 15,000 行目标还差 22,501 行。
+
+公开 CLI 的 15 项定向回归在主线和候选均通过。两条不安全来源拒绝入口的
+退出码、诊断、文案和运行时创建次数一致，且均无设置写入和包安装调用。
+候选的 CLI 冷加载、操作和架构检查另有 42 项通过，定向 Ruff、mypy 和
+文档检查通过。
+
 ## 保留型 Git 工作区初始化
 
 `workspace` 命令和隔离子代理继续走同一个 Git 管理器。Harness Workspace
