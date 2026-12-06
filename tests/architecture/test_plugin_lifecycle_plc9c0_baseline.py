@@ -299,6 +299,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
             (f"{management_prefix}.records", "PluginPackageRevisionRefV1"),
         },
     }
+    revision_record = {(f"{management_prefix}.records", "PluginPackageRevisionRefV1")}
     for path in WORKER_ROOT.rglob("*.py"):
         imports = _imports(path)
         assert not any(
@@ -312,7 +313,11 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(management_prefix)
             for item in node.names
         }
-        allowed = bounded_management_imports.get(path.relative_to(WORKER_ROOT).as_posix(), set())
+        relative_path = path.relative_to(WORKER_ROOT).as_posix()
+        allowed = bounded_management_imports.get(relative_path, set())
+        if relative_path == "history/_windows_semantic_contracts.py" and management_imports == revision_record:
+            # The detached snapshot carries immutable revision identities.
+            allowed = revision_record
         assert management_imports == allowed, path
         expected_imports = {module for module, _ in allowed} | {
             f"{module}.{symbol}" for module, symbol in allowed
@@ -329,6 +334,41 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
     }
     optional_consumers = {
         HARNESS_ROOT / "package_product/_worker_product_authority.py",
+        # Existing authoring, Session and Package Product consumers, including
+        # the native history and recovery owners that moved from Coding.
+        HARNESS_ROOT / "package_product/_application_runtime.py",
+        HARNESS_ROOT / "package_product/_coding_product_state.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_activation_state_journal.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_c5_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_checkpoint.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_cutover_record.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_join.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_preparation.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_history_sources.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_launch_intent_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_opt_in_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_payload_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_persisted_bases.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_provisioning_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_receipt_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_recovery_inventory.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_retirement.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_base.py",
+        HARNESS_ROOT / "package_product/_coding_windows_worker_supervisor_journal.py",
+        HARNESS_ROOT / "package_product/_coding_worker_installed_native.py",
+        HARNESS_ROOT / "package_product/_coding_worker_native_approval.py",
+        HARNESS_ROOT / "package_product/_coding_worker_native_release.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_backend_release.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_installed_backend.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_native_approval_journal.py",
+        HARNESS_ROOT / "package_product/_coding_worker_windows_native_approval_owner.py",
+        HARNESS_ROOT / "package_product/_posix_worker_journals.py",
+        HARNESS_ROOT / "package_product/_posix_worker_snapshots.py",
+        HARNESS_ROOT / "package_product/_worker_history_access.py",
+        HARNESS_ROOT / "package_product/_worker_payload_records.py",
+        HARNESS_ROOT / "plugin_authoring/worker_wheel.py",
+        HARNESS_ROOT / "session/agent_product.py",
     }
     candidate_cli = HARNESS_ROOT / "cli/worker_candidate.py"
     candidate_module = "loushang.harness.worker.package_candidate"
