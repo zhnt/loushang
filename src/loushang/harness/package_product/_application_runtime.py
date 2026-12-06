@@ -1758,7 +1758,7 @@ class _BindFencedApplicationRuntime(
         self, lifecycle: _ApplicationLayoutContra, epoch: _FencedRuntime,
         state: _ApplicationStateContra, /, *,
         workspace: Path, runtime_version: str, runtime_protocol_epoch: int,
-        worker_candidates: bool,
+        include_capabilities: bool, include_worker_candidates: bool,
     ) -> _ApplicationRuntimeCo: ...
 
 
@@ -1795,7 +1795,8 @@ def open_fenced_product_application(
         require_current_product_admission(require_current_admission, label=label)
         runtime = bind_runtime(
             lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, worker_candidates=worker_candidates,
+            runtime_protocol_epoch=runtime_protocol_epoch,
+            include_capabilities=True, include_worker_candidates=worker_candidates,
         )
         return bind_application(epoch, runtime)
 

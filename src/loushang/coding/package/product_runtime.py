@@ -320,7 +320,7 @@ def open_coding_fenced_product_application_owner(
         windows_candidate=windows_candidate,
         resolve_layout=resolve_coding_package_epoch_layout,
         open_state=open_coding_package_product_state,
-        bind_runtime=open_coding_builtin_product_runtime_owner,
+        bind_runtime=_open_coding_product_runtime,
         bind_application=CodingFencedProductApplicationOwner,
         require_current_admission=require_current_admission,
         product_label="Coding",
