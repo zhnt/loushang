@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from loushang.harness.plugin_management._arch_private_data_records import (
-    ClassVar as ClassVar,
-)
+from typing import ClassVar as ClassVar
+
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataMemberV1 as CodingArchPrivateDataMemberV1,
 )

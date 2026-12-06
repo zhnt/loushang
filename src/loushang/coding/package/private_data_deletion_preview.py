@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import ClassVar as ClassVar
 
 from loushang.harness.package_product._private_data_custody import (
     capture_posix_private_target,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     ARCH_SNAPSHOT_MAX_ENTRIES as _MAX_ENTRIES,
-)
-from loushang.harness.plugin_management._arch_private_data_records import (
-    ClassVar as ClassVar,
 )
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataMemberV1 as CodingArchPrivateDataMemberV1,
