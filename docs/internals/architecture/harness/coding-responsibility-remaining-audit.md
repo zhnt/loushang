@@ -546,6 +546,12 @@ Windows 宿主验收另需证据。
 准备对象、Session 对象和 Catalog 中的重复字段退出。公开兼容构造仍在原
 Selected Product Scope 内创建原名义类型。Coding 提供具体 base 类型和产品策略。
 
+相同的 13 项生产入口用例前后通过，候选另通过仅 Store base 的公开会话恢复。
+测试覆盖同一运行租约的 base/LSP/Arch、能力构造失败释放与禁用或移除 base 后
+仍绑定 LSP。两个兼容入口在替代 Store 上的返回类型及字段检查一致。
+首轮漏接具体 binder 的运行时导入，已修正并重跑。Resource Catalog 原依赖检查
+允许已退役的单一导入边退出，复验通过。Ruff、定向 mypy 和文档检查通过。
+
 相对 `164fce66a`，Coding 减 12 行，Harness 减 32 行，系统生产 Python 净减
 44 行。未新增兼容适配，移除五个旧重导出与私有审批目录转发。Coding 目录
 37,169 行，计入目录外 521 行后为 37,690 行，较固定基线减 21,777 行，
