@@ -4,10 +4,6 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.coding.package.product_worker_activation_state import (
-    CodingWindowsWorkerActivationStateStore,
-    open_coding_product_worker_activation_state_store,
-)
 from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
 )
@@ -48,11 +44,17 @@ from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROG
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateStore,
+)
 from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
     CodingWindowsProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product._posix_worker_journals import (
     CodingProductWorkerSupervisorJournal,
+)
+from loushang.harness.package_product._worker_history_access import (
+    open_coding_product_worker_activation_state_store,
 )
 from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerPreparationBindings,

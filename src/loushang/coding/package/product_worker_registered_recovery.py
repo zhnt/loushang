@@ -49,7 +49,10 @@ __all__ = [
 
 def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV1]:
     """Bind actual owner/DTO classes and product data; perform no IO."""
-    from .product_worker_activation_state import CodingProductWorkerActivationStateStore
+    from loushang.harness.package_product._worker_history_access import (
+        CodingProductWorkerActivationStateStore,
+    )
+
     from .product_worker_cleanup_evidence import (
         _AUTHORITY_FINGERPRINT,
         _AUTHORITY_ID,

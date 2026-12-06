@@ -6,31 +6,15 @@ must repeat every observation while holding its Package and Product locks.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import cast
 
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerCrashCleanupReviewError,
+    CodingWindowsWorkerCrashCleanupReviewV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-
-from .product_worker_windows_orphan_review import (
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-
-
-class CodingWindowsWorkerCrashCleanupReviewError(WorkerOperationError):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerCrashCleanupReviewV1:
-    """One time-bound observation; it grants no native cleanup authority."""
-
-    orphan_review: CodingWindowsWorkerOrphanRuntimeReviewV1
-    native_revision: int
-    native_spec_fingerprint: str
-    payload_directory_identity: tuple[int, int]
 
 
 def review_coding_windows_product_worker_crash_cleanup(

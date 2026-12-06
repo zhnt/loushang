@@ -2,29 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import cast
 
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerCrashLeaseRepairReviewV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
-
-from .product_worker_windows_orphan_review import (
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerCrashLeaseRepairReviewV1:
-    """Time-bound evidence; Package rechecks it before appending repair."""
-
-    orphan_review: CodingWindowsWorkerOrphanRuntimeReviewV1
-    native_revision: int
-    native_spec_fingerprint: str
-    payload_directory_identity: tuple[int, int]
 
 
 def review_coding_windows_product_worker_crash_lease_repair(

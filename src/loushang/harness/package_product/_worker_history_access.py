@@ -21,7 +21,10 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
 from loushang.harness.sdk_surface import _restore_identity
-from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+    SegmentedActivationJournal,
+)
 from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
@@ -380,3 +383,29 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
 _restore_identity(
     _CodingReceiptHistory, __name__, "loushang.coding.package_product_worker_receipt", set(),
 )
+
+
+class CodingProductWorkerActivationStateStore(PosixProductActivationStateStore):
+    """Epoch-checked Product binding around one private durable C5 journal."""
+
+    _product_id = "coding"
+    _journal_type = CodingProductWorkerActivationStateJournal
+    _invalid_product = "Coding Worker activation state requires a Product owner"
+    _candidate_required = "Coding Worker candidate owner is required"
+
+
+def open_coding_product_worker_activation_state_store(
+    product: PosixLocalWheelProductSessionOwner,
+) -> CodingProductWorkerActivationStateStore:
+    """Bind one explicit Worker candidate to its Product-fixed state root."""
+
+    return CodingProductWorkerActivationStateStore(product)
+
+
+for _store_export in (
+    CodingProductWorkerActivationStateStore,
+    open_coding_product_worker_activation_state_store,
+):
+    _restore_identity(
+        _store_export, __name__, "loushang.coding.package_product_worker_activation_state", set(),
+    )

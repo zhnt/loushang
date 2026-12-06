@@ -14,9 +14,6 @@ CODING_ROOT = Path("src/loushang/coding")
 WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
-    CODING_ROOT / "package/product_worker_activation_state.py": {
-        "loushang.harness.worker.history._activation_store",
-    },
     CODING_ROOT / "package/product_runtime.py": {
         "loushang.harness.worker.history._opt_in_store",
     },
@@ -205,7 +202,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.journal",
-        "loushang.harness.worker.history._windows_record_journals",
     },
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
@@ -287,9 +283,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py": {
         "loushang.harness.worker._windows_provisioning_journal",
         "loushang.harness.worker.history._activation",
-    },
-    CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
-        "loushang.harness.worker.contracts",
     },
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")

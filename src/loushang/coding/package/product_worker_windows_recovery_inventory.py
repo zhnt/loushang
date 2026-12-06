@@ -42,10 +42,6 @@ from loushang.harness.worker.history._opt_in import (
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
 )
-from loushang.harness.worker.history._windows_record_journals import (
-    CodingWindowsWorkerOptInJournal,
-    CodingWindowsWorkerReceiptJournal,
-)
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 
@@ -80,8 +76,6 @@ require_coding_windows_worker_terminal_cleanup_attempt = (
 
 
 _HISTORY_INVENTORY = bind_windows_worker_recovery_inventory(
-    opt_in=CodingWindowsWorkerOptInJournal,
-    receipt=CodingWindowsWorkerReceiptJournal,
     retirement_proofs=_load_retirement_proofs,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
 )
