@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -25,7 +24,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..contracts import WorkerOperationError
-from ..product_facts import CodingWorkerOptInV1
+from ..product_facts import _DIGEST as _DIGEST
+from ..product_facts import _IDENTIFIER, CodingWorkerOptInV1
+from ..product_facts import _OPAQUE as _OPAQUE
 from ._base_codec import (
     _BaseWireMethods,
     _record_tuple_field,
@@ -36,9 +37,6 @@ from ._base_codec import (
     wire_history_record,
 )
 
-_OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
-_IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
-_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_EVENTS = 4096
 _MAX_SEGMENT_BYTES = 32 * 1024 * 1024
 

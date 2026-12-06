@@ -146,15 +146,19 @@ class ProductWorkerNativeClosureFacts:
                 raise ValueError(f"{label} native closure digest is invalid")
 
 
+_IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
+_OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
+_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+_NATIVE_PROFILES = {
+    "linux-x86_64": _POSIX_QUERY_CONTAINED_PROFILE_ID,
+    "windows-amd64": _WINDOWS_LPAC_PROFILE_ID,
+}
 _FACT_POLICY = _ProductWorkerFactPolicy(
     max_text=128,
-    identifier=re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z"),
-    opaque=re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z"),
-    digest=re.compile(r"[0-9a-f]{64}\Z"),
-    native_profiles={
-        "linux-x86_64": _POSIX_QUERY_CONTAINED_PROFILE_ID,
-        "windows-amd64": _WINDOWS_LPAC_PROFILE_ID,
-    },
+    identifier=_IDENTIFIER,
+    opaque=_OPAQUE,
+    digest=_DIGEST,
+    native_profiles=_NATIVE_PROFILES,
     label="Coding Worker",
 )
 

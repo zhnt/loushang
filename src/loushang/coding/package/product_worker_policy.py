@@ -21,16 +21,15 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationPolicyV1,
 )
 from loushang.harness.worker.product_facts import (
+    _NATIVE_PROFILES,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
 )
 
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = _POSIX_QUERY_CONTAINED_PROFILE_ID
 CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
-_NATIVE_PROFILES = {
-    "linux-x86_64": CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-    "windows-amd64": CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-}
+
+
 class CodingWorkerPolicySelectionError(WorkerOperationError):
     pass
 
