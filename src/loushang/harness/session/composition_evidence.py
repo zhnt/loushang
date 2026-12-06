@@ -31,7 +31,9 @@ from loushang.harness.resources._catalog_records import (
     ResourceCatalogSnapshot,
     fingerprint_catalog_value,
 )
-from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.transcript._resume_records import (
+    CodingCompositionProvenanceV1 as CodingCompositionProvenanceV1,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
@@ -815,19 +817,6 @@ class _FingerprintedComposition(_CompositionChoice, Protocol):
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
 _FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedComposition)
 _ServicesT = TypeVar("_ServicesT")
-
-
-@dataclass(frozen=True, slots=True)
-class CodingCompositionProvenanceV1:
-    """Historical Session evidence, independent of the installed set registry."""
-
-    set_id: str
-    plan_fingerprint: str
-
-
-_restore_identity(
-    CodingCompositionProvenanceV1, __name__, "loushang.coding.composition_provenance", set()
-)
 
 
 @dataclass(frozen=True, slots=True)

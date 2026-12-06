@@ -13,7 +13,6 @@ from datetime import datetime
 from loushang.ai.types import UserMessage
 from loushang.foundation.json import JSONValue
 from loushang.harness.sdk_surface import _restore_identity
-from loushang.harness.session.composition_evidence import CodingCompositionProvenanceV1
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
@@ -26,6 +25,7 @@ from loushang.harness.transcript._coding_resume_binding import (
 from loushang.harness.transcript._coding_resume_binding import (
     freeze_coding_user_input as freeze_coding_user_input,
 )
+from loushang.harness.transcript._resume_records import CodingCompositionProvenanceV1
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_RUNTIME_BINDING_V2_METADATA_KEY = "coding.runtimeBindingV2"
