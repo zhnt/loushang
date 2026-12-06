@@ -165,7 +165,6 @@ if TYPE_CHECKING:
         PackageProductSelectedPluginManifestV1,
     )
     from loushang.harness.package_product.product_runtime import (
-        PackageProductPluginDesiredSelectionV1,
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
@@ -180,7 +179,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
-        SelectedResourceCompilation,
     )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.distribution_evidence import (
@@ -188,6 +186,9 @@ if TYPE_CHECKING:
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
     from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
@@ -255,22 +256,13 @@ _PreparedCapabilityT = TypeVar("_PreparedCapabilityT", bound=_PreparedCapability
 
 def admit_prepared_product_session(
     *,
-    base: _PreparedBaseSession | None,
-    capabilities: _PreparedCapabilityT | None,
+    plugins: CatalogPreparedSessionPlugins[Any, _PreparedCapabilityT, Any, Any, Any, Any, Any],
     legacy_capabilities: _PreparedCapabilityT | None,
-    legacy_base: object | None,
-    legacy_session: object | None,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
     legacy_session_type: type[object],
     product_base_type: type[object],
-    runtime: PackageProductRuntimeBindingV1 | None,
-    selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...],
-    external: SelectedResourceCompilation[Any] | None,
-    desired_selections: tuple[PackageProductPluginDesiredSelectionV1, ...],
-    worker: _WorkerOrdinarySessionBindingMethods | None,
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
-    needs_worker_receipt: bool,
     workspace_binding: CapabilityBundleProviderBinding | None,
     workspace_witness: _SessionWorkspaceWitness | None,
     workspace_witness_type: type[_SessionWorkspaceWitness],
@@ -282,6 +274,10 @@ def admit_prepared_product_session(
     product_label: str,
 ) -> tuple[_PreparedCapabilityT | None, ProductSessionSelection]:
     """Admit one prepared Session graph and pin its exact Package Product evidence."""
+    base = cast(_PreparedBaseSession | None, plugins.base)
+    capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
+    worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
+    runtime, selected_capabilities = plugins.runtime, plugins.selected_capabilities
     if capabilities is not None and legacy_capabilities is not None:
         raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
     capabilities = capabilities or legacy_capabilities
@@ -309,10 +305,10 @@ def admit_prepared_product_session(
             worker=worker,
             workspace_binding=workspace_binding,
         )
-    if needs_worker_receipt and (worker is None or worker.activation_receipt is None):
+    if plugins.worker_tool is not None and (worker is None or worker.activation_receipt is None):
         raise ValueError(f"{product_label} Worker turn Tool requires a selected Worker receipt")
     selected_external = (
-        external.selected_manifests if base is None and external is not None else ()
+        plugins.external.selected_manifests if base is None and plugins.external is not None else ()
     )
     selected_worker = worker.selected_worker_manifest if worker is not None else None
     if (
@@ -329,7 +325,7 @@ def admit_prepared_product_session(
     compilation = base.compilation if base is not None else None
     pinned = ProductSessionSelection(
         runtime=runtime,
-        desired=desired_selections,
+        desired=plugins.desired,
         base=compilation.selected_manifest if compilation is not None else None,
         capabilities=(
             compilation.selected_capability_manifests

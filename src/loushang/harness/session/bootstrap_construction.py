@@ -2322,8 +2322,24 @@ class CapabilityStartupRoots:
     directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
 
 
-@dataclass(frozen=True, slots=True)
-class CatalogSessionPackageEvidence(Generic[_CatalogDataT]):
+_CatalogPluginCapabilityT = TypeVar("_CatalogPluginCapabilityT")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CatalogPreparedSessionPlugins(
+    Generic[
+        _CatalogSeedSourceT, _CatalogPluginCapabilityT, _LegacyBaseAssemblyT,
+        _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
+    ],
+):
+    """Plugin ownership and Package evidence from one Catalog handoff."""
+
+    primary: _CatalogSeedSourceT | None
+    capabilities: _CatalogPluginCapabilityT | None
+    legacy: _LegacyBaseAssemblyT | None
+    base: _ProductBaseAssemblyT | None
+    worker: _CatalogWorkerT | None
+    worker_tool: _CatalogWorkerToolT | None
     external: _CatalogDataT | None
     runtime: PackageProductRuntimeBindingV1 | None
     selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...]
@@ -2894,13 +2910,6 @@ class SessionStartupCustody(
         worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
         make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         session_type: Callable[..., _StartupSessionT],
-        construct_product: Callable[
-            [Callable[..., _StartupSessionT], _CapabilityAssemblyT | None,
-             _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
-             _CatalogWorkerT | None, _CatalogWorkerToolT | None,
-             CatalogSessionPackageEvidence[_CatalogDataT]],
-            _StartupSessionT,
-        ],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
     ) -> Callable[
         [StagedResourceCompositionCandidate, LegacySideQuestionBinding | None, AgentT,
@@ -2935,25 +2944,24 @@ class SessionStartupCustody(
                     initial_active=initial_active, no_tools=mode, runtime=runtime,
                     workspace=workspace, bootstrap=bootstrap,
                 )
-                evidence = CatalogSessionPackageEvidence(
-                    external=self.external,
-                    runtime=product_runtime,
-                    selected_capabilities=selection.capture_capabilities_without_base(
-                        max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
+                return session_type(
+                    agent=agent, resource_bundle=bundle,
+                    extension_runner=extension_runner, tool_registry=registry,
+                    base_prompt=base_prompt, package_product_lifecycle=lifecycle,
+                    package_product_inventory=inventory,
+                    package_product_lifecycle_mode=lifecycle_mode,
+                    capability_runtime=capability_runtime,
+                    side_question_binding=side_question_binding,
+                    _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                        primary=self.base_assembly, capabilities=capability, legacy=legacy,
+                        base=base, worker=worker, worker_tool=worker_tool, external=self.external,
+                        runtime=product_runtime,
+                        selected_capabilities=selection.capture_capabilities_without_base(
+                            max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
+                        ),
+                        desired=selection.desired,
                     ),
-                    desired=selection.desired,
-                )
-                return construct_product(
-                    partial(
-                        session_type, agent=agent, resource_bundle=bundle,
-                        extension_runner=extension_runner, tool_registry=registry,
-                        base_prompt=base_prompt, package_product_lifecycle=lifecycle,
-                        package_product_inventory=inventory,
-                        package_product_lifecycle_mode=lifecycle_mode,
-                        capability_runtime=capability_runtime,
-                        side_question_binding=side_question_binding, **arguments,
-                    ),
-                    capability, legacy, base, worker, worker_tool, evidence,
+                    **arguments,
                 )
 
             return self.construct_catalog_workspace_session(

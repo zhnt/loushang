@@ -204,7 +204,6 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CapabilityStartupRoots,
-    CatalogSessionPackageEvidence,
     FencedCatalogPreparation,
     LegacyCatalogPreparation,
     PackageStartupProfile,
@@ -247,16 +246,11 @@ from loushang.harness.workspace.process.language_server_discovery import (
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.composition.base_plugin import CodingBasePluginSessionAssembly
     from loushang.coding.composition.capability_plugins import (
-        CodingCapabilityPluginCompositionAssembly,
         CodingCapabilityPluginCompositionRequest,
     )
     from loushang.coding.composition.capability_specs import (
         CodingCapabilityPluginConfig,
-    )
-    from loushang.coding.composition.external_data import (
-        CodingExternalDataProductCompilation,
     )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
@@ -752,28 +746,6 @@ def _create_agent_session(
 
         return CodingWorkerTurnToolBinding(plugin_id)
 
-    def construct_coding_session(
-        build: Callable[..., AgentSession],
-        capability_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None,
-        base_plugin_session_assembly: CodingBasePluginSessionAssembly | None,
-        product_base_session_assembly: CodingBaseProductSessionAssembly | None,
-        worker_ordinary_binding: CodingProductWorkerOrdinarySessionBinding | None,
-        worker_turn_tool: CodingWorkerTurnToolBinding | None,
-        evidence: CatalogSessionPackageEvidence[CodingExternalDataProductCompilation],
-    ) -> AgentSession:
-        return build(
-            coding_capability_plugin_assembly=capability_plugin_assembly,
-            coding_base_plugin_assembly=initial_catalog.base_assembly,
-            coding_base_plugin_session_assembly=base_plugin_session_assembly,
-            coding_base_product_session_assembly=product_base_session_assembly,
-            coding_external_data_product_compilation=evidence.external,
-            coding_selected_capability_manifests=evidence.selected_capabilities,
-            coding_base_product_runtime_binding=evidence.runtime,
-            coding_product_desired_selections=evidence.desired,
-            coding_product_worker_ordinary_binding=worker_ordinary_binding,
-            coding_worker_turn_tool=worker_turn_tool,
-        )
-
     create_session = initial_catalog.bind_catalog_workspace_session(
         product_base_type=CodingBaseProductSessionAssembly,
         defaults=CODING_SESSION_TOOL_DEFAULTS,
@@ -798,7 +770,6 @@ def _create_agent_session(
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=resolved_composition_set,
         ),
-        construct_product=construct_coding_session,
         finish=partial(
             initial_catalog.install_deferred_workspace_plugin,
             generation=CodingDeferredLspGeneration,
