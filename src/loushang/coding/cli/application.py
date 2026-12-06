@@ -169,6 +169,8 @@ from loushang.harness.cli.host_operations import (
     run_agent_cli_session_operations,
 )
 from loushang.harness.cli.package_lifecycle import (
+    package_source_denial_reason,
+    record_cli_package_source_denial,
     require_fenced_or_fresh_package_workspace,
 )
 from loushang.harness.cli.parser import (
@@ -184,10 +186,6 @@ from loushang.harness.host.product_host import (
 )
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
-from loushang.harness.resources.packages import (
-    record_package_source_policy_denial,
-)
-from loushang.harness.resources.packages.security import PackageSecurityPolicy
 from loushang.harness.resources.plugins import is_remote_plugin_source
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
@@ -399,7 +397,16 @@ async def run_cli(
                 agent_cli_startup_observability, source_resolver=coding_diagnostic_source,
             ),
             configure_session=configure_bound_agent_cli_session,
-            session_operations=_run_coding_cli_operations,
+            session_operations=partial(
+                run_agent_cli_session_operations,
+                discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
+                compile_plan=lambda method: MethodCompiler().compile(
+                    method, context=MethodContext(domain="coding")
+                ),
+                evaluate_install_source=state_preparation_ports.evaluate_plugin_source,
+                on_policy_denied=state_preparation_ports.on_policy_denied,
+                format_error=state_preparation_ports.format_error,
+            ),
             run_host=host_binding.bind(host_runners),
             host_lifecycle=host_lifecycle,
             dispose_runtime=partial(
@@ -518,9 +525,9 @@ def _coding_state_preparation_ports(
         run_resource_toggle=run_resource_toggle_operation,
         build_plugin_management=build_coding_plugin_management_cli_binding,
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
-        evaluate_plugin_source=_package_source_policy_reason,
+        evaluate_plugin_source=package_source_denial_reason,
         is_remote_plugin_source=is_remote_plugin_source,
-        on_policy_denied=_record_package_source_denial,
+        on_policy_denied=record_cli_package_source_denial,
         format_error=_format_cli_error,
     )
 
@@ -533,30 +540,6 @@ _run_coding_pre_runtime_operation = partial(
     package_routes=CODING_FENCED_CLI_ROUTES,
     format_error=_format_cli_error,
 )
-
-
-async def _run_coding_cli_operations(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> int | None:
-    bootstrap = context.bootstrap
-    return await run_agent_cli_session_operations(
-        context.args, context.session, context.state.services, context.state.settings_manager,
-        cwd=bootstrap.project_root, stdout=bootstrap.stdout, stderr=bootstrap.stderr,
-        method_listing=context.args.method_listing,
-        discover_methods=lambda: _coding_method_loader().discover_methods(bootstrap.project_root),
-        compile_plan=lambda method: MethodCompiler().compile(
-            method, context=MethodContext(domain="coding")
-        ),
-        plugin_management=context.state.plugin_management,
-        evaluate_install_source=_package_source_policy_reason,
-        on_policy_denied=partial(_record_package_source_denial, context.state.services),
-        format_error=_format_cli_error,
-    )
 
 
 def _prepare_coding_host_input(
@@ -605,23 +588,6 @@ def _format_method_cli_error(error: BaseException) -> str:
 
 def _coding_method_loader() -> MethodLoader:
     return MethodLoader()
-
-
-def _record_package_source_denial(
-    services: object, package_source: str, reason: str | None,
-) -> None:
-    record_package_source_policy_denial(
-        getattr(services, "diagnostics_service", None),
-        package_source=package_source,
-        reason=reason,
-    )
-
-
-def _package_source_policy_reason(source: str) -> str | None:
-    decision = PackageSecurityPolicy().evaluate_package_source(source)
-    if decision.disposition == "deny":
-        return decision.reason or "Package source denied by policy."
-    return None
 
 
 def _help_text(extension_flags: Mapping[str, object] | None = None) -> str:

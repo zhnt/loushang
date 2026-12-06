@@ -1440,6 +1440,31 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
         return f"cli-product-uninstall:{identity.hexdigest()}"
 
 
+def package_source_denial_reason(source: str) -> str | None:
+    """Apply the standard Package policy to an explicit CLI source."""
+    from loushang.harness.resources.packages.security import PackageSecurityPolicy
+
+    decision = PackageSecurityPolicy().evaluate_package_source(source)
+    if decision.disposition == "deny":
+        return decision.reason or "Package source denied by policy."
+    return None
+
+
+def record_cli_package_source_denial(
+    services: object, package_source: str, reason: str | None,
+) -> None:
+    """Use the same service-owned diagnostic for both CLI Package entry paths."""
+    from loushang.harness.resources.packages.catalog_diagnostics import (
+        record_package_source_policy_denial,
+    )
+
+    record_package_source_policy_denial(
+        getattr(services, "diagnostics_service", None),
+        package_source=package_source,
+        reason=reason,
+    )
+
+
 class PackageLifecycleError(RuntimeError):
     """Raised when a package lifecycle operation cannot be completed."""
 
