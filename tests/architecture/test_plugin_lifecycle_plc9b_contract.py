@@ -2249,6 +2249,12 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             })
         elif path in apphost_file_primitives:
             _require_package_kernel_imports(path, apphost_file_primitives[path])
+        elif path == Path("src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py"):
+            _require_package_kernel_imports(path, {
+                "loushang.harness.resources.packages.plugin_lifecycle._record_schema": {
+                    "compatibility_record",
+                },
+            })
         elif path.is_relative_to(Path("src/loushang/coding")):
             assert (
                 path.parent == Path("src/loushang/coding/package")
