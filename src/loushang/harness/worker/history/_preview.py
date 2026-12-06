@@ -15,8 +15,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 from .._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
 )
-from ._anchor import _AnchorMethods
-from ._checkpoint import _CheckpointMethods
+from ..contracts import WorkerOperationError
+from ._anchor import CodingWorkerCheckpointAnchorV1, _AnchorMethods
+from ._base_codec import history_record, retain_history_value_identity
+from ._checkpoint import CodingWorkerHistoryCheckpointV1, _CheckpointMethods
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -153,3 +155,27 @@ class _PreviewMethods:
                 range(first_retained_generation, history.active_generation + 1)
             ),
         )
+
+
+class CodingWorkerRetirementPreviewError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerStreamRetirementPreviewV2(_PreviewMethods):
+    _anchor_type = CodingWorkerCheckpointAnchorV1
+    _checkpoint_type = CodingWorkerHistoryCheckpointV1
+    _error_type = CodingWorkerRetirementPreviewError
+
+
+preview_first_coding_worker_stream_retirement_v2 = (
+    CodingWorkerStreamRetirementPreviewV2._from_sources
+)
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_retirement_preview",
+    CodingWorkerRetirementPreviewError,
+    CodingWorkerStreamRetirementPreviewV2,
+)

@@ -25,11 +25,19 @@ from .._segmented_history import (
 from ..contracts import WorkerOperationError
 from ._activation_base import CodingWorkerActivationReplayV2, _ActivationReplayFields
 from ._base_codec import history_record, retain_history_value_identity
-from ._checkpoint_history import CheckpointHistory, _CodedFailure
+from ._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY,
+    CheckpointHistory,
+    _CodedFailure,
+)
 from ._cutover import _StreamCutoverMethods
-from ._deletion import _DeletionLedgerMethods
+from ._deletion import CodingWorkerV2DeletionLedger, _DeletionLedgerMethods
 from ._opt_in import CodingWorkerOptInReplayV2, _OptInReplayFields
-from ._preparation import _MAX_INDEX_BYTES, PreparationHistory
+from ._preparation import (
+    _CODING_PREPARATION_HISTORY,
+    _MAX_INDEX_BYTES,
+    PreparationHistory,
+)
 from ._prepared import _PreparedMethods
 from ._receipts import CodingWorkerReceiptReplayV2, _ReceiptReplayFields
 from ._start_gate import CodingWorkerStartGateReplayV2, _StartGateReplayFields
@@ -398,3 +406,16 @@ retain_history_value_identity(
     CodingWorkerV2ReadError,
     CodingWorkerV2RetainedHistory,
 )
+
+
+_CODING_HISTORY_READER = RetainedHistoryReader(
+    preparation=_CODING_PREPARATION_HISTORY,
+    checkpoints=_CODING_CHECKPOINT_HISTORY,
+    ledger_type=CodingWorkerV2DeletionLedger,
+    history_type=CodingWorkerV2RetainedHistory,
+    error_type=CodingWorkerV2ReadError,
+)
+
+
+read_coding_worker_v2_retained_history = _CODING_HISTORY_READER.read
+verify_coding_worker_v2_precommit_history = _CODING_HISTORY_READER.verify_precommit

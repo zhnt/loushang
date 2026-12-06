@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Protocol, Self, cast
 
@@ -11,25 +12,50 @@ from .._segmented_history import (
 )
 from ..activation_state_journal import _StateRecord
 from ..journal import WorkerAttemptRecordV1
-from ._activation import _RetainedAttemptFields, project_retained_attempts
-from ._activation_base import _ActivationBaseMethods, _parse_c5_segment
+from ._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+    _RetainedAttemptFields,
+    project_retained_attempts,
+)
+from ._activation_base import (
+    CodingWorkerActivationSemanticBaseV2,
+    _ActivationBaseMethods,
+    _parse_c5_segment,
+)
 from ._anchor import _AnchorMethods
+from ._base_codec import retain_history_value_identity
 from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
-from ._cutover import _IndexMethods, _StreamCutoverMethods
-from ._no_effect import _NoEffectArchiveMethods
-from ._opt_in import _OptInBaseMethods, _OptInDecisionMethods, parse_opt_in_segment
+from ._cutover import (
+    CodingWorkerProductCutoverIndexV2,
+    CodingWorkerStreamCutoverV2,
+    _IndexMethods,
+    _StreamCutoverMethods,
+)
+from ._no_effect import CodingWorkerNoEffectArchiveV2, _NoEffectArchiveMethods
+from ._opt_in import (
+    CodingWorkerOptInSemanticBaseV2,
+    _OptInBaseMethods,
+    _OptInDecisionMethods,
+    parse_opt_in_segment,
+)
 from ._receipts import (
+    CodingWorkerReceiptSemanticBaseV2,
     _ReceiptBaseMethods,
     _ReceiptRecordMethods,
     historical_opt_in_matches_receipt,
 )
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 from ._start_gate import (
+    CodingWorkerStartGateSemanticBaseV2,
     _StartGateBaseMethods,
     _StartGateRecordMethods,
     parse_start_gate_segment,
 )
-from ._supervisor import _parse_supervisor_segment, _SupervisorBaseMethods
+from ._supervisor import (
+    CodingWorkerSupervisorSemanticBaseV2,
+    _parse_supervisor_segment,
+    _SupervisorBaseMethods,
+)
 
 _TypedBasesV2 = tuple[
     _OptInBaseMethods,
@@ -376,3 +402,37 @@ class _PreparedMethods:
         ):
             raise ValueError("Coding Worker no-effect V2 archive source differs")
         return archived_ids
+
+
+CodingWorkerTypedBasesV2 = tuple[
+    CodingWorkerOptInSemanticBaseV2,
+    CodingWorkerReceiptSemanticBaseV2,
+    CodingWorkerActivationSemanticBaseV2,
+    CodingWorkerStartGateSemanticBaseV2,
+    CodingWorkerSupervisorSemanticBaseV2,
+]
+
+
+require_coding_worker_v2_retained_reference_closure = require_retained_reference_closure
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerPreparedProductCutoverV2(_PreparedMethods):
+    index: CodingWorkerProductCutoverIndexV2
+    streams: tuple[CodingWorkerStreamCutoverV2, ...]
+    semantic_bases: CodingWorkerTypedBasesV2
+    no_effect_archive: CodingWorkerNoEffectArchiveV2 | None = None
+    _retained_type = CodingProductWorkerRetainedAttemptV1
+    _index_type = CodingWorkerProductCutoverIndexV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_prepared_v2",
+    CodingWorkerPreparedProductCutoverV2,
+)
+
+
+require_coding_worker_no_effect_archive_sources = (
+    CodingWorkerPreparedProductCutoverV2._require_archive_sources
+)

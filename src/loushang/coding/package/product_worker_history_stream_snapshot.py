@@ -26,7 +26,9 @@ __all__ = [
 
 
 def _retained_snapshot_reader() -> RetainedHistoryReader:
-    from .product_worker_history_read_v2 import _HISTORY_READER
+    from loushang.harness.worker.history._read_v2 import (
+        _CODING_HISTORY_READER as _HISTORY_READER,
+    )
 
     return _HISTORY_READER
 

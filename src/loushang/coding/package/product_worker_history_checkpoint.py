@@ -2,54 +2,26 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._linux_worker_history import (
     PosixProductWorkerCheckpoints,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._anchor import CodingWorkerCheckpointAnchorV1
-from loushang.harness.worker.history._checkpoint import _CheckpointMethods
-from loushang.harness.worker.history._checkpoint_commands import (
-    CheckpointCommands,
+from loushang.harness.worker.history._checkpoint import (
+    CodingWorkerHistoryCheckpointError,
+    CodingWorkerHistoryCheckpointV1,
 )
+from loushang.harness.worker.history._checkpoint_commands import CheckpointCommands
 from loushang.harness.worker.history._checkpoint_history import (
-    CheckpointHistory,
+    _CODING_CHECKPOINT_HISTORY as _CHECKPOINT_HISTORY,
 )
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
-)
-from loushang.harness.worker.history._snapshot import (
-    CodingWorkerHistoryStreamSnapshotV1,
 )
 
 from .product_worker_history_retention import _history_proof_bindings
 from .product_worker_history_stream_snapshot import (
     _SNAPSHOT_HISTORY,
 )
-
-
-class CodingWorkerHistoryCheckpointError(WorkerOperationError):
-    pass
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerHistoryCheckpointV1(_CheckpointMethods):
-    stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
-
-    _snapshot_type = CodingWorkerHistoryStreamSnapshotV1
-
-    @staticmethod
-    def _valid_backup_topology_revision(value: str) -> bool:
-        return value.startswith("coding-product-backup-types:")
-
-
-_CHECKPOINT_HISTORY = CheckpointHistory(
-    CodingWorkerHistoryCheckpointV1,
-    CodingWorkerCheckpointAnchorV1,
-    CodingWorkerHistoryCheckpointError,
-)
-
 
 __all__ = [
     "CodingWorkerHistoryCheckpointError",

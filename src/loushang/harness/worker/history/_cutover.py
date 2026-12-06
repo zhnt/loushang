@@ -20,17 +20,27 @@ from .._segmented_history import (
     CodingWorkerSealedSegmentV1,
     CodingWorkerSegmentedHistoryV1,
 )
-from ._activation_base import _ActivationBaseMethods
+from ._activation_base import (
+    CodingWorkerActivationSemanticBaseV2,
+    _ActivationBaseMethods,
+)
 from ._anchor import _AnchorMethods
-from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
+from ._base_codec import (
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_record,
+    retain_history_value_identity,
+    wire_history_record,
+)
 from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
-from ._no_effect import _NoEffectArchiveMethods
-from ._opt_in import _OptInBaseMethods
-from ._preview import _PreviewMethods
-from ._receipts import _ReceiptBaseMethods
+from ._no_effect import CodingWorkerNoEffectArchiveV2, _NoEffectArchiveMethods
+from ._opt_in import CodingWorkerOptInSemanticBaseV2, _OptInBaseMethods
+from ._preview import CodingWorkerStreamRetirementPreviewV2, _PreviewMethods
+from ._receipts import CodingWorkerReceiptSemanticBaseV2, _ReceiptBaseMethods
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS, _SnapshotMethods
-from ._start_gate import _StartGateBaseMethods
-from ._supervisor import _SupervisorBaseMethods
+from ._start_gate import CodingWorkerStartGateSemanticBaseV2, _StartGateBaseMethods
+from ._supervisor import CodingWorkerSupervisorSemanticBaseV2, _SupervisorBaseMethods
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_STREAM_BYTES = 1024 * 1024
@@ -702,3 +712,27 @@ class _IndexMethods:
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
             no_effect_archive_digest=archive_digest,
         )
+
+
+@wire_history_record
+class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
+    _activation_type = CodingWorkerActivationSemanticBaseV2
+    _opt_in_type = CodingWorkerOptInSemanticBaseV2
+    _receipt_type = CodingWorkerReceiptSemanticBaseV2
+    _gate_type = CodingWorkerStartGateSemanticBaseV2
+    _preview_type = CodingWorkerStreamRetirementPreviewV2
+    _supervisor_type = CodingWorkerSupervisorSemanticBaseV2
+
+
+@history_record
+class CodingWorkerProductCutoverIndexV2(_IndexMethods):
+    _archive_type = CodingWorkerNoEffectArchiveV2
+    _stream_type = CodingWorkerStreamCutoverV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_cutover_v2",
+    CodingWorkerStreamCutoverV2,
+    CodingWorkerProductCutoverIndexV2,
+)
