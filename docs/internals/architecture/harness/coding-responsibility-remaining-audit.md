@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Continuity 导入暂存与启动绑定
+
+原 `bind_coding_configured_continuity` 入口继续选择产品 Provider、权限和路径。
+原导入链的暂存、恢复准备与清理由 Harness Session 持有。同一组件拥有绑定预留、
+释放及安装状态布局，旧入口继续提供原 SDK 名义身份与序列化路径。
+[Harness Session 执行入口](../../../../src/loushang/harness/session/_coding_continuity_lifetime.py)
+[Coding 配置绑定](../../../../src/loushang/coding/composition/continuity.py)
+
+26 个 SDK 对象的名义身份、适用的签名、字段、注解和 pickle 往返与迁移前一致。
+独立导入 Harness 实现不加载 Coding。相对 `4f08c7840`，Coding 减 124 行，
+Harness 增 196 行，生产 Python 净增 72 行。归属迁移沿用同一个执行体。
+目录内为 32,774 行，目录外归属 521 行，共 33,295 行，比主线少 4,295 行，
+比固定基线少 26,172 行，距 15,000 行还差 18,295 行。
+
+迁移前 88 项通过、1 项跳过，候选附加四项现有架构契约后 92 项通过、1 项
+跳过。工作区丢失并重新绑定用例在两侧均触发既有 15 秒超时，候选在模拟目录
+丢失后超时，迁移前在重新绑定后超时。完整场景仍待独立复测。
+
 ## 显式 AppHost Product 接管与 canary 结清
 
 原 `loushang apphost canary` 入口仍注入原生进程宿主。已选 Product 的
@@ -24,6 +42,7 @@ Windows 原生仍待验收。上一批 Hosted 历史 75 项通过，跨进程 Wr
 七项历史架构检查复验通过。精确检查追踪真实的 Worker 消费者及
 AppHost 反向依赖，删除已经迁走的 Coding 路径，并核对现有绑定的
 导入模块。共享实现未增加新的门禁、用例或平台。
+独立安装候选重跑先前受 editable 来源影响的 18 项 Arch／LSP 用例，全部通过。
 
 相对 `47a7f7a0c`，Coding 减 507 行、AppHost 增 586 行、Harness
 增 36 行，系统生产 Python 净增 115 行。Coding 目录内 32,898 行，
