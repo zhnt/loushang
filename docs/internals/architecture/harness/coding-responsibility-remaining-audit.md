@@ -1,5 +1,19 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Cutover 备份状态的只读启动
+
+Harness CLI 解析原参数并在 `--backup-status` 上直接调用 Package Product 的快照
+读者。首道围栏及旧安装审查、接纳只在选择对应入口后加载原 Product 启动对象。
+本项相对 `7350c9052` 的生产成本为 Coding 增 30 行、Harness 增 13 行、系统净增
+43 行。作为独立启动优化候选，计入其自身账本后 Coding 归属 30,221 行。
+[原只读与接纳分发](../../../../src/loushang/harness/cli/package_lifecycle.py)
+
+使用原 CLI 建立同一份隔离的围栏及快照后，`ba01a5d9e` 与 `ba0692b4f` 的
+只读状态输出、退出状态及文件路径、模式、内容摘要一致。单次同机对照读取由
+16.651 秒降至 6.280 秒。新调用实际加载快照读者且未装入旧安装接纳模块。
+帮助输出也一致。定向类型及文档检查通过，POSIX 的原 Cutover 回归仍在运行，
+Windows 原生用例在本机跳过。
+
 ## 普通启动与首条 Resume 输入的批准目录
 
 Harness Approval 持有会话批准目录的稳定身份与原生准备。普通启动、首次 Resume
