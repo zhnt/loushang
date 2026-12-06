@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 
 from loushang.harness.multiagent.workspace import GitWorktreeLeasePort
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git_handoff import (
     GitWorkspaceManager,
-    require_git_workspace_directory,
+    default_git_workspace_state_root,
 )
 
 _UuidFactory = Callable[[], str]
@@ -20,13 +18,7 @@ _UuidFactory = Callable[[], str]
 def default_coding_workspace_state_root() -> Path:
     """Return Coding's durable Product state root outside project worktrees."""
 
-    configured = os.environ.get("XDG_STATE_HOME")
-    base = (
-        Path(configured).expanduser()
-        if configured
-        else Path.home() / ".local" / "state"
-    )
-    return (base / "loushang" / "coding" / "git-workspaces").resolve()
+    return default_git_workspace_state_root("coding")
 
 
 def create_coding_git_workspace_manager(
@@ -38,23 +30,10 @@ def create_coding_git_workspace_manager(
     uuid_factory: _UuidFactory | None = None,
     timeout_seconds: float = 60.0,
 ) -> GitWorkspaceManager:
-    root = (
-        Path(state_root).expanduser().resolve()
-        if state_root is not None
-        else default_coding_workspace_state_root()
-    )
-    checkouts = (
-        Path(managed_root).expanduser().resolve()
-        if managed_root is not None
-        else root / "checkouts"
-    )
-    return GitWorkspaceManager(
-        cwd=cwd,
-        state_root=root,
-        managed_root=checkouts,
-        exec_service=exec_service,
-        uuid_factory=uuid_factory,
-        timeout_seconds=timeout_seconds,
+    return GitWorkspaceManager.for_workspace(
+        cwd=cwd, default_state_root=default_coding_workspace_state_root,
+        state_root=state_root, managed_root=managed_root, exec_service=exec_service,
+        uuid_factory=uuid_factory, timeout_seconds=timeout_seconds,
     )
 
 
@@ -73,20 +52,16 @@ class CodingGitWorktreeLeasePort(GitWorktreeLeasePort):
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> None:
-        resolved_cwd = require_git_workspace_directory(cwd)
-        if timeout_seconds <= 0:
-            raise ValueError("worktree timeout_seconds must be positive")
-        super().__init__(
-            partial(
-                create_coding_git_workspace_manager,
-                cwd=resolved_cwd,
-                exec_service=exec_service,
-                state_root=state_root,
-                managed_root=lease_root,
-                uuid_factory=uuid_factory,
-                timeout_seconds=timeout_seconds,
+        def create_manager(directory: Path) -> GitWorkspaceManager:
+            return create_coding_git_workspace_manager(
+                cwd=directory, exec_service=exec_service, state_root=state_root,
+                managed_root=lease_root, uuid_factory=uuid_factory, timeout_seconds=timeout_seconds,
             )
+
+        super().__init__(
+            self._defer_workspace_manager(cwd, create_manager, timeout_seconds=timeout_seconds)
         )
+
 
 __all__ = [
     "CodingGitWorktreeLeasePort",

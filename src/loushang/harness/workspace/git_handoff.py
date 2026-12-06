@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import Any, BinaryIO, Literal, TypedDict, Unpack, cast
+from typing import Any, BinaryIO, Literal, Self, TypedDict, Unpack, cast
 from uuid import uuid4
 
 from loushang.harness.journal import journal_file_lock
@@ -142,8 +142,35 @@ def require_git_workspace_directory(cwd: str | Path) -> Path:
     return directory
 
 
+def default_git_workspace_state_root(product_id: str) -> Path:
+    """Resolve the durable workspace state independently of the current repository."""
+    configured = os.environ.get("XDG_STATE_HOME")
+    base = Path(configured).expanduser() if configured else Path.home() / ".local" / "state"
+    return (base / "loushang" / product_id / "git-workspaces").resolve()
+
+
 class GitWorkspaceManager:
     """Git-only mechanics with persistent records and no Product dependency."""
+
+    @classmethod
+    def for_workspace(
+        cls,
+        *,
+        cwd: str | Path,
+        default_state_root: Callable[[], Path],
+        state_root: str | Path | None = None,
+        managed_root: str | Path | None = None,
+        exec_service: ExecService | None = None,
+        uuid_factory: _UuidFactory | None = None,
+        timeout_seconds: float = 60.0,
+    ) -> Self:
+        """Open management using the same resolved roots for CLI and leases."""
+        root = Path(state_root).expanduser().resolve() if state_root is not None else default_state_root()
+        checkouts = Path(managed_root).expanduser().resolve() if managed_root is not None else root / "checkouts"
+        return cls(
+            cwd=cwd, state_root=root, managed_root=checkouts, exec_service=exec_service,
+            uuid_factory=uuid_factory, timeout_seconds=timeout_seconds,
+        )
 
     def __init__(
         self,
