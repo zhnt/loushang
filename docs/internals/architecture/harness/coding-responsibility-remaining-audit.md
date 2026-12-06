@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted Resume 首次输入由 AppHost 接管
+
+AppHost 的原会话控制入口加载已声明的产品准入和构造回调，在同一转换锁内
+绑定首次输入并发布恢复会话。历史视图在模型变更后由原 AppHost 历史源刷新。
+Coding 保留原激活签名及结果类型，兼容入口直接调用 AppHost。
+
+`ee91acfa4` 的 39 项同组基线通过。`80fb5256c` 的 49 项职责及执行顺序探针
+通过，并通过四个生产文件的 mypy；同组复测暴露两项首输入超时与一项 G11
+消费者清单失败。补回公开入口签名后，`4f53ec6c1` 在停止其他长跑时串行通过
+受管和分离历史的两项模型恢复用例、G11 边界及三份公开签名对照。
+
+相对 `ee91acfa4`，Coding 增 2 行，AppHost 增 9 行，系统生产 Python 增 11 行。
+兼容入口占新增 21 行，保留原调用及反射契约。
+[AppHost 首输入所有者](../../../../src/loushang/apphost/integrations/session_control.py)
+
 ## 受管 Plugin 启动复用 Package 准入记录
 
 普通 Session 启动由 Harness 的 Package 选用记录一次保留产品请求。
