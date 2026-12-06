@@ -6024,7 +6024,7 @@ In `726ee7f17`, the same AppHost integration took over reading the opened
 candidate, applying the existing Worker receipt and readiness checks, and
 handing the joined Worker to the exact runtime close owner. It reuses the
 existing Worker join and unpublished cleanup in Harness. The
-[Coding Product factory](../../../../src/loushang/coding/hosted/product.py)
+[Coding Product factory](../../../../src/loushang/apphost/integrations/_coding_explicit_product.py)
 continues to supply the typed attempt, error codes and non-owning binding
 projection. The former Coding implementations of the static candidate and
 Profile assembly, scoped runtime wrapper and receipt/status joining exited.
@@ -12060,7 +12060,7 @@ identity and original nominal classes. AppHost retains the active versus
 detached selection, read authorization and transport binding.
 [Writer input lookup](../../../../src/loushang/harness/transcript/_resume_continuation.py)
 [Historical outcome reader](../../../../src/loushang/harness/transcript/_resume_records.py)
-[Coding input contracts](../../../../src/loushang/coding/resume/input_lookup.py)
+[Coding input contracts](../../../../src/loushang/harness/transcript/_coding_resume_input_lookup.py)
 
 The same 26 non-live Linux cases passed before and after `ac5abfd97`.
 They include lookup after restart, duplicate input, digest mismatch,
@@ -12648,7 +12648,7 @@ Coding supplies the Arch shape, bound root inspection, input limits and
 snapshot schema. The old Coding preview class has exited. The native
 regressions call the bound target reader directly.
 [Harness target reader](../../../../src/loushang/harness/package_product/_private_data_custody.py)
-[Coding Arch target profile](../../../../src/loushang/coding/package/private_data_windows_preview.py)
+[Coding Arch target profile](../../../../src/loushang/harness/package_product/_coding_windows_private_target.py)
 
 The fenced Coding CLI passes one unchanged Product profile to the Harness
 install, update and removal routes. The old forwarding functions, their

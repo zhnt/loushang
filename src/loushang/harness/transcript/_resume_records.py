@@ -33,6 +33,7 @@ from loushang.harness.resume_effects import (
     valid_resume_effect_codes,
 )
 from loushang.harness.runtime._owned_tasks import _finish_cooperative_scan
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript.codecs import (
     STANDARD_PAYLOAD_VERSION,
     create_agent_transcript_payload_registry,
@@ -59,6 +60,19 @@ if TYPE_CHECKING:
 
 
 _MAX_RESUME_OBSERVATION_RECORDS = 65536
+
+
+@dataclass(frozen=True, slots=True)
+class CodingCompositionProvenanceV1:
+    """Historical Session evidence, independent of the installed set registry."""
+
+    set_id: str
+    plan_fingerprint: str
+
+
+_restore_identity(
+    CodingCompositionProvenanceV1, __name__, "loushang.coding.composition_provenance", set()
+)
 
 
 class _ResumeInputQuery(Protocol):

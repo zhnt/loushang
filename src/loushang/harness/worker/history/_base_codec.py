@@ -20,10 +20,19 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 _MAX_BASE_BYTES = 128 * 1024 * 1024
 _BASE_ERRORS = (KeyError, TypeError, ValueError, UnicodeError)
 history_record = compatibility_record
+
+
+def retain_history_value_identity(owner: str, legacy_name: str, *values: object) -> None:
+    """Preserve deployed Coding value identifiers while Worker owns their definitions."""
+    legacy = f"loushang.coding.package_{legacy_name}"
+    seen: set[int] = set()
+    for value in values:
+        _restore_identity(value, owner, legacy, seen)
 
 
 class _HistoryJournalRecord(Protocol):

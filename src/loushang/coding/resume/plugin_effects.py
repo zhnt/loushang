@@ -17,9 +17,13 @@ from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_t
 from loushang.harness.session.composition_evidence import (
     ResumeCapabilityStartup,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingActivationAttemptV2,
+)
 
-from .activation_attempt import CodingResumeRecoveryRequired
-from .activation_attempt_v2 import CodingActivationAttemptV2
 from .history import CodingResumeHistoryPreview
 
 _RESUME_STARTUP = ResumeCapabilityStartup(

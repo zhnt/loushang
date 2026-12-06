@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
     _coding_cli_profile,
     _ProductCliOwner,
@@ -24,6 +23,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.harness.cli.plugin_management import (
     PluginManagementCliBinding,
     WorkspacePluginManagementCli,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists,
 )
 from loushang.harness.plugin_management.configured_sources import (
     ConfiguredPluginSourceProjection,

@@ -100,9 +100,6 @@ from loushang.coding.lsp.discovery import (
 )
 from loushang.coding.lsp.model import LspServerDefinition
 from loushang.coding.lsp.ports import WorkspaceTextReader
-from loushang.coding.package.installation_private_data import (
-    prepare_coding_product_arch_private_data_root,
-)
 from loushang.coding.package.product_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
@@ -152,7 +149,6 @@ from loushang.coding.resources.tool_pack import (
     coding_default_active_tool_names as coding_default_active_tool_names,
 )
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
-from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
@@ -171,6 +167,9 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
+from loushang.harness.package_product._coding_private_installation import (
+    prepare_coding_product_arch_private_data_root,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
@@ -217,8 +216,6 @@ from loushang.harness.session.bootstrap_construction import (
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
     configure_session_skill_discovery,
-    prepare_root_session_startup_tools,
-    prepare_session_workspace_capability_startup,
     require_ordinary_worker_runtime_selection,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -240,6 +237,7 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     initial_tool_names as initial_tool_names,
 )
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_discovery import (
@@ -587,29 +585,6 @@ def _create_agent_session(
         explicit_definitions=lsp_definitions,
         default_environment=default_lsp_environment,
     )
-    capability_startup, restore_history = prepare_session_workspace_capability_startup(
-        hosted_workspace=session_manager._hosted_workspace, no_tools=session_no_tools_mode,
-        read_history=session_manager.get_entries, read_startup=historical_startup_composition_record,
-        requested=requested_plugin_ids,
-        modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
-        excluded=("coding.lsp.default",)
-        if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
-        may_defer=("coding.lsp.default",),
-        legacy_disabled=legacy_disabled_plugin_ids,
-    )
-    _CodingResumeBootstrapAdmission.require_startup_participation(
-        plugin_parents=_resume_plugin_parents,
-        effect_owner_ids=_resume_effect_owner_ids,
-        plugins_selected=bool(capability_startup.eager),
-        worker_selected=worker_candidate_plugin_id is not None,
-        changed=CodingResourceCatalogAdmissionError,
-    )
-    initial_lsp_configuration, deferred_lsp_configuration = lsp_discovery.bind_configurations(
-        CodingLspPluginConfigV1.from_runtime_inputs, eager="coding.lsp.default" in capability_startup.eager,
-        enabled="coding.lsp.default" in capability_startup.enabled, reader_override=lsp_read_text,
-        workspace_reader_error="Coding LSP reads only through harness.workspace",
-    )
-
     def load_subagent_profile():
         from loushang.coding.session.multiagent import (
             coding_agent_types,
@@ -620,16 +595,32 @@ def _create_agent_session(
             coding_multiagent_system_prompt, host_environment=session_host_environment,
         )
 
-    startup_tools = prepare_root_session_startup_tools(
+    startup = package_startup.prepare_workspace(
+        session_manager,
+        read_startup=historical_startup_composition_record,
+        requested=requested_plugin_ids,
+        modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
+        excluded=("coding.lsp.default",)
+        if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
+        may_defer=("coding.lsp.default",),
+        admit_capabilities=lambda capability: _CodingResumeBootstrapAdmission.require_startup_participation(
+            plugin_parents=_resume_plugin_parents, effect_owner_ids=_resume_effect_owner_ids,
+            plugins_selected=bool(capability.eager), worker_selected=worker_candidate_plugin_id is not None,
+            changed=CodingResourceCatalogAdmissionError,
+        ),
+        configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
+            CodingLspPluginConfigV1.from_runtime_inputs,
+            eager="coding.lsp.default" in capability.eager, enabled="coding.lsp.default" in capability.enabled,
+            reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
+        ),
         registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
-        no_tools=session_no_tools_mode, capability_plugins_enabled=bool(capability_startup.enabled),
-        append_system_prompt=append_system_prompt,
+        no_tools=session_no_tools_mode, append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
+        materializer_type=PackageMaterializer,
     )
-    resolved_package_materializer = package_startup.resolve_materializer(
-        session_manager, materializer_type=PackageMaterializer,
-    )
-    session_id = session_manager.get_header().conversation_id
+    initial_lsp_configuration, deferred_lsp_configuration = startup.configuration
+    resolved_package_materializer = startup.materializer
+    session_id = startup.session_id
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
     )
@@ -683,10 +674,10 @@ def _create_agent_session(
         product_label="Coding",
         session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
-        startup_tools=startup_tools,
+        startup_tools=startup.tools,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         package_startup=package_startup,
-        capability_startup=capability_startup,
+        capability_startup=startup.capabilities,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
@@ -897,13 +888,13 @@ def _create_agent_session(
             prepare_managed_plugins,
             session_manager=session_manager, services=workspace_services, session_id=session_id,
             package_startup=package_startup,
-            capability_startup=capability_startup,
+            capability_startup=startup.capabilities,
             resolved_package_materializer=resolved_package_materializer,
             ephemeral_prefix="loushang-coding-plugin-",
             prepare_primary=prepare_primary if use_managed_base else None,
             clock=coding_plugin_clock,
         ),
-        restore_history=restore_history,
+        restore_history=startup.restore_history,
         blocked_image_placeholder="Image reading is disabled.",
         configure_capabilities=build_capability_configurations,
         legacy=legacy_catalog,

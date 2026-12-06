@@ -22,6 +22,8 @@ DIRECT_AI_ENTRYPOINTS = frozenset({"complete", "stream"})
 EXPECTED_DIRECT_AI_IMPORTS = {
     Path("src/loushang/agent/agent.py"): frozenset({"stream"}),
     Path("src/loushang/agent/agent_loop.py"): frozenset({"stream"}),
+    # MC-07: recognize the standard delegate before applying its allowance.
+    Path("src/loushang/harness/session/call_allowance.py"): frozenset({"stream"}),
     Path("src/loushang/harness/transcript/summarization.py"): frozenset(
         {"complete", "stream"}
     ),

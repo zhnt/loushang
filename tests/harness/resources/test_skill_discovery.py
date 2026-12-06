@@ -40,7 +40,18 @@ def test_git_roots_are_near_first_and_skill_only(tmp_path: Path) -> None:
     assert not home.exists()
 
 
-def test_non_git_explicit_boundary_and_worktree(tmp_path: Path) -> None:
+def test_non_git_explicit_boundary_and_worktree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The pytest scratch directory can live under the developer workspace.
+    original_exists = Path.exists
+
+    def fixture_git_markers(path: Path) -> bool:
+        if path.name == ".git" and not path.is_relative_to(tmp_path):
+            return False
+        return original_exists(path)
+
+    monkeypatch.setattr(Path, "exists", fixture_git_markers)
     cwd = tmp_path / "workspace/sub"
     cwd.mkdir(parents=True)
     options = {"user_home": tmp_path / "home", "platform_home": tmp_path / "platform"}

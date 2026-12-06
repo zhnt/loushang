@@ -61,16 +61,10 @@ PLUGIN_CONTINUITY_MUTATION = Path(
 SOURCE_ROOTS = (Path("src/loushang"),)
 
 LEGACY_DISABLED_PLUGIN_FILES = {
-    Path("src/loushang/coding/composition/bootstrap.py"),
-    Path("src/loushang/coding/composition/continuity.py"),
-    Path("src/loushang/coding/package/legacy_builtin_review.py"),
-    Path("src/loushang/coding/package/legacy_classification.py"),
-    Path("src/loushang/coding/package/legacy_disabled_acceptance.py"),
-    Path("src/loushang/coding/package/legacy_disabled_review.py"),
-    Path("src/loushang/coding/package/legacy_removed_review.py"),
-    Path("src/loushang/coding/package/legacy_local_acceptance.py"),
-    Path("src/loushang/coding/package/legacy_review.py"),
-    Path("src/loushang/coding/package/source_snapshot.py"),
+    Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
+    Path("src/loushang/harness/session/bootstrap_construction.py"),
+    Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+    Path("src/loushang/harness/package_product/_coding_source_snapshot.py"),
     Path("src/loushang/harness/config/agent/_settings_codec.py"),
     Path("src/loushang/harness/config/agent/_settings_patch.py"),
     Path("src/loushang/harness/config/agent/manager.py"),
@@ -105,22 +99,32 @@ SOURCE_ENABLED_FILES = {
 }
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
     {
-        # Shared RecordSchema metadata excludes the original explicit codec field.
-        (Path("src/loushang/coding/package/legacy_builtin_review.py"), "<module>"): 1,
-        (Path("src/loushang/coding/package/legacy_review.py"), "<module>"): 1,
         (
-            Path("src/loushang/coding/package/legacy_classification.py"),
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "bind_installed_continuity",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "bind_configured_continuity",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py"),
+            "_ConfiguredContinuitySelection",
+        ): 1,
+        (
+            Path("src/loushang/harness/session/bootstrap_construction.py"),
+            "PackageStartupProfile.select",
+        ): 1,
+        (Path("src/loushang/harness/package_product/_coding_legacy_records.py"), "<module>"): 3,
+        (
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyWorkspaceClassificationV1",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_classification.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacySourceConfigurationV1",
         ): 1,
-        (
-            Path("src/loushang/coding/package/legacy_classification.py"),
-            "classify_coding_legacy_source_configuration",
-        ): 1,
-        (Path("src/loushang/coding/package/source_snapshot.py"), "<module>"): 1,
+        (Path("src/loushang/harness/package_product/_coding_source_snapshot.py"), "<module>"): 1,
         (
             Path("src/loushang/harness/config/agent/_settings_patch.py"),
             "AgentSettingsUpdate",
@@ -129,14 +133,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             Path("src/loushang/harness/config/agent/_settings_patch.py"),
             "build_settings_patch",
         ): 4,
-        (
-            Path("src/loushang/coding/composition/continuity.py"),
-            "_bootstrap_request_fingerprint",
-        ): 3,
-        (
-            Path("src/loushang/coding/composition/continuity.py"),
-            "bind_coding_configured_continuity",
-        ): 6,
         (
             Path("src/loushang/harness/plugin_management/configured_sources.py"),
             "read_configured_plugin_selection",
@@ -158,10 +154,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             Path("src/loushang/harness/session/bootstrap_activation.py"),
             "standard_agent_session_activation_plan",
         ): 2,
-        (
-            Path("src/loushang/coding/composition/bootstrap.py"),
-            "_create_agent_session",
-        ): 1,
         (
             Path("src/loushang/harness/resources/packages/roots.py"),
             "resolve_package_resource_roots",
@@ -228,7 +220,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
     {
         (
-            Path("src/loushang/coding/package/legacy_builtin_review.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyBuiltinOnlyReviewV1",
         ): 1,
         (
@@ -244,19 +236,15 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "LegacyBuiltinReviewRecord._from_verified_inventory",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_disabled_acceptance.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyDisabledOnlyAcceptanceV1._check_review",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_disabled_review.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyDisabledOnlyReviewV1",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_disabled_review.py"),
-            "review_coding_first_b_disabled_only",
-        ): 2,
-        (
-            Path("src/loushang/coding/package/legacy_local_acceptance.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyLocalAcceptanceV1._check_review",
         ): 1,
         (
@@ -268,7 +256,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "_LegacyFencedReviewRecord.reviewed_disabled_ids",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_removed_review.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyRemovedReviewV1",
         ): 1,
         (
@@ -278,7 +266,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         (
             Path("src/loushang/harness/package_product/_legacy_inventory.py"),
             "LegacySnapshotReview.disabled_only",
-        ): 1,
+        ): 3,
         (
             Path("src/loushang/harness/package_product/_legacy_inventory.py"),
             "_LegacyReviewConfiguration.disabled_plugins",
@@ -336,7 +324,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "review_legacy_removed_snapshot",
         ): 2,
         (
-            Path("src/loushang/coding/package/legacy_review.py"),
+            Path("src/loushang/harness/package_product/_coding_legacy_records.py"),
             "CodingLegacyLocalAdoptionReviewV1",
         ): 1,
     }
@@ -1029,7 +1017,7 @@ def test_plc9_inventories_every_legacy_plugin_enablement_token_file() -> None:
     # Schema registration names the field without reading legacy enablement.
     schema_fields = Counter(
         {
-            (Path("src/loushang/coding/package/legacy_disabled_review.py"), "<module>"): 1,
+            (Path("src/loushang/harness/package_product/_coding_legacy_records.py"), "<module>"): 1,
         }
     )
     assert (

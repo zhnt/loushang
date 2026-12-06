@@ -8,19 +8,8 @@ from importlib.metadata import version
 from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
-from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.package.legacy_builtin_adoption import (
     adopt_coding_first_b_builtin_only,
-)
-from loushang.coding.package.legacy_builtin_review import (
-    admit_coding_builtin_only_snapshot,
-    review_coding_first_b_builtin_only,
-)
-from loushang.coding.package.legacy_disabled_review import (
-    review_coding_first_b_disabled_only,
 )
 from loushang.coding.package.legacy_local_adoption import (
     adopt_coding_legacy_local_data_review,
@@ -28,13 +17,6 @@ from loushang.coding.package.legacy_local_adoption import (
 )
 from loushang.coding.package.legacy_removed_adoption import (
     adopt_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_removed_review import (
-    admit_coding_removed_local_snapshot,
-    review_coding_first_b_removed_local,
-)
-from loushang.coding.package.legacy_review import (
-    review_coding_legacy_installed_local_source,
 )
 from loushang.coding.package.legacy_skill_cutover_admission import (
     _DATA_ADMISSION,
@@ -48,6 +30,26 @@ from loushang.coding.package.product_runtime import (
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverReviewRoute,
     run_package_cutover_operator,
+)
+from loushang.harness.package_product._coding_cutover_backup import (
+    inspect_coding_package_cutover_backup,
+)
+from loushang.harness.package_product._coding_legacy_builtin_review import (
+    admit_coding_builtin_only_snapshot,
+    review_coding_first_b_builtin_only,
+)
+from loushang.harness.package_product._coding_legacy_disabled_review import (
+    review_coding_first_b_disabled_only,
+)
+from loushang.harness.package_product._coding_legacy_removed_review import (
+    admit_coding_removed_local_snapshot,
+    review_coding_first_b_removed_local,
+)
+from loushang.harness.package_product._coding_legacy_review import (
+    review_coding_legacy_installed_local_source,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.cli.package_lifecycle import FencedPackageCliRoutes
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 
 from .management_binding import (
     _coding_cli_desired_authority,

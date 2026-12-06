@@ -7,30 +7,17 @@ history and captures every direct member through Product-pinned handles.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerPartialStageReviewError as CodingWindowsWorkerPartialStageReviewError,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerPartialStageReviewV1 as CodingWindowsWorkerPartialStageReviewV1,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import bind_history_schema
-from loushang.harness.worker.history._windows_stage_review_wire import (
-    _WindowsPartialStageReviewMethods,
-)
 
 from .product_worker_windows_stage_review import _STAGE_REVIEWS
-
-
-class CodingWindowsWorkerPartialStageReviewError(WorkerOperationError):
-    pass
-
-
-@bind_history_schema
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerPartialStageReviewV1(_WindowsPartialStageReviewMethods):
-    _fingerprint_domain = b"loushang.coding-windows-worker-partial-stage-review/v1\x00"
-    _record_error = CodingWindowsWorkerPartialStageReviewError
-    _record_error_code = "coding_worker_partial_stage_review_invalid"
 
 
 def review_coding_windows_product_worker_partial_stage(

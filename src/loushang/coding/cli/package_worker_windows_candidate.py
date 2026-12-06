@@ -5,21 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
     _RECOVER_CRASH,
-)
-from loushang.coding.package.product_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendV1,
-)
-from loushang.coding.package.product_worker_windows_native_approval_owner import (
-    CodingWindowsWorkerNativeApprovalOwner,
 )
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
@@ -34,6 +25,15 @@ from loushang.harness.cli.worker_candidate import (
 )
 from loushang.harness.cli.worker_recovery import (
     execute_windows_worker_recovery_action,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendV1,
+)
+from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
+    CodingWindowsWorkerNativeApprovalOwner,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,

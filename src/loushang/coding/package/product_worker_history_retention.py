@@ -22,12 +22,24 @@ from loushang.harness.plugin_management.records import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.history._retention import (
     GroupStatus as GatedGroupStatus,
 )
 from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
     _AttemptReferenceFields,
+)
+from loushang.harness.worker.history._snapshot import (
+    CodingWorkerHistoryStreamSnapshotV1,
+)
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1,
 )
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
@@ -41,13 +53,12 @@ from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
     CodingProductWorkerRetainedAttemptV1,
 )
-from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
+from .product_worker_opt_in import (
+    CodingWorkerOptInJournal,
+)
 from .product_worker_opt_in_owner import CodingWorkerProductOptInOwner
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
-    CodingWorkerStartGateRecordV1,
 )
 from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
@@ -100,16 +111,21 @@ def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
     """Bind actual existing owners and pure Product data without reading history."""
-    from .product_worker_history_checkpoint import _checkpoint_commands
-    from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
-    from .product_worker_installed_native import _PRODUCT_NATIVE_RELEASE
-    from .product_worker_native_release import CodingWorkerNativeReleaseError
-    from .product_worker_payload import _STORAGE
-    from .product_worker_receipt import CodingWorkerProductReceiptOwner
-    from .product_worker_registered_payload_repair import (
+    from loushang.harness.package_product._coding_worker_installed_native import (
+        _PRODUCT_NATIVE_RELEASE,
+    )
+    from loushang.harness.package_product._coding_worker_native_release import (
+        CodingWorkerNativeReleaseError,
+    )
+    from loushang.harness.package_product._worker_payload_records import (
+        _CODING_PAYLOAD_STORAGE,
         CodingWorkerRegisteredPayloadRepairError,
         CodingWorkerRegisteredPayloadRepairIntentV1,
     )
+
+    from .product_worker_history_checkpoint import _checkpoint_commands
+    from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
+    from .product_worker_receipt import CodingWorkerProductReceiptOwner
     from .product_worker_start_gate_recovery import (
         CodingWorkerGatedRecoveryError,
         CodingWorkerGatedRecoveryReviewV1,
@@ -128,7 +144,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
         checkpoints=_checkpoint_commands,
         registered_intent_type=CodingWorkerRegisteredPayloadRepairIntentV1,
         registered_repair_error=CodingWorkerRegisteredPayloadRepairError,
-        payload=_STORAGE,
+        payload=_CODING_PAYLOAD_STORAGE,
         native_custody=_PRODUCT_NATIVE_RELEASE,
         native_error=CodingWorkerNativeReleaseError,
         gated_error=CodingWorkerGatedRecoveryError,

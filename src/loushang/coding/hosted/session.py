@@ -53,10 +53,6 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume.history import CodingResumeHistoryPreview
-from loushang.coding.resume.input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-)
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
@@ -69,6 +65,10 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[

@@ -7,6 +7,7 @@ import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, TypeVar
@@ -15,7 +16,11 @@ from loushang.foundation.runtime_scope import (
     RuntimeScope,
     resolve_runtime_scope,
 )
-from loushang.harness.cli.agent_args import AgentCliArgs, agent_cli_output_mode
+from loushang.harness.cli.agent_args import (
+    AgentCliArgs,
+    AgentCliOperationArgs,
+    agent_cli_output_mode,
+)
 from loushang.harness.cli.command_execution import (
     CommandExecutionError,
     CommandExecutionRequest,
@@ -104,11 +109,14 @@ RemoteSourcePredicate = Callable[[str], bool]
 
 if TYPE_CHECKING:
     from loushang.harness.cli.application import (
-        AgentArgsT,
+        AgentCliApplicationState,
         AgentCliStatePreparationContext,
+        CliSessionContext,
     )
-    from loushang.harness.cli.method_listing import MethodListingRequest
     from loushang.harness.scenario.cli import WorkflowCliRunner
+
+
+_OperationArgsT = TypeVar("_OperationArgsT", bound=AgentCliOperationArgs)
 
 
 def distribution_version(
@@ -177,14 +185,12 @@ async def run_agent_cli_early_operation(
 
 
 async def run_agent_cli_pre_runtime_operations(
-    context: AgentCliStatePreparationContext[AgentArgsT],
+    context: AgentCliStatePreparationContext[_OperationArgsT],
     *,
     open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
     resolve_package_layout: Callable[[Path], _FencedCliLayoutT],
     package_fenced: Callable[[_FencedCliLayoutT], bool],
     package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
-    capability_modes: Sequence[tuple[str, str]],
-    workflow_path: str | None,
     workflow_runner: WorkflowCliRunner,
     format_error: Callable[[BaseException], str] = str,
 ) -> int | None:
@@ -207,11 +213,11 @@ async def run_agent_cli_pre_runtime_operations(
     )
     if package_result is not None:
         return package_result
-    if capability_modes:
+    if args.capability_modes:
         settings_manager = getattr(context.services, "settings_manager", None)
         apply_overrides = getattr(settings_manager, "apply_overrides", None)
         if callable(apply_overrides):
-            apply_overrides({"capabilities": dict(capability_modes)})
+            apply_overrides({"capabilities": dict(args.capability_modes)})
     result = run_diagnostics_export_operation(
         requested=args.diag_export,
         project_root=context.project_root,
@@ -224,13 +230,13 @@ async def run_agent_cli_pre_runtime_operations(
         stderr=context.stderr,
         format_error=format_error,
     )
-    if result is not None or workflow_path is None:
+    if result is not None or args.prompt_steps is None:
         return result
 
     from loushang.harness.scenario import run_fake_workflow_cli
 
     return await run_fake_workflow_cli(
-        workflow_path,
+        args.prompt_steps,
         project_root=context.project_root,
         runner=workflow_runner,
         stdout=context.stdout,
@@ -546,20 +552,14 @@ _VisibleMethodT = TypeVar("_VisibleMethodT")
 
 
 async def run_agent_cli_session_operations(
-    args: AgentCliArgs,
-    session: object,
-    services: object,
-    settings_manager: object | None,
+    context: CliSessionContext[
+        _OperationArgsT, AgentCliApplicationState[_OperationArgsT], object, object
+    ],
     *,
-    cwd: Path,
-    stdout: TextIO,
-    stderr: TextIO,
-    method_listing: MethodListingRequest,
-    discover_methods: Callable[[], Sequence[_VisibleMethodT]],
+    discover_methods: Callable[[Path], Sequence[_VisibleMethodT]],
     compile_plan: Callable[[_VisibleMethodT], object],
-    plugin_management: PluginManagementCliBinding | None = None,
     evaluate_install_source: PolicyEvaluator | None = None,
-    on_policy_denied: PolicyDeniedHandler | None = None,
+    on_policy_denied: Callable[[object, str, str | None], None] | None = None,
     format_error: CliErrorFormatter = str,
 ) -> int | None:
     """Run the standard Session operations with Method and Package listings in order."""
@@ -568,17 +568,22 @@ async def run_agent_cli_session_operations(
         run_session_package_listing_operation,
     )
 
+    args, state, session = context.args, context.state, context.session
+    cwd = context.bootstrap.project_root
+    stdout, stderr = context.bootstrap.stdout, context.bootstrap.stderr
+    method_listing = args.method_listing
     return await run_standard_cli_operations(
-        session, settings_manager, agent_standard_cli_operation_request(args),
+        session, state.settings_manager, agent_standard_cli_operation_request(args),
         stdout=stdout, stderr=stderr,
         additional_listing_requested=args.list_packages or method_listing.requested,
-        plugin_management=plugin_management,
+        plugin_management=state.plugin_management,
         insertions=(
             CliOperationInsertion(
                 CliOperationStage(
                     "method_visibility",
                     lambda: run_method_listing_operation(
-                        method_listing, discover_methods=discover_methods, compile_plan=compile_plan,
+                        method_listing, discover_methods=partial(discover_methods, cwd),
+                        compile_plan=compile_plan,
                         stdout=stdout, stderr=stderr, format_error=format_error,
                     ),
                 ),
@@ -588,7 +593,7 @@ async def run_agent_cli_session_operations(
                 CliOperationStage(
                     "list_packages",
                     lambda: run_session_package_listing_operation(
-                        args, session, services, cwd=cwd,
+                        args, session, state.services, cwd=cwd,
                         stdout=stdout, stderr=stderr, format_error=format_error,
                     ),
                 ),
@@ -596,7 +601,9 @@ async def run_agent_cli_session_operations(
             ),
         ),
         evaluate_install_source=evaluate_install_source,
-        on_policy_denied=on_policy_denied,
+        on_policy_denied=(
+            partial(on_policy_denied, state.services) if on_policy_denied is not None else None
+        ),
         format_error=format_error,
     )
 

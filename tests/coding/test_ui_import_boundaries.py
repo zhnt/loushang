@@ -506,27 +506,29 @@ def test_plain_prompt_host_owns_only_neutral_turn_lifecycle() -> None:
     agent_binding = Path(
         "src/loushang/harnesstui/conversation/agent_binding.py"
     ).read_text(encoding="utf-8")
-    coding = Path('src/loushang/coding/cli/prompt.py').read_text(encoding="utf-8")
+    coding = Path("src/loushang/coding/cli/prompt.py").read_text(encoding="utf-8")
+    work = Path("src/loushang/harnesswork/integrations/session.py").read_text(encoding="utf-8")
 
-    for token in (
-        "loushang.coding",
-        "ensure_usable_session_model",
-        "SessionWorkRuntime",
-        "EventLogBackend",
-        "method_id",
-        "plan_id",
-    ):
+    for token in ("loushang.coding", "ensure_usable_session_model"):
         assert token not in shared
+        assert token not in work
         assert token in coding
+
+    for token in ("SessionWorkRuntime", "EventLogBackend", "method_id", "plan_id"):
+        assert token not in shared
+        assert token not in coding
+        assert token in work
 
     for token in ("last_assistant_failure_message", "dispose_runtime_or_session"):
         assert token in shared
         assert token in agent_binding
         assert token not in coding
 
-    work = Path("src/loushang/harnesswork/integrations/session.py").read_text(encoding="utf-8")
     assert "session_identity" in shared
-    assert "prompt_session_id" in work and "SessionWorkHostPort.run_prompt(" in coding
+    assert "prompt_session_id" in work
+    assert "SessionWorkHostPort.run_prompt(" in work
+    assert "SessionWorkHostPort.run_prompt_plan(" in work
+    assert "SessionWorkPromptCommands(" in coding
 
     for token in ("PlainPromptHostPorts", "run_plain_prompt_host"):
         assert token in shared

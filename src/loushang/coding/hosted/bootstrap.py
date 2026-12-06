@@ -12,17 +12,15 @@ from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
-from secrets import token_hex
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost import AppHostShutdownBudgetV1
 from loushang.apphost.integrations._continuity_preparation import (
-    _create_installed_continuity_attempt,
+    _InstalledContinuityLaunch,
 )
 from loushang.apphost.integrations._foreground_application import (
-    _prepare_foreground_transcript_catalog,
     _prepare_installed_foreground_request,
 )
 from loushang.apphost.integrations._foreground_launch import (
@@ -64,6 +62,16 @@ if TYPE_CHECKING:
     from loushang.coding.hosted._goal_config import HostedGoalSetup
     from loushang.coding.hosted.method import CodingHostedMethodV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+
+
+_INSTALLED_CONTINUITY = _InstalledContinuityLaunch[
+    CodingForegroundHostedApplicationRequestV1,
+    CodingHostedContinuityRequestV1,
+    CodingHostedContinuityAttemptV1,
+](
+    make_request=CodingHostedContinuityRequestV1,
+    make_attempt=create_coding_hosted_continuity_attempt,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,20 +124,16 @@ def create_coding_hosted_attempt(
     ) = None,
 ) -> CodingHostedContinuityAttemptV1:
     """Bind real Coding/G13 once; test seams never enter command-line input."""
-    catalog, owned_transcripts, generation = _prepare_foreground_transcript_catalog(
-        read_scopes=lambda: launch.scopes, discovery=session_discovery,
+    return _INSTALLED_CONTINUITY.scoped(
+        launch, read_scopes=lambda: launch.scopes, session_discovery=session_discovery,
         owned_transcripts=owned_transcripts, native_writer=sys.platform == "linux",
         custom_runtime_factory=package_product_runtime_factory_for_session is not None,
         catalog=CodingHostedSessionCatalogV1, detached_catalog=_NativeResumeCatalog,
-        issue_generation=partial(token_hex, 16),
-    )
-    return _create_coding_attempt(
-        application_root=launch.application_root, application_id=launch.application_id,
-        catalog=catalog, generation=generation, model=model, stream_fn=stream_fn, tools=tools,
-        session_discovery=session_discovery, owned_transcripts=owned_transcripts,
-        profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-        package_product_runtime_factory_for_session=(
-            package_product_runtime_factory_for_session
+        prepare_foreground=partial(
+            _coding_foreground_request,
+            model=model, stream_fn=stream_fn, tools=tools, session_discovery=session_discovery,
+            profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         ),
     )
 
@@ -141,38 +145,11 @@ def prepare_coding_hosted_session_roots(launch: CodingHostedLaunchV1) -> None:
     prepare_foreground_session_roots(scope.session_dir for scope in launch.scopes)
 
 
-def _create_coding_attempt(
-    *, application_root: Path, application_id: str, catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
-    generation: str, model: Model | ModelSelection | None, stream_fn: StreamFn | None,
-    tools: list[ToolDefinition] | None, session_discovery: bool, owned_transcripts: bool,
-    profile_id: str, managed_selection: bool = False,
-    managed_mux: ManagedMuxServiceBindingV1 | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    package_product_runtime_factory_for_session: (
-        CodingHostedProductRuntimeFactoryForSession | None
-    ) = None,
-) -> CodingHostedContinuityAttemptV1:
-    """Installed Product wiring shared by explicit legacy/managed launch facts."""
-    foreground = _coding_foreground_request(
-        application_id=application_id, catalog=catalog, generation=generation,
-        model=model, stream_fn=stream_fn, tools=tools, session_discovery=session_discovery,
-        owned_transcripts=owned_transcripts, profile_id=profile_id,
-        managed_selection=managed_selection, managed_mux=managed_mux,
-        output_capture_factory=output_capture_factory,
-        package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-    )
-    return _create_installed_continuity_attempt(
-        application_id=application_id, application_root=application_root, foreground=foreground,
-        make_request=CodingHostedContinuityRequestV1,
-        make_attempt=create_coding_hosted_continuity_attempt,
-    )
-
-
-
 def _coding_foreground_request(
-    *, application_id: str, catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
-    generation: str, model: Model | ModelSelection | None, stream_fn: StreamFn | None,
-    tools: list[ToolDefinition] | None, session_discovery: bool, owned_transcripts: bool,
+    catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
+    owned_transcripts: bool, generation: str, application_id: str, *,
+    model: Model | ModelSelection | None, stream_fn: StreamFn | None,
+    tools: list[ToolDefinition] | None, session_discovery: bool,
     profile_id: str, managed_selection: bool = False,
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
     execution_factory: Callable[[str], HostedExecutionServiceBindingV1] | None = None,

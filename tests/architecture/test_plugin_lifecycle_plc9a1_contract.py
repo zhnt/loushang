@@ -316,7 +316,8 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         and registry.exists()
         and 'f"{error_prefix}_fence_unavailable"' in _source(registry)
     )
-    assert "_LAST_READY_STATUS_ATTRIBUTE" in continuity
+    status = _source(Path("src/loushang/harness/session/_coding_continuity_lifetime.py"))
+    assert "_LAST_READY_STATUS_ATTRIBUTE" in status
     assert "_restore_ready_status(runtime, diagnostics)" in lifetime
 
 

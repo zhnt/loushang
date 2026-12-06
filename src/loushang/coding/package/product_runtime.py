@@ -12,16 +12,6 @@ from pathlib import Path
 from threading import Lock as Lock
 from typing import cast
 
-from loushang.coding.package.epoch_layout import (
-    CodingPluginLifecycleStateLayout,
-)
-from loushang.coding.package.epoch_layout import (
-    _workspace_scope_id as _workspace_scope_id,
-)
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
@@ -36,6 +26,53 @@ from loushang.harness.package_product._application_runtime import (
     bind_product_workspace_witness,
     open_fenced_product_application,
     open_fenced_product_management_state,
+)
+from loushang.harness.package_product._coding_legacy_classification import (
+    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    CodingLegacyDisabledOnlyAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_snapshot_member import (
+    _snapshot_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_pre_b_store_members,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_source_snapshot import _source_projection
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelBindingV1,
+    CodingExternalDependencyWheelBindingV1,
+    CodingExternalWorkerWheelBindingV1,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDependencyWheelCatalog as CodingExternalDependencyWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
 )
 from loushang.harness.package_product._legacy_local_migration import (
     FreshProductInputs,
@@ -63,65 +100,28 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    CodingResumeEffectOwnerV1,
+)
 
 from ..control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
-from .epoch_layout import (
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_pre_b_store_members,
-)
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
-from .external_data_wheel import (
-    CodingExternalDataWheelBindingV1,
-)
-from .external_data_wheel import (
-    CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
-)
-from .external_dependency_wheel import (
-    CodingExternalDependencyWheelBindingV1,
-)
-from .external_dependency_wheel import (
-    CodingExternalDependencyWheelCatalog as CodingExternalDependencyWheelCatalog,
-)
-from .external_worker_wheel import (
-    CodingExternalWorkerWheelBindingV1,
-)
-from .external_worker_wheel import (
-    CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
-)
 from .external_worker_wheel import (
     CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
 )
 from .legacy_binding_catalog import (
     CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
 )
-from .legacy_classification import (
-    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
-)
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
-from .legacy_disabled_acceptance import (
-    CodingLegacyDisabledOnlyAcceptanceV1,
-)
-from .legacy_disabled_acceptance import (
-    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
-)
-from .legacy_local_acceptance import (
-    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
-)
-from .legacy_snapshot_member import _snapshot_reader
-from .private_data_deletion_journal import CodingArchPrivateDataDeletionJournal
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
-from .source_snapshot import _source_projection
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
@@ -312,18 +312,15 @@ def open_coding_fenced_product_application_owner(
     """Reopen the exact B fence and bind all first-party Coding Packages."""
 
     return open_fenced_product_application(
-        partial(resolve_coding_package_epoch_layout, lifecycle),
+        lifecycle,
+        workspace=workspace,
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
         worker_candidates=worker_candidates,
         windows_candidate=windows_candidate,
-        open_state=partial(
-            open_coding_package_product_state, lifecycle,
-            require_current_admission=require_current_admission,
-        ),
-        bind_runtime=partial(
-            open_coding_builtin_product_runtime_owner, lifecycle,
-            workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, worker_candidates=worker_candidates,
-        ),
+        resolve_layout=resolve_coding_package_epoch_layout,
+        open_state=open_coding_package_product_state,
+        bind_runtime=_open_coding_product_runtime,
         bind_application=CodingFencedProductApplicationOwner,
         require_current_admission=require_current_admission,
         product_label="Coding",

@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.session.composition_evidence import CompositionStartupEvidence
+from loushang.harness.session.composition_evidence import (
+    CodingCompositionProvenanceV1,
+    CompositionStartupEvidence,
+)
 
 CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
 CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
@@ -20,14 +22,6 @@ _COMPOSITION_STARTUP = CompositionStartupEvidence(
     extension_type=CODING_COMPOSITION_STARTUP_TYPE,
     label="Coding Session",
 )
-
-
-@dataclass(frozen=True, slots=True)
-class CodingCompositionProvenanceV1:
-    """Historical Session evidence, independent of the installed set registry."""
-
-    set_id: str
-    plan_fingerprint: str
 
 
 def composition_header_metadata(plan: CodingCompositionSetPlan) -> dict[str, JSONValue]:

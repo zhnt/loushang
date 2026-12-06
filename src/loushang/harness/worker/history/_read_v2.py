@@ -22,16 +22,26 @@ from .._segmented_history import (
     _head_name,
     _segment_name,
 )
-from ._activation_base import _ActivationReplayFields
-from ._checkpoint_history import CheckpointHistory, _CodedFailure
+from ..contracts import WorkerOperationError
+from ._activation_base import CodingWorkerActivationReplayV2, _ActivationReplayFields
+from ._base_codec import history_record, retain_history_value_identity
+from ._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY,
+    CheckpointHistory,
+    _CodedFailure,
+)
 from ._cutover import _StreamCutoverMethods
-from ._deletion import _DeletionLedgerMethods
-from ._opt_in import _OptInReplayFields
-from ._preparation import _MAX_INDEX_BYTES, PreparationHistory
+from ._deletion import CodingWorkerV2DeletionLedger, _DeletionLedgerMethods
+from ._opt_in import CodingWorkerOptInReplayV2, _OptInReplayFields
+from ._preparation import (
+    _CODING_PREPARATION_HISTORY,
+    _MAX_INDEX_BYTES,
+    PreparationHistory,
+)
 from ._prepared import _PreparedMethods
-from ._receipts import _ReceiptReplayFields
-from ._start_gate import _StartGateReplayFields
-from ._supervisor import _SupervisorReplayFields
+from ._receipts import CodingWorkerReceiptReplayV2, _ReceiptReplayFields
+from ._start_gate import CodingWorkerStartGateReplayV2, _StartGateReplayFields
+from ._supervisor import CodingWorkerSupervisorReplayV2, _SupervisorReplayFields
 from ._v2_names import DELETION_LEDGER_NAME, PRODUCT_OWNER_INDEX_NAME
 
 _MAX_SEGMENT_BYTES = 32 * 1024 * 1024
@@ -370,3 +380,42 @@ class RetainedHistoryReader(Generic[_HistoryT]):
             last_revision=total_revision,
             replay=replay,
         )
+
+
+CodingWorkerV2Replay: TypeAlias = (
+    CodingWorkerOptInReplayV2
+    | CodingWorkerReceiptReplayV2
+    | CodingWorkerActivationReplayV2
+    | CodingWorkerStartGateReplayV2
+    | CodingWorkerSupervisorReplayV2
+)
+
+
+class CodingWorkerV2ReadError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerV2RetainedHistory(_RetainedHistoryFields):
+    replay: CodingWorkerV2Replay
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_read_v2",
+    CodingWorkerV2ReadError,
+    CodingWorkerV2RetainedHistory,
+)
+
+
+_CODING_HISTORY_READER = RetainedHistoryReader(
+    preparation=_CODING_PREPARATION_HISTORY,
+    checkpoints=_CODING_CHECKPOINT_HISTORY,
+    ledger_type=CodingWorkerV2DeletionLedger,
+    history_type=CodingWorkerV2RetainedHistory,
+    error_type=CodingWorkerV2ReadError,
+)
+
+
+read_coding_worker_v2_retained_history = _CODING_HISTORY_READER.read
+verify_coding_worker_v2_precommit_history = _CODING_HISTORY_READER.verify_precommit

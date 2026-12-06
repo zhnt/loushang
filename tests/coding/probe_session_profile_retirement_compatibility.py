@@ -53,11 +53,13 @@ def error_value(error, seen=None):
 
 
 # Keep the frozen observation and fault labels while reading Harness-owned fields.
-_DEFERRED_READ_LABELS = {
+_PROFILE_READ_LABELS = {
     "_deferred_tool_slot": "_deferred_lsp_slot",
     "_deferred_tool_management_cleanup": "_deferred_lsp_management_cleanup",
+    "_base_owner_publication": "_coding_base_owner_publication",
+    "_capability_owner_publication": "_coding_capability_owner_publication",
 }
-_DEFERRED_READ_ATTRIBUTES = {label: attribute for attribute, label in _DEFERRED_READ_LABELS.items()}
+_PROFILE_READ_ATTRIBUTES = {label: attribute for attribute, label in _PROFILE_READ_LABELS.items()}
 
 
 READS = (
@@ -251,7 +253,7 @@ async def observe(case, monkeypatch):
 
     class Session(AgentSession):
         def __getattribute__(self, name):
-            label = _DEFERRED_READ_LABELS.get(name, name)
+            label = _PROFILE_READ_LABELS.get(name, name)
             if label in READS:
                 mark("read:" + label)
             return super().__getattribute__(name)
@@ -482,13 +484,15 @@ async def observe(case, monkeypatch):
         Worker() if config.get("worker", True) else None
     )
     session._coding_base_plugin_assembly = base if config.get("base", True) else None
-    session._coding_base_owner_publication = (
+    session._read_profile_base = lambda: session._coding_base_plugin_assembly
+    session._base_owner_publication = (
         basepub if config.get("base_publication", True) else None
     )
     session._coding_capability_plugin_assembly = (
         cap if config.get("cap", True) else None
     )
-    session._coding_capability_owner_publication = (
+    session._read_profile_capabilities = lambda: session._coding_capability_plugin_assembly
+    session._capability_owner_publication = (
         cappub if config.get("cap_publication", True) else None
     )
     session._capability_graph_runtime = Graph()
@@ -502,7 +506,7 @@ async def observe(case, monkeypatch):
     access, capture = object(), object()
     session._lsp_access, session._coding_lsp_plugin_capture = access, capture
     original_refs = {
-        name: object.__getattribute__(session, _DEFERRED_READ_ATTRIBUTES.get(name, name))
+        name: object.__getattribute__(session, _PROFILE_READ_ATTRIBUTES.get(name, name))
         for name in READS
     }
 
@@ -525,7 +529,7 @@ async def observe(case, monkeypatch):
             "capture": object.__getattribute__(session, "_coding_lsp_plugin_capture")
             is capture,
             "refs": {
-                name: object.__getattribute__(session, _DEFERRED_READ_ATTRIBUTES.get(name, name)) is value
+                name: object.__getattribute__(session, _PROFILE_READ_ATTRIBUTES.get(name, name)) is value
                 for name, value in original_refs.items()
             },
             "base_flags": {

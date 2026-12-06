@@ -1,0 +1,66 @@
+"""Read-only Windows Worker history source inventory for a future cutover.
+
+This captures byte identities under Product quiescence. It grants no history
+retirement, new Worker attempt, or Package GC authority.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1,
+)
+from loushang.harness.package_product._windows_worker_history import (
+    ReadWindowsOfflineRecovery,
+    WindowsHistorySettlement,
+    WindowsProductWorkerHistorySources,
+    _WindowsHistorySemanticReadMethods,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    WindowsLocalWheelProductSessionOwner,
+)
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._windows_sources import (
+    WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
+)
+from loushang.harness.worker.history._windows_sources import (
+    CodingWindowsWorkerHistorySettlementReviewV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+
+
+@history_record
+class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethods):
+    """One source/semantic read under shared Product locks, without cutover."""
+
+    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
+    _recovery_snapshot_type = CodingWindowsWorkerOfflineRecoverySnapshotV1
+
+    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
+    offline_recovery: CodingWindowsWorkerOfflineRecoverySnapshotV1
+
+
+def bind_windows_worker_history_sources(
+    *,
+    settlement_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsHistorySettlement],
+    recovery_reader: ReadWindowsOfflineRecovery,
+) -> WindowsProductWorkerHistorySources[
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+    CodingWindowsWorkerHistorySemanticReadV1,
+    CodingWindowsWorkerHistorySettlementReviewV1,
+]:
+    return WindowsProductWorkerHistorySources(
+        product_id="coding",
+        snapshot_type=CodingWindowsWorkerHistorySourceSnapshotV1,
+        semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
+        settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
+        settlement_type=settlement_type,
+        recovery_reader=recovery_reader,
+    )
+
+
+_restore_identity(
+    CodingWindowsWorkerHistorySemanticReadV1, __name__, "loushang.coding.package_product_worker_windows_history_sources", set()
+)

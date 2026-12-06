@@ -1736,13 +1736,45 @@ def _require_explicit_candidate(value: bool, *, label: str) -> None:
         raise TypeError(f"{label} candidate selection must be explicit")
 
 
+_ApplicationLayoutContra = TypeVar(
+    "_ApplicationLayoutContra", bound=LegacyPluginLifecycleLayout, contravariant=True
+)
+_ApplicationStateCo = TypeVar("_ApplicationStateCo", covariant=True)
+_ApplicationStateContra = TypeVar("_ApplicationStateContra", contravariant=True)
+_ApplicationRuntimeCo = TypeVar("_ApplicationRuntimeCo", covariant=True)
+
+
+class _OpenFencedApplicationState(Protocol[_ApplicationLayoutContra, _ApplicationStateCo]):
+    def __call__(
+        self, lifecycle: _ApplicationLayoutContra, epoch: _FencedRuntime, /, *,
+        require_current_admission: Callable[[], None] | None,
+    ) -> _ApplicationStateCo: ...
+
+
+class _BindFencedApplicationRuntime(
+    Protocol[_ApplicationLayoutContra, _ApplicationStateContra, _ApplicationRuntimeCo]
+):
+    def __call__(
+        self, lifecycle: _ApplicationLayoutContra, epoch: _FencedRuntime,
+        state: _ApplicationStateContra, /, *,
+        workspace: Path, runtime_version: str, runtime_protocol_epoch: int,
+        include_capabilities: bool, include_worker_candidates: bool,
+    ) -> _ApplicationRuntimeCo: ...
+
+
 def open_fenced_product_application(
-    resolve_layout: Callable[[], LegacyProductEpochLayout],
+    lifecycle: _SourceLayoutT,
     *,
+    workspace: Path,
+    runtime_version: str,
+    runtime_protocol_epoch: int,
     worker_candidates: bool,
     windows_candidate: bool,
-    open_state: Callable[[_FencedRuntime], _ApplicationStateT],
-    bind_runtime: Callable[[_FencedRuntime, _ApplicationStateT], _ApplicationRuntimeT],
+    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout],
+    open_state: _OpenFencedApplicationState[_SourceLayoutT, _ApplicationStateT],
+    bind_runtime: _BindFencedApplicationRuntime[
+        _SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT
+    ],
     bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
     require_current_admission: Callable[[], None] | None,
     product_label: str,
@@ -1752,16 +1784,21 @@ def open_fenced_product_application(
     _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
     if os.name == "nt" and not windows_candidate:
         raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
-    layout = resolve_layout()
+    layout = resolve_layout(lifecycle)
     label = f"{product_label} Product"
     require_current_product_admission(require_current_admission, label=label)
     epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
     with handoff_product_open(
         epoch, cleanup_note=f"{label} epoch cleanup also failed"
     ):
-        state = open_state(epoch)
+        state = open_state(lifecycle, epoch, require_current_admission=require_current_admission)
         require_current_product_admission(require_current_admission, label=label)
-        return bind_application(epoch, bind_runtime(epoch, state))
+        runtime = bind_runtime(
+            lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch,
+            include_capabilities=True, include_worker_candidates=worker_candidates,
+        )
+        return bind_application(epoch, runtime)
 
 
 @contextmanager

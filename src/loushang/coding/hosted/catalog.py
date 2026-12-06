@@ -10,38 +10,50 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from loushang.apphost import (
     ClaimedSessionCandidateV1,
     OpenedProductCandidateV1,
     SessionCandidateRefV1,
-    SessionCreateIntentV1,
-    SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
-    SessionIdentityProjectionV1,
 )
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
+from loushang.apphost import (
+    SessionIdentityProjectionV1 as SessionIdentityProjectionV1,
+)
 from loushang.apphost.integrations._canonical_transcript_catalog import (
-    CanonicalTranscriptScope,
     _CanonicalHistoryCandidateBinding,
-    _CanonicalHostedIdentityPolicy,
     _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
     _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
-    canonical_discovery_scope,
-    canonical_hosted_scope_fingerprint,
-    canonical_transcript_scope_fingerprint,
     open_canonical_transcript_candidate,
-    validate_canonical_transcript_scope,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _HOSTED_IDENTITY,
+    CODING_HOSTED_COMPATIBILITY_ID,
+    CodingHostedCatalogError,
+    CodingHostedScopeV1,
+    _Record,
+    _session_path,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _METADATA_KEY as _METADATA_KEY,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _hosted_session_path as _hosted_session_path,
+)
+from loushang.apphost.integrations._coding_hosted_identity import (
+    _scope_fingerprint as _scope_fingerprint,
 )
 from loushang.appserver.protocol import (
-    SessionIdentityV1,
-    SessionScopeV1,
+    SessionIdentityV1 as SessionIdentityV1,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.appserver.protocol import (
+    SessionScopeV1 as SessionScopeV1,
+)
 from loushang.coding.composition.plan import (
     CODING_TRANSCRIPT_RUNTIME as CODING_TRANSCRIPT_RUNTIME,
 )
@@ -55,93 +67,30 @@ from loushang.coding.resume.history import (
     inspect_coding_resume_header,
     read_coding_resume_snapshot,
 )
-from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
-from loushang.coding.resume.model_outcome import (
-    CodingResumeModelOutcomeObservationV1,
-    observe_coding_resume_model_outcome,
-)
 from loushang.coding.session.manager import (
     CODING_SESSION_TRANSCRIPT_FACTORY,
     SessionManager,
 )
-from loushang.foundation.json import JSONValue
-from loushang.harness.conversation import ConversationHeader
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
+from loushang.harness.session._coding_resume_model_outcome import (
+    CodingResumeModelOutcomeObservationV1,
+    observe_coding_resume_model_outcome,
+)
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
 )
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+)
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
-from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
-CODING_HOSTED_COMPATIBILITY_ID = "coding-hosted-v1"
-_METADATA_KEY = "coding.hosted"
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
-_HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
-    product_id=CODING_PRODUCT_ID,
-    compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-    metadata_key=_METADATA_KEY,
-    create_namespace="coding.hosted.create/v1",
-    workspace_namespace="coding.workspace.scope/v1",
-    filename_prefix="hosted-",
-    format_id="coding.jsonl",
-)
-
-
-class CodingHostedCatalogError(RuntimeError):
-    def __init__(self) -> None:
-        super().__init__("coding_hosted_candidate_unavailable")
-
-
-@dataclass(frozen=True, slots=True)
-class CodingHostedScopeV1:
-    scope: SessionScopeV1
-    session_dir: Path = field(repr=False)
-    cwd: Path = field(repr=False)
-
-    workspace_id: str | None = field(default=None, kw_only=True)
-    historical_origin: bool = field(default=False, kw_only=True)
-
-    def __post_init__(self) -> None:
-        validate_canonical_transcript_scope(
-            self.scope, self.session_dir, self.cwd, historical_origin=self.historical_origin,
-        )
-
-    @property
-    def fingerprint(self) -> str:
-        return canonical_hosted_scope_fingerprint(
-            self, path_fingerprint=_scope_fingerprint,
-            workspace_namespace=_HOSTED_IDENTITY.workspace_namespace,
-        )
-
-    @property
-    def discovery_scope(self) -> SessionDiscoveryScope:
-        return canonical_discovery_scope(self.scope)
-
-    @property
-    def source_id(self) -> str:
-        return f"coding.hosted.{self.scope.value}.{self.fingerprint}"
-
-
-def _scope_fingerprint(scope: SessionScopeV1, root: Path, cwd: str) -> str:
-    return canonical_transcript_scope_fingerprint(
-        scope, root, cwd, namespace="coding.hosted.scope/v1",
-    )
-
-
-def _session_path(root: Path, header: ConversationHeader) -> Path:
-    return _hosted_session_path(root, header.conversation_id)
-
-
-def _hosted_session_path(root: Path, session_id: str) -> Path:
-    return _HOSTED_IDENTITY.session_path(root, session_id, error=CodingHostedCatalogError)
-
-
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,
@@ -158,17 +107,6 @@ class _HostedTranscript(SessionManager):
 
 class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
     _hosted_catalog_error = CodingHostedCatalogError
-
-
-@dataclass(frozen=True, slots=True)
-class _Record:
-    projection: SessionIdentityProjectionV1
-    identity: SessionIdentityV1
-    scope: CodingHostedScopeV1
-    path: Path = field(repr=False)
-    operation_id: str
-    header: ConversationHeader
-    compatible: bool = True
 
 
 def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
@@ -281,10 +219,18 @@ class CodingHostedSessionCatalogV1(
 
     _hosted_identity = _HOSTED_IDENTITY
     _hosted_record_type = _Record
+    _scope_type = CodingHostedScopeV1
+    _legacy_transcript_factory = _HOSTED_FACTORY
+    _legacy_transcript_type = _HostedTranscript
+    _owned_transcript_type = _OwnedHostedTranscript
     _history_header = staticmethod(inspect_coding_resume_header)
     _history_display_factory = staticmethod(_hosted_history_display_type)
     _candidate_type = _CanonicalTranscriptCandidate
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
+    _writable_candidate_binding_type = CodingHostedCandidateBindingV1
+    _product_header_metadata = staticmethod(
+        lambda: composition_header_metadata(resolve_coding_composition_set("coding-standard"))
+    )
 
     def _catalog_error_class(self) -> type[RuntimeError]:
         return CodingHostedCatalogError
@@ -301,41 +247,11 @@ class CodingHostedSessionCatalogV1(
     def _discovery_bytes(self) -> int:
         return _DISCOVERY_BYTES
 
-    def _candidate_from_manager(
-        self,
-        record: _Record,
-        manager: ProductTranscriptSession[
-            ResolvedRuntimeProfile, RuntimeProfileBinding
-        ],
-        *,
-        created: bool = False,
-    ) -> _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding]:
-        return self._wrap_candidate(
-            record,
-            CodingHostedCandidateBindingV1(record, cast(SessionManager, manager), created=created),
-        )
-
-    def _new_header_metadata(
-        self,
-        intent: SessionCreateIntentV1,
-        scope: CanonicalTranscriptScope,
-        session_id: str,
-    ) -> dict[str, JSONValue]:
-        return {
-            **self._hosted_identity.header_metadata(intent, scope, session_id),
-            **composition_header_metadata(
-                resolve_coding_composition_set("coding-standard")
-            ),
-        }
-
     def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
                  store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:
         self._initialize_catalog(
-            scopes, scope_type=CodingHostedScopeV1,
+            scopes,
             owned_transcripts=owned_transcripts, store_state_root=store_state_root,
-            legacy_factory=_HOSTED_FACTORY,
-            legacy_type=_HostedTranscript,
-            owned_type=_OwnedHostedTranscript,
             store_root_observed=store_root_observed,
         )
 

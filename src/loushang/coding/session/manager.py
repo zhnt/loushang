@@ -20,30 +20,12 @@ from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
 )
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
 from loushang.coding.resume.activation_plan import (
     SessionActivationPlanV1,
     _activation_planner,
 )
 from loushang.coding.resume.activation_plan import (
     build_session_activation_plan as build_session_activation_plan,
-)
-from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
-from loushang.coding.resume.binding import (
-    CodingRuntimeBindingV1,
-    coding_user_input_digest,
-    freeze_coding_user_input,
-)
-from loushang.coding.resume.binding_v2 import (
-    CodingRuntimeBindingV2,
-)
-from loushang.coding.resume.input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-    coding_resume_input_record_digest,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import (
@@ -62,6 +44,24 @@ from loushang.harness.transcript import (
 from loushang.harness.transcript import (
     ProductTranscriptSession as ProductTranscriptSession,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    CodingRuntimeBindingV1,
+    coding_user_input_digest,
+    freeze_coding_user_input,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    CodingRuntimeBindingV2,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+    coding_resume_input_record_digest,
+)
+from loushang.harness.transcript._coding_resume_projection import _RESUME_RECORDS
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
 )

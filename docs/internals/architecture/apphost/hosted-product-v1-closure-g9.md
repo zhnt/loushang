@@ -73,7 +73,7 @@ child retains its existing internal authority.
 The [AppHost ownership module](../../../../src/loushang/apphost/_ownership.py)
 implements admission fencing, settlement-task reuse, upgrade from close to
 rollback, and the ordered shutdown of AppHost and the Product factory. The
-[Coding composition](../../../../src/loushang/coding/hosted/composition.py)
+[Coding composition](../../../../src/loushang/apphost/integrations/_coding_explicit_composition.py)
 still supplies the durable rollback control, nominal inputs and reports, and
 stable error codes. The exact rollback latch is validated before it is
 retained, and the factory is closed after AppHost reports complete shutdown.

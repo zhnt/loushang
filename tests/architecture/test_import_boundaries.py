@@ -1537,10 +1537,9 @@ def test_plain_services_and_work_bindings_remove_coding_duplication() -> None:
     assert "submit_session_turn" in work_session
     assert "require_session_work_turn" in work_session
     assert (
-        "submit_session_turn" in coding_prompt and "require_session_work_turn" in coding_prompt
-    ) or (
-        "SessionWorkHostPort.run_prompt(" in coding_prompt
-        and "SessionWorkHostPort.run_prompt_plan(" in coding_prompt
+        "SessionWorkPromptCommands" in coding_prompt
+        and "SessionWorkHostPort.run_prompt(" in work_session
+        and "SessionWorkHostPort.run_prompt_plan(" in work_session
     )
     for duplicate in (
         "def _run_prompt_session",
@@ -1591,6 +1590,9 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     package_diagnostics_source = Path(
         "src/loushang/harness/resources/packages/catalog_diagnostics.py"
     ).read_text(encoding="utf-8")
+    package_lifecycle_source = Path(
+        "src/loushang/harness/cli/package_lifecycle.py"
+    ).read_text(encoding="utf-8")
     turns_source = Path("src/loushang/harness/cli/turns.py").read_text(encoding="utf-8")
     agent_host_source = Path("src/loushang/harness/cli/agent_host.py").read_text(
         encoding="utf-8"
@@ -1635,11 +1637,12 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         "run_agent_cli_session_operations" in coding_source
         and "run_standard_cli_operations" in operations_source
     )
-    assert "AgentCliSessionHostBinding" in coding_source
+    assert "bind_agent_cli_operation_host" in coding_source
     assert "WorkspaceToolRuntimeSettings" in application_source
     assert "runtime_settings=runtime_settings" in coding_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
-    assert "record_package_source_policy_denial" in coding_source
+    assert "record_package_source_policy_denial" in package_lifecycle_source
+    assert "record_cli_package_source_denial" in coding_source
     assert "_record_package_policy_diagnostic" not in coding_source
     assert "run_keyword_cli_turns" in agent_host_source
     assert "CliOperationSequence" not in coding_source

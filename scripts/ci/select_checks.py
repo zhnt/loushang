@@ -123,6 +123,13 @@ WINDOWS_WORKER_NATIVE_PARTS = (
 )
 WINDOWS_WORKER_NATIVE_PREFIXES = (
     "src/loushang/coding/package/product_worker_",
+    "src/loushang/harness/package_product/_coding_worker_installed_native.py",
+    "src/loushang/harness/package_product/_coding_worker_native_approval.py",
+    "src/loushang/harness/package_product/_coding_worker_native_release.py",
+    "src/loushang/harness/package_product/_coding_worker_windows_backend_release.py",
+    "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
+    "src/loushang/harness/package_product/_coding_worker_windows_native_approval_journal.py",
+    "src/loushang/harness/package_product/_coding_worker_windows_native_approval_owner.py",
     "tests/coding/test_package_product_worker_",
     "src/loushang/coding/package/external_worker_wheel.py",
     "src/loushang/coding/package/product_runtime.py",

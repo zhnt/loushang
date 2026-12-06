@@ -37,45 +37,9 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-)
-from loushang.coding.resume.activation_attempt import (
-    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume.activation_attempt import (
-    prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
-    prepare_coding_activation_attempt_v2_record as prepare_coding_activation_attempt_v2_record,
-)
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
     SessionActivationPlanV1,
-)
-from loushang.coding.resume.binding import (
-    CodingRuntimeBindingV1 as CodingRuntimeBindingV1,
-)
-from loushang.coding.resume.binding import (
-    coding_user_payload_digest as coding_user_payload_digest,
-)
-from loushang.coding.resume.binding import (
-    inspect_coding_runtime_binding as inspect_coding_runtime_binding,
-)
-from loushang.coding.resume.binding_v2 import (
-    CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
-)
-from loushang.coding.resume.binding_v2 import (
-    CodingRuntimeBindingV2 as CodingRuntimeBindingV2,
-)
-from loushang.coding.resume.binding_v2 import (
-    decode_coding_runtime_binding_v2 as decode_coding_runtime_binding_v2,
-)
-from loushang.coding.resume.input_lookup import (
-    CodingResumeInputLookupQueryV1,
-)
-from loushang.coding.resume.input_lookup import (
-    coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
@@ -91,6 +55,42 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript import AgentTranscriptSessionFactory
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+)
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_attempt import (
+    prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
+)
+from loushang.harness.transcript._coding_resume_attempt_v2 import (
+    prepare_coding_activation_attempt_v2_record as prepare_coding_activation_attempt_v2_record,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    CodingRuntimeBindingV1 as CodingRuntimeBindingV1,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    coding_user_payload_digest as coding_user_payload_digest,
+)
+from loushang.harness.transcript._coding_resume_binding import (
+    inspect_coding_runtime_binding as inspect_coding_runtime_binding,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    CODING_RUNTIME_BINDING_V2_METADATA_KEY as CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    CodingRuntimeBindingV2 as CodingRuntimeBindingV2,
+)
+from loushang.harness.transcript._coding_resume_binding_v2 import (
+    decode_coding_runtime_binding_v2 as decode_coding_runtime_binding_v2,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+)
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    coding_resume_input_record_digest as coding_resume_input_record_digest,
+)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 

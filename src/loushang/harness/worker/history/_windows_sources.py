@@ -35,6 +35,8 @@ from loushang.harness.worker.history._windows_base_names import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import _DIGEST
 
+from ._base_codec import history_record, retain_history_value_identity
+
 _MAX_FILES = 8192
 _MAX_FILE_BYTES = 64 * 1024 * 1024
 _MAX_TOTAL_BYTES = 256 * 1024 * 1024
@@ -428,3 +430,34 @@ class _WindowsHistorySettlementMethods:
                 )
             ).hexdigest(),
         )
+
+
+@history_record
+class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
+    pass
+
+
+@history_record
+class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
+    _source_file_type = CodingWindowsWorkerHistorySourceFileV1
+
+    files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
+
+
+@history_record
+class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
+    """Momentary source and settled-attempt proof; grants no cutover."""
+
+    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
+    _review_kind = "coding-windows-worker-settled-history/v1"
+
+    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_windows_history_sources",
+    CodingWindowsWorkerHistorySourceFileV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+    CodingWindowsWorkerHistorySettlementReviewV1,
+)

@@ -25,7 +25,7 @@ APPHOST_CORE = {
     APPHOST / "runtime.py",
 }
 OWNER_SELECTION = Path("src/loushang/harness/worker/owner_selection.py")
-TARGET_COMPOSITION = Path('src/loushang/coding/hosted/composition.py')
+TARGET_COMPOSITION = Path('src/loushang/apphost/integrations/_coding_explicit_composition.py')
 G9_EVIDENCE = Path(
     "docs/internals/architecture/apphost/hosted-product-g9-evidence-manifest.json"
 )
@@ -563,33 +563,29 @@ def test_g9_3_inventory_disposes_every_supported_surface_and_retains_current() -
 
     expected_imports = {
         "__future__",
-        "asyncio",
         "dataclasses",
-        "inspect",
+        "functools",
         "loushang.apphost",
-        'loushang.coding.hosted.product',
-        'loushang.coding.composition.plan',
+        "loushang.apphost._ownership",
+        "loushang.apphost.integrations._coding_explicit_product",
+        "loushang.apphost.integrations._explicit_canary_state",
         "loushang.harness.runtime",
+        "loushang.harness.sdk_surface",
         "re",
         "typing",
     }
-    composition_imports = _imports(TARGET_COMPOSITION)
-    # AppHost owns construction and the explicit composition lifecycle.
-    shared_imports = composition_imports - {
-        "loushang.apphost._ownership",
-        "loushang.foundation._owned_tasks",
-    }
-    assert shared_imports == expected_imports or (
-        shared_imports == (expected_imports - {"asyncio", "inspect"}) | {"functools"}
-    )
+    assert _imports(TARGET_COMPOSITION) == expected_imports
     for path in Path("src/loushang").rglob("*.py"):
         if path not in {
             TARGET_COMPOSITION,
-            Path('src/loushang/coding/hosted/canary.py'),
+            Path('src/loushang/apphost/integrations/_coding_explicit_canary.py'),
             # Pure historical route data is not a composition consumer.
             Path("src/loushang/coding/_compat/root_names.py"),
         }:
-            assert "apphost_composition" not in _read(path)
+            source = _read(path)
+            if path == Path("src/loushang/apphost/integrations/_explicit_canary_state.py"):
+                source = source.replace('"loushang.coding.apphost_composition",', "", 1)
+            assert "apphost_composition" not in source
 
 
 def test_g9_2_keeps_current_as_omission_and_has_no_same_attempt_retry() -> None:
@@ -713,7 +709,7 @@ def test_g9_4_retains_apphost_core_and_current_inventory_fences() -> None:
         assert calls.isdisjoint({"getenv", "environ", "entry_points", "__import__"})
     inventory = _read(INVENTORY)
     assert "explicit installed composition owner" in inventory
-    assert '`src/loushang/coding/hosted/composition.py`' in inventory
+    assert '`src/loushang/apphost/integrations/_coding_explicit_composition.py`' in inventory
     assert "omission remains Current" in inventory
     assert "G9.3 records the" in inventory
     assert "accepted `RETAIN` decision" in inventory

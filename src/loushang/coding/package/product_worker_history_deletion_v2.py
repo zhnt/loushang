@@ -1,20 +1,5 @@
-"""Exact V2 source-deletion debt bound to one committed Product owner index.
+"""Compatibility exports for the shared Worker history owner."""
 
-The ledger allows a V2 reader to tolerate only named retired segments being
-absent. Its presence does not by itself delete a file or authorize Package GC.
-"""
-
-from __future__ import annotations
-
-from loushang.harness.worker.history._base_codec import wire_history_record
-from loushang.harness.worker.history._deletion import _DeletionLedgerMethods
-
-from .product_worker_history_prepared_v2 import CodingWorkerPreparedProductCutoverV2
-
-
-@wire_history_record
-class CodingWorkerV2DeletionLedger(_DeletionLedgerMethods):
-    _prepared_type = CodingWorkerPreparedProductCutoverV2
-
+from loushang.harness.worker.history._deletion import CodingWorkerV2DeletionLedger
 
 __all__ = ["CodingWorkerV2DeletionLedger"]

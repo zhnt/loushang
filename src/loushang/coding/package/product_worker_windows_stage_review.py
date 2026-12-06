@@ -1,49 +1,20 @@
-"""Offline, read-only review of a cleanly stopped Windows Worker payload.
-
-This captures exact retained bytes and identities for a later retirement
-transaction. It does not claim that deletion, Job recovery, or rotation has
-occurred, and it grants no filesystem mutation authority by itself.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
+"""Coding entry for the shared Windows Worker stage reviews."""
 
 from loushang.foundation.windows_private_acl import (
     WindowsPrivateDirectoryAcl as WindowsPrivateDirectoryAcl,
 )
-from loushang.harness.package_product._windows_worker_recovery import (
-    WindowsProductWorkerStageReviews,
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerStageReviewError as CodingWindowsWorkerStageReviewError,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import bind_history_schema
-from loushang.harness.worker.history._windows_stage_review_wire import (
-    _WindowsCompleteStageReviewMethods,
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerStageReviewV1 as CodingWindowsWorkerStageReviewV1,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    bind_stage_reviews,
 )
 
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
+_STAGE_REVIEWS = bind_stage_reviews(_HISTORY_INVENTORY)
 
-class CodingWindowsWorkerStageReviewError(WorkerOperationError):
-    pass
-
-
-@bind_history_schema
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerStageReviewV1(_WindowsCompleteStageReviewMethods):
-    _fingerprint_domain = b"loushang.coding-windows-worker-stage-review/v1\x00"
-    _record_error = CodingWindowsWorkerStageReviewError
-    _record_error_code = "coding_worker_stage_review_record_invalid"
-
-
-__all__ = [
-    "CodingWindowsWorkerStageReviewError",
-    "CodingWindowsWorkerStageReviewV1",
-]
-
-
-_STAGE_REVIEWS = WindowsProductWorkerStageReviews(
-    histories=_HISTORY_INVENTORY,
-    complete_type=CodingWindowsWorkerStageReviewV1,
-    complete_error_prefix="coding_worker_stage_review",
-)
+__all__ = ["CodingWindowsWorkerStageReviewError", "CodingWindowsWorkerStageReviewV1"]

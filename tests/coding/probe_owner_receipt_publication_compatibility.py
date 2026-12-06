@@ -162,8 +162,11 @@ class Scenario:
             self._generation(name, plugin) for name, plugin in names
         )
         self.session._capability_owner_generations = self.generations
-        self.session._owner_publication_hooks = (
-            self.session._create_coding_owner_publication_bindings()
+        self.session._owner_publication_hooks = self.session._bind_profile_owner_publications(
+            read_base=lambda: self.session._coding_base_plugin_assembly,
+            read_capabilities=lambda: self.session._coding_capability_plugin_assembly,
+            base_plugin_id="coding.base",
+            product_label="Coding",
         )
         self.trace.append(["bound"])
         confirm = CodingCapabilityPluginCompositionAssembly.confirm_runtime_retirement
@@ -369,7 +372,7 @@ class Scenario:
 
     def publication(self, kind):
         return object.__getattribute__(
-            self.session, f"_coding_{kind}_owner_publication"
+            self.session, f"_{kind}_owner_publication"
         )
 
     def state(self, label):

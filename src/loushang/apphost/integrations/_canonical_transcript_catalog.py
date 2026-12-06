@@ -1025,6 +1025,7 @@ class _CanonicalTranscriptCatalogMethods(
 ):
     _shared_store_views: ClassVar[bool] = False
     _hosted_identity: ClassVar[_CanonicalHostedIdentityPolicy]
+    _scope_type: ClassVar[type[CanonicalTranscriptScope]]
     _hosted_record_type: Callable[..., RecordT]
 
     scopes: tuple[CanonicalTranscriptScope, ...]
@@ -1048,29 +1049,22 @@ class _CanonicalTranscriptCatalogMethods(
         self,
         scopes: tuple[CanonicalTranscriptScope, ...],
         *,
-        scope_type: type[CanonicalTranscriptScope],
         owned_transcripts: bool,
         store_state_root: Path | None,
-        legacy_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
-        legacy_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
-        owned_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
         store_root_observed: threading.Event | None,
     ) -> None:
         AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
         AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
-        if not scopes or any(type(item) is not scope_type for item in scopes):
+        if not scopes or any(type(item) is not self._scope_type for item in scopes):
             raise ValueError("invalid hosted scope bindings")
         if len({item.scope for item in scopes}) != len(scopes):
             raise ValueError("duplicate hosted scope")
         self._validate_scope_roots(scopes)
         self.scopes = scopes
-        self._legacy_transcript_factory = legacy_factory
-        self._legacy_transcript_type = legacy_type
-        self._owned_transcript_type = owned_type
         self._records = {}
         self._lock = asyncio.Lock()
         self._owned_factory = (
-            legacy_factory._for_owned_catalog(
+            self._legacy_transcript_factory._for_owned_catalog(
                 self._hosted_identity.product_id,
                 store_state_root=store_state_root,
                 store_root_observed=store_root_observed,
@@ -1117,13 +1111,19 @@ class _CanonicalTranscriptCatalogMethods(
     ) -> CandidateT:
         raise NotImplementedError
 
+    def _product_header_metadata(self) -> Mapping[str, JSONValue]:
+        raise NotImplementedError
+
     def _new_header_metadata(
         self,
         intent: SessionCreateIntentV1,
         scope: CanonicalTranscriptScope,
         session_id: str,
     ) -> dict[str, JSONValue]:
-        raise NotImplementedError
+        return {
+            **self._hosted_identity.header_metadata(intent, scope, session_id),
+            **self._product_header_metadata(),
+        }
 
     def _scope_for(self, request: SessionCreateRequestV1) -> CanonicalTranscriptScope:
         if (
@@ -1696,10 +1696,22 @@ class _CanonicalResumeHistoryCatalog(
     _history_header: Callable[[ConversationHeader], HeaderProjectionT]
     _candidate_type: Callable[[RecordT, RecordBindingT, type[RuntimeError], int], CandidateT]
     _history_candidate_binding_type: Callable[..., RecordBindingT]
+    _writable_candidate_binding_type: Callable[..., RecordBindingT]
 
     def _wrap_candidate(self, record: RecordT, binding: RecordBindingT) -> CandidateT:
         return self._candidate_type(
             record, binding, self._catalog_error_class(), self._maximum_transcript_bytes(),
+        )
+
+    def _candidate_from_manager(
+        self,
+        record: RecordT,
+        manager: ProductTranscriptSession[BindingInputT, ProductBindingT],
+        *,
+        created: bool = False,
+    ) -> CandidateT:
+        return self._wrap_candidate(
+            record, self._writable_candidate_binding_type(record, manager, created=created),
         )
 
     def _read_history_snapshot(
@@ -1810,6 +1822,16 @@ class _HostedOwnedTranscript:
         raise self._hosted_catalog_error()
 
 
+_ManagedScopeT = TypeVar("_ManagedScopeT", bound=CanonicalTranscriptScope, covariant=True)
+
+
+class _ManagedScopeFactory(Protocol[_ManagedScopeT]):
+    def __call__(
+        self, scope: SessionScopeV1, session_dir: Path, cwd: Path, /, *,
+        workspace_id: str | None, historical_origin: bool,
+    ) -> _ManagedScopeT: ...
+
+
 class _ManagedCanonicalTranscriptCatalogMethods(
     _TranscriptStoreCatalogObservations,
     _CanonicalTranscriptCatalogMethods[
@@ -1822,6 +1844,22 @@ class _ManagedCanonicalTranscriptCatalogMethods(
 
     _root_initialization: bool
     _root_observed: threading.Event
+
+    def _prepare_managed_scopes(
+        self, *, session_root: Path, workspace: Path, initialize_session_root: bool,
+        store_state_root: Path | None, workspace_id: str | None, historical_origin: bool,
+        make_scope: _ManagedScopeFactory[_ManagedScopeT],
+    ) -> tuple[_ManagedScopeT, ...]:
+        self._initialize_managed_store(
+            store_state_root, initialize_session_root=initialize_session_root,
+        )
+        return tuple(
+            make_scope(
+                scope, session_root, workspace,
+                workspace_id=workspace_id, historical_origin=historical_origin,
+            )
+            for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
+        )
 
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:

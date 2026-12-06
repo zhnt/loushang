@@ -4,41 +4,38 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixRegisteredWorkerRecovery,
     RecoveryBindings,
 )
-from loushang.harness.worker.history._retention import RegisteredOrphanReviewMethods
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerRegisteredOrphanReviewV1 as CodingWorkerRegisteredOrphanReviewV1,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWorkerRegisteredRecoveryError as CodingWorkerRegisteredRecoveryError,
+)
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
+)
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1 as CodingWorkerStartGateRecordV1,
+)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_history_retention import CodingWorkerHistoryRetentionReviewV1
-from .product_worker_payload import CodingWorkerPayloadDebtPlanV1
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
+from .product_worker_payload import (
+    CodingWorkerPayloadDebtPlanV1 as CodingWorkerPayloadDebtPlanV1,
+)
 
 if TYPE_CHECKING:
     from .product_worker_registered_payload_repair import (
         CodingWorkerRegisteredPayloadRepairIntentV1,
     )
-
-
-class CodingWorkerRegisteredRecoveryError(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-@compatibility_record
-class CodingWorkerRegisteredOrphanReviewV1(RegisteredOrphanReviewMethods):
-    _product_id = "coding"
-    gate_record: CodingWorkerStartGateRecordV1 | None
-    activation_attempt: CodingProductWorkerRetainedAttemptV1 | None
-    receipt_record: CodingWorkerReceiptRecordV1 | None
-    payload_plan: CodingWorkerPayloadDebtPlanV1 | None
 
 
 __all__ = [

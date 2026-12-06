@@ -1,21 +1,7 @@
-"""Read-only, exact stage review after a Windows Worker crash lease is repaired."""
+"""Published Windows Worker crash-stage review contract."""
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-
-from loushang.harness.worker.history._base_codec import bind_history_schema
-from loushang.harness.worker.history._windows_stage_review_wire import (
-    _WindowsCrashStageReviewMethods,
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerCrashStageReviewV1 as CodingWindowsWorkerCrashStageReviewV1,
 )
 
-
-@bind_history_schema
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerCrashStageReviewV1(_WindowsCrashStageReviewMethods):
-    _fingerprint_domain = b"loushang.coding-windows-worker-crash-stage-review/v1\x00"
-
-
-__all__ = [
-    "CodingWindowsWorkerCrashStageReviewV1",
-]
+__all__ = ["CodingWindowsWorkerCrashStageReviewV1"]

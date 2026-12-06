@@ -8,7 +8,15 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    Protocol,
+    TextIO,
+    TypeVar,
+    cast,
+)
 from uuid import uuid4
 
 from loushang.foundation._owned_tasks import _join_for_execution_settlement
@@ -987,6 +995,99 @@ class SessionWorkHostPort:
             session_id=resolved_id,
             before_turn=before_turn,
             after_turn=after_turn,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionWorkPromptCommands:
+    """Bind plain prompt rendering to the original direct and recorded Work routes."""
+
+    build_renderer: Callable[[TextIO, TextIO], object]
+    prepare_session: Callable[[object], Awaitable[object]]
+    open_work: _OpenPromptWork
+    plain_prompt: Callable[..., Awaitable[int]]
+    plain_prompt_plan: Callable[..., Awaitable[int]]
+
+    def _bind_host(
+        self, host: Callable[..., Awaitable[int]], *,
+        runtime: object, session: object, stdout: TextIO, stderr: TextIO,
+        verbose: bool, dispose: bool,
+    ) -> Callable[..., Awaitable[int]]:
+        return partial(
+            host,
+            runtime=runtime, renderer=self.build_renderer(stdout, stderr),
+            prepare=partial(self.prepare_session, session),
+            stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+
+    async def run_prompt_command(
+        self,
+        *,
+        runtime: Any,
+        session: Any,
+        prompt: str,
+        stdout: TextIO,
+        stderr: TextIO,
+        images: list[object] | None = None,
+        follow_up_messages: Sequence[str] = (),
+        verbose: bool = False,
+        work_event_log: EventLogBackend | None = None,
+        work_runtime: SessionWorkRuntime | None = None,
+        method_id: str | None = None,
+        plan_id: str | None = None,
+        step_id: str | None = None,
+        step_index: int | None = None,
+        step_title: str | None = None,
+        planned_constraint: Mapping[str, object] | None = None,
+        audit_policy: Mapping[str, object] | None = None,
+        plan_facts: Mapping[str, object] | None = None,
+        step_facts: Mapping[str, object] | None = None,
+        dispose: bool = True,
+    ) -> int:
+        """Run one prompt with the selected renderer and Work recording policy."""
+        host = self._bind_host(
+            self.plain_prompt, runtime=runtime, session=session,
+            stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+        first_turn = SessionWorkTurn(
+            text=prompt,
+            images=images,
+            method_id=method_id,
+            plan_id=plan_id,
+            step_id=step_id,
+            step_index=step_index,
+            step_title=step_title,
+            planned_constraint=planned_constraint,
+            audit_policy=audit_policy,
+            plan_facts=plan_facts,
+            step_facts=step_facts,
+        )
+        return await SessionWorkHostPort.run_prompt(
+            host, session=session, first_turn=first_turn, follow_up_messages=follow_up_messages,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
+        )
+
+    async def run_prompt_plan_command(
+        self,
+        *,
+        runtime: Any,
+        session: Any,
+        turns: Sequence[SessionWorkTurn],
+        stdout: TextIO,
+        stderr: TextIO,
+        work_event_log: EventLogBackend,
+        work_runtime: SessionWorkRuntime | None = None,
+        verbose: bool = False,
+        dispose: bool = True,
+    ) -> int:
+        """Render the prepared plan while Work retains the plan submission."""
+        host = self._bind_host(
+            self.plain_prompt_plan, runtime=runtime, session=session,
+            stdout=stdout, stderr=stderr, verbose=verbose, dispose=dispose,
+        )
+        return await SessionWorkHostPort.run_prompt_plan(
+            host, session=session, turns=turns,
+            event_log=work_event_log, work_runtime=work_runtime, open_work=self.open_work,
         )
 
 

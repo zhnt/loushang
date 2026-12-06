@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -24,11 +23,20 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
-from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
+from ..contracts import WorkerOperationError
+from ..product_facts import _DIGEST as _DIGEST
+from ..product_facts import _IDENTIFIER, CodingWorkerOptInV1
+from ..product_facts import _OPAQUE as _OPAQUE
+from ._base_codec import (
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_journal_codec,
+    history_record,
+    retain_history_value_identity,
+    wire_history_record,
+)
 
-_OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
-_IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
-_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_EVENTS = 4096
 _MAX_SEGMENT_BYTES = 32 * 1024 * 1024
 
@@ -535,3 +543,62 @@ class _OptInBaseMethods(_BaseWireMethods):
 
 class CurrentOptIn(Protocol):
     def current(self, plugin_id: str) -> _OptInDecisionMethods | None: ...
+
+
+class CodingWorkerOptInJournalError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
+    opt_in: CodingWorkerOptInV1 | None
+
+    _opt_in_type = CodingWorkerOptInV1
+
+
+_CODING_OPT_IN_CODEC = history_journal_codec(
+    CodingWorkerOptInDecisionV1,
+    message="Coding Worker opt-in decision record is invalid",
+    code="coding_worker_opt_in_record_invalid",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerOptInRetentionProjectionV1:
+    """Decisions still needed to join retained receipts after V2 cutover."""
+
+    reference_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+    operation_ids: tuple[str, ...]
+    revision: int
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_opt_in",
+    CodingWorkerOptInJournalError,
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInRetentionProjectionV1,
+)
+
+
+@history_record
+class CodingWorkerOptInReplayV2(_OptInReplayFields):
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+
+
+@wire_history_record
+class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
+    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
+
+    _decision_type = CodingWorkerOptInDecisionV1
+    _error_type = CodingWorkerOptInJournalError
+    _replay_type = CodingWorkerOptInReplayV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_opt_in_base_v2",
+    CodingWorkerOptInReplayV2,
+    CodingWorkerOptInSemanticBaseV2,
+)

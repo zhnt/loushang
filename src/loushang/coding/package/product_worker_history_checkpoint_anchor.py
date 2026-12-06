@@ -1,53 +1,12 @@
-"""Durable Product anchor for the Worker checkpoint journal's committed tip."""
+"""Compatibility exports for the Worker history types."""
 
-from __future__ import annotations
-
-from loushang.harness.journal._rooted_io import RootedFile
-from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._anchor import (
     ANCHOR_NAME,
-    _AnchorMethods,
-    read_checkpoint_anchor,
-    write_checkpoint_anchor,
+    CodingWorkerCheckpointAnchorError,
+    CodingWorkerCheckpointAnchorV1,
+    read_coding_worker_checkpoint_anchor,
+    write_coding_worker_checkpoint_anchor,
 )
-from loushang.harness.worker.history._base_codec import history_record
-
-
-class CodingWorkerCheckpointAnchorError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerCheckpointAnchorV1(_AnchorMethods):
-
-    _error_type = CodingWorkerCheckpointAnchorError
-
-
-def read_coding_worker_checkpoint_anchor(
-    rooted: RootedFile, *, scope_id: str, store_id: str
-) -> CodingWorkerCheckpointAnchorV1 | None:
-    return read_checkpoint_anchor(
-        rooted=rooted,
-        scope_id=scope_id,
-        store_id=store_id,
-        anchor_type=CodingWorkerCheckpointAnchorV1,
-        error_type=CodingWorkerCheckpointAnchorError,
-    )
-
-
-def write_coding_worker_checkpoint_anchor(
-    rooted: RootedFile,
-    *,
-    expected: CodingWorkerCheckpointAnchorV1 | None,
-    current: CodingWorkerCheckpointAnchorV1,
-) -> None:
-    return write_checkpoint_anchor(
-        rooted=rooted,
-        expected=expected,
-        current=current,
-        error_type=CodingWorkerCheckpointAnchorError,
-    )
-
 
 __all__ = [
     "ANCHOR_NAME",

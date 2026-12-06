@@ -12,6 +12,17 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from loushang.coding.hosted.composition import (
+    CodingAppHostCompositionActivationV1,
+    CodingAppHostCompositionError,
+    CodingAppHostCompositionRequestV1,
+    CodingAppHostRollbackLatchV1,
+    create_coding_apphost_composition,
+)
+from loushang.coding.hosted.product import (
+    CodingAppHostProductBindingV1,
+    CodingAppHostWorkerAttemptV1,
+)
 
 from loushang.apphost import (
     AdmissionIdentityV1,
@@ -32,17 +43,6 @@ from loushang.apphost import (
 from loushang.coding.hosted._worker_canary import (
     CodingProductWorkerCanaryStatusV1,
 )
-from loushang.coding.hosted.composition import (
-    CodingAppHostCompositionActivationV1,
-    CodingAppHostCompositionError,
-    CodingAppHostCompositionRequestV1,
-    CodingAppHostRollbackLatchV1,
-    create_coding_apphost_composition,
-)
-from loushang.coding.hosted.product import (
-    CodingAppHostProductBindingV1,
-    CodingAppHostWorkerAttemptV1,
-)
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
@@ -62,7 +62,7 @@ _PROFILE_IDS = ("embedded-tui", "hosted-app")
 _INVENTORY = Path(
     "docs/internals/architecture/apphost/hosted-product-g9-entrypoint-inventory.json"
 )
-_COMPOSITION = Path('src/loushang/coding/hosted/composition.py')
+_COMPOSITION = Path("src/loushang/apphost/integrations/_coding_explicit_composition.py")
 _CURRENT_ROOTS = {
     "coding.bootstrap": Path('src/loushang/coding/composition/bootstrap.py'),
     "coding.cli": Path("src/loushang/coding/cli/__main__.py"),
@@ -1174,7 +1174,7 @@ def _imports(path: Path) -> set[str]:
 def test_g9_composition_has_the_only_accepted_dependency_edge(_case: str) -> None:
     imports = _imports(_COMPOSITION)
     assert imports & {"loushang.apphost"} == {"loushang.apphost"}
-    assert 'loushang.coding.hosted.product' in imports
+    assert "loushang.apphost.integrations._coding_explicit_product" in imports
     forbidden = ("loushang.hosting", "loushang.appserver", "loushang.harnessgui")
     assert not any(
         module == prefix or module.startswith(f"{prefix}.")
@@ -1184,11 +1184,15 @@ def test_g9_composition_has_the_only_accepted_dependency_edge(_case: str) -> Non
     for path in Path("src/loushang").rglob("*.py"):
         if path not in {
             _COMPOSITION,
-            Path('src/loushang/coding/hosted/canary.py'),
+            Path("src/loushang/apphost/integrations/_coding_explicit_canary.py"),
             # Pure historical route data is not a composition consumer.
             Path('src/loushang/coding/_compat/root_names.py'),
         }:
-            assert "apphost_composition" not in path.read_text(encoding="utf-8")
+            source = path.read_text(encoding="utf-8")
+            if path == Path("src/loushang/apphost/integrations/_explicit_canary_state.py"):
+                # Persistent Python identity, never a composition consumer.
+                source = source.replace('"loushang.coding.apphost_composition",', "", 1)
+            assert "apphost_composition" not in source
     for path in Path("src/loushang/apphost").rglob("*.py"):
         assert not any(
             module == "loushang.coding" or module.startswith("loushang.coding.")

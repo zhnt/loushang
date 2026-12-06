@@ -1,112 +1,51 @@
-"""Read-only Windows Product Worker recovery inventory across retained owners.
-
-This joins identities only. It cannot settle a Job, revoke an LPAC grant,
-delete a payload, release a Package lease, or admit a fresh Worker attempt.
-"""
+"""Coding Product inputs and public entry points for Windows Worker recovery reads."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
 from typing import Literal as Literal
 
+# Retained records resolve their annotations through this published SDK module.
+from loushang.harness.package_product._backup_topology import (
+    CodingWorkerBackupReferenceObservationV1 as CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_launch_intent import (
+    CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    _RECOVERY_ADMISSION,
+    bind_windows_worker_recovery_inventory,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerAttemptGcObservationV1 as CodingWindowsWorkerAttemptGcObservationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerAttemptReferenceV1 as CodingWindowsWorkerAttemptReferenceV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1 as CodingWindowsWorkerOfflineRecoverySnapshotV1,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAdmissionError as CodingWindowsWorkerRecoveryAdmissionError,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
-    WindowsAttemptGcObservationFields,
-    WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._windows_recovery import (
-    WindowsRecoveryAdmission,
-    WindowsRecoveryAttemptV1,
-    WindowsWorkerAttemptReferenceFields,
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1,
 )
-from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1 as CodingWorkerReceiptRecordV1,
+)
 
-from .product_backup_types import (
-    CodingWorkerBackupReferenceObservationV1,
-    observe_coding_worker_backup_references_under_gc_guard,
-)
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
-)
-from .product_worker_windows_launch_intent import (
-    _INTENT_RECORDS,
-    CodingWindowsWorkerLaunchIntentV1,
-)
+from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
-from .product_worker_windows_payload_inventory import (
-    inspect_windows_worker_payload_stages,
-)
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
-from .product_worker_windows_supervisor_journal import (
-    CodingWindowsProductWorkerSupervisorJournal,
-)
-
-if TYPE_CHECKING:
-    from .product_worker_windows_orphan_review import (
-        CodingWindowsWorkerOrphanRuntimeReviewV1,
-    )
-
-
-def _orphan_review_type() -> type[CodingWindowsWorkerOrphanRuntimeReviewV1]:
-    from .product_worker_windows_orphan_review import (
-        CodingWindowsWorkerOrphanRuntimeReviewV1,
-    )
-
-    return CodingWindowsWorkerOrphanRuntimeReviewV1
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerRecoveryAttemptV1(WindowsRecoveryAttemptV1):
-    """Observed attempt facts; no member grants launch or cleanup authority."""
-
-
-@compatibility_record
-class CodingWindowsWorkerOfflineRecoverySnapshotV1(_RecoveryFacts):
-    """One lease-quiescent, no-effect view for a later recovery decision.
-
-    Retained histories and GC/backup observations are checkpoint inputs only.
-    This view grants no receipt retirement, Package GC, or pruning authority.
-    """
-
-    attempts: tuple[CodingWindowsWorkerRecoveryAttemptV1, ...]
-    opt_in_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    receipt_records: tuple[CodingWorkerReceiptRecordV1, ...]
-    retained_activation_attempts: tuple[CodingProductWorkerRetainedAttemptV1, ...]
-    worker_backup_observations: tuple[CodingWorkerBackupReferenceObservationV1, ...]
-    launch_intents: tuple[CodingWindowsWorkerLaunchIntentV1, ...] = ()
-
-
-@compatibility_record
-class CodingWindowsWorkerAttemptReferenceV1(WindowsWorkerAttemptReferenceFields):
-    """One retained launch intent joined to its exact Windows Product receipt.
-
-    This is read-only evidence. It does not certify native cleanup or permit
-    receipt retirement, backup expiry, Package GC, or history pruning.
-    """
-
-
-@compatibility_record
-class CodingWindowsWorkerAttemptGcObservationV1(WindowsAttemptGcObservationFields):
-    """One attempt reference joined to the current Package GC reservations.
-
-    The reservation journal only names Package revisions. Even an empty match
-    cannot prove that backup or other Product owners released this attempt.
-    """
-
-    attempt_reference: CodingWindowsWorkerAttemptReferenceV1
-    worker_backup_references: CodingWorkerBackupReferenceObservationV1
-
-
-class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
-    pass
 
 
 def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
@@ -129,12 +68,6 @@ __all__ = [
 ]
 
 
-_RECOVERY_ADMISSION = WindowsRecoveryAdmission(
-    CodingWindowsWorkerRecoveryAttemptV1,
-    CodingWindowsWorkerRecoveryAdmissionError,
-    "coding_worker_payload_recovery_required",
-)
-
 require_coding_windows_worker_current_attempt = _RECOVERY_ADMISSION.require_current
 require_coding_windows_worker_native_release_attempt = (
     _RECOVERY_ADMISSION.require_native_release
@@ -144,29 +77,11 @@ require_coding_windows_worker_terminal_cleanup_attempt = (
 )
 
 
-_HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
-    CodingWindowsWorkerRecoveryAttemptV1,
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
-    CodingWindowsWorkerAttemptReferenceV1,
-    CodingWindowsWorkerAttemptGcObservationV1,
-    CodingWindowsWorkerOrphanRuntimeReviewV1,
-] = WindowsProductWorkerHistoryJournals(
+_HISTORY_INVENTORY = bind_windows_worker_recovery_inventory(
     opt_in=CodingWindowsWorkerOptInJournal,
     receipt=CodingWindowsWorkerReceiptJournal,
-    activation=CodingWindowsWorkerActivationStateJournal,
-    supervisor=CodingWindowsProductWorkerSupervisorJournal,
-    retained_type=CodingProductWorkerRetainedAttemptV1,
-    orphan_review_type=_orphan_review_type,
-    product_id="coding",
-    admission=_RECOVERY_ADMISSION,
-    snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
-    reference_type=CodingWindowsWorkerAttemptReferenceV1,
-    observation_type=CodingWindowsWorkerAttemptGcObservationV1,
     retirement_proofs=_load_retirement_proofs,
-    inspect_payload_stages=inspect_windows_worker_payload_stages,
-    intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
-    error_prefix="coding_worker",
 )
 
 

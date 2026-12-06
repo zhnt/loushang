@@ -147,7 +147,7 @@
       "importsComposition": true,
       "omissionOwner": null,
       "packagingBinding": null,
-      "source": "src/loushang/coding/hosted/composition.py",
+      "source": "src/loushang/apphost/integrations/_coding_explicit_composition.py",
       "supportStatus": "explicit-library",
       "surface": "composition"
     },

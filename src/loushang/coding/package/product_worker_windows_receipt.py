@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendError,
+    CodingWindowsWorkerInstalledBackendReader,
+    CodingWindowsWorkerInstalledBackendV1,
+)
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerPreparationBindings,
     _WindowsWorkerProductReceiptAuthority,
@@ -12,18 +17,15 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
 
 from .product_worker_policy import CodingWorkerPolicySelectionError
 from .product_worker_receipt import (
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
     CodingWorkerSelectedPayloadV1,
     _CodingWorkerReceiptAuthority,
-)
-from .product_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendError,
-    CodingWindowsWorkerInstalledBackendReader,
-    CodingWindowsWorkerInstalledBackendV1,
 )
 from .product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal

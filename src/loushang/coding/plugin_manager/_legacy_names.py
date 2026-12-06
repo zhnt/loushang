@@ -2,7 +2,6 @@
 
 NAMES = {
     "_plugin_lifecycle": "lifecycle",
-    "_plugin_owner_generations": "owner_generations",
     "plugin_enablement_compatibility": "enablement_compatibility",
     "plugin_local_discovery": "local_discovery",
     "plugin_management_cli": "cli",

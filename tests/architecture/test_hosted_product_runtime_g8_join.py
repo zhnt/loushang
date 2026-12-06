@@ -9,7 +9,7 @@ G8 = Path("docs/internals/architecture/apphost/product-worker-join-g8.md")
 APPHOST_SCOPE = Path("docs/internals/architecture/apphost/README.md")
 PLAN = Path("docs/internals/architecture/drafts/hosted-product-runtime-v1-plan.md")
 APPHOST = Path("src/loushang/apphost")
-CODING_JOIN = Path('src/loushang/coding/hosted/product.py')
+CODING_JOIN = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
 EVIDENCE = Path(
     "docs/internals/architecture/apphost/hosted-product-g8-evidence-manifest.json"
 )

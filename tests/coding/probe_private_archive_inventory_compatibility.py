@@ -90,10 +90,6 @@ def observe(platform, case, monkeypatch):
 
     key = "exact-key"
 
-    def mapping(*args):
-        trace.append("mapping")
-        return parent
-
     def inspect(path):
         text = path.as_posix()
         trace.append(["inspect", text])
@@ -169,17 +165,7 @@ def observe(platform, case, monkeypatch):
     def verify(*args):
         trace.append(["verify", args[0], args[2] if platform == "windows" else args[1]])
 
-    windows_owner = getattr(code, "CodingWindowsArchPrivateDataBackupOwner", None)
-    shared_windows_binding = hasattr(windows_owner, "_archive_parent_for")
-    if shared_windows_binding:
-        monkeypatch.setattr(windows_owner, "_archive_parent_for", staticmethod(mapping))
-    else:
-        monkeypatch.setattr(
-            code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
-        )
     fakeos = SimpleNamespace(close=close, listdir=names)
-    if hasattr(code, "os"):
-        monkeypatch.setattr(code, "os", fakeos)
     monkeypatch.setattr(native, "os", fakeos)
     if platform == "windows":
         monkeypatch.setattr(
@@ -213,41 +199,25 @@ def observe(platform, case, monkeypatch):
         monkeypatch.setattr(native, "read_private_archive", shared_read)
         monkeypatch.setattr(native, "verify_private_archive", shared_verify)
     allowed_tombstone = tombstone if case in {"tombstone", "collision"} else None
-    monkeypatch.setattr(code, "coding_arch_workspace_installation_key", lambda _: key)
-    if platform == "windows":
-        pending = backup if case == "collision" else None
-
-        def read_retention(_product, _key, *, retained_receipts, **_):
-            return retained_receipts(allowed_tombstone, pending)
-
-        snapshot = code.CodingWindowsArchPrivateDataBackupOwner.snapshot
-        if shared_windows_binding:
-            owner = object.__new__(windows_owner)
-            object.__setattr__(owner, "layout", Layout())
-            object.__setattr__(owner, "product", object())
-        else:
-            owner = SimpleNamespace(layout=Layout(), product=object())
-    else:
-        def read_retention(_epoch, _key, *, retained_receipts, **_):
-            return retained_receipts(allowed_tombstone)
-
-        snapshot = code.CodingArchPrivateDataBackupReadSource.snapshot
-        epoch = SimpleNamespace(assert_current=lambda: None)
-        owner = SimpleNamespace(layout=Layout(), epoch_runtime=epoch)
-    reader_name = f"read_{platform}_private_backup_retention"
-    if hasattr(code, reader_name):
-        monkeypatch.setattr(code, reader_name, read_retention)
-    else:
-        from loushang.harness.package_product._backup_topology import (
-            BackupRetentionProjection,
-        )
-
-        monkeypatch.setattr(
-            BackupRetentionProjection, f"read_{platform}",
-            lambda self, *args, **kwargs: read_retention(*args, **kwargs),
-        )
+    layout = Layout()
     try:
-        result = snapshot(owner)
+        if platform == "windows":
+            result = code._archive_io.retained_receipts(
+                parent,
+                key,
+                package_root=lambda: layout.package_root,
+                allowed_tombstone=allowed_tombstone,
+                pending_backup_id=backup if case == "collision" else None,
+            )
+        else:
+            result = native.enumerate_private_archives(
+                layout.private_data_base,
+                parent,
+                key,
+                io=code._private_io,
+                codec=code._archive_codec,
+                allowed_tombstone=allowed_tombstone,
+            )
         outcome = {"backups": [r.backup_id for r in result]}
     except Exception as error:
         outcome = {
@@ -266,9 +236,19 @@ def test_original_inventory_contract(platform, cases, monkeypatch):
     frozen = json.loads(FIXTURE.read_text())
     for case in cases:
         with monkeypatch.context() as patch:
-            assert observe(platform, case, patch) == frozen[platform][case], case
+            expected = frozen[platform][case]
+            assert expected["trace"][0] == "mapping"
+            # The archive owner receives the parent already resolved.
+            assert observe(platform, case, patch) == {
+                **expected,
+                "trace": expected["trace"][1:],
+            }, case
 
 
 def test_original_windows_name_predicate_does_not_add_strip(monkeypatch):
     frozen = json.loads(FIXTURE.read_text())["windows"]["valid"]
-    assert observe("windows", "valid_name_subclass", monkeypatch) == frozen
+    assert frozen["trace"][0] == "mapping"
+    assert observe("windows", "valid_name_subclass", monkeypatch) == {
+        **frozen,
+        "trace": frozen["trace"][1:],
+    }

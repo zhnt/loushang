@@ -5,20 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
-from loushang.coding.package.epoch_layout import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
     _open_installed_product,
     admit_coding_external_worker_wheel,
-)
-from loushang.coding.package.product_worker_installed_native import (
-    _PRODUCT_NATIVE_RELEASE,
-)
-from loushang.coding.package.product_worker_native_approval import (
-    CodingWorkerNativeApprovalJournal,
 )
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
@@ -43,6 +33,16 @@ from loushang.harness.cli.worker_recovery import (
 )
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_worker_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_worker_installed_native import (
+    _PRODUCT_NATIVE_RELEASE,
+)
+from loushang.harness.package_product._coding_worker_native_approval import (
+    CodingWorkerNativeApprovalJournal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,

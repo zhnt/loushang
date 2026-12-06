@@ -21,6 +21,8 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 
+from ._base_codec import history_record, retain_history_value_identity
+
 _IMMUTABLE_ATTEMPT_FIELDS = (
     "attemptId",
     "bootIdentity",
@@ -230,3 +232,24 @@ class _RetainedAttemptFields:
             or self.owner_generation != receipt.policy.owner_selection_generation
             or self.cleanup_contract_version != cleanup_contract_version
         )
+
+
+@history_record
+class CodingProductWorkerRetainedAttemptV1(_RetainedAttemptFields):
+    """Last retained C5 state for an attempt, including a compacted one."""
+
+
+def project_coding_worker_retained_attempts(
+    records: tuple[_StateRecord, ...],
+) -> tuple[CodingProductWorkerRetainedAttemptV1, ...]:
+    return project_retained_attempts(
+        records, record_type=CodingProductWorkerRetainedAttemptV1
+    )
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_activation_history",
+    CodingProductWorkerRetainedAttemptV1,
+    project_coding_worker_retained_attempts,
+)

@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from functools import partial
 
-from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
 )
@@ -26,6 +23,9 @@ from loushang.coding.resources.catalog import (
 from loushang.coding.resources.catalog import prepare_coding_catalog_projection
 from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists as coding_fenced_product_exists,
 )
 from loushang.harness.plugin_management.current_preview import (
     LocalKind,

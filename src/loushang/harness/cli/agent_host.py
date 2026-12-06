@@ -12,6 +12,8 @@ from typing import Any, Generic, TextIO, TypeVar, cast
 
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
+    AgentCliOperationArgs,
+    agent_cli_output_mode,
     agent_image_auto_resize,
     resolve_agent_prompt_input,
 )
@@ -41,9 +43,11 @@ from loushang.harness.diagnostics.observability_runtime import (
     session_observability_context,
 )
 from loushang.harness.host.mode import ModeConfig, ModeName
+from loushang.harness.host.product_host import stream_is_tty
 from loushang.harness.host.prompt_input import PromptInputPlan
 
 ArgsT = TypeVar("ArgsT", bound=AgentCliArgs)
+OperationArgsT = TypeVar("OperationArgsT", bound=AgentCliOperationArgs)
 StateT = TypeVar("StateT")
 
 PrepareHostInput = Callable[
@@ -185,6 +189,30 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
                 run=run_screen,
             ),
         )
+
+
+def bind_agent_cli_operation_host(
+    *,
+    prepare_host_input: Callable[
+        [CliSessionContext[OperationArgsT, AgentCliApplicationState[OperationArgsT], object, object]],
+        CliPhaseResult[PreparedAgentCliHostInput],
+    ],
+    source_resolver: ProblemSourceResolver,
+    open_work_log: Callable[[str | Path | None, Path], object | None],
+    build_work_runtime: Callable[[object, object], object],
+    bind_plain_work_port: Callable[[object], object],
+) -> AgentCliSessionHostBinding[OperationArgsT, AgentCliApplicationState[OperationArgsT]]:
+    """Bind standard Method and Work arguments to the shared session host."""
+    return AgentCliSessionHostBinding(
+        stream_is_tty=stream_is_tty,
+        resolve_work_event_log=lambda args, project_root: open_work_log(args.work_log, project_root),
+        build_work_runtime=build_work_runtime,
+        bind_plain_work_port=bind_plain_work_port,
+        workflow_path=lambda args: Path(args.prompt_steps) if args.prompt_steps is not None else None,
+        workflow_output_mode=agent_cli_output_mode,
+        prepare_host_input=prepare_host_input,
+        observability_context=partial(agent_cli_session_observability, source_resolver=source_resolver),
+    )
 
 
 async def run_agent_cli_session_host(

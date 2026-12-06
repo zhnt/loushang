@@ -17,9 +17,6 @@ from loushang.coding.composition.sets import (
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
-from loushang.coding.resume.activation_projection_v2 import (
-    project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
-)
 from loushang.coding.resume.composition_comparison import (
     CodingResumeCompositionComparisonV1,
 )
@@ -37,6 +34,9 @@ from loushang.harness.session._resume_continuation import (
     _ActivationOwnerInputRecord,
     _ActivationOwnerSelectionRecord,
     _SessionActivationPlanRecord,
+)
+from loushang.harness.transcript._coding_resume_projection import (
+    project_coding_activation_attempt_path_v2 as project_coding_activation_attempt_path_v2,
 )
 
 _ACTIVATION_PLAN_MAX_REFS = 64

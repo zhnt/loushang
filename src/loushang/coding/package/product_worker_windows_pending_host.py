@@ -7,13 +7,15 @@ from functools import partial
 from loushang.coding.package.worker_preparation_inputs import (
     bind_pending_session_inputs,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    CodingWindowsProductWorkerPendingLaunchV1,
+)
 from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_windows_native_worker,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
-from .product_worker_windows_payload import CodingWindowsProductWorkerPendingLaunchV1
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 

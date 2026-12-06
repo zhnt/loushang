@@ -6,7 +6,6 @@ selection, activation receipt, native launch, or Capability publication.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal as Literal
 
@@ -16,48 +15,17 @@ from loushang.harness.journal import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import (
-    history_journal_codec,
-    history_record,
-)
+from loushang.harness.worker.history._opt_in import _CODING_OPT_IN_CODEC as _CODEC
 from loushang.harness.worker.history._opt_in import (
-    _OptInDecisionMethods,
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
+    CodingWorkerOptInRetentionProjectionV1,
 )
 from loushang.harness.worker.history._opt_in_store import OptInJournal
-
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
-from .product_worker_policy import CodingWorkerOptInV1
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 _STEM = "worker-opt-in"
-
-
-class CodingWorkerOptInJournalError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
-    opt_in: CodingWorkerOptInV1 | None
-
-    _opt_in_type = CodingWorkerOptInV1
-
-
-_CODEC = history_journal_codec(
-    CodingWorkerOptInDecisionV1,
-    message="Coding Worker opt-in decision record is invalid",
-    code="coding_worker_opt_in_record_invalid",
-)
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWorkerOptInRetentionProjectionV1:
-    """Decisions still needed to join retained receipts after V2 cutover."""
-
-    reference_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    operation_ids: tuple[str, ...]
-    revision: int
 
 
 class CodingWorkerOptInJournal(
@@ -84,7 +52,7 @@ class CodingWorkerOptInJournal(
             scope_id=scope_id,
             gc_gate=gc_gate,
             store_id=store_id,
-            history_reader=_retained_snapshot_reader(),
+            history_reader=_CODING_HISTORY_READER,
             projection_type=CodingWorkerOptInRetentionProjectionV1,
             error_type=CodingWorkerOptInJournalError,
         )

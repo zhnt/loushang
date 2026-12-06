@@ -12,9 +12,9 @@ from pathlib import Path
 from threading import Lock
 
 import pytest
+from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 
 import loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_cutover as windows_epoch_cutover
-from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.product_runtime import open_coding_package_product_state
 from loushang.coding.plugin_manager.lifecycle import (
     _CODING_PLUGIN_RUNTIME_BOOT_ID,

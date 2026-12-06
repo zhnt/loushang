@@ -26,7 +26,6 @@ from loushang.harness.package_product.product_runtime import (
 )
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
-    ProductWorkerOptInFacts,
     _capture_worker_candidate_installations,
     _change_worker_candidate_lifecycle,
     _install_worker_candidate,
@@ -42,6 +41,9 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 )
 from loushang.harness.worker.history._native_approval import _NativeReviewMethods
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
+from loushang.harness.worker.product_facts import (
+    ProductWorkerOptInFacts,
+)
 
 from .package_lifecycle import package_operator_error_code, run_package_operator_command
 from .worker_recovery import (

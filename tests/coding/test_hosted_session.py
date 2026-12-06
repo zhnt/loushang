@@ -545,9 +545,10 @@ def test_hosted_history_candidate_transfers_through_original_factory_without_run
 
 
 def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path) -> None:
+    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
+
     from loushang.appservice.resume_ports import ResumeInputLookupQueryV1
     from loushang.coding.hosted.catalog import CodingHostedCatalogError
-    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
 
     async def scenario():
         binding = await _binding(tmp_path)
@@ -890,8 +891,9 @@ def test_hosted_product_runtime_requires_a_session_factory(
 def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
+    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
@@ -974,6 +976,7 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )

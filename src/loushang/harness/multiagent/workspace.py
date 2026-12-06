@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal, Protocol
 
 from loushang.harness.workspace.git_handoff import (
     GitWorkspaceManager,
     GitWorkspaceRecord,
+    require_git_workspace_directory,
 )
 
 from .types import AgentRef, require_agent_name
@@ -91,6 +93,19 @@ class GitWorktreeLeasePort(WorkspaceLeasePort):
     def __init__(self, create_manager: Callable[[], GitWorkspaceManager]) -> None:
         self._create_manager = create_manager
         self._manager_instance: GitWorkspaceManager | None = None
+
+    @staticmethod
+    def _defer_workspace_manager(
+        cwd: str | Path,
+        create_manager: Callable[[Path], GitWorkspaceManager],
+        *,
+        timeout_seconds: float,
+    ) -> Callable[[], GitWorkspaceManager]:
+        """Validate the lease inputs before deferring Git and storage discovery."""
+        directory = require_git_workspace_directory(cwd)
+        if timeout_seconds <= 0:
+            raise ValueError("worktree timeout_seconds must be positive")
+        return partial(create_manager, directory)
 
     @property
     def manager(self) -> GitWorkspaceManager:

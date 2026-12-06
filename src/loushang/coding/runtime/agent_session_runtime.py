@@ -4,6 +4,7 @@ import asyncio as asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -34,10 +35,10 @@ from loushang.coding.session.manager import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
     _ConfiguredSessionResumePlanning,
+    _PreparedAgentProductResume,
 )
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
@@ -58,45 +59,33 @@ if TYPE_CHECKING:
     from loushang.ai.types import ImagePart
     from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
     from loushang.coding.composition.sets import CodingCompositionSetPlan
-    from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
-    from loushang.coding.resume.activation_attempt_v2 import CodingResumeEffectOwnerV1
     from loushang.coding.resume.activation_plan import (
         ActivationOwnerInputRefV1,
         SessionActivationPlanV1,
     )
     from loushang.coding.resume.continuation import CodingResumePreparedContinuation
-    from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.transcript._coding_resume_attempt import (
+        CodingActivationAttemptV1,
+    )
+    from loushang.harness.transcript._coding_resume_attempt_v2 import (
+        CodingResumeEffectOwnerV1,
+    )
+    from loushang.harness.transcript._coding_resume_input_lookup import (
+        CodingResumeInputLookupQueryV1,
+    )
 
 SessionFactory = Callable[..., AgentSession]
 
 
 @dataclass(frozen=True, slots=True)
-class CodingRuntimePreparedResume:
-    """One original lifecycle operation and its already committed input."""
+class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
+    """Coding identity for the original retained Resume delivery."""
 
     _root: AgentSessionRuntime
     _operation: PreparedSessionLifecycleOperation[AgentSession, str]
     continuation: CodingResumePreparedContinuation
-
-    @property
-    def session(self) -> AgentSession:
-        return self.continuation.session
-
-    @property
-    def consumed(self) -> bool:
-        return self._operation.consumed
-
-    async def consume(self) -> SessionOperationResult[AgentSession, str | None]:
-        return await self._root._consume_resume_preparation(self)
-
-    async def abort(self) -> None:
-        await self._root._abort_resume_preparation(self)
-
-    async def run_first_input(self) -> None:
-        """Run the committed input after original lifecycle delivery, once."""
-        await self._root._run_resume_first_input(self)
 
 
 class AgentSessionRuntime(
@@ -220,11 +209,11 @@ class AgentSessionRuntime(
         This entry neither dispatches a model nor resubmits the committed input.
         """
 
-        from loushang.coding.resume.activation_attempt import (
-            CodingResumeRecoveryRequired,
-        )
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
+        )
+        from loushang.harness.transcript._coding_resume_attempt import (
+            CodingResumeRecoveryRequired,
         )
 
         return await self._prepare_application_resume(
@@ -256,14 +245,12 @@ class AgentSessionRuntime(
             ),
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
-            deliver=lambda operation, continuation: CodingRuntimePreparedResume(
-                self, operation, continuation
-            ),
+            deliver=partial(CodingRuntimePreparedResume, self),
         )
 
     @staticmethod
     def _resume_delivery_error(reason_code: str) -> RuntimeError:
-        from loushang.coding.resume.activation_attempt import (
+        from loushang.harness.transcript._coding_resume_attempt import (
             CodingResumeRecoveryRequired,
         )
 

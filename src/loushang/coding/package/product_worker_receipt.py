@@ -7,11 +7,15 @@ Capability publication, and public Worker authoring remain separate gates.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Protocol
 
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingWorkerNativeLaunchMaterialV1,
+    open_coding_product_installed_worker_release_reader,
+)
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
 )
@@ -31,36 +35,34 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import (
-    history_journal_codec,
-    history_record,
-)
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
 from loushang.harness.worker.history._receipts import (
-    _ReceiptRecordMethods,
-    parse_receipt_segment,
+    _CODING_RECEIPT_CODEC as _CODEC,
+)
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
+from loushang.harness.worker.history._receipts import (
+    _parse_coding_receipt_segment as _parse_receipt_segment,  # noqa: F401 (legacy import)
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
 )
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
+)
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
-from .product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-    CodingWorkerNativeLaunchMaterialV1,
-    open_coding_product_installed_worker_release_reader,
-)
 from .product_worker_opt_in import CodingWorkerOptInJournal
 from .product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CodingWorkerNativeClosureReadError,
-    CodingWorkerNativeClosureV1,
-    CodingWorkerOptInV1,
     CodingWorkerPolicySelectionError,
 )
 
@@ -75,25 +77,9 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
-class CodingWorkerReceiptError(WorkerOperationError):
-    pass
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
-
-
-@history_record
-class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
-    pass
-
-
-_CODEC = history_journal_codec(
-    CodingWorkerReceiptRecordV1,
-    message="Coding Worker receipt record is invalid",
-    code="coding_worker_receipt_record_invalid",
-)
 
 
 class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
@@ -104,7 +90,7 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
         super().__init__(
             path,
             access=access,
-            history_reader=_retained_snapshot_reader(),
+            history_reader=_CODING_HISTORY_READER,
             error_type=CodingWorkerReceiptError,
         )
 
@@ -169,11 +155,6 @@ read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._rea
 
 
 read_coding_product_worker_receipt_records = CodingWorkerProductReceiptOwner._read_receipt_records
-
-
-_parse_receipt_segment = partial(
-    parse_receipt_segment, record_codec=_CODEC, error_type=CodingWorkerReceiptError
-)
 
 
 open_coding_selected_worker_receipt_owner = (

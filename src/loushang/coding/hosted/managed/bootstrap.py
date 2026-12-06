@@ -7,8 +7,8 @@ returned application attempt retains admission before its explicit open.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
-from secrets import token_hex
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -21,7 +21,8 @@ from loushang.coding.hosted.application import (
     CODING_MANAGED_APPLICATION_PROFILE_ID,
 )
 from loushang.coding.hosted.bootstrap import (
-    _create_coding_attempt,
+    _INSTALLED_CONTINUITY,
+    _coding_foreground_request,
 )
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
@@ -57,19 +58,15 @@ def create_coding_managed_attempt(
     ) = None,
 ) -> CodingHostedContinuityAttemptV1:
     """Prepare the owned Product application; no daemon/default-path effects."""
-    catalog = _MANAGED_CATALOG.prepare_launch_catalog(
-        launch, launch_type=CodingManagedApplicationLaunchV1, session_discovery=session_discovery,
-        managed_mux=managed_mux, model=model,
-    )
-    return _create_coding_attempt(
-        application_root=launch.application_root, application_id=launch.application_id,
-        catalog=catalog, generation=token_hex(16), model=model, stream_fn=stream_fn, tools=tools,
-        session_discovery=session_discovery, owned_transcripts=True,
-        profile_id=CODING_MANAGED_APPLICATION_PROFILE_ID, managed_selection=True,
-        managed_mux=managed_mux,
-        output_capture_factory=output_capture_factory,
-        package_product_runtime_factory_for_session=(
-            package_product_runtime_factory_for_session
+    return _INSTALLED_CONTINUITY.managed(
+        launch, launch_type=CodingManagedApplicationLaunchV1, policy=_MANAGED_CATALOG,
+        session_discovery=session_discovery, managed_mux=managed_mux, model=model,
+        prepare_foreground=partial(
+            _coding_foreground_request,
+            model=model, stream_fn=stream_fn, tools=tools, session_discovery=session_discovery,
+            profile_id=CODING_MANAGED_APPLICATION_PROFILE_ID, managed_selection=True,
+            managed_mux=managed_mux, output_capture_factory=output_capture_factory,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
         ),
     )
 

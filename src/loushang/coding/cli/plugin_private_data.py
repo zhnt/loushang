@@ -8,34 +8,11 @@ from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
 
-from loushang.coding.package.epoch_layout import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.coding.package.installation_private_data import (
-    _ARCH_PLUGIN_ID as _PLUGIN_ID,
-)
-from loushang.coding.package.installation_private_data import (
-    coding_arch_workspace_installation_key,
-)
-from loushang.coding.package.private_data_backup_expiry import (
-    CodingArchPrivateDataBackupExpiryOwner,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
 from loushang.coding.package.private_data_backup_expiry_journal import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
 from loushang.coding.package.private_data_backup_sdk import (
     open_coding_arch_private_data_backup_client,
-)
-from loushang.coding.package.private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
-from loushang.coding.package.private_data_deletion_owner import (
-    CodingArchPrivateDataDeletionOwner,
-)
-from loushang.coding.package.private_data_restore import (
-    CodingArchPrivateDataRestoreOwner,
-    CodingArchPrivateDataRestorePlanV1,
 )
 from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
@@ -47,6 +24,29 @@ from loushang.harness.cli.package_lifecycle import (
     run_posix_private_data_action,
     run_private_data_operator,
     run_windows_private_data_action,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_deletion import (
+    CodingArchPrivateDataDeletionOwner,
+)
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
+    CodingArchPrivateDataBackupExpiryOwner,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    CodingArchPrivateDataRestoreOwner,
+    CodingArchPrivateDataRestorePlanV1,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    _ARCH_PLUGIN_ID as _PLUGIN_ID,
+)
+from loushang.harness.package_product._coding_private_installation import (
+    coding_arch_workspace_installation_key,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"

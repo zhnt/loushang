@@ -8,11 +8,10 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from time import time_ns
-from typing import Literal, Protocol
+from typing import Protocol
 
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
@@ -46,18 +45,23 @@ from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_p
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
-from loushang.harness.continuity._binding_lifetime import (
-    _ContinuityBootstrapError,
-    _ContinuityBootstrapStatus,
-)
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
+from loushang.harness.session._coding_continuity_lifetime import (
+    CodingContinuityBootstrapError,
+    CodingContinuityBootstrapStatus,
+    CodingContinuityStateLayout,
+    _continuity_lifecycle_error,
+    get_coding_continuity_bootstrap_status,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    CodingContinuityBootstrapState as CodingContinuityBootstrapState,
+)
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityApprovalPolicy,
     InstalledContinuityLifecycle,
-    InstalledContinuityStateLayout,
     bind_configured_continuity,
 )
 
@@ -68,12 +72,8 @@ _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
-_BOOTSTRAP_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_status"
 _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
-_CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
 _REVISION_CLEANUP_NOTE = "Coding Continuity revision cleanup failed: "
-_LAST_READY_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_last_ready_status"
-_STATE_PERMISSIONS_FAILED = "coding_continuity_state_permissions_failed"
 
 
 class CodingContinuitySettingsPort(Protocol):
@@ -84,49 +84,6 @@ class CodingContinuitySettingsPort(Protocol):
     def project_base_dir(self) -> Path | None: ...
 
     def get_settings(self) -> object: ...
-
-
-class CodingContinuityBootstrapError(_ContinuityBootstrapError):
-    """Stable, redacted failure before a configured Hub is published."""
-
-    _product_label = "Coding"
-
-
-CodingContinuityBootstrapState = Literal["idle", "ready", "failed"]
-
-
-@dataclass(frozen=True, slots=True)
-class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
-    """Finite operational projection; it intentionally contains no source path."""
-
-    _public_error = CodingContinuityBootstrapError
-    _already_bound_code = _CONTINUITY_ALREADY_BOUND
-    _status_attribute = _BOOTSTRAP_STATUS_ATTRIBUTE
-    _last_ready_attribute = _LAST_READY_STATUS_ATTRIBUTE
-    _product_label = "Coding"
-    _ready_code = "coding_continuity_ready"
-    _failure_code = "coding_continuity_bootstrap_failed"
-
-    state: CodingContinuityBootstrapState = "idle"
-    code: str = "coding_continuity_not_started"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingContinuityStateLayout(InstalledContinuityStateLayout):
-    """Canonical durable Product paths for one workspace continuity scope."""
-
-    __annotations__ = InstalledContinuityStateLayout.__annotations__.copy()
-    _public_error = CodingContinuityBootstrapError
-    _state_error = _STATE_PERMISSIONS_FAILED
-    _temporary_error = "coding_continuity_temporary_permissions_failed"
-
-
-def _continuity_lifecycle_error(
-    reason: str, *, retryable: bool = True
-) -> CodingContinuityBootstrapError:
-    return CodingContinuityBootstrapError(
-        code=f"coding_continuity_{reason}", retryable=retryable
-    )
 
 
 def resolve_coding_continuity_state_layout(
@@ -142,13 +99,6 @@ def resolve_coding_continuity_state_layout(
         platform_paths=paths,
     )
     return CodingContinuityStateLayout.from_lifecycle(lifecycle, paths)
-
-
-def get_coding_continuity_bootstrap_status(
-    runtime: object,
-) -> CodingContinuityBootstrapStatus:
-    status = CodingContinuityBootstrapStatus._current_status(runtime)
-    return status if status is not None else CodingContinuityBootstrapStatus()
 
 
 def get_coding_configured_continuity_composition(

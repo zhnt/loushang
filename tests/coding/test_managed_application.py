@@ -22,7 +22,10 @@ from loushang.coding.hosted.application import (
     CODING_MANAGED_APPLICATION_PROFILE_ID,
     CodingAppHostHostedSessionResolverV1,
 )
-from loushang.coding.hosted.bootstrap import _create_coding_attempt
+from loushang.coding.hosted.bootstrap import (
+    _INSTALLED_CONTINUITY,
+    _coding_foreground_request,
+)
 from loushang.coding.hosted.managed.bootstrap import (
     CodingManagedApplicationLaunchV1,
 )
@@ -48,11 +51,14 @@ def attempt(root, *, stream_fn=scripted_stream):
     # Exercise the original canonical identity/lease proof independently of
     # the Host-owned membership API covered by the real process tests.
     spec = launch(root)
-    return _create_coding_attempt(
-        application_root=spec.application_root, application_id=spec.application_id,
-        catalog=catalog(root), generation=token_hex(16), model=_model(), stream_fn=stream_fn,
-        tools=[], session_discovery=True, owned_transcripts=True,
+    foreground = _coding_foreground_request(
+        catalog(root), True, token_hex(16), application_id=spec.application_id,
+        model=_model(), stream_fn=stream_fn, tools=[], session_discovery=True,
         profile_id=CODING_MANAGED_APPLICATION_PROFILE_ID, managed_selection=True,
+    )
+    return _INSTALLED_CONTINUITY.from_foreground(
+        application_root=spec.application_root, application_id=spec.application_id,
+        foreground=foreground,
     )
 
 

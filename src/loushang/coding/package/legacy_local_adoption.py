@@ -6,22 +6,34 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
+    read_coding_first_b_builtin_only_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
+    read_coding_first_b_disabled_only_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_installation_inventory import (
+    _read_legacy_inventory,
+)
+from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceV1,
+)
+from loushang.harness.package_product._coding_legacy_removed_acceptance import (
+    read_coding_first_b_removed_local_acceptance,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyProductReplay,
 )
 
-from .legacy_builtin_acceptance import read_coding_first_b_builtin_only_acceptance
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
-from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_acceptance
-from .legacy_installation_inventory import _read_legacy_inventory
-from .legacy_local_acceptance import CodingLegacyLocalAcceptanceV1
 from .legacy_local_installation import (
     _LOCAL_ADOPTIONS,
     CodingLegacyLocalEnablementReceiptV1,
     CodingLegacyLocalInstallReceiptV1,
 )
-from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
 from .product_runtime import (
     bootstrap_coding_accepted_disabled_only_product_plugins,

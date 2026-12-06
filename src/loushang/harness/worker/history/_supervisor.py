@@ -23,7 +23,15 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..journal import _TRANSITIONS, WorkerAttemptRecordV1, _validate_history
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
+from ._base_codec import (
+    _BASE_ERRORS,
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_record,
+    retain_history_value_identity,
+    wire_history_record,
+)
 
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -405,3 +413,30 @@ def _parse_supervisor_segment(
     except (KeyError, RecursionError, TypeError, ValueError, UnicodeError) as exc:
         raise ValueError("Coding Worker Supervisor V2 segment is invalid") from exc
     return tuple(records)
+
+
+@history_record
+class CodingWorkerSupervisorKeyBaseV2(_SupervisorKeyMethods):
+    pass
+
+
+@history_record
+class CodingWorkerSupervisorReplayV2(_SupervisorReplayFields):
+    key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
+
+
+@wire_history_record
+class CodingWorkerSupervisorSemanticBaseV2(_SupervisorBaseMethods):
+    key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
+
+    _key_type = CodingWorkerSupervisorKeyBaseV2
+    _replay_type = CodingWorkerSupervisorReplayV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_supervisor_base_v2",
+    CodingWorkerSupervisorKeyBaseV2,
+    CodingWorkerSupervisorReplayV2,
+    CodingWorkerSupervisorSemanticBaseV2,
+)

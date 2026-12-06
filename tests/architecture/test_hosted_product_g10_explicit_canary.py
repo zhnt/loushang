@@ -96,16 +96,21 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
     _case: str,
 ) -> None:
     del _case
+    canary_owner = Path("src/loushang/apphost/integrations/_coding_explicit_canary.py")
+    control_owner = Path("src/loushang/apphost/integrations/_explicit_canary_state.py")
     assert {
-        "loushang.apphost",
-        'loushang.coding.hosted._canary_control',
-        'loushang.coding.hosted.composition',
+        "loushang.apphost.integrations._coding_explicit_canary",
         "loushang.hosting",
     }.issubset(_imports(CANARY))
     assert {
+        "loushang.apphost",
+        "loushang.apphost.integrations._explicit_canary_state",
+        "loushang.apphost.integrations._coding_explicit_composition",
+    }.issubset(_imports(canary_owner))
+    assert {
         "loushang.foundation.platform_paths",
         "loushang.harness.journal",
-    }.issubset(_imports(CONTROL))
+    }.issubset(_imports(control_owner))
     assert "loushang.coding.cli.apphost" in _imports(CLI_ROOT)
     assert 'loushang.coding.hosted.canary' not in _imports(CLI_ROOT)
 

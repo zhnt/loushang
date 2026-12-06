@@ -31,6 +31,9 @@ from loushang.harness.resources._catalog_records import (
     ResourceCatalogSnapshot,
     fingerprint_catalog_value,
 )
+from loushang.harness.transcript._resume_records import (
+    CodingCompositionProvenanceV1 as CodingCompositionProvenanceV1,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (

@@ -19,10 +19,6 @@ from loushang.coding.composition.external_data import (
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
-from loushang.coding.package.epoch_layout import (
-    _workspace_scope_id as _workspace_scope_id,
-)
 from loushang.coding.resources.catalog import (
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY as CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
 )
@@ -42,6 +38,15 @@ from loushang.harness.environment.probe import (
 from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
     open_fenced_product_manifest_reader,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    _workspace_scope_id as _workspace_scope_id,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,  # noqa: F401 (constructor annotation)
@@ -65,12 +70,14 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,  # noqa: F401 (constructor annotation)
 )
-
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
 )
+
 from .product_runtime import _SOURCE_CATALOGS
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
+from .product_worker_opt_in import (
+    CodingWorkerOptInJournal,
+)
 
 CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1

@@ -186,6 +186,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.capabilities.tool_profiles import DefaultToolProfileSnapshot
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
+    from loushang.harness.conversation import ConversationHeader
     from loushang.harness.environment import HostEnvironment
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.multiagent import (
@@ -1468,31 +1469,6 @@ def configure_session_skill_discovery(
     )
 
 
-def prepare_session_workspace_capability_startup(
-    *,
-    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
-    no_tools: NoToolsMode | None,
-    read_history: Callable[[], Sequence[object]],
-    read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
-    requested: Collection[str],
-    modes: Mapping[str, CapabilityMountMode],
-    excluded: Collection[str],
-    may_defer: Collection[str],
-    legacy_disabled: Collection[str],
-) -> tuple[WorkspaceCapabilityStartup, bool]:
-    """Use one transcript snapshot for mount admission and the restore decision."""
-    has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
-    history = read_history()
-    restore_history = bool(history)
-    startup = select_workspace_capability_startup(
-        requested=requested, modes=modes,
-        allow_workspace_tools=has_workspace_tools and no_tools != "all",
-        excluded=excluded, may_defer=may_defer, legacy_disabled=legacy_disabled,
-        has_history=restore_history, read_startup=lambda: read_startup(history),
-    )
-    return startup, restore_history
-
-
 def require_delegated_startup_authority(
     profile: DelegatedExecutionProfile | None,
     allowed_tool_names: Sequence[str] | ToolSelection | None,
@@ -2078,6 +2054,18 @@ class _OrdinaryWorkerStartup:
 
 
 @dataclass(frozen=True, slots=True)
+class CatalogWorkspaceStartup(Generic[_MaterializerT, _ConfigurationT]):
+    """Inputs selected from one workspace and transcript observation."""
+
+    capabilities: WorkspaceCapabilityStartup
+    restore_history: bool
+    configuration: _ConfigurationT
+    tools: RootSessionStartupTools
+    materializer: _MaterializerT | None
+    session_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     source_policy: _CatalogPolicyT
     base_plugin_id: str | None
@@ -2098,6 +2086,51 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
                 session_dir=session.get_session_dir(), cwd=session.get_cwd(),
             ),
             backend=GitPackageMaterializerBackend(),
+        )
+
+    def prepare_workspace(
+        self,
+        session: _CatalogStartupSession,
+        *,
+        read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
+        requested: Collection[str],
+        modes: Mapping[str, CapabilityMountMode],
+        excluded: Collection[str],
+        may_defer: Collection[str],
+        admit_capabilities: Callable[[WorkspaceCapabilityStartup], None],
+        configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
+        registry: WorkspaceToolRegistry | None,
+        tools: list[ToolDefinition] | None,
+        allowed_tools: Sequence[str] | ToolSelection | None,
+        no_tools: NoToolsMode | None,
+        append_system_prompt: Sequence[str] | None,
+        load_subagents: Callable[
+            [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
+        ] | None,
+        materializer_type: type[_MaterializerT],
+    ) -> CatalogWorkspaceStartup[_MaterializerT, _ConfigurationT]:
+        """Admit capability effects before resolving Tool and Package inputs."""
+        hosted_workspace = session._hosted_workspace
+        has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
+        history = session.get_entries()
+        restore_history = bool(history)
+        capabilities = select_workspace_capability_startup(
+            requested=requested, modes=modes, excluded=excluded, may_defer=may_defer,
+            allow_workspace_tools=has_workspace_tools and no_tools != "all",
+            legacy_disabled=self.legacy_disabled, has_history=restore_history,
+            read_startup=lambda: read_startup(history),
+        )
+        admit_capabilities(capabilities)
+        configuration = configure_capabilities(capabilities)
+        startup_tools = prepare_root_session_startup_tools(
+            registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=no_tools,
+            capability_plugins_enabled=bool(capabilities.enabled),
+            append_system_prompt=append_system_prompt, load_subagents=load_subagents,
+        )
+        materializer = self.resolve_materializer(session, materializer_type=materializer_type)
+        return CatalogWorkspaceStartup(
+            capabilities, restore_history, configuration, startup_tools,
+            materializer, session.get_header().conversation_id,
         )
 
 
@@ -2325,6 +2358,10 @@ class _CatalogStartupSession(_ManagedStartupSession, Protocol):
     def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
 
     def get_session_dir(self) -> Path: ...
+
+    def get_entries(self) -> Sequence[object]: ...
+
+    def get_header(self) -> ConversationHeader: ...
 
 
 _CatalogPolicyCo = TypeVar("_CatalogPolicyCo", bound=_CatalogSourcePolicy, covariant=True)

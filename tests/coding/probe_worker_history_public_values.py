@@ -178,9 +178,15 @@ def test_original_public_value_contract(name, samples, observations):
         assert value.to_bytes() == bytes.fromhex(expected["bytes"])
     for protocol, raw in expected["pickle"].items():
         # Fixtures contain only locally constructed inert original-source values.
-        loaded = pickle.loads(bytes.fromhex(raw))
-        assert type(loaded) is cls
-        assert loaded == value
+        if name == "composite_intent":
+            # Preparation intents kept their wire format when this pickle path retired.
+            with pytest.raises(ModuleNotFoundError) as removed:
+                pickle.loads(bytes.fromhex(raw))
+            assert removed.value.name == "loushang.coding.package_product_worker_history_stage_v2"
+        else:
+            loaded = pickle.loads(bytes.fromhex(raw))
+            assert type(loaded) is cls
+            assert loaded == value
         assert pickle.loads(pickle.dumps(value, protocol=int(protocol))) == value
 
 

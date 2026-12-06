@@ -87,11 +87,6 @@ from loushang.coding.resources.tool_pack import (
 from loushang.coding.resources.tool_pack import (
     coding_platform_tool_names as coding_platform_tool_names,
 )
-from loushang.coding.resume.activation_attempt import (
-    CodingActivationAttemptV1,
-    CodingResumeRecoveryRequired,
-)
-from loushang.coding.resume.binding import coding_user_input_digest
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.capabilities import (
@@ -164,11 +159,8 @@ from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
-from loushang.harness.session.model_call import SessionModelCallCapabilityConsumer
-from loushang.harness.session.plugin_lifecycle._publication import (
-    _owner_set_publication,
-    _OwnerPublicationHooks,
-    _single_owner_publication,
+from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
 )
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
@@ -192,6 +184,11 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
 )
+from loushang.harness.transcript._coding_resume_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
+from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process.language_server_supervision import (
@@ -410,7 +407,13 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
         self._init_resume_runtime_state(session_manager)
-        owner_publication_hooks = self._create_coding_owner_publication_bindings()
+        owner_publication_hooks = self._bind_profile_owner_publications(
+            read_base=lambda: self._coding_base_plugin_assembly,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
+            base_plugin_id="coding.base",
+            product_label="Coding",
+            publish_access=self._capture_lsp_access,
+        )
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
@@ -502,22 +505,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 
-    async def _ensure_session_graph_prepared(
-        self,
-    ) -> SessionModelCallCapabilityConsumer:
-        assembly = self._coding_capability_plugin_assembly
-        prepare = super()._ensure_session_graph_prepared
-        if assembly is None:
-            return await prepare()
-        return await assembly.prepare_graph_with_evidence(
-            prepare, partial(self._capture_lsp_access, assembly)
-        )
-
     def _capture_lsp_access(
-        self, assembly: CodingCapabilityPluginCompositionAssembly
+        self, assembly: _PublishedCapabilityComposition
     ) -> None:
         if (
-            assembly.tool_owner_for("coding.lsp.default") is not None
+            assembly.tool_owners.get("coding.lsp.default") is not None
             and self._coding_lsp_plugin_capture is None
         ):
             capture = self._capability_graph_runtime.capture(
@@ -661,8 +653,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             base=self._coding_base_product_compilation,
             external=external.product_composition if external is not None else None,
             capability=self._coding_capability_plugin_assembly,
-            base_publication=self._coding_base_owner_publication,
-            capability_publication=self._coding_capability_owner_publication,
+            base_publication=self._base_owner_publication,
+            capability_publication=self._capability_owner_publication,
             catalog_snapshot=(
                 prepared_catalog_snapshot
                 if prepared_catalog_snapshot is not None
@@ -677,28 +669,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
         return info
 
-    def _create_coding_owner_publication_bindings(
-        self,
-    ) -> tuple[_OwnerPublicationHooks, ...]:
-        self._coding_base_owner_publication = _single_owner_publication(
-            lambda: self._coding_base_plugin_assembly,
-            plugin_id="coding.base",
-            missing_candidate_message="Coding base Resource owner generation is not mounted",
-        )
-        self._coding_capability_owner_publication = _owner_set_publication(
-            lambda: self._coding_capability_plugin_assembly,
-        )
-        publications = (self._coding_capability_owner_publication, self._coding_base_owner_publication)
-        return tuple(publication for publication in publications if publication is not None)
-
     async def _dispose_session_runtime_profile(self) -> None:
-        await self._retire_session_profile_owners(
-            base_plugin_assembly_attribute="_coding_base_plugin_assembly",
-            base_owner_publication_attribute="_coding_base_owner_publication",
-            capability_plugin_assembly_attribute="_coding_capability_plugin_assembly",
-            capability_owner_publication_attribute="_coding_capability_owner_publication",
-            diagnostic_prefix="Coding",
-        )
+        await self._retire_session_profile_owners(diagnostic_prefix="Coding")
 
     def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None

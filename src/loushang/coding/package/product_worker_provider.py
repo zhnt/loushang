@@ -24,6 +24,7 @@ from loushang.harness.worker.product_activation import ProductWorkerActivationRe
 
 from .product_worker_query_consumer import (
     _CODING_WORKER_QUERY_PROFILE,
+    CODING_WORKER_QUERY_DEFINITION,
 )
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
@@ -71,7 +72,14 @@ class CodingWorkerBaseCompositionPolicyBinding(
 def coding_worker_query_capability_provider(plugin_id: str) -> CapabilityBundleProvider:
     """Describe the one Coding-owned query Provider selected by a Product receipt."""
 
-    return _CODING_WORKER_QUERY_PROFILE.provider_for(plugin_id)
+    profile = _CODING_WORKER_QUERY_PROFILE
+    return CapabilityBundleProvider.for_definition(
+        CODING_WORKER_QUERY_DEFINITION,
+        provider_id=profile.provider_id,
+        implementation_version=1,
+        source_id=profile.provider_source_id(plugin_id),
+        selection_rule=profile.selection_rule,
+    )
 
 
 def prepare_coding_selected_worker_provider_candidate(

@@ -1,64 +1,27 @@
-"""Read-only Windows Worker history source inventory for a future cutover.
+"""Coding entry for guarded Windows Worker history source capture."""
 
-This captures byte identities under Product quiescence. It grants no history
-retirement, new Worker attempt, or Package GC authority.
-"""
-
-from __future__ import annotations
-
-from loushang.harness.package_product._windows_worker_history import (
-    WindowsProductWorkerHistorySources,
-    _WindowsHistorySemanticReadMethods,
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    bind_windows_worker_history_sources,
+)
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1 as CodingWindowsWorkerOfflineRecoverySnapshotV1,
+)
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
 )
 from loushang.harness.worker.history._windows_sources import (
-    _WindowsHistorySettlementMethods,
-    _WindowsHistorySourceFileMethods,
-    _WindowsHistorySourceSnapshotMethods,
+    CodingWindowsWorkerHistorySettlementReviewV1,
+    CodingWindowsWorkerHistorySourceFileV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
 from .product_worker_windows_gc_history import CodingWindowsWorkerGcHistoryAuthority
 from .product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
-    CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
-
-
-@history_record
-class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
-    pass
-
-
-@history_record
-class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
-    _source_file_type = CodingWindowsWorkerHistorySourceFileV1
-
-    files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
-
-
-@history_record
-class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
-    """Momentary source and settled-attempt proof; grants no cutover."""
-
-    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
-    _review_kind = "coding-windows-worker-settled-history/v1"
-
-    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-
-
-@history_record
-class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethods):
-    """One source/semantic read under shared Product locks, without cutover."""
-
-    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
-    _recovery_snapshot_type = CodingWindowsWorkerOfflineRecoverySnapshotV1
-
-    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    offline_recovery: CodingWindowsWorkerOfflineRecoverySnapshotV1
-
 
 __all__ = [
     "CodingWindowsWorkerHistorySourceFileV1",
@@ -71,18 +34,11 @@ __all__ = [
 ]
 
 
-_HISTORY_SOURCES: WindowsProductWorkerHistorySources[
-    CodingWindowsWorkerHistorySourceSnapshotV1,
-    CodingWindowsWorkerHistorySemanticReadV1,
-    CodingWindowsWorkerHistorySettlementReviewV1,
-] = WindowsProductWorkerHistorySources(
-    product_id="coding",
-    snapshot_type=CodingWindowsWorkerHistorySourceSnapshotV1,
-    semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
-    settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
+_HISTORY_SOURCES = bind_windows_worker_history_sources(
     settlement_type=CodingWindowsWorkerGcHistoryAuthority,
     recovery_reader=_HISTORY_INVENTORY.inspect_offline_under_guard,
 )
+
 
 capture_coding_windows_worker_history_sources = _HISTORY_SOURCES.capture_sources
 review_coding_windows_worker_settled_history_sources = (

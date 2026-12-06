@@ -7,6 +7,9 @@ grant process recovery authority.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
+    CodingWindowsWorkerActivationStateJournal,
+)
 from loushang.harness.package_product._worker_history_access import (
     PosixProductActivationStateStore,
     WindowsProductActivationStateStore,
@@ -18,9 +21,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 
 from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
-)
-from .product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
 )
 
 

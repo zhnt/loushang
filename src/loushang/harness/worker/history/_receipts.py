@@ -7,6 +7,7 @@ import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast
@@ -26,11 +27,19 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
+from ..contracts import WorkerOperationError
 from ..product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import (
+    _BaseWireMethods,
+    _unchanged,
+    history_journal_codec,
+    history_record,
+    retain_history_value_identity,
+    wire_history_record,
+)
 
 if TYPE_CHECKING:
     from ._opt_in import _OptInDecisionMethods
@@ -418,3 +427,51 @@ class _ReceiptBaseMethods(_BaseWireMethods):
             retained_records=tuple(retained),
             receipt_fingerprints=frozenset(fingerprints),
         )
+
+
+class CodingWorkerReceiptError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
+    pass
+
+
+_CODING_RECEIPT_CODEC = history_journal_codec(
+    CodingWorkerReceiptRecordV1,
+    message="Coding Worker receipt record is invalid",
+    code="coding_worker_receipt_record_invalid",
+)
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_receipt",
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
+
+
+_parse_coding_receipt_segment = partial(
+    parse_receipt_segment, record_codec=_CODING_RECEIPT_CODEC, error_type=CodingWorkerReceiptError,
+)
+
+
+@history_record
+class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
+    retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
+
+
+@wire_history_record
+class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
+    _replay_type = CodingWorkerReceiptReplayV2
+    _decode_segment = staticmethod(_parse_coding_receipt_segment)
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_receipt_base_v2",
+    CodingWorkerReceiptReplayV2,
+    CodingWorkerReceiptSemanticBaseV2,
+)

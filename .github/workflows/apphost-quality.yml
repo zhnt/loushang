@@ -38,8 +38,6 @@ jobs:
           src/loushang/coding/hosted/_canary_control.py
           src/loushang/coding/hosted/_worker_canary.py
           src/loushang/coding/hosted/canary.py
-          src/loushang/coding/hosted/composition.py
-          src/loushang/coding/hosted/product.py
           src/loushang/coding/hosted/service_adapter.py
           src/loushang/coding/hosted/application.py
           src/loushang/coding/hosted/continuity.py
@@ -116,8 +114,6 @@ jobs:
           src/loushang/coding/hosted/_canary_control.py
           src/loushang/coding/hosted/_worker_canary.py
           src/loushang/coding/hosted/canary.py
-          src/loushang/coding/hosted/composition.py
-          src/loushang/coding/hosted/product.py
           src/loushang/coding/hosted/service_adapter.py
           src/loushang/coding/hosted/application.py
           src/loushang/coding/hosted/continuity.py

@@ -9,7 +9,6 @@ it never imports Hosting or manufactures native material.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 from typing import Literal as Literal
 
@@ -27,6 +26,13 @@ from loushang.harness.worker import (
     ManagedWorkerSessionLaunchPort,
     WorkerSupervisor,
 )
+from loushang.harness.worker._coding_canary_status import (
+    CODING_PRODUCT_WORKER_CANARY_VERSION,
+    CodingProductWorkerCanaryStatusV1,
+)
+from loushang.harness.worker._coding_canary_status import (
+    CodingWorkerCanaryReadiness as CodingWorkerCanaryReadiness,
+)
 from loushang.harness.worker._native_profile_bridge import (
     _WindowsLpacProductWorkerProfilePlan,
 )
@@ -35,8 +41,6 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _ProductWorkerAttemptLifecycle,
     _WorkerCleanupPort,
     _WorkerDomainPort,
-    _WorkerReadiness,
-    _WorkerReadinessStatus,
     _WorkerRecoveryPort,
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
@@ -53,14 +57,12 @@ if TYPE_CHECKING:
         CodingProductWorkerStartGate,
     )
 
-CODING_PRODUCT_WORKER_CANARY_VERSION = 1
 CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS = ("cli", "product", "tui")
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_IDS = (
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 )
 
-CodingWorkerCanaryReadiness = _WorkerReadiness
 
 _ROLLBACK_STEPS = (
     "R1-LATCH-FUTURE",
@@ -87,23 +89,6 @@ class CodingProductWorkerCanaryError(RuntimeError):
     def __init__(self, message: str, *, code: str) -> None:
         super().__init__(message)
         self.code = code
-
-
-@dataclass(frozen=True, slots=True)
-class CodingProductWorkerCanaryStatusV1(_WorkerReadinessStatus):
-    """Bounded pathless readiness projection for the Coding canary."""
-
-    readiness: CodingWorkerCanaryReadiness
-    status_version: int = CODING_PRODUCT_WORKER_CANARY_VERSION
-    _status_label = "Coding Worker canary"
-    _expected_status_version = CODING_PRODUCT_WORKER_CANARY_VERSION
-
-
-# Retain the public field annotations after the dataclass has inherited defaults.
-CodingProductWorkerCanaryStatusV1.__annotations__ = {
-    **_WorkerReadinessStatus.__annotations__,
-    **CodingProductWorkerCanaryStatusV1.__annotations__,
-}
 
 
 class CodingProductWorkerCanaryDomainPort(_WorkerDomainPort, Protocol):

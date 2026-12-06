@@ -18,10 +18,21 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from ._base_codec import _BaseWireMethods, _unchanged
+from ..contracts import WorkerOperationError
+from ._base_codec import (
+    _BaseWireMethods,
+    _unchanged,
+    retain_history_value_identity,
+    wire_history_record,
+)
 from ._cutover import _StreamCutoverMethods
-from ._no_effect import _NoEffectArchiveMethods
-from ._prepared import _PreparedMethods, _SemanticBaseV2, _TypedBasesV2
+from ._no_effect import CodingWorkerNoEffectArchiveV2, _NoEffectArchiveMethods
+from ._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+    _PreparedMethods,
+    _SemanticBaseV2,
+    _TypedBasesV2,
+)
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 from ._v2_names import (
     NO_EFFECT_ARCHIVE_NAME,
@@ -437,3 +448,44 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         if prepared is None or prepared.index != owner:
             raise ValueError("Coding Worker no-effect V2 archive owner differs")
         return prepared.no_effect_archive
+
+
+class CodingWorkerV2PreparationError(WorkerOperationError):
+    pass
+
+
+@wire_history_record
+class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
+    _prepared_type = CodingWorkerPreparedProductCutoverV2
+
+
+_CODING_PREPARATION_HISTORY = PreparationHistory(
+    CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent,
+    CodingWorkerV2PreparationError,
+)
+
+
+def read_bound_coding_worker_no_effect_archive_v2(
+    rooted: RootedFile,
+) -> CodingWorkerNoEffectArchiveV2 | None:
+    """Read only the archive selected by the committed Product owner index."""
+    return cast(
+        CodingWorkerNoEffectArchiveV2 | None,
+        _CODING_PREPARATION_HISTORY.read_bound_archive(rooted),
+    )
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_prepared_v2",
+    CodingWorkerV2PreparationError,
+    CodingWorkerV2PreparationIntent,
+)
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_no_effect_archive_v2",
+    read_bound_coding_worker_no_effect_archive_v2,
+)

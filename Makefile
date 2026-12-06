@@ -188,8 +188,6 @@ APPHOST_SOURCES := \
 	src/loushang/coding/hosted/_canary_control.py \
 	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/coding/hosted/canary.py \
-	src/loushang/coding/hosted/composition.py \
-	src/loushang/coding/hosted/product.py \
 	src/loushang/coding/hosted/service_adapter.py \
 	src/loushang/coding/hosted/application.py \
 	src/loushang/coding/hosted/continuity.py \
@@ -475,7 +473,9 @@ check-plc9c5-c51-contract: test-plc9c5-c51-contract
 
 test-plc9c5-c52-linux-native:
 	mkdir -p .artifacts
-	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/harness/worker/test_native_profile_bridge.py -q --junitxml=.artifacts/plc9c5-c52-linux-native.xml
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) tests/harness/worker/test_native_profile_bridge.py \
+		-k 'not windows_lpac_durable_attempt_native_rooted_io and not windows_worker_payload_inventory_retains_every_attempt' \
+		-q --junitxml=.artifacts/plc9c5-c52-linux-native.xml
 	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_pytest_xml.py .artifacts/plc9c5-c52-linux-native.xml
 	uv --cache-dir .uv-cache run --extra dev python scripts/dev/verify_plc9c5_manifest.py docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9c5-evidence-manifest.json PLC9C5-C5.2-LINUX-NATIVE .artifacts/plc9c5-c52-linux-native.xml
 

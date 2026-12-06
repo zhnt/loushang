@@ -90,7 +90,7 @@ class CodingHostedSessionV1(
     ) -> ResumeInputLookupResultV1:
         """Adapt the optional Product observation; scoped service owns reads."""
 
-        from loushang.coding.resume.input_lookup import (
+        from loushang.harness.transcript._coding_resume_input_lookup import (
             CodingResumeInputLookupQueryV1,
             CodingResumeInputLookupResultV1,
         )

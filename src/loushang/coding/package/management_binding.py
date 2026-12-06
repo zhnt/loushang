@@ -7,10 +7,15 @@ from dataclasses import dataclass
 from functools import partial
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.cli.plugin_management import PluginManagementCliProfile
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    coding_fenced_product_exists as coding_fenced_product_exists,
 )
 from loushang.harness.plugin_management import PluginBackupRetentionProjectionSourcePort
 from loushang.harness.plugin_management.desired_command import (
@@ -20,9 +25,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .epoch_layout import (
-    coding_fenced_product_exists as coding_fenced_product_exists,
-)
 from .product_runtime import _SOURCE_CATALOGS, open_coding_package_product_state
 
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"

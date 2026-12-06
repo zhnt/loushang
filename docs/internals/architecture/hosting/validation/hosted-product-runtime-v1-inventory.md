@@ -121,8 +121,8 @@ lease, or factory.
 | AppServer Product ports | `src/loushang/appserver/ports.py` | immutable contract-only identity and Product-supplied Session/projection/work/interaction port bundle; no runtime, listener, protocol, or composition owner |
 | Session discovery composition | `src/loushang/harness/transcript/directory.py`, `src/loushang/harness/machine_resources/control_plane.py`, and `src/loushang/coding/cli/__main__.py` | canonical global plus cwd/home compatibility sources are selected at composition; cwd is a query/filter and compatibility roots are not writable authorities |
 | Linux/Windows Coding Product canary | `src/loushang/coding/hosted/_worker_canary.py` | sole explicit C5.4/C5.5c Product root; joins Coding Product/Session evidence to the real lifecycle coordinator, exact native-profile friend, Worker health, Capability publication, normal close, rollback, and recovery; omission remains Current and unlisted profiles remain closed |
-| Coding/AppHost G8 Product join | `src/loushang/coding/hosted/product.py` | default-dark Product-owned adapter from AppHost's public factory/runtime contracts to one exact canary receipt and attempt; adopts before inspection, recovers before effect, shares one attempt per AppHost binding, and exposes only frozen profile facts |
-| Coding/AppHost G9 composition | `src/loushang/coding/hosted/composition.py` | sole explicit installed composition owner over the AppHost public facade and G8 adapter; privately retains the raw runtime, fences admission before rollback, latches future attempts, drains exact bindings, and retains retryable cleanup debt; existing bootstrap/CLI/TUI paths do not import it and omission remains Current |
+| Coding/AppHost G8 Product join | `src/loushang/apphost/integrations/_coding_explicit_product.py` | default-dark Product-owned adapter from AppHost's public factory/runtime contracts to one exact canary receipt and attempt; adopts before inspection, recovers before effect, shares one attempt per AppHost binding, and exposes only frozen profile facts |
+| Coding/AppHost G9 composition | `src/loushang/apphost/integrations/_coding_explicit_composition.py` | sole explicit installed composition owner over the AppHost public facade and G8 adapter; privately retains the raw runtime, fences admission before rollback, latches future attempts, drains exact bindings, and retains retryable cleanup debt; existing bootstrap/CLI/TUI paths do not import it and omission remains Current |
 | Coding/AppHost G10 installed canary | `src/loushang/coding/hosted/canary.py` | exact default-dark `loushang apphost canary` consumer of the G9 composition; uses Product-owned durable control, one ephemeral Session identity, a short-lived native Hosting child, bounded reports, and no same-attempt fallback; ordinary CLI/TUI/SDK omission remains Current |
 | Coding/AppHost G12 foreground hosted edge | `src/loushang/coding/hosted/application.py` | explicit uninstalled Product composition over a foreground Coding Session factory, canonical AppHost create/resume routing, AppService and AppClient; imports no Hosting or Harnesstui and leaves ordinary CLI/TUI/SDK omission Current |
 
@@ -201,7 +201,7 @@ The inventory records, rather than relaxes, these Current fences:
   canary and remains outside ordinary bootstrap/CLI/TUI paths; optional Harness Session and AppServer port adapters
   stay outside the core facade; AppServer contains contracts only, and G11's
   AppService remains outside this AppHost/G10 route; and
-- `src/loushang/coding/hosted/composition.py` and its 13-case Linux/Windows
+- `src/loushang/apphost/integrations/_coding_explicit_composition.py` and its 13-case Linux/Windows
   evidence implement G9.1--G9.2 without changing omission; G9.3 records the
   accepted `RETAIN` decision and explicit unmet deletion gaps; G9.4 promotes
   the capability to `main` default-dark on the retained exact head; and

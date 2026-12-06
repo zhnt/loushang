@@ -1,66 +1,18 @@
-"""Strict physical V2 Worker history reader after a Product owner commit.
+"""Compatibility exports for the shared Worker history owner."""
 
-The V1 segment manifest remains the generation metadata. The Product owner
-index selects V2; missing retired files require an exact deletion ledger.
-"""
-
-from __future__ import annotations
-
-from typing import TypeAlias
-
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import history_record
-from loushang.harness.worker.history._read_v2 import (
-    RetainedHistoryReader,
-    _RetainedHistoryFields,
-)
-
-from .product_worker_activation_base_v2 import CodingWorkerActivationReplayV2
-from .product_worker_history_checkpoint import _CHECKPOINT_HISTORY
-from .product_worker_history_deletion_v2 import CodingWorkerV2DeletionLedger
-from .product_worker_history_prepared_v2 import (
-    _PREPARATION_HISTORY,
-)
-from .product_worker_history_prepared_v2 import (
+from loushang.harness.worker.history._prepared import (
     CodingWorkerPreparedProductCutoverV2 as CodingWorkerPreparedProductCutoverV2,
 )
-from .product_worker_opt_in_base_v2 import CodingWorkerOptInReplayV2
-from .product_worker_receipt_base_v2 import CodingWorkerReceiptReplayV2
-from .product_worker_start_gate_base_v2 import CodingWorkerStartGateReplayV2
-from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorReplayV2
-
-CodingWorkerV2Replay: TypeAlias = (
-    CodingWorkerOptInReplayV2
-    | CodingWorkerReceiptReplayV2
-    | CodingWorkerActivationReplayV2
-    | CodingWorkerStartGateReplayV2
-    | CodingWorkerSupervisorReplayV2
+from loushang.harness.worker.history._read_v2 import (
+    _CODING_HISTORY_READER as _HISTORY_READER,  # noqa: F401 (legacy import)
 )
-
-
-class CodingWorkerV2ReadError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerV2RetainedHistory(_RetainedHistoryFields):
-    replay: CodingWorkerV2Replay
-
-
-_HISTORY_READER = RetainedHistoryReader(
-    preparation=_PREPARATION_HISTORY,
-    checkpoints=_CHECKPOINT_HISTORY,
-    ledger_type=CodingWorkerV2DeletionLedger,
-    history_type=CodingWorkerV2RetainedHistory,
-    error_type=CodingWorkerV2ReadError,
+from loushang.harness.worker.history._read_v2 import (
+    CodingWorkerV2ReadError,
+    CodingWorkerV2Replay,
+    CodingWorkerV2RetainedHistory,
+    read_coding_worker_v2_retained_history,
+    verify_coding_worker_v2_precommit_history,
 )
-
-
-read_coding_worker_v2_retained_history = _HISTORY_READER.read
-
-
-verify_coding_worker_v2_precommit_history = _HISTORY_READER.verify_precommit
-
 
 __all__ = [
     "CodingWorkerV2ReadError",
