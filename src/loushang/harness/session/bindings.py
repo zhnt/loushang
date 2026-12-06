@@ -46,6 +46,12 @@ def read_session_id(
     return value if isinstance(value, str) and (not best_effort or value) else None
 
 
+def prompt_session_id(session: object) -> str:
+    """Resolve the original fallback used by the prompt hosts."""
+    identity = read_session_id(session, best_effort=True)
+    return "session" if identity is None else identity
+
+
 @dataclass
 class SessionIdentityBinding:
     """Bind stable session identity and display metadata."""

@@ -28,8 +28,6 @@ from typing import (
     get_args,
 )
 
-from loushang.harness.session.bindings import read_session_id as read_host_session_id
-
 from .stdout_guard import stdout_guard
 
 if TYPE_CHECKING:
@@ -326,12 +324,6 @@ async def dispose_runtime_or_session(
     """Dispose a Product runtime, falling back to its session if supplied."""
     if not await dispose_product_host(runtime, method=runtime_method):
         await dispose_product_host(session)
-
-
-def prompt_session_id(session: object) -> str:
-    """Resolve the original fallback used by the prompt hosts."""
-    identity = read_host_session_id(session, best_effort=True)
-    return "session" if identity is None else identity
 
 
 async def _resolve(value: Awaitable[None] | None) -> None:

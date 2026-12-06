@@ -8,10 +8,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TextIO, TypeVar
 
-from loushang.harness.host.product_host import (
-    dispose_runtime_or_session,
-    prompt_session_id,
-)
+from loushang.harness.host.product_host import dispose_runtime_or_session
 
 FailureStateT = TypeVar("FailureStateT")
 TurnT = TypeVar("TurnT")
@@ -230,6 +227,8 @@ def session_messages(session: object) -> list[object]:
 
 def session_identity(session: object) -> str:
     """Resolve a stable session id from standard Product session shapes."""
+    from loushang.harness.session.bindings import prompt_session_id
+
     return prompt_session_id(session)
 
 

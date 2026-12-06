@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from loushang.foundation._owned_tasks import _join_for_execution_settlement
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
-from loushang.harness.host.product_host import prompt_session_id
+from loushang.harness.session.bindings import prompt_session_id
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.transcript import (
     CONTRACT_KEY,
