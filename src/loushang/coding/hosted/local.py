@@ -8,6 +8,9 @@ from pathlib import Path as Path
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._coding_launch import (
+    CodingHostedLaunchV1 as CodingHostedLaunchV1,
+)
+from loushang.apphost.integrations._coding_launch import (
     CodingLocalLaunchV1 as CodingLocalLaunchV1,
 )
 from loushang.apphost.integrations._coding_launch import (

@@ -10,6 +10,7 @@ import sys
 from collections.abc import Callable
 from functools import partial
 from importlib.metadata import version
+from pathlib import Path as Path
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn

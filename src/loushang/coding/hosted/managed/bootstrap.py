@@ -7,6 +7,7 @@ returned application attempt retains admission before its explicit open.
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection

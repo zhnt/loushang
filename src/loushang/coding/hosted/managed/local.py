@@ -9,6 +9,9 @@ from __future__ import annotations
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1 as CodingManagedApplicationLaunchV1,
+)
+from loushang.apphost.integrations._coding_launch import (
     CodingManagedLocalLaunchV1 as CodingManagedLocalLaunchV1,
 )
 from loushang.apphost.integrations._coding_launch import (
@@ -18,6 +21,12 @@ from loushang.apphost.local_application import (
     _LocalLaunchFacts,
 )
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
+from loushang.appserver.local_record import (
+    LocalConnectionRecordV1 as LocalConnectionRecordV1,
+)
+from loushang.appservice.managed_mux import (
+    ManagedMuxServiceBindingV1 as ManagedMuxServiceBindingV1,
+)
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.local import CodingLocalCommandV1
 from loushang.coding.hosted.managed.bootstrap import (
