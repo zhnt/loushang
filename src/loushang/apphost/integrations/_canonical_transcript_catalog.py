@@ -241,39 +241,6 @@ def canonical_hosted_scope_fingerprint(
     return path_fingerprint(scope.scope, scope.session_dir, str(scope.cwd))
 
 
-class _CanonicalHostedScopeMethods:
-    """Validate and project a product's canonical transcript scope."""
-
-    __slots__ = ()
-    scope: SessionScopeV1
-    session_dir: Path
-    cwd: Path
-    workspace_id: str | None
-    historical_origin: bool
-    _identity_policy: ClassVar[_CanonicalHostedIdentityPolicy]
-    _path_fingerprint: Callable[[SessionScopeV1, Path, str], str]
-
-    def __post_init__(self) -> None:
-        validate_canonical_transcript_scope(
-            self.scope, self.session_dir, self.cwd, historical_origin=self.historical_origin,
-        )
-
-    @property
-    def fingerprint(self) -> str:
-        return canonical_hosted_scope_fingerprint(
-            self, path_fingerprint=self._path_fingerprint,
-            workspace_namespace=self._identity_policy.workspace_namespace,
-        )
-
-    @property
-    def discovery_scope(self) -> SessionDiscoveryScope:
-        return canonical_discovery_scope(self.scope)
-
-    @property
-    def source_id(self) -> str:
-        return f"{self._identity_policy.metadata_key}.{self.scope.value}.{self.fingerprint}"
-
-
 def canonical_session_identity_from_envelope(
     envelope: SessionIdentityEnvelopeV1,
     *,

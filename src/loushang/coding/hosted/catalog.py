@@ -16,6 +16,7 @@ from loushang.apphost import (
     ClaimedSessionCandidateV1,
     OpenedProductCandidateV1,
     SessionCandidateRefV1,
+    SessionDiscoveryScope,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
@@ -23,14 +24,16 @@ from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalHistoryCandidateBinding,
     _CanonicalHostedIdentityPolicy,
-    _CanonicalHostedScopeMethods,
     _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
     _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
+    canonical_discovery_scope,
+    canonical_hosted_scope_fingerprint,
     canonical_transcript_scope_fingerprint,
     open_canonical_transcript_candidate,
+    validate_canonical_transcript_scope,
 )
 from loushang.appserver.protocol import (
     SessionIdentityV1,
@@ -92,7 +95,7 @@ class CodingHostedCatalogError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingHostedScopeV1(_CanonicalHostedScopeMethods):
+class CodingHostedScopeV1:
     scope: SessionScopeV1
     session_dir: Path = field(repr=False)
     cwd: Path = field(repr=False)
@@ -100,8 +103,25 @@ class CodingHostedScopeV1(_CanonicalHostedScopeMethods):
     workspace_id: str | None = field(default=None, kw_only=True)
     historical_origin: bool = field(default=False, kw_only=True)
 
-    _identity_policy = _HOSTED_IDENTITY
-    _path_fingerprint = staticmethod(lambda scope, root, cwd: _scope_fingerprint(scope, root, cwd))
+    def __post_init__(self) -> None:
+        validate_canonical_transcript_scope(
+            self.scope, self.session_dir, self.cwd, historical_origin=self.historical_origin,
+        )
+
+    @property
+    def fingerprint(self) -> str:
+        return canonical_hosted_scope_fingerprint(
+            self, path_fingerprint=_scope_fingerprint,
+            workspace_namespace=_HOSTED_IDENTITY.workspace_namespace,
+        )
+
+    @property
+    def discovery_scope(self) -> SessionDiscoveryScope:
+        return canonical_discovery_scope(self.scope)
+
+    @property
+    def source_id(self) -> str:
+        return f"coding.hosted.{self.scope.value}.{self.fingerprint}"
 
 
 def _scope_fingerprint(scope: SessionScopeV1, root: Path, cwd: str) -> str:
