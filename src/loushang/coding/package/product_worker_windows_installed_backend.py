@@ -16,6 +16,10 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    CodingWindowsPrivateReceiptError,
+    _receipt_io,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageWheelVerificationError,
 )
@@ -29,7 +33,6 @@ from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1 as WindowsBackendMaterialExpectationV1,
 )
 
-from .legacy_windows_receipt import CodingWindowsPrivateReceiptError, _receipt_io
 from .product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
 )

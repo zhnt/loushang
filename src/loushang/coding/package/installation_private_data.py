@@ -24,12 +24,14 @@ from loushang.harness.plugin_management._installation_root_windows import (
     _WindowsInstallationRootLineage,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    CodingWindowsPrivateReceiptError,
+)
 
 from . import legacy_windows_receipt as _receipts
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
-from .legacy_windows_receipt import CodingWindowsPrivateReceiptError
 
 _ARCH_PLUGIN_ID = "coding.arch.default"
 

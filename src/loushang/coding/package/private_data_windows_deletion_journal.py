@@ -35,9 +35,11 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
+)
 
 from .installation_private_data import _windows_root_lineage
-from .legacy_windows_receipt import _receipt_io
 from .private_data_deletion_journal import (
     _receipt_id,
 )

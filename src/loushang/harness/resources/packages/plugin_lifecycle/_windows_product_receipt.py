@@ -1,4 +1,4 @@
-"""Coding compatibility and policy binding for original native Windows receipts."""
+"""Shared native receipt binding for persisted Windows Package Product state."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     windows_rename_at,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 _MAX_RECEIPT_BYTES = 4 * 1024 * 1024
 _MAX_EXTENDED_RECEIPT_BYTES = 64 * 1024 * 1024
@@ -64,3 +65,18 @@ __all__ = [
     "read_windows_product_desired_bytes",
     "write_windows_private_receipt",
 ]
+
+# Product receipt callers and persisted Python references share this owner.
+_legacy_seen: set[int] = set()
+for _receipt_value in (
+    CodingWindowsPrivateReceiptError,
+    read_windows_private_receipt,
+    read_windows_product_desired_bytes,
+    write_windows_private_receipt,
+):
+    _restore_identity(
+        _receipt_value,
+        __name__,
+        "loushang.coding.package_legacy_windows_receipt",
+        _legacy_seen,
+    )

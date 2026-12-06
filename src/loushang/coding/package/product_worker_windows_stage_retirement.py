@@ -18,13 +18,15 @@ from loushang.harness.package_product._windows_worker_retirement import (
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
+)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
 
-from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
 )

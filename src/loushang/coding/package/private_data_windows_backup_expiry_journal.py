@@ -39,8 +39,10 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io,
+)
 
-from .legacy_windows_receipt import _receipt_io
 from .private_data_backup_expiry_records import (
     _tombstone_name,
 )

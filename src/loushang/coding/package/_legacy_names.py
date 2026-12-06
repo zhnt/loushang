@@ -36,7 +36,6 @@ NAMES = frozenset(
         "legacy_snapshot_member",
         "legacy_source_consumption",
         "legacy_source_evidence",
-        "legacy_windows_receipt",
         "pre_b_snapshot",
         "private_data_backup",
         "private_data_backup_expiry",

@@ -27,14 +27,15 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io as _windows_receipt_io,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
-
-from .legacy_windows_receipt import _receipt_io as _windows_receipt_io
 
 _ARCH_BACKUP_KIND = "arch_private_data"
 _ARCH_BACKUP_KIND_ERROR = "Coding Arch backup kind is not admitted"

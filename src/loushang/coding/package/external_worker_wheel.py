@@ -23,12 +23,14 @@ from loushang.harness.package_product._coding_wheel_sources import (
 from loushang.harness.package_product._coding_wheel_sources import (
     _CodingWorkerWheelSource as _CodingWorkerWheelSource,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io as _worker_receipt_io,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
 )
 
 from .builtin_wheel import _product_source_files as _worker_source_files
-from .legacy_windows_receipt import _receipt_io as _worker_receipt_io
 
 
 class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):

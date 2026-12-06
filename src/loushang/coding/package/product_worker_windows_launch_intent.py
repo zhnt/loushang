@@ -16,6 +16,10 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _MAX_RECEIPT_BYTES,
+    _receipt_io,
+)
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
     WorkerOperationError,
@@ -28,7 +32,6 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 
-from .legacy_windows_receipt import _MAX_RECEIPT_BYTES, _receipt_io
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 if TYPE_CHECKING:
