@@ -793,8 +793,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 151 effect/capability rows
-with 171 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 154 effect/capability rows
+with 173 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -979,8 +979,10 @@ src/loushang/coding/composition/continuity.py::<module>::PackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
 src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 3
-src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
+src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 2
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins.prepare_capability::CodingPackageMaterializer = 1
+src/loushang/coding/composition/package_catalog.py::<module>::CodingPackageMaterializer = 1
+src/loushang/coding/composition/package_catalog.py::InitialCatalogHandoff::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
@@ -1101,6 +1103,7 @@ src/loushang/harness/session/bootstrap_construction.py::<module>::GitPackageMate
 src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 2
 src/loushang/harness/session/bootstrap_construction.py::AgentProductConstructionBinding.construct::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
+src/loushang/harness/session/bootstrap_construction.py::_CatalogSessionArguments::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::_ManagedStartupLayout.matches_package_materializer::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
