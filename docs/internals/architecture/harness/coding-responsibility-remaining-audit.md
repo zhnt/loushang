@@ -27,7 +27,7 @@ Windows 原生验证未包含在本地合同探针中。
 
 从 `87a5e82bf` 运行整批现有检查，GUI TypeScript 检查通过，GUI playback
 报告超时。候选与 main 的 `gui` 和 `scripts/gui` Git 树一致。
-在两处 Git 树相同的已装环境中以单 worker 复跑，临时 Session 工件揭示和
+在 GUI 树与 main 相同的已装检出中以单 worker 复跑，临时 Session 工件揭示和
 Session 切换滚动位置两项均触发原 5 秒时限。保留现有配置并继续运行
 变更计划要求的独立离线检查。
 
