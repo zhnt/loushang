@@ -26,6 +26,9 @@ from loushang.apphost.integrations.session_control import (
 from loushang.apphost.integrations.session_control import (
     read_interactive_goal_recovery as read_interactive_goal_recovery,
 )
+from loushang.apphost.integrations.session_control import (
+    unavailable_goal_recovery,
+)
 from loushang.appserver.protocol import (
     SessionEventKindV1 as SessionEventKindV1,
 )
@@ -35,6 +38,8 @@ from loushang.appserver.protocol import (
 from loushang.appserver.protocol import (
     UserChoicePromptV1 as UserChoicePromptV1,
 )
+
+unavailable_recovery = unavailable_goal_recovery
 
 __all__ = [
     "CodingHostedEventProjectionV1",
