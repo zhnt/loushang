@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 插件预览设置冷启动验证
+
+旧预览设置叶节点读取直接重用 Harness Config 的有界文件读取。完整预览
+继续在原入口延迟打开 Product 查询并验证围栏、工作区身份与设置修订。
+设置探针在触发原 unsafe 异常前无需导入包运行时或完整 Product 查询。
+两条公开导入路径的三个对象保留原签名、名义模块及 pickle 路径。
+[设置读取入口](../../../../src/loushang/coding/plugin_manager/preview.py)
+[Config 读取](../../../../src/loushang/harness/config/store.py)
+
+本地对照中原设置读取冷启动约 33 秒。从相同的 FIFO 输入启动候选，
+冷读取在约 0.94 秒以原异常拒绝。相对 `ba01a5d9e`，Coding 增 67 行、
+Harness 增 4 行，系统生产 Python 净增 71 行。五项现有定向回归均通过，
+包括原时限内拒绝 FIFO、拒绝无围栏和工作区替换、稳定的设置修订。此调整
+独立保留，用于验证冷启动开销对回归门槛的影响。
+
 ## POSIX 插件私有归档、删除、恢复与回收
 
 原 `plugin private-data` CLI 和备份 SDK 调用 Harness Package Product 的
