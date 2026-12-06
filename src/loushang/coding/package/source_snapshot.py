@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_legacy_records import (
+    CODING_LEGACY_BUILTIN_IDS as _BUILTINS,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     _LegacySourceProjection,
 )
@@ -17,8 +20,6 @@ _SOURCE_KEYS = _CONSUMPTION_BLOCKING_SOURCE_KEYS | {
 _PROJECTION_NAME = "coding-source-configuration.json"
 _MAX_SETTINGS_BYTES = 4 * 1024 * 1024
 _SOURCE_KEY_MARKERS = ("plugin", "package", "resource", "source")
-# Original builtin IDs shared by inventory, review and Source reservation.
-_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
 
 
 _source_projection = _LegacySourceProjection(

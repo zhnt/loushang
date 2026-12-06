@@ -2,63 +2,28 @@
 
 from __future__ import annotations
 
-from dataclasses import field
-
 from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_inventory import (
-    LegacyBuiltinReviewRecord,
-    legacy_review_scalar_schema,
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyBuiltinOnlyReviewError,
+    CodingLegacyBuiltinOnlyReviewV1,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
 
-from .legacy_classification import CodingScopedLegacyDisableV1
-from .legacy_installation_inventory import (
-    _BUILTINS,
-    CodingLegacyBuiltinIntentV1,
-)
 from .legacy_snapshot_member import CodingFencedEpochRuntime
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
     _source_evidence,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-
-
-class CodingLegacyBuiltinOnlyReviewError(ValueError):
-    """The frozen old snapshot cannot become a builtin-only Product review."""
-
-
-@compatibility_record
-class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
-    disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
-    builtin_intent: tuple[CodingLegacyBuiltinIntentV1, ...]
-    removed_builtin_ids: tuple[str, ...]
-    review_version: int = 1
-    review_id: str = field(init=False)
-
-    _disable_type = CodingScopedLegacyDisableV1
-    _error_type = CodingLegacyBuiltinOnlyReviewError
-    _builtin_ids = _BUILTINS
-    _removable_builtin_ids = _BUILTINS
-    _builtin_intent_type = CodingLegacyBuiltinIntentV1
-
-    _removal_operation_prefix = "coding-legacy-builtin-remove:"
-
-
-CodingLegacyBuiltinOnlyReviewV1._schema = legacy_review_scalar_schema(
-    CodingLegacyBuiltinOnlyReviewV1,
-    "disabled_plugins",
-    "builtin_intent",
-    "removed_builtin_ids",
-    "review_version",
-    "review_id",
-)
 
 
 def admit_coding_builtin_only_snapshot(

@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
-
 from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._coding_legacy_records import (
+    _MAX_REMOVAL_BINDINGS as _MAX_REMOVAL_BINDINGS,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyBuiltinIntentV1 as CodingLegacyBuiltinIntentV1,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyInstalledState as CodingLegacyInstalledState,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyInventoryError as CodingLegacyInventoryError,
+)
 from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryEvidence,
     LegacyInventoryReader,
@@ -26,19 +35,6 @@ from .legacy_snapshot_member import (
     _snapshot_reader,
 )
 from .source_snapshot import _BUILTINS as _BUILTINS
-
-_MAX_REMOVAL_BINDINGS = 16
-CodingLegacyInstalledState = Literal["installed_disabled", "installed_enabled"]
-
-
-class CodingLegacyInventoryError(ValueError):
-    """Old lock and desired authorities cannot be reconciled exactly."""
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyBuiltinIntentV1:
-    plugin_id: str
-    desired_state: CodingLegacyInstalledState
 
 
 def _read_legacy_inventory(

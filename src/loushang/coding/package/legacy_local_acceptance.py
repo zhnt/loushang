@@ -6,15 +6,21 @@ Source publication, mutate Desired State, or run a Package transaction.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal as Literal
 
-from loushang.harness.package_product._legacy_local_migration import (
-    LegacyLocalAcceptance,
-    LegacyLocalAcceptanceRecord,
-    _FirstAcceptanceEnvelope,
+from loushang.harness.package_product._coding_legacy_records import (
+    _ACCEPTANCE_CODEC_ERROR_CODE as _ACCEPTANCE_CODEC_ERROR_CODE,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_legacy_records import (
+    _ACCEPTANCE_LABEL as _ACCEPTANCE_LABEL,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyLocalAcceptanceError,
+    CodingLegacyLocalAcceptanceV1,
+    bind_coding_legacy_local_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyLocalAdoptionReviewV1 as CodingLegacyLocalAdoptionReviewV1,
 )
 
 from .epoch_layout import (
@@ -23,53 +29,16 @@ from .epoch_layout import (
 from .legacy_review import (
     _BUILTINS as _BUILTINS,
 )
-from .legacy_review import (
-    _LOCAL_REVIEWS,
-    CodingLegacyLocalAdoptionReviewV1,
-)
+from .legacy_review import _LOCAL_REVIEWS
 from .legacy_review import (
     review_coding_legacy_installed_local_source as review_coding_legacy_installed_local_source,
 )
 
 _PRODUCT_ID = "coding"
-_ACCEPTANCE_LABEL = "Coding legacy local"
-_ACCEPTANCE_CODEC_ERROR_CODE = "coding_legacy_local_acceptance_invalid"
 
 
-class CodingLegacyLocalAcceptanceError(RuntimeError):
-    """An operator review choice or its Product receipt is inconsistent."""
-
-
-@compatibility_record
-class CodingLegacyLocalAcceptanceV1(
-    LegacyLocalAcceptanceRecord[CodingLegacyLocalAdoptionReviewV1]
-):
-    review: CodingLegacyLocalAdoptionReviewV1
-    resource_kind: Literal["skill", "prompt", "theme"] = "skill"
-
-    _label = _ACCEPTANCE_LABEL
-    _review_type = CodingLegacyLocalAdoptionReviewV1
-    _review_required = f"{_ACCEPTANCE_LABEL} review is required"
-    _envelope = _FirstAcceptanceEnvelope(
-        invalid_message=f"Invalid {_ACCEPTANCE_LABEL} acceptance",
-        invalid_code=_ACCEPTANCE_CODEC_ERROR_CODE,
-        version_error=f"Unsupported {_ACCEPTANCE_LABEL} acceptance version",
-        identity_error=f"{_ACCEPTANCE_LABEL} acceptance identity changed",
-    )
-
-    @classmethod
-    def _check_review(cls, review: CodingLegacyLocalAdoptionReviewV1) -> None:
-        if any(item.plugin_id not in _BUILTINS for item in review.disabled_plugins):
-            raise ValueError("Legacy local adoption supports built-in disables only")
-
-
-_acceptance = LegacyLocalAcceptance(
-    error_type=CodingLegacyLocalAcceptanceError,
-    label=_ACCEPTANCE_LABEL,
-    product_id=_PRODUCT_ID,
-    record_type=CodingLegacyLocalAcceptanceV1,
-    resolve_epoch=resolve_coding_package_epoch_layout,
-    reviews=_LOCAL_REVIEWS,
+_acceptance = bind_coding_legacy_local_acceptance(
+    _LOCAL_REVIEWS, resolve_coding_package_epoch_layout,
 )
 _acceptance_protocol = _acceptance.bind
 accept_coding_legacy_installed_local_review = _acceptance.accept_review

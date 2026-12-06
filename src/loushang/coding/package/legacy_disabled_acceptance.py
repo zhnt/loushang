@@ -2,76 +2,25 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._legacy_local_migration import (
-    _FirstAcceptanceEnvelope,
-    _FirstAcceptanceJournal,
-    _FirstAcceptancePosixDiagnostics,
-    _FirstAcceptanceRecord,
+from loushang.harness.package_product._coding_legacy_records import (
+    _POSIX_DIAGNOSTICS as _POSIX_DIAGNOSTICS,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyDisabledOnlyAcceptanceError,
+    CodingLegacyDisabledOnlyAcceptanceV1,
+    bind_coding_legacy_disabled_acceptance,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyDisabledOnlyReviewV1 as CodingLegacyDisabledOnlyReviewV1,
 )
 
 from .epoch_layout import (
     resolve_coding_package_epoch_layout,
 )
-from .legacy_disabled_review import (
-    CodingLegacyDisabledOnlyReviewV1,
-    review_coding_first_b_disabled_only,
-)
-from .legacy_installation_inventory import _BUILTINS
+from .legacy_disabled_review import review_coding_first_b_disabled_only
 
-
-class CodingLegacyDisabledOnlyAcceptanceError(RuntimeError):
-    """The accepted review or its durable Product receipt is inconsistent."""
-
-
-# The other first-B receipts retain these historical POSIX diagnostics.
-_POSIX_DIAGNOSTICS = _FirstAcceptancePosixDiagnostics(
-    error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    read_label="Disabled-only Product",
-    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
-)
-
-
-_envelope = _FirstAcceptanceEnvelope(
-    invalid_message="Invalid Coding disabled-only acceptance",
-    invalid_code="coding_disabled_acceptance_invalid",
-    version_error="Unsupported acceptance version",
-    identity_error="Acceptance identity changed",
-)
-
-
-@compatibility_record
-class CodingLegacyDisabledOnlyAcceptanceV1(
-    _FirstAcceptanceRecord[CodingLegacyDisabledOnlyReviewV1]
-):
-    review: CodingLegacyDisabledOnlyReviewV1
-
-    _envelope = _envelope
-    _review_type = CodingLegacyDisabledOnlyReviewV1
-    _review_required = "Coding disabled-only review is required"
-
-    @classmethod
-    def _check_review(cls, review: CodingLegacyDisabledOnlyReviewV1) -> None:
-        if any(item.plugin_id not in _BUILTINS for item in review.disabled_plugins):
-            raise CodingLegacyDisabledOnlyAcceptanceError(
-                "Disabled-only adoption supports built-in Coding Plugins only"
-            )
-
-
-_acceptance_journal = _FirstAcceptanceJournal(
-    review=review_coding_first_b_disabled_only,
-    resolve_epoch=resolve_coding_package_epoch_layout,
-    filename="legacy-disabled-acceptance.jsonl",
-    record_type=CodingLegacyDisabledOnlyAcceptanceV1,
-    error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    directory_label="Disabled-only Product state directory",
-    posix=_POSIX_DIAGNOSTICS,
-    changed_review="Disabled-only review ID changed",
-    accept_conflict="Disabled-only Product acceptance conflicts with prior review",
-    read_conflict="Disabled-only Product acceptance conflicts with first-B review",
-    empty_is_missing=False,
+_acceptance_journal = bind_coding_legacy_disabled_acceptance(
+    review_coding_first_b_disabled_only, resolve_coding_package_epoch_layout,
 )
 
 

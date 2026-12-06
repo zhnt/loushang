@@ -2,44 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import field
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_inventory import (
-    LegacyDisabledReviewRecord,
-    legacy_review_scalar_schema,
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacyDisabledOnlyReviewError,
+    CodingLegacyDisabledOnlyReviewV1,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingScopedLegacyDisableV1 as CodingScopedLegacyDisableV1,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
-)
-
-
-class CodingLegacyDisabledOnlyReviewError(ValueError):
-    """The first-B snapshot cannot be treated as disabled-only input."""
-
-
-@compatibility_record
-class CodingLegacyDisabledOnlyReviewV1(LegacyDisabledReviewRecord):
-    disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
-    review_version: Literal[1] = 1
-    review_id: str = field(init=False)
-
-    _disable_type = CodingScopedLegacyDisableV1
-    _review_label = "Coding disabled-only review"
-
-
-CodingLegacyDisabledOnlyReviewV1._schema = legacy_review_scalar_schema(
-    CodingLegacyDisabledOnlyReviewV1, "disabled_plugins", "review_id"
 )
 
 

@@ -2,45 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
-
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingLegacySourceConfigurationV1,
+    CodingLegacyWorkspaceClassificationV1,
+    CodingLegacyWorkspaceKindV1,
+    CodingScopedLegacyDisableV1,
+)
+from loushang.harness.package_product._coding_legacy_records import (
+    CodingSourceScopeV1 as CodingSourceScopeV1,
+)
 from loushang.harness.package_product._legacy_runtime import (
     LegacySourceClassifier,
-    LegacyWorkspaceKind,
 )
 
 from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
 from .source_snapshot import _source_projection
-
-CodingLegacyWorkspaceKindV1 = LegacyWorkspaceKind
-CodingSourceScopeV1 = Literal["global", "project"]
-
-
-@dataclass(frozen=True, slots=True)
-class CodingScopedLegacyDisableV1:
-    scope: CodingSourceScopeV1
-    plugin_id: str
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyWorkspaceClassificationV1:
-    """Inventory only; neither Source nor Product admission follows from it."""
-
-    kind: CodingLegacyWorkspaceKindV1
-    disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
-    configured_source_keys: tuple[str, ...]
-    lifecycle_members: tuple[str, ...]
-    package_members: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacySourceConfigurationV1:
-    """Scope-preserving settings classification without consulting old roots."""
-
-    disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
-    configured_source_keys: tuple[str, ...]
-
 
 _CLASSIFIER = LegacySourceClassifier(
     classify_projection=_source_projection.classify,
