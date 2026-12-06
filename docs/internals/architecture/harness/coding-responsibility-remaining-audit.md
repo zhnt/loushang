@@ -1,5 +1,29 @@
 # Coding 全量剩余职责与保留成本复核
 
+## CLI 启动与运行前操作
+
+以合并后的 `87a5e82bf` 为切点，普通 CLI 与首屏启动使用同一个
+Harness CLI Session Host 绑定。该绑定从标准 CLI 参数读取 Work 日志和
+Workflow 选项，并装配原终端探测和会话观测。Coding 提供 Work 后端、
+产品输入准备与诊断来源。运行前阶段从同一参数对象应用能力开关和选择
+Workflow，继续按原顺序先处理插件只读列表和包操作。
+[Coding 入口](../../../../src/loushang/coding/cli/application.py)
+[Harness Host](../../../../src/loushang/harness/cli/agent_host.py)
+[运行前操作](../../../../src/loushang/harness/cli/host_operations.py)
+
+迁移提交 `f168b750f` 使 Coding 减 27 行、Harness 增 30 行。原运行前
+转发函数退出，私有调用路径由预绑定保留。前后对照暴露了主线已有的冷启动
+边界问题，`1eec4691a` 恢复 `--version` 与注入 runner 的轻量入口，
+普通命令和首屏仍走 Harness 分发。两次提交合计 Coding 减 11 行、Harness
+增 8 行，系统生产 Python 净减 3 行。目录内 37,058 行加目录外 521 行，
+Coding 归属共 37,579 行，较固定基线少 21,888 行，距目标还差 22,579 行。
+
+定向前后对照中，能力开关、注入的 Workflow runner、模拟 Workflow 和插件待处理
+记录的只读列表四项均通过。主线七项首屏交接、终端恢复和 Work Host 用例
+全部通过，候选合并运行同七项与八项冷启动检查，共 15 项通过。Ruff、文档
+检查和导入图边界检查通过。沿用本地架构方法提交
+`0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`。
+
 ## 本地候选的体量复核
 
 在候选 `241d9b12f` 上按物理 Python 行复算，Coding 目录有 37,898 行，
