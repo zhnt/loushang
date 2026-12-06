@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import cast
 
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+)
 from loushang.apphost.integrations.session_control import (
     MethodInvocation,
     MethodPrompt,
@@ -45,7 +48,7 @@ def create_coding_method_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(active=1, submissions=8),
 ) -> HostedExecutionServiceBindingV1:
     """Fixed-Method SDK profile; default prompt services are unaffected."""
-    return HostedExecutionServiceBindingV1._for_profile(
+    return _bind_hosted_execution_profile(
         application_id, CodingHostedMethodSessionV1, service_instance_id=service_instance_id,
         limits=limits, scoped_work="method",
     )
