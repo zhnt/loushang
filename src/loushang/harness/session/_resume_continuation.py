@@ -101,9 +101,9 @@ from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
 from .composition_evidence import (
     CompositionStartupEvidence,
-    _CompositionChoice,
     _FingerprintedComposition,
     composition_receipt_matches,
+    observe_session_composition_evidence,
 )
 
 if TYPE_CHECKING:
@@ -112,10 +112,20 @@ if TYPE_CHECKING:
         InteractiveApprovalResolver,
     )
     from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductBaseSelectionEvidence,
         ProductSessionSelection,
         SelectionFailure,
     )
+    from loushang.harness.resource_catalog.product_snapshot_source import (
+        SelectedResourceCompilation,
+    )
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+        _PublishedCapabilityComposition,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        _WorkerOrdinarySessionBindingMethods,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -1436,6 +1446,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
     _session_startup_evidence: ClassVar[CompositionStartupEvidence]
+    _composition_catalog_schema: ClassVar[str]
+    _missing_composition_receipt_plan: ClassVar[str]
     _product_session_selection: ProductSessionSelection
 
     @property
@@ -1475,8 +1487,20 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         await self._record_session_startup()
         self._mark_runtime_preflight_complete()
 
-    def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
+    def _init_resume_runtime_state(
+        self,
+        transcript: ProductTranscriptSession,
+        *,
+        base: ProductBaseSelectionEvidence | None,
+        external: SelectedResourceCompilation[Any] | None,
+        capabilities: _PublishedCapabilityComposition | None,
+        worker: _WorkerOrdinarySessionBindingMethods | None,
+    ) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._receipt_base = base
+        self._receipt_external = external
+        self._receipt_capabilities = capabilities
+        self._receipt_worker = worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()
@@ -1530,11 +1554,11 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _claim_runtime_owners(self) -> None:
         raise NotImplementedError
 
-    def _session_startup_plan(self) -> _CompositionChoice | None:
+    def _session_startup_plan(self) -> _FingerprintedComposition | None:
         raise NotImplementedError
 
     def _has_session_startup_worker(self) -> bool:
-        raise NotImplementedError
+        return self._receipt_worker is not None
 
     async def _preflight_worker_preparation(self, catalog_snapshot: object | None) -> None:
         if not self._has_session_startup_worker():
@@ -1576,7 +1600,29 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _build_resume_composition_receipt(
         self, *, prepared_catalog_snapshot: object | None = None,
     ) -> dict[str, object]:
-        raise NotImplementedError
+        """Observe the selected owners without reading history or leasing execution."""
+        plan = self._session_startup_plan()
+        if plan is None:
+            raise ValueError(self._missing_composition_receipt_plan)
+        external = self._receipt_external
+        worker = self._receipt_worker
+        return observe_session_composition_evidence(
+            self._product_session_selection,
+            set_id=plan.set_id,
+            plan_fingerprint=plan.fingerprint,
+            base=self._receipt_base,
+            external=external.product_composition if external is not None else None,
+            capability=self._receipt_capabilities,
+            base_publication=self._base_owner_publication,
+            capability_publication=self._capability_owner_publication,
+            catalog_snapshot=(
+                prepared_catalog_snapshot
+                if prepared_catalog_snapshot is not None
+                else self._resource_catalog_snapshot
+            ),
+            catalog_schema=self._composition_catalog_schema,
+            worker_receipt=worker.activation_receipt if worker is not None else None,
+        )
 
     async def _prepare_resume_runtime_graph(
         self,

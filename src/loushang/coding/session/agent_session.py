@@ -152,9 +152,6 @@ from loushang.harness.session.composition import (
     ConfiguredSessionCompaction,
     sleep_for_retry,
 )
-from loushang.harness.session.composition_evidence import (
-    observe_session_composition_evidence,
-)
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
@@ -401,12 +398,15 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
         self._coding_base_product_compilation = product_base
         self._coding_session_manager = session_manager
-        self._coding_external_data_product_compilation = (
-            coding_external_data_product_compilation
-        )
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
-        self._init_resume_runtime_state(session_manager)
+        self._init_resume_runtime_state(
+            session_manager,
+            base=product_base,
+            external=coding_external_data_product_compilation,
+            capabilities=capability_plugin_assembly,
+            worker=worker,
+        )
         owner_publication_hooks = self._bind_profile_owner_publications(
             read_base=lambda: self._coding_base_plugin_assembly,
             read_capabilities=lambda: self._coding_capability_plugin_assembly,
@@ -611,12 +611,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         return self._coding_session_manager
 
     _session_startup_evidence = _COMPOSITION_STARTUP
+    _composition_catalog_schema = "loushang.coding-composition-catalog-selection/v1"
+    _missing_composition_receipt_plan = "Coding current composition receipt requires a selected plan"
 
     def _session_startup_plan(self) -> CodingCompositionSetPlan | None:
         return self._coding_composition_plan
-
-    def _has_session_startup_worker(self) -> bool:
-        return self._coding_product_worker_ordinary_binding is not None
 
     def _require_resume_worker_effect_settlement(
         self, attempt: CodingActivationAttemptV1
@@ -626,42 +625,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         binding = self._coding_product_worker_ordinary_binding
         _require_coding_worker_resume_settlement(
             attempt, None if binding is None else binding.resume_settlement,
-        )
-
-    def _build_resume_composition_receipt(
-        self,
-        *,
-        prepared_catalog_snapshot: object | None = None,
-    ) -> dict[str, object]:
-        """Observe current owner selections without interpreting old receipts.
-
-        This detached data is neither effect settlement nor execution authority.
-        Resume admission must validate live owners separately before publishing.
-        """
-
-        plan = self._coding_composition_plan
-        if plan is None:
-            raise ValueError(
-                "Coding current composition receipt requires a selected plan"
-            )
-        external = self._coding_external_data_product_compilation
-        worker = self._coding_product_worker_ordinary_binding
-        return observe_session_composition_evidence(
-            self._product_session_selection,
-            set_id=plan.set_id,
-            plan_fingerprint=plan.fingerprint,
-            base=self._coding_base_product_compilation,
-            external=external.product_composition if external is not None else None,
-            capability=self._coding_capability_plugin_assembly,
-            base_publication=self._base_owner_publication,
-            capability_publication=self._capability_owner_publication,
-            catalog_snapshot=(
-                prepared_catalog_snapshot
-                if prepared_catalog_snapshot is not None
-                else self._resource_catalog_snapshot
-            ),
-            catalog_schema="loushang.coding-composition-catalog-selection/v1",
-            worker_receipt=worker.activation_receipt if worker is not None else None,
         )
 
     def _get_builtin_session_info(self) -> dict[str, object]:
