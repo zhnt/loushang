@@ -6,6 +6,9 @@ from loushang.harness.package_product._coding_windows_worker_history_sources imp
 from loushang.harness.package_product._coding_windows_worker_history_sources import (
     bind_windows_worker_history_sources,
 )
+from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerOfflineRecoverySnapshotV1 as CodingWindowsWorkerOfflineRecoverySnapshotV1,
+)
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
 )
