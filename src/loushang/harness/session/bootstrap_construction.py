@@ -1764,7 +1764,7 @@ def prepare_managed_plugin_startup(
     """Hand off the original startup lease and temporary root, or recover both."""
     package_startup = startup.packages
     capability_startup = startup.capabilities
-    primary_selected = primary_plugin_id in startup.requested_plugins
+    primary_selected = primary_plugin_id in package_startup.requested_plugins
     if (
         package_startup.factory is not None
         or package_startup.supplied_catalog is not None
@@ -2076,7 +2076,6 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     """Inputs selected from one workspace and transcript observation."""
 
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
-    requested_plugins: frozenset[str]
     capabilities: WorkspaceCapabilityStartup
     restore_history: bool
     configuration: _WorkspaceConfigurationCo
@@ -2088,6 +2087,7 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
 @dataclass(frozen=True, slots=True)
 class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     source_policy: _CatalogPolicyT
+    requested_plugins: frozenset[str]
     base_plugin_id: str | None
     worker: _OrdinaryWorkerStartup | None
     legacy_disabled: frozenset[str]
@@ -2113,7 +2113,6 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         session: _CatalogStartupSession,
         *,
         read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
-        requested: Collection[str],
         modes: Mapping[str, CapabilityMountMode],
         excluded: Collection[str],
         may_defer: Collection[str],
@@ -2134,9 +2133,8 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
         history = session.get_entries()
         restore_history = bool(history)
-        requested_plugins = frozenset(requested)
         capabilities = select_workspace_capability_startup(
-            requested=requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
+            requested=self.requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
             allow_workspace_tools=has_workspace_tools and no_tools != "all",
             legacy_disabled=self.legacy_disabled, has_history=restore_history,
             read_startup=lambda: read_startup(history),
@@ -2150,7 +2148,7 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         )
         materializer = self.resolve_materializer(session, materializer_type=materializer_type)
         return CatalogWorkspaceStartup(
-            self, requested_plugins, capabilities, restore_history, configuration, startup_tools,
+            self, capabilities, restore_history, configuration, startup_tools,
             materializer, session.get_header().conversation_id,
         )
 
@@ -2206,7 +2204,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         source_policy: _CatalogPolicyT,
         empty_composition: bool,
         standard_composition: bool,
-        requested_plugins: set[str],
+        requested_plugins: Collection[str],
         worker_plugin_id: str | None,
         worker_query_tool: bool,
         platform: str,
@@ -2220,6 +2218,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         approval: InteractiveApprovalResolver | None,
         read_settings: Callable[[], SettingsManager],
     ) -> PackageStartupSelection[_CatalogPolicyT, _MaterializerT]:
+        requested_plugins = frozenset(requested_plugins)
         if factory is not None and empty_composition and source_policy == self.standard_catalog:
             source_policy = self.empty_product_catalog
         with_base = factory is not None and self.base_plugin_id in requested_plugins
@@ -2247,7 +2246,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
         return PackageStartupSelection(
-            source_policy, self.base_plugin_id if with_base else None,
+            source_policy, requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
 

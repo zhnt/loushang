@@ -542,13 +542,10 @@ def _create_agent_session(
     )
     coding_kernel_prompt = _resolve_coding_kernel_prompt(resolved_composition_set)
     session_host_environment = LocalHostEnvironmentProbe().detect()
-    requested_plugin_ids = {
-        item.plugin_id for item in resolved_composition_set.plugin_requests
-    }
     package_startup = _PACKAGE_STARTUP.select(
         factory=package_product_runtime_factory, source_policy=resource_catalog_source_policy,
         empty_composition=resolved_composition_set.set_id == "coding-minimal",
-        requested_plugins=requested_plugin_ids,
+        requested_plugins=tuple(item.plugin_id for item in resolved_composition_set.plugin_requests),
         worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
         platform=sys.platform, architecture=session_host_environment.architecture,
         standard_composition=resolved_composition_set.set_id == "coding-standard",
@@ -590,7 +587,6 @@ def _create_agent_session(
     startup = package_startup.prepare_workspace(
         session_manager,
         read_startup=historical_startup_composition_record,
-        requested=requested_plugin_ids,
         modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
         excluded=("coding.lsp.default",)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
