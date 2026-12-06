@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path as Path
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package import product_runtime as _product_runtime
@@ -10,6 +11,9 @@ from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+)
+from loushang.harness.package_product._coding_legacy_classification import (
+    CodingLegacyWorkspaceClassificationV1 as CodingLegacyWorkspaceClassificationV1,
 )
 from loushang.harness.package_product._coding_legacy_classification import (
     _bind_legacy_workspace_classification,
@@ -37,6 +41,18 @@ from loushang.harness.package_product._legacy_runtime import (
     LegacyProductSnapshotCutover,
 )
 from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
+from loushang.harness.resources.packages.product_pre_b_snapshot import (
+    PackageProductPosixCutoverAttemptV1 as PackageProductPosixCutoverAttemptV1,
+)
+from loushang.harness.resources.packages.product_pre_b_snapshot import (
+    PackageProductPreBSnapshotOwner as PackageProductPreBSnapshotOwner,
+)
+from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
+    PackageProductWindowsCutoverAttemptV1 as PackageProductWindowsCutoverAttemptV1,
+)
+from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
+    PackageProductWindowsPreBSnapshotOwner as PackageProductWindowsPreBSnapshotOwner,
+)
 
 _SNAPSHOT_CUTOVER = LegacyProductSnapshotCutover(
     inputs=_FRESH_INPUTS,
