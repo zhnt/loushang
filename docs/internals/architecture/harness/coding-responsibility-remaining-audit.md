@@ -1,5 +1,19 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Windows Worker 离线阶段恢复
+
+Package Product 统一装配阶段审阅、历史读者和原退休所有者，同一份历史读者
+读取它们的结清证明。Coding 提供备份种类策略及原调用名。承诺无原生效果的
+审阅记录和错误归入同一个共享组件，保留旧数据、类型注解和 pickle 路径。
+迁移前同组 54 项通过。迁移后补齐冻结探针发现的历史构造注解，原路径、
+冻结兼容和架构共 306 项通过，定向 Ruff、mypy 通过。
+[阶段恢复绑定](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
+
+相对 `73aa49315`，Coding 减 44 行、Harness 增 61 行、生产 Python
+净增 17 行。Coding 目录内 28,711 行，加目录外 521 行共 29,232 行，
+较固定基线少 30,235 行，距目标差 14,232 行。以上为本地验证，实际
+Windows 宿主运行仍待原生平台证据。
+
 ## Worker Resume 原回执结清
 
 Harness Session 的既有 Worker Provider 负责校验恢复意图与原回执的匹配、
@@ -73,8 +87,11 @@ AppHost 的现有会话控制同时持有具名 Hosted Session 桥接和 Resume 
 23 项跳过、2 项失败。Hosted 用户选择的混合工具变体触发原有异步时限，
 同一修复分支定向复跑时三个变体均通过。另一项为 A0.4 静态清单仍指向
 已迁出的身份协议值。现有清单已对新模块逐项核对 `SessionIdentityV1`
-和 `SessionScopeV1`。最新候选的定向架构复测通过，交付分支正在复测
-同项检查，并继续原门槛尚未执行的 G8、G9、G10 证据检查。
+和 `SessionScopeV1`。最新候选和交付分支的定向架构复测均通过。交付
+分支的 G8、G9、G10 用例及清单核验依次通过 20、16、15 项，G10 的
+Linux 已安装 canary 也通过。随后 Harness 门槛的原有 lint 清单发现一条
+保留的恢复探针别名和三处测试导入顺序，修复已推送。复跑通过 Ruff 和
+1,066 个文件的 mypy，Harness 运行时回归仍在进行。
 
 ## Hosted 快照与事件契约
 
