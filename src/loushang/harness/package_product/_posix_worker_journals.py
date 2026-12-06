@@ -21,6 +21,7 @@ from loushang.harness.worker.history._read_v2 import (
     _CODING_HISTORY_READER,
     RetainedHistoryReader,
 )
+from loushang.harness.worker.history._receipts import CodingWorkerReceiptError
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,
@@ -28,9 +29,19 @@ from loushang.harness.worker.history._start_gate import (
 )
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 
+from ._linux_worker_recovery import PosixProductWorkerPayloadCustody
 from ._worker_history_access import (
     PosixProductWorkerHistoryAccess,
     posix_worker_activation_journal_path,
+)
+from ._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+    CodingProductWorkerPayloadLeaseV1,
+    CodingProductWorkerPendingLaunchV1,
+    CodingWorkerEmptyPayloadDebtPlanV1,
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerPayloadRecoveryReviewV1,
+    CodingWorkerUnmarkedPayloadDebtReviewV1,
 )
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
@@ -141,3 +152,30 @@ class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
 _restore_identity(
     CodingProductWorkerSupervisorJournal, __name__, "loushang.coding.package_product_worker_supervisor_journal", set(),
 )
+
+
+CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody[
+    CodingWorkerPayloadDebtPlanV1,
+    CodingWorkerEmptyPayloadDebtPlanV1,
+    CodingWorkerUnmarkedPayloadDebtReviewV1,
+    CodingWorkerPayloadRecoveryReviewV1,
+    CodingProductWorkerPayloadLeaseV1,
+    CodingProductWorkerPendingLaunchV1,
+]
+
+
+def bind_coding_posix_payload(
+    custody_type: type[CodingPosixPayloadProgram],
+) -> CodingPosixPayloadProgram:
+    """Select the fixed retained payload, Supervisor and receipt owners."""
+    return custody_type(
+        storage=_CODING_PAYLOAD_STORAGE,
+        supervisor=CodingProductWorkerSupervisorJournal.open_current,
+        recovery_type=CodingWorkerPayloadRecoveryReviewV1,
+        lease_type=CodingProductWorkerPayloadLeaseV1,
+        pending_type=CodingProductWorkerPendingLaunchV1,
+        receipt_error_type=CodingWorkerReceiptError,
+        error_prefix="coding_worker_payload",
+        stale_message="Coding Product Worker selection changed",
+        product_required_message="Coding Worker Product owner is required",
+    )

@@ -37,43 +37,23 @@ from loushang.coding.package.product_worker_start_gate import (
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
-from loushang.coding.package.product_worker_windows_launch_intent import (
-    _INTENT_RECORDS,
-)
 from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROGRAM
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.harness.package_product._coding_windows_worker_activation_state_journal import (
-    CodingWindowsWorkerActivationStateStore,
-)
-from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
-    CodingWindowsProductWorkerSupervisorJournal,
-)
-from loushang.harness.package_product._posix_worker_journals import (
-    CodingProductWorkerSupervisorJournal,
-)
-from loushang.harness.package_product._worker_history_access import (
-    open_coding_product_worker_activation_state_store,
-)
 from loushang.harness.package_product._worker_product_authority import (
-    _PosixWorkerPreparationBindings,
-    _WindowsWorkerPreparationBindings,
+    bind_coding_posix_worker_preparation,
+    bind_coding_windows_worker_preparation,
 )
 
-_POSIX_PREPARATION = _PosixWorkerPreparationBindings(
-    open_state=open_coding_product_worker_activation_state_store,
-    open_supervisor=CodingProductWorkerSupervisorJournal.open_current,
+_POSIX_PREPARATION = bind_coding_posix_worker_preparation(
     evidence=CodingPosixWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_CUSTODY,
     start_gate=CodingProductWorkerStartGate,
 )
-_WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
-    open_state=CodingWindowsWorkerActivationStateStore,
-    open_supervisor=CodingWindowsProductWorkerSupervisorJournal,
+_WINDOWS_PREPARATION = bind_coding_windows_worker_preparation(
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_PROGRAM,
-    commit_intent=_INTENT_RECORDS.commit_bound,
     open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
 )
 
