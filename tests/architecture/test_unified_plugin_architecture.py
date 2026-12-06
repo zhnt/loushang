@@ -1002,11 +1002,6 @@ EXPECTED_EXTENSION_DECLARATION_METHODS = {
 }
 EXPECTED_LIVE_BINDING_SINK_INVENTORY = {
     (
-        Path('src/loushang/coding/composition/bootstrap.py'),
-        "_create_agent_session",
-        "register_tool",
-    ),
-    (
         Path("src/loushang/harness/bootstrap.py"),
         "register_extension_tools",
         "register_tool",
@@ -1073,7 +1068,12 @@ EXPECTED_LIVE_BINDING_SINK_INVENTORY = {
     ),
     (
         Path("src/loushang/harness/session/bootstrap_construction.py"),
-        "_register_workspace_tool",
+        "AgentProductConstructionRuntime.construct",
+        "register_tool",
+    ),
+    (
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        "prepare_root_session_startup_tools",
         "register_tool",
     ),
     (

@@ -832,10 +832,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 150
-    assert sum(documented.values()) == 173
+    assert len(documented) == 151
+    assert sum(documented.values()) == 171
     assert actual == documented
-    assert "150 effect/capability rows\nwith 173 occurrences" in inventory
+    assert "151 effect/capability rows\nwith 171 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2271,7 +2271,7 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             pass
         elif path.is_relative_to(Path("src/loushang/harness/resources/packages")):
             assert path.name.startswith("product_"), path
-        elif path == Path("src/loushang/plugin/_coding_data_wheel_validation.py"):
+        elif path == Path("src/loushang/harness/plugin_authoring/data_wheel_validation.py"):
             # P0's inert author verifier may inspect Wheel bytes, never own
             # the package lifecycle or desired-state transition authority.
             tree = ast.parse(_source(path), filename=str(path))
