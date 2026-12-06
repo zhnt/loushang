@@ -1,5 +1,16 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 查询 Provider 声明
+
+普通 Session 与显式查询沿原有 Worker 装配进入 Harness 的查询 Profile。
+该 Profile 用同一份能力定义、Provider ID 和选用规则创建声明并约束授权。
+Coding 提供产品 Profile、实现版本与原调用入口。
+
+`1cd274843` 与 `957350b74` 上同组受管非 live 回归各通过 61 项。六种输入的
+声明、拒绝、签名和 pickle 身份一致。Ruff 与定向 mypy 通过。Coding 减 10 行，
+Harness 增 9 行，系统生产 Python 净减 1 行。候选 Coding 归属 27,898 行。
+[共享查询 Profile](../../../../src/loushang/harness/worker/facet_owner.py)
+
 ## Package 选用后的数据资源编译
 
 只读预览和 Session 启动各自在 Harness 根据已选用的 Base 路线直接调用
