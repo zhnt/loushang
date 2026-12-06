@@ -24,7 +24,15 @@ from loushang.harness.worker.payload._records import PayloadPlan
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..gated_start import WorkerNativeProcessIdentityV1
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
+from ._base_codec import (
+    _BASE_ERRORS,
+    _BaseWireMethods,
+    _record_tuple_field,
+    _unchanged,
+    history_record,
+    retain_history_value_identity,
+    wire_history_record,
+)
 from ._receipts import _ReceiptRecordMethods
 
 if TYPE_CHECKING:
@@ -559,3 +567,36 @@ class OrphanGatedRecoveryReviewMethods:
             and (plan.attempt_id == gate.attempt_id)
             and (plan.receipt_fingerprint == gate.receipt_fingerprint)
         )
+
+
+@history_record
+class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
+    pass
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_start_gate_journal",
+    CodingWorkerStartGateRecordV1,
+)
+
+
+@history_record
+class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
+    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
+
+
+@wire_history_record
+class CodingWorkerStartGateSemanticBaseV2(_StartGateBaseMethods):
+    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
+
+    _record_type = CodingWorkerStartGateRecordV1
+    _replay_type = CodingWorkerStartGateReplayV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_start_gate_base_v2",
+    CodingWorkerStartGateReplayV2,
+    CodingWorkerStartGateSemanticBaseV2,
+)

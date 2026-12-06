@@ -12,7 +12,10 @@ from loushang.harness.worker.history._base_codec import (
     bind_history_schema,
     history_record,
 )
-from loushang.harness.worker.history._receipts import _ReceiptReplayFields
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+    _ReceiptReplayFields,
+)
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
@@ -22,7 +25,6 @@ from .product_worker_policy import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
     coding_worker_session_scope_id,
 )
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )

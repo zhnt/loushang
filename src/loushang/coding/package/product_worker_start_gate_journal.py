@@ -15,10 +15,9 @@ from loushang.harness.package_product._posix_worker_journals import (
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import (
     history_journal_codec,
-    history_record,
 )
 from loushang.harness.worker.history._start_gate import (
-    _StartGateRecordMethods,
+    CodingWorkerStartGateRecordV1,
 )
 
 from .product_worker_activation_state_journal import (
@@ -28,11 +27,6 @@ from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 
 class CodingWorkerStartGateJournalError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
     pass
 
 

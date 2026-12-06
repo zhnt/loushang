@@ -12,8 +12,10 @@ from loushang.harness.package_product._windows_worker_backend_release import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.history._native_approval import (
+    CodingWorkerNativeApprovalDecisionV1,
+)
 
-from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
 from .product_worker_windows_backend_release import (
     CodingWindowsWorkerBackendMaterialReviewV1,
 )

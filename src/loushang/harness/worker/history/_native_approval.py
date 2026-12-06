@@ -29,6 +29,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
+from ._base_codec import history_record, retain_history_value_identity
 from ._opt_in import _DIGEST, _OPAQUE
 
 NATIVE_APPROVAL_JOURNAL_NAME = "worker-native-release-approvals.jsonl"
@@ -457,3 +458,37 @@ class RootedNativeApprovalRecords(Generic[_A, _N]):
             bound_file=rooted,
         )
         return decision
+
+
+@history_record
+class CodingWorkerNativeReleaseApprovalV1(_NativeApprovalMethods):
+    """Exact release bytes accepted independently of the Worker package."""
+
+
+@history_record
+class CodingWorkerNativeReleaseReviewV1(
+    _NativeReviewMethods[CodingWorkerNativeReleaseApprovalV1]
+):
+    """Exact operator review of one Wheel under one Product source policy."""
+
+    approval: CodingWorkerNativeReleaseApprovalV1
+
+    _approval_type = CodingWorkerNativeReleaseApprovalV1
+
+
+@history_record
+class CodingWorkerNativeApprovalDecisionV1(
+    _NativeDecisionMethods[CodingWorkerNativeReleaseApprovalV1]
+):
+    approval: CodingWorkerNativeReleaseApprovalV1 | None
+
+    _approval_type = CodingWorkerNativeReleaseApprovalV1
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_native_approval",
+    CodingWorkerNativeReleaseApprovalV1,
+    CodingWorkerNativeReleaseReviewV1,
+    CodingWorkerNativeApprovalDecisionV1,
+)

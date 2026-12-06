@@ -12,11 +12,13 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
 
 from .product_worker_policy import CodingWorkerPolicySelectionError
 from .product_worker_receipt import (
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
     CodingWorkerSelectedPayloadV1,
     _CodingWorkerReceiptAuthority,
 )

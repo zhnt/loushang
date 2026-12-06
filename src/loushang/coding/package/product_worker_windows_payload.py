@@ -19,9 +19,11 @@ from loushang.harness.worker.contracts import (
     WorkerOperationError,
     WorkerRuntimeBindingV1,
 )
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
 from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
 
-from .product_worker_receipt import CodingWorkerReceiptError
 from .product_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendError,
 )

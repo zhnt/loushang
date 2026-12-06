@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.history._windows_record_journals import (
     WindowsReceiptRecords,
 )
 
 from .product_worker_receipt import (
     _CODEC,
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
 )
 
 

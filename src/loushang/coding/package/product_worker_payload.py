@@ -21,6 +21,9 @@ from loushang.harness.worker.contracts import (
     WorkerOperationError,
     WorkerRuntimeBindingV1,
 )
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptError,
+)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1,
 )
@@ -46,7 +49,6 @@ from loushang.harness.worker.payload._storage import PayloadStorage
 from .product_worker_installed_native import CodingWorkerNativeLaunchMaterialV1
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
-    CodingWorkerReceiptError,
 )
 from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 

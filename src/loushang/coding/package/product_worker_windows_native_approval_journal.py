@@ -7,14 +7,16 @@ installs a release, or grants launch authority.
 
 from __future__ import annotations
 
+from loushang.harness.worker.history._native_approval import (
+    CodingWorkerNativeApprovalDecisionV1,
+    CodingWorkerNativeReleaseApprovalV1,
+)
 from loushang.harness.worker.history._windows_record_journals import (
     WindowsNativeApprovalRecords,
 )
 
 from .product_worker_native_approval import (
-    CodingWorkerNativeApprovalDecisionV1,
     CodingWorkerNativeApprovalJournal,
-    CodingWorkerNativeReleaseApprovalV1,
     _native_approval_failure,
 )
 

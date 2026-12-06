@@ -1,29 +1,8 @@
-"""Coding public start-gate bases over the existing Worker identity facts."""
+"""Compatibility exports for the Worker history types."""
 
-from __future__ import annotations
-
-from loushang.harness.worker.history._base_codec import (
-    history_record,
-    wire_history_record,
-)
 from loushang.harness.worker.history._start_gate import (
-    _StartGateBaseMethods,
-    _StartGateReplayFields,
+    CodingWorkerStartGateReplayV2,
+    CodingWorkerStartGateSemanticBaseV2,
 )
-
-from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
-
-
-@history_record
-class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
-    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
-
-
-@wire_history_record
-class CodingWorkerStartGateSemanticBaseV2(_StartGateBaseMethods):
-    current_records: tuple[CodingWorkerStartGateRecordV1, ...]
-
-    _record_type = CodingWorkerStartGateRecordV1
-    _replay_type = CodingWorkerStartGateReplayV2
 
 __all__ = ["CodingWorkerStartGateReplayV2", "CodingWorkerStartGateSemanticBaseV2"]

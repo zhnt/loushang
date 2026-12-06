@@ -17,6 +17,12 @@ from loushang.harness.worker.history._read_v2 import (
     RetainedHistoryReader,
     _RetainedHistoryFields,
 )
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptReplayV2,
+)
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateReplayV2,
+)
 from loushang.harness.worker.history._supervisor import CodingWorkerSupervisorReplayV2
 
 from .product_worker_history_checkpoint import _CHECKPOINT_HISTORY
@@ -28,8 +34,6 @@ from .product_worker_history_prepared_v2 import (
     CodingWorkerPreparedProductCutoverV2 as CodingWorkerPreparedProductCutoverV2,
 )
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInReplayV2
-from .product_worker_receipt_base_v2 import CodingWorkerReceiptReplayV2
-from .product_worker_start_gate_base_v2 import CodingWorkerStartGateReplayV2
 
 CodingWorkerV2Replay: TypeAlias = (
     CodingWorkerOptInReplayV2

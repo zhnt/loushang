@@ -20,12 +20,14 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.worker.history._native_approval import (
+    CodingWorkerNativeReleaseApprovalV1,
+    CodingWorkerNativeReleaseReviewV1,
+)
 
 from .product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
     CodingWorkerNativeApprovalJournal,
-    CodingWorkerNativeReleaseApprovalV1,
-    CodingWorkerNativeReleaseReviewV1,
 )
 from .product_worker_native_release import (
     CodingWorkerNativeReleaseError,

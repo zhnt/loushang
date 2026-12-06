@@ -1,29 +1,11 @@
-"""Coding public receipt bases; decoding remains a pure value-codec binding."""
+"""Compatibility exports for the Worker history types."""
 
-from __future__ import annotations
-
-from loushang.harness.worker.history._base_codec import (
-    history_record,
-    wire_history_record,
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptReplayV2,
+    CodingWorkerReceiptSemanticBaseV2,
 )
 from loushang.harness.worker.history._receipts import (
-    _ReceiptBaseMethods,
-    _ReceiptReplayFields,
+    _parse_coding_receipt_segment as _parse_receipt_segment,  # noqa: F401 (legacy import)
 )
-
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_receipt import _parse_receipt_segment as _parse_receipt_segment
-
-
-@history_record
-class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
-    retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
-
-
-@wire_history_record
-class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
-
-    _replay_type = CodingWorkerReceiptReplayV2
-    _decode_segment = staticmethod(_parse_receipt_segment)
 
 __all__ = ["CodingWorkerReceiptReplayV2", "CodingWorkerReceiptSemanticBaseV2"]

@@ -18,13 +18,12 @@ from loushang.harness.package_product._windows_worker_backend_release import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.hosting.windows_backend_material import (
-    WindowsBackendMaterialExpectationV1,
-)
-
-from .product_worker_native_approval import (
+from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
+)
+from loushang.hosting.windows_backend_material import (
+    WindowsBackendMaterialExpectationV1,
 )
 
 _MAX_WHEEL_BYTES = 64 * 1024 * 1024

@@ -10,12 +10,14 @@ from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistoryCommands,
 )
 from loushang.harness.worker.history._base_codec import wire_history_record
+from loushang.harness.worker.history._native_approval import (
+    CodingWorkerNativeApprovalDecisionV1,
+)
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
-from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
 from .product_worker_windows_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )

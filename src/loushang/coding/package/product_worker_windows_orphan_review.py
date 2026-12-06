@@ -7,11 +7,13 @@ repair, native cleanup, payload retirement, or another Worker launch.
 from __future__ import annotations
 
 from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._receipts import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsOrphanRuntimeReviewMethods,
 )
 
-from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
 )
