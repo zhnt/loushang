@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Session 工具与命令注册交接
+
+Harness 复核 Catalog 交接后，将旧式直接调用提供的 Capability 装配归入同一份
+已准入记录。基础工具与命令注册、Workspace 默认工具选择、Capability 图和
+Worker 暂存均从这份记录取值。Coding 保留产品工具和注册槽的选用。
+
+`c3b7293fc` 和 `0614d1c62` 的同组回归各通过 12 项，覆盖会话构造失败释放、
+注册发布和三种失败回滚，以及 Worker 与 Package 选用拒绝。既有唯一构造入口
+检查、Ruff 和定向 mypy 通过。Coding 减 6 行，Harness 增 7 行，系统生产
+Python 净增 1 行。候选 Coding 归属 27,856 行。
+
+另核对 Package 里只有单一 Harness 来源的 16 个转发模块。其中 14 个保有
+明确的部分导出，另 2 个还含历史名称。整模块别名需要先确保这些旧导出边界。
+[注册所有者](../../../../src/loushang/harness/session/tool_owner_binding.py)
+
 ## LSP 旧叶模块源文件退役
 
 Coding 的生产入口直接导入 Workspace 的 LSP 所有者，删除原有 12 个重复
