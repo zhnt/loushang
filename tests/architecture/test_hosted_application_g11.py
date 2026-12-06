@@ -230,6 +230,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
         (
+            "loushang.apphost.integrations._foreground_application",
+            ["_bind_hosted_execution_profile", "_execution_port_selector"],
+        ),
+        (
             "loushang.apphost.integrations.session_control",
             ["_ExecutionSessionServiceAdapter", "_ForegroundExecutionPublication"],
         ),
