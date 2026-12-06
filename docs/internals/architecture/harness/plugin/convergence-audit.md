@@ -60,7 +60,7 @@ flowchart TD
 
 ### S2 加载插件并发布能力
 
-1. Coding 选择 base / LSP / Arch、默认启用及领域配置；`prepare_coding_package_plugin_plan_seed` 合并资源选择输入。[bootstrap](../../../../../src/loushang/coding/composition/bootstrap.py)、[Catalog 适配](../../../../../src/loushang/coding/resources/catalog_compatibility.py)
+1. Coding 选择 base / LSP / Arch、默认启用及领域配置；`prepare_coding_package_plugin_plan_seed` 合并资源选择输入。[bootstrap](../../../../../src/loushang/coding/composition/bootstrap.py)、[Catalog 适配](../../../../../src/loushang/coding/resources/catalog.py)
 2. 兼容路线 `prepare_coding_capability_plugin_composition` 和 Product 路线 `prepare_coding_product_capability_plugin_composition` 都调用共享 `prepare_product_plugin_composition`。后者校验 Definition、trust provenance 和 exact owner，再调用既有 assembly/admission。[兼容装配](../../../../../src/loushang/coding/composition/capability_plugins.py)、[Product 装配](../../../../../src/loushang/coding/composition/product_capability_plugins.py)、[共享装配](../../../../../src/loushang/harness/session/product_composition_assembly.py)
 3. Session 装配使用 Graph Binder/Runtime 发布 Mount；注册使用原 registration 生命周期。Plugin descriptor、mount 和 registration 分别表示选择、能力实例和可撤销发布，不是三份相同事实。[Binder](../../../../../src/loushang/harness/capabilities/graph_binding.py)、[Graph 状态](../../../../../src/loushang/harness/capabilities/graph_runtime.py)、[Registration](../../../../../src/loushang/harness/runtime/registration.py)
 4. 平台包物化位于既有 Store/lifecycle 层，不能由 Product 再复制包内容存储。[POSIX](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/posix_materialization.py)、[Windows](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/windows_materialization.py)

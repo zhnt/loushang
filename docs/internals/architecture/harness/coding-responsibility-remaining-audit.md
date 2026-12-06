@@ -1,5 +1,24 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Plugin Session 所有者证据与结清
+
+普通 Plugin Session 通过原 Coding 生命周期入口取得同一 Harness Session 租约。
+Harness Session 直接持有成员身份域、所有者证据日志及退休和直接 Host 结清绑定。
+沿用原锁、精确实例族重放和最后一个成员释放的顺序。Coding 提供启动准入、
+布局、错误映射和产品实例选择。两条旧证据模块路径均解析到同一 Harness 模块。
+[证据与结清持有方](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py)
+[实际 Coding 入口](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+
+前后四项公开对象的名义身份、签名和 pickle 往返一致。成员身份域、退休错误
+及结清字段逐项一致。基线的 12 项用例通过，候选通过同一批加两项启动围栏
+用例，共 14 项。覆盖旧记录回放、重入和互斥、解锁失败收敛以及并发最后关闭。
+
+相对已推送的 `ca755e030`，`9951eea4c` 中 Coding 减少 147 行，Harness 增
+176 行，全系统生产 Python 净增 29 行。Plugin Manager 为 1,319 行，入度 4，
+出度 5。Coding 目录内 35,147 行，目录外归属 521 行，共 35,668 行。较
+`87a5e82bf` 主线少 1,922 行，较固定基线少 23,799 行，距目标差 20,668 行。
+本批在独立工作树验证，已推送候选继续使用原源码树运行 PR fast 检查。
+
 ## 外部 Wheel Source 和共享 Windows Product 回执
 
 外部数据、依赖、POSIX Worker 的捕获及重开从原 Product 入口使用 Harness
