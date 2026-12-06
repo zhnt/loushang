@@ -872,29 +872,67 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             "loushang.harness.worker.history._windows_record_journals.WindowsNativeApprovalRecords",
         }
     }
-    optional_product_types = {
+    worker = "loushang.harness.worker"
+    optional_product_edges = {
         HARNESS_ROOT / "package_product/_application_runtime.py": {
-            "loushang.harness.worker.package_candidate",
-            "loushang.harness.worker.package_candidate.WorkerPackageCandidateV1",
+            f"{worker}.package_candidate",
+            f"{worker}.package_candidate.WorkerPackageCandidateV1",
+            f"{worker}.product_activation",
+            f"{worker}.product_activation.ProductWorkerActivationCoordinator",
         },
         HARNESS_ROOT / "package_product/_worker_history_access.py": {
-            "loushang.harness.worker.product_activation",
-            "loushang.harness.worker.product_activation._ActivationStateStore",
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
+            f"{worker}.history._windows_product_journals",
+            f"{worker}.history._windows_product_journals.WindowsActivationStateJournal",
+            f"{worker}.history._windows_product_journals.WindowsHistoryAccess",
+            f"{worker}.product_activation",
+            f"{worker}.product_activation._ActivationStateStore",
+        },
+        HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
+            f"{worker}._segmented_history",
+            f"{worker}._segmented_history.CodingWorkerSegmentedHistoryV1",
+            f"{worker}.history._snapshot",
+            f"{worker}.history._snapshot._SnapshotMethods",
+            f"{worker}.history._snapshot_io",
+            f"{worker}.history._snapshot_io.SnapshotHistory",
+        },
+        HARNESS_ROOT / "package_product/_posix_worker_journals.py": {
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2.RetainedHistoryReader",
+            f"{worker}.history._rooted_supervisor",
+            f"{worker}.history._rooted_supervisor.RootedSupervisorJournal",
+            f"{worker}.history._start_gate",
+            f"{worker}.history._start_gate._StartGateRecordMethods",
+            f"{worker}.history._start_gate_store",
+            f"{worker}.history._start_gate_store.StartGateHistory",
+        },
+        HARNESS_ROOT / "session/agent_product.py": {
+            f"{worker}.facet_proxy",
+            f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
+        },
+        HARNESS_ROOT / "plugin_authoring/worker_wheel.py": {
+            f"{worker}.native_executable_format",
+            f"{worker}.native_executable_format.WorkerNativeExecutablePlatform",
+            f"{worker}.native_executable_format.verify_worker_native_executable_format",
         },
     }
-    bounded_product_types = {
+    bounded_product_edges = {
         path
-        for path, allowed in optional_product_types.items()
-        if {
+        for path, allowed in optional_product_edges.items()
+        if path in worker_consumers
+        and {
             imported
             for imported in resolved_imports(path)
-            if imported.startswith("loushang.harness.worker")
+            if imported.startswith(worker)
         } <= allowed
     }
     assert (
         worker_consumers
         - optional_backend_release
-        - bounded_product_types
+        - bounded_product_edges
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
