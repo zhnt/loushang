@@ -257,7 +257,8 @@ _CatalogPluginsT = TypeVar("_CatalogPluginsT", bound="CatalogPreparedSessionPlug
 
 def admit_prepared_product_session(
     *,
-    plugins: _CatalogPluginsT,
+    direct_plugins: _CatalogPluginsT,
+    prepared_plugins: _CatalogPluginsT | None,
     legacy_capabilities: _PreparedCapabilityT | None,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
@@ -275,6 +276,16 @@ def admit_prepared_product_session(
     product_label: str,
 ) -> tuple[_CatalogPluginsT, ProductSessionSelection]:
     """Admit one prepared Session graph and pin its exact Package Product evidence."""
+    plugins = direct_plugins
+    if prepared_plugins is not None:
+        if any(value is not None for value in (
+            direct_plugins.primary, direct_plugins.capabilities, legacy_capabilities,
+            direct_plugins.legacy, direct_plugins.base, direct_plugins.worker,
+            direct_plugins.worker_tool, direct_plugins.external, direct_plugins.runtime,
+        )) or direct_plugins.selected_capabilities or direct_plugins.desired:
+            raise ValueError(f"{product_label} Catalog Session cannot mix prepared Plugin sources")
+        plugins = prepared_plugins
+
     base = cast(_PreparedBaseSession | None, plugins.base)
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)

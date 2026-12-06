@@ -351,27 +351,17 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             CodingExternalDataProductCompilation,
         ] | None = None,
     ) -> None:
-        if _catalog_plugin_inputs is None:
-            plugins = CatalogPreparedSessionPlugins(
-                primary=coding_base_plugin_assembly, capabilities=coding_capability_plugin_assembly,
-                legacy=coding_base_plugin_session_assembly, base=coding_base_product_session_assembly,
-                worker=coding_product_worker_ordinary_binding, worker_tool=coding_worker_turn_tool,
-                external=coding_external_data_product_compilation,
-                runtime=coding_base_product_runtime_binding,
-                selected_capabilities=coding_selected_capability_manifests,
-                desired=coding_product_desired_selections,
-            )
-        else:
-            if any(value is not None for value in (
-                coding_base_plugin_assembly, coding_capability_plugin_assembly, coding_lsp_plugin_assembly,
-                coding_base_plugin_session_assembly, coding_base_product_session_assembly,
-                coding_product_worker_ordinary_binding, coding_worker_turn_tool,
-                coding_external_data_product_compilation, coding_base_product_runtime_binding,
-            )) or coding_selected_capability_manifests or coding_product_desired_selections:
-                raise ValueError("Coding Catalog Session cannot mix prepared Plugin sources")
-            plugins = _catalog_plugin_inputs
         plugins, product_selection = admit_prepared_product_session(
-            plugins=plugins,
+            direct_plugins=CatalogPreparedSessionPlugins(
+                    primary=coding_base_plugin_assembly, capabilities=coding_capability_plugin_assembly,
+                    legacy=coding_base_plugin_session_assembly, base=coding_base_product_session_assembly,
+                    worker=coding_product_worker_ordinary_binding, worker_tool=coding_worker_turn_tool,
+                    external=coding_external_data_product_compilation,
+                    runtime=coding_base_product_runtime_binding,
+                    selected_capabilities=coding_selected_capability_manifests,
+                    desired=coding_product_desired_selections,
+                ),
+            prepared_plugins=_catalog_plugin_inputs,
             legacy_capabilities=coding_lsp_plugin_assembly,
             capability_type=CodingCapabilityPluginCompositionAssembly,
             legacy_base_type=CodingBasePluginAssembly,
