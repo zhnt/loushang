@@ -25,6 +25,7 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_product import (
+    CodingBaseProductSessionAssembly,
     compile_coding_base_product_selection,
 )
 from loushang.coding.composition.capabilities import (
@@ -247,9 +248,6 @@ from loushang.harness.workspace.process.language_server_discovery import (
 
 if TYPE_CHECKING:
     from loushang.coding.composition.base_plugin import CodingBasePluginSessionAssembly
-    from loushang.coding.composition.base_product import (
-        CodingBaseProductSessionAssembly,
-    )
     from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionAssembly,
         CodingCapabilityPluginCompositionRequest,
