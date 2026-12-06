@@ -142,6 +142,9 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
 )
+from loushang.harness.session.plugin_lifecycle._publication import (
+    _ResourceEvidenceTarget,
+)
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
 if TYPE_CHECKING:
@@ -1531,7 +1534,7 @@ class ProductPluginPlanSeed:
 _BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 
-class _BaseSessionLease(Protocol[_BaseChangeT]):
+class _BaseSessionLease(_ResourceEvidenceTarget, Protocol[_BaseChangeT]):
     @property
     def package_revision(self) -> PluginPackageRevisionRefV1: ...
 
