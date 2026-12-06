@@ -75,8 +75,12 @@ def _function_source(path: Path, qualified_name: str) -> str:
 
 
 def _imports_from_source(source: str, *, package: str) -> set[str]:
+    return _imports_from_tree(ast.parse(source), package=package)
+
+
+def _imports_from_tree(tree: ast.AST, *, package: str) -> set[str]:
     imports: set[str] = set()
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level == 0:
                 base = node.module or ""
@@ -122,9 +126,9 @@ def _if_conditions(function_source: str) -> set[str]:
     }
 
 
-def _bound_runtime_names(path: Path) -> set[str]:
+def _bound_runtime_names(tree: ast.AST) -> set[str]:
     names: set[str] = set()
-    for node in ast.walk(ast.parse(_source(path), filename=str(path))):
+    for node in ast.walk(tree):
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             names.add(node.name)
         elif isinstance(node, ast.Assign):
@@ -266,20 +270,6 @@ def test_plc9c0_keeps_generic_and_private_managed_launch_paths_distinct() -> Non
 
 
 def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
-    harness_paths = tuple(HARNESS_ROOT.rglob("*.py"))
-    source = "\n".join(_source(path) for path in harness_paths)
-
-    assert "local_worker" in source
-    assert "remote_service" not in source
-    runtime_names = {
-        name for path in harness_paths for name in _bound_runtime_names(path)
-    }
-    assert {
-        "ManagedWorkerLaunchPort",
-        "WorkerSupervisor",
-        "WorkerProtocolMessage",
-        "CapabilityQueryWorkerAdapter",
-    }.issubset(runtime_names)
     adapter_binding = _function_source(
         CAPABILITY_WORKER_ADAPTER,
         "bind_capability_query_worker_adapter",
@@ -300,13 +290,28 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         },
     }
     revision_record = {(f"{management_prefix}.records", "PluginPackageRevisionRefV1")}
-    for path in WORKER_ROOT.rglob("*.py"):
-        imports = _imports(path)
+    runtime_names: set[str] = set()
+    worker_consumers: dict[Path, set[str]] = {}
+    local_worker_present = False
+    for path in HARNESS_ROOT.rglob("*.py"):
+        source = _source(path)
+        assert "remote_service" not in source, path
+        local_worker_present |= "local_worker" in source
+        tree = ast.parse(source, filename=str(path))
+        runtime_names.update(_bound_runtime_names(tree))
+        package = ".".join(path.relative_to("src").parent.parts)
+        imports = _imports_from_tree(tree, package=package)
+        if not path.is_relative_to(WORKER_ROOT):
+            worker_imports = {
+                name for name in imports if name.startswith("loushang.harness.worker")
+            }
+            if worker_imports:
+                worker_consumers[path] = worker_imports
+            continue
         assert not any(
             imported.startswith("loushang.harness.capabilities.component_runtime")
             for imported in imports
         ), path
-        tree = ast.parse(_source(path))
         management_imports = {
             (node.module, item.name)
             for node in ast.walk(tree)
@@ -323,15 +328,13 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
             f"{module}.{symbol}" for module, symbol in allowed
         }
         assert {name for name in imports if name.startswith(management_prefix)} == expected_imports, path
-    worker_consumers = {
-        path
-        for path in harness_paths
-        if not path.is_relative_to(WORKER_ROOT)
-        and any(
-            imported.startswith("loushang.harness.worker")
-            for imported in _imports(path)
-        )
-    }
+    assert local_worker_present
+    assert {
+        "ManagedWorkerLaunchPort",
+        "WorkerSupervisor",
+        "WorkerProtocolMessage",
+        "CapabilityQueryWorkerAdapter",
+    }.issubset(runtime_names)
     optional_consumers = {
         HARNESS_ROOT / "package_product/_worker_product_authority.py",
         # Existing authoring, Session and Package Product consumers, including
@@ -374,10 +377,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
     candidate_module = "loushang.harness.worker.package_candidate"
     review_module = "loushang.harness.worker.history._native_approval"
     facts_module = "loushang.harness.worker.product_facts"
-    if candidate_cli in worker_consumers and {
-        name for name in _imports(candidate_cli)
-        if name.startswith("loushang.harness.worker")
-    } == {
+    if worker_consumers.get(candidate_cli) == {
         candidate_module,
         f"{candidate_module}.WorkerPackageCandidateV1",
         review_module,
@@ -386,7 +386,7 @@ def test_plc9c1_through_c4_runtime_is_present_but_default_dark() -> None:
         f"{facts_module}.ProductWorkerOptInFacts",
     }:
         optional_consumers.add(candidate_cli)
-    assert worker_consumers - optional_consumers == {
+    assert worker_consumers.keys() - optional_consumers == {
         SANDBOX_RUNTIME,
         HARNESS_ROOT / "package_product/_linux_worker_history.py",
         HARNESS_ROOT / "package_product/_linux_worker_native_release.py",
