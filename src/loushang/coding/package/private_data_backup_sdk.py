@@ -22,26 +22,15 @@ from loushang.coding.package.installation_private_data import (
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
     CodingArchPrivateDataBackupReadSource,
-    CodingArchPrivateDataBackupReceiptV1,
 )
 from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryOwner,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.coding.package.private_data_backup_expiry_journal import (
-    CodingArchPrivateDataBackupExpiryConfirmationV1,
-    CodingArchPrivateDataBackupExpiryReceiptV1,
 )
 from loushang.coding.package.private_data_read_owner import (
     CodingArchPrivateDataReadOwner,
 )
 from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestoreOwner,
-    CodingArchPrivateDataRestorePlanV1,
-    CodingArchPrivateDataRestoreResultV1,
-)
-from loushang.coding.package.private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationV1,
 )
 from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.harness.package_product._application_runtime import (
@@ -49,6 +38,15 @@ from loushang.harness.package_product._application_runtime import (
 )
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataSdkOperations,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataBackupExpiryReceiptV1,
+    CodingArchPrivateDataBackupReceiptV1,
+    CodingArchPrivateDataRestoreConfirmationV1,
+    CodingArchPrivateDataRestorePlanV1,
+    CodingArchPrivateDataRestoreResultV1,
 )
 
 _EXPIRY_POLICY_REVISION = "coding-arch-backup-expiry-sdk:1"

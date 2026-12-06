@@ -15,10 +15,12 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataDeletionEventV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 
 from .installation_private_data import _ROOTS
-from .private_data_deletion_journal import CodingArchPrivateDataDeletionEventV1
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )

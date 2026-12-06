@@ -2,48 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from loushang.harness.plugin_management._private_data_journal import (
-    bind_product_state_journal,
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataRestoreConfirmationJournal as CodingArchPrivateDataRestoreConfirmationJournal,
 )
-from loushang.harness.plugin_management.private_data_restore_journal import (
-    PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME,
-    PrivateDataRestoreConfirmation,
-    PrivateDataRestoreConfirmationJournal,
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataRestoreConfirmationV1 as CodingArchPrivateDataRestoreConfirmationV1,
 )
-
-from .private_data_backup_records import _PLUGIN_ID
-from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
-
-
-@dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataRestoreConfirmationV1(PrivateDataRestoreConfirmation):
-    _label = "Coding Arch"
-    _plugin_id = _PLUGIN_ID
-    _restore_id_prefix = CodingArchPrivateDataRestoreEventV1._restore_id_prefix
-    _restore_id_domain = CodingArchPrivateDataRestoreEventV1._restore_id_domain
-    _confirmation_prefix = "arch-restore-confirm:"
-    _confirmation_domain = b"loushang.coding-arch-restore-confirmation/v1\0"
-    _invalid_fields = "Coding Arch restore confirmation fields are invalid"
-
-
-_CODEC = CodingArchPrivateDataRestoreConfirmationV1._bind_journal_codec(
-    message="Coding Arch restore confirmation is invalid",
-    code="coding_arch_restore_confirmation_invalid",
-)
-
-
-class CodingArchPrivateDataRestoreConfirmationJournal(
-    PrivateDataRestoreConfirmationJournal[CodingArchPrivateDataRestoreConfirmationV1]
-):
-    __init__ = bind_product_state_journal(
-        PrivateDataRestoreConfirmationJournal.__init__,
-        PRIVATE_DATA_RESTORE_CONFIRMATION_JOURNAL_NAME, "Coding Arch restore confirmation root is invalid",
-        record_type=CodingArchPrivateDataRestoreConfirmationV1,
-        codec=_CODEC, label="Coding Arch",
-    )
-
 
 __all__ = [
     "CodingArchPrivateDataRestoreConfirmationJournal",

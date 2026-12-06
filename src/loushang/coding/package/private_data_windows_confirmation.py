@@ -15,6 +15,9 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 
 from .legacy_windows_receipt import (
     _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES,
@@ -22,7 +25,6 @@ from .legacy_windows_receipt import (
 from .legacy_windows_receipt import (
     _receipt_io as _receipt_io,
 )
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"

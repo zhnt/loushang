@@ -8,9 +8,11 @@ from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayou
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryPlanV1,
+)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_windows_backup_expiry_journal import (
     _CodingWindowsExpiryEvidence,
 )

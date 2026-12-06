@@ -12,12 +12,12 @@ from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayou
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataRestoreConfirmationV1,
+    CodingArchPrivateDataRestorePlanV1,
+)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationV1,
-)
-from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 from .private_data_windows_restore_journal import (
     _CodingRestoreHistoryPreview,
     _CodingWindowsRestoreEvidence,

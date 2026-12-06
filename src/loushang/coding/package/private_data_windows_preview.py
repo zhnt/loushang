@@ -16,6 +16,10 @@ from pathlib import Path
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataTargetAccess,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataMemberV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 from loushang.harness.resources.packages._private_tree_windows import (
     SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
     SIMPLE_WINDOWS_FILE_ATTRIBUTES,
@@ -37,8 +41,6 @@ from .private_data_deletion_preview import (
     _MAX_ENTRIES,
     _MAX_FILE_BYTES,
     _MAX_TOTAL_BYTES,
-    CodingArchPrivateDataMemberV1,
-    CodingArchPrivateDataTargetSnapshotV1,
 )
 
 _ROOT_DIRECTORY = "sessions"

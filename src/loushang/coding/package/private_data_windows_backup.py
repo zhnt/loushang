@@ -14,6 +14,11 @@ from loushang.harness.package_product._private_data_custody import WindowsProduc
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupReceiptV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+    backup_manifest_codec,
+)
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
@@ -22,11 +27,6 @@ from loushang.harness.plugin_management._private_data_expiry import (
 )
 
 from .private_data_backup_expiry_records import _RETENTION
-from .private_data_backup_records import (
-    CodingArchPrivateDataBackupReceiptV1,
-    backup_manifest_codec,
-)
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_preview import (
     _ARCH_TARGET_ACCESS,
     _capture_windows_target_snapshot,
@@ -68,5 +68,6 @@ class CodingWindowsArchPrivateDataBackupOwner(
     _require_writer = staticmethod(require_coding_arch_backup_writer)
     _retention = _RETENTION
     _expiry_history = staticmethod(_read_expiry_history)
+
 
 __all__ = ["CodingWindowsArchPrivateDataBackupOwner"]

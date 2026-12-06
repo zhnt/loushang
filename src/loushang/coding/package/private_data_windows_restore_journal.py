@@ -6,7 +6,6 @@ publishes archive bytes or creates a private-data root by itself.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -20,10 +19,18 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataRestoreConfirmationV1,
+    CodingArchPrivateDataRestoreEventV1,
+    CodingArchPrivateDataRestorePlanV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingWindowsArchRestorePublicationV1 as CodingWindowsArchRestorePublicationV1,
+)
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreHistory,
     WindowsPrivateRestoreTransaction,
-    WindowsRestorePublication,
 )
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
@@ -31,12 +38,6 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 
 from .installation_private_data import _windows_root_lineage
 from .legacy_windows_receipt import _MAX_RECEIPT_BYTES, _receipt_io
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-from .private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationV1,
-)
-from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
-from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 from .private_data_windows_backup import _archive_io
 from .private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionTransaction,
@@ -50,15 +51,6 @@ _EVENT_PREFIX = "arch-private-restore-"
 _PUBLICATION_PREFIX = "arch-restore-publication-"
 _CONFIRM_PREFIX = "arch-restore-confirmation-"
 _RESTORE_STAGE_PREFIX = ".arch-restore-"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsArchRestorePublicationV1(WindowsRestorePublication):
-    _label = "Windows Coding Arch"
-    _restore_id_pattern = re.compile(r"arch-restore:[0-9a-f]{64}")
-    _stage_prefix = _RESTORE_STAGE_PREFIX
-    _stage_suffix = ".staging"
-    _invalid_fields = "Windows Coding Arch restore publication fields changed"
 
 
 @dataclass(frozen=True, slots=True)

@@ -5,54 +5,30 @@ from __future__ import annotations
 from pathlib import Path
 
 from loushang.coding.package.epoch_layout import CodingPluginLifecycleStateLayout
-from loushang.harness.plugin_management.private_data_backup import (
-    PrivateArchiveManifestCodec,
-    PrivateDataBackupReceiptWire,
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _PLUGIN_ID as _PLUGIN_ID,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _RECEIPT_PREFIX as _RECEIPT_PREFIX,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupReceiptV1 as CodingArchPrivateDataBackupReceiptV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    backup_id as backup_id,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    backup_manifest_codec as backup_manifest_codec,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
-)
 
 from .installation_private_data import _ROOTS
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-
-_PLUGIN_ID = "coding.arch.default"
-_RECEIPT_PREFIX = "arch-backup:"
-
-
-@compatibility_record
-class CodingArchPrivateDataBackupReceiptV1(PrivateDataBackupReceiptWire):
-
-    _plugin_id = _PLUGIN_ID
-    _label = "Coding Arch"
-    _backup_domain = b"loushang.coding-arch-private-data-backup/v1\0"
-    _receipt_prefix = _RECEIPT_PREFIX
-    _invalid_fields = "Coding Arch backup receipt fields are invalid"
 
 
 def backup_parent(
     layout: CodingPluginLifecycleStateLayout, key: PluginInstallationKeyV1
 ) -> Path:
     return _ROOTS.backup_parent(layout, key)
-
-
-def backup_id(
-    key: PluginInstallationKeyV1, target: CodingArchPrivateDataTargetSnapshotV1
-) -> str:
-    return CodingArchPrivateDataBackupReceiptV1._backup_id_for(key, target)
-
-
-def backup_manifest_codec(
-    *, windows: bool
-) -> PrivateArchiveManifestCodec[
-    CodingArchPrivateDataTargetSnapshotV1, CodingArchPrivateDataBackupReceiptV1
-]:
-    return PrivateArchiveManifestCodec(
-        CodingArchPrivateDataTargetSnapshotV1,
-        CodingArchPrivateDataBackupReceiptV1,
-        windows=windows,
-    )
 
 
 __all__ = [

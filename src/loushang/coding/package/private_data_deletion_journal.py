@@ -7,16 +7,29 @@ must hold Product quiescence around execution.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _DELETION_EVENT_CODEC as _CODEC,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataDeletionEventV1 as CodingArchPrivateDataDeletionEventV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataTargetSnapshotV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    PluginPrivateDataDeletionConfirmationV1 as PluginPrivateDataDeletionConfirmationV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    PluginPrivateDataDeletionPlanV1 as PluginPrivateDataDeletionPlanV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _deletion_receipt_id as _receipt_id,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    _deletion_tombstone_name as _tombstone_name,
+)
 from loushang.harness.plugin_management._private_data_journal import (
     bind_product_state_journal,
-)
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionConfirmationV1,
-    PluginPrivateDataDeletionEventV1,
-    PluginPrivateDataDeletionPlanV1,
-    confirmed_deletion_digest,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME as _JOURNAL_NAME,
@@ -27,44 +40,7 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
 
 from .private_data_deletion_preview import (
     _OWNER_ID,
-    CodingArchPrivateDataTargetSnapshotV1,
     _capture_target_snapshot,
-)
-
-
-@dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataDeletionEventV1(
-    PluginPrivateDataDeletionEventV1[CodingArchPrivateDataTargetSnapshotV1]
-):
-    target: CodingArchPrivateDataTargetSnapshotV1
-    target_type = CodingArchPrivateDataTargetSnapshotV1
-
-
-def _tombstone_name(started: CodingArchPrivateDataDeletionEventV1) -> str:
-    digest = confirmed_deletion_digest(
-        started.plan, started.confirmation,
-        domain=b"loushang.coding-arch-private-data-tombstone/v1\0",
-    )
-    return ".deleting-" + digest
-
-
-def _receipt_id(
-    plan: PluginPrivateDataDeletionPlanV1,
-    confirmation: PluginPrivateDataDeletionConfirmationV1,
-) -> str:
-    return confirmed_deletion_digest(
-        plan, confirmation, domain=b"loushang.coding-arch-private-data-receipt/v1\0"
-    )
-
-
-
-CodingArchPrivateDataDeletionEventV1._bind_target_schema(
-    decode_target=CodingArchPrivateDataTargetSnapshotV1.from_dict,
-    encode_target=CodingArchPrivateDataTargetSnapshotV1.to_dict,
-)
-_CODEC = CodingArchPrivateDataDeletionEventV1._bind_journal_codec(
-    message="Coding Arch private-data deletion event is invalid",
-    code="coding_arch_private_data_deletion_record_invalid",
 )
 
 

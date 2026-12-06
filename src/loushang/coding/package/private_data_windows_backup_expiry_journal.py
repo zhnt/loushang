@@ -16,8 +16,15 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_expiry import (
-    PrivateDataBackupExpiryEventWire,
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataBackupReceiptV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+    CodingWindowsArchBackupArchiveSnapshotV1,
+)
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingWindowsArchBackupExpiryEventV1 as CodingWindowsArchBackupExpiryEventV1,
 )
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryEvidence,
@@ -32,17 +39,7 @@ from loushang.harness.resources.packages._private_tree_windows import (
 
 from .legacy_windows_receipt import _receipt_io
 from .private_data_backup_expiry_records import (
-    CodingArchPrivateDataBackupExpiryConfirmationV1,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-    CodingArchPrivateDataBackupExpiryReceiptV1,
     _tombstone_name,
-)
-from .private_data_backup_records import (
-    CodingArchPrivateDataBackupReceiptV1,
-)
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-from .private_data_windows_archive_snapshot import (
-    CodingWindowsArchBackupArchiveSnapshotV1,
 )
 from .private_data_windows_backup import _archive_io
 from .private_data_windows_preview import (
@@ -56,26 +53,6 @@ from .private_data_windows_restore_journal import (
 
 _LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"
-
-
-@dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupExpiryEventV1(PrivateDataBackupExpiryEventWire):
-    plan: CodingArchPrivateDataBackupExpiryPlanV1
-    confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1
-    archive: CodingWindowsArchBackupArchiveSnapshotV1 | None = None
-    receipt: CodingArchPrivateDataBackupExpiryReceiptV1 | None = None
-
-    _label = "Windows Coding Arch"
-    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
-    _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
-    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
-    _receipt_type = CodingArchPrivateDataBackupExpiryReceiptV1
-    _unstarted_effects_error = "Unstarted Windows Coding Arch backup expiry has effects"
-    _unfinished_receipt_error = "Unfinished Windows Coding Arch backup expiry has receipt"
-    _invalid_fields = "Windows Coding Arch backup expiry event fields changed"
-
-
-_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingWindowsArchBackupExpiryEventV1._bind_expiry_event_schema()
 
 
 class _CodingWindowsExpiryEvidence(

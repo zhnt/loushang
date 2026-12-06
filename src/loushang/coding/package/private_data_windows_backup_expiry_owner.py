@@ -15,12 +15,12 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-
-from .private_data_backup_expiry_records import (
+from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
 )
+
 from .private_data_windows_backup_expiry_journal import (
     CodingWindowsArchBackupExpiryJournal,
     CodingWindowsArchBackupExpiryTransaction,

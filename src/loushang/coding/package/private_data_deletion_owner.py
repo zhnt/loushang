@@ -11,6 +11,10 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._arch_private_data_records import (
+    CodingArchPrivateDataDeletionEventV1,
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )
@@ -18,13 +22,9 @@ from loushang.harness.plugin_management.private_data_confirmation import (
 from .installation_private_data import _ROOTS
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionEventV1,
     CodingArchPrivateDataDeletionJournal,
 )
 from .private_data_deletion_journal import _tombstone_name as _tombstone_name
-from .private_data_deletion_preview import (
-    CodingArchPrivateDataTargetSnapshotV1,
-)
 
 
 @dataclass(frozen=True, slots=True)
