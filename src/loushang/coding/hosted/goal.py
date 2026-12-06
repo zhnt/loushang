@@ -42,12 +42,9 @@ class CodingHostedGoalSessionV1(
         return "Repository Goal" if self._setup.repository is not None else None
 
 def create_coding_goal_service_binding(application_id, *, service_instance_id=None):
-    def select(port):
-        return port if isinstance(port, CodingHostedGoalSessionV1) else None
-
     return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id,
-        limits=ExecutionLimitsV1(active=1, submissions=1), select_goal_port=select,
+        application_id, CodingHostedGoalSessionV1, service_instance_id=service_instance_id,
+        limits=ExecutionLimitsV1(active=1, submissions=1), scoped_work="goal",
     )
 
 

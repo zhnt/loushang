@@ -21,7 +21,10 @@ from loushang.apphost.integrations.session_product import (
     _owns_execution_projection as _owns_execution_projection,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
-from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.execution_service import (
+    HostedExecutionServiceBindingV1,
+    _execution_port_selector,
+)
 
 from ._execution_work import (
     HostedResumeSubjectControl as HostedResumeSubjectControl,
@@ -93,8 +96,7 @@ class CodingHostedExecutionSessionV1(
         active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
         return CodingHostedSessionCommands(active._session) if active is not None else None
 
-def _select_coding_execution_port(port: object) -> CodingHostedExecutionSessionV1 | None:
-    return port if isinstance(port, CodingHostedExecutionSessionV1) else None
+_select_coding_execution_port = _execution_port_selector(CodingHostedExecutionSessionV1)
 
 
 def create_coding_execution_service_binding(

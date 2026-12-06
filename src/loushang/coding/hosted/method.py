@@ -42,10 +42,7 @@ def create_coding_method_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(active=1, submissions=8),
 ) -> HostedExecutionServiceBindingV1:
     """Fixed-Method SDK profile; default prompt services are unaffected."""
-    def select(port):  # type: ignore[no-untyped-def]
-        return port if isinstance(port, CodingHostedMethodSessionV1) else None
-
     return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id,
-        limits=limits, select_work_port=select,
+        application_id, CodingHostedMethodSessionV1, service_instance_id=service_instance_id,
+        limits=limits, scoped_work="method",
     )

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from secrets import token_hex
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, TypeVar, cast
 
 from loushang.appserver.execution.model import (
     ExecutionInterruptDispositionV1,
@@ -57,6 +57,18 @@ if TYPE_CHECKING:
     from .runtime import _SessionOwner
 
 
+_ExecutionPortT = TypeVar("_ExecutionPortT", bound=HostedExecutionPortV1)
+
+
+def _execution_port_selector(
+    port_type: type[_ExecutionPortT],
+) -> Callable[[HostedSessionPortV1], _ExecutionPortT | None]:
+    def select(port: HostedSessionPortV1) -> _ExecutionPortT | None:
+        return port if isinstance(port, port_type) else None
+
+    return select
+
+
 @dataclass(frozen=True, slots=True)
 class HostedExecutionServiceBindingV1:
     application_id: str
@@ -81,17 +93,28 @@ class HostedExecutionServiceBindingV1:
     def _for_profile(
         cls,
         application_id: str,
-        select_port: Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None],
+        port: (
+            Callable[[HostedSessionPortV1], HostedExecutionPortV1 | None]
+            | type[HostedExecutionPortV1]
+        ),
         *,
         service_instance_id: str | None,
         limits: ExecutionLimitsV1,
-        select_work_port: Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None] | None = None,
-        select_goal_port: Callable[[HostedSessionPortV1], HostedGoalPortV1 | None] | None = None,
+        scoped_work: Literal["method", "goal"] | None = None,
     ) -> HostedExecutionServiceBindingV1:
-        """Create the execution registry binding for an application profile."""
+        """Bind an explicit application profile to the same Session for all its ports."""
+        select = _execution_port_selector(port) if isinstance(port, type) else port
+        method = (
+            cast("Callable[[HostedSessionPortV1], HostedMethodWorkPortV1 | None]", select)
+            if scoped_work == "method" else None
+        )
+        goal = (
+            cast("Callable[[HostedSessionPortV1], HostedGoalPortV1 | None]", select)
+            if scoped_work == "goal" else None
+        )
         return cls(
-            application_id, service_instance_id or token_hex(16), select_port, limits,
-            select_work_port, select_goal_port=select_goal_port,
+            application_id, service_instance_id or token_hex(16), select, limits,
+            method, select_goal_port=goal,
         )
 
 
