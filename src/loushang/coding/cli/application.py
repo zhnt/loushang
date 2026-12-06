@@ -118,14 +118,11 @@ from loushang.harness.cli import (
     AgentCliApplicationBinding,
     AgentCliApplicationState,
     AgentCliHostRunners,
-    AgentCliSessionHostBinding,
-    AgentCliStatePreparationContext,
     AgentCliStatePreparationPorts,
     CliParseResult,
     CliPhaseResult,
     CliSessionContext,
     PreparedAgentCliHostInput,
-    agent_cli_output_mode,
     capture_cli_parse,
     distribution_version,
     extract_machine_resource_argv,
@@ -151,7 +148,7 @@ from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options as prepare_agent_cli_runtime_options,
 )
 from loushang.harness.cli.agent_host import (
-    agent_cli_session_observability,
+    bind_agent_cli_operation_host,
     prepare_agent_cli_session_input,
 )
 from loushang.harness.cli.application import (
@@ -184,7 +181,6 @@ from loushang.harness.cli.session_resolution import (
 from loushang.harness.host.product_host import (
     ProductHostLifecycle,
     dispose_runtime_or_session,
-    stream_is_tty,
 )
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
@@ -365,24 +361,12 @@ async def run_cli(
 
     def build_launch(host_lifecycle: ProductHostLifecycle) -> AgentCliEntryLaunch[CliArgs]:
         state_preparation_ports = _coding_state_preparation_ports(workflow_runner)
-        host_binding = AgentCliSessionHostBinding[
-            CliArgs,
-            AgentCliApplicationState[CliArgs],
-        ](
-            stream_is_tty=stream_is_tty,
-            resolve_work_event_log=lambda args, project_root: create_work_event_log(
-                args.work_log, project_root
-            ),
+        host_binding = bind_agent_cli_operation_host(
+            open_work_log=create_work_event_log,
             build_work_runtime=partial(build_cli_session_work, open_work=create_coding_work_runtime),
             bind_plain_work_port=cast(Callable[[object], object], SessionWorkHostPort),
-            workflow_path=lambda args: (
-                Path(args.prompt_steps) if args.prompt_steps is not None else None
-            ),
-            workflow_output_mode=agent_cli_output_mode,
             prepare_host_input=_prepare_coding_host_input,
-            observability_context=partial(
-                agent_cli_session_observability, source_resolver=coding_diagnostic_source,
-            ),
+            source_resolver=coding_diagnostic_source,
         )
         host_runners = AgentCliHostRunners(
             run_turns=host_lifecycle.run_turns,
@@ -524,10 +508,7 @@ def _coding_state_preparation_ports(
     return AgentCliStatePreparationPorts(
         build_services=build_default_services,
         product_catalog_operation=lambda args: args.method_listing.requested,
-        pre_runtime_operation=lambda context: _run_coding_pre_runtime_operation(
-            context,
-            workflow_runner=workflow_runner,
-        ),
+        pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
         build_empty_tool_registry=WorkspaceToolRegistry,
         build_tool_registry=partial(
             prepare_agent_cli_registry, build_registry=build_builtin_tool_registry,
@@ -544,22 +525,14 @@ def _coding_state_preparation_ports(
     )
 
 
-async def _run_coding_pre_runtime_operation(
-    context: AgentCliStatePreparationContext[CliArgs],
-    *,
-    workflow_runner: Any,
-) -> int | None:
-    return await run_agent_cli_pre_runtime_operations(
-        context,
-        open_plugin_management=build_coding_plugin_management_cli_read_binding,
-        resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
-        package_fenced=coding_fenced_product_exists,
-        package_routes=CODING_FENCED_CLI_ROUTES,
-        capability_modes=context.args.capability_modes,
-        workflow_path=context.args.prompt_steps,
-        workflow_runner=workflow_runner,
-        format_error=_format_cli_error,
-    )
+_run_coding_pre_runtime_operation = partial(
+    run_agent_cli_pre_runtime_operations,
+    open_plugin_management=build_coding_plugin_management_cli_read_binding,
+    resolve_package_layout=resolve_coding_plugin_lifecycle_state_layout,
+    package_fenced=coding_fenced_product_exists,
+    package_routes=CODING_FENCED_CLI_ROUTES,
+    format_error=_format_cli_error,
+)
 
 
 async def _run_coding_cli_operations(

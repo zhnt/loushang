@@ -15,7 +15,11 @@ from loushang.foundation.runtime_scope import (
     RuntimeScope,
     resolve_runtime_scope,
 )
-from loushang.harness.cli.agent_args import AgentCliArgs, agent_cli_output_mode
+from loushang.harness.cli.agent_args import (
+    AgentCliArgs,
+    AgentCliOperationArgs,
+    agent_cli_output_mode,
+)
 from loushang.harness.cli.command_execution import (
     CommandExecutionError,
     CommandExecutionRequest,
@@ -103,12 +107,12 @@ RemoteSourcePredicate = Callable[[str], bool]
 
 
 if TYPE_CHECKING:
-    from loushang.harness.cli.application import (
-        AgentArgsT,
-        AgentCliStatePreparationContext,
-    )
+    from loushang.harness.cli.application import AgentCliStatePreparationContext
     from loushang.harness.cli.method_listing import MethodListingRequest
     from loushang.harness.scenario.cli import WorkflowCliRunner
+
+
+_OperationArgsT = TypeVar("_OperationArgsT", bound=AgentCliOperationArgs)
 
 
 def distribution_version(
@@ -177,14 +181,12 @@ async def run_agent_cli_early_operation(
 
 
 async def run_agent_cli_pre_runtime_operations(
-    context: AgentCliStatePreparationContext[AgentArgsT],
+    context: AgentCliStatePreparationContext[_OperationArgsT],
     *,
     open_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding],
     resolve_package_layout: Callable[[Path], _FencedCliLayoutT],
     package_fenced: Callable[[_FencedCliLayoutT], bool],
     package_routes: FencedPackageCliRoutes[_FencedCliLayoutT],
-    capability_modes: Sequence[tuple[str, str]],
-    workflow_path: str | None,
     workflow_runner: WorkflowCliRunner,
     format_error: Callable[[BaseException], str] = str,
 ) -> int | None:
@@ -207,11 +209,11 @@ async def run_agent_cli_pre_runtime_operations(
     )
     if package_result is not None:
         return package_result
-    if capability_modes:
+    if args.capability_modes:
         settings_manager = getattr(context.services, "settings_manager", None)
         apply_overrides = getattr(settings_manager, "apply_overrides", None)
         if callable(apply_overrides):
-            apply_overrides({"capabilities": dict(capability_modes)})
+            apply_overrides({"capabilities": dict(args.capability_modes)})
     result = run_diagnostics_export_operation(
         requested=args.diag_export,
         project_root=context.project_root,
@@ -224,13 +226,13 @@ async def run_agent_cli_pre_runtime_operations(
         stderr=context.stderr,
         format_error=format_error,
     )
-    if result is not None or workflow_path is None:
+    if result is not None or args.prompt_steps is None:
         return result
 
     from loushang.harness.scenario import run_fake_workflow_cli
 
     return await run_fake_workflow_cli(
-        workflow_path,
+        args.prompt_steps,
         project_root=context.project_root,
         runner=workflow_runner,
         stdout=context.stdout,
