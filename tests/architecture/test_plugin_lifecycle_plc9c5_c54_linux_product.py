@@ -22,9 +22,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_runtime.py": {
         "loushang.harness.worker.history._opt_in_store",
     },
-    CODING_ROOT / "cli/package_worker_native.py": {
-        "loushang.harness.worker.history._opt_in_store",
-    },
     # Retained Product inputs use bounded history types at their existing entry points.
     CODING_ROOT / "package/product_preview.py": {
         "loushang.harness.worker.history._opt_in",

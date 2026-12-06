@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from functools import partial
 
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
@@ -20,26 +19,10 @@ from loushang.coding.package.product_worker_registered_recovery import (
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
-    execute_linux_worker_release_action,
-)
-from loushang.harness.cli.worker_recovery import (
-    execute_posix_worker_recovery_action,
-)
-from loushang.harness.package_product._application_runtime import (
-    open_fenced_product_worker_reader,
+    bind_posix_candidate_actions,
 )
 from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._coding_worker_installed_native import (
-    _PRODUCT_NATIVE_RELEASE,
-)
-from loushang.harness.package_product._coding_worker_native_approval import (
-    CodingWorkerNativeApprovalJournal,
-)
-from loushang.harness.package_product._worker_product_authority import (
-    CodingWorkerProductOptInOwner,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -47,7 +30,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
 )
-from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 _RELEASE_INPUT = NativeWorkerReleaseInput(
     "Coding Worker native Wheel", 4 * 1024 * 1024, "linux-x86_64"
@@ -88,33 +70,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-_observe_candidate_status = partial(
-    _CANDIDATE_OPERATOR.observe_candidate_status,
-    open_read=partial(
-        open_fenced_product_worker_reader,
-        layout_type=CodingPluginLifecycleStateLayout,
-        source_catalogs=_SOURCE_CATALOGS,
-        journal=CodingWorkerOptInJournal,
-    ),
-)
-
-
-_release = partial(
-    execute_linux_worker_release_action,
-    release_input=_RELEASE_INPUT, custody=_PRODUCT_NATIVE_RELEASE,
-    open_approval=lambda product: CodingWorkerNativeApprovalJournal(product),
-    label=_CANDIDATE_OPERATOR.label,
-)
-
-
-_execute = _CANDIDATE_OPERATOR.bind_product_actions(
-    opt_in_owner=lambda product: CodingWorkerProductOptInOwner(product),
-    recover=partial(
-        execute_posix_worker_recovery_action,
-        gated_recovery=_GATED_RECOVERY,
-        registered_recovery=_REGISTERED_RECOVERY,
-    ),
-    release=_release,
+_execute, _observe_candidate_status = bind_posix_candidate_actions(
+    _CANDIDATE_OPERATOR,
+    source_catalogs=_SOURCE_CATALOGS,
+    release_input=_RELEASE_INPUT,
+    gated_recovery=_GATED_RECOVERY,
+    registered_recovery=_REGISTERED_RECOVERY,
     query=query_coding_product_worker,
 )
 

@@ -49,11 +49,17 @@ from .package_lifecycle import package_operator_error_code, run_package_operator
 from .worker_recovery import (
     add_posix_worker_recovery_commands,
     add_windows_worker_recovery_commands,
+    execute_posix_worker_recovery_action,
+    execute_windows_worker_recovery_action,
 )
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
+        FencedProductSourceCatalogs,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
     )
     from loushang.harness.package_product._linux_worker_native_release import (
         A,
@@ -64,8 +70,18 @@ if TYPE_CHECKING:
         _LinuxWorkerNativeReleaseCustody,
         _ProductRootedNativeApprovalRecords,
     )
+    from loushang.harness.package_product._linux_worker_recovery import (
+        PosixRegisteredWorkerRecovery,
+        PosixWorkerGatedRecovery,
+    )
     from loushang.harness.package_product._windows_worker_backend_release import (
         _WindowsBackendInstalledMethods,
+    )
+    from loushang.harness.package_product._windows_worker_recovery import (
+        WindowsCrashRecoveryCommand,
+    )
+    from loushang.harness.package_product._windows_worker_retirement import (
+        WindowsProductWorkerCompleteStageRetirement,
     )
 
 
@@ -362,6 +378,86 @@ _ProductContraT = TypeVar(
     "_ProductContraT", PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner, contravariant=True,
 )
+
+
+def bind_posix_candidate_actions(
+    operator: NativeWorkerCandidateOperator,
+    *,
+    source_catalogs: FencedProductSourceCatalogs,
+    release_input: NativeWorkerReleaseInput,
+    gated_recovery: PosixWorkerGatedRecovery,
+    registered_recovery: PosixRegisteredWorkerRecovery,
+    query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
+) -> tuple[
+    Callable[[PosixLocalWheelProductSessionOwner, Namespace], dict[str, object]],
+    Callable[[CodingPluginLifecycleStateLayout, str], dict[str, object]],
+]:
+    """Use one operator for offline recovery, native release and read-only status."""
+    from loushang.harness.package_product._application_runtime import (
+        open_fenced_product_worker_reader,
+    )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
+    from loushang.harness.package_product._coding_worker_installed_native import (
+        _PRODUCT_NATIVE_RELEASE,
+    )
+    from loushang.harness.package_product._coding_worker_native_approval import (
+        CodingWorkerNativeApprovalJournal,
+    )
+    from loushang.harness.package_product._worker_product_authority import (
+        CodingWorkerProductOptInOwner,
+    )
+    from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+
+    execute = operator.bind_product_actions(
+        opt_in_owner=CodingWorkerProductOptInOwner,
+        recover=partial(
+            execute_posix_worker_recovery_action,
+            gated_recovery=gated_recovery, registered_recovery=registered_recovery,
+        ),
+        release=partial(
+            execute_linux_worker_release_action,
+            release_input=release_input, custody=_PRODUCT_NATIVE_RELEASE,
+            open_approval=CodingWorkerNativeApprovalJournal, label=operator.label,
+        ),
+        query=query,
+    )
+    observe_status = partial(
+        operator.observe_candidate_status,
+        open_read=partial(
+            open_fenced_product_worker_reader, layout_type=CodingPluginLifecycleStateLayout,
+            source_catalogs=source_catalogs, journal=CodingWorkerOptInJournal,
+        ),
+    )
+    return execute, observe_status
+
+
+def bind_windows_candidate_actions(
+    operator: NativeWorkerCandidateOperator,
+    *,
+    opt_in_owner: Callable[[WindowsLocalWheelProductSessionOwner], _OptInAuthority],
+    release_input: NativeWorkerReleaseInput,
+    recover_crash: WindowsCrashRecoveryCommand,
+    retirement: WindowsProductWorkerCompleteStageRetirement,
+) -> Callable[[WindowsLocalWheelProductSessionOwner, Namespace], dict[str, object]]:
+    """Join the original Windows release, recovery and candidate authorities."""
+    from loushang.harness.package_product._coding_worker_windows_installed_backend import (
+        CodingWindowsWorkerInstalledBackendV1,
+    )
+    from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
+        CodingWindowsWorkerNativeApprovalOwner,
+    )
+    return operator.bind_product_actions(
+        opt_in_owner=opt_in_owner,
+        recover=partial(execute_windows_worker_recovery_action, recover_crash=recover_crash, retirement=retirement),
+        release=partial(
+            execute_windows_worker_release_action,
+            release_input=release_input,
+            open_approval=CodingWindowsWorkerNativeApprovalOwner,
+            backend_type=CodingWindowsWorkerInstalledBackendV1,
+        ),
+    )
 
 
 class _WorkerQuery(Protocol[_ProductContraT]):
