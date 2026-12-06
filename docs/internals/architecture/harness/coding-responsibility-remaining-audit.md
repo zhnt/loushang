@@ -1,5 +1,23 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 已部署旧安装的审查、接纳与快照重放证据
+
+原 Package Cutover CLI 读取第一道围栏下的不可变快照。Harness Package Product
+持有旧配置投影与分类、安装和移除历史清点、四路审查、接纳回执及已接纳 Source 的
+消费证据。复用已有快照读者、接纳 Journal 和 Source 重放协议；Coding 继续提供
+当前设置、安装准入、内置插件策略及产品启动工厂。现行 CLI 仍可读取这里的旧记录，
+因此本批保留旧格式、数据路径和两套 SDK 导入路径。
+[快照证据入口](../../../../src/loushang/harness/package_product/_coding_legacy_snapshot_member.py)
+[已接纳 Source 的消费证据](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py)
+[Package Cutover CLI](../../../../src/loushang/coding/cli/package_cutover.py)
+
+相对 `471489fd4`，Coding 减 858 行，Harness 增 1,054 行，生产 Python 净增
+196 行。40 条旧路径映射复用现有 SDK 导入器。62 个 SDK 对象的签名、注解、
+名义身份和适用的 pickle 对照一致，Harness 可独立加载 Source 消费执行体。目录内
+30,789 行，加目录外 521 行共 31,310 行，比主线少 6,280 行，比固定基线少
+28,157 行，距目标 16,310 行。现有 Windows 路由的路径随原执行体迁移，路由回归
+105 项通过，Actions 语法检查通过。该原生 workflow 仍处于既有暂停状态。
+
 ## Package Product 私有数据根与 Windows 恢复
 
 原 `plugin private-data` CLI 和 Windows candidate SDK 继续选择各自的平台入口，
