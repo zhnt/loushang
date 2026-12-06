@@ -9,9 +9,6 @@ from loushang.harness.package_product._linux_worker_recovery import (
     PosixRegisteredWorkerRecovery,
     RecoveryBindings,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochRuntimeLeaseV1 as PackageEpochRuntimeLeaseV1,
-)
 from loushang.harness.worker.history._retention import RegisteredOrphanReviewMethods
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,

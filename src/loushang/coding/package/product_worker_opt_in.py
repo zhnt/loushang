@@ -22,9 +22,6 @@ from loushang.harness.worker.history._base_codec import (
     history_record,
 )
 from loushang.harness.worker.history._opt_in import (
-    _DIGEST as _DIGEST,
-)
-from loushang.harness.worker.history._opt_in import (
     _OptInDecisionMethods,
 )
 from loushang.harness.worker.history._opt_in_store import OptInJournal

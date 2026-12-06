@@ -13,17 +13,8 @@ from loushang.harness.cli.plugin_preview import run_plugin_support_status_comman
 from loushang.harness.plugin_management.current_preview import (
     plugin_package_revision_fingerprint as plugin_package_revision_fingerprint,
 )
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
-from loushang.harness.plugin_management.records import (
-    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
-)
 from loushang.harness.plugin_management.support_evidence import (
     project_plugin_support_evidence,
-)
-from loushang.harness.resources.plugins.selection import (
-    PluginInstanceRevisionRef as PluginInstanceRevisionRef,
 )
 
 

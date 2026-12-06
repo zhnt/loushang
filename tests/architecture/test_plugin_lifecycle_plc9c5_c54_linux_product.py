@@ -540,11 +540,36 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
         "continuation.py": {"loushang.harness.worker.activation_state_journal"},
+        "product_worker_activation_base_v2.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "product_worker_activation_state_journal.py": {
+            "loushang.harness.worker.activation_state_journal",
+        },
+        "product_worker_history_stream_snapshot.py": {
+            "loushang.harness.worker.history._snapshot_io",
+        },
+        "product_worker_start_gate_journal.py": {
+            "loushang.harness.worker.gated_start",
+            "loushang.harness.worker.history._start_gate_store",
+        },
+        "product_worker_supervisor_journal.py": {
+            "loushang.harness.worker.history._rooted_supervisor",
+        },
+        "product_worker_windows_gc_history.py": {
+            "loushang.harness.worker.history._windows_sources",
+        },
+        "product_worker_windows_recovery_inventory.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
+            "loushang.harness.worker.activation_state_journal",
+            "loushang.harness.worker.journal",
+        },
         "product_worker_windows_provisioning_base.py": {
             "loushang.harness.worker._windows_provisioning_journal",
         },
         "product_worker_start_gate_recovery.py": {"loushang.harness.worker.journal"},
         "product_worker_windows_provisioning.py": {
+            "loushang.harness.worker._windows_provisioning_journal",
             "loushang.harness.worker._native_profile_bridge",
             "loushang.harness.worker.contracts",
             "loushang.harness.worker.product_activation",

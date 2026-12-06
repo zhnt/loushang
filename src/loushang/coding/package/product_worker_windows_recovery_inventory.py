@@ -15,17 +15,8 @@ from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
 )
-from loushang.harness.plugin_management.records import (
-    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
-)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
-)
-from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1 as WindowsWorkerProvisioningAttemptV1,
-)
-from loushang.harness.worker.activation_state_journal import (
-    _StateRecord as _StateRecord,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_recovery import (
@@ -34,10 +25,6 @@ from loushang.harness.worker.history._windows_recovery import (
     WindowsWorkerAttemptReferenceFields,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import _RecoveryFacts
-from loushang.harness.worker.journal import WorkerAttemptPhase as WorkerAttemptPhase
-from loushang.harness.worker.journal import (
-    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
-)
 
 from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,

@@ -31,17 +31,10 @@ from loushang.harness.worker.payload._records import (
     PayloadReviewMethods,
     PayloadValueTypes,
 )
-from loushang.harness.worker.payload._records import (
-    plan_fields as plan_fields,
-)
-from loushang.harness.worker.payload._records import (
-    unmarked_fields as unmarked_fields,
-)
 from loushang.harness.worker.payload._selected_payload import (
     PendingPayloadMethods,
 )
 from loushang.harness.worker.payload._storage import _DIR_FLAGS as _DIR_FLAGS
-from loushang.harness.worker.payload._storage import _MARKER as _MARKER
 from loushang.harness.worker.payload._storage import (
     _MAX_UNMARKED_DEPTH as _MAX_UNMARKED_DEPTH,
 )

@@ -13,21 +13,12 @@ from loushang.harness.package_product._posix_worker_journals import (
     PosixProductStartGateJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.gated_start import (
-    WorkerNativeProcessIdentityV1 as WorkerNativeProcessIdentityV1,
-)
 from loushang.harness.worker.history._base_codec import (
     history_journal_codec,
     history_record,
 )
 from loushang.harness.worker.history._start_gate import (
-    _DIGEST as _DIGEST,
-)
-from loushang.harness.worker.history._start_gate import (
     _StartGateRecordMethods,
-)
-from loushang.harness.worker.history._start_gate_store import (
-    StartGateHistory as StartGateHistory,
 )
 
 from .product_worker_activation_state_journal import (

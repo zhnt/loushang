@@ -8,9 +8,6 @@ from loushang.coding.package.worker_history_access import (
 from loushang.harness.package_product._posix_worker_journals import (
     PosixProductSupervisorJournal,
 )
-from loushang.harness.worker.history._rooted_supervisor import (
-    RootedSupervisorJournal as RootedSupervisorJournal,
-)
 
 from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 

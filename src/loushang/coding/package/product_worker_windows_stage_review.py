@@ -18,9 +18,6 @@ from loushang.harness.package_product._windows_worker_recovery import (
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_stage_review_wire import (
-    FileIdentity as FileIdentity,
-)
-from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCompleteStageReviewMethods,
 )
 

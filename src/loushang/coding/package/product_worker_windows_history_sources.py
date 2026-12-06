@@ -10,9 +10,6 @@ from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
 )
-from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateSnapshotV1 as PluginDesiredStateSnapshotV1,
-)
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,

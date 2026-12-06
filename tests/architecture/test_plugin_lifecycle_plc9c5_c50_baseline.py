@@ -1042,7 +1042,15 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     }
     # Older trees re-exported the journal through Resume without using it.
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
-    assert coding_worker_consumers - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
+    # These Product bindings may drop their last direct Worker re-export.
+    retired_package_consumers = {
+        CODING_ROOT / "package/product_worker_supervisor_journal.py",
+        CODING_ROOT / "package/product_worker_windows_gc_history.py",
+        CODING_ROOT / "package/product_worker_windows_provisioning.py",
+    }
+    assert (
+        coding_worker_consumers | retired_package_consumers
+    ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_CANARY,
         CODING_APPHOST_PRODUCT,
         CODING_APPHOST_CANARY,

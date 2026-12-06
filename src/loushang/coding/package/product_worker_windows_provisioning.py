@@ -9,9 +9,6 @@ from __future__ import annotations
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerProvisioningAccess,
 )
-from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningStateJournal as WindowsWorkerProvisioningStateJournal,
-)
 
 from .product_worker_policy import coding_worker_session_scope_id
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY

@@ -16,9 +16,6 @@ from loushang.harness.worker.history._snapshot import (
 from loushang.harness.worker.history._snapshot import (
     _stream_fingerprint as _stream_fingerprint,
 )
-from loushang.harness.worker.history._snapshot_io import (
-    SnapshotHistory as SnapshotHistory,
-)
 
 
 @history_record
