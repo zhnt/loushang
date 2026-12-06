@@ -1,5 +1,24 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Package Product 私有数据根与 Windows 恢复
+
+原 `plugin private-data` CLI 和 Windows candidate SDK 继续选择各自的平台入口，
+直接绑定 Harness Package Product 的删除、恢复和过期回收执行器。共享组件持有安装根
+代次、归档编解码、原生回执及历史读取。恢复和过期回收沿用原 Product 离线围栏、
+状态描述符和原生交易，过期回收仍借用 Restore 的交易。Coding 保留备份类型准入、
+操作员策略和平台选择。原记录路径和两套 SDK 导入仍可访问同一实现。
+[安装根与代次](../../../../src/loushang/harness/package_product/_coding_private_installation.py)
+[Windows 恢复交易](../../../../src/loushang/harness/package_product/_coding_windows_private_restore_journal.py)
+[过期回收交易](../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py)
+[Coding CLI 操作员入口](../../../../src/loushang/coding/cli/plugin_private_data.py)
+
+14 个旧模块的 29 个 SDK 导出已对照签名、可解析注解、名义身份及适用的 pickle
+往返。冷启动加载 Harness 执行器时无需导入 Coding。相对 `890d8f9bd`，Coding
+减 1,127 行，Harness 增 1,348 行，生产 Python 净增 221 行。28 条兼容导入映射
+复用现有 SDK 导入器并覆盖旧扁平和组件路径。归属迁移沿用同一个执行体。
+Coding 目录内 31,647 行，目录外归属 521 行，共 32,168 行，比主线少 5,422 行，
+比固定基线少 27,299 行，距目标 17,168 行。
+
 ## Continuity 导入暂存与启动绑定
 
 原 `bind_coding_configured_continuity` 入口继续选择产品 Provider、权限和路径。
