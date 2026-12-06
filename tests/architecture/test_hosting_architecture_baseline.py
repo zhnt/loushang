@@ -699,8 +699,16 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
     assert {
         path.relative_to(apphost).as_posix() for path in apphost.rglob("*.py")
     } - {
+        "integrations/_coding_explicit_canary.py",
+        "integrations/_coding_explicit_composition.py",
+        "integrations/_coding_explicit_product.py",
+        "integrations/_coding_hosted_identity.py",
         "integrations/_continuity_preparation.py",
+        "integrations/_explicit_canary_state.py",
+        "integrations/_fixed_method.py",
+        "integrations/_foreground_application.py",
         "integrations/_foreground_client_control.py",
+        "integrations/_foreground_launch.py",
         "integrations/_foreground_process.py",
         "integrations/_foreground_stdio.py",
         "integrations/_goal_commands.py",
@@ -708,6 +716,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "integrations/_session_projection.py",
         "integrations/resource_tools.py",
         "integrations/user_choice.py",
+        "managed/command_line.py",
     } == {
         "__init__.py",
         "_ownership.py",

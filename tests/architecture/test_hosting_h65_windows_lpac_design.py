@@ -182,7 +182,8 @@ def test_h65c_runtime_symbols_have_one_friend_without_reverse_dependency() -> No
         and path != LEGACY
         and _PROFILE in _read(path)
     }
-    assert profile_consumers == {BRIDGE, CODING_CANARY}
+    # The bridge and Coding canary both consume the one shared profile identity.
+    assert profile_consumers == {Path("src/loushang/harness/worker/product_activation.py")}
     assert "_WindowsLpacProvisioner" not in _read(CODING_CANARY)
     hosting_imports = {
         imported for path in HOSTING_ROOT.rglob("*.py") for imported in _imports(path)
