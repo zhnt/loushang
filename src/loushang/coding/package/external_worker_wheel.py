@@ -1,26 +1,27 @@
-"""Explicit, default-dark Coding Source custody for local Worker Wheels.
-
-Capturing a Wheel only pins its bytes and Product admission inputs. Package
-transaction, Desired State selection, native preparation, and activation are
-separate owners and decisions.
-"""
+"""Compatibility imports for the worker Wheel Source contracts."""
 
 from __future__ import annotations
 
-import re
-from typing import ClassVar
+import re as re
+from typing import ClassVar as ClassVar
 
-from loushang.harness.journal import (
-    JournalCodecError,
-    JournalFileError,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
 )
-from loushang.harness.package_product._local_source_catalog import (
-    _PosixWorkerSourceCatalog,
-    _WindowsWorkerSourceCatalog,
-    _WorkerWheelBindingMethods,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WHEEL_FILENAME as _MAX_WHEEL_FILENAME,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WINDOWS_RECORD_BYTES as _MAX_WINDOWS_RECORD_BYTES,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelBindingV1,
+    CodingExternalWorkerWheelCatalog,
+    CodingExternalWorkerWheelError,
+    _CodingWindowsWorkerWheelSource,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    _CodingWorkerWheelSource as _CodingWorkerWheelSource,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
@@ -29,74 +30,12 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from .builtin_wheel import _product_source_files as _worker_source_files
 from .legacy_windows_receipt import _receipt_io as _worker_receipt_io
 
-_WHEEL_NAME = re.compile(
-    r"(?P<plugin>[a-z][a-z0-9]*)-(?P<version>[0-9]+(?:\.[0-9]+){0,2})-"
-    r"py3-none-(?P<tag>(?:(?:linux|manylinux_[0-9]+_[0-9]+)_x86_64|win_amd64))\.whl\Z"
-)
-_MAX_WHEEL_BYTES = 2 * 1024 * 1024
-_MAX_WHEEL_FILENAME = 180
-_MAX_WINDOWS_RECORD_BYTES = 16 * 1024
 
+class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):
+    """Bind the installed Product native file and receipt providers."""
 
-class CodingExternalWorkerWheelError(RuntimeError):
-    """Worker Wheel Source custody or binding could not be proved."""
-
-
-@compatibility_record
-class CodingExternalWorkerWheelBindingV1(_WorkerWheelBindingMethods):
-    _wheel_name: ClassVar[re.Pattern[str]] = _WHEEL_NAME
-    _max_wheel_filename: ClassVar[int] = _MAX_WHEEL_FILENAME
-
-
-class _CodingWorkerWheelSource:
-    """One inert Worker Wheel binding policy for both native catalogs."""
-
-    _record_type = CodingExternalWorkerWheelBindingV1
-    _product_id = "coding"
-    _error_factory = CodingExternalWorkerWheelError
-
-    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
-
-
-class CodingExternalWorkerWheelCatalog(
-    _CodingWorkerWheelSource,
-    _PosixWorkerSourceCatalog[CodingExternalWorkerWheelBindingV1]
-):
-    """Pin explicit Linux Worker candidates under a fenced Product Source."""
-
-    _label = "External Worker"
-    _product_journal_name = "external-worker-wheel-bindings.jsonl"
-    _source_label = "External Worker Wheel"
-    _read_errors = (
-        JournalFileError,
-        JournalCodecError,
-        OSError,
-        TypeError,
-        UnicodeError,
-        ValueError,
-    )
-
-
-class CodingWindowsExternalWorkerWheelCatalog(
-    _CodingWorkerWheelSource,
-    _WindowsWorkerSourceCatalog[CodingExternalWorkerWheelBindingV1]
-):
-    """Pin inert Worker candidates in immutable Windows Product receipts.
-
-    Every revision has one native, ACL-verified receipt. Bounded sequential
-    reads refuse gaps and partial stages; no path-based append is trusted as a
-    Windows catalog authority.
-    """
-
-    _label = "Windows Worker"
-    _source_label = "Windows Worker Wheel"
     _receipt_io = _worker_receipt_io
     _source_files = _worker_source_files
-    _receipt_write_maximum = 4 * 1024 * 1024
-    _publication_label = "external Worker"
-
-    def _max_record_bytes(self) -> int:
-        return _MAX_WINDOWS_RECORD_BYTES
 
 
 __all__ = [

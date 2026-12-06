@@ -37,6 +37,20 @@ from loushang.harness.package_product._application_runtime import (
     open_fenced_product_application,
     open_fenced_product_management_state,
 )
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelBindingV1,
+    CodingExternalDependencyWheelBindingV1,
+    CodingExternalWorkerWheelBindingV1,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDependencyWheelCatalog as CodingExternalDependencyWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     FreshProductInputs,
 )
@@ -75,24 +89,6 @@ from .epoch_layout import (
 )
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
-from .external_data_wheel import (
-    CodingExternalDataWheelBindingV1,
-)
-from .external_data_wheel import (
-    CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
-)
-from .external_dependency_wheel import (
-    CodingExternalDependencyWheelBindingV1,
-)
-from .external_dependency_wheel import (
-    CodingExternalDependencyWheelCatalog as CodingExternalDependencyWheelCatalog,
-)
-from .external_worker_wheel import (
-    CodingExternalWorkerWheelBindingV1,
-)
-from .external_worker_wheel import (
-    CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
 )
 from .external_worker_wheel import (
     CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,

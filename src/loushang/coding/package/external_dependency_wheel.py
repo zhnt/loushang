@@ -1,65 +1,26 @@
-"""Fenced, inert custody for exact local dependency Wheel Sources.
-
-This catalog only pins bytes for Product resolution. It grants no Plugin root
-admission, Resource consumption, or executable authority.
-"""
+"""Compatibility imports for the dependency Wheel Source contracts."""
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar as ClassVar
 
-from loushang.harness.package_product._local_source_catalog import (
-    _DependencyWheelBindingMethods,
-    _DependencyWheelSourceCatalog,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _DIRECTORY as _DIRECTORY,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    compatibility_record,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _INSPECTION_BUDGET as _INSPECTION_BUDGET,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
-    PackageInspectionBudgetV1,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
 )
-
-_MAX_WHEEL_BYTES = 2 * 1024 * 1024
-_MAX_WHEEL_FILENAME = 180
-_DIRECTORY = "dependencies"
-_INSPECTION_BUDGET = PackageInspectionBudgetV1(
-    max_entries=128,
-    max_total_expanded_bytes=4 * 1024 * 1024,
-    max_entry_expanded_bytes=2 * 1024 * 1024,
-    max_path_length=512,
-    max_path_components=32,
-    max_metadata_bytes=128 * 1024,
-    max_wall_time_ms=5000,
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WHEEL_FILENAME as _MAX_WHEEL_FILENAME,
 )
-
-
-class CodingExternalDependencyWheelError(RuntimeError):
-    """Dependency Source custody or its durable binding could not be proved."""
-
-
-@compatibility_record
-class CodingExternalDependencyWheelBindingV1(_DependencyWheelBindingMethods):
-    _binding_label = "Dependency Wheel"
-    _dependency_directory: ClassVar[str] = _DIRECTORY
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
-
-
-class CodingExternalDependencyWheelCatalog(
-    _DependencyWheelSourceCatalog[CodingExternalDependencyWheelBindingV1]
-):
-    """Append-only exact dependency Sources under one fenced Product namespace."""
-
-    _label = "Dependency Wheel"
-    _error_factory = CodingExternalDependencyWheelError
-
-    _source_label = "Dependency Wheel"
-    _product_id = "coding"
-    _product_journal_name = "external-dependency-wheel-bindings.jsonl"
-
-    _record_type = CodingExternalDependencyWheelBindingV1
-    _inspection_budget = _INSPECTION_BUDGET
-    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
-
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingExternalDependencyWheelBindingV1,
+    CodingExternalDependencyWheelCatalog,
+    CodingExternalDependencyWheelError,
+)
 
 __all__ = [
     "CodingExternalDependencyWheelBindingV1",
