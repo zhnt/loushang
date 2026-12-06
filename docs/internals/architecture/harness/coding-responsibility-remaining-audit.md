@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 原生发行物审查、批准、安装及读回
+
+原 Linux Worker CLI 和 Windows 候选 CLI 直接调用 Harness Package Product 的
+发行物审查、批准和安装入口。运行时从同一组件重新读取原生闭包，现有批准 Journal
+继续持有决策代次与撤销，原生安装继续校验保存的 Wheel 和当前宿主材料。Coding
+保留 Worker 选择、产品准入和激活策略。旧扁平和组件 SDK 路径指向同一对象。
+[Linux 已安装发行物读者](../../../../src/loushang/harness/package_product/_coding_worker_installed_native.py)
+[Windows 发行物审查](../../../../src/loushang/harness/package_product/_coding_worker_windows_backend_release.py)
+[Windows 原生安装与重开](../../../../src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py)
+
+迁移前后相同的 245 项候选检查、DTO、批准与读者合同全部通过。修复了通过组件路径
+首次导入时旧类型注解无法解析的问题，并保留冻结 pickle。相对 `07f8b2120`，
+Coding 减 565 行、Harness 增 651 行，生产 Python 净增 86 行。与上一批旧安装
+迁移合计 Coding 减 1,423 行。目录内 30,224 行，加目录外 521 行共 30,745 行，
+比主线少 6,845 行，比固定基线少 28,722 行，距目标 15,745 行。
+
 ## 已部署旧安装的审查、接纳与快照重放证据
 
 原 Package Cutover CLI 读取第一道围栏下的不可变快照。Harness Package Product
