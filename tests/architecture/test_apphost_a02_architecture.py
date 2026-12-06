@@ -157,10 +157,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
     session_projection = "loushang.apphost.integrations._session_projection"
     optional_execution_consumers = {
         path for path in apphost_consumers
-        if path in {
-            Path('src/loushang/coding/hosted/_execution_work.py'),
-            Path('src/loushang/coding/hosted/resume.py'),
-        }
+        if path == Path('src/loushang/coding/hosted/resume.py')
         and (
             {
                 imported for imported in resolved_imports(path)
@@ -180,16 +177,11 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
                     "loushang.apphost.integrations.resource_tools.HostReferencePolicy",
                     "loushang.apphost.integrations.resource_tools.bind_hosted_session_tools",
                 }
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else set()
             )
         ) <= {
             execution_work,
-            execution_work + (
-                "._HostedResumeInputExecutionWork"
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else "._HostedPromptExecutionWork"
-            ),
+            execution_work + "._HostedResumeInputExecutionWork",
+            execution_work + ".read_interactive_goal_recovery",
         }
     }
     # The execution adapter supplies these projections. Its Product subclasses
@@ -239,6 +231,8 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/canary.py'),
         Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
+        Path('src/loushang/coding/resume/subject.py'),
+        Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
         Path('src/loushang/coding/hosted/method_application.py'),

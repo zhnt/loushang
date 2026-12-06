@@ -718,10 +718,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
     resource_tools = "loushang.apphost.integrations.resource_tools"
     optional_execution_consumers = {
         path for path in reverse_apphost_consumers
-        if path in {
-            Path('src/loushang/coding/hosted/_execution_work.py'),
-            Path('src/loushang/coding/hosted/resume.py'),
-        }
+        if path == Path('src/loushang/coding/hosted/resume.py')
         and (
             {
                 imported for imported in resolved_imports(path)
@@ -740,21 +737,18 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                 }
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else set()
             )
         ) <= {
             execution_work,
-            execution_work + (
-                "._HostedResumeInputExecutionWork"
-                if path == Path('src/loushang/coding/hosted/resume.py')
-                else "._HostedPromptExecutionWork"
-            ),
+            execution_work + "._HostedResumeInputExecutionWork",
+            execution_work + ".read_interactive_goal_recovery",
         }
     }
     shared_work = {
         "resume.py": ("session_control", {"_HostedDeferredSession", "_HostedResumeActivation"}),
-        "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
+        "method.py": ("session_control", {
+            "_HostedFixedMethodExecution", "MethodInvocation", "MethodPrompt",
+        }),
         "_goal_config.py": (
             "_foreground_launch",
             {
@@ -781,7 +775,10 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         } <= {
             shared_work[path.name][0],
             *(f"{shared_work[path.name][0]}.{symbol}" for symbol in shared_work[path.name][1]),
-        }
+        } | (
+            {"_foreground_application", "_foreground_application._bind_hosted_execution_profile"}
+            if path.name in {"method.py", "goal.py"} else set()
+        )
     }
     assert reverse_apphost_consumers - optional_execution_consumers - optional_work == {
         Path('src/loushang/coding/hosted/client_settings.py'),
@@ -791,6 +788,8 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path('src/loushang/coding/hosted/canary.py'),
         Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
+        Path('src/loushang/coding/resume/subject.py'),
+        Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicitly selected Method application composition.
         Path('src/loushang/coding/hosted/method_application.py'),
