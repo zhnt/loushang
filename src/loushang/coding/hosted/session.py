@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
@@ -22,7 +21,6 @@ from loushang.apphost.integrations._session_projection import (
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.appserver.protocol import SessionIdentityV1
-from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     hold_ordinary_coding_session_factory,
@@ -31,6 +29,7 @@ from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
+from loushang.coding.hosted._execution_work import CodingExecutionWorkV1
 from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
@@ -55,7 +54,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
 from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
@@ -112,6 +110,7 @@ class CodingRealHostedSessionV1(
     _resume_input_unavailable = CodingHostedCatalogError
     _user_choice_type = HostedUserChoice
     _execution_claimed_message = "Coding Session already has an execution owner"
+    _prompt_execution_type = CodingExecutionWorkV1
 
     def __init__(
         self,
@@ -129,20 +128,6 @@ class CodingRealHostedSessionV1(
             resource_access=resource_access,
             resource_transcript=lambda current: current._coding_session_manager,
         )
-
-    def create_execution_work(
-        self, text: str, cancel_requested: Callable[[], bool],
-        images: list[ImagePart] | None = None,
-        input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> ExecutionWorkV1:
-        from loushang.coding.hosted._execution_work import CodingExecutionWorkV1
-
-        return CodingExecutionWorkV1(
-            self._session, text, cancel_requested, images=images, input_metadata=input_metadata,
-            start_title=self.start_title_if_unnamed,
-            wait_for_title=self.wait_for_title,
-        )
-
 
 class CodingRealHostedSessionFactoryV1:
     """Trusted outer configuration; no remote module, model or factory names."""

@@ -130,6 +130,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/continuity.py"),
         Path("src/loushang/apphost/foreground.py"),
         Path("src/loushang/apphost/integrations/session_control.py"),
+        Path("src/loushang/apphost/integrations/_session_projection.py"),
         Path("src/loushang/apphost/integrations/_foreground_launch.py"),
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
@@ -137,7 +138,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
         Path('src/loushang/coding/hosted/resume.py'),
-        Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_execution_work.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # Exact current-subject guard extracted from that same execution owner.
