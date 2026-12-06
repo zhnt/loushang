@@ -164,7 +164,9 @@ from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
-from loushang.harness.session.model_call import SessionModelCallCapabilityConsumer
+from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
+)
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
@@ -410,6 +412,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             read_capabilities=lambda: self._coding_capability_plugin_assembly,
             base_plugin_id="coding.base",
             product_label="Coding",
+            publish_access=self._capture_lsp_access,
         )
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
@@ -502,22 +505,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 
-    async def _ensure_session_graph_prepared(
-        self,
-    ) -> SessionModelCallCapabilityConsumer:
-        assembly = self._coding_capability_plugin_assembly
-        prepare = super()._ensure_session_graph_prepared
-        if assembly is None:
-            return await prepare()
-        return await assembly.prepare_graph_with_evidence(
-            prepare, partial(self._capture_lsp_access, assembly)
-        )
-
     def _capture_lsp_access(
-        self, assembly: CodingCapabilityPluginCompositionAssembly
+        self, assembly: _PublishedCapabilityComposition
     ) -> None:
         if (
-            assembly.tool_owner_for("coding.lsp.default") is not None
+            assembly.tool_owners.get("coding.lsp.default") is not None
             and self._coding_lsp_plugin_capture is None
         ):
             capture = self._capability_graph_runtime.capture(

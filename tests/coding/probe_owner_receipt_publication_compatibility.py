@@ -372,7 +372,7 @@ class Scenario:
 
     def publication(self, kind):
         return object.__getattribute__(
-            self.session, f"_coding_{kind}_owner_publication"
+            self.session, f"_{kind}_owner_publication"
         )
 
     def state(self, label):

@@ -494,6 +494,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None
     _read_profile_base: Callable[[], _SessionBasePluginEvidence | None]
     _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None]
+    _publish_profile_access: Callable[[_PublishedCapabilityComposition], None] | None = None
     _sandbox_runtime: SandboxExecutionRuntime | None
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
@@ -1753,10 +1754,12 @@ class AgentProductSession(AgentSessionAdapterMixin):
         read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
         base_plugin_id: str,
         product_label: str,
+        publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
     ) -> tuple[_OwnerPublicationHooks, ...]:
         """Use the same publication records for graph startup and retirement."""
         self._read_profile_base = read_base
         self._read_profile_capabilities = read_capabilities
+        self._publish_profile_access = publish_access
         self._base_owner_publication = _single_owner_publication(
             read_base, plugin_id=base_plugin_id,
             missing_candidate_message=f"{product_label} base Resource owner generation is not mounted",
@@ -2171,9 +2174,19 @@ class AgentProductSession(AgentSessionAdapterMixin):
     async def _ensure_session_graph_prepared(
         self,
     ) -> SessionModelCallCapabilityConsumer:
-        return await self._prepare_candidate_session_graph(
-            require_current_admission=self._require_execution_preparation_available,
-        )
+        async def prepare() -> SessionModelCallCapabilityConsumer:
+            return await self._prepare_candidate_session_graph(
+                require_current_admission=self._require_execution_preparation_available,
+            )
+
+        publish_access = self._publish_profile_access
+        if publish_access is not None:
+            assembly = self._read_profile_capabilities()
+            if assembly is not None:
+                return await assembly.prepare_graph_with_evidence(
+                    prepare, lambda: publish_access(assembly),
+                )
+        return await prepare()
 
     def require_current_capability_component_activations(self) -> None:
         """Check original published component uses, independently of callers.
