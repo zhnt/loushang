@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from loushang.harness.sdk_surface import SdkModuleImports, install_sdk_module_imports
+from loushang.harness.sdk_surface import (
+    SdkModuleFacade,
+    SdkModuleImports,
+    install_sdk_module_imports,
+)
 
 from ._compat.package_facades import PACKAGE_FACADES
 from ._compat.plugin_facades import PLUGIN_LIFECYCLE_FACADE
@@ -37,5 +41,19 @@ def install() -> SdkModuleImports:
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
+            "loushang.coding.hosted.resources": SdkModuleFacade(
+                "Compatibility imports for hosted Session resource access.",
+                (("loushang.apphost.integrations.resource_access", (
+                    "SUBMISSION_DIGEST", "SUBMISSION_ID", "HostedResourceAccess",
+                    "image_ids", "record_resource_ids",
+                )),),
+            ),
+            "loushang.coding.hosted.resource_tools": SdkModuleFacade(
+                "Compatibility imports for hosted Session resource tools.",
+                (("loushang.apphost.integrations.resource_tools", (
+                    "HOST_RESOURCE_TOOLS", "SESSION_FILES", "HostReferencePolicy",
+                    "hosted_resource_tools", "original_workspace_tool", "session_files_tool",
+                )),),
+            ),
         },
     )
