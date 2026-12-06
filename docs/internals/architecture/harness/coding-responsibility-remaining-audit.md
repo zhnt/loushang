@@ -1,5 +1,25 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Plugin 进程启动标识与 Session 租约
+
+普通 Session 构造、配置式 Continuity 与管理 CLI 共用 Session Plugin Lifecycle 的
+进程启动标识、启动租约、成员策略和 Host 退役策略。配置式 Continuity 与 CLI
+直接取得同一启动对象。继续复用 Package Product 的启动租约恢复和持久化实现。
+Coding 提供首次启用的产品准入、策略、会话名义类型和现行 SDK 入口。
+[共享进程与成员状态](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_owner_generations.py)
+[产品生命周期入口](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+
+相对 `ba01a5d9e`，Coding 减 36 行，Harness 增 53 行，系统生产 Python 净增
+17 行。三个原私有绑定名称继续导出既有对象，旧路径无需新模块；本批迁移了
+原启动绑定的唯一执行体。Coding 目录内 29,703 行，加目录外 521 行共 30,224 行，
+比固定基线少 29,243 行，距目标 15,224 行。
+
+相同的 7 项生产入口用例在迁移前后通过，覆盖进程互斥与重试、最后租约释放、
+启动锁故障、显式准备，以及 Continuity 和 CLI 的管理启动清理。现有 10 项
+PLC9A1 架构回归通过。19 项成对观察一致，包括两套导入、可解析注解、
+原有未解析注解、签名、字段、适用的 pickle 和共享启动对象。冷导入共享执行体
+无需加载 Coding。Windows 原生证据及 P1–P4 整体验收仍待完成。
+
 ## POSIX 插件私有归档、删除、恢复与回收
 
 原 `plugin private-data` CLI 和备份 SDK 调用 Harness Package Product 的
