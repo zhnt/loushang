@@ -142,6 +142,9 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
     }
     hosted_contract_values = {
+        APPHOST / "integrations/_coding_hosted_identity.py": {
+            "protocol": {"SessionIdentityV1", "SessionScopeV1"},
+        },
         APPHOST / "integrations/_foreground_launch.py": {
             "protocol": {"MuxSelectorV1"},
             "protocol.connection_profile": {"AppConnectionProfileV1", "_stdio_connection_profile"},
