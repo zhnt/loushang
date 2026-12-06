@@ -15,7 +15,6 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCandidate,
     _ManagedCanonicalTranscriptCatalogMethods,
 )
-from loushang.appserver.protocol import SessionScopeV1
 from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
@@ -46,12 +45,14 @@ class CodingManagedSessionCatalogV1(
     def __init__(self, *, session_root: Path, workspace: Path, initialize_session_root: bool = False,
                  store_state_root: Path | None = None, workspace_id: str | None = None,
                  historical_origin: bool = False) -> None:
-        self._initialize_managed_store(
-            store_state_root, initialize_session_root=initialize_session_root
+        scopes = self._prepare_managed_scopes(
+            session_root=session_root, workspace=workspace,
+            initialize_session_root=initialize_session_root, store_state_root=store_state_root,
+            workspace_id=workspace_id, historical_origin=historical_origin, make_scope=CodingHostedScopeV1,
         )
-        super().__init__(tuple(
-            CodingHostedScopeV1(scope, session_root, workspace, workspace_id=workspace_id, historical_origin=historical_origin)
-            for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
-        ), owned_transcripts=True, store_state_root=store_state_root, store_root_observed=self._root_observed)
+        super().__init__(
+            scopes, owned_transcripts=True, store_state_root=store_state_root,
+            store_root_observed=self._root_observed,
+        )
 
 __all__ = ["CodingManagedSessionCatalogV1"]
