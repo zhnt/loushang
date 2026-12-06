@@ -18,12 +18,16 @@ from loushang.apphost.integrations.session_product import (
     _HostedWorkerBindingFacts,
     _HostedWorkerProductFactory,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.hosted._worker_canary import CodingProductWorkerCanaryStatusV1
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker import ProductWorkerActivationReceiptV1
+from loushang.harness.worker._coding_canary_status import (
+    CodingProductWorkerCanaryStatusV1,
+)
 from loushang.harness.worker._product_attempt_lifecycle import (
     _BoundProductWorkerAttempt,
 )
+
+CODING_PRODUCT_ID = "coding"
 
 CODING_APPHOST_PRODUCT_JOIN_VERSION = 1
 
@@ -146,3 +150,15 @@ __all__ = [
     "CodingAppHostWorkerAttemptV1",
     "coding_apphost_product_registration",
 ]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingAppHostProductError,
+    CodingAppHostWorkerAttemptV1,
+    CodingAppHostWorkerAttemptFactoryV1,
+    CodingAppHostProductBindingV1,
+    CodingAppHostProductFactoryV1,
+    coding_apphost_product_registration,
+):
+    _restore_identity(_value, __name__, "loushang.coding.apphost_product", _seen)

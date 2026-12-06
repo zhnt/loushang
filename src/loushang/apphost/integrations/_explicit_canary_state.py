@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import FunctionalJournalRecordCodec, JournalRecordCodec
 from loushang.harness.journal._private_operations import (
     _SELECTION_RECORD_VERSION as CODING_APPHOST_CANARY_CONTROL_VERSION,
@@ -194,3 +195,19 @@ for _legacy_module, _values in (
     _seen: set[int] = set()
     for _value in _values:
         _restore_identity(_value, __name__, _legacy_module, _seen)
+
+
+def default_coding_apphost_canary_control_path(
+    *,
+    platform_paths: PlatformPaths | None = None,
+) -> Path:
+    paths = platform_paths or resolve_platform_paths()
+    return paths.state / "products" / "coding" / "apphost-explicit-canary-control.jsonl"
+
+
+_restore_identity(
+    default_coding_apphost_canary_control_path,
+    __name__,
+    "loushang.coding._apphost_canary_control",
+    set(),
+)

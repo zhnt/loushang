@@ -27,8 +27,6 @@ NAMES = {
     'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
     'loushang.coding.app_tunnel': 'loushang.coding.hosted.tunnel',
     'loushang.coding.apphost_canary': 'loushang.coding.hosted.canary',
-    'loushang.coding.apphost_composition': 'loushang.coding.hosted.composition',
-    'loushang.coding.apphost_product': 'loushang.coding.hosted.product',
     'loushang.coding.appservice_adapter': 'loushang.coding.hosted.service_adapter',
     'loushang.coding.bootstrap': 'loushang.coding.composition.bootstrap',
     'loushang.coding.capabilities': 'loushang.coding.composition.capabilities',
@@ -98,6 +96,10 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.apphost_product': 'loushang.apphost.integrations._coding_explicit_product',
+    'loushang.coding.hosted.product': 'loushang.apphost.integrations._coding_explicit_product',
+    'loushang.coding.apphost_composition': 'loushang.apphost.integrations._coding_explicit_composition',
+    'loushang.coding.hosted.composition': 'loushang.apphost.integrations._coding_explicit_composition',
     'loushang.coding.resume_model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
     'loushang.coding.resume.model_outcome': 'loushang.harness.session._coding_resume_model_outcome',
     'loushang.coding.package.product_worker_windows_c5_base': 'loushang.harness.package_product._coding_windows_worker_c5_base',

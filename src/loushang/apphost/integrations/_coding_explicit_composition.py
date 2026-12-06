@@ -21,6 +21,11 @@ from loushang.apphost._ownership import (
     _ExplicitProductAppHostLifecycle,
     _validate_explicit_product_ports,
 )
+from loushang.apphost.integrations._coding_explicit_product import (
+    CodingAppHostProductFactoryV1,
+    CodingAppHostWorkerAttemptFactoryV1,
+    coding_apphost_product_registration,
+)
 from loushang.apphost.integrations._explicit_canary_state import (
     CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS,
     CODING_APPHOST_ROLLBACK_REPORT_VERSION,
@@ -33,13 +38,10 @@ from loushang.apphost.integrations._explicit_canary_state import (
 from loushang.apphost.integrations._explicit_canary_state import (
     CodingAppHostSettlementPhase as CodingAppHostSettlementPhase,
 )
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.coding.hosted.product import (
-    CodingAppHostProductFactoryV1,
-    CodingAppHostWorkerAttemptFactoryV1,
-    coding_apphost_product_registration,
-)
 from loushang.harness.runtime import await_owned_task as _await_owned_task
+from loushang.harness.sdk_surface import _restore_identity
+
+CODING_PRODUCT_ID = "coding"
 
 CODING_APPHOST_COMPOSITION_VERSION = 1
 
@@ -206,3 +208,15 @@ __all__ = [
     "CodingAppHostSettlementReportV1",
     "create_coding_apphost_composition",
 ]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingAppHostCompositionError,
+    CodingAppHostCompositionActivationV1,
+    CodingAppHostRollbackControlV1,
+    CodingAppHostCompositionRequestV1,
+    CodingAppHostCompositionV1,
+    create_coding_apphost_composition,
+):
+    _restore_identity(_value, __name__, "loushang.coding.apphost_composition", _seen)
