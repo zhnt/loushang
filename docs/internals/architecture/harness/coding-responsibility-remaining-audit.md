@@ -1,5 +1,24 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Arch 私有数据记录和恢复日志
+
+POSIX 与 Windows 的备份、删除、恢复和归档过期从原 CLI、SDK 的路径进入。
+Harness Plugin Management 用现有的快照、归档和日志实现持有持久记录类型及
+编解码。POSIX 的恢复、恢复确认、归档过期 Journal 和归档读回也直接使用该
+组件。Windows 原生事务沿用已绑定的 Product offline gate、状态句柄和原锁序。
+Coding 提供安装范围、产品准入以及预览和执行的绑定。
+[私有数据记录与日志](../../../../src/loushang/harness/plugin_management/_arch_private_data_records.py)
+[POSIX SDK](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+[Windows SDK](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+
+相对 `055443c52`，迁移和兼容调整后 Coding 净减 310 行，Harness 增 462 行，
+系统生产 Python 净增 152 行。原路径兼容使用同一对象，两个 SDK 的生产代码
+直接引用共享定义。先加载 Harness 的前后对照通过，核对 25 个对象的名义身份、
+签名、运行时注解、dataclass 字段及 pickle 往返。保留原数据合同和错误映射。
+Coding 目录内 35,917 行，目录外归属 521 行，合计 36,438 行。
+较 `87a5e82bf` 的 main 减少 1,152 行，较固定基线减少 23,029 行，
+距 15,000 行目标还差 21,438 行。
+
 ## Worker 载荷、原生定位与登记修复记录
 
 普通 Linux 和 Windows Worker 待处理操作、历史证据验证及启动门控恢复直接
