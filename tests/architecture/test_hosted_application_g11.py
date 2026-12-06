@@ -132,6 +132,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/integrations/session_control.py"),
         Path("src/loushang/apphost/integrations/_session_projection.py"),
         Path("src/loushang/apphost/integrations/_foreground_launch.py"),
+        Path("src/loushang/apphost/integrations/_coding_launch.py"),
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
