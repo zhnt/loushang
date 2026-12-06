@@ -30,6 +30,7 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -52,7 +53,6 @@ from loushang.harness.worker.product_facts import (
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 from .product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
     CodingWorkerNativeLaunchMaterialV1,
@@ -90,7 +90,7 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
         super().__init__(
             path,
             access=access,
-            history_reader=_retained_snapshot_reader(),
+            history_reader=_CODING_HISTORY_READER,
             error_type=CodingWorkerReceiptError,
         )
 

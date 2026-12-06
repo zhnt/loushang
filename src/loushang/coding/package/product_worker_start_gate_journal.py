@@ -16,6 +16,7 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import (
     history_journal_codec,
 )
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,
 )
@@ -23,7 +24,6 @@ from loushang.harness.worker.history._start_gate import (
 from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
 )
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 
 class CodingWorkerStartGateJournalError(WorkerOperationError):
@@ -50,7 +50,7 @@ class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStar
     _candidate_required = "Coding Worker candidate Product owner is required"
     _gate_error = CodingWorkerStartGateJournalError
     _activation_type = CodingProductWorkerActivationStateJournal
-    _reader_for_product = staticmethod(_retained_snapshot_reader)
+    _retained_history_reader = _CODING_HISTORY_READER
 
 
 __all__ = [

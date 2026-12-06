@@ -32,7 +32,7 @@ class PosixProductStartGateJournal(StartGateHistory[_GateRecordT]):
     _product_label: str
     _gate_error: type[RuntimeError]
     _candidate_required: str
-    _reader_for_product: Callable[[], RetainedHistoryReader]
+    _retained_history_reader: RetainedHistoryReader
     _activation_type: Callable[[Path], SegmentedActivationJournal]
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
@@ -43,7 +43,7 @@ class PosixProductStartGateJournal(StartGateHistory[_GateRecordT]):
         self._product = product
         super().__init__(
             access.state_root / "worker-start-gates.jsonl", access=access,
-            history_reader=self._reader_for_product(), error_type=self._gate_error,
+            history_reader=self._retained_history_reader, error_type=self._gate_error,
         )
 
     def _require_append_admission(self) -> None:
@@ -59,7 +59,7 @@ class PosixProductSupervisorJournal(RootedSupervisorJournal):
 
     _product_id: str
     _product_label: str
-    _reader_for_product: Callable[[], RetainedHistoryReader]
+    _retained_history_reader: RetainedHistoryReader
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         if os.name != "posix":
@@ -70,7 +70,7 @@ class PosixProductSupervisorJournal(RootedSupervisorJournal):
         )
         super().__init__(
             access.state_root / "worker-supervisor.jsonl", access=access,
-            history_reader=self._reader_for_product(),
+            history_reader=self._retained_history_reader,
         )
 
     @classmethod

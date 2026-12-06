@@ -9,8 +9,7 @@ from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 
 
 class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
@@ -18,7 +17,7 @@ class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
         self, path: Path, *, scope_id: str | None = None, store_id: str | None = None
     ) -> None:
         super().__init__(
-            path, scope_id=scope_id, store_id=store_id, history_reader=_retained_snapshot_reader()
+            path, scope_id=scope_id, store_id=store_id, history_reader=_CODING_HISTORY_READER
         )
 
     def retained_attempts_read_only(

@@ -44,7 +44,7 @@ _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotMethods)
 @dataclass(frozen=True, slots=True)
 class SnapshotHistory(Generic[_SnapshotT]):
     snapshot_type: type[_SnapshotT]
-    reader: Callable[[], RetainedHistoryReader]
+    reader: RetainedHistoryReader
     max_segment_bytes: int = _MAX_SEGMENT_BYTES
     max_manifest_bytes: int = _MAX_MANIFEST_BYTES
 
@@ -77,11 +77,10 @@ class SnapshotHistory(Generic[_SnapshotT]):
         self, rooted: RootedFile, *, stem: str
     ) -> tuple[_SnapshotT, bytes]:
         """Reconstruct a full snapshot only after V2 proves deleted generations."""
-        reader = self.reader()
         rooted.sibling(stem + ".jsonl.lock").acquire_lock(
             exclusive=False, suffix="", create=False
         )
-        retained = reader.read(rooted, stem=stem)
+        retained = self.reader.read(rooted, stem=stem)
         manifest = CodingWorkerSegmentManifestV1.from_bytes(
             rooted.sibling(stem + ".segments.json").read_bytes(
                 max_bytes=self.max_manifest_bytes

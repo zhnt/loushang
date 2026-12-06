@@ -22,9 +22,8 @@ from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInRetentionProjectionV1,
 )
 from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.product_facts import CodingWorkerOptInV1
-
-from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 _STEM = "worker-opt-in"
 
@@ -53,7 +52,7 @@ class CodingWorkerOptInJournal(
             scope_id=scope_id,
             gc_gate=gc_gate,
             store_id=store_id,
-            history_reader=_retained_snapshot_reader(),
+            history_reader=_CODING_HISTORY_READER,
             projection_type=CodingWorkerOptInRetentionProjectionV1,
             error_type=CodingWorkerOptInJournalError,
         )
