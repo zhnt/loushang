@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 普通启动与首条 Resume 输入的批准目录
+
+Harness Approval 持有会话批准目录的稳定身份与原生准备。普通启动、首次 Resume
+输入和后续交接走同一目录计算；Harness Session 在首输入确认时准备目录后调用原
+Definition 与 Component 日志校验。产品仍提供受审批准入和 Capability 集合。
+现有 POSIX 私有权限、Windows 私有子目录、无 Plugin 分支和原结清先后顺序沿用。
+[原生批准目录及日志](../../../../src/loushang/harness/approval/_plugin_resume_parents.py)
+[首输入结清](../../../../src/loushang/harness/session/_resume_continuation.py)
+
+相对 `b8f6ef8be`，Coding 减 33 行、Harness 增 49 行、生产 Python 净增 16 行。
+两条旧函数导入通过 6 行显式重导出保留同一实现，删除 Coding 的目录准备与结清包装。
+目录内 29,670 行，加目录外 521 行共 30,191 行，较固定基线少 29,276 行，距目标
+15,191 行。两套导入的名义身份、签名、注解、pickle 和固定会话相对路径一致。
+六个模块的定向类型检查通过，Harness Approval 冷导入无需加载 Coding。基线与
+候选的首输入、批准日志与受控 Windows 回归正在运行，原生 Windows 尚待验证。
+
 ## Plugin 进程启动标识与 Session 租约
 
 普通 Session 构造、配置式 Continuity 与管理 CLI 共用 Session Plugin Lifecycle 的
