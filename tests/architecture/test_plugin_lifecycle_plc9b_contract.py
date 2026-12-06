@@ -2271,7 +2271,10 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             pass
         elif path.is_relative_to(Path("src/loushang/harness/resources/packages")):
             assert path.name.startswith("product_"), path
-        elif path == Path("src/loushang/harness/plugin_authoring/data_wheel_validation.py"):
+        elif path in {
+            Path("src/loushang/harness/plugin_authoring/data_wheel_validation.py"),
+            Path("src/loushang/plugin/_coding_data_wheel_validation.py"),
+        }:
             # P0's inert author verifier may inspect Wheel bytes, never own
             # the package lifecycle or desired-state transition authority.
             tree = ast.parse(_source(path), filename=str(path))
