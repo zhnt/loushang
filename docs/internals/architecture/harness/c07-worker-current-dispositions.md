@@ -24,7 +24,7 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 
 | 文件 | 行 | SHA | 直接共享组件 | Coding 保留边界 | 下一处置／限制 |
 | --- | ---: | --- | --- | --- | --- |
-| [_worker_history_access.py](../../../../src/loushang/coding/package/worker_history_access.py) | 11 | `0f45e3434d1d` | [package_product._worker_history_access](../../../../src/loushang/harness/package_product/_worker_history_access.py) | 两平台历史访问的旧私有名称；实际适配已归 Package Product，字段/slots/旧 pickle 已验证 | 同一共享适配已接通；238项真实消费者通过，保留旧私有查找，完整本地检查通过，原生平台待验证 |
+| `_worker_history_access.py`（已删除） | 11 | `0f45e3434d1d` | [package_product._worker_history_access](../../../../src/loushang/harness/package_product/_worker_history_access.py) | 两平台历史访问的旧私有名称；实际适配已归 Package Product，字段/slots/旧 pickle 已验证 | 共享适配接通时有 238 项真实消费者通过。旧私有查找已在 `e976666fb` 退出，原生平台待验证 |
 | [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/worker_preparation_inputs.py) | 184 | `c85b74ad1539` | [session._worker_provider](../../../../src/loushang/harness/session/_worker_provider.py)、[worker.capability_query](../../../../src/loushang/harness/worker/capability_query.py)、[worker.contracts](../../../../src/loushang/harness/worker/contracts.py) | Coding 查询政策与十三处原组件 Profile 绑定；六个临时适配类已退出 | 六类已退出；保留查询政策/Profile，完整本地检查通过，原生平台待验证 |
 | [package_product_worker_activation_base_v2.py](../../../../src/loushang/coding/package/product_worker_activation_base_v2.py) | 32 | `0a6180fdfc03` | [worker.activation_state_journal](../../../../src/loushang/harness/worker/activation_state_journal.py)、[worker.history._activation_base](../../../../src/loushang/harness/worker/history/_activation_base.py) | C5 V2 回放和语义 base 名义字段、历史 wire Profile | 名义/wire/字段兼容保留；通用值方法已共享，字段/压行不计机制迁移 |
 | [package_product_worker_activation_history.py](../../../../src/loushang/coding/package/product_worker_activation_history.py) | 50 | `0f504cab7331` | [worker.activation_state_journal](../../../../src/loushang/harness/worker/activation_state_journal.py)、[worker.history._activation](../../../../src/loushang/harness/worker/history/_activation.py) | retained attempt 名义字段及公开历史入口 | 保留本行具体边界；实际机制按组件复核，不据静态零引用删除公开/历史入口 |
@@ -140,7 +140,7 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 ## 接下来按完整职责评估
 
 1. 普通启动与 operator query 的领域选择、Provider 关联及装配：先找能直接复用的已有装配 owner，不把196行启动函数整体视为中性机制。Coding 的 query-only 与作用域/批准政策必须明确留边缘。
-2. 历史访问与 Journal 接线：两种 `_worker_history_access` 已归原 Package Product，Code 保私有别名；继续合并必要构造接线，不重计已共享内核。
+2. 历史访问与 Journal 接线：两种历史访问已归原 Package Product，Coding 私有别名已退出；继续合并必要构造接线，不重计已共享内核。
 3. 剩余只读入口和惰性配置：Windows intent 的 guard 已归原 owner；path、历史保留的25项惰性绑定等继续核对真实故障口、限额与构造时点；拒绝以提取薄转发替代完整机制主线。
 
 这些是待评估的责任接缝，不是可迁移行数预算。2,267行目标缺口尚未解决；如后续证明兼容边界阻碍规模要求，须另给具体证据与替代方案，不能用本清单擅自降低验收标准。C01 启动/插件装配保持 C07 后的优先项，LSP 领域职责后置，不在本清单中切换 Goal。
@@ -188,10 +188,10 @@ Package 的 Windows Worker 文件有 42 个、2,784 物理行、159 行函数体
 | [操作员单次 Worker 查询](../../../../src/loushang/coding/package/product_worker_operator_query.py) | [Harness Session 查询](../../../../src/loushang/harness/session/_worker_operator_query.py) 持有收据、启动、查询和失败结清作用域 | symbol 规则、facet、错误和时限 |
 | [POSIX 已登记 orphan](../../../../src/loushang/coding/package/product_worker_registered_recovery.py) 与 [Windows 崩溃恢复](../../../../src/loushang/coding/package/product_worker_windows_crash_recovery.py) | [Harness POSIX 恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py) 与 [Harness Windows 恢复](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py) 读回相同 attempt 并结清原资源 | 产品记录、账本选择、错误码以及公开入口 |
 
-历史访问的两个私有 Coding 名称仍用于已验过的历史 pickle 查找。实际访问类型由
+历史切点验证过两个私有 Coding 名称的 pickle 查找。`e976666fb` 已退出这两处私有
+别名及其模块路由。生产历史读写和后续验证直接使用
 [Harness Package Product](../../../../src/loushang/harness/package_product/_worker_history_access.py)
-持有。回归测试转向规范入口可以简化后续测试接线，旧 pickle 路径仍有兼容成本，
-需随支持范围单独处置。
+的原访问类型。
 
 把所有导入和函数体跨度都从目录计量中扣除的假设仍留下 21,948 行。加上目录外
 545 行，结果为 22,493 行，距 15,000 尚差 7,493 行。这个试算只限定纯函数体与
