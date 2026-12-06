@@ -7,43 +7,26 @@ cleanup authority by itself.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
+    CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerReservedNoEffectReviewV1,
+    CodingWindowsWorkerReservedReviewError,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerReservedSettlementError as CodingWindowsWorkerReservedSettlementError,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import bind_history_schema
-from loushang.harness.worker.history._windows_stage_review_wire import (
-    _WindowsReservedStageReviewMethods,
-)
 
 from .product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1,
+    CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
 )
 from .product_worker_windows_stage_review import _STAGE_REVIEWS
-
-
-class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
-    pass
-
-
-class CodingWindowsWorkerReservedSettlementError(WorkerOperationError):
-    pass
-
-
-@bind_history_schema
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerReservedNoEffectReviewV1(_WindowsReservedStageReviewMethods):
-    _fingerprint_domain = b"loushang.coding-windows-worker-reserved-review/v1\x00"
-    _attempt_type = CodingWindowsWorkerRecoveryAttemptV1
-    _intent_type = CodingWindowsWorkerLaunchIntentV1
-    _record_error = CodingWindowsWorkerReservedReviewError
-    _record_error_code = "coding_worker_reserved_review_invalid"
 
 
 def review_coding_windows_product_worker_reserved_no_effect(

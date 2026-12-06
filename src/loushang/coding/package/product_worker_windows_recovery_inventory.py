@@ -13,7 +13,6 @@ from loushang.harness.package_product._coding_windows_worker_launch_intent impor
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     _RECOVERY_ADMISSION,
-    bind_windows_worker_recovery_inventory,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerAttemptGcObservationV1 as CodingWindowsWorkerAttemptGcObservationV1,
@@ -30,8 +29,8 @@ from loushang.harness.package_product._coding_windows_worker_recovery_inventory 
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
 )
-from loushang.harness.package_product._windows_worker_recovery import (
-    WindowsWorkerRetirementProofs,
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    bind_windows_worker_stage_recovery,
 )
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1 as CodingProductWorkerRetainedAttemptV1,
@@ -44,13 +43,6 @@ from loushang.harness.worker.history._receipts import (
 )
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
-
-
-def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
-    from .product_worker_windows_stage_retirement import _retirement_proofs
-
-    return _retirement_proofs()
-
 
 __all__ = [
     "CodingWindowsWorkerRecoveryAdmissionError",
@@ -75,8 +67,7 @@ require_coding_windows_worker_terminal_cleanup_attempt = (
 )
 
 
-_HISTORY_INVENTORY = bind_windows_worker_recovery_inventory(
-    retirement_proofs=_load_retirement_proofs,
+_HISTORY_INVENTORY, _STAGE_REVIEWS, _retirements = bind_windows_worker_stage_recovery(
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
 )
 

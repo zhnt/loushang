@@ -9,12 +9,7 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerStageReviewV1 as CodingWindowsWorkerStageReviewV1,
 )
-from loushang.harness.package_product._coding_windows_worker_retirement import (
-    bind_stage_reviews,
-)
 
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
-
-_STAGE_REVIEWS = bind_stage_reviews(_HISTORY_INVENTORY)
+from .product_worker_windows_recovery_inventory import _STAGE_REVIEWS as _STAGE_REVIEWS
 
 __all__ = ["CodingWindowsWorkerStageReviewError", "CodingWindowsWorkerStageReviewV1"]
