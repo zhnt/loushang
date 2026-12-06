@@ -259,6 +259,15 @@ class _LegacyLoader(_ComponentLoader):
         # module_from_spec installs the requested legacy spec. Keep the actual
         # implementation spec for reload and source/resource inspection.
         module.__spec__ = self._spec
+        # A flat alias can hold the module identity of fields imported through
+        # its component alias. Bind both while their parent packages are loaded.
+        for alias, canonical in self._aliases.items():
+            if canonical != self._canonical or alias == self._legacy:
+                continue
+            parent, _, name = alias.rpartition(".")
+            package = sys.modules.get(parent)
+            if package is not None and sys.modules.setdefault(alias, module) is module:
+                setattr(package, name, module)
 
 
 class SdkModuleImports(MetaPathFinder):
