@@ -2356,15 +2356,30 @@ class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
     ) -> _FencedBaseCo: ...
 
 
+_FencedDataCo = TypeVar("_FencedDataCo", bound=_CatalogDataCompilation, covariant=True)
+
+
+class _FencedStandaloneDataCompiler(Protocol[_FencedDataCo]):
+    def __call__(
+        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
+        evaluated_at: int,
+    ) -> _FencedDataCo: ...
+
+
+class _FencedBaseDataExtender(Protocol[_CatalogBaseT]):
+    def __call__(
+        self, base: _CatalogBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        /, *, evaluated_at: int,
+    ) -> _CatalogBaseT: ...
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FencedCatalogPreparation(
     Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
     compile_base: _FencedBaseCompiler[_CatalogBaseT]
-    compile_data: Callable[
-        [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
-        tuple[_CatalogBaseT | None, _CatalogDataT | None],
-    ]
+    compile_standalone_data: _FencedStandaloneDataCompiler[_CatalogDataT]
+    extend_base_data: _FencedBaseDataExtender[_CatalogBaseT]
     prepare_capabilities: Callable[
         [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
          Mapping[str, _StartupConfigurationT], tuple[str, ...]],
@@ -2572,8 +2587,8 @@ class SessionStartupCustody(
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base, external = preparation.compile_data(
-                    None, capture_manifests(external_ids), self.clock(),
+                external = preparation.compile_standalone_data(
+                    capture_manifests(external_ids), evaluated_at=self.clock(),
                 )
         else:
             (selected,) = capture_manifests((base_plugin_id,))
@@ -2617,8 +2632,8 @@ class SessionStartupCustody(
             assert evaluated_at is not None
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base, external = preparation.compile_data(
-                    base, capture_manifests(external_ids), evaluated_at,
+                base = preparation.extend_base_data(
+                    base, capture_manifests(external_ids), evaluated_at=evaluated_at,
                 )
 
         if receipt is None:

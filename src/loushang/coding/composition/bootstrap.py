@@ -27,6 +27,7 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
     compile_coding_base_product_selection,
+    extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
@@ -44,7 +45,7 @@ from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition as prepare_coding_capability_plugin_composition,
 )
 from loushang.coding.composition.external_data import (
-    compile_coding_selected_data_resources,
+    compile_coding_external_data_product_selection,
 )
 from loushang.coding.composition.invocation_profile import (
     CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
@@ -713,10 +714,11 @@ def _create_agent_session(
             session_id=session_id, host_environment=session_host_environment,
             **base_contributions,
         ),
-        compile_data=partial(
-            compile_coding_selected_data_resources,
+        compile_standalone_data=partial(
+            compile_coding_external_data_product_selection,
             composition_set=resolved_composition_set, session_id=session_id,
         ),
+        extend_base_data=extend_coding_base_product_data_resources,
         prepare_capabilities=partial(
             package_catalog._prepare_fenced_capabilities,
             session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
