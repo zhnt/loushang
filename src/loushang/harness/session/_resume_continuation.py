@@ -124,6 +124,8 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
+        _ManagedCapabilitySelection,
+        _ManagementChange,
     )
     from loushang.harness.session.product_composition_assembly import (
         _PreparedBasePluginComposition,
@@ -1499,7 +1501,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         base: ProductBaseSelectionEvidence | None,
         external: SelectedResourceCompilation[Any] | None,
         read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
-        read_legacy_base: Callable[[], _PreparedBasePluginComposition[object] | None],
+        read_legacy_base: Callable[[], _PreparedBasePluginComposition[_ManagementChange] | None],
         read_workspace_witness: Callable[[], _SelectionWitness | None],
         worker: _WorkerOrdinarySessionBindingMethods | None,
     ) -> None:
@@ -1534,6 +1536,19 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     @staticmethod
     def _resume_user_input_digest(message: UserMessage) -> str:
         raise NotImplementedError
+
+    def _prepare_resource_refresh(self) -> None:
+        self._session_plugin_restart.require_management_current(
+            cast("_ManagedCapabilitySelection | None", self._read_prepared_capabilities()),
+            self._read_prepared_legacy_base(),
+            record=self._record_runtime_diagnostic,
+        )
+        super()._prepare_resource_refresh()
+
+    async def _dispose_session_runtime_profile(self) -> None:
+        await self._retire_session_profile_owners(
+            diagnostic_prefix=self._session_plugin_restart.product_label,
+        )
 
     def _require_current_runtime_selection(self) -> None:
         workspace = self._read_workspace_witness()

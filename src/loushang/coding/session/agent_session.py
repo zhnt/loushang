@@ -562,14 +562,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             args,
         )
 
-    def _prepare_resource_refresh(self) -> None:
-        _PLUGIN_RESTART.require_management_current(
-            self._coding_capability_plugin_assembly,
-            self._coding_base_plugin_assembly,
-            record=self._record_runtime_diagnostic,
-        )
-        super()._prepare_resource_refresh()
-
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_candidate_fingerprint_domain = "loushang.coding-resume-candidate/v1"
@@ -603,9 +595,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         info = super()._get_builtin_session_info()
         info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
         return info
-
-    async def _dispose_session_runtime_profile(self) -> None:
-        await self._retire_session_profile_owners(diagnostic_prefix="Coding")
 
     def _clear_deferred_profile_access(self) -> None:
         self._lsp_access = None
