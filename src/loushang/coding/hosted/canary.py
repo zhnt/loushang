@@ -10,6 +10,13 @@ from loushang.apphost import (
     ProfileRegistrationV1,
 )
 from loushang.apphost.catalog import _InstalledAdmissionSource
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostCanaryControlError as CodingAppHostCanaryControlError,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostCanaryControlJournal,
+    CodingAppHostRollbackLatchV1,
+)
 from loushang.apphost.integrations.session_product import (
     _CANARY_STABLE_CODE,
     _NativeCanaryAttempts,
@@ -26,10 +33,6 @@ from loushang.apphost.integrations.session_product import (
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._canary_control import (
-    CodingAppHostCanaryControlError as CodingAppHostCanaryControlError,
-)
-from loushang.coding.hosted._canary_control import (
-    CodingAppHostCanaryControlJournal,
     default_coding_apphost_canary_control_path,
 )
 from loushang.coding.hosted._worker_canary import (
@@ -40,7 +43,6 @@ from loushang.coding.hosted.composition import (
     CodingAppHostCompositionRequestV1,
     CodingAppHostCompositionV1,
     CodingAppHostRollbackControlV1,
-    CodingAppHostRollbackLatchV1,
     create_coding_apphost_composition,
 )
 from loushang.coding.hosted.product import (

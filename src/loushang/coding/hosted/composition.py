@@ -11,17 +11,27 @@ from loushang.apphost import (
     AdmissionGenerationSourceV1,
     AppHostRuntimeV1,
     AppHostShutdownBudgetV1,
-    AppHostShutdownReportV1,
     ProductCandidateValidatorV1,
     ProfileRegistrationV1,
     SessionIdentityCatalogPortV1,
 )
+from loushang.apphost import AppHostShutdownReportV1 as AppHostShutdownReportV1
 from loushang.apphost._ownership import (
     _construct_explicit_product_host,
     _ExplicitProductAppHostLifecycle,
     _validate_explicit_product_ports,
-    _validate_product_settlement_report,
-    _validate_rollback_latch,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS,
+    CODING_APPHOST_ROLLBACK_REPORT_VERSION,
+    CodingAppHostRollbackLatchV1,
+    CodingAppHostSettlementReportV1,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostSettlementMode as CodingAppHostSettlementMode,
+)
+from loushang.apphost.integrations._explicit_canary_state import (
+    CodingAppHostSettlementPhase as CodingAppHostSettlementPhase,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.product import (
@@ -32,18 +42,9 @@ from loushang.coding.hosted.product import (
 from loushang.harness.runtime import await_owned_task as _await_owned_task
 
 CODING_APPHOST_COMPOSITION_VERSION = 1
-CODING_APPHOST_ROLLBACK_REPORT_VERSION = 1
-CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS = 4096
 
 _STABLE_CODE = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
 _CONSTRUCTION_TOKEN = object()
-
-CodingAppHostSettlementMode = Literal["close", "rollback"]
-CodingAppHostSettlementPhase = Literal[
-    "rollback_latch",
-    "apphost_shutdown",
-    "product_cleanup",
-]
 
 
 class CodingAppHostCompositionError(RuntimeError):
@@ -71,22 +72,6 @@ class CodingAppHostCompositionActivationV1:
             or self.activation_version != CODING_APPHOST_COMPOSITION_VERSION
         ):
             raise ValueError("Coding AppHost composition activation is unsupported")
-
-
-@dataclass(frozen=True, slots=True)
-class CodingAppHostRollbackLatchV1:
-    """Bounded Product-owned result of the durable future-attempt latch."""
-
-    selection_generation: int
-    active_attempt_fingerprints: tuple[str, ...]
-    latch_version: int = CODING_APPHOST_ROLLBACK_REPORT_VERSION
-
-    def __post_init__(self) -> None:
-        _validate_rollback_latch(
-            self.selection_generation, self.active_attempt_fingerprints, self.latch_version,
-            limit=CODING_APPHOST_MAX_ACTIVE_ATTEMPT_FINGERPRINTS,
-            expected_version=CODING_APPHOST_ROLLBACK_REPORT_VERSION, label="Coding AppHost",
-        )
 
 
 class CodingAppHostRollbackControlV1(Protocol):
@@ -124,29 +109,6 @@ class CodingAppHostCompositionRequestV1:
             candidate_validator=self.candidate_validator, attempt_factory=self.attempt_factory,
             sessions=self.sessions, rollback_control=self.rollback_control,
             shutdown_budget=self.shutdown_budget, label="Coding AppHost",
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class CodingAppHostSettlementReportV1:
-    """Bounded owner-specific close/rollback facts without raw failures."""
-
-    mode: CodingAppHostSettlementMode
-    completed: bool
-    admission_fenced: bool
-    rollback_latch: CodingAppHostRollbackLatchV1 | None
-    apphost_shutdown: AppHostShutdownReportV1 | None
-    product_cleanup_complete: bool
-    failed_phases: tuple[CodingAppHostSettlementPhase, ...]
-    report_version: int = CODING_APPHOST_ROLLBACK_REPORT_VERSION
-
-    def __post_init__(self) -> None:
-        _validate_product_settlement_report(
-            self.mode, self.completed, self.admission_fenced,
-            self.rollback_latch, self.apphost_shutdown, self.product_cleanup_complete,
-            self.failed_phases, self.report_version,
-            latch_type=CodingAppHostRollbackLatchV1,
-            expected_version=CODING_APPHOST_ROLLBACK_REPORT_VERSION, label="Coding AppHost",
         )
 
 
