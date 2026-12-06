@@ -56,7 +56,7 @@ if TYPE_CHECKING:
         FencedProductManagementApplication,
         PackageChangeFailureEvidence,
         PackageRemovalFailureEvidence,
-        _SessionManagerT,
+        _ProductSessionIdentity,
     )
     from loushang.harness.package_product._legacy_local_migration import (
         _FirstAcceptanceRecord,
@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._plugin_bootstrap import (
         FreshProductBootstrap,
         _CutoverReview,
-        _FreshCutoverT,
+        _FreshCutover,
         _FreshWorkspaceLayout,
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -93,10 +93,11 @@ if TYPE_CHECKING:
 
 _RecordT = TypeVar("_RecordT")
 _CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_FreshWorkspaceLayout")
+_CutoverSnapshotT = TypeVar("_CutoverSnapshotT", bound="_FreshCutover")
+_CutoverSessionT = TypeVar("_CutoverSessionT", bound="_ProductSessionIdentity")
 
 
 class PackageCutoverReviewRoute(NamedTuple):
-    help_text: tuple[str, str, str]
     read: Callable[..., _CutoverReview]
     admit: Callable[..., None] | None
     adopt: Callable[..., _FirstAcceptanceRecord[Any]]
@@ -123,6 +124,39 @@ class _LocalAdoptionReceipt(Protocol):
     def enablement(self) -> _LocalAdoptionEnablement | None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]):
+    """Open only after the operator has selected a cutover or adoption route."""
+
+    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
+    open_settings: Callable[[Path], SettingsManager]
+    review_routes: Mapping[str, PackageCutoverReviewRoute]
+    read_local: Callable[..., _CutoverReview]
+    require_local: Callable[..., None]
+    admit_local: Callable[..., None]
+    adopt_local: Callable[..., _LocalAdoptionReceipt]
+    replay_posix: Callable[..., None]
+
+
+_CUTOVER_REVIEW_HELP = {
+    "disabled": (
+        "read the first-B snapshot's scoped disabled-only migration review",
+        "commit the offline first-B fence and return a disabled-only review",
+        "accept exactly one reviewed snapshot and seed Product Desired State",
+    ),
+    "builtin": (
+        "read a fenced old builtin Desired State review",
+        "fence an eligible builtin-only old Desired State and return its review",
+        "accept one reviewed old builtin Desired State into Product",
+    ),
+    "removed": (
+        "read a fenced old local Plugin removal review",
+        "fence an eligible old local removal set and return its review",
+        "accept one reviewed old local removal set into Product",
+    ),
+}
+
+
 class _SelectCutoverAction(Action):
     def __call__(
         self, parser: ArgumentParser, namespace: Namespace,
@@ -137,22 +171,17 @@ def run_package_cutover_operator(
     *,
     program: str,
     label: str,
-    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _FreshCutoverT, _SessionManagerT],
     resolve_layout: Callable[[Path], _CutoverLayoutT],
-    open_settings: Callable[[Path], SettingsManager],
     runtime_version: Callable[[], str],
-    review_routes: Mapping[str, PackageCutoverReviewRoute],
     resource_kinds: tuple[tuple[str, str], ...],
     admit_windows_candidate: bool,
     windows_review_kinds: frozenset[str],
     inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
-    read_local: Callable[..., _CutoverReview],
-    require_local: Callable[..., None],
-    admit_local: Callable[..., None],
-    adopt_local: Callable[..., _LocalAdoptionReceipt],
-    replay_posix: Callable[..., None],
+    load_operations: Callable[
+        [], PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]
+    ],
 ) -> int:
-    """Dispatch offline review and adoption through the Product bootstrap owner."""
+    """Dispatch a read-only inspection or open the selected cutover owner."""
     parser = ArgumentParser(prog=program)
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
@@ -164,30 +193,30 @@ def run_package_cutover_operator(
         "--backup-status", nargs=0, const=("backup", None),
         help="read the current cutover snapshot owner's verified status",
     )
-    for kind, route in review_routes.items():
+    for kind, help_text in _CUTOVER_REVIEW_HELP.items():
         add_action(
             f"--review-legacy-{kind}-only", nargs=0,
-            const=("review", kind), help=route.help_text[0],
+            const=("review", kind), help=help_text[0],
         )
     add_action(
         "--review-legacy-local-plugin", const=("review_local", None),
         metavar="PLUGIN_ID",
         help="read one installed local Plugin review under an existing first-B fence",
     )
-    for kind, route in review_routes.items():
+    for kind, help_text in _CUTOVER_REVIEW_HELP.items():
         add_action(
             f"--prepare-legacy-{kind}-review", nargs=0,
-            const=("prepare", kind), help=route.help_text[1],
+            const=("prepare", kind), help=help_text[1],
         )
     for kind, title in resource_kinds:
         add_action(
             f"--prepare-legacy-local-{kind}-review", const=("prepare_local", kind),
             metavar="PLUGIN_ID", help=f"fence eligible old local {title}s and review one Plugin",
         )
-    for kind, route in review_routes.items():
+    for kind, help_text in _CUTOVER_REVIEW_HELP.items():
         add_action(
             f"--adopt-legacy-{kind}-review", const=("adopt", kind),
-            metavar="REVIEW_ID", help=route.help_text[2],
+            metavar="REVIEW_ID", help=help_text[2],
         )
     for kind, title in resource_kinds:
         add_action(
@@ -203,9 +232,11 @@ def run_package_cutover_operator(
 
     def execute(workspace: Path) -> dict[str, object] | int:
         layout = resolve_layout(workspace)
-        epoch = bootstrap.cutover.resolve_epoch(layout)
         if action == "backup":
             return write_package_operator_result(inspect_backup(layout).to_dict())
+        ops = load_operations()
+        bootstrap = ops.bootstrap
+        epoch = bootstrap.cutover.resolve_epoch(layout)
         windows = os.name == "nt"
         if windows:
             if (
@@ -219,8 +250,8 @@ def run_package_cutover_operator(
         elif args.windows_candidate:
             raise ValueError("Windows Product candidate requires Windows")
         if action in {"review", "prepare"}:
-            route = review_routes[cast(str, selected_kind)]
-            settings = open_settings(workspace)
+            route = ops.review_routes[cast(str, selected_kind)]
+            settings = ops.open_settings(workspace)
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows,
                 read_review=partial(
@@ -240,24 +271,24 @@ def run_package_cutover_operator(
 
             def read_local_review(owner: _FencedRuntime) -> _CutoverReview:
                 if prepare_kind is not None:
-                    require_local(layout, owner, plugin_id=plugin_id, resource_kind=prepare_kind)
-                return read_local(layout, owner, plugin_id=plugin_id)
+                    ops.require_local(layout, owner, plugin_id=plugin_id, resource_kind=prepare_kind)
+                return ops.read_local(layout, owner, plugin_id=plugin_id)
 
             return write_package_operator_result(bootstrap.review_cutover(
                 layout, epoch, windows=windows, read_review=read_local_review,
-                first_settings=open_settings(workspace) if prepare_kind is not None else None,
+                first_settings=ops.open_settings(workspace) if prepare_kind is not None else None,
                 runtime_version=runtime_version,
                 snapshot_admission=(
-                    partial(admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
+                    partial(ops.admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
                     if prepare_kind is not None else None
                 ),
             ))
         if action == "adopt" and (windows or value):
-            adopt = review_routes[cast(str, selected_kind)].adopt
+            adopt = ops.review_routes[cast(str, selected_kind)].adopt
             if windows:
                 adopt = partial(adopt, windows_candidate=True)
             receipt = adopt(
-                layout, open_settings(workspace), workspace=workspace,
+                layout, ops.open_settings(workspace), workspace=workspace,
                 accepted_review_id=cast(str, value), runtime_version=runtime_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
             )
@@ -268,7 +299,7 @@ def run_package_cutover_operator(
             })
         if action == "adopt_local":
             local_id, review_id = cast("list[str]", value)
-            local_receipt = adopt_local(
+            local_receipt = ops.adopt_local(
                 layout, workspace=workspace, plugin_id=local_id,
                 accepted_review_id=review_id, resource_kind=selected_kind,
                 runtime_version=runtime_version(),
@@ -287,8 +318,8 @@ def run_package_cutover_operator(
             })
         namespace_id = bootstrap.operator(
             layout, epoch, workspace=workspace, windows=windows,
-            runtime_version=runtime_version, open_settings=open_settings,
-            replay_posix=replay_posix,
+            runtime_version=runtime_version, open_settings=ops.open_settings,
+            replay_posix=ops.replay_posix,
         )
         return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}
 
