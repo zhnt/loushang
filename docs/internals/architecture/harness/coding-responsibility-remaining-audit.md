@@ -1,5 +1,31 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted Resume 读取与脱离 Writer
+
+AppHost 的实时会话绑定负责检查关闭状态和原 Transcript 身份，并调用原
+Transcript 读者。脱离控制器从原历史读取同一条 Resume 记录，在交接完成
+后沿已经发布的实时绑定继续读取。两条路径沿用原记录摘要、尝试投影和
+公开查询类型。脱离模型设置现在由同一控制器读取原 Plan、重验当前准入，
+然后经 Harness 打开原 Writer。原设置提交、历史刷新和关闭继续复用现有所有者。
+
+相对 `08f04ead4`，Coding 减 47 行、AppHost 增 12 行，生产 Python
+净减 35 行。目录内 28,582 行，加目录外 521 行共 29,103 行，较固定基线
+少 30,364 行，距目标差 14,103 行。原入口的 10 项迁移前用例、定向 Ruff
+和 mypy 已通过。读取接管后，同组 10 项与另外 5 项存量输入查找均通过。
+另两项 Hosted 模型设置用例在打开首个新会话时均达到原 60 秒时限。
+原版本同组对照和最终 Writer 接管复测仍在进行。
+[实时读者](../../../../src/loushang/apphost/integrations/_session_projection.py)
+[脱离控制](../../../../src/loushang/apphost/integrations/session_control.py)
+
+## 交付分支的本地复核
+
+交付候选 `67e71f939` 已推送。原 Hosting 检查通过 Ruff 和 41 个源码的
+mypy，运行结果为 520 项通过、58 项跳过、2 项失败。两处失败分别是共享
+LPAC 标识和 AppHost 模块的旧静态清单。修正清单后按原测试文件复测，
+15 项通过。交付候选的 AppService 229 项、HarnessWork 54 项、Agent
+167 项和文档检查 9 项亦已通过。Harness 原完整回归与五项失败加
+兼容探针的修复后复跑继续使用各自的固定工作树。
+
 ## POSIX Worker 注册与围栏恢复
 
 Package Product 统一绑定已注册尝试的租约维修、载荷维修、C5 结清和
