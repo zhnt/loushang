@@ -312,7 +312,7 @@ def review_history_under_guard(
                 with file_io.bind(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
-                    archive = bindings.snapshots.reader().preparation.read_bound_archive(rooted)
+                    archive = bindings.snapshots.reader.preparation.read_bound_archive(rooted)
     archived_proofs = (
         {} if archive is None else {item.attempt_id: item for item in archive.proofs}
     )
@@ -576,12 +576,12 @@ def review_history_under_guard(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
                     gate_history_revision = (
-                        bindings.snapshots.reader()
+                        bindings.snapshots.reader
                         .read(rooted, stem="worker-start-gates")
                         .last_revision
                     )
                     supervisor_history_revision = (
-                        bindings.snapshots.reader()
+                        bindings.snapshots.reader
                         .read(rooted, stem="worker-supervisor")
                         .last_revision
                     )
@@ -683,7 +683,7 @@ def require_committed_v2_history(
         with file_io.bind(
             state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
         ) as rooted:
-            reader = bindings.snapshots.reader()
+            reader = bindings.snapshots.reader
             for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
                 reader.read(rooted, stem=stem)
 
