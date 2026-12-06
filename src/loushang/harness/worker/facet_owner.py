@@ -21,7 +21,6 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
 )
-from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
@@ -138,29 +137,19 @@ class CapabilityWorkerFacetOwnerPolicy:
 class WorkerSymbolQueryProfile:
     """One sealed read-only Worker facet with an exact Provider and owner policy."""
 
-    capability_id: str
-    owner_id: str
+    definition: CapabilityDefinition
     facet_id: str
     provider_id: str
     policy_revision: str
     selection_rule: str
     label: str
     max_result_chars: int
-    definition: CapabilityDefinition = field(init=False)
     requirement: CapabilityRequirement = field(init=False)
 
     def __post_init__(self) -> None:
-        definition = CapabilityDefinition(
-            capability_id=self.capability_id,
-            owner_id=self.owner_id,
-            contract_version=1,
-            facets=(self.facet_id,),
-            scope="session",
-            refresh_boundary="sealed",
-            phase="final",
-            authority_ceiling=frozenset(),
-        )
-        object.__setattr__(self, "definition", definition)
+        definition = self.definition
+        if definition.facets != (self.facet_id,):
+            raise ValueError(f"{self.label} requires exactly one Worker query facet")
         object.__setattr__(
             self, "requirement", CapabilityRequirement(
                 capability=definition.capability_id,
@@ -169,19 +158,16 @@ class WorkerSymbolQueryProfile:
             ),
         )
 
-    def provider_for(self, plugin_id: str) -> CapabilityBundleProvider:
+    def provider_source_id(self, plugin_id: str) -> str:
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} Provider Plugin ID is invalid")
-        return CapabilityBundleProvider.for_definition(
-            self.definition, provider_id=self.provider_id, implementation_version=1,
-            source_id=f"plugin:{plugin_id}", selection_rule=self.selection_rule,
-        )
+        return f"plugin:{plugin_id}"
 
     def owner_authority(self) -> CapabilityProviderOwnerAuthority:
         return CapabilityProviderOwnerAuthority(
             CapabilityProviderOwnerPolicy(
-                capability_id=self.capability_id,
-                owner_id=self.owner_id,
+                capability_id=self.definition.capability_id,
+                owner_id=self.definition.owner_id,
                 policy_revision=self.policy_revision,
                 revocation_epoch=0,
                 allowed_provider_ids=(self.provider_id,),

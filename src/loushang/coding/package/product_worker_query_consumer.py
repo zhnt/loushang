@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from loushang.harness.capabilities.contracts import CapabilityDefinition
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerSnapshot,
@@ -31,9 +32,19 @@ CODING_WORKER_QUERY_FACET_ID = "query"
 CODING_WORKER_QUERY_PROVIDER_ID = "worker.query"
 CODING_WORKER_QUERY_OWNER_POLICY_REVISION = "coding-worker-query-v1"
 
-_CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
+CODING_WORKER_QUERY_DEFINITION = CapabilityDefinition(
     capability_id=CODING_WORKER_QUERY_CAPABILITY_ID,
     owner_id="coding",
+    contract_version=1,
+    facets=(CODING_WORKER_QUERY_FACET_ID,),
+    scope="session",
+    refresh_boundary="sealed",
+    phase="final",
+    authority_ceiling=frozenset(),
+)
+
+_CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
+    definition=CODING_WORKER_QUERY_DEFINITION,
     facet_id=CODING_WORKER_QUERY_FACET_ID,
     provider_id=CODING_WORKER_QUERY_PROVIDER_ID,
     policy_revision=CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
@@ -41,7 +52,6 @@ _CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
     label="Coding Worker query",
     max_result_chars=4096,
 )
-CODING_WORKER_QUERY_DEFINITION = _CODING_WORKER_QUERY_PROFILE.definition
 CODING_WORKER_QUERY_REQUIREMENT = _CODING_WORKER_QUERY_PROFILE.requirement
 
 _SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}\Z")

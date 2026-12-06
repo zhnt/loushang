@@ -242,6 +242,29 @@ SOURCE_BACKED_SEAMS = (
     ),
     CapabilitySeam(
         definition=(
+            "loushang.harness.capabilities.resources_contracts:"
+            "RESOURCES_CAPABILITY_DEFINITION_V5"
+        ),
+        providers=(
+            "loushang.harness.capabilities.resources_provider:"
+            "resources_capability_provider_binding",
+        ),
+        consumers=(
+            (
+                "loushang.harness.capabilities.resources_consumers:"
+                "ResourceSkillDiscoveryCatalogCapabilityConsumer",
+                (
+                    "loushang.harness.capabilities.resources_contracts:"
+                    "RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT",
+                ),
+            ),
+        ),
+        production_mounts=(
+            "loushang.harness.session.agent_product:AgentProductSession",
+        ),
+    ),
+    CapabilitySeam(
+        definition=(
             "loushang.harness.capabilities.session_contracts:"
             "SESSION_CAPABILITY_DEFINITION"
         ),
