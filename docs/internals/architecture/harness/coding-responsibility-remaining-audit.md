@@ -1,5 +1,25 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Workspace 语言服务器会话
+
+Coding Capability Provider 直接启动 Harness Workspace 的语言服务器绑定。
+原 Workspace 选择器、进程监督、JSON-RPC、文档版本和诊断所有者继续处理
+启动、查询及退出。Coding 保留服务器准入、配置规则、Tool 文案和提示词。
+原模块通过 SDK 兼容入口转发，其中 12 个模块与实际所有者共用同一对象。
+13 个模块的导出清单、42 个公开对象及方法签名的前后对照一致，旧路径
+pickle 往返与 Workspace 独立冷导入通过。
+[会话绑定](../../../../src/loushang/harness/workspace/process/_lsp_binding.py)
+[原入口](../../../../src/loushang/coding/lsp/_provider_api.py)
+
+相对 `85f4f058a`，Coding 减 922 行，Harness 增 1,092 行，生产
+Python 净增 170 行。Coding 新增 72 行生产源码，包含静态导出、
+SDK 路由和直接调用接线。原实现已退出 12 个旧模块及 Coding 查询工具
+实现，原工具描述继续保留。候选目录内 27,510 行（归属共 28,031 行），
+比当前主线少 2,247 行。生产入口同组回归和冻结探针仍在运行。
+
+固定到迁移前 `fd1350011` 的 Plugin 复验中，两项通过，进程中止恢复在原
+20 秒子进程握手处超时。完整 Plugin 对照两侧仍在运行。
+
 ## Plugin 管理启动与 Session 租约
 
 普通启动、配置的 Continuity 和管理命令直接使用 Harness Plugin 生命周期
