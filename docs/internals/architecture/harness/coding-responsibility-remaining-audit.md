@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Windows Worker 恢复清点、launch intent 与状态日志
+
+原 Worker 准备入口写入共享 launch intent，离线恢复和预留审查从同一
+Package Product 组件读回该记录。Harness 持有恢复 attempt、孤立租约、快照、
+GC 引用和 C5／Supervisor Journal 类型与绑定。Coding 提供原 opt-in 与
+receipt Journal、备份准入和当前绑定的退休证明。保留原回执大小限制、
+先写意图后取得原生效果的顺序、读取围栏和失败路径。
+[恢复清点与持久记录](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
+[launch intent 的记录与编解码](../../../../src/loushang/harness/package_product/_coding_windows_worker_launch_intent.py)
+[原 Worker 准备入口](../../../../src/loushang/coding/package/worker_preparation_inputs.py)
+
+基线 58 项用例通过，候选扩充受影响日志的既有测试后 66 项通过、1 项跳过。
+对照覆盖 intent 读写、预留/退休、恢复清点和保留历史。Windows 原生验收
+保留至既有平台路线。两套旧 Journal 模块路径指向实际 Harness 实现，其他
+旧入口保留类型身份和原注解命名空间。
+
+相对 `ec06bed29`，Coding 净减 222 行、Harness 增 336 行、系统生产 Python
+净增 114 行。目录内 34,145 行、目录外归属 521 行，共 34,666 行。较
+`87a5e82bf` 主线少 2,924 行，较固定基线少 24,801 行，距目标差
+19,666 行。较迁入 Resume 前的 `8e959abc6` 累计减 1,002 行。
+
 ## Windows Worker 清点、审查与退休
 
 原离线清点入口直接调用 Harness Package Product 绑定的 payload 清单读者。
