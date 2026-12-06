@@ -9,15 +9,15 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationOwner,
     _open_installed_product,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (
-    CodingPosixWorkerGcHistoryAuthority,
-)
 from loushang.coding.package.product_worker_windows_gc_history import (
     CodingWindowsWorkerGcHistoryAuthority,
 )
 from loushang.harness.cli.package_gc import PackageGcOperator
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._linux_worker_history import (
+    CodingPosixWorkerGcHistoryAuthority,
 )
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True

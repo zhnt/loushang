@@ -1152,7 +1152,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_activation_history.py",
         CODING_ROOT / "package/product_worker_activation_base_v2.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
-        CODING_ROOT / "package/product_worker_history_retention.py",
         CODING_ROOT / "package/product_worker_registered_payload_repair.py",
         CODING_ROOT / "package/product_worker_registered_recovery.py",
         CODING_ROOT / "package/product_worker_payload.py",
@@ -1179,7 +1178,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
         CODING_ROOT / "package/product_worker_windows_recovery_inventory.py",
         CODING_ROOT / "package/product_worker_windows_orphan_review.py",
-        CODING_ROOT / "package/product_worker_history_checkpoint.py",
         CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py",
         CODING_ROOT / "package/product_worker_history_cutover_v2.py",
         CODING_ROOT / "package/product_worker_history_deletion_v2.py",
@@ -1192,7 +1190,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_receipt_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
         CODING_ROOT / "package/product_worker_windows_checkpoint.py",
-        CODING_ROOT / "package/product_worker_history_preflight_v2.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
         CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
     }

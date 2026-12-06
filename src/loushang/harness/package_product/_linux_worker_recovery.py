@@ -98,6 +98,7 @@ from ._linux_worker_history import (
     CodingWorkerGatedRecoveryReviewV1,
     CodingWorkerHistoryRetentionReviewV1,
     HistoryProofBindings,
+    _history_proof_bindings,
     require_settled_history,
     review_gated_offline,
     review_history,
@@ -2089,3 +2090,21 @@ def _require_receipt_lookup_input(
         raise TypeError(product_required_message)
     if not is_receipt_fingerprint(receipt_fingerprint):
         raise ValueError(receipt_invalid_message)
+
+
+class CodingPosixWorkerCleanupEvidenceAuthority(
+    CleanupEvidenceAuthority[CodingWorkerHistoryRetentionReviewV1]
+):
+    """Revalidate one original Linux attempt before C5 tree settlement."""
+
+    authority_id = _POSIX_CLEANUP_AUTHORITY_ID
+    authority_fingerprint = _POSIX_CLEANUP_AUTHORITY_FINGERPRINT
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        super().__init__(product, bind_coding_registered_recovery(history=_history_proof_bindings()))
+
+
+_restore_identity(
+    CodingPosixWorkerCleanupEvidenceAuthority, __name__,
+    "loushang.coding.package_product_worker_cleanup_evidence", set(),
+)

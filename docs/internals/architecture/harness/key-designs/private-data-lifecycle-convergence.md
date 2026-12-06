@@ -40,7 +40,7 @@
 | Current 证据 | 能复用的部分 | 合同差异与设计处置 |
 | --- | --- | --- |
 | [删除 Coordinator](../../../../../src/loushang/harness/plugin_management/private_data_deletion.py#L232) 与 [Confirmation Journal](../../../../../src/loushang/harness/plugin_management/private_data_confirmation.py#L107) 已在 Harness | 独立确认、plan/receipt 验证、受权委托 | Coordinator 不执行物理删除，不把它冒称完整后端；新操作适配实现原 OwnerPort |
-| [Coding backup](../../../../../src/loushang/coding/package/private_data_backup.py#L80) 自行 staging/copy/verify/publish | Harness rooted IO、原 no-replace rename、native handles/ACL | 现有 backup 是 `files`+`manifest.json`，允许确切前缀续写；不变更存储布局 |
+| [Coding backup](../../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py#L80) 自行 staging/copy/verify/publish | Harness rooted IO、原 no-replace rename、native handles/ACL | 现有 backup 是 `files`+`manifest.json`，允许确切前缀续写；不变更存储布局 |
 | [新 tree observation](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_tree_validation.py#L45) 已统一 Package 内容核验 | 原遍历、分块摘要、身份复核骨架；平台 reader 复用原 native 打开与校验 | Package manifest 仅列文件，拒绝空目录，identity 为二元；private snapshot 含目录和五元 metadata；须扩原核验的显式目录/metadata 投影，保持 Package 缺省行为 |
 | [VerifiedFileSink](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_file_sinks.py#L29) 已共享完整写入/摘要/flush | 原 writer 端口、短写处理、摘要增量计算 | create-only sink 不支持既有前缀续写；续写必须验证前缀、读取同一 fd、定位 offset、核验完整内容后 flush；不能直接替换 |
 | [PackageVerifiedTreeSink](../../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_tree_sink.py#L34) 已统一整树发布 | 可用的原生操作与局部算法 | 它要求 Package role/settlement，命名不同，拒绝现存 staging 且 abort 会清理；**不继承/调用其整树生命周期** |
@@ -116,10 +116,10 @@ A76沿此政策边界把完整topology存储custody归既有PackageProduct，三
 | 平台/公开动作 | 原装配和动作 scope | 源码依据 |
 | --- | --- | --- |
 | POSIX CLI/SDK：backup verify、deletion preview、restore preview、restore-confirmation verify、expiry preview | 原只读 epoch/ReadOwner；Q(`read_only=True`)→R→原只读 reader；无创建/修复 | [CLI 查询分流](../../../../../src/loushang/coding/cli/plugin_private_data.py#L160)、[ReadOwner.offline](../../../../../src/loushang/harness/package_product/_coding_posix_private_read.py) |
-| POSIX CLI/SDK：status | 原只读 epoch→BackupReadSource.snapshot；无动作级 Q/GC guard；保留 epoch 检查及保守投影 | [SDK.status](../../../../../src/loushang/coding/package/private_data_backup_sdk.py#L207)、[snapshot](../../../../../src/loushang/coding/package/private_data_backup.py#L203) |
+| POSIX CLI/SDK：status | 原只读 epoch→BackupReadSource.snapshot；无动作级 Q/GC guard；保留 epoch 检查及保守投影 | [SDK.status](../../../../../src/loushang/coding/package/private_data_backup_sdk.py#L207)、[snapshot](../../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py#L203) |
 | POSIX 原本经 DeletionPreview._offline 的 writer 动作/内部观察 | 保留完整 Product 与原 preview._offline 的 Q→G；journal 临界段与 native handles 按原动作交错，不改成长事务 | [原 offline](../../../../../src/loushang/harness/package_product/_private_data_custody.py#L311)、[GC.guard](../../../../../src/loushang/harness/plugin_management/package_gc_reservation.py#L304) |
-| Windows retain、backup verify | 原完整 candidate Product→ReadPreview._offline：Q→R | [retain](../../../../../src/loushang/coding/package/private_data_windows_backup.py#L83)、[verify](../../../../../src/loushang/coding/package/private_data_windows_backup.py#L239) |
-| Windows status | 原完整 candidate Product→snapshot：R，不取得动作级 Q | [snapshot](../../../../../src/loushang/coding/package/private_data_windows_backup.py#L295) |
+| Windows retain、backup verify | 原完整 candidate Product→ReadPreview._offline：Q→R | [retain](../../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py#L83)、[verify](../../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py#L239) |
+| Windows status | 原完整 candidate Product→snapshot：R，不取得动作级 Q | [snapshot](../../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py#L295) |
 | Windows deletion_preview、deletion_confirm | 原完整 candidate Product→confirmation owner→ReadPreview._offline：Q→R；确认回执仍在此 scope 发布 | [confirmation owner](../../../../../src/loushang/harness/package_product/_coding_windows_private_confirmation.py#L38) |
 | Windows delete_confirmed | 原完整 candidate Product→deletion journal transaction：Q→W→借用 state descriptor/transaction | [transaction](../../../../../src/loushang/harness/package_product/_private_data_custody.py#L686) |
 | Windows restore_preview | 原完整 candidate Product→ReadPreview._offline：Q→R；在已借用 descriptor 下直接构造 deletion transaction 观察，不再次进入其 wrapper | [preview](../../../../../src/loushang/harness/package_product/_coding_windows_private_restore_preview.py#L30) |
@@ -192,7 +192,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | --- | ---: | --- | --- | --- |
 | [package_arch_private_cache.py](../../../../../src/loushang/coding/package/arch_private_cache.py) | 55 | 原 native/Rooted IO 原子文件操作 | Arch cache 内容与调用绑定 | PD-D |
 | [package_installation_private_data.py](../../../../../src/loushang/harness/package_product/_coding_private_installation.py) | 674 | 原 epoch/native 根代际与身份记录适配 | Arch key/root/session 路径和 hash 域声明 | PD-C/D |
-| [package_private_data_backup.py](../../../../../src/loushang/coding/package/private_data_backup.py) | 645 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
+| [package_private_data_backup.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_archive.py) | 645 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_backup_expiry.py](../../../../../src/loushang/harness/package_product/_coding_posix_private_expiry.py) | 439 | Plugin Management expiry + 原 tree/native 清理 | Arch 支持和旧策略/错误投影 | PD-C |
 | [package_private_data_backup_expiry_journal.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 365 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_backup_expiry_records.py](../../../../../src/loushang/harness/package_product/_coding_private_retention.py) | 298 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
@@ -207,7 +207,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | [package_private_data_restore_journal.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 364 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_restore_records.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 93 | 原动作 records/codec 机械规则 | 兼容字段/构造器声明或单实现转发 | PD-A/C |
 | [package_private_data_windows_archive_snapshot.py](../../../../../src/loushang/coding/_compat/package_facades.py) | 254 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
-| [package_private_data_windows_backup.py](../../../../../src/loushang/coding/package/private_data_windows_backup.py) | 906 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
+| [package_private_data_windows_backup.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_archive.py) | 906 | Plugin Management backup + 原 tree/file/native | Arch layout/格式/限制输入与薄投影 | PD-A |
 | [package_private_data_windows_backup_client.py](../../../../../src/loushang/coding/package/private_data_windows_backup_client.py) | 344 | 原 Product 读/写准入与动作装配 | 公开构造器、workspace 校验输入、薄 API/错误投影 | PD-D |
 | [package_private_data_windows_backup_expiry_journal.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_expiry_journal.py) | 427 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_windows_backup_expiry_owner.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_expiry.py) | 446 | Plugin Management expiry + 原 tree/native 清理 | Arch 支持和旧策略/错误投影 | PD-C |
@@ -220,7 +220,7 @@ POSIX 保留原 expected_plan 可选 SDK 合同和 started/completed JSONL；Win
 | [package_private_data_windows_restore_journal.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_restore_journal.py) | 835 | 原 Journal/native record IO + Plugin Management 对应动作投影 | 平台 owner/hash/字段/错误声明与兼容转发 | PD-B/C |
 | [package_private_data_windows_restore_owner.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_restore.py) | 356 | Plugin Management restore + 原 tree/native 发布 | 原 restore plan/confirmation 政策与薄投影 | PD-C |
 | [package_private_data_windows_restore_preview.py](../../../../../src/loushang/harness/package_product/_coding_windows_private_restore_preview.py) | 180 | 原 tree observation/native identity + 动作 preview | Arch snapshot 的旧字段/ID/允许范围声明 | PD-A/C |
-| [package_product_backup_types.py](../../../../../src/loushang/coding/package/product_backup_types.py) | 259 | 原 Package Product/GC/记录 IO | arch_private_data 闭集、历史缺失 topology/kind/owner revision/Worker 引用政策与旧格式声明 | PD-D |
+| [package_product_backup_types.py](../../../../../src/loushang/harness/package_product/_coding_backup_topology.py) | 259 | 原 Package Product/GC/记录 IO | arch_private_data 闭集、历史缺失 topology/kind/owner revision/Worker 引用政策与旧格式声明 | PD-D |
 
 相邻调用点：`cli/plugin_private_data.py` 保留语法/输出及确认选择，删除操作装配重复；`_plugin_lifecycle.py`、`package_product_runtime.py` 只绑定原组件；Arch 的 cache writer 保留内容解释，原生原子写入复用原 native/IO owner。具体字段 codec 的归位需保持原构造器/异常/序列化表现，不扩大备份类型。
 

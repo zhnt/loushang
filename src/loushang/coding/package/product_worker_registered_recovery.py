@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from loushang.harness.package_product._linux_worker_history import (
+    CodingWorkerHistoryRetentionReviewV1,
+    _history_proof_bindings,
+)
 from loushang.harness.package_product._linux_worker_recovery import (
     RecoveryBindings,
     bind_coding_posix_recovery,
@@ -22,10 +26,6 @@ from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
 
-from .product_worker_history_retention import (
-    CodingWorkerHistoryRetentionReviewV1,
-    _history_proof_bindings,
-)
 from .product_worker_payload import _PAYLOAD_CUSTODY
 from .product_worker_payload import (
     CodingWorkerPayloadDebtPlanV1 as CodingWorkerPayloadDebtPlanV1,

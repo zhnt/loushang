@@ -1080,7 +1080,7 @@ Checkpoint、V2 切换和恢复入口已改用 Harness 定义。Coding 继续传
 [Checkpoint anchor](../../../../src/loushang/harness/worker/history/_anchor.py)
 [Supervisor 值和回放](../../../../src/loushang/harness/worker/history/_supervisor.py)
 [签发收据值和编解码](../../../../src/loushang/harness/worker/history/_receipts.py)
-[V2 切换入口](../../../../src/loushang/coding/package/product_worker_history_preflight_v2.py)
+[V2 切换入口](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
 
 原 Coding 模块路径使用同一组类型和函数对象。六个纯导出模块合计 85 行，
 其余兼容导出与原产品接线同存。历史数据的字段、校验及记录字节沿用原合同。

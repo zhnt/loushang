@@ -4,6 +4,7 @@ from loushang.harness.sdk_surface import SdkModuleFacade
 
 _WORKER_HISTORY = "loushang.harness.worker.history."
 _PACKAGE_PRODUCT = "loushang.harness.package_product."
+_LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 def _from_owner(
@@ -14,6 +15,87 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'product_worker_cleanup_evidence': SdkModuleFacade(
+        'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
+        (
+            (_PACKAGE_PRODUCT + '_linux_worker_recovery', (
+                'CodingPosixWorkerCleanupEvidenceAuthority', 'CleanupEvidenceAuthority',
+                ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
+                ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
+            )),
+            (_LINUX_WORKER_HISTORY, (
+                'PosixLocalWheelProductSessionOwner', 'CodingWorkerHistoryRetentionReviewV1',
+            )),
+        ),
+        exports=('CodingPosixWorkerCleanupEvidenceAuthority',),
+        postponed_annotations=True,
+    ),
+    'product_worker_history_retention': _from_owner(
+        'Read-only Product evidence for one Linux Worker history-retention decision.',
+        _LINUX_WORKER_HISTORY,
+        (
+            'Literal', 'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
+            'review_coding_product_worker_history_retention', '_history_proof_bindings',
+            'CodingWorkerBackupReferenceObservationV1', 'CodingProductWorkerRetainedAttemptV1',
+            'CodingWorkerOptInDecisionV1', 'CodingWorkerReceiptRecordV1', 'GatedGroupStatus',
+            'CodingWorkerHistoryStreamSnapshotV1', 'CodingWorkerStartGateRecordV1',
+            'WorkerAttemptRecordV1', 'PosixLocalWheelProductSessionOwner', 'HistoryProofBindings',
+            'observe_coding_worker_backup_references_under_gc_guard', 'review_history',
+            'PluginPackageRevisionRefV1', ('GatedGroupStatus', '_GatedGroupStatus'),
+        ),
+        exports=(
+            'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
+            'review_coding_product_worker_history_retention',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_posix_gc_history': _from_owner(
+        'Read-only Linux Worker history proof for Product Package GC.',
+        _LINUX_WORKER_HISTORY,
+        ('CodingPosixWorkerGcHistoryAuthority', 'PosixProductWorkerGcHistoryAuthority',
+         '_history_proof_bindings'),
+        exports=('CodingPosixWorkerGcHistoryAuthority',),
+        postponed_annotations=True,
+    ),
+    'product_worker_history_checkpoint': _from_owner(
+        'Durable Linux Product Worker history checkpoint, without pruning authority.',
+        _LINUX_WORKER_HISTORY,
+        (
+            'CodingWorkerHistoryCheckpointError', 'CodingWorkerHistoryCheckpointV1',
+            'publish_coding_product_worker_history_checkpoint',
+            'read_coding_product_worker_history_checkpoints_under_gc_guard',
+            'read_coding_worker_checkpoint_writer_fence',
+            'repair_coding_product_worker_history_checkpoint_append',
+            'rollback_coding_product_worker_history_checkpoint_tail', '_PRODUCT_CHECKPOINTS',
+            'PosixProductWorkerCheckpoints', '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
+            'CheckpointCommands', ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
+            'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
+            '_history_proof_bindings',
+        ),
+        exports=(
+            'CodingWorkerHistoryCheckpointError', 'CodingWorkerHistoryCheckpointV1',
+            'publish_coding_product_worker_history_checkpoint',
+            'read_coding_product_worker_history_checkpoints_under_gc_guard',
+            'read_coding_worker_checkpoint_writer_fence',
+            'repair_coding_product_worker_history_checkpoint_append',
+            'rollback_coding_product_worker_history_checkpoint_tail',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_history_preflight_v2': _from_owner(
+        'Read-only Product custody check before Worker history V2 publication.',
+        _LINUX_WORKER_HISTORY,
+        (
+            'PosixProductHistoryCommands', 'WorkerOperationError',
+            'CodingWorkerProductCutoverIndexV2', 'CodingWorkerV2PreparationIntent',
+            'CodingWorkerPreparedProductCutoverV2', 'HistoryPublication',
+            ('_CODING_HISTORY_READER', '_HISTORY_READER'),
+            'CodingWorkerHistoryRetentionReviewV1', '_history_proof_bindings',
+            'CodingWorkerCutoverPreflightError', 'CodingWorkerV2OwnerCommitError',
+            'CodingWorkerV2RetirementError', 'CodingWorkerV2SealError', '_PRODUCT_HISTORY_CUTOVER',
+        ),
+        postponed_annotations=True,
+    ),
     'private_data_backup': SdkModuleFacade(
         "Supply Coding's writer admission to the POSIX backup owner.",
         (

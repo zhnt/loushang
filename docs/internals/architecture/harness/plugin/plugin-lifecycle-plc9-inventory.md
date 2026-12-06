@@ -1174,7 +1174,7 @@ publication outside those exact canaries.
 | Backup retention/expiry | `src/loushang/harness/plugin_management/application.py::PluginManagementReadModelProjector` | D3k conditionally projects a backup-owner snapshot and receipt-backed expiry; Coding now binds a POSIX per-Installation Arch backup owner for `retained`/`unknown`, plus separate confirmed expiry execution and a terminal receipt. D3m separately verifies the real workspace cutover snapshot | Retain the narrow authenticated Arch owner; other data types and Windows remain unsupported/unknown, and expiry execution remains restricted to the separate POSIX receipt-backed owner. Never infer expiry from local deletion or workspace-level backup availability |
 
 The Windows Arch backup candidate in
-`src/loushang/coding/package/private_data_windows_backup.py` copies only the
+`src/loushang/harness/package_product/_coding_windows_private_archive.py` copies only the
 current Product-observed cache shape, uses the shared backup receipt, resumes
 an exact-prefix partial file or intact unpublished archive, and supplies a
 verified `retained` or
