@@ -15,6 +15,9 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     bind_stage_retirement,
 )
+from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsWorkerRetirementProofs,
+)
 
 from .product_worker_windows_reserved_review import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
@@ -26,7 +29,6 @@ _operations = _retirements.complete
 _PARTIAL_STAGE = _retirements.partial
 _CRASH_STAGE = _retirements.crash
 _UNLAUNCHED_STAGE = _retirements.unlaunched
-_retirement_proofs = _retirements.proofs
 retire_coding_windows_product_worker_complete_stage = _operations.retire
 
 __all__ = [
@@ -34,3 +36,10 @@ __all__ = [
     "CodingWindowsWorkerStageRetirementReceiptV1",
     "retire_coding_windows_product_worker_complete_stage",
 ]
+
+
+def _retirement_proofs() -> WindowsWorkerRetirementProofs:
+    return WindowsWorkerRetirementProofs(
+        partial=_PARTIAL_STAGE, crash=_CRASH_STAGE,
+        unlaunched=_UNLAUNCHED_STAGE, complete=_operations,
+    )

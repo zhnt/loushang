@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     WindowsProductWorkerStageReviews,
-    WindowsWorkerRetirementProofs,
 )
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerCompleteStageRetirement,
@@ -111,11 +110,6 @@ class _StageRetirement:
         _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
     ]
 
-    def proofs(self) -> WindowsWorkerRetirementProofs:
-        return WindowsWorkerRetirementProofs(
-            partial=self.partial, crash=self.crash,
-            unlaunched=self.unlaunched, complete=self.complete,
-        )
 
 
 def bind_stage_retirement(
