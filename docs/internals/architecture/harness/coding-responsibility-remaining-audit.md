@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 显式 Hosted canary 选用与结清
+
+已安装 canary 的准入、启用和回滚继续由 AppHost 的原生 canary 执行链协调。
+执行链现在直接打开 AppHost 持有的选用 Journal。原 Harness Journal 管理
+读写、回放、互斥和重试。显式 AppHost 关闭及回滚使用同一模块中的锁存值和
+结清报告。Coding 提供默认持久路径、产品准入、Hosting Profile 和公开入口。
+历史记录、错误代码、读写顺序及类型身份沿用原合同。
+[AppHost 选用与结清记录](../../../../src/loushang/apphost/integrations/_explicit_canary_state.py)
+[显式 canary 生产入口](../../../../src/loushang/coding/hosted/canary.py)
+
+冷加载 AppHost 后核对两条 Coding 导入路径，8 个对象的类型身份、签名、
+运行时注解和 pickle 往返与迁移前一致。Linux 本机安装 CLI 完成启用、原生
+运行、回滚和状态读回。启用及运行的代次为 1，回滚及读回为 2。运行返回
+`posix-process-group-v1`。固定 30 秒子进程用例在基线和候选上均触发时限。
+单独的完整 CLI 链路测得各调用约 29 至 32 秒。Windows 原生仍待验证。
+
+相对 `0ae38635a`，Coding 净减 117 行，AppHost 增 196 行，系统生产 Python
+净增 79 行。Coding Hosted 3,911 行，入度 1，出度 10。Coding 目录内
+35,800 行，目录外归属 521 行，共 36,321 行。较 `87a5e82bf` 主线少
+1,269 行，较固定基线少 23,146 行，距 15,000 行目标还差 21,321 行。
+
 ## Arch 私有数据记录和恢复日志
 
 POSIX 与 Windows 的备份、删除、恢复和归档过期从原 CLI、SDK 的路径进入。
@@ -26,10 +47,11 @@ Coding 目录内 35,917 行，目录外归属 521 行，合计 36,438 行。
 Windows 原生验证未包含在本地合同探针中。
 
 从 `87a5e82bf` 运行整批现有检查，GUI TypeScript 检查通过，GUI playback
-报告超时。候选与 main 的 `gui` 和 `scripts/gui` Git 树一致。
+报告超时，最终 135 项通过、46 项失败。候选与 main 的 `gui` 和 `scripts/gui` Git 树一致。
 在 GUI 树与 main 相同的已装检出中以单 worker 复跑，临时 Session 工件揭示和
 Session 切换滚动位置两项均触发原 5 秒时限。保留现有配置并继续运行
-变更计划要求的独立离线检查。
+变更计划要求的独立离线检查。独立 AI 检查通过，946 项通过、7 项按选择器
+排除，覆盖率 90.50%。
 
 ## Worker 载荷、原生定位与登记修复记录
 
