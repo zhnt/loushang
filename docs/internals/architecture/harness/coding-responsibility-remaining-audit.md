@@ -1,5 +1,18 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker Resume 原回执结清
+
+Harness Session 的既有 Worker Provider 负责校验恢复意图与原回执的匹配、
+保留原 C5 所有者和映射结清失败。待启动输入、会话装配及发布前的实际检查均
+直接使用共享绑定。旧入口继续导出同一对象。迁移前后的 38 项回归均通过，
+另通过 C50、C51、C54 架构检查及定向 Ruff、mypy。实现的语法树、三个生产
+调用方的非导入代码、旧签名和 pickle 路径对照一致。
+[Worker Provider](../../../../src/loushang/harness/session/_worker_provider.py)
+
+相对 `b8e6d9518`，Coding 减 38 行、Harness 增 56 行、生产 Python 净增
+18 行。Coding 目录内 28,755 行，加目录外 521 行共 29,276 行，较固定基线
+少 30,191 行，距目标差 14,276 行。
+
 ## Linux 与 Windows Worker 启用决定
 
 Package Product 的既有 Worker authority 持有两平台的决定读取、允许和撤销
