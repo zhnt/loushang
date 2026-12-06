@@ -500,6 +500,13 @@
     {
       "paths": [
         "src/loushang/coding/package/product_worker_*.py",
+        "src/loushang/harness/package_product/_coding_worker_installed_native.py",
+        "src/loushang/harness/package_product/_coding_worker_native_approval.py",
+        "src/loushang/harness/package_product/_coding_worker_native_release.py",
+        "src/loushang/harness/package_product/_coding_worker_windows_backend_release.py",
+        "src/loushang/harness/package_product/_coding_worker_windows_installed_backend.py",
+        "src/loushang/harness/package_product/_coding_worker_windows_native_approval_journal.py",
+        "src/loushang/harness/package_product/_coding_worker_windows_native_approval_owner.py",
         "src/loushang/coding/cli/package_worker_native.py",
         "src/loushang/plugin/__init__.py",
         "src/loushang/plugin/__main__.py",
