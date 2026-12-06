@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import cast
 
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _retirements,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCrashRecovery,
 )
@@ -14,9 +17,17 @@ from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
 
-from .product_worker_windows_recovery_inventory import (
-    _RECOVER_CRASH,
-    _open_crash_recovery,
+
+def _load_cleanup_evidence_type():
+    from .product_worker_windows_cleanup_evidence import (
+        CodingWindowsWorkerCleanupEvidenceAuthority,
+    )
+
+    return CodingWindowsWorkerCleanupEvidenceAuthority
+
+
+_open_crash_recovery, _RECOVER_CRASH = _retirements.bind_crash_recovery(
+    _load_cleanup_evidence_type,
 )
 
 

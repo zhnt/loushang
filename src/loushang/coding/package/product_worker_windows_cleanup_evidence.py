@@ -13,6 +13,9 @@ from hashlib import sha256
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
 )
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _HISTORY_INVENTORY,
+)
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCleanupEvidence,
 )
@@ -24,7 +27,6 @@ from loushang.harness.worker.history._activation import (
 )
 
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 _AUTHORITY_ID = "coding.windows-worker.cleanup-evidence.v2"
 _AUTHORITY_FINGERPRINT = sha256(

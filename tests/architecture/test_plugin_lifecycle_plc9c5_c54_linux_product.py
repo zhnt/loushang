@@ -34,12 +34,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._windows_record_journals",
     },
-    CODING_ROOT / "package/product_worker_windows_history_sources.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
-    CODING_ROOT / "package/product_worker_windows_gc_history.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
     CODING_ROOT / "package/product_worker_policy.py": {
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
@@ -168,14 +162,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._windows_record_journals",
     },
-    CODING_ROOT / "package/product_worker_windows_recovery_inventory.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation",
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
     },
@@ -222,9 +208,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_start_gate_base_v2.py": {
         "loushang.harness.worker.history._start_gate",
-    },
-    CODING_ROOT / "package/product_worker_windows_checkpoint.py": {
-        "loushang.harness.worker.history._windows_sources",
     },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
@@ -420,7 +403,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
     retired_package_consumers = {
         CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
     }
     assert (
@@ -448,7 +430,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
-        "product_worker_windows_recovery_inventory.py": ("_windows_semantic_contracts", "_RecoveryFacts"),
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
@@ -471,14 +452,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         },
         "product_worker_supervisor_journal.py": {
             "loushang.harness.worker.history._rooted_supervisor",
-        },
-        "product_worker_windows_gc_history.py": {
-            "loushang.harness.worker.history._windows_sources",
-        },
-        "product_worker_windows_recovery_inventory.py": {
-            "loushang.harness.worker._windows_provisioning_journal",
-            "loushang.harness.worker.activation_state_journal",
-            "loushang.harness.worker.journal",
         },
         "product_worker_windows_provisioning_base.py": {
             "loushang.harness.worker._windows_provisioning_journal",

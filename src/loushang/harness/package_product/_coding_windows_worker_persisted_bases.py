@@ -14,6 +14,7 @@ from loushang.harness.package_product._coding_windows_worker_c5_base import (
     CodingWindowsWorkerC5SemanticBaseV1,
 )
 from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+    _HISTORY_COMMANDS,
     CodingWindowsWorkerHistoryCheckpointV1,
 )
 from loushang.harness.package_product._coding_windows_worker_history_join import (
@@ -91,3 +92,6 @@ def bind_windows_worker_persisted_history(
 _restore_identity(
     CodingWindowsWorkerPersistedBasesV1, __name__, "loushang.coding.package_product_worker_windows_persisted_bases", set()
 )
+
+
+_PERSISTED_HISTORY = bind_windows_worker_persisted_history(_HISTORY_COMMANDS)

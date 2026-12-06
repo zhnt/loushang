@@ -13,19 +13,18 @@ from loushang.harness.package_product._coding_windows_worker_launch_intent impor
     CodingWindowsWorkerLaunchIntentV1 as CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _STAGE_REVIEWS,
     CodingWindowsWorkerReservedNoEffectReviewV1,
     CodingWindowsWorkerReservedReviewError,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerReservedSettlementError as CodingWindowsWorkerReservedSettlementError,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
-)
-
-from .product_worker_windows_recovery_inventory import _STAGE_REVIEWS
-from .product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1 as CodingWindowsWorkerRecoveryAttemptV1,
 )
 
 

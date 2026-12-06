@@ -5,6 +5,8 @@ from loushang.harness.sdk_surface import SdkModuleFacade
 _WORKER_HISTORY = "loushang.harness.worker.history."
 _PACKAGE_PRODUCT = "loushang.harness.package_product."
 _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
+_WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
+_WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 def _from_owner(
@@ -15,6 +17,92 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'product_worker_windows_recovery_inventory': SdkModuleFacade(
+        'Coding Product inputs and public entry points for Windows Worker recovery reads.',
+        (
+            (_WINDOWS_WORKER_INVENTORY, (
+                'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
+                'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
+                'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'CodingWindowsWorkerLaunchIntentV1',
+                'CodingProductWorkerRetainedAttemptV1', 'CodingWorkerOptInDecisionV1',
+                'CodingWorkerReceiptRecordV1', 'Literal', '_RECOVERY_ADMISSION',
+                'require_coding_windows_worker_current_attempt',
+                'require_coding_windows_worker_native_release_attempt',
+                'require_coding_windows_worker_terminal_cleanup_attempt',
+            )),
+            (_WINDOWS_WORKER_RETIREMENT, (
+                'bind_windows_worker_stage_recovery', 'inspect_coding_windows_product_worker_offline_recovery',
+                'inspect_coding_windows_product_worker_attempt_references',
+                'inspect_coding_windows_product_worker_attempt_gc_observations',
+                'inspect_coding_windows_product_worker_recovery_inventory',
+                'retire_coding_windows_product_worker_complete_stage', '_HISTORY_INVENTORY',
+                '_NORMAL_STAGE_RETIREMENT', '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
+                '_UNLAUNCHED_STAGE', '_retirement_proofs', '_retirements',
+            )),
+            (_PACKAGE_PRODUCT + '_coding_backup_topology', (
+                'CodingWorkerBackupReferenceObservationV1',
+                'observe_coding_worker_backup_references_under_gc_guard',
+            )),
+            ('loushang.coding.package.product_worker_windows_crash_recovery', (
+                '_load_cleanup_evidence_type', '_RECOVER_CRASH', '_open_crash_recovery',
+            )),
+        ),
+        exports=(
+            'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
+            'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
+            'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'inspect_coding_windows_product_worker_offline_recovery',
+            'inspect_coding_windows_product_worker_attempt_references',
+            'inspect_coding_windows_product_worker_attempt_gc_observations',
+            'inspect_coding_windows_product_worker_recovery_inventory', 'require_coding_windows_worker_current_attempt',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_gc_history': _from_owner(
+        'Coding-owned proof that retained Windows Worker history has no GC debt.',
+        _WINDOWS_WORKER_RETIREMENT,
+        ('CodingWindowsWorkerGcHistoryAuthority', 'WindowsProductWorkerGcHistoryAuthority', '_HISTORY_INVENTORY'),
+        exports=('CodingWindowsWorkerGcHistoryAuthority',),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_history_sources': _from_owner(
+        'Coding entry for guarded Windows Worker history source capture.',
+        _PACKAGE_PRODUCT + '_coding_windows_worker_history_sources',
+        (
+            'CodingWindowsWorkerHistorySourceFileV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
+            'CodingWindowsWorkerHistorySettlementReviewV1', 'CodingWindowsWorkerHistorySemanticReadV1',
+            'capture_coding_windows_worker_history_sources', 'read_coding_windows_worker_history_semantics',
+            'review_coding_windows_worker_settled_history_sources', 'CodingWindowsWorkerOfflineRecoverySnapshotV1',
+            'CodingWindowsWorkerGcHistoryAuthority', 'WINDOWS_WORKER_BASE_STAGE_NAMES',
+            '_HISTORY_INVENTORY', '_HISTORY_SOURCES', 'bind_windows_worker_history_sources',
+        ),
+        exports=(
+            'CodingWindowsWorkerHistorySourceFileV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
+            'CodingWindowsWorkerHistorySettlementReviewV1', 'CodingWindowsWorkerHistorySemanticReadV1',
+            'capture_coding_windows_worker_history_sources', 'read_coding_windows_worker_history_semantics',
+            'review_coding_windows_worker_settled_history_sources',
+        ),
+    ),
+    'product_worker_windows_checkpoint': _from_owner(
+        'Coding inputs to the shared Windows Worker checkpoint operation.',
+        _PACKAGE_PRODUCT + '_coding_windows_worker_checkpoint',
+        ('CodingWindowsWorkerHistoryCheckpointV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
+         'bind_windows_worker_history_commands', 'observe_coding_worker_backup_references_under_gc_guard',
+         '_HISTORY_COMMANDS', '_HISTORY_SOURCES'),
+        exports=('CodingWindowsWorkerHistoryCheckpointV1',),
+    ),
+    'product_worker_windows_persisted_bases': _from_owner(
+        'Coding entry for the shared Windows Worker retained history reader.',
+        _PACKAGE_PRODUCT + '_coding_windows_worker_persisted_bases',
+        (
+            'CodingWindowsWorkerPersistedBasesV1', 'CodingWindowsWorkerC5SemanticBaseV1',
+            'CodingWindowsWorkerHistoryCheckpointV1', 'CodingWindowsWorkerHistorySemanticJoinV1',
+            'CodingWindowsWorkerLaunchIntentSemanticBaseV1', 'CodingWindowsWorkerOptInSemanticBaseV1',
+            'CodingWindowsWorkerNativeProvisioningSemanticBaseV1', 'CodingWindowsWorkerReceiptSemanticBaseV1',
+            'CodingWindowsWorkerSupervisorSemanticBaseV1', '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
+            '_persisted_cutover_codec', 'bind_windows_worker_persisted_history',
+        ),
+        exports=('CodingWindowsWorkerPersistedBasesV1',),
+    ),
     'product_worker_cleanup_evidence': SdkModuleFacade(
         'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
         (
@@ -551,7 +639,7 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerStageRetirementReceiptV1',
                 'CodingWindowsWorkerUnlaunchedRetirementError',
             )),
-            ('loushang.coding.package.product_worker_windows_recovery_inventory', (
+            (_WINDOWS_WORKER_RETIREMENT, (
                 '_STAGE_REVIEWS', '_retirements', '_PARTIAL_STAGE', '_CRASH_STAGE',
                 '_UNLAUNCHED_STAGE', '_retirement_proofs',
                 ('_NORMAL_STAGE_RETIREMENT', '_operations'),
@@ -575,7 +663,7 @@ PACKAGE_FACADES = {
                     'CodingWindowsWorkerStageReviewV1',
                 ),
             ),
-            ('loushang.coding.package.product_worker_windows_recovery_inventory', ('_STAGE_REVIEWS',)),
+            (_WINDOWS_WORKER_RETIREMENT, ('_STAGE_REVIEWS',)),
         ),
         exports=('CodingWindowsWorkerStageReviewError', 'CodingWindowsWorkerStageReviewV1'),
     ),

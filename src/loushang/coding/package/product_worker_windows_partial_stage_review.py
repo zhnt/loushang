@@ -8,6 +8,9 @@ history and captures every direct member through Product-pinned handles.
 from __future__ import annotations
 
 from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _STAGE_REVIEWS,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     CodingWindowsWorkerPartialStageReviewError as CodingWindowsWorkerPartialStageReviewError,
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
@@ -16,8 +19,6 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-
-from .product_worker_windows_recovery_inventory import _STAGE_REVIEWS
 
 
 def review_coding_windows_product_worker_partial_stage(

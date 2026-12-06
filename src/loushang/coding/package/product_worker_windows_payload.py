@@ -10,6 +10,9 @@ from __future__ import annotations
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     bind_coding_windows_payload,
 )
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _HISTORY_INVENTORY,
+)
 from loushang.harness.package_product._worker_payload_records import (
     CodingWindowsProductWorkerPendingLaunchV1 as CodingWindowsProductWorkerPendingLaunchV1,
 )
@@ -27,9 +30,6 @@ from loushang.harness.worker.contracts import (
 )
 
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
-from .product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-)
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
 _MAX_RETAINED_ATTEMPTS = 1024

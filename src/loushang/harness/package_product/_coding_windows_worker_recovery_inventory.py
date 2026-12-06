@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal as Literal
 
 from loushang.harness.package_product._backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
@@ -276,3 +277,8 @@ def bind_coding_windows_payload(
         ),
         stale_message="Coding Windows Product Worker selection changed",
     )
+
+
+require_coding_windows_worker_current_attempt = _RECOVERY_ADMISSION.require_current
+require_coding_windows_worker_native_release_attempt = _RECOVERY_ADMISSION.require_native_release
+require_coding_windows_worker_terminal_cleanup_attempt = _RECOVERY_ADMISSION.require_terminal_cleanup

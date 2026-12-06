@@ -12,6 +12,10 @@ from loushang.harness.package_product._coding_windows_worker_recovery_inventory 
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     _CodingWindowsWorkerHistories,
 )
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _HISTORY_INVENTORY,
+    CodingWindowsWorkerGcHistoryAuthority,
+)
 from loushang.harness.package_product._windows_worker_history import (
     WindowsHistorySettlement,
     WindowsProductWorkerHistorySources,
@@ -28,6 +32,9 @@ from loushang.harness.worker.history._windows_sources import (
 from loushang.harness.worker.history._windows_sources import (
     CodingWindowsWorkerHistorySettlementReviewV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
+)
+from loushang.harness.worker.history._windows_sources import (
+    CodingWindowsWorkerHistorySourceFileV1 as CodingWindowsWorkerHistorySourceFileV1,
 )
 
 
@@ -67,3 +74,12 @@ def bind_windows_worker_history_sources(
 _restore_identity(
     CodingWindowsWorkerHistorySemanticReadV1, __name__, "loushang.coding.package_product_worker_windows_history_sources", set()
 )
+
+
+_HISTORY_SOURCES = bind_windows_worker_history_sources(
+    settlement_type=CodingWindowsWorkerGcHistoryAuthority,
+    inventory=_HISTORY_INVENTORY,
+)
+capture_coding_windows_worker_history_sources = _HISTORY_SOURCES.capture_sources
+review_coding_windows_worker_settled_history_sources = _HISTORY_SOURCES.review_settled_sources
+read_coding_windows_worker_history_semantics = _HISTORY_SOURCES.read_semantics

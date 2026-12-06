@@ -6,6 +6,9 @@ Publication and an eventual owner switch must provide separate authority.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._coding_windows_worker_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
@@ -14,6 +17,7 @@ from loushang.harness.package_product._coding_windows_worker_history_preparation
     _receipt_io,
 )
 from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    _HISTORY_SOURCES,
     CodingWindowsWorkerHistorySemanticReadV1,
     _CodingWindowsHistorySources,
 )
@@ -77,4 +81,10 @@ def bind_windows_worker_history_commands(
 
 _restore_identity(
     CodingWindowsWorkerHistoryCheckpointV1, __name__, "loushang.coding.package_product_worker_windows_checkpoint", set()
+)
+
+
+_HISTORY_COMMANDS = bind_windows_worker_history_commands(
+    sources=_HISTORY_SOURCES,
+    observe_backup=observe_coding_worker_backup_references_under_gc_guard,
 )
