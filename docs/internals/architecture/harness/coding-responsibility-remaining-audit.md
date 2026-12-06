@@ -1,5 +1,22 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Continuity 屏幕引用边界与上一批架构复测
+
+HarnessTUI 的屏幕启动只依赖提供 `StableContinuityReference` 的端口。
+创建和管理进程 Hub 的职责仍归 Harness Continuity，原屏幕启动方法的
+签名与方法体逐项一致。Coding 行数仍为 36,876 行，HarnessTUI
+增加 3 行。Continuity 唯一进程 owner 与类型化引用的原有架构用例通过。
+[屏幕绑定](../../../../src/loushang/harnesstui/conversation/agent_application.py)
+
+Session 发布批次的组合复测已输出全部 211 项结果，与未修改基线复现相同的
+两项架构失败，分别为 Capability Catalog 的 Worker Profile 声明发现，
+以及屏幕层引用具体 Hub 类型。用例结果输出后由于本机换页压力中断旧
+报告整理进程，已清理临时基线 worktree。
+
+识别现有 Worker Profile 的实验让目录生成器继续发现原有
+`RESOURCES_CAPABILITY_DEFINITION_V5` 未入清单。已回退实验改动，
+目录生成器和现有门槛保持原样。这项目录验收仍待处理。
+
 ## Session 能力图、插件发布记录和退休
 
 Harness Session 在原构造点绑定基础插件与能力插件发布记录，在原能力图
