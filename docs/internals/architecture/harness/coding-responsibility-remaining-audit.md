@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Hosted 作用域与只读 Resume 历史
+
+Hosted 创建、历史候选和发现继续通过原 Coding Catalog 入口。AppHost 持有
+原作用域、记录身份、工作区指纹与 transcript 路径规则。Hosted 与原生历史
+界面的模型结果观察使用同一 Harness 读者。Session 持有有界历史快照、
+选中路径和模型事实关联，Coding 传入原识别 Profile 与 composition
+证据，并提供原界面呈现。
+[Hosted 持久身份](../../../../src/loushang/apphost/integrations/_coding_hosted_identity.py)
+[有界历史读取](../../../../src/loushang/harness/session/_coding_resume_history.py)
+[模型结果观察](../../../../src/loushang/harness/session/_coding_resume_model_outcome.py)
+[原 Hosted 入口](../../../../src/loushang/coding/hosted/catalog.py)
+
+迁移前 69 项 Hosted、AppService 与历史用例通过。18 项旧 SDK 路径、
+名义身份、签名、注解和适用的 pickle 往返对照一致。候选的定向回归
+单独记录，完成前仍保留原 PR fast 路线。
+
+相对 `96737bb93`，Coding 减 130 行、Harness 增 148 行、AppHost 增
+102 行，系统生产 Python 净增 120 行。Coding 目录内 33,405 行，目录外
+归属 521 行，共 33,926 行。比主线少 3,664 行，比固定基线少
+25,541 行，距目标差 18,926 行。
+
 ## Windows Worker checkpoint 与六类历史基座
 
 Harness Package Product 持有原源文件捕获、六类语义基座、引用闭包、
