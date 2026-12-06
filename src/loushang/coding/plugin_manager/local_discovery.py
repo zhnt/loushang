@@ -7,9 +7,6 @@ from functools import partial
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.plugin_manager.preview import (
     _capture_disabled_skills as _capture_disabled_skills,
 )
@@ -26,6 +23,9 @@ from loushang.coding.resources.runtime import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
+)
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.plugin_management.current_preview import (
     LocalKind,

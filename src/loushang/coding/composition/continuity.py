@@ -16,10 +16,6 @@ from typing import Protocol
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.continuity import (
     CODING_EXPERIENCE_ID,
@@ -41,6 +37,10 @@ from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.package_product._coding_plugin_enablement import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
 )

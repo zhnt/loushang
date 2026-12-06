@@ -89,9 +89,6 @@ from loushang.coding.plugin_manager.binding import (
 from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
@@ -186,6 +183,7 @@ from loushang.harness.host.product_host import (
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.resources.plugins import is_remote_plugin_source

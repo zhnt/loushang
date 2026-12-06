@@ -14,11 +14,6 @@ from loushang.coding.composition.base_owners import (
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycle,
-    CodingPluginManagementChange,
-    CodingPluginSessionLease,
-)
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resources.tool_pack import (
     _WINDOWS_BUILTIN_TOOL_PACK_ID,
@@ -44,6 +39,11 @@ from loushang.harness.resources.plugins.selection import (
 )
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    CodingPluginLifecycle,
+    CodingPluginManagementChange,
+    CodingPluginSessionLease,
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,

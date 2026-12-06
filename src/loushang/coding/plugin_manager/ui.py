@@ -9,13 +9,15 @@ from typing import Protocol
 from loushang.coding.plugin_manager.command_sdk import (
     open_coding_plugin_management_tui_command_client,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.cli.plugin_management import (
     PluginTerminalCommandClient,
     execute_plugin_management_terminal_command,
 )
 from loushang.harness.cli.plugin_preview import render_plugin_support_status
 from loushang.harness.host.types import HostActionResult
+from loushang.harness.package_product._coding_package_layout import (
+    CodingPluginLifecycleStateLayout,
+)
 
 
 class CodingPluginUiCommandClient(PluginTerminalCommandClient, Protocol):
