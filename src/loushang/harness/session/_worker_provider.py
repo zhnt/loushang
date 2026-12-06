@@ -42,6 +42,8 @@ from loushang.harness.session.capability_composition_inputs import (
 )
 from loushang.harness.worker._ordinary_prepare import (
     _NativeWorkerAttempt,
+    _prepare_posix_native_worker,
+    _prepare_windows_native_worker,
     _ResumeBinding,
 )
 from loushang.harness.worker.capability_query import (
@@ -679,6 +681,44 @@ class PendingWorkerSessionPolicy:
 
 _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
+
+
+def bind_coding_pending_worker_session_inputs(
+    *,
+    bind_session_inputs: Callable[
+        ..., _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]
+    ],
+    receipt_owner_type: type[_ReceiptOwnerT],
+    pending_launch_type: type[_PendingLaunchT],
+    error_type: type[RuntimeError],
+    require_windows_activation_recovered: Callable[..., None] | None = None,
+) -> _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]:
+    """Bind native preparation and release to one explicit Worker route."""
+    windows = require_windows_activation_recovered is not None
+    platform_tag = "windows-" if windows else ""
+    label = "Windows Worker" if windows else "Coding Worker"
+    policy = PendingWorkerSessionPolicy(
+        invalid_generation=f"{label} graph generation is invalid",
+        error_type=error_type,
+        error_prefix="coding_worker",
+        task_name_prefix=f"coding-{platform_tag}worker-release-",
+        correlation_id=f"coding-product-{platform_tag}worker-ordinary-session",
+        cleanup_note=f"{label} pending graph cleanup also failed: ",
+    )
+    return bind_session_inputs(
+        receipt_owner_type=receipt_owner_type,
+        pending_launch_type=pending_launch_type,
+        native_prepare=_prepare_windows_native_worker if windows else _prepare_posix_native_worker,
+        policy=policy,
+        require_recovered=(
+            partial(
+                require_windows_activation_recovered,
+                failure=partial(policy.failure, "c5_owner_requires_recovery"),
+            )
+            if require_windows_activation_recovered is not None else None
+        ),
+        require_bound_receipt_owner=windows,
+    )
 
 
 @dataclass(frozen=True, slots=True)

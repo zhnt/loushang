@@ -8,9 +8,8 @@ from loushang.coding.package.worker_preparation_inputs import (
 from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPendingLaunchV1,
 )
-from loushang.harness.session._worker_provider import PendingWorkerSessionPolicy
-from loushang.harness.worker._ordinary_prepare import (
-    _prepare_posix_native_worker,
+from loushang.harness.session._worker_provider import (
+    bind_coding_pending_worker_session_inputs,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
@@ -21,22 +20,13 @@ class CodingWorkerPendingHostError(WorkerOperationError):
     pass
 
 
-_PENDING_POLICY = PendingWorkerSessionPolicy(
-    invalid_generation="Coding Worker graph generation is invalid",
-    error_type=CodingWorkerPendingHostError,
-    error_prefix="coding_worker",
-    task_name_prefix="coding-worker-release-",
-    correlation_id="coding-product-worker-ordinary-session",
-    cleanup_note="Coding Worker pending graph cleanup also failed: ",
-)
-
-
-_PENDING_INPUTS = bind_pending_session_inputs(
+_PENDING_INPUTS = bind_coding_pending_worker_session_inputs(
+    bind_session_inputs=bind_pending_session_inputs,
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     pending_launch_type=CodingProductWorkerPendingLaunchV1,
-    native_prepare=_prepare_posix_native_worker,
-    policy=_PENDING_POLICY,
+    error_type=CodingWorkerPendingHostError,
 )
+_PENDING_POLICY = _PENDING_INPUTS.policy
 prepare_coding_product_worker_pending_session_inputs = _PENDING_INPUTS.prepare
 
 

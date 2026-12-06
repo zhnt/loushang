@@ -155,11 +155,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_windows_pending_host.py": {
-        'loushang.harness.worker._ordinary_prepare',
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_session_composition.py": {
