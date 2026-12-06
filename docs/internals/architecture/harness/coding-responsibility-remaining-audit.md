@@ -1,5 +1,22 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 普通 Prompt 和固定 MethodPlan 的终端入口
+
+HarnessWork 现在为普通 Prompt 和固定 MethodPlan 绑定终端执行与 Work 提交，
+并从原参数组装首条输入的附件和 Work 元数据。两条入口共用渲染器、模型准备
+及清理回调的装配。Coding 继续提供原渲染器、模型准入和 Work Profile。
+[Coding Prompt 入口](../../../../src/loushang/coding/cli/prompt.py)
+[HarnessWork 提交与终端绑定](../../../../src/loushang/harnesswork/integrations/session.py)
+
+相对 `87b597634`，候选 `7ba0d6fe5` 中 Coding 减 72 行，HarnessWork 增
+101 行，全系统生产 Python 净增 29 行。候选的 Coding 目录内有 36,908 行，
+目录外归属 521 行，合计 37,429 行，较固定基线减少 22,038 行，距
+15,000 行目标还有 22,429 行。
+
+两处异步入口仍由原模块导出，参数签名、类型注解和默认值的直接比较一致。
+主线和候选各通过 12 项 Prompt、固定计划和 Work 日志的既有用例，候选
+另通过 12 项终端 Host、Work 适配和架构检查。定向 Ruff 和 mypy 通过。
+
 ## CLI 会话操作与包来源策略
 
 Harness CLI 从现有会话上下文取得 Method 列表请求、包清单所需服务和输出流，
