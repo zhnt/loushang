@@ -21,6 +21,31 @@ async def _maybe_await(value: Any) -> Any:
     return value
 
 
+def read_session_id(
+    session: object | None, *, best_effort: bool = False,
+) -> str | None:
+    """Read the session facade or its original transcript identity."""
+    def read(value: Callable[[], object]) -> object:
+        try:
+            return value()
+        except Exception:
+            if not best_effort:
+                raise
+            return None
+
+    if session is None:
+        return None
+    session_id = read(lambda: getattr(session, "session_id", None))
+    if isinstance(session_id, str) and session_id:
+        return session_id
+    manager = getattr(session, "session_manager", None)
+    get_header = getattr(manager, "get_header", None)
+    if not callable(get_header):
+        return None
+    value = read(lambda: getattr(get_header(), "conversation_id", None))
+    return value if isinstance(value, str) and (not best_effort or value) else None
+
+
 @dataclass
 class SessionIdentityBinding:
     """Bind stable session identity and display metadata."""

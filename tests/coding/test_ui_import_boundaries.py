@@ -524,8 +524,9 @@ def test_plain_prompt_host_owns_only_neutral_turn_lifecycle() -> None:
         assert token in agent_binding
         assert token not in coding
 
+    work = Path("src/loushang/harnesswork/integrations/session.py").read_text(encoding="utf-8")
     assert "session_identity" in shared
-    assert "session_identity" in coding
+    assert "prompt_session_id" in work and "SessionWorkHostPort.run_prompt(" in coding
 
     for token in ("PlainPromptHostPorts", "run_plain_prompt_host"):
         assert token in shared

@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
 from loushang.ai.types import UserMessage
-from loushang.harness.host.product_host import read_host_session_id
 from loushang.harness.runtime import (
     FileCopy,
     SessionOperationFailure,
@@ -24,6 +23,7 @@ from loushang.harness.runtime import (
     VerifiedFileCopy,
     copy_file_exclusive,
 )
+from loushang.harness.session.bindings import read_session_id
 from loushang.harness.session.diagnostics import SessionDiagnosticsRuntime
 from loushang.harness.session.lifecycle import (
     ForkProfile,
@@ -498,7 +498,7 @@ def invoke_session_factory(
 
 
 def session_id_from_session(session: object | None) -> str | None:
-    return read_host_session_id(session)
+    return read_session_id(session)
 
 
 def session_file_from_manager(manager: object | None) -> str | None:

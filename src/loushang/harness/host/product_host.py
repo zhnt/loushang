@@ -28,6 +28,8 @@ from typing import (
     get_args,
 )
 
+from loushang.harness.session.bindings import read_session_id as read_host_session_id
+
 from .stdout_guard import stdout_guard
 
 if TYPE_CHECKING:
@@ -324,31 +326,6 @@ async def dispose_runtime_or_session(
     """Dispose a Product runtime, falling back to its session if supplied."""
     if not await dispose_product_host(runtime, method=runtime_method):
         await dispose_product_host(session)
-
-
-def read_host_session_id(
-    session: object | None, *, best_effort: bool = False,
-) -> str | None:
-    """Read the session facade or its original transcript identity."""
-    def read(value: Callable[[], object]) -> object:
-        try:
-            return value()
-        except Exception:
-            if not best_effort:
-                raise
-            return None
-
-    if session is None:
-        return None
-    session_id = read(lambda: getattr(session, "session_id", None))
-    if isinstance(session_id, str) and session_id:
-        return session_id
-    manager = getattr(session, "session_manager", None)
-    get_header = getattr(manager, "get_header", None)
-    if not callable(get_header):
-        return None
-    value = read(lambda: getattr(get_header(), "conversation_id", None))
-    return value if isinstance(value, str) and (not best_effort or value) else None
 
 
 def prompt_session_id(session: object) -> str:
