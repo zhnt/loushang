@@ -1,69 +1,24 @@
-"""Canonical Windows Worker history checkpoint record.
+"""Coding inputs to the shared Windows Worker checkpoint operation."""
 
-The record binds source bytes, semantic bases, and Product reference closure.
-Publication and an eventual owner switch must provide separate authority.
-"""
-
-from __future__ import annotations
-
-from loushang.harness.package_product._windows_worker_history import (
-    WindowsProductWorkerHistoryCommands,
+from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+    CodingWindowsWorkerHistoryCheckpointV1 as CodingWindowsWorkerHistoryCheckpointV1,
 )
-from loushang.harness.worker.history._base_codec import wire_history_record
-from loushang.harness.worker.history._native_approval import (
-    CodingWorkerNativeApprovalDecisionV1,
-)
-from loushang.harness.worker.history._windows_checkpoint import (
-    _WindowsHistoryCheckpointMethods,
-)
-from loushang.harness.worker.history._windows_sources import (
-    CodingWindowsWorkerHistorySourceSnapshotV1,
+from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+    bind_windows_worker_history_commands,
 )
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
-from .product_worker_windows_history_join import (
-    CodingWindowsWorkerHistorySemanticJoinV1,
-)
-from .product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-    _receipt_io,
-)
 from .product_worker_windows_history_sources import (
     _capture_coding_windows_worker_semantics_under_gc_guard,
 )
 from .product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
 )
-from .product_worker_windows_package_references import (
-    CodingWindowsWorkerPackageReferenceReviewV1,
-)
 
-
-@wire_history_record
-class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
-    _join_type = CodingWindowsWorkerHistorySemanticJoinV1
-    """An exact pre-cutover commitment to six source-bound semantic bases."""
-
-    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
-    _package_reference_type = CodingWindowsWorkerPackageReferenceReviewV1
-    _native_approval_type = CodingWorkerNativeApprovalDecisionV1
-    _backup_topology_prefix = "coding-product-backup-types:"
-
-    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-
-
-_HISTORY_COMMANDS = WindowsProductWorkerHistoryCommands(
-    product_id="coding",
-    preparation_type=CodingWindowsWorkerHistoryPreparationV1,
-    reference_type=CodingWindowsWorkerPackageReferenceReviewV1,
-    checkpoint_type=CodingWindowsWorkerHistoryCheckpointV1,
+_HISTORY_COMMANDS = bind_windows_worker_history_commands(
     capture_semantic=_capture_coding_windows_worker_semantics_under_gc_guard,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
     approval_journal=CodingWindowsWorkerNativeApprovalJournal,
-    io=_receipt_io,
 )
 
-
-__all__ = [
-    "CodingWindowsWorkerHistoryCheckpointV1",
-]
+__all__ = ["CodingWindowsWorkerHistoryCheckpointV1"]

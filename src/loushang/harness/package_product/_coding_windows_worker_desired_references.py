@@ -7,19 +7,19 @@ checkpoint, switch readers, or retire source bytes.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_receipt_base import (
+    CodingWindowsWorkerReceiptSemanticBaseV1,
+)
 from loushang.harness.package_product._windows_worker_references import (
     _WindowsDesiredReferenceMethods,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
-
-from .product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from .product_worker_windows_receipt_base import (
-    CodingWindowsWorkerReceiptSemanticBaseV1,
-)
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @compatibility_record
@@ -34,3 +34,8 @@ class CodingWindowsWorkerDesiredReferenceReviewV1(_WindowsDesiredReferenceMethod
 
 
 __all__ = ["CodingWindowsWorkerDesiredReferenceReviewV1"]
+
+
+_restore_identity(
+    CodingWindowsWorkerDesiredReferenceReviewV1, __name__, "loushang.coding.package_product_worker_windows_desired_references", set()
+)

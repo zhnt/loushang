@@ -8,6 +8,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    coding_worker_session_scope_id,
+)
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._base_codec import (
     bind_history_schema,
     history_record,
@@ -22,16 +32,8 @@ from loushang.harness.worker.history._receipts import (
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
-
-from .product_worker_policy import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    coding_worker_session_scope_id,
-)
-from .product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
+from loushang.harness.worker.product_activation import (
+    _WINDOWS_LPAC_PROFILE_ID as CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 )
 
 
@@ -59,3 +61,11 @@ __all__ = [
     "CodingWindowsWorkerReceiptReplayV1",
     "CodingWindowsWorkerReceiptSemanticBaseV1",
 ]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingWindowsWorkerReceiptReplayV1,
+    CodingWindowsWorkerReceiptSemanticBaseV1,
+):
+    _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_receipt_base", _seen)

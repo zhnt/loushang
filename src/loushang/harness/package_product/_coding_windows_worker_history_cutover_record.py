@@ -7,6 +7,10 @@ writer and publish it under runtime quiescence and the GC write gate.
 
 from __future__ import annotations
 
+from loushang.harness.package_product._coding_windows_worker_persisted_bases import (
+    CodingWindowsWorkerPersistedBasesV1,
+)
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_base_names import (
     WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
@@ -17,8 +21,6 @@ from loushang.harness.worker.history._windows_base_names import (
 from loushang.harness.worker.history._windows_persisted import (
     _WindowsHistoryCutoverMethods,
 )
-
-from .product_worker_windows_persisted_bases import CodingWindowsWorkerPersistedBasesV1
 
 
 @wire_history_record
@@ -31,3 +33,8 @@ __all__ = [
     "WINDOWS_WORKER_HISTORY_CUTOVER_NAME",
     "CodingWindowsWorkerHistoryCutoverRecordV1",
 ]
+
+
+_restore_identity(
+    CodingWindowsWorkerHistoryCutoverRecordV1, __name__, "loushang.coding.package_product_worker_windows_history_cutover_record", set()
+)

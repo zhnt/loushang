@@ -9,29 +9,33 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.worker.history._windows_history_join import (
-    _WindowsHistoryJoinMethods,
+from loushang.harness.package_product._coding_windows_worker_c5_base import (
+    CodingWindowsWorkerC5SemanticBaseV1,
 )
-
-from .product_worker_windows_c5_base import CodingWindowsWorkerC5SemanticBaseV1
-from .product_worker_windows_history_preparation import (
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from .product_worker_windows_history_sources import (
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
-from .product_worker_windows_launch_intent_base import (
+from loushang.harness.package_product._coding_windows_worker_launch_intent_base import (
     CodingWindowsWorkerLaunchIntentSemanticBaseV1,
 )
-from .product_worker_windows_opt_in_base import CodingWindowsWorkerOptInSemanticBaseV1
-from .product_worker_windows_provisioning_base import (
+from loushang.harness.package_product._coding_windows_worker_opt_in_base import (
+    CodingWindowsWorkerOptInSemanticBaseV1,
+)
+from loushang.harness.package_product._coding_windows_worker_provisioning_base import (
     CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
 )
-from .product_worker_windows_receipt_base import (
+from loushang.harness.package_product._coding_windows_worker_receipt_base import (
     CodingWindowsWorkerReceiptSemanticBaseV1,
 )
-from .product_worker_windows_supervisor_base import (
+from loushang.harness.package_product._coding_windows_worker_supervisor_base import (
     CodingWindowsWorkerSupervisorSemanticBaseV1,
+)
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.history._windows_history_join import (
+    _WindowsHistoryJoinMethods,
 )
 
 
@@ -56,3 +60,8 @@ class CodingWindowsWorkerHistorySemanticJoinV1(_WindowsHistoryJoinMethods):
 
 
 __all__ = ["CodingWindowsWorkerHistorySemanticJoinV1"]
+
+
+_restore_identity(
+    CodingWindowsWorkerHistorySemanticJoinV1, __name__, "loushang.coding.package_product_worker_windows_history_join", set()
+)

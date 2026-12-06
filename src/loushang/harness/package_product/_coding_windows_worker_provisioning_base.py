@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._coding_windows_worker_history_preparation import (
+    CodingWindowsWorkerHistoryPreparationV1,
+)
+from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
+)
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_provisioning_base import (
     _WindowsProvisioningBaseMethods,
     _WindowsProvisioningRetainedMethods,
-)
-
-from .product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
 
 
@@ -46,3 +46,11 @@ __all__ = [
     "CodingWindowsWorkerNativeProvisioningRetainedAttemptV1",
     "CodingWindowsWorkerNativeProvisioningSemanticBaseV1",
 ]
+
+
+_seen: set[int] = set()
+for _value in (
+    CodingWindowsWorkerNativeProvisioningRetainedAttemptV1,
+    CodingWindowsWorkerNativeProvisioningSemanticBaseV1,
+):
+    _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_provisioning_base", _seen)

@@ -10,8 +10,8 @@ from functools import partial
 
 from loushang.harness.package_product._worker_product_authority import (
     _derive_product_selected_worker_policy,
+    coding_worker_session_scope_id,
     worker_session_discovery_fingerprint,
-    worker_session_scope_id,
 )
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker.contracts import WorkerOperationError
@@ -36,14 +36,6 @@ class CodingWorkerPolicySelectionError(WorkerOperationError):
 
 class CodingWorkerNativeClosureReadError(RuntimeError):
     """The Product-bound native closure is unavailable or changed."""
-
-
-def coding_worker_session_scope_id(session_id: str) -> str:
-    """Derive the exact Worker scope carried by a Product Session receipt."""
-
-    return worker_session_scope_id(
-        session_id, domain=b"loushang.coding-worker-session-scope/v1\0", label="Coding",
-    )
 
 
 def coding_product_worker_session_fingerprint(

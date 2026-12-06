@@ -67,6 +67,7 @@ from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._attached_discovery import (
     _AttachedTranscriptReadPort,
     _read_worker_session_locator,
@@ -212,6 +213,19 @@ def worker_session_scope_id(session_id: str, *, domain: bytes, label: str) -> st
     if not isinstance(session_id, str) or not session_id:
         raise ValueError(f"{label} Worker Session identity is invalid")
     return "session." + sha256(domain + session_id.encode("utf-8")).hexdigest()
+
+
+def coding_worker_session_scope_id(session_id: str) -> str:
+    """Derive the exact Worker scope carried by a Product Session receipt."""
+
+    return worker_session_scope_id(
+        session_id, domain=b"loushang.coding-worker-session-scope/v1\0", label="Coding",
+    )
+
+
+_restore_identity(
+    coding_worker_session_scope_id, __name__, "loushang.coding.package_product_worker_policy", set()
+)
 
 
 def worker_session_discovery_fingerprint(
