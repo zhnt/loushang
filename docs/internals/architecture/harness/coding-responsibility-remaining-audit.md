@@ -1,5 +1,29 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Package 选用后的数据资源编译
+
+只读预览和 Session 启动各自在 Harness 根据已选用的 Base 路线直接调用
+独立数据编译或 Base 扩展。Coding 原中间分派退出。原编译入口继续提供
+产品选用策略和资源类型，预览与 Session 各自沿用原采集时点和出错处理。
+
+`ddcf979e5` 和 `59d9715cd` 的同组 Package 用例各通过 4 项，覆盖预览、
+普通启动、禁用 Base 和资源冲突。Linux Resume 首次输入用例各通过 2 项，
+覆盖已完成提交和 Skill 变更。Ruff、定向 mypy 和架构依赖图通过。
+Coding 减 16 行，Harness 增 20 行，系统生产 Python 净增 4 行。候选
+目录内 27,387 行，目录外归属 521 行，合计 27,908 行，距目标 17,908 行。
+[预览编译](../../../../src/loushang/harness/resource_catalog/bootstrap_projection.py)
+[Session 编译](../../../../src/loushang/harness/session/bootstrap_construction.py)
+
+### 当前源码余量
+
+按 `59d9715cd` 的物理 Python 行扫描，Coding 目录内有 7,472 行导入、
+1,208 行文档字符串、4,241 行空行及注释、5,665 行其余函数体语句和
+8,801 行其余源码。分类按上述顺序排除重叠。`package` 的 5,597 行中
+有 388 行函数体语句，`composition` 为 4,074 行中 1,230 行，`hosted`
+为 3,228 行中 691 行。函数体包含委托语句，组件行数不能作为可迁移执行量。
+即使假设移除全部导入和函数体语句，计入目录外归属仍有 14,771 行。下批需同时
+核对共享记录的单一归属、同一产品绑定的重复声明，以及有明确替代入口的旧路径。
+
 ## Catalog 启动交接
 
 Harness 的 `SessionStartupCustody` 将准备完成的 Base、兼容 Plugin、Capability、
