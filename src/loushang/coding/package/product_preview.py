@@ -65,12 +65,17 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,  # noqa: F401 (constructor annotation)
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
 
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 from .product_runtime import _SOURCE_CATALOGS
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
+from .product_worker_opt_in import (
+    CodingWorkerOptInJournal,
+)
 
 CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1

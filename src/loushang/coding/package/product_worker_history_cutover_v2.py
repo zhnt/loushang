@@ -21,6 +21,9 @@ from loushang.harness.worker.history._cutover import (
     _IndexMethods,
     _StreamCutoverMethods,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInSemanticBaseV2,
+)
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptSemanticBaseV2,
 )
@@ -35,7 +38,6 @@ from .product_worker_history_retirement_preview import (
     CodingWorkerStreamRetirementPreviewV2,
 )
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
-from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
 
 
 @wire_history_record

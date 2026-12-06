@@ -19,6 +19,9 @@ from loushang.harness.worker.history._activation_base import (
     CodingWorkerActivationSemanticBaseV2,
 )
 from loushang.harness.worker.history._base_codec import wire_history_record
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInSemanticBaseV2,
+)
 from loushang.harness.worker.history._preparation import (
     PreparationHistory,
     _PreparationIntentMethods,
@@ -45,7 +48,6 @@ from .product_worker_history_cutover_v2 import (
     CodingWorkerStreamCutoverV2,
 )
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
-from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
 
 CodingWorkerTypedBasesV2 = tuple[
     CodingWorkerOptInSemanticBaseV2,

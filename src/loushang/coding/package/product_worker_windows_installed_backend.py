@@ -22,6 +22,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
 from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseReviewV1,
 )
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+)
 from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1 as WindowsBackendMaterialExpectationV1,
 )
@@ -30,7 +33,6 @@ from .legacy_windows_receipt import CodingWindowsPrivateReceiptError, _receipt_i
 from .product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
 )
-from .product_worker_policy import CodingWorkerNativeClosureV1
 from .product_worker_windows_backend_release import (
     _MAX_WHEEL_BYTES,
     CodingWindowsWorkerBackendMaterialReviewV1,

@@ -46,6 +46,10 @@ from loushang.harness.worker.history._receipts import (
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
 )
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
+)
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
 from .product_worker_history_stream_snapshot import _retained_snapshot_reader
@@ -59,8 +63,6 @@ from .product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CodingWorkerNativeClosureReadError,
-    CodingWorkerNativeClosureV1,
-    CodingWorkerOptInV1,
     CodingWorkerPolicySelectionError,
 )
 

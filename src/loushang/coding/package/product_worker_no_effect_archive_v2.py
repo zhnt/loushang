@@ -19,14 +19,15 @@ from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
 )
 from loushang.harness.worker.history._start_gate import (
     CodingWorkerStartGateRecordV1,
 )
-
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 
 
 @dataclass(frozen=True, slots=True)

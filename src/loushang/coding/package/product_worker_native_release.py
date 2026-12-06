@@ -15,10 +15,12 @@ from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 from loushang.harness.worker._linux_native_release import _LinuxNativeReleaseVerifier
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+)
 
 from .product_worker_policy import (
     CodingWorkerNativeClosureReadError,
-    CodingWorkerNativeClosureV1,
 )
 
 _SOURCE = (

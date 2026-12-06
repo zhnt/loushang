@@ -6,22 +6,12 @@ activation receipt, reserve a native profile, or publish a Capability owner.
 
 from __future__ import annotations
 
-import re
 from functools import partial
 
 from loushang.harness.package_product._worker_product_authority import (
     _derive_product_selected_worker_policy,
     worker_session_discovery_fingerprint,
     worker_session_scope_id,
-)
-from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeClosureFacts,
-    ProductWorkerOptInFacts,
-    _ProductWorkerFactPolicy,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordSchema,
-    compatibility_record,
 )
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker.contracts import WorkerOperationError
@@ -30,6 +20,10 @@ from loushang.harness.worker.product_activation import (
     _WINDOWS_LPAC_PROFILE_ID,
     ProductWorkerActivationPolicyV1,
 )
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+    CodingWorkerOptInV1,
+)
 
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = _POSIX_QUERY_CONTAINED_PROFILE_ID
 CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
@@ -37,51 +31,12 @@ _NATIVE_PROFILES = {
     "linux-x86_64": CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     "windows-amd64": CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 }
-_FACT_POLICY = _ProductWorkerFactPolicy(
-    max_text=128,
-    identifier=re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z"),
-    opaque=re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z"),
-    digest=re.compile(r"[0-9a-f]{64}\Z"),
-    native_profiles=_NATIVE_PROFILES,
-    label="Coding Worker",
-)
-
-
 class CodingWorkerPolicySelectionError(WorkerOperationError):
     pass
 
 
 class CodingWorkerNativeClosureReadError(RuntimeError):
     """The Product-bound native closure is unavailable or changed."""
-
-
-@compatibility_record
-class CodingWorkerOptInV1(ProductWorkerOptInFacts):
-    """An exact per-install decision input; this record grants no authority."""
-
-    _fact_policy = _FACT_POLICY
-
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWorkerOptInV1:
-        return cls._decode_opt_in(value)
-
-
-CodingWorkerOptInV1._record_schema = RecordSchema.for_dataclass(
-    CodingWorkerOptInV1, lambda value: value,
-)
-
-
-@compatibility_record
-class CodingWorkerNativeClosureV1(ProductWorkerNativeClosureFacts):
-    """Authority-free native facts supplied by a separate Product owner."""
-
-
-    _fact_policy = _FACT_POLICY
-
-
-CodingWorkerNativeClosureV1._record_schema = RecordSchema.for_dataclass(
-    CodingWorkerNativeClosureV1, lambda value: value
-)
 
 
 def coding_worker_session_scope_id(session_id: str) -> str:

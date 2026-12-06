@@ -22,6 +22,9 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
 )
@@ -36,7 +39,6 @@ from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
     observe_coding_worker_backup_references_under_gc_guard,
 )
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 from .product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )

@@ -37,9 +37,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeClosureFacts,
     ProductWorkerNativeLaunchMaterialFacts,
-    ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
     WorkerPackageCandidateV1,
     _capture_selected_worker_manifest,
@@ -127,6 +125,10 @@ from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
     _ActivationStateStore,
     _fingerprint,
+)
+from loushang.harness.worker.product_facts import (
+    ProductWorkerNativeClosureFacts,
+    ProductWorkerOptInFacts,
 )
 from loushang.hosting.windows_backend_material import (
     WINDOWS_LPAC_PLATFORM_IMPORTS,

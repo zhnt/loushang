@@ -12,15 +12,15 @@ from loushang.harness.worker.history._base_codec import (
     bind_history_schema,
     history_record,
 )
-from loushang.harness.worker.history._opt_in import _OptInReplayFields
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
+    _OptInReplayFields,
+)
 from loushang.harness.worker.history._windows_opt_in_base import (
     _WindowsOptInBaseMethods,
 )
 
-from .product_worker_opt_in import (
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInJournalError,
-)
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )

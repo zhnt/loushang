@@ -24,6 +24,9 @@ from loushang.harness.worker.history._native_approval import (
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
 )
+from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
+)
 
 from .product_worker_native_approval import (
     CodingWorkerNativeApprovalError,
@@ -33,7 +36,6 @@ from .product_worker_native_release import (
     CodingWorkerNativeReleaseError,
     _release_verifier,
 )
-from .product_worker_policy import CodingWorkerNativeClosureV1
 
 
 @dataclass(frozen=True, slots=True)

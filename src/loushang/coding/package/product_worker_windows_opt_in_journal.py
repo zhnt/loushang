@@ -7,14 +7,18 @@ Worker activation receipt.
 
 from __future__ import annotations
 
-from loushang.harness.worker.history._windows_record_journals import WindowsOptInRecords
-
-from .product_worker_opt_in import (
-    _CODEC,
+from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInDecisionV1,
     CodingWorkerOptInJournalError,
 )
-from .product_worker_policy import CodingWorkerOptInV1
+from loushang.harness.worker.history._windows_record_journals import WindowsOptInRecords
+from loushang.harness.worker.product_facts import (
+    CodingWorkerOptInV1,
+)
+
+from .product_worker_opt_in import (
+    _CODEC,
+)
 
 
 class CodingWindowsWorkerOptInJournal(

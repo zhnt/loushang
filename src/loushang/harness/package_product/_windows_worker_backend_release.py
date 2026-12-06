@@ -40,6 +40,7 @@ from loushang.harness.worker.history._native_approval import (
 from loushang.harness.worker.history._windows_record_journals import (
     WindowsNativeApprovalRecords,
 )
+from loushang.harness.worker.product_facts import ProductWorkerNativeClosureFacts
 from loushang.hosting.windows_backend_material import (
     WINDOWS_LPAC_BACKEND_CODE_MEMBERS,
     WindowsBackendMaterialExpectationV1,
@@ -52,7 +53,6 @@ from ._worker_history_access import (
     bind_windows_product_worker_journal,
     require_windows_worker_candidate_product,
 )
-from .product_worker_candidate import ProductWorkerNativeClosureFacts
 
 _N = TypeVar("_N", bound=_NativeDecision)
 _N_co = TypeVar("_N_co", bound=_NativeDecision, covariant=True)

@@ -12,6 +12,9 @@ from loushang.harness.worker.history._base_codec import (
     bind_history_schema,
     history_record,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
     _ReceiptReplayFields,
@@ -20,7 +23,6 @@ from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
 
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 from .product_worker_policy import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
     coding_worker_session_scope_id,

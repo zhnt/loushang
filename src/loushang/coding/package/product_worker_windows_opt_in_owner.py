@@ -5,10 +5,14 @@ from __future__ import annotations
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductOptInAuthority,
 )
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1,
+)
+from loushang.harness.worker.product_facts import (
+    CodingWorkerOptInV1,
+)
 
-from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 from .product_worker_opt_in_owner import _CodingWorkerOptInPolicy
-from .product_worker_policy import CodingWorkerOptInV1
 from .product_worker_windows_installed_backend import (
     CodingWindowsWorkerInstalledBackendV1,
 )

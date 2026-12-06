@@ -1,33 +1,14 @@
-"""Coding public opt-in bases over the shared Worker history mechanisms."""
+"""Compatibility exports for the Worker opt-in V2 history types."""
 
-from __future__ import annotations
-
-from loushang.harness.worker.history._base_codec import (
-    history_record,
-    wire_history_record,
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInDecisionV1 as CodingWorkerOptInDecisionV1,
 )
 from loushang.harness.worker.history._opt_in import (
-    _OptInBaseMethods,
-    _OptInReplayFields,
+    CodingWorkerOptInJournalError as CodingWorkerOptInJournalError,
 )
-
-from .product_worker_opt_in import (
-    CodingWorkerOptInDecisionV1,
-    CodingWorkerOptInJournalError,
+from loushang.harness.worker.history._opt_in import (
+    CodingWorkerOptInReplayV2,
+    CodingWorkerOptInSemanticBaseV2,
 )
-
-
-@history_record
-class CodingWorkerOptInReplayV2(_OptInReplayFields):
-    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-
-
-@wire_history_record
-class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
-    latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-
-    _decision_type = CodingWorkerOptInDecisionV1
-    _error_type = CodingWorkerOptInJournalError
-    _replay_type = CodingWorkerOptInReplayV2
 
 __all__ = ["CodingWorkerOptInReplayV2", "CodingWorkerOptInSemanticBaseV2"]
