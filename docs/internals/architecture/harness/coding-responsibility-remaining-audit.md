@@ -1,5 +1,39 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 五流 Worker 的保留历史与切换读回
+
+最后一条 opt-in 流的输入值、决策、编码和回放归入 Harness Worker。两种
+原生 profile 的值校验复用同一个列表，Coding 继续决定产品准入、是否
+摆脱默认关闭状态以及何时签发 Worker 权限。Windows 历史源文件、快照和
+结清证明的具体类型也由 Worker 历史维护。两平台原生和 Product 锁序沿用
+各自既有 Owner。
+[Worker 产品证据](../../../../src/loushang/harness/worker/product_facts.py)
+[Opt-in 历史](../../../../src/loushang/harness/worker/history/_opt_in.py)
+[Windows 源证明](../../../../src/loushang/harness/worker/history/_windows_sources.py)
+
+Linux 的 checkpoint、退役预览、无效果证明、切换索引、准备意向和删除账本
+由同一个 Worker 历史链构造及读回。快照、普通日志、提交检查和恢复引用
+检查直接复用同一个 V2 reader。原 Coding 延迟选择 reader 的函数和五处
+绑定回调退出，发布、离线准入、释放和权限依然经原 Package Product Owner。
+保留原名义类型、公开调用及现存编码。
+[准备与原索引读回](../../../../src/loushang/harness/worker/history/_preparation.py)
+[V2 保留历史](../../../../src/loushang/harness/worker/history/_read_v2.py)
+[Product 发布和恢复](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+
+相对 `fbd1774d2`，`73ceef578` 的 Coding 减 344 行，Harness 增 504 行，
+系统生产 Python 净增 160 行。Coding 目录内 36,417 行，加目录外归属
+521 行后共 36,938 行。较 `87a5e82bf` 的 main 少 652 行，较固定基线
+减少 22,529 行，距目标还差 21,938 行。
+
+两边按既有退役决定修正冻结的 stage 类型标识，只更新三处类型名字，原
+写入文件散列、错误次序和重试轨迹继续对照。两边各通过 8 项发布轨迹回归。
+最终候选通过 1,039 项定向检查，覆盖五种日志入口、准备、提交、退役和
+状态恢复。早期复测发现四处恢复检查仍以旧回调方式读取，已改用共享实例，
+其中实际失败的退役后引用检查在最终复测中通过。Ruff、定向 mypy、
+兼容注解解析和文档检查通过。导入图扫描 2,049 个模块、11,179 条分类边，
+Harness 和 AppHost 到 Coding 的反向导入为零。Windows 源证明用例由
+Linux 上的受控 I/O 验证，Windows 原生验收仍待独立平台。
+
 ## Worker 历史记录、Checkpoint 与原生审批值
 
 Harness Worker 的现有历史组件持有 checkpoint anchor、stream snapshot、
