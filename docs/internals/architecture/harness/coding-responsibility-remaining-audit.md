@@ -394,6 +394,22 @@ Coding 归属 38,288 行，较固定基线减少 21,179 行，距目标还差 23
 [HarnessWork 会话归属](../../../../src/loushang/harnesswork/integrations/session_goal.py)
 [Coding Goal 配置](../../../../src/loushang/coding/adapters/goal.py)
 
+### 私有数据 Journal 的存储名称与容量
+
+本批将 POSIX 恢复、恢复确认和备份过期的日志名与缺省容量交还给现有
+Harness Plugin Management Journal。Windows 的删除、恢复、确认、发布和
+过期继续使用各自的读取、写入和重放组件，并由这些组件提供原配额。
+Coding 提供 Arch 的记录类型、身份、原生前缀和产品错误。没有新增兼容入口。
+
+定向 103 项通过，包含原有日志文件字节、权限、超限拒绝、追加重试和重放。
+初次切换揭示 POSIX 的持久解码类型必须独立于失败的执行记录工厂，已恢复
+该绑定。Windows 测试直接在原写入口验证 16 MiB 旧限额。窗口平台测试在
+Linux 模拟，不单列为 Windows 实机证据。
+
+相对 `59a780b36`，Coding 减 28 行，Harness 增 12 行，系统生产 Python
+净减 16 行。Coding 目录 37,141 行，计入目录外 521 行后为 37,662 行，
+较固定基线减 21,805 行，距 15,000 行目标差 22,662 行。
+
 ### Windows 备份保留和验证入口
 
 `dd03843c9` 让 Windows 备份候选客户端直接使用原 Harness Package Product
