@@ -228,7 +228,10 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                        and node.module and node.module.startswith("loushang.apphost")]
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
-        ("loushang.apphost.integrations.session_control", ["_ExecutionSessionServiceAdapter"]),
+        (
+            "loushang.apphost.integrations.session_control",
+            ["_ExecutionSessionServiceAdapter", "_ForegroundExecutionPublication"],
+        ),
         ("loushang.apphost.integrations.session_control", ["_HostedGoalInvocation"]),
         ("loushang.apphost.integrations.session_control", ["_HostedMethodInvocation"]),
         ("loushang.apphost.integrations.session_control", ["_HostedMethodPrompt"]),
