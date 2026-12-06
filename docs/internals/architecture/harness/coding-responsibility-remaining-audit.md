@@ -1,5 +1,21 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Worker 历史保留证明与注册后恢复
+
+原 Coding 检查点、POSIX 回收历史和注册后恢复入口继续使用同一调用合同。
+Package Product 统一提供检查点命令、快照历史读者、保留证明和 Linux
+注册后恢复绑定。Coding 提供产品准入、备份证明及运行权威输入。历史与恢复
+沿用原持久记录、锁和清理顺序。[历史保留](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+[注册后恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
+
+相对 `396152eb6`，Coding 减 109 行，Harness 增 205 行，生产 Python 净增
+96 行。原固定绑定执行体退出，保留原 SDK 入口和名义身份。目录内 29,245 行，
+加目录外 521 行共 29,766 行。较固定基线少 29,701 行，距目标差 14,766 行。
+基线和候选的相同 103 项回归通过，候选额外两项既有架构检查通过。15 个旧
+SDK 对象的签名、名义模块、类型注解解析结果和适用的 pickle 对照一致。
+Harness 可独立冷导入，两条产品路径复用同一历史快照实例。P1–P4 端到端验收
+及本机未运行的原生平台验证仍待完成。
+
 ## Worker 两平台载荷与原生准备绑定
 
 原普通 Session 的 POSIX 和 Windows 准备入口从 Package Product 获得固定载荷、
