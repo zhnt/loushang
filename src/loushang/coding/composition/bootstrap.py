@@ -700,18 +700,14 @@ def _create_agent_session(
         private_cleanup_label="Coding Product Arch private-state cleanup",
     )
 
-    def worker_preparer() -> _OrdinaryWorkerPreparer[
-        CodingBaseProductSessionAssembly, CodingProductWorkerOrdinarySessionBinding
+    def load_worker_preparer() -> _OrdinaryWorkerPreparer[
+        CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
     ]:
         from loushang.coding.package.product_worker_ordinary_bootstrap import (
             prepare_coding_product_worker_ordinary_binding,
         )
 
-        return partial(
-            prepare_coding_product_worker_ordinary_binding,
-            session_manager=session_manager, clock=coding_plugin_clock,
-            resume_parent_context=_resume_worker_parent,
-        )
+        return prepare_coding_product_worker_ordinary_binding
 
     def make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
         from loushang.coding.package.product_worker_turn_tool import (
@@ -735,7 +731,8 @@ def _create_agent_session(
             fingerprint_namespace="coding.workspace.standard.v1",
         ),
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
-        worker_preparer=worker_preparer, make_worker_tool=make_worker_tool,
+        load_worker_preparer=load_worker_preparer,
+        worker_resume_parent=_resume_worker_parent, make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             output_capture_factory=output_capture_factory,

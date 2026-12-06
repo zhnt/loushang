@@ -110,6 +110,7 @@ from loushang.harness.resources.packages.product_contract import (
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
+from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.runtime import ResolvedRuntimeProfile
 from loushang.harness.runtime.registration import RegistrationLease
 from loushang.harness.sandbox.authorization import select_session_workspace_profiles
@@ -2008,15 +2009,21 @@ _CatalogWorkerCo = TypeVar(
     "_CatalogWorkerCo", bound="_WorkerOrdinarySessionBindingMethods", covariant=True
 )
 _WorkerBaseContra = TypeVar("_WorkerBaseContra", contravariant=True)
+_WorkerTranscriptContra = TypeVar("_WorkerTranscriptContra", contravariant=True)
 
 
-class _OrdinaryWorkerPreparer(Protocol[_WorkerBaseContra, _CatalogWorkerCo]):
+class _OrdinaryWorkerPreparer(
+    Protocol[_WorkerBaseContra, _WorkerTranscriptContra, _CatalogWorkerCo]
+):
     def __call__(
         self, *,
         product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
         runtime: PackageProductRuntimeBindingV1,
         plugin_id: str,
         ordinary: _WorkerBaseContra,
+        session_manager: _WorkerTranscriptContra,
+        clock: Callable[[], int],
+        resume_parent_context: ResumeEffectParentContextV1 | None,
     ) -> _CatalogWorkerCo: ...
 
 
@@ -2415,6 +2422,9 @@ class _CatalogStartupSession(_ManagedStartupSession, Protocol):
     def get_header(self) -> ConversationHeader: ...
 
 
+_CatalogTranscriptT = TypeVar("_CatalogTranscriptT", bound=_CatalogStartupSession)
+
+
 class _CatalogWorkspaceBinder(Protocol):
     def __call__(
         self, services: BootstrapServices, get_cwd: Callable[[], str], /, *,
@@ -2462,6 +2472,7 @@ class SessionStartupCustody(
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
         _CatalogSeedSourceT, _LegacyCatalogBaseT,
         _StartupRequestT, _StartupConfigurationT, _CapabilityAssemblyT, _MaterializerT,
+        _CatalogTranscriptT,
     ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
@@ -2469,7 +2480,7 @@ class SessionStartupCustody(
     product_id: str
     product_label: str
     services: BootstrapServices = field(repr=False)
-    session_manager: _CatalogStartupSession = field(repr=False)
+    session_manager: _CatalogTranscriptT = field(repr=False)
     host_boot_id: str
     max_manifest_files: int
     max_manifest_bytes: int
@@ -2937,7 +2948,10 @@ class SessionStartupCustody(
         has_model_override: bool,
         bind_workspace: _CatalogWorkspaceBinder,
         tool_modes: Mapping[str, CapabilityMountMode],
-        worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
+        load_worker_preparer: Callable[
+            [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
+        ],
+        worker_resume_parent: ResumeEffectParentContextV1 | None,
         make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         session_type: Callable[..., _StartupSessionT],
         finish: Callable[[_StartupSessionT, CapabilityBundleProviderBinding], None],
@@ -3001,7 +3015,7 @@ class SessionStartupCustody(
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
                 tool_modes=tool_modes,
-                worker_startup=self.workspace_startup.packages.worker, worker_preparer=worker_preparer,
+                load_worker_preparer=load_worker_preparer, worker_resume_parent=worker_resume_parent,
                 make_worker_tool=make_worker_tool, registry=registry,
                 construct=construct, finish=finish,
             )
@@ -3018,8 +3032,10 @@ class SessionStartupCustody(
         legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
         product_base: _CatalogBaseT | None,
         tool_modes: Mapping[str, CapabilityMountMode],
-        worker_startup: _OrdinaryWorkerStartup | None,
-        worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
+        load_worker_preparer: Callable[
+            [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
+        ],
+        worker_resume_parent: ResumeEffectParentContextV1 | None,
         make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         registry: WorkspaceToolRegistry | None,
         construct: Callable[
@@ -3081,14 +3097,17 @@ class SessionStartupCustody(
 
             worker = None
             worker_tool = None
+            worker_startup = self.workspace_startup.packages.worker
             if worker_startup is not None:
                 if product_base_session_assembly is None or runtime_binding is None:
                     raise worker_startup.failure("ordinary_base_product_unavailable")
-                prepare_worker = worker_preparer()
+                prepare_worker = load_worker_preparer()
                 worker = prepare_worker(
                     ordinary=product_base_session_assembly, runtime=runtime_binding,
                     plugin_id=worker_startup.plugin_id,
                     product_owner=worker_startup.factory.product_owner_for_worker(),
+                    session_manager=self.session_manager, clock=self.clock,
+                    resume_parent_context=worker_resume_parent,
                 )
                 if worker is not None and worker_startup.query_tool:
                     from loushang.harness.session.agent_product import (

@@ -34,6 +34,7 @@ from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.session.bootstrap_construction import (
     LegacyCatalogBasePreparer,
     SessionStartupCustody,
@@ -57,6 +58,7 @@ class InitialCatalogHandoff(
         CodingCapabilityPluginConfig,
         CodingCapabilityPluginCompositionAssembly,
         CodingPackageMaterializer,
+        SessionManager,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
