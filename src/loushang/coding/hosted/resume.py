@@ -47,14 +47,6 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )
-from loushang.harness.transcript._coding_resume_input_lookup import (
-    CodingResumeInputLookupQueryV1,
-    CodingResumeInputLookupResultV1,
-    coding_resume_input_record_digest,
-)
-from loushang.harness.transcript._coding_resume_projection import (
-    project_coding_activation_attempt_path_v2,
-)
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
@@ -123,19 +115,6 @@ class CodingDeferredHostedSessionV1(
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
-
-    async def lookup_resume_input(
-        self, query: CodingResumeInputLookupQueryV1,
-    ) -> CodingResumeInputLookupResultV1:
-        return await self._control.lookup_resume_input(
-            query,
-            read_active=lambda active, lookup: active.lookup_resume_input(lookup),
-            digest=coding_resume_input_record_digest,
-            project=project_coding_activation_attempt_path_v2,
-            build_result=lambda input_id, observation: CodingResumeInputLookupResultV1(
-                input_id, *observation,
-            ),
-        )
 
     async def activate(
         self,

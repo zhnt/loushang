@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 from unicodedata import category
 
 from loushang.agent import Agent
-from loushang.ai.model import OpenAIResponsesConfig
+from loushang.ai.model import Model, OpenAIResponsesConfig
 from loushang.ai.options import RetryOptions
 from loushang.ai.types import AssistantMessage, ToolCall, UserMessage
 from loushang.apphost.integrations.resource_access import (
@@ -49,7 +49,12 @@ from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session import SessionControlPort
 from loushang.harness.transcript import assistant_message_text
+from loushang.harness.transcript._coding_resume_input_lookup import (
+    CodingResumeInputLookupQueryV1,
+    CodingResumeInputLookupResultV1,
+)
 from loushang.harness.transcript._resume_continuation import WriterHistoryT
 from loushang.harness.transcript.session_catalog import (
     build_agent_transcript_session_context,
@@ -719,7 +724,12 @@ class _HostedApprovalPresentation:
 
 _LiveSessionT = TypeVar("_LiveSessionT", bound="AgentProductSession")
 _LiveEventT = TypeVar("_LiveEventT", bound=_EventProjection)
-_ResumeTranscriptT = TypeVar("_ResumeTranscriptT", bound="ProductTranscriptSession[Any, Any]")
+
+
+class _HostedResumeInputReader(Protocol):
+    async def lookup_resume_input(
+        self, query: CodingResumeInputLookupQueryV1,
+    ) -> CodingResumeInputLookupResultV1: ...
 
 
 class _HostedResourceTranscript(Protocol):
@@ -738,6 +748,7 @@ class _HostedLivePresentation(
     _snapshot_type: Callable[..., _SnapshotT]
     _event_type: _EventFactory[_LiveEventT]
     _transcript_manager_type: type[ProductTranscriptSession[Any, Any]]
+    _resume_input_unavailable: type[RuntimeError]
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
 
@@ -805,15 +816,24 @@ class _HostedLivePresentation(
     def canonical_records(self) -> list[AgentTranscriptRecord]:
         return self._session.session_manager.entries
 
-    def _require_current_resume_transcript(
-        self, manager_type: type[_ResumeTranscriptT], unavailable: type[RuntimeError],
-    ) -> _ResumeTranscriptT:
+    @property
+    def control(self) -> SessionControlPort:
+        return self._session
+
+    @property
+    def current_model(self) -> Model:
+        return self._session.agent.model
+
+    async def lookup_resume_input(
+        self, query: CodingResumeInputLookupQueryV1,
+    ) -> CodingResumeInputLookupResultV1:
+        """Observe the current admitted transcript through its original reader."""
         if self._close_task is not None:
-            raise unavailable()
+            raise self._resume_input_unavailable()
         manager = self._session.session_manager
-        if not isinstance(manager, manager_type) or manager.header.conversation_id != self.identity.session_id:
-            raise unavailable()
-        return manager
+        if not isinstance(manager, self._transcript_manager_type) or manager.header.conversation_id != self.identity.session_id:
+            raise self._resume_input_unavailable()
+        return await cast(_HostedResumeInputReader, manager).lookup_resume_input(query)
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._session.runtime.dispatch_event
