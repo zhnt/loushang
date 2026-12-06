@@ -11,6 +11,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
+from ._base_codec import history_record, retain_history_value_identity
+
 CODING_WORKER_HISTORY_STREAM_STEMS = (
     "worker-opt-in",
     "worker-activation-receipts",
@@ -236,3 +238,16 @@ def _is_v2_authenticated_prefix(
         count <= len(active)
         and sha256(active[:count]).hexdigest() == (old.segment_digests[generation])
     )
+
+
+@history_record
+class CodingWorkerHistoryStreamSnapshotV1(_SnapshotMethods):
+    pass
+
+
+CodingWorkerHistoryStreamSnapshotV1._snapshot_type = CodingWorkerHistoryStreamSnapshotV1
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_stream_snapshot", CodingWorkerHistoryStreamSnapshotV1,
+)

@@ -11,12 +11,14 @@ from dataclasses import dataclass
 from loushang.harness.worker.activation_state_journal import (
     _StateRecord,
 )
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_c5_base import (
     _WindowsC5BaseMethods,
 )
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )

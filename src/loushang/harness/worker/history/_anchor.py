@@ -14,6 +14,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
+from ..contracts import WorkerOperationError
+from ._base_codec import history_record, retain_history_value_identity
+
 ANCHOR_NAME = "worker-history-checkpoint-owner.json"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_BYTES = 1024
@@ -171,3 +174,48 @@ def write_checkpoint_anchor(
     if old_raw != expected.to_bytes():
         raise error_type("coding_worker_checkpoint_anchor_changed")
     target.atomic_write(current.to_bytes())
+
+
+class CodingWorkerCheckpointAnchorError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerCheckpointAnchorV1(_AnchorMethods):
+    _error_type = CodingWorkerCheckpointAnchorError
+
+
+def read_coding_worker_checkpoint_anchor(
+    rooted: RootedFile, *, scope_id: str, store_id: str
+) -> CodingWorkerCheckpointAnchorV1 | None:
+    return read_checkpoint_anchor(
+        rooted=rooted,
+        scope_id=scope_id,
+        store_id=store_id,
+        anchor_type=CodingWorkerCheckpointAnchorV1,
+        error_type=CodingWorkerCheckpointAnchorError,
+    )
+
+
+def write_coding_worker_checkpoint_anchor(
+    rooted: RootedFile,
+    *,
+    expected: CodingWorkerCheckpointAnchorV1 | None,
+    current: CodingWorkerCheckpointAnchorV1,
+) -> None:
+    return write_checkpoint_anchor(
+        rooted=rooted,
+        expected=expected,
+        current=current,
+        error_type=CodingWorkerCheckpointAnchorError,
+    )
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_history_checkpoint_anchor",
+    CodingWorkerCheckpointAnchorError,
+    CodingWorkerCheckpointAnchorV1,
+    read_coding_worker_checkpoint_anchor,
+    write_coding_worker_checkpoint_anchor,
+)

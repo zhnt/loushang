@@ -9,6 +9,9 @@ from __future__ import annotations
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._retention import (
     registered_repair_matches_no_effect_closure,
 )
@@ -18,7 +21,6 @@ from loushang.harness.worker.payload._records import (
 )
 from loushang.harness.worker.payload._storage import registered_payload_repair_names
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_payload import CodingWorkerPayloadDebtPlanV1
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_registered_recovery import _REGISTERED_RECOVERY

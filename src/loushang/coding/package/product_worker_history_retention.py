@@ -29,6 +29,9 @@ from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
     _AttemptReferenceFields,
 )
+from loushang.harness.worker.history._snapshot import (
+    CodingWorkerHistoryStreamSnapshotV1,
+)
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
@@ -41,7 +44,6 @@ from .product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
     CodingProductWorkerRetainedAttemptV1,
 )
-from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
 from .product_worker_opt_in_owner import CodingWorkerProductOptInOwner
 from .product_worker_receipt import CodingWorkerReceiptRecordV1

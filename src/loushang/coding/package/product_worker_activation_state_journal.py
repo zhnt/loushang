@@ -5,9 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import cast
 
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 
 

@@ -5,26 +5,16 @@ from __future__ import annotations
 from loushang.harness.package_product._posix_worker_snapshots import (
     PosixProductWorkerSnapshots,
 )
-from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
 )
 from loushang.harness.worker.history._snapshot import (
-    _SnapshotMethods,
+    CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.harness.worker.history._snapshot import (
     _stream_fingerprint as _stream_fingerprint,
 )
-
-
-@history_record
-class CodingWorkerHistoryStreamSnapshotV1(_SnapshotMethods):
-    pass
-
-
-CodingWorkerHistoryStreamSnapshotV1._snapshot_type = CodingWorkerHistoryStreamSnapshotV1
-
 
 __all__ = [
     "CODING_WORKER_HISTORY_STREAM_STEMS",

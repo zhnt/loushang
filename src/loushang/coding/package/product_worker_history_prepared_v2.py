@@ -12,6 +12,12 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
+from loushang.harness.worker.history._activation_base import (
+    CodingWorkerActivationSemanticBaseV2,
+)
 from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._preparation import (
     PreparationHistory,
@@ -21,9 +27,10 @@ from loushang.harness.worker.history._prepared import (
     _PreparedMethods,
     require_retained_reference_closure,
 )
+from loushang.harness.worker.history._supervisor import (
+    CodingWorkerSupervisorSemanticBaseV2,
+)
 
-from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBaseV2
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_history_cutover_v2 import (
     CodingWorkerProductCutoverIndexV2,
     CodingWorkerStreamCutoverV2,
@@ -35,7 +42,6 @@ from .product_worker_receipt import (
 )
 from .product_worker_receipt_base_v2 import CodingWorkerReceiptSemanticBaseV2
 from .product_worker_start_gate_base_v2 import CodingWorkerStartGateSemanticBaseV2
-from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorSemanticBaseV2
 
 CodingWorkerTypedBasesV2 = tuple[
     CodingWorkerOptInSemanticBaseV2,

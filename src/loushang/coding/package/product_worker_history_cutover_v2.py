@@ -10,6 +10,9 @@ from __future__ import annotations
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1 as CodingWorkerSealedSegmentV1,
 )
+from loushang.harness.worker.history._activation_base import (
+    CodingWorkerActivationSemanticBaseV2,
+)
 from loushang.harness.worker.history._base_codec import (
     history_record,
     wire_history_record,
@@ -18,8 +21,10 @@ from loushang.harness.worker.history._cutover import (
     _IndexMethods,
     _StreamCutoverMethods,
 )
+from loushang.harness.worker.history._supervisor import (
+    CodingWorkerSupervisorSemanticBaseV2,
+)
 
-from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBaseV2
 from .product_worker_history_retirement_preview import (
     CodingWorkerStreamRetirementPreviewV2,
 )
@@ -27,7 +32,6 @@ from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
 from .product_worker_receipt_base_v2 import CodingWorkerReceiptSemanticBaseV2
 from .product_worker_start_gate_base_v2 import CodingWorkerStartGateSemanticBaseV2
-from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorSemanticBaseV2
 
 
 @wire_history_record

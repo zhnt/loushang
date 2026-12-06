@@ -11,13 +11,15 @@ from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
 )
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1

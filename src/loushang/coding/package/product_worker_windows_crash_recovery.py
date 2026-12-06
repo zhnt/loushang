@@ -11,8 +11,9 @@ from loushang.harness.package_product._windows_worker_recovery import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 
 
 def recover_coding_windows_product_worker_crash_attempt(

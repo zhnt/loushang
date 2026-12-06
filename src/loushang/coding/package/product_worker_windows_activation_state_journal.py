@@ -5,14 +5,15 @@ from __future__ import annotations
 from loushang.harness.package_product._worker_history_access import (
     bind_windows_worker_history_initializer,
 )
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._windows_product_journals import (
     WindowsActivationStateJournal,
 )
 from loushang.harness.worker.history._windows_product_journals import (
     _head_bytes as _head_bytes,
 )
-
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 
 
 class CodingWindowsWorkerActivationStateJournal(

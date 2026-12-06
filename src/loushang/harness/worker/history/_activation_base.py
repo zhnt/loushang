@@ -25,7 +25,14 @@ from ..activation_state_journal import (
     _StateRecord,
 )
 from ._activation import fold_activation_attempt_history
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
+from ._base_codec import (
+    _BASE_ERRORS,
+    _BaseWireMethods,
+    _unchanged,
+    bind_history_schema,
+    history_record,
+    retain_history_value_identity,
+)
 
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -194,3 +201,22 @@ def _parse_c5_segment(raw: bytes, *, first_revision: int) -> tuple[_StateRecord,
     except (KeyError, RecursionError, TypeError, ValueError, UnicodeError) as exc:
         raise ValueError("Coding Worker C5 V2 segment is invalid") from exc
     return tuple(records)
+
+
+@history_record
+class CodingWorkerActivationReplayV2(_ActivationReplayFields):
+    pass
+
+
+@bind_history_schema
+@dataclass(frozen=True, slots=True)
+class CodingWorkerActivationSemanticBaseV2(_ActivationBaseMethods):
+    _replay_type = CodingWorkerActivationReplayV2
+
+
+retain_history_value_identity(
+    __name__,
+    "product_worker_activation_base_v2",
+    CodingWorkerActivationReplayV2,
+    CodingWorkerActivationSemanticBaseV2,
+)

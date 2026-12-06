@@ -16,8 +16,10 @@ from loushang.harness.package_product._windows_worker_recovery import (
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
 )
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 
-from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
 )
