@@ -1,5 +1,26 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Windows Worker checkpoint 与六类历史基座
+
+Harness Package Product 持有原源文件捕获、六类语义基座、引用闭包、
+checkpoint 与 cutover 的记录和读写绑定。保留原共享 history wire、持久回执、
+锁围栏、阶段文件重放及 cutover 校验。Coding 向共享实现提供受保护的恢复清点、
+备份观察、native approval Journal 和实际 GC 准入。运行时还没有切换到该
+cutover 读写链，这批验收的是既有 SDK 和历史文件合同。
+[checkpoint 与发布绑定](../../../../src/loushang/harness/package_product/_coding_windows_worker_checkpoint.py)
+[保留历史读回](../../../../src/loushang/harness/package_product/_coding_windows_worker_persisted_bases.py)
+[cutover 记录](../../../../src/loushang/harness/package_product/_coding_windows_worker_history_cutover_record.py)
+
+迁移前 47 项 Linux 用例通过，候选 75 项通过。覆盖六类基座、
+checkpoint/旧 cutover 解析、拒绝篡改的记录与不完整历史、引用观察和 launch
+intent。Windows 原生验收保留至既有平台路线。
+
+相对 `9a401bea6`，Coding 减 610 行、Harness 增 845 行、系统生产 Python
+净增 235 行。11 个旧模块的两套导入路径共用原 SDK 别名表，3 个配置模块
+保留原入口和必要的可解析注解。目录内 33,535 行，目录外归属 521 行，
+共 34,056 行。比主线少 3,534 行，较固定基线少 25,411 行，距目标差
+19,056 行。此批记作归属迁移，无重复执行体净删除。
+
 ## Windows Worker 恢复清点、launch intent 与状态日志
 
 原 Worker 准备入口写入共享 launch intent，离线恢复和预留审查从同一
