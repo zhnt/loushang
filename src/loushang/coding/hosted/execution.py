@@ -5,6 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from loushang.apphost.integrations.session_control import (
+    HostedResumeSubjectControl as HostedResumeSubjectControl,
+)
+from loushang.apphost.integrations.session_control import (
+    HostedResumeSubjectScope as HostedResumeSubjectScope,
+)
+from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
     _ForegroundExecutionPublication,
 )
@@ -17,6 +23,15 @@ from loushang.apphost.integrations.session_control import (
 from loushang.apphost.integrations.session_control import (
     _HostedMethodPrompt as _HostedMethodPrompt,
 )
+from loushang.apphost.integrations.session_control import (
+    _require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
+)
+from loushang.apphost.integrations.session_control import (
+    current_coding_hosted_resume_subject as current_coding_hosted_resume_subject,
+)
+from loushang.apphost.integrations.session_control import (
+    current_coding_hosted_resume_submission_id as current_coding_hosted_resume_submission_id,
+)
 from loushang.apphost.integrations.session_product import (
     _owns_execution_projection as _owns_execution_projection,
 )
@@ -26,21 +41,6 @@ from loushang.appservice.execution_service import (
     _execution_port_selector,
 )
 
-from ._execution_work import (
-    HostedResumeSubjectControl as HostedResumeSubjectControl,
-)
-from ._execution_work import (
-    HostedResumeSubjectScope as HostedResumeSubjectScope,
-)
-from ._execution_work import (
-    _require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
-)
-from ._execution_work import (
-    current_coding_hosted_resume_subject as current_coding_hosted_resume_subject,
-)
-from ._execution_work import (
-    current_coding_hosted_resume_submission_id as current_coding_hosted_resume_submission_id,
-)
 from ._session_commands import CodingHostedSessionCommands
 from .execution_goal import _HostedExecutionGoal
 from .resume import CodingDeferredHostedSessionV1

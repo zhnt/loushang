@@ -41,6 +41,32 @@ def install() -> SdkModuleImports:
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
+            "loushang.coding.hosted._execution_work": SdkModuleFacade(
+                "Coding's explicit invocation result and retained Session settlement.",
+                (("loushang.apphost.integrations.session_control", (
+                    "CodingExecutionWorkV1", "ExecutionStatusV1", "HostedResumeSubjectControl",
+                    "HostedResumeSubjectScope", "current_coding_hosted_resume_subject",
+                    "current_coding_hosted_resume_submission_id",
+                    "_require_current_coding_hosted_resume_subject", "_HostedPromptExecutionWork",
+                    "ScopedAppServicePortV1", "SessionSnapshotRequestV1",
+                )),),
+                exports=(
+                    "CodingExecutionWorkV1", "ExecutionStatusV1", "HostedResumeSubjectControl",
+                    "HostedResumeSubjectScope", "current_coding_hosted_resume_subject",
+                    "current_coding_hosted_resume_submission_id", "ScopedAppServicePortV1",
+                    "SessionSnapshotRequestV1",
+                ),
+                postponed_annotations=True,
+            ),
+            "loushang.coding.hosted._method_work": SdkModuleFacade(
+                "Coding's prepared Method and nominal step bindings for Hosted Work.",
+                (("loushang.apphost.integrations.session_control", (
+                    "MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1",
+                    "_StepFailed", "_HostedMethodInvocation", "_HostedMethodPrompt",
+                )),),
+                exports=("MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1"),
+                postponed_annotations=True,
+            ),
             "loushang.coding.hosted.resources": SdkModuleFacade(
                 "Compatibility imports for hosted Session resource access.",
                 (("loushang.apphost.integrations.resource_access", (

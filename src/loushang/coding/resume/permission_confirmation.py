@@ -24,7 +24,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 
 if TYPE_CHECKING:
-    from loushang.coding.resume.subject import (
+    from loushang.apphost.integrations.session_control import (
         HostedResumeSubjectControl,
         HostedResumeSubjectScope,
     )
@@ -41,7 +41,7 @@ def _require_hosted_subject(
     scope: HostedResumeSubjectScope | None,
     control: HostedResumeSubjectControl | None,
 ) -> None:
-    from loushang.coding.resume.subject import (
+    from loushang.apphost.integrations.session_control import (
         require_current_coding_hosted_resume_subject,
     )
 

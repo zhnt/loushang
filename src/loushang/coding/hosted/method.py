@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from typing import cast
 
-from loushang.apphost.integrations.session_control import _HostedFixedMethodExecution
+from loushang.apphost.integrations.session_control import (
+    MethodInvocation,
+    MethodPrompt,
+    _HostedFixedMethodExecution,
+)
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.harnesswork import CODING_WORK_PROFILE
 from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
-from loushang.coding.hosted._method_work import MethodInvocation, MethodPrompt
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1

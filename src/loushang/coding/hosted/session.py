@@ -20,6 +20,7 @@ from loushang.apphost.integrations._session_projection import (
     _HostedLivePresentation,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
+from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
@@ -29,7 +30,6 @@ from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.hosted._execution_work import CodingExecutionWorkV1
 from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,

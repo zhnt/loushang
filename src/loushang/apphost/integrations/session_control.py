@@ -192,6 +192,7 @@ from loushang.harness.session.model_selection import (
     iter_available_model_details,
     model_choice_data_from_details,
 )
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     CodingResumeInputLookupResultV1,
@@ -2803,6 +2804,86 @@ def read_hosted_interactive_goal_recovery(
             return InteractiveGoalRecoveryV1("absent", result)
         return unavailable_goal_recovery(result)
     return result
+
+
+
+class CodingExecutionWorkV1(_HostedPromptExecutionWork):
+    """Retain the Coding work type for ordinary prompts and Method steps."""
+
+
+class _StepFailed(RuntimeError):
+    pass
+
+
+class MethodInvocation(_HostedMethodInvocation):
+    _step_type = CodingExecutionWorkV1
+    _step_failure = _StepFailed
+
+
+class MethodPrompt(_HostedMethodPrompt):
+    """Keep the original Method prompt adapter type."""
+
+
+HostedResumeSubjectScope = ScopedAppServicePortV1
+HostedResumeSubjectControl = SessionSnapshotRequestV1
+
+
+def current_coding_hosted_resume_subject() -> tuple[
+    HostedResumeSubjectScope, HostedResumeSubjectControl, str,
+]:
+    """Borrow the original scope captured by native execution admission.
+
+    This observation neither reserves execution nor confirms permissions. The
+    caller still binds exact Approval and rechecks the original owner before
+    Resume mutation, publication and transport.
+    """
+
+    return ScopedAppServicePortV1.current_resume_subject()
+
+
+def current_coding_hosted_resume_submission_id() -> str | None:
+    """Read the initiating stable ID; legacy Ack submissions have no such ID."""
+
+    return ScopedAppServicePortV1.current_resume_submission_id()
+
+
+def _require_current_coding_hosted_resume_subject(
+    attempt: CodingActivationAttemptV1,
+    scope: HostedResumeSubjectScope | None,
+    control: HostedResumeSubjectControl | None,
+) -> None:
+    if type(scope) is not ScopedAppServicePortV1 or type(control) is not SessionSnapshotRequestV1:
+        raise TypeError("Coding Resume requires the original Hosted subject owner and control")
+    scope.require_current_resume_subject(
+        control, attempt.subject_digest, expected_session_id=attempt.session_id,
+    )
+
+
+require_current_coding_hosted_resume_subject = _require_current_coding_hosted_resume_subject
+
+
+def read_interactive_goal_recovery(directory: Path, session_id: str) -> InteractiveGoalRecoveryV1:
+    from loushang.harnesswork.integrations.goal_store import _GOAL_STORE_OWNER_ID
+
+    return read_hosted_interactive_goal_recovery(
+        directory, session_id, owner_id=_GOAL_STORE_OWNER_ID, max_bytes=64 * 1024 * 1024,
+    )
+
+
+_execution_sdk_seen: set[int] = set()
+for _execution_entry, _execution_module in (
+    (CodingExecutionWorkV1, "_hosted_execution_work"),
+    (current_coding_hosted_resume_subject, "_hosted_execution_work"),
+    (current_coding_hosted_resume_submission_id, "_hosted_execution_work"),
+    (_require_current_coding_hosted_resume_subject, "_hosted_execution_work"),
+    (MethodInvocation, "_hosted_method_work"),
+    (MethodPrompt, "_hosted_method_work"),
+    (_StepFailed, "_hosted_method_work"),
+    (read_interactive_goal_recovery, "appservice_adapter"),
+):
+    _restore_identity(
+        _execution_entry, __name__, f"loushang.coding.{_execution_module}", _execution_sdk_seen,
+    )
 
 
 _HostedWriterT = TypeVar(

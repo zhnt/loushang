@@ -12,6 +12,7 @@ from loushang.ai.types import ImagePart
 from loushang.apphost.integrations.session_control import (
     _HostedDeferredSession,
     _HostedResumeActivation,
+    read_interactive_goal_recovery,
 )
 from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
@@ -24,7 +25,6 @@ from loushang.coding.hosted.catalog import (
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
-    read_interactive_goal_recovery,
 )
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
