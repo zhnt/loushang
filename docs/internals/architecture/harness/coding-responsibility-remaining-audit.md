@@ -394,6 +394,23 @@ Coding 归属 38,288 行，较固定基线减少 21,179 行，距目标还差 23
 [HarnessWork 会话归属](../../../../src/loushang/harnesswork/integrations/session_goal.py)
 [Coding Goal 配置](../../../../src/loushang/coding/adapters/goal.py)
 
+### Worker 已选清单的读取限额
+
+`55d0b3b3d` 将普通 Session 启动、Linux 和 Windows 收据签发、原生候选观察的
+已选 Worker 清单读取统一接到 Package Product。原清单读取入口继续使用
+16 文件、16 MiB 上限。只读候选沿用原 Manifest Reader，并从同一组件取限额。
+收据后续载荷复核保留原独立限额。Coding 移除启动和收据层的重复配置。
+[Package Product 的读取入口](../../../../src/loushang/harness/package_product/product_worker_candidate.py)
+
+`22ae3ae5f` 和 `55d0b3b3d` 上各有 58 项通过、7 项按原选择器跳过。
+相同普通启动公开签名及五组前后对照一致，涵盖选用成功、收据不匹配、只读候选
+未绑定和两条读取错误路径。对照核对实际传入的读取上限和围栏检查顺序。
+Ruff 和六个源文件的定向 mypy 通过。Windows 原生未在本批运行。
+
+Coding 减 5 行，Harness 增 8 行，系统生产 Python 净增 3 行。未新增兼容外观，
+已退出 Coding 两处限额配置。Coding 目录 37,136 行，加目录外 521 行共
+37,657 行，较固定基线减 21,810 行，距 15,000 行差 22,657 行。
+
 ### 私有数据 Journal 的存储名称与容量
 
 本批将 POSIX 恢复、恢复确认和备份过期的日志名与缺省容量交还给现有
