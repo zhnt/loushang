@@ -15,9 +15,7 @@ from typing import Literal
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript._resume_records import SelectedAncestry
 from loushang.harness.transcript._resume_records import matches_intent as matches_intent
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -80,11 +78,10 @@ def project_coding_runtime_binding_path(
     An unknown later schema makes activation unavailable until understood.
     """
 
-    _require_identifier(current_session_id, name="current Session id")
     return _records.project_legacy_runtime_binding(
         records,
         current_session_id=current_session_id,
-        ancestry=SelectedAncestry(_ANCESTRY_DOMAIN),
+        ancestry_domain=_ANCESTRY_DOMAIN,
         inspect_binding=inspect_coding_runtime_binding,
         digest=coding_user_payload_digest,
         construct=CodingRuntimeBindingPathProjection,
@@ -169,11 +166,6 @@ _require_v1_user_payload = _records.require_legacy_resume_user_payload
 _require_decoded_v1_binding = partial(
     _records.require_resume_binding, digest=coding_user_payload_digest
 )
-
-
-def _require_identifier(value: object, *, name: str) -> None:
-    if not is_resume_identifier(value):
-        raise ValueError(f"RuntimeBinding {name} is invalid")
 
 
 __all__ = [

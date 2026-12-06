@@ -7,7 +7,7 @@ native effect settlement. Transcript still owns the durable commit.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
@@ -50,10 +50,7 @@ def decode_coding_runtime_binding_v2(
         metadata_prefix="coding.runtimeBinding",
         metadata_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
         decode_legacy=_decode_runtime_binding_fields,
-        bind_intent=lambda base, digest: CodingRuntimeBindingV2(
-            **{item.name: getattr(base, item.name) for item in fields(base)},
-            intent_digest=digest,
-        ),
+        construct=CodingRuntimeBindingV2,
     )
 
 

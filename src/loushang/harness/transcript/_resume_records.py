@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime
 from functools import partial
 from hashlib import sha256
 from typing import (
     TYPE_CHECKING,
+    Any,
     ClassVar,
     Generic,
     Literal,
@@ -660,7 +661,7 @@ def decode_versioned_resume_binding(
     metadata_prefix: str,
     metadata_key: str,
     decode_legacy: Callable[[Mapping[str, object]], _LegacyBindingT],
-    bind_intent: Callable[[_LegacyBindingT, str], _BindingT],
+    construct: Callable[..., _BindingT],
 ) -> _BindingT:
     """Require an exact v2 envelope, then validate its common fields as v1."""
     reserved = {key for key in metadata if key.startswith(metadata_prefix)}
@@ -677,7 +678,10 @@ def decode_versioned_resume_binding(
     digest = raw["intentDigest"]
     if type(digest) is not str:
         raise ValueError("RuntimeBinding v2 intent digest is invalid")
-    return bind_intent(base, digest)
+    return construct(
+        **{member.name: getattr(base, member.name) for member in fields(cast(Any, base))},
+        intent_digest=digest,
+    )
 
 
 def require_legacy_resume_user_payload(
@@ -868,7 +872,7 @@ def project_legacy_runtime_binding(
     records: Iterable[AgentTranscriptRecord],
     *,
     current_session_id: str,
-    ancestry: SelectedAncestry,
+    ancestry_domain: bytes,
     inspect_binding: Callable[
         [Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]
     ],
@@ -876,6 +880,9 @@ def project_legacy_runtime_binding(
     construct: Callable[..., _ResultT],
 ) -> _ResultT:
     """Verify all legacy bindings and retain only the current Session's epoch."""
+    if not is_resume_identifier(current_session_id):
+        raise ValueError("RuntimeBinding current Session id is invalid")
+    ancestry = SelectedAncestry(ancestry_domain)
     status: Literal["none", "bound", "unknown_version"] = "none"
     selected_binding: _LegacyBindingT | None = None
     selected_record_id: str | None = None
