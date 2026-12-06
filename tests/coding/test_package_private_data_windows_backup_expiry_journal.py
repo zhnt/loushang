@@ -36,6 +36,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
+_EXPECTED_EXPIRY_EVENT_BYTES = 16 * 1024 * 1024
+
 
 @pytest.mark.parametrize("fail", (False, True))
 def test_expiry_transaction_keeps_restore_scope_through_exit(monkeypatch, fail):
@@ -282,7 +284,7 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
     )
 
     def publish(path: Path, raw: bytes, *, maximum_bytes: int) -> None:
-        assert len(raw) <= maximum_bytes == journal._MAX_EVENT_BYTES
+        assert len(raw) <= maximum_bytes == _EXPECTED_EXPIRY_EVENT_BYTES
         if path.name + ".stage" in saved and saved[path.name + ".stage"] != raw:
             raise ValueError("receipt stage conflicts")
         saved.pop(path.name + ".stage", None)
@@ -396,4 +398,4 @@ def test_windows_expiry_event_accepts_full_archive_with_long_nested_names() -> N
         2, "started", plan, confirmation, archive
     )
     payload = canonical_json_bytes(event.to_dict()) + b"\n"
-    assert 4 * 1024 * 1024 < len(payload) <= journal._MAX_EVENT_BYTES
+    assert 4 * 1024 * 1024 < len(payload) <= _EXPECTED_EXPIRY_EVENT_BYTES
