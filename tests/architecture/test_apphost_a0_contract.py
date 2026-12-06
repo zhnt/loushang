@@ -394,7 +394,7 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         )
     }
     shared_work = {
-        "resume.py": ("session_control", {"_HostedDeferredSession"}),
+        "resume.py": ("session_control", {"_HostedDeferredSession", "_HostedResumeActivation"}),
         "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
         "_goal_config.py": (
             "_foreground_launch",

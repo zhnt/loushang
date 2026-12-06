@@ -1,5 +1,19 @@
 # Coding 全量剩余职责与保留成本复核
 
+## 受管 Plugin 启动复用 Package 准入记录
+
+普通 Session 启动由 Harness 的 Package 选用记录一次保留产品请求。
+Workspace 能力、受管 Base、旧禁用事实及清理份额均从该记录导出。
+Coding 提供已准入的 Composition、Base 工厂和产品声明。在受管启动恢复完成后，
+原所有者才打开 Base，已安装 Product 仍走原有 fenced 路线。
+
+固定基线 `d5bc5383c` 与最终候选 `ee91acfa4` 上相同的 10 项离线回归均通过，
+覆盖普通启动、受管 Plugin 准备失败释放、LSP 禁用、已安装 Package 拒绝旧
+materializer、以及原生命周期 fence。Ruff 与三个生产文件的 mypy 通过。
+Coding 减 32 行，Harness 增 18 行，系统生产 Python 净减 14 行。
+该候选从 `d5bc5383c` 分出，尚未合并；目录内 27,303 行，归属合计 27,824 行。
+[启动所有者](../../../../src/loushang/harness/session/bootstrap_construction.py)
+
 ## Session 工具与命令注册交接
 
 Harness 复核 Catalog 交接后，将旧式直接调用提供的 Capability 装配归入同一份

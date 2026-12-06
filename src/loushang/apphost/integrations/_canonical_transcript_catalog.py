@@ -567,7 +567,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
         ):
             raise self._candidate_error()
 
-    async def _replace_history_after_writer_update(
+    async def refresh_after_model_change(
         self,
         manager: ProductTranscriptSession,
     ) -> None:

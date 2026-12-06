@@ -3285,9 +3285,23 @@ class _HostedActiveExecution(Protocol):
     ) -> ExecutionWorkV1: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT]):
+    """Product hooks used by the original AppHost first-input transaction."""
+
+    prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
+    select_plugins: Callable[..., tuple[Path, tuple[object, ...]]]
+    prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
+    project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT]
+    build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT]
+
+
 class _HostedDeferredSession(
     _HostedDeferredPresentation[SnapshotT, EventT],
-    Generic[SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT],
+    Generic[
+        SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT,
+        _HostedResumeSessionT, _HostedResumeResultT,
+    ],
 ):
     """Keep detached presentation, planning and the live control in one binding."""
 
@@ -3341,12 +3355,11 @@ class _HostedDeferredSession(
             ),
         )
 
-    if TYPE_CHECKING:
-        async def activate(
-            self, text: str, *, scope: ScopedAppServicePortV1, subject_control: SessionSnapshotRequestV1,
-            subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
-            input_metadata: Mapping[str, JSONValue] | None = None,
-        ) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
+    @staticmethod
+    def _load_resume_activation() -> _HostedResumeActivation[
+        _HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT,
+    ]:
+        raise NotImplementedError
 
     def _resume_policy(self) -> NativeResumePolicy:
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -3356,7 +3369,7 @@ class _HostedDeferredSession(
             raise self._control._invalid_activation()
         return cast("NativeResumePolicy", policy)
 
-    async def _activate_detached_input(
+    async def activate(
         self,
         text: str,
         *,
@@ -3364,17 +3377,13 @@ class _HostedDeferredSession(
         subject_control: SessionSnapshotRequestV1,
         subject_digest: str,
         submission_id: str,
-        images: list[ImagePart] | None,
-        input_metadata: Mapping[str, JSONValue] | None,
-        prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
-        select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
-        prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
-        project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT],
-        build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT],
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
+        activation = self._load_resume_activation()
         prepare = partial(
-            prepare_continuation, services=self._services, stream_fn=self._stream_fn,
+            activation.prepare_continuation, services=self._services, stream_fn=self._stream_fn,
             output_capture_factory=self._output_capture_factory,
             _hosted_workspace=self._hosted_workspace,
             product_owner_selection=self._product_owner_selection,
@@ -3404,17 +3413,17 @@ class _HostedDeferredSession(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             read_policy=self._resume_policy, read_plan=self._current_plan,
-            prepare_first_input=prepare_first_input,
-            prepare_epoch=prepare_epoch, select_plugins=select_plugins,
+            prepare_first_input=activation.prepare_first_input,
+            prepare_epoch=prepare_epoch, select_plugins=activation.select_plugins,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
-            bind=lambda committed: project(
+            bind=lambda committed: activation.project(
                 committed.session, self.identity, self._approval,
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
         )
-        return build_result(
+        return activation.build_result(
             continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
 

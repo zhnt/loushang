@@ -170,6 +170,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
                 {
                     execution_work + "._DeferredSessionControl",
                     execution_work + "._HostedDeferredSession",
+                    execution_work + "._HostedResumeActivation",
                     execution_work + "._HostedResumePreparationInput",
                     session_projection,
                     session_projection + "._HostedDeferredPresentation",

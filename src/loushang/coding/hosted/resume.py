@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import ImagePart
-from loushang.apphost.integrations.session_control import _HostedDeferredSession
-from loushang.appserver.protocol import SessionSnapshotRequestV1
-from loushang.appservice.client_scope import ScopedAppServicePortV1
+from loushang.apphost.integrations.session_control import (
+    _HostedDeferredSession,
+    _HostedResumeActivation,
+)
 from loushang.coding.composition.bootstrap import BootstrapServices
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
@@ -39,7 +38,6 @@ from loushang.coding.runtime.resume_planning import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
@@ -53,6 +51,7 @@ class CodingDeferredHostedSessionV1(
     _HostedDeferredSession[
         CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
         CodingRealHostedSessionV1, SessionManager, SessionActivationPlanV1,
+        AgentSession, "_ActivatedHostedResumeV1",
     ]
 ):
     """One AppHost binding from detached history through first activation."""
@@ -114,17 +113,10 @@ class CodingDeferredHostedSessionV1(
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
 
-    async def activate(
-        self,
-        text: str,
-        *,
-        scope: ScopedAppServicePortV1,
-        subject_control: SessionSnapshotRequestV1,
-        subject_digest: str,
-        submission_id: str,
-        images: list[ImagePart] | None = None,
-        input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> _ActivatedHostedResumeV1:
+    @staticmethod
+    def _load_resume_activation() -> _HostedResumeActivation[
+        AgentSession, CodingRealHostedSessionV1, _ActivatedHostedResumeV1,
+    ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
@@ -133,10 +125,7 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        return await self._activate_detached_input(
-            text, scope=scope, subject_control=subject_control,
-            subject_digest=subject_digest, submission_id=submission_id,
-            images=images, input_metadata=input_metadata,
+        return _HostedResumeActivation(
             prepare_first_input=prepare_first_input,
             select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,

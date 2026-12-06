@@ -752,7 +752,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }
     }
     shared_work = {
-        "resume.py": ("session_control", {"_HostedDeferredSession"}),
+        "resume.py": ("session_control", {"_HostedDeferredSession", "_HostedResumeActivation"}),
         "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
         "_goal_config.py": (
             "_foreground_launch",

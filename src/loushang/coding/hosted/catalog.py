@@ -143,14 +143,6 @@ class CodingHostedResumeSourceV1(
     _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
     _history_display_factory = staticmethod(_hosted_history_display_type)
 
-    @property
-    def history(self) -> CodingResumeHistoryPreview:
-        return self._read_display_history()
-
-    async def refresh_after_model_change(self, manager: SessionManager) -> None:
-        await self._replace_history_after_writer_update(manager)
-
-
 class CodingHostedHistoryCandidateBindingV1(
     _CanonicalHistoryCandidateBinding[
         _Record, CodingHostedSessionBindingV1, SessionManager,
