@@ -1,5 +1,20 @@
 # Coding 全量剩余职责与保留成本复核
 
+## Plugin 管理启动与 Session 租约
+
+普通启动、配置的 Continuity 和管理命令直接使用 Harness Plugin 生命周期
+绑定。原管理启动租约、Session membership、Owner 证据和变更投影继续使用
+同一组既有对象。Coding 的原模块保留导出，六个迁移对象的签名与名义路径
+对照一致，注解可解析，旧路径的 pickle 往返成功。
+Harness 实现可在 Coding 未加载时独立导入。
+[生命周期绑定](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
+
+相对 `fd1350011`，Coding 减 111 行，Harness 增 182 行，系统生产
+Python 净增 71 行。原兼容模块保留 114 行，公共导出表一致。Plugin 架构
+检查通过 10 项，生命周期和管理回归的同组迁移前后运行仍在进行。
+与该组件独立的候选 Goal、冻结来源和 HarnessWork 回归已通过 97 项。
+目录内 28,432 行，加目录外 521 行共 28,953 行，较当前主线少 1,325 行。
+
 ## 会话资源刷新与退役
 
 Harness Session 在原刷新入口读取当前 Capability 和 base 管理租约，先检查
