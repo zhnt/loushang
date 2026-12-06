@@ -10,9 +10,9 @@ from collections.abc import Callable
 
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
+    _CodingWindowsWorkerHistories,
 )
 from loushang.harness.package_product._windows_worker_history import (
-    ReadWindowsOfflineRecovery,
     WindowsHistorySettlement,
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
@@ -42,22 +42,25 @@ class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethod
     offline_recovery: CodingWindowsWorkerOfflineRecoverySnapshotV1
 
 
-def bind_windows_worker_history_sources(
-    *,
-    settlement_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsHistorySettlement],
-    recovery_reader: ReadWindowsOfflineRecovery,
-) -> WindowsProductWorkerHistorySources[
+_CodingWindowsHistorySources = WindowsProductWorkerHistorySources[
     CodingWindowsWorkerHistorySourceSnapshotV1,
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySettlementReviewV1,
-]:
+]
+
+
+def bind_windows_worker_history_sources(
+    *,
+    settlement_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsHistorySettlement],
+    inventory: _CodingWindowsWorkerHistories,
+) -> _CodingWindowsHistorySources:
     return WindowsProductWorkerHistorySources(
         product_id="coding",
         snapshot_type=CodingWindowsWorkerHistorySourceSnapshotV1,
         semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
         settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
         settlement_type=settlement_type,
-        recovery_reader=recovery_reader,
+        recovery_reader=inventory.inspect_offline_under_guard,
     )
 
 

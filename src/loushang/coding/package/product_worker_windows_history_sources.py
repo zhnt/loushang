@@ -36,7 +36,7 @@ __all__ = [
 
 _HISTORY_SOURCES = bind_windows_worker_history_sources(
     settlement_type=CodingWindowsWorkerGcHistoryAuthority,
-    recovery_reader=_HISTORY_INVENTORY.inspect_offline_under_guard,
+    inventory=_HISTORY_INVENTORY,
 )
 
 
@@ -45,6 +45,3 @@ review_coding_windows_worker_settled_history_sources = (
     _HISTORY_SOURCES.review_settled_sources
 )
 read_coding_windows_worker_history_semantics = _HISTORY_SOURCES.read_semantics
-_capture_coding_windows_worker_semantics_under_gc_guard = (
-    _HISTORY_SOURCES.capture_semantics_under_guard
-)
