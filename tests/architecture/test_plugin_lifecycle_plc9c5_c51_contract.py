@@ -26,7 +26,6 @@ IMPLEMENTATION = WORKER_ROOT / "product_activation.py"
 NATIVE_BRIDGE = WORKER_ROOT / "_native_profile_bridge.py"
 CODING_CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
 CODING_APPHOST_PRODUCT = Path('src/loushang/apphost/integrations/_coding_explicit_product.py')
-CODING_APPHOST_CANARY = Path("src/loushang/apphost/integrations/_coding_explicit_canary.py")
 CODING_PRODUCT_START_GATE = Path(
     "src/loushang/coding/package/product_worker_start_gate.py"
 )
@@ -632,6 +631,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         WORKER_ROOT / "history/_activation.py",
         WORKER_ROOT / "history/_receipt_store.py",
         WORKER_ROOT / "history/_receipts.py",
+        WORKER_ROOT / "history/_retention.py",
         WORKER_ROOT / "history/_windows_record_journals.py",
         WORKER_ROOT / "history/_windows_recovery.py",
     }
@@ -641,6 +641,9 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         WORKER_ROOT / "payload/_selected_payload.py",
     }
     relocated_consumers = {
+        Path("src/loushang/apphost/integrations/session_product.py"),
+        Path("src/loushang/harness/package_product/_application_runtime.py"),
+        Path("src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py"),
         Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
@@ -662,7 +665,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         NATIVE_BRIDGE,
         CODING_CANARY,
         CODING_APPHOST_PRODUCT,
-        CODING_APPHOST_CANARY,
         *history_consumers,
         *relocated_consumers,
         Path("src/loushang/coding/package/product_worker_capability.py"),
@@ -671,7 +673,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/coding/package/product_worker_provider.py"),
         Path("src/loushang/coding/package/product_worker_session_composition.py"),
         Path("src/loushang/coding/package/product_worker_receipt.py"),
-        Path("src/loushang/coding/package/product_worker_windows_provisioning.py"),
         Path("src/loushang/coding/package/product_worker_windows_launch_intent.py"),
         CODING_PRODUCT_START_GATE,
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
