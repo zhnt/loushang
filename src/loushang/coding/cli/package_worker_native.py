@@ -24,6 +24,9 @@ from loushang.harness.cli.worker_candidate import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerProductOptInOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -72,6 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 _execute, _observe_candidate_status = bind_posix_candidate_actions(
     _CANDIDATE_OPERATOR,
+    opt_in_owner=lambda product: CodingWorkerProductOptInOwner(product),
     source_catalogs=_SOURCE_CATALOGS,
     release_input=_RELEASE_INPUT,
     gated_recovery=_GATED_RECOVERY,

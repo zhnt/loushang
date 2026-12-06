@@ -383,6 +383,7 @@ _ProductContraT = TypeVar(
 def bind_posix_candidate_actions(
     operator: NativeWorkerCandidateOperator,
     *,
+    opt_in_owner: Callable[[PosixLocalWheelProductSessionOwner], _OptInAuthority],
     source_catalogs: FencedProductSourceCatalogs,
     release_input: NativeWorkerReleaseInput,
     gated_recovery: PosixWorkerGatedRecovery,
@@ -405,13 +406,10 @@ def bind_posix_candidate_actions(
     from loushang.harness.package_product._coding_worker_native_approval import (
         CodingWorkerNativeApprovalJournal,
     )
-    from loushang.harness.package_product._worker_product_authority import (
-        CodingWorkerProductOptInOwner,
-    )
     from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
     execute = operator.bind_product_actions(
-        opt_in_owner=CodingWorkerProductOptInOwner,
+        opt_in_owner=opt_in_owner,
         recover=partial(
             execute_posix_worker_recovery_action,
             gated_recovery=gated_recovery, registered_recovery=registered_recovery,
