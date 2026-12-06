@@ -7,6 +7,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from loushang.coding.hosted.product import (
+    CodingAppHostProductBindingV1,
+    CodingAppHostProductError,
+    CodingAppHostProductFactoryV1,
+    CodingAppHostWorkerAttemptV1,
+    coding_apphost_product_registration,
+)
 
 from loushang.apphost import (
     AdmissionIdentityV1,
@@ -33,13 +40,6 @@ from loushang.coding.hosted._worker_canary import (
     CodingProductWorkerCanary,
     CodingProductWorkerCanaryStatusV1,
     bind_coding_product_worker_canary,
-)
-from loushang.coding.hosted.product import (
-    CodingAppHostProductBindingV1,
-    CodingAppHostProductError,
-    CodingAppHostProductFactoryV1,
-    CodingAppHostWorkerAttemptV1,
-    coding_apphost_product_registration,
 )
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
