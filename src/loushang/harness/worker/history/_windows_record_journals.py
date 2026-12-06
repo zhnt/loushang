@@ -22,10 +22,12 @@ from loushang.harness.resources.packages._windows_journal_file import (
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
+from loushang.harness.worker.product_facts import CodingWorkerOptInV1
 
 from ._native_approval import (
     _A,
@@ -39,9 +41,12 @@ from ._native_approval import (
     decode_native_approval_history,
 )
 from ._opt_in import (
+    _CODING_OPT_IN_CODEC,
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
     _OPAQUE,
+    CodingWorkerOptInDecisionV1,
+    CodingWorkerOptInJournalError,
     _OptInDecisionMethods,
     _OptInMutation,
     _OptInValue,
@@ -50,9 +55,12 @@ from ._opt_in import (
     require_opt_in_plugin_id,
 )
 from ._receipts import (
+    _CODING_RECEIPT_CODEC,
     _MAX_RECEIPT_SEGMENT_BYTES,
     _MAX_RECEIPTS,
     WORKER_RECEIPT_JOURNAL_NAME,
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
     _ReceiptRecordMethods,
     decode_receipt_history,
     latest_receipt_record,
@@ -409,3 +417,40 @@ class WindowsNativeApprovalRecords(_WindowsRecords[_N], Generic[_A, _N]):
                 return decision
             self._append_bound_record(directory_fd, bound, decision)
             return decision
+
+
+class CodingWindowsWorkerOptInJournal(
+    WindowsOptInRecords[CodingWorkerOptInDecisionV1, CodingWorkerOptInV1]
+):
+    """Strict append-only decisions under one Product-pinned Windows root."""
+
+    _failure = staticmethod(
+        lambda code: CodingWorkerOptInJournalError("coding_worker_opt_in_" + code)
+    )
+    _decode_error = CodingWorkerOptInJournalError
+    _record_codec = _CODING_OPT_IN_CODEC
+    _record_type = CodingWorkerOptInDecisionV1
+    _opt_in_type = CodingWorkerOptInV1
+
+
+_restore_identity(
+    CodingWindowsWorkerOptInJournal, __name__, "loushang.coding.package_product_worker_windows_opt_in_journal", set(),
+)
+
+
+class CodingWindowsWorkerReceiptJournal(
+    WindowsReceiptRecords[CodingWorkerReceiptRecordV1]
+):
+    """Keep one Product scope's issued receipts under a pinned Windows root."""
+
+    _failure = staticmethod(
+        lambda code: CodingWorkerReceiptError("coding_worker_receipt_" + code)
+    )
+    _decode_error = CodingWorkerReceiptError
+    _record_codec = _CODING_RECEIPT_CODEC
+    _record_type = CodingWorkerReceiptRecordV1
+
+
+_restore_identity(
+    CodingWindowsWorkerReceiptJournal, __name__, "loushang.coding.package_product_worker_windows_receipt_journal", set(),
+)

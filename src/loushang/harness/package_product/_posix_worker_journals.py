@@ -10,10 +10,22 @@ from typing import Self, TypeVar
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
-from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
+from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+    SegmentedActivationJournal,
+)
+from loushang.harness.worker.history._base_codec import history_journal_codec
+from loushang.harness.worker.history._read_v2 import (
+    _CODING_HISTORY_READER,
+    RetainedHistoryReader,
+)
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
-from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
+from loushang.harness.worker.history._start_gate import (
+    CodingWorkerStartGateRecordV1,
+    _StartGateRecordMethods,
+)
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 
 from ._worker_history_access import (
@@ -79,3 +91,53 @@ class PosixProductSupervisorJournal(RootedSupervisorJournal):
             raise TypeError(f"{cls._product_label} Worker Product owner is required")
         product.assert_root_gc_authority_current()
         return cls(product)
+
+
+class CodingWorkerStartGateJournalError(WorkerOperationError):
+    pass
+
+
+_CODING_START_GATE_CODEC = history_journal_codec(
+    CodingWorkerStartGateRecordV1,
+    message="Worker start gate record is invalid",
+    code="coding_worker_start_gate_record_invalid",
+)
+
+
+class CodingWorkerStartGateJournal(PosixProductStartGateJournal[CodingWorkerStartGateRecordV1]):
+    """Coding admission and activation coordination over shared gate history."""
+
+    _activation_missing_code = "coding_worker_start_gate_activation_history_missing"
+
+    _record_type = CodingWorkerStartGateRecordV1
+    _record_codec = _CODING_START_GATE_CODEC
+
+    _product_id = "coding"
+    _product_label = "Coding"
+    _candidate_required = "Coding Worker candidate Product owner is required"
+    _gate_error = CodingWorkerStartGateJournalError
+    _activation_type = CodingProductWorkerActivationStateJournal
+    _retained_history_reader = _CODING_HISTORY_READER
+
+
+_restore_identity(
+    CodingWorkerStartGateJournal, __name__, "loushang.coding.package_product_worker_start_gate_journal", set(),
+)
+
+_restore_identity(
+    CodingWorkerStartGateJournalError, __name__,
+    "loushang.coding.package_product_worker_start_gate_journal", set(),
+)
+
+
+class CodingProductWorkerSupervisorJournal(PosixProductSupervisorJournal):
+    """Bind the Coding Supervisor to its original five-stream history reader."""
+
+    _product_id = "coding"
+    _product_label = "Coding"
+    _retained_history_reader = _CODING_HISTORY_READER
+
+
+_restore_identity(
+    CodingProductWorkerSupervisorJournal, __name__, "loushang.coding.package_product_worker_supervisor_journal", set(),
+)

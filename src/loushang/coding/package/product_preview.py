@@ -73,11 +73,9 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInDecisionV1,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 from .product_runtime import _SOURCE_CATALOGS
-from .product_worker_opt_in import (
-    CodingWorkerOptInJournal,
-)
 
 CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1

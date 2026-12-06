@@ -16,12 +16,9 @@ from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInRetentionProjectionV1,
     _OptInValue,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.product_facts import (
     CodingWorkerOptInV1,
-)
-
-from .product_worker_opt_in import (
-    CodingWorkerOptInJournal,
 )
 
 

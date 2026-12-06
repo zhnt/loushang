@@ -103,6 +103,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingResumeEffectOwnerV1,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 from ..control.settings_store import (
     default_global_settings_path,
@@ -121,7 +122,6 @@ from .legacy_data_trust import (
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
-from .product_worker_opt_in import CodingWorkerOptInJournal
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"

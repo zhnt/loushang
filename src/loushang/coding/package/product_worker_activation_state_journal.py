@@ -1,33 +1,14 @@
-"""Coding-compatible entry point for shared segmented C5 state storage."""
+"""Compatibility names for the shared Worker journal.
 
-from __future__ import annotations
-
-from pathlib import Path
-from typing import cast
+Coding-compatible entry point for shared segmented C5 state storage.
+"""
 
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
 )
-from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
-from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
-
-
-class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
-    def __init__(
-        self, path: Path, *, scope_id: str | None = None, store_id: str | None = None
-    ) -> None:
-        super().__init__(
-            path, scope_id=scope_id, store_id=store_id, history_reader=_CODING_HISTORY_READER
-        )
-
-    def retained_attempts_read_only(
-        self,
-    ) -> tuple[CodingProductWorkerRetainedAttemptV1, ...]:
-        return cast(
-            tuple[CodingProductWorkerRetainedAttemptV1, ...],
-            super().retained_attempts_read_only(),
-        )
-
+from loushang.harness.worker.history._activation_store import (
+    CodingProductWorkerActivationStateJournal,
+)
 
 __all__ = [
     "CodingProductWorkerActivationStateJournal",

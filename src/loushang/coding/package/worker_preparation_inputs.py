@@ -38,9 +38,6 @@ from loushang.coding.package.product_worker_session_composition import (
 from loushang.coding.package.product_worker_start_gate import (
     CodingProductWorkerStartGate,
 )
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
-)
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
@@ -53,6 +50,9 @@ from loushang.coding.package.product_worker_windows_provisioning import (
 )
 from loushang.harness.package_product._coding_windows_worker_supervisor_journal import (
     CodingWindowsProductWorkerSupervisorJournal,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerPreparationBindings,

@@ -16,6 +16,9 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixProductWorkerPayloadCustody,
 )
+from loushang.harness.package_product._posix_worker_journals import (
+    CodingProductWorkerSupervisorJournal,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE as _STORAGE,
 )
@@ -66,7 +69,6 @@ from loushang.harness.worker.payload._storage import (
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
-from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
 open_coding_product_worker_supervisor_journal = (
     CodingProductWorkerSupervisorJournal.open_current

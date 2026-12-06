@@ -11,12 +11,14 @@ from loushang.harness.package_product._worker_product_authority import (
 from loushang.harness.worker.history._opt_in import (
     CodingWorkerOptInDecisionV1,
 )
+from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerOptInJournal,
+)
 from loushang.harness.worker.product_facts import (
     CodingWorkerOptInV1,
 )
 
 from .product_worker_opt_in_owner import _CodingWorkerOptInPolicy
-from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 
 
 class CodingWindowsWorkerProductOptInOwner(

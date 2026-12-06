@@ -21,6 +21,9 @@ from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
 )
+from loushang.harness.worker.history._windows_record_journals import (
+    CodingWindowsWorkerReceiptJournal,
+)
 
 from .product_worker_policy import CodingWorkerPolicySelectionError
 from .product_worker_receipt import (
@@ -28,7 +31,6 @@ from .product_worker_receipt import (
     _CodingWorkerReceiptAuthority,
 )
 from .product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
-from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 
 
 class CodingWindowsWorkerProductReceiptOwner(

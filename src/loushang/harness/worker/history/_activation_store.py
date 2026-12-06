@@ -14,6 +14,7 @@ from loushang.harness.journal import (
     append_jsonl_record,
 )
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.sdk_surface import _restore_identity
 
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
@@ -34,6 +35,7 @@ from ..activation_state_journal import (
 from ..activation_state_journal import _MAX_JOURNAL_BYTES as _MAX_BYTES
 from ..activation_state_journal import _MAX_REVISIONS as _MAX_REVISIONS
 from ._activation import (
+    CodingProductWorkerRetainedAttemptV1,
     _RetainedAttemptFields,
     fold_activation_attempt_history,
     project_retained_attempts,
@@ -41,7 +43,7 @@ from ._activation import (
 )
 from ._activation_base import _ActivationReplayFields, _parse_c5_segment
 from ._checkpoint import _CheckpointMethods
-from ._read_v2 import RetainedHistoryReader
+from ._read_v2 import _CODING_HISTORY_READER, RetainedHistoryReader
 
 _STEM = "worker-activation-state"
 
@@ -423,3 +425,25 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
 
     def _max_history_records(self) -> int:
         return _MAX_REVISIONS
+
+
+class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
+    def __init__(
+        self, path: Path, *, scope_id: str | None = None, store_id: str | None = None
+    ) -> None:
+        super().__init__(
+            path, scope_id=scope_id, store_id=store_id, history_reader=_CODING_HISTORY_READER
+        )
+
+    def retained_attempts_read_only(
+        self,
+    ) -> tuple[CodingProductWorkerRetainedAttemptV1, ...]:
+        return cast(
+            tuple[CodingProductWorkerRetainedAttemptV1, ...],
+            super().retained_attempts_read_only(),
+        )
+
+
+_restore_identity(
+    CodingProductWorkerActivationStateJournal, __name__, "loushang.coding.package_product_worker_activation_state_journal", set(),
+)

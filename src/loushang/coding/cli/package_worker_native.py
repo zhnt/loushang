@@ -13,7 +13,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
-from loushang.coding.package.product_worker_opt_in import CodingWorkerOptInJournal
 from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInOwner,
 )
@@ -50,6 +49,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
 )
+from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
 _RELEASE_INPUT = NativeWorkerReleaseInput(
     "Coding Worker native Wheel", 4 * 1024 * 1024, "linux-x86_64"
