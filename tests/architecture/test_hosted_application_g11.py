@@ -102,7 +102,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert not _imports_prefix(imports, "loushang.appservice")
     assert _imports_prefix(imports, "loushang.apphost")
     control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
-    assert "loushang.appservice.resume_ports" in control_imports
+    assert "loushang.appserver.resume_model" in control_imports
     assert "loushang.harness.events" in control_imports
     assert "loushang.harness.session" in control_imports
     for forbidden in (
