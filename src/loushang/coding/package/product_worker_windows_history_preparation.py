@@ -10,11 +10,13 @@ from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryPreparationMethods,
 )
+from loushang.harness.worker.history._windows_sources import (
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+)
 
 from .legacy_windows_receipt import _receipt_io as _receipt_io
 from .product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1,
-    CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
 

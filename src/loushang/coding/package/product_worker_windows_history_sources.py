@@ -15,9 +15,9 @@ from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
 )
 from loushang.harness.worker.history._windows_sources import (
-    _WindowsHistorySettlementMethods,
-    _WindowsHistorySourceFileMethods,
-    _WindowsHistorySourceSnapshotMethods,
+    CodingWindowsWorkerHistorySettlementReviewV1,
+    CodingWindowsWorkerHistorySourceFileV1,
+    CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
 from .product_worker_windows_gc_history import CodingWindowsWorkerGcHistoryAuthority
@@ -25,28 +25,6 @@ from .product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
-
-
-@history_record
-class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
-    pass
-
-
-@history_record
-class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
-    _source_file_type = CodingWindowsWorkerHistorySourceFileV1
-
-    files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
-
-
-@history_record
-class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
-    """Momentary source and settled-attempt proof; grants no cutover."""
-
-    _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
-    _review_kind = "coding-windows-worker-settled-history/v1"
-
-    source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
 
 
 @history_record

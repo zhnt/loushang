@@ -16,6 +16,9 @@ from loushang.harness.worker.history._native_approval import (
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
+from loushang.harness.worker.history._windows_sources import (
+    CodingWindowsWorkerHistorySourceSnapshotV1,
+)
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 from .product_worker_windows_history_join import (
@@ -26,7 +29,6 @@ from .product_worker_windows_history_preparation import (
     _receipt_io,
 )
 from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySourceSnapshotV1,
     _capture_coding_windows_worker_semantics_under_gc_guard,
 )
 from .product_worker_windows_native_approval_journal import (
