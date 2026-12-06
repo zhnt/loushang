@@ -24,6 +24,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     backup_manifest_codec as backup_manifest_codec,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.sdk_surface import _restore_identity
 
 
 def backup_parent(
@@ -37,3 +38,6 @@ __all__ = [
     "backup_id",
     "backup_parent",
 ]
+
+
+_restore_identity(backup_parent, __name__, "loushang.coding.package_private_data_backup_records", set())

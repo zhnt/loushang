@@ -5,6 +5,12 @@ from __future__ import annotations
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    _archive_restore,
+)
 from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataReadCustody,
@@ -20,14 +26,11 @@ from loushang.harness.plugin_management._arch_private_data_records import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
-from .private_data_backup import (
+from ._coding_posix_private_archive import (
     _archive_codec,
     _private_io,
-)
-from .private_data_deletion_journal import CodingArchPrivateDataDeletionJournal
-from .private_data_restore import (
-    _archive_restore,
 )
 
 
@@ -59,3 +62,6 @@ class CodingArchPrivateDataReadOwner(
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]
+
+
+_restore_identity(CodingArchPrivateDataReadOwner, __name__, "loushang.coding.package_private_data_read_owner", set())

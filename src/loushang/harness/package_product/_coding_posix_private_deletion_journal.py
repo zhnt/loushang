@@ -41,6 +41,7 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PosixProductDeletionJournal,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
 
 class CodingArchPrivateDataDeletionJournal(
@@ -64,3 +65,6 @@ __all__ = [
     "CodingArchPrivateDataDeletionEventV1",
     "CodingArchPrivateDataDeletionJournal",
 ]
+
+
+_restore_identity(CodingArchPrivateDataDeletionJournal, __name__, "loushang.coding.package_private_data_deletion_journal", set())

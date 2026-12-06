@@ -96,6 +96,20 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 ALIASES = {
+    'loushang.coding.package.private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
+    'loushang.coding.package_private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
+    'loushang.coding.package.private_data_backup_expiry_records': 'loushang.harness.package_product._coding_private_retention',
+    'loushang.coding.package_private_data_backup_expiry_records': 'loushang.harness.package_product._coding_private_retention',
+    'loushang.coding.package.private_data_restore': 'loushang.harness.package_product._coding_posix_private_restore',
+    'loushang.coding.package_private_data_restore': 'loushang.harness.package_product._coding_posix_private_restore',
+    'loushang.coding.package.private_data_backup_expiry': 'loushang.harness.package_product._coding_posix_private_expiry',
+    'loushang.coding.package_private_data_backup_expiry': 'loushang.harness.package_product._coding_posix_private_expiry',
+    'loushang.coding.package.private_data_deletion_journal': 'loushang.harness.package_product._coding_posix_private_deletion_journal',
+    'loushang.coding.package_private_data_deletion_journal': 'loushang.harness.package_product._coding_posix_private_deletion_journal',
+    'loushang.coding.package.private_data_deletion_owner': 'loushang.harness.package_product._coding_posix_private_deletion',
+    'loushang.coding.package_private_data_deletion_owner': 'loushang.harness.package_product._coding_posix_private_deletion',
+    'loushang.coding.package.private_data_read_owner': 'loushang.harness.package_product._coding_posix_private_read',
+    'loushang.coding.package_private_data_read_owner': 'loushang.harness.package_product._coding_posix_private_read',
     'loushang.coding.package.product_worker_installed_native': 'loushang.harness.package_product._coding_worker_installed_native',
     'loushang.coding.package_product_worker_installed_native': 'loushang.harness.package_product._coding_worker_installed_native',
     'loushang.coding.package.product_worker_native_approval': 'loushang.harness.package_product._coding_worker_native_approval',

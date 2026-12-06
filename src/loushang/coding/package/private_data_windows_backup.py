@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product._coding_private_retention import _RETENTION
 from loushang.harness.package_product._coding_windows_private_archive import (
     _archive_io,
     _read_expiry_history,
@@ -30,7 +31,6 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
 
-from .private_data_backup_expiry_records import _RETENTION
 from .product_backup_types import require_coding_arch_backup_writer
 
 

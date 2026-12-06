@@ -7,7 +7,13 @@ from dataclasses import dataclass
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product._coding_posix_private_restore import (
+    _archive_restore,
+)
 from loushang.harness.package_product._coding_private_installation import _ROOTS
+from loushang.harness.package_product._coding_private_retention import (
+    _tombstone_name as _tombstone_name,
+)
 from loushang.harness.package_product._private_data_custody import (
     PosixProductBackupExpiryOwner,
 )
@@ -25,9 +31,7 @@ from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataRestoreEventV1,
     CodingArchPrivateDataTargetSnapshotV1,
 )
-
-from .private_data_backup_expiry_records import _tombstone_name as _tombstone_name
-from .private_data_restore import _archive_restore
+from loushang.harness.sdk_surface import _restore_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,3 +63,6 @@ __all__ = [
     "CodingArchPrivateDataBackupExpiryOwner",
     "CodingArchPrivateDataBackupExpiryPlanV1",
 ]
+
+
+_restore_identity(CodingArchPrivateDataBackupExpiryOwner, __name__, "loushang.coding.package_private_data_backup_expiry", set())

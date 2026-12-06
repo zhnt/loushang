@@ -56,6 +56,9 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
 from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelBindingV1,
@@ -115,7 +118,6 @@ from .legacy_binding_catalog import (
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
-from .private_data_deletion_journal import CodingArchPrivateDataDeletionJournal
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )

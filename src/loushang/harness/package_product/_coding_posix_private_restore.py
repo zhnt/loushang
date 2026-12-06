@@ -17,6 +17,9 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
+from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
+)
 from loushang.harness.package_product._coding_private_installation import _ROOTS
 from loushang.harness.package_product._coding_private_installation import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
@@ -51,18 +54,16 @@ from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshot
 from loushang.harness.plugin_management.private_data_backup import (
     PosixPrivateDataRestore,
 )
+from loushang.harness.sdk_surface import _restore_identity
 
-from .private_data_backup import (
+from ._coding_posix_private_archive import (
     _archive_codec as _archive_codec,
 )
-from .private_data_backup import (
-    _backup_parent as _backup_parent,
-)
-from .private_data_backup import (
+from ._coding_posix_private_archive import (
     _private_io,
 )
-from .private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
+from ._coding_private_backup_records import (
+    backup_parent as _backup_parent,
 )
 
 _RESTORE_STAGE_PREFIX = ".arch-restore-"
@@ -122,3 +123,11 @@ __all__ = [
     "CodingArchPrivateDataRestorePlanV1",
     "CodingArchPrivateDataRestoreResultV1",
 ]
+
+
+_seen_exports: set[int] = set()
+for _export in (
+    _archive_restore,
+    CodingArchPrivateDataRestoreOwner,
+):
+    _restore_identity(_export, __name__, "loushang.coding.package_private_data_restore", _seen_exports)

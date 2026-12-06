@@ -14,15 +14,6 @@ from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
     CodingArchPrivateDataBackupReadSource,
 )
-from loushang.coding.package.private_data_backup_expiry import (
-    CodingArchPrivateDataBackupExpiryOwner,
-)
-from loushang.coding.package.private_data_read_owner import (
-    CodingArchPrivateDataReadOwner,
-)
-from loushang.coding.package.private_data_restore import (
-    CodingArchPrivateDataRestoreOwner,
-)
 from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.harness.package_product._application_runtime import (
     open_workspace_product_client,
@@ -32,6 +23,15 @@ from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
+)
+from loushang.harness.package_product._coding_posix_private_expiry import (
+    CodingArchPrivateDataBackupExpiryOwner,
+)
+from loushang.harness.package_product._coding_posix_private_read import (
+    CodingArchPrivateDataReadOwner,
+)
+from loushang.harness.package_product._coding_posix_private_restore import (
+    CodingArchPrivateDataRestoreOwner,
 )
 from loushang.harness.package_product._coding_private_installation import (
     coding_arch_workspace_installation_key,
