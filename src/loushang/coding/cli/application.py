@@ -92,7 +92,6 @@ from loushang.coding.plugin_manager.explanation import (
 from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
-    bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
@@ -453,7 +452,7 @@ async def run_cli(
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
             preview=partial(
                 run_plugin_current_preview,
-                bind_query=bind_coding_current_preview_query, product_id=CODING_PRODUCT_ID,
+                product_id=CODING_PRODUCT_ID,
                 choose_composition=resolve_cli_composition_choice,
                 describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
                 coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),

@@ -51,7 +51,6 @@ from loushang.harness.plugin_management.read_binding import (
     read_only_management_ports,
 )
 from loushang.harness.workspace.paths import (
-    OpenWorkspaceQuery,
     WorkspaceOperationGuard,
     _BoundWorkspaceProductDirectory,
     assert_workspace_directory_identity,
@@ -63,7 +62,8 @@ from loushang.harness.workspace.paths import (
 
 if TYPE_CHECKING:
     from loushang.harness.plugin_management.current_preview import (
-        PluginCurrentPreviewQueryPort,
+        PluginCurrentCompositionPreviewV1,
+        PluginCurrentPreviewRequestV1,
     )
     from loushang.harness.plugin_management.operation_explanation import (
         PluginOperationExplanationQueryPort,
@@ -278,6 +278,9 @@ _ManagementLayoutCo = TypeVar("_ManagementLayoutCo", covariant=True)
 
 class _AdmittedManagementWorkspace(Protocol[_ManagementLayoutCo]):
     @property
+    def workspace(self) -> Path: ...
+
+    @property
     def layout(self) -> _ManagementLayoutCo: ...
 
     def assert_workspace_current(self) -> None: ...
@@ -331,14 +334,44 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     ) -> PluginManagementCliBinding:
         workspace = Path(cwd).expanduser().resolve(strict=False)
         layout = self.resolve_layout(workspace)
-        source = self.make_source(layout, workspace, settings)
         identity = _observe_management_workspace(workspace)
         if expected_workspace_identity is not None:
             self._require_workspace(workspace, expected_workspace_identity)
             identity = expected_workspace_identity
+        return self._bind_workspace(
+            workspace, layout, settings, read_only=read_only,
+            require_current=partial(self._require_workspace, workspace, identity),
+            observed=identity is not None,
+        )
+
+    def bind_admitted_read(
+        self,
+        client: _AdmittedManagementWorkspace[_WorkspaceLayoutT],
+        settings: object | None,
+    ) -> PluginManagementCliBinding:
+        """Read using the original client's layout and directory authority."""
+        require_current = client.assert_workspace_current
+        require_current()
+        return self._bind_workspace(
+            client.workspace, client.layout, settings, read_only=True,
+            require_current=require_current, observed=True,
+        )
+
+    def _bind_workspace(
+        self,
+        workspace: Path,
+        layout: _WorkspaceLayoutT,
+        settings: object | None,
+        *,
+        read_only: bool,
+        require_current: Callable[[], None],
+        observed: bool,
+    ) -> PluginManagementCliBinding:
         owner = _WorkspacePluginManagementOwner(
-            operations=self, workspace=workspace, workspace_identity=identity,
-            layout=layout, source=source, settings=settings, read_only=read_only,
+            operations=self, layout=layout,
+            source=self.make_source(layout, workspace, settings),
+            settings=settings, read_only=read_only,
+            require_current=require_current, observed=observed,
         )
         profile = self.make_profile(layout)
         if read_only:
@@ -374,19 +407,17 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
 @dataclass(frozen=True, slots=True)
 class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
     operations: WorkspacePluginManagementCli[_WorkspaceLayoutT]
-    workspace: Path
-    workspace_identity: tuple[int, int] | None
     layout: _WorkspaceLayoutT
     source: PluginSourceProjectionSourcePort
     settings: object | None
     read_only: bool
 
-    def _require_current_workspace(self) -> None:
-        self.operations._require_workspace(self.workspace, self.workspace_identity)
+    require_current: Callable[[], None]
+    observed: bool
 
     def _check_observed_workspace(self) -> None:
-        if self.workspace_identity is not None:
-            self._require_current_workspace()
+        if self.observed:
+            self.require_current()
 
     def fenced_product_exists(self) -> bool:
         if self.read_only:
@@ -395,7 +426,7 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
 
     def open_fenced_ports(self) -> PluginManagementApplicationPorts:
         return self.operations.bind_fenced_owner(
-            self.layout, self._require_current_workspace,
+            self.layout, self.require_current,
         ).bind_ports()
 
     def legacy_state_exists(self) -> bool:
@@ -418,7 +449,7 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
         return None if writer is None else writer.reconcile
 
 
-class _WorkspaceManagementScope(Protocol):
+class _WorkspaceManagementScope(_PluginManagementWorkspaceLayout, Protocol):
     @property
     def scope_id(self) -> str: ...
 
@@ -449,6 +480,16 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
             yield self._bind_fenced_owner(self.layout, require_current).bind_ports()
 
 
+class _WorkspacePreviewOwner(Protocol):
+    def preview_current(
+        self, request: PluginCurrentPreviewRequestV1,
+    ) -> PluginCurrentCompositionPreviewV1: ...
+
+    def owner_revisions(self) -> tuple[str, str, str]: ...
+
+    def configured_capabilities(self) -> dict[str, str]: ...
+
+
 class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_WorkspaceScopeT]):
     """Keep the pinned workspace through the complete management query."""
 
@@ -474,8 +515,26 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     def scope_id(self) -> str:
         return self.layout.scope_id
 
-    def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
-        raise NotImplementedError
+    _management_cli: WorkspacePluginManagementCli[_WorkspaceScopeT]
+    _make_preview_query: Callable[
+        [Path, _WorkspaceScopeT, Callable[[], None]], _WorkspacePreviewOwner,
+    ]
+    _make_explanation_query: Callable[
+        [_WorkspaceScopeT, Callable[[], None]], PluginOperationExplanationQueryPort,
+    ]
+
+    def _require_read_scope(self) -> None:
+        self._assert_workspace_identity()
+        if not self._workspace_matches_layout():
+            raise self._workspace_change_error()
+
+    def bind_preview(self) -> _WorkspacePreviewOwner:
+        with WorkspaceOperationGuard(self._require_read_scope):
+            return self._make_preview_query(self.workspace, self.layout, self._require_read_scope)
+
+    def bind_explanation(self) -> PluginOperationExplanationQueryPort:
+        with WorkspaceOperationGuard(self._require_read_scope):
+            return self._make_explanation_query(self.layout, self._require_read_scope)
 
     def snapshot(self, query: PluginManagementQueryV1) -> PluginManagementProjectionV1:
         if (
@@ -485,7 +544,7 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
             or query.scope_id != self.layout.scope_id
         ):
             raise ValueError("Plugin management read changed workspace scope")
-        with self._hold_fenced_management_ports() as ports:
+        with WorkspaceOperationGuard(self._require_read_scope), self._hold_fenced_management_ports() as ports:
             return ports.queries.snapshot(query)
 
     def management_snapshot(
@@ -497,10 +556,8 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     ) -> dict[str, object]:
         """Read the management owner projection without startup or repair."""
 
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            binding = self._bind_cli_read(settings_manager)
-            if binding.scope_id != self.layout.scope_id:
-                raise ValueError("Plugin management read changed workspace scope")
+        with WorkspaceOperationGuard(self._require_read_scope):
+            binding = self._management_cli.bind_admitted_read(self, settings_manager)
             return binding.query(
                 correlation_id=correlation_id, plugin_ids=plugin_ids,
             ).to_dict()
@@ -515,38 +572,36 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
         *,
         correlation_id: str,
         composition_set_id: str,
-        bind: OpenWorkspaceQuery[PluginCurrentPreviewQueryPort],
     ) -> dict[str, object]:
         from loushang.harness.plugin_management.current_preview import (
             PluginCurrentPreviewRequestV1,
             project_plugin_current_preview,
         )
 
-        return self._project_workspace_query(
-            bind,
-            lambda: PluginCurrentPreviewRequestV1(
-                correlation_id, self.product_id, self.scope_id, composition_set_id,
-            ),
-            project_plugin_current_preview,
-        )
+        with WorkspaceOperationGuard(self._require_read_scope):
+            return project_plugin_current_preview(
+                self.bind_preview(),
+                PluginCurrentPreviewRequestV1(
+                    correlation_id, self.product_id, self.scope_id, composition_set_id,
+                ),
+            )
 
-    def _read_operation_explanation(
+    def explain_operation(
         self, operation_id: str, *,
         correlation_id: str,
-        bind: OpenWorkspaceQuery[PluginOperationExplanationQueryPort],
     ) -> dict[str, object]:
         from loushang.harness.plugin_management.operation_explanation import (
             PluginOperationExplanationRequestV1,
             project_plugin_operation_explanation,
         )
 
-        return self._project_workspace_query(
-            bind,
-            lambda: PluginOperationExplanationRequestV1(
-                correlation_id, self.product_id, self.scope_id, operation_id,
-            ),
-            project_plugin_operation_explanation,
-        )
+        with WorkspaceOperationGuard(self._require_read_scope):
+            return project_plugin_operation_explanation(
+                self.bind_explanation(),
+                PluginOperationExplanationRequestV1(
+                    correlation_id, self.product_id, self.scope_id, operation_id,
+                ),
+            )
 
 
 class WorkspacePluginManagementCommandClient(

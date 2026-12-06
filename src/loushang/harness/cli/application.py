@@ -50,7 +50,10 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
 from loushang.harness.cli.parser import RootCommandRoute, dispatch_root_command
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
-from loushang.harness.cli.plugin_management import PluginManagementCliBinding
+from loushang.harness.cli.plugin_management import (
+    PluginManagementCliBinding,
+    _WorkspacePreviewOwner,
+)
 from loushang.harness.cli.resource_toggles import (
     agent_resource_toggle_request,
     report_agent_resource_settings_errors,
@@ -86,7 +89,6 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 if TYPE_CHECKING:
     from loushang.harness.approval import ApprovalResolver, InteractiveApprovalResolver
     from loushang.harness.cli.agent_args import AgentCliOperationArgs
-    from loushang.harness.cli.plugin_preview import _BindPreviewQuery
     from loushang.harness.cli.session_resolution import _ContinuitySelection
     from loushang.harness.continuity._binding_lifetime import (
         _ContinuityCompositionLifetime,
@@ -171,12 +173,10 @@ def run_guarded_cli_operation(
 def run_plugin_current_preview(
     args: AgentCliOperationArgs,
     *,
-    project_root: Path,
-    bind_query: _BindPreviewQuery,
+    client: _PluginWorkspaceClient,
     product_id: str,
     choose_composition: Callable[[str | None, Mapping[str, str]], str],
     describe_composition: Callable[[str], Mapping[str, object]],
-    workspace_guard: Callable[[], None],
     coded_errors: tuple[type[Exception], ...],
     settings_stale: Callable[[], Exception],
     stdout: TextIO,
@@ -189,7 +189,7 @@ def run_plugin_current_preview(
     )
 
     def project() -> CliPhaseResult[str]:
-        query = bind_query(project_root, workspace_guard=workspace_guard)
+        query = client.bind_preview()
         configured = query.configured_capabilities()
         composition_set = args.composition_set
         preview_composition_set = args.preview_composition_set
@@ -206,7 +206,7 @@ def run_plugin_current_preview(
             PluginCurrentPreviewRequestV1(
                 correlation_id="cli:preview-current-plugins",
                 product_id=product_id,
-                scope_id=query.layout.scope_id,
+                scope_id=client.scope_id,
                 composition_set_id=selected,
             ),
             requested_composition=lambda: describe_composition(selected),
@@ -217,7 +217,7 @@ def run_plugin_current_preview(
 
     result = run_guarded_cli_operation(
         project,
-        workspace_guard=workspace_guard,
+        workspace_guard=client.assert_workspace_current,
         stderr=stderr,
         coded_errors=coded_errors,
         unavailable_code="plugin_preview_unavailable",
@@ -251,6 +251,11 @@ class _StandalonePluginArgs(Protocol):
 
 
 class _PluginWorkspaceClient(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+    def bind_preview(self) -> _WorkspacePreviewOwner: ...
+
     def assert_workspace_current(self) -> None: ...
 
     def explain_operation(
@@ -339,7 +344,7 @@ def run_standalone_plugin_management(
             stderr.write("Error: plugin_preview_operation_conflict\n")
             return 2
         return preview(
-            args, project_root=root, workspace_guard=client.assert_workspace_current,
+            args, client=client,
             stdout=output, stderr=stderr,
         )
 

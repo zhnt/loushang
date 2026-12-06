@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import Protocol
 
 from loushang.harness.plugin_management.current_preview import (
@@ -14,7 +13,6 @@ from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
-from loushang.harness.workspace.paths import OpenWorkspaceQuery
 
 
 def project_plugin_support_evidence(
@@ -360,10 +358,7 @@ def read_plugin_support_evidence(
 
 
 class _WorkspacePluginSupportReader(Protocol):
-    @property
-    def workspace(self) -> Path: ...
-
-    def _assert_workspace_identity(self) -> None: ...
+    def bind_preview(self) -> _PluginSupportPreviewOwner: ...
 
     def management_snapshot(self, *, correlation_id: str) -> dict[str, object]: ...
 
@@ -388,7 +383,6 @@ def read_workspace_plugin_support_status(
     *,
     correlation_id: str,
     composition_set_id: str,
-    bind_preview: OpenWorkspaceQuery[_PluginSupportPreviewOwner],
     project: _PluginSupportProjection,
 ) -> dict[str, object]:
     """Collect and recheck support evidence through the pinned read client."""
@@ -398,8 +392,6 @@ def read_workspace_plugin_support_status(
         preview_current=lambda key: reader.preview_current(
             correlation_id=key, composition_set_id=composition_set_id,
         ),
-        owner_revisions=lambda: bind_preview(
-            reader.workspace, workspace_guard=reader._assert_workspace_identity,
-        ).owner_revisions(),
+        owner_revisions=lambda: reader.bind_preview().owner_revisions(),
     )
     return project(management, preview, correlation_id=correlation_id)

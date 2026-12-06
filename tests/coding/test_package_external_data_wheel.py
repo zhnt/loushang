@@ -6630,21 +6630,14 @@ def test_management_read_sdk_refuses_replaced_workspace_for_every_query(
 def test_management_read_sdk_refuses_workspace_replacement_during_product_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.plugin_manager.read_sdk as read_sdk_module
+    from loushang.harness.cli.plugin_management import WorkspacePluginManagementCli
 
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
-    build_binding = read_sdk_module.build_coding_plugin_management_cli_read_binding
+    build_binding = WorkspacePluginManagementCli.bind_admitted_read
 
-    def replace_after_query(
-        path: Path,
-        settings_manager: object | None,
-        *,
-        workspace_identity: tuple[int, int] | None = None,
-    ):
-        binding = build_binding(
-            path, settings_manager, workspace_identity=workspace_identity
-        )
+    def replace_after_query(owner, admitted, settings):
+        binding = build_binding(owner, admitted, settings)
 
         class ReplacingBinding:
             scope_id = binding.scope_id
@@ -6660,8 +6653,8 @@ def test_management_read_sdk_refuses_workspace_replacement_during_product_read(
         return ReplacingBinding()
 
     monkeypatch.setattr(
-        read_sdk_module,
-        "build_coding_plugin_management_cli_read_binding",
+        WorkspacePluginManagementCli,
+        "bind_admitted_read",
         replace_after_query,
     )
     with pytest.raises(RuntimeError) as changed:
@@ -6728,17 +6721,16 @@ def test_management_read_sdk_management_snapshot_pins_original_workspace_at_bind
     assert normal["correlationId"] == "test:original-binding"
     assert normal["projectionVersion"] == 1
     original = tmp_path / "original-workspace"
-    capture = cli_module.read_workspace_directory_identity
+    bind_read = cli_module.WorkspacePluginManagementCli.bind_admitted_read
     reads: list[str] = []
     swapped = False
 
-    def replace_before_owner_capture(path: Path) -> tuple[int, int] | None:
+    def replace_before_read_bind(owner, admitted, settings):
         nonlocal swapped
-        if path == workspace and not swapped:
-            swapped = True
-            workspace.rename(original)
-            workspace.mkdir(mode=0o700)
-        return capture(path)
+        swapped = True
+        workspace.rename(original)
+        workspace.mkdir(mode=0o700)
+        return bind_read(owner, admitted, settings)
 
     def restore_after_foreign_binding(profile: object, owner: object):
         class ForeignBinding:
@@ -6753,7 +6745,7 @@ def test_management_read_sdk_management_snapshot_pins_original_workspace_at_bind
         return ForeignBinding()
 
     monkeypatch.setattr(
-        cli_module, "read_workspace_directory_identity", replace_before_owner_capture
+        cli_module.WorkspacePluginManagementCli, "bind_admitted_read", replace_before_read_bind
     )
     monkeypatch.setattr(
         cli_module, "bind_plugin_management_cli_read", restore_after_foreign_binding
@@ -6777,8 +6769,6 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
     monkeypatch: pytest.MonkeyPatch,
     method: Literal["preview", "explain"],
 ) -> None:
-    import loushang.coding.plugin_manager.read_sdk as read_sdk_module
-
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
     correlation_id = f"test:replaced-before-{method}-binding"
@@ -6791,7 +6781,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
                 composition_set_id="coding-standard",
             )
         )
-        binding_name = "bind_coding_current_preview_query"
+        binding_name = "_make_preview_query"
     else:
         valid = bind_coding_plugin_operation_explanation_query(
             workspace
@@ -6803,7 +6793,7 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
                 operation_id="package:missing",
             )
         )
-        binding_name = "bind_coding_plugin_operation_explanation_query"
+        binding_name = "_make_explanation_query"
 
     def read() -> dict[str, object]:
         if method == "preview":
@@ -6831,15 +6821,13 @@ def test_management_read_sdk_projection_pins_original_workspace_at_bind(
         ):
             return self._read()
 
-    def replace_before_bind(path: str | Path, *, workspace_guard=None):
-        assert Path(path) == workspace
+    def replace_before_bind(*args):
+        assert args[-2] == client.layout
         workspace.rename(original)
         workspace.mkdir(mode=0o700)
-        if workspace_guard is not None:
-            workspace_guard()
         return ForeignQuery()
 
-    monkeypatch.setattr(read_sdk_module, binding_name, replace_before_bind)
+    monkeypatch.setattr(type(client), binding_name, staticmethod(replace_before_bind))
     with pytest.raises(RuntimeError) as changed:
         read()
     assert getattr(changed.value, "code", None) == (
@@ -7213,6 +7201,17 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
     late_host = None
     try:
         assert snapshot(layout.scope_id, "rpc:original")["success"] is True
+        for operation in (
+            {"type": "preview_current_plugins", "compositionSetId": "coding-standard"},
+            {"type": "explain_plugin_operation", "operationId": "rpc:missing-operation"},
+        ):
+            response = request({
+                "id": f"rpc:original:{operation['type']}",
+                "productId": "coding",
+                "scopeId": layout.scope_id,
+                **operation,
+            })
+            assert response["success"] is True, response
         workspace.rename(original)
         workspace.symlink_to(foreign_workspace, target_is_directory=True)
         retargeted = bind_coding_plugin_management_rpc_query(workspace)

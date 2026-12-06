@@ -142,7 +142,8 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
             return {"coding.arch": "disabled"}
 
     monkeypatch.setattr(
-        application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
+        "loushang.coding.plugin_manager.read_sdk.CodingPluginManagementReadClientV1.bind_preview",
+        lambda _client: Query(),
     )
     monkeypatch.setattr(
         plugin_preview,
@@ -185,7 +186,8 @@ def test_preview_rejects_settings_drift_before_publishing(
             return {} if self.reads == 1 else {"coding.arch": "disabled"}
 
     monkeypatch.setattr(
-        application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
+        "loushang.coding.plugin_manager.read_sdk.CodingPluginManagementReadClientV1.bind_preview",
+        lambda _client: Query(),
     )
     monkeypatch.setattr(
         plugin_preview,

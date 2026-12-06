@@ -294,7 +294,6 @@ def test_catalog_name_or_content_summary_cannot_claim_package_selection() -> Non
     ],
 )
 def test_read_sdk_rechecks_non_desired_owner_revisions(
-    monkeypatch: pytest.MonkeyPatch,
     owner_revisions: tuple[str, str, str],
     expected_gap: str,
 ) -> None:
@@ -312,17 +311,13 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
         def preview_current(self, **_kwargs: object) -> dict[str, object]:
             return preview
 
-        def _assert_workspace_identity(self) -> None:
-            pass
+        def bind_preview(self):
+            return FakeOwner()
 
     class FakeOwner:
         def owner_revisions(self) -> tuple[str, str, str]:
             return owner_revisions
 
-    monkeypatch.setattr(
-        "loushang.coding.plugin_manager.read_sdk.bind_coding_current_preview_query",
-        lambda *_args, **_kwargs: FakeOwner(),
-    )
     status = CodingPluginManagementReadClientV1.support_status(
         FakeRead(), correlation_id="test:drift"
     )
@@ -331,9 +326,7 @@ def test_read_sdk_rechecks_non_desired_owner_revisions(
     assert status["installations"][0]["productSelection"] == "stale_evidence"
 
 
-def test_read_sdk_detects_management_operation_drift_without_desired_change(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_read_sdk_detects_management_operation_drift_without_desired_change() -> None:
     management, preview = _owner_documents()
     before = {**management, "ownerRevisions": {"desiredState": 2, "operations": 3}}
     after = {**management, "ownerRevisions": {"desiredState": 2, "operations": 4}}
@@ -349,17 +342,13 @@ def test_read_sdk_detects_management_operation_drift_without_desired_change(
         def preview_current(self, **_kwargs: object) -> dict[str, object]:
             return preview
 
-        def _assert_workspace_identity(self) -> None:
-            pass
+        def bind_preview(self):
+            return FakeOwner()
 
     class FakeOwner:
         def owner_revisions(self) -> tuple[str, str, str]:
             return ("policy:old", "authority:old", "settings:old")
 
-    monkeypatch.setattr(
-        "loushang.coding.plugin_manager.read_sdk.bind_coding_current_preview_query",
-        lambda *_args, **_kwargs: FakeOwner(),
-    )
     status = CodingPluginManagementReadClientV1.support_status(
         FakeRead(), correlation_id="test:management-drift"
     )

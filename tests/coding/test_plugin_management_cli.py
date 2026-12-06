@@ -273,6 +273,40 @@ def test_cli_product_operation_refuses_replaced_original_workspace(
     assert not (tmp_path / "home").exists()
 
 
+@pytest.mark.parametrize("argv", (
+    ("--preview-current-plugins",),
+    ("--explain-plugin-operation", "test:operation"),
+))
+def test_cli_product_read_refuses_changed_product_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: tuple[str, ...],
+) -> None:
+    original_home = tmp_path / "home"
+    other_home = tmp_path / "other-home"
+    monkeypatch.setenv("LOUSHANG_HOME", str(original_home))
+    client = open_coding_plugin_management_read_client(tmp_path)
+    original = application_module.open_coding_plugin_management_read_client
+
+    def change_layout_after_admission(*args, **kwargs):
+        admitted = original(*args, **kwargs)
+        monkeypatch.setenv("LOUSHANG_HOME", str(other_home))
+        return admitted
+
+    monkeypatch.setattr(
+        application_module, "open_coding_plugin_management_read_client", change_layout_after_admission,
+    )
+    stdout, stderr = StringIO(), StringIO()
+    assert asyncio.run(
+        run_cli(argv, cwd=tmp_path, stdin=StringIO(), stdout=stdout, stderr=stderr),
+    ) == 1
+    assert stdout.getvalue() == ""
+    assert stderr.getvalue() == "Error: coding_management_workspace_changed\n"
+    with pytest.raises(RuntimeError) as changed:
+        client.management_snapshot(correlation_id="test:changed-layout")
+    assert changed.value.code == "coding_management_workspace_changed"
+    assert not original_home.exists()
+    assert not other_home.exists()
+
+
 def test_cli_preview_refuses_workspace_replaced_during_read_client_bind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

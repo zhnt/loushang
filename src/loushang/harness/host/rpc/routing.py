@@ -9,7 +9,7 @@ from typing import Any, Generic, Protocol, TypeVar
 
 from loushang.harness.host.jsonl_command_host import JsonlCommand
 from loushang.harness.host.jsonl_command_router import JsonlCommandRoute
-from loushang.harness.workspace.paths import OpenWorkspaceQuery, WorkspaceOperationGuard
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 LegacyRpcHandler = Callable[[str | None, dict[str, Any]], object]
 
@@ -66,9 +66,6 @@ class _PinnedWorkspaceClient(_WorkspaceClient, _WorkspacePin, Protocol):
 class _LocalCommandClient(Protocol):
     @property
     def local(self) -> _WorkspacePin: ...
-
-
-_QueryT = TypeVar("_QueryT", covariant=True)
 
 
 _WorkspaceClientT = TypeVar("_WorkspaceClientT", bound=_WorkspaceClient)
@@ -170,11 +167,6 @@ class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
             raise self._unavailable()
         return bound
 
-    def query_for(self, cwd: str, open_query: OpenWorkspaceQuery[_QueryT]) -> _QueryT:
-        """Pass the original directory guard to a read-only query."""
-        client = self.client_for(cwd)
-        return open_query(client.workspace, workspace_guard=client.assert_workspace_current)
-
 
 class RpcWorkspaceManagementScope(
     Generic[_PinnedClientT, _DesiredClientT, _RepairClientT, _PreviewQueryT, _ExplanationQueryT],
@@ -190,8 +182,8 @@ class RpcWorkspaceManagementScope(
         open_management: Callable[[Path], _PinnedClientT],
         open_desired: Callable[[Path], _DesiredClientT],
         open_package_repair: Callable[[Path], _RepairClientT],
-        open_preview: OpenWorkspaceQuery[_PreviewQueryT],
-        open_explanation: OpenWorkspaceQuery[_ExplanationQueryT],
+        open_preview: Callable[[_PinnedClientT], _PreviewQueryT],
+        open_explanation: Callable[[_PinnedClientT], _ExplanationQueryT],
     ) -> None:
         self._scope = RpcWorkspaceScope[_PinnedClientT](unavailable=unavailable)
         self._witness_attribute = witness_attribute
@@ -221,10 +213,10 @@ class RpcWorkspaceManagementScope(
         return self._scope.command_for(cwd, self._open_package_repair)
 
     def bind_preview(self, cwd: str) -> _PreviewQueryT:
-        return self._scope.query_for(cwd, self._open_preview)
+        return self._open_preview(self._scope.client_for(cwd))
 
     def bind_explanation(self, cwd: str) -> _ExplanationQueryT:
-        return self._scope.query_for(cwd, self._open_explanation)
+        return self._open_explanation(self._scope.client_for(cwd))
 
 
 __all__ = ["LegacyRpcHandler", "RpcWorkspaceManagementScope", "RpcWorkspaceScope", "legacy_rpc_routes"]
