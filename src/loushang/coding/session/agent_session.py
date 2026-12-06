@@ -112,10 +112,6 @@ from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
-    SelectionError,
-    SelectionPhase,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
     translate_selection_failure as translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -167,7 +163,6 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
-    claim_prepared_session_owners,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
@@ -236,6 +231,8 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     """Coding content and policy bound to the shared Agent Product session."""
 
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
+    _session_plugin_restart = _PLUGIN_RESTART
+    _runtime_claim_prefix = "coding-session-runtime:"
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _lsp_access: CodingLspSessionAccess | None
@@ -404,7 +401,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             session_manager,
             base=product_base,
             external=coding_external_data_product_compilation,
-            capabilities=capability_plugin_assembly,
+            read_capabilities=lambda: self._coding_capability_plugin_assembly,
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
+            read_workspace_witness=lambda: self.coding_product_workspace_witness,
             worker=worker,
         )
         owner_publication_hooks = self._bind_profile_owner_publications(
@@ -570,33 +569,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             record=self._record_runtime_diagnostic,
         )
         super()._prepare_resource_refresh()
-
-    def _require_current_runtime_selection(self) -> None:
-        self._check_runtime_selection(
-            self.coding_product_workspace_witness,
-            lambda: cast(
-                "DeferredCapabilitySlot[CodingDeferredLspGeneration] | None", self._deferred_tool_slot,
-            ),
-            self._current_selection_failure,
-        )
-
-    def _current_selection_failure(
-        self,
-        phase: SelectionPhase,
-        error: SelectionError,
-        selected: PackageProductSelectedPluginManifestV1 | None,
-    ) -> BaseException:
-        return _PLUGIN_RESTART.selection_failure(
-            phase, error, selected, record=self._record_runtime_diagnostic,
-        )
-
-    def _claim_runtime_owners(self) -> None:
-        claim_prepared_session_owners(
-            capabilities=self._coding_capability_plugin_assembly,
-            runtime_claim_id=f"coding-session-runtime:{self.session_manager.get_header().conversation_id}",
-            read_legacy_base=lambda: self._coding_base_plugin_assembly,
-            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
-        )
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired

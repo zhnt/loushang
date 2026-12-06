@@ -114,7 +114,6 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
-        SelectionFailure,
     )
     from loushang.harness.resource_catalog.product_snapshot_source import (
         SelectedResourceCompilation,
@@ -123,7 +122,11 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
+    from loushang.harness.session.plugin_lifecycle._session_lease import (
+        SessionPluginRestartPolicy,
+    )
     from loushang.harness.session.product_composition_assembly import (
+        _PreparedBasePluginComposition,
         _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.transcript.session_factory import (
@@ -1446,6 +1449,8 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
     _session_startup_evidence: ClassVar[CompositionStartupEvidence]
+    _session_plugin_restart: ClassVar[SessionPluginRestartPolicy]
+    _runtime_claim_prefix: ClassVar[str]
     _composition_catalog_schema: ClassVar[str]
     _missing_composition_receipt_plan: ClassVar[str]
     _product_session_selection: ProductSessionSelection
@@ -1493,13 +1498,17 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         *,
         base: ProductBaseSelectionEvidence | None,
         external: SelectedResourceCompilation[Any] | None,
-        capabilities: _PublishedCapabilityComposition | None,
+        read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
+        read_legacy_base: Callable[[], _PreparedBasePluginComposition[object] | None],
+        read_workspace_witness: Callable[[], _SelectionWitness | None],
         worker: _WorkerOrdinarySessionBindingMethods | None,
     ) -> None:
         # Called at the Product's original construction point, before graph IO.
         self._receipt_base = base
         self._receipt_external = external
-        self._receipt_capabilities = capabilities
+        self._read_prepared_capabilities = read_capabilities
+        self._read_prepared_legacy_base = read_legacy_base
+        self._read_workspace_witness = read_workspace_witness
         self._receipt_worker = worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
@@ -1527,21 +1536,18 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         raise NotImplementedError
 
     def _require_current_runtime_selection(self) -> None:
-        raise NotImplementedError
-
-    def _check_runtime_selection(
-        self,
-        workspace: _SelectionWitness | None,
-        read_slot: Callable[[], _DeferredSelectionSlot | None],
-        failure: SelectionFailure,
-    ) -> None:
+        workspace = self._read_workspace_witness()
         if workspace is not None:
             workspace.assert_current()
+        failure = partial(
+            self._session_plugin_restart.selection_failure,
+            record=self._record_runtime_diagnostic,
+        )
         self._product_session_selection.require_current(
             failure, check_desired=not self._desired_preflight_completed,
         )
         # Resolve the active generation after the package owners have been checked.
-        slot = read_slot()
+        slot = cast("_DeferredSelectionSlot | None", self._deferred_tool_slot)
         active = slot.active if slot is not None else None
         if active is not None:
             from ..package_product._selected_plugin_revisions import (
@@ -1552,7 +1558,16 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 active.assert_current()
 
     def _claim_runtime_owners(self) -> None:
-        raise NotImplementedError
+        from .product_composition_assembly import claim_prepared_session_owners
+
+        claim_prepared_session_owners(
+            capabilities=self._read_prepared_capabilities(),
+            runtime_claim_id=(
+                self._runtime_claim_prefix + self.session_manager.get_header().conversation_id
+            ),
+            read_legacy_base=self._read_prepared_legacy_base,
+            has_deferred_capability=lambda: self._deferred_tool_slot is not None,
+        )
 
     def _session_startup_plan(self) -> _FingerprintedComposition | None:
         raise NotImplementedError
@@ -1612,7 +1627,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             plan_fingerprint=plan.fingerprint,
             base=self._receipt_base,
             external=external.product_composition if external is not None else None,
-            capability=self._receipt_capabilities,
+            capability=self._read_prepared_capabilities(),
             base_publication=self._base_owner_publication,
             capability_publication=self._capability_owner_publication,
             catalog_snapshot=(
