@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Literal as Literal
 
 from loushang.harness.package_product._backup_topology import (
-    _CODING_BACKUP_REVISION_PREFIX,
+    _CODING_BACKUP_TOPOLOGY_FILE as _FILE_NAME,  # noqa: F401 (legacy topology probe)
+)
+from loushang.harness.package_product._backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
-    ProductBackupTopology,
+    bind_coding_backup_topology,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -24,9 +26,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
-    _receipt_io as _windows_receipt_io,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -39,22 +38,7 @@ _ARCH_BACKUP_KIND = "arch_private_data"
 _ARCH_BACKUP_KIND_ERROR = "Coding Arch backup kind is not admitted"
 _WORKER_BACKUP_KIND = "worker_attempt"
 _SUPPORTED_BACKUP_KINDS = (_ARCH_BACKUP_KIND,)
-_FILE_NAME = "coding-backup-types.json"
-_MAX_BYTES = 4096
-_MAX_INVENTORY = 131072
-
-
-_TOPOLOGY = ProductBackupTopology(
-    product_id="coding",
-    product_label="Coding",
-    supported_kinds=lambda: _SUPPORTED_BACKUP_KINDS,
-    file_name=_FILE_NAME,
-    maximum_bytes=_MAX_BYTES,
-    maximum_inventory=_MAX_INVENTORY,
-    revision_prefix=_CODING_BACKUP_REVISION_PREFIX,
-    revision_domain=b"loushang.coding-product-backup-types/v1\0",
-    windows_receipts=_windows_receipt_io,
-)
+_TOPOLOGY = bind_coding_backup_topology(lambda: _SUPPORTED_BACKUP_KINDS)
 _topology_bytes = _TOPOLOGY.wire_bytes
 _read_topology = _TOPOLOGY.read
 
