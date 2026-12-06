@@ -7,6 +7,7 @@ PLUGIN_LIFECYCLE_FACADE = SdkModuleFacade(
     imports=(
         ('importlib.metadata', ('version',)),
         ('typing', ('Literal',)),
+        ('loushang.coding', (('_CODING_PRODUCT_ID', 'CODING_PRODUCT_ID'),)),
         (
             'loushang.harness.package_product._coding_package_layout',
             (
