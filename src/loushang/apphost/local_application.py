@@ -486,7 +486,8 @@ class _LocalApplicationStartup(_LocalStartup):
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
         validate_launch: Callable[[_LocalLaunchFacts], None],
         require_budget: Callable[[float], None],
-        make_attempt: Callable[[], _ApplicationAttempt],
+        load_attempt_factory: Callable[[], Callable[..., _ApplicationAttempt]],
+        attempt_options: dict[str, object],
     ) -> None:
         validate_launch(launch)
         for timeout in (startup_timeout, settlement_timeout):
@@ -495,7 +496,22 @@ class _LocalApplicationStartup(_LocalStartup):
         self._managed_launch = cast(_ManagedLocalLaunch, launch) if self._uses_managed_launch else None
         self._require_launch_budget = require_budget
         self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        self._attempt = make_attempt()
+        make_attempt = load_attempt_factory()
+        if self._managed_launch is None:
+            self._attempt = make_attempt(
+                cast(_ExplicitLocalLaunch, launch).application,
+                session_discovery=launch.session_discovery,
+                owned_transcripts=True,
+                **attempt_options,
+            )
+        else:
+            self._attempt = make_attempt(
+                self._managed_launch.application,
+                session_discovery=launch.session_discovery,
+                managed_mux=self._managed_launch.managed_mux,
+                output_capture_factory=self._output_capture_factory,
+                **attempt_options,
+            )
         super().__init__(startup_timeout, settlement_timeout)
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
         self._local: local.HostedLocalRuntimeV1 | None = None

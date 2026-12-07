@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path as Path
 
@@ -55,15 +56,16 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._package_product_runtime_factory_for_session = (
-            package_product_runtime_factory_for_session
-        )
         super().__init__(
             launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
             validate_launch=self._validate_launch, require_budget=_require_budget,
-            make_attempt=lambda: self._create_attempt(
-                launch, model=model, stream_fn=stream_fn, tools=tools,
-            ),
+            load_attempt_factory=self._load_attempt_factory,
+            attempt_options={
+                "model": model,
+                "stream_fn": stream_fn,
+                "tools": tools,
+                "package_product_runtime_factory_for_session": package_product_runtime_factory_for_session,
+            },
         )
 
     def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
@@ -76,26 +78,9 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
         assert type(self._launch) is CodingLocalLaunchV1
         prepare_coding_hosted_session_roots(self._launch.application)
 
-    def _create_attempt(
-        self,
-        launch: _LocalLaunchFacts,
-        *,
-        model: Model | ModelSelection | None,
-        stream_fn: StreamFn | None,
-        tools: list[ToolDefinition] | None,
-    ) -> CodingHostedContinuityAttemptV1:
-        assert type(launch) is CodingLocalLaunchV1
-        return create_coding_hosted_attempt(
-            launch.application,
-            model=model,
-            stream_fn=stream_fn,
-            tools=tools,
-            session_discovery=launch.session_discovery,
-            owned_transcripts=True,
-            package_product_runtime_factory_for_session=(
-                self._package_product_runtime_factory_for_session
-            ),
-        )
+    @staticmethod
+    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
+        return create_coding_hosted_attempt
 
     _startup_error_prefix = "coding_local"
 

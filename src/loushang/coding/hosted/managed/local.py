@@ -6,6 +6,7 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
@@ -61,20 +62,9 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
 
     _uses_managed_launch = True
 
-    def _create_attempt(
-        self, launch: _LocalLaunchFacts, *, model: Model | ModelSelection | None,
-        stream_fn: StreamFn | None, tools: list[ToolDefinition] | None,
-    ) -> CodingHostedContinuityAttemptV1:
-        assert type(launch) is CodingManagedLocalLaunchV1
-        return create_coding_managed_attempt(
-            launch.application, model=model, stream_fn=stream_fn, tools=tools,
-            session_discovery=launch.session_discovery,
-            managed_mux=launch.managed_mux,
-            output_capture_factory=self._output_capture_factory,
-            package_product_runtime_factory_for_session=(
-                self._package_product_runtime_factory_for_session
-            ),
-        )
+    @staticmethod
+    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
+        return create_coding_managed_attempt
 
 
 __all__ = ["CodingManagedLocalLaunchV1", "CodingManagedLocalCommandV1", "create_coding_managed_local_launch"]
