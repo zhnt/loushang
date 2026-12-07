@@ -82,11 +82,9 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
 def bind_coding_current_preview_query(
     cwd: str | Path, *, workspace_guard: Callable[[], None] | None = None
 ) -> CodingCurrentPreviewQuery:
-    return WorkspaceOperationGuard(workspace_guard).bind_directory(
+    return WorkspaceOperationGuard(workspace_guard).bind_layout(
         cwd, unavailable="Plugin current preview workspace is unavailable",
-        bind=lambda workspace: CodingCurrentPreviewQuery(
-            workspace, resolve_coding_plugin_lifecycle_state_layout(workspace), workspace_guard
-        ),
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout, bind=CodingCurrentPreviewQuery,
     )
 
 

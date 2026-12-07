@@ -339,6 +339,17 @@ class WorkspaceOperationGuard:
         with self:
             return bind(require_workspace_directory(path, unavailable=unavailable))
 
+    def bind_layout(
+        self, path: str | Path, *, unavailable: str,
+        resolve_layout: Callable[[Path], _WorkspaceProductLayoutT],
+        bind: Callable[[Path, _WorkspaceProductLayoutT, Callable[[], None] | None], _BindingT],
+    ) -> _BindingT:
+        """Resolve a Product layout and bind its query under the same guard."""
+        return self.bind_directory(
+            path, unavailable=unavailable,
+            bind=lambda workspace: bind(workspace, resolve_layout(workspace), self._check),
+        )
+
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
