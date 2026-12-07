@@ -742,13 +742,22 @@ _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 def bind_coding_pending_worker_session_inputs(
     *,
     bind_session_inputs: Callable[
-        ..., _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]
+        ..., _PendingWorkerSessionInputs[
+            _ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, CodingWorkerResumeSettlementBinding,
+        ]
     ],
+    composition: _WorkerSessionComposition,
+    base_policy_type: type[_BasePolicyT],
+    bind_authority: Callable[..., _QueryAuthority],
+    facet_id: str,
+    prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs],
     receipt_owner_type: type[_ReceiptOwnerT],
     pending_launch_type: type[_PendingLaunchT],
     error_type: type[RuntimeError],
-) -> _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]:
-    """Bind native preparation and release to one explicit Worker route."""
+) -> _PendingWorkerSessionInputs[
+    _ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, CodingWorkerResumeSettlementBinding,
+]:
+    """Keep graph admission, native preparation and release on the selected route."""
     from loushang.harness.package_product._worker_product_authority import (
         _WindowsWorkerProductReceiptAuthority,
     )
@@ -770,6 +779,14 @@ def bind_coding_pending_worker_session_inputs(
         cleanup_note=f"{label} pending graph cleanup also failed: ",
     )
     return bind_session_inputs(
+        definition=composition.worker_definition,
+        expected_provider_owner=composition.make_provider_owner,
+        base_policy_type=base_policy_type,
+        bind_authority=bind_authority,
+        facet_id=facet_id,
+        prepare_session_inputs=prepare_session_inputs,
+        resume_settlement_type=CodingWorkerResumeSettlementBinding,
+        parent_failure=_parent_failure,
         receipt_owner_type=receipt_owner_type,
         pending_launch_type=pending_launch_type,
         native_prepare=_prepare_windows_native_worker if windows else _prepare_posix_native_worker,

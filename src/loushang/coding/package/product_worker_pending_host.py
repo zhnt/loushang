@@ -8,9 +8,6 @@ from loushang.coding.package.worker_preparation_inputs import (
 from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPendingLaunchV1,
 )
-from loushang.harness.session._worker_provider import (
-    bind_coding_pending_worker_session_inputs,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
@@ -20,8 +17,7 @@ class CodingWorkerPendingHostError(WorkerOperationError):
     pass
 
 
-_PENDING_INPUTS = bind_coding_pending_worker_session_inputs(
-    bind_session_inputs=bind_pending_session_inputs,
+_PENDING_INPUTS = bind_pending_session_inputs(
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     pending_launch_type=CodingProductWorkerPendingLaunchV1,
     error_type=CodingWorkerPendingHostError,

@@ -24,18 +24,15 @@ from loushang.coding.package.product_worker_session_composition import (
     prepare_coding_product_worker_session_inputs,
 )
 from loushang.harness.session._worker_provider import (
-    CodingWorkerResumeSettlementBinding,
-    _parent_failure,
+    bind_coding_pending_worker_session_inputs,
 )
 
 bind_pending_session_inputs = partial(
-    CodingPreparedWorkerProvider._bind_pending_session_inputs,
+    bind_coding_pending_worker_session_inputs,
+    bind_session_inputs=CodingPreparedWorkerProvider._bind_pending_session_inputs,
+    composition=_WORKER_SESSION_COMPOSITION,
+    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
     bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
     facet_id=CODING_WORKER_QUERY_FACET_ID,
-    parent_failure=_parent_failure,
-    definition=_WORKER_SESSION_COMPOSITION.worker_definition,
-    expected_provider_owner=_WORKER_SESSION_COMPOSITION.make_provider_owner,
-    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
-    resume_settlement_type=CodingWorkerResumeSettlementBinding,
     prepare_session_inputs=prepare_coding_product_worker_session_inputs,
 )
