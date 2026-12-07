@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities import MODEL_INPUT_CAPABILITY_DEFINITION
 from loushang.harness.capabilities.consumer_requirements import (
@@ -731,67 +731,6 @@ _ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlement
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 
 
-def bind_coding_pending_worker_session_inputs(
-    *,
-    bind_session_inputs: Callable[
-        ..., _PendingWorkerSessionInputs[
-            _ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, CodingWorkerResumeSettlementBinding,
-        ]
-    ],
-    session_inputs: WorkerSessionInputPreparation,
-    base_policy_type: type[_BasePolicyT],
-    receipt_owner_type: type[_ReceiptOwnerT],
-    pending_launch_type: type[_PendingLaunchT],
-    error_type: type[RuntimeError],
-) -> _PendingWorkerSessionInputs[
-    _ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, CodingWorkerResumeSettlementBinding,
-]:
-    """Keep graph admission, native preparation and release on the selected route."""
-    from loushang.harness.package_product._worker_product_authority import (
-        _WindowsWorkerProductReceiptAuthority,
-    )
-
-    windows_owner = (
-        receipt_owner_type
-        if issubclass(receipt_owner_type, _WindowsWorkerProductReceiptAuthority)
-        else None
-    )
-    windows = windows_owner is not None
-    composition = session_inputs.worker_composition
-    platform_tag = "windows-" if windows else ""
-    label = "Windows Worker" if windows else "Coding Worker"
-    policy = PendingWorkerSessionPolicy(
-        invalid_generation=f"{label} graph generation is invalid",
-        error_type=error_type,
-        error_prefix="coding_worker",
-        task_name_prefix=f"coding-{platform_tag}worker-release-",
-        correlation_id=f"coding-product-{platform_tag}worker-ordinary-session",
-        cleanup_note=f"{label} pending graph cleanup also failed: ",
-    )
-    return bind_session_inputs(
-        definition=composition.worker_definition,
-        expected_provider_owner=composition.make_provider_owner,
-        base_policy_type=base_policy_type,
-        bind_authority=session_inputs.bind_authority,
-        facet_id=session_inputs.facet_id,
-        prepare_session_inputs=session_inputs.prepare,
-        resume_settlement_type=CodingWorkerResumeSettlementBinding,
-        parent_failure=_parent_failure,
-        receipt_owner_type=receipt_owner_type,
-        pending_launch_type=pending_launch_type,
-        native_prepare=_prepare_windows_native_worker if windows else _prepare_posix_native_worker,
-        policy=policy,
-        require_recovered=(
-            partial(
-                windows_owner._require_worker_activation_recovered,
-                failure=partial(policy.failure, "c5_owner_requires_recovery"),
-            )
-            if windows_owner is not None else None
-        ),
-        require_bound_receipt_owner=windows,
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class _PendingWorkerSessionInputs(
     Generic[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]
@@ -890,12 +829,67 @@ class WorkerSessionInputPreparation:
     """Compile an exact Worker selection through one Product's Provider policy."""
 
     worker_composition: _WorkerSessionComposition
-    prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent]
+    provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]]
+    base_policy_type: type[_BasePolicyGuard]
     receipt_owner_types: tuple[type[object], ...]
     capability_authority_type: type[object]
     bind_authority: Callable[..., _QueryAuthority]
     facet_id: str
     invalid_inputs_message: str
+
+    def bind_pending(
+        self,
+        *,
+        receipt_owner_type: type[_ReceiptOwnerT],
+        pending_launch_type: type[_PendingLaunchT],
+        error_type: type[RuntimeError],
+    ) -> _PendingWorkerSessionInputs[
+        _ReceiptOwnerT, _PendingLaunchT, _BasePolicyGuard, CodingWorkerResumeSettlementBinding,
+    ]:
+        """Keep graph admission, native preparation and release on the selected route."""
+        from loushang.harness.package_product._worker_product_authority import (
+            _WindowsWorkerProductReceiptAuthority,
+        )
+
+        windows_owner = (
+            receipt_owner_type
+            if issubclass(receipt_owner_type, _WindowsWorkerProductReceiptAuthority)
+            else None
+        )
+        windows = windows_owner is not None
+        composition = self.worker_composition
+        platform_tag = "windows-" if windows else ""
+        label = "Windows Worker" if windows else "Coding Worker"
+        policy = PendingWorkerSessionPolicy(
+            invalid_generation=f"{label} graph generation is invalid",
+            error_type=error_type,
+            error_prefix="coding_worker",
+            task_name_prefix=f"coding-{platform_tag}worker-release-",
+            correlation_id=f"coding-product-{platform_tag}worker-ordinary-session",
+            cleanup_note=f"{label} pending graph cleanup also failed: ",
+        )
+        return self.provider_type._bind_pending_session_inputs(
+            definition=composition.worker_definition,
+            expected_provider_owner=composition.make_provider_owner,
+            base_policy_type=self.base_policy_type,
+            bind_authority=self.bind_authority,
+            facet_id=self.facet_id,
+            prepare_session_inputs=self.prepare,
+            resume_settlement_type=CodingWorkerResumeSettlementBinding,
+            parent_failure=_parent_failure,
+            receipt_owner_type=receipt_owner_type,
+            pending_launch_type=pending_launch_type,
+            native_prepare=_prepare_windows_native_worker if windows else _prepare_posix_native_worker,
+            policy=policy,
+            require_recovered=(
+                partial(
+                    windows_owner._require_worker_activation_recovered,
+                    failure=partial(policy.failure, "c5_owner_requires_recovery"),
+                )
+                if windows_owner is not None else None
+            ),
+            require_bound_receipt_owner=windows,
+        )
 
     def prepare(
         self,
@@ -1027,7 +1021,7 @@ class WorkerSessionInputPreparation:
             assert capability_authority is not None
             assert adapter is not None
             assert release_attempt is not None
-            return self.prepare_binding(
+            return self.provider_type._prepare(
                 resolved=resolved,
                 receipt_owner=receipt_owner,
                 receipt=receipt,

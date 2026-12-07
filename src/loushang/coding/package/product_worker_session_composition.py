@@ -9,12 +9,10 @@ already exist; their exact facts are rejoined before a Session may prepare.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     WorkerSessionInputPreparation,
-    bind_coding_pending_worker_session_inputs,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
@@ -28,10 +26,7 @@ from .product_worker_provider import (
     coding_worker_query_capability_provider,
     prepare_coding_selected_worker_provider_candidate,
 )
-from .product_worker_provider_host import (
-    CodingPreparedWorkerProvider,
-    prepare_coding_worker_provider_binding,
-)
+from .product_worker_provider_host import CodingPreparedWorkerProvider
 from .product_worker_query_consumer import (
     CODING_WORKER_QUERY_DEFINITION,
     CODING_WORKER_QUERY_FACET_ID,
@@ -60,7 +55,8 @@ _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
 
 _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
     worker_composition=_WORKER_SESSION_COMPOSITION,
-    prepare_binding=prepare_coding_worker_provider_binding,
+    provider_type=CodingPreparedWorkerProvider,
+    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
     invalid_inputs_message="Coding Worker Session composition inputs are invalid",
     receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
@@ -68,12 +64,6 @@ _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
     facet_id=CODING_WORKER_QUERY_FACET_ID,
 )
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
-_bind_pending_worker_session_inputs = partial(
-    bind_coding_pending_worker_session_inputs,
-    bind_session_inputs=CodingPreparedWorkerProvider._bind_pending_session_inputs,
-    session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
-    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
-)
 
 
 compose_coding_product_worker_with_ordinary_session = (
