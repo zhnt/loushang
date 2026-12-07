@@ -51,7 +51,7 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         )
 
     def _bind_shell(self) -> _ShellFactory[HostedMuxShellV1]:
-        from loushang.harnesstui.mux.profile import bind_mux_connection_shell
+        from loushang.harnesstui.mux_launch import bind_mux_connection_shell
 
         return bind_mux_connection_shell(product_id=self._managed_product_id)
 

@@ -15,7 +15,7 @@ from loushang.tui.terminal_input import InputChunkReader, read_input_chunk
 from loushang.tui.terminal_session import TerminalSession
 
 from ..conversation.screen_runner import terminal_size
-from .profile import run_local_mux_terminal
+from ..mux_launch import run_local_mux_terminal
 from .shell import HostedMuxShellV1
 
 

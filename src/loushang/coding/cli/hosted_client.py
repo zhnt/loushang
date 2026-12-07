@@ -42,7 +42,7 @@ class CodingHostedTuiCommandV1:
             [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
         ]:
             # Keep terminal presentation admission after construction of the process owner.
-            from loushang.harnesstui.mux.profile import bind_foreground_mux_presentation
+            from loushang.harnesstui.mux_launch import bind_foreground_mux_presentation
 
             return bind_foreground_mux_presentation(
                 owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,

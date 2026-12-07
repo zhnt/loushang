@@ -24,7 +24,7 @@ from . import mux_service
 
 
 def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
-    from loushang.harnesstui.mux.profile import bind_local_mux_presentation
+    from loushang.harnesstui.mux_launch import bind_local_mux_presentation
 
     return bind_local_mux_presentation(product_id="coding")
 
