@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -513,6 +513,11 @@ class _StandardPackOwner:
     _generation_family: ClassVar[object]
     _disposal_error: ClassVar[Callable[[], Exception]]
 
+    def _require_authority(self) -> None:
+        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
+            raise TypeError(f"{self._label} owner requires an authority gate")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
+
     def _bind_scope(
         self,
         stage: Callable[
@@ -533,10 +538,14 @@ class _StandardPackOwner:
         )
 
 
+@dataclass(slots=True)
 class _StandardCommandPackOwner(_StandardPackOwner):
     """Stage the shared standard Command catalog for an exact Product admission."""
 
-    __slots__ = ()
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    scope_id: str
+    _bound: bool = field(default=False, init=False, repr=False)
     _contribution_id: ClassVar[str]
     _command_names: ClassVar[tuple[str, ...]]
 
@@ -552,9 +561,7 @@ class _StandardCommandPackOwner(_StandardPackOwner):
             requirements=(),
             label=self._label,
         )
-        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
-            raise TypeError(f"{self._label} owner requires an authority gate")
-        require_owner_scope(self.admission, self.scope_id, label=self._label)
+        self._require_authority()
 
     def bind(
         self, registry: SessionCommandGenerationRegistry
@@ -564,7 +571,7 @@ class _StandardCommandPackOwner(_StandardPackOwner):
             raise RuntimeError(f"{label} owner was already bound")
         if not isinstance(registry, SessionCommandGenerationRegistry):
             raise TypeError(f"{label} registration port is invalid")
-        cast(_PackOwnerBoundState, self)._bound = True
+        self._bound = True
         return self._bind_scope(partial(self._stage, registry=registry), label=label)
 
     def _stage(
@@ -586,11 +593,16 @@ class _StandardCommandPackOwner(_StandardPackOwner):
         return RegistrationScopeGeneration(scope, self._generation_family)
 
 
+@dataclass(slots=True)
 class _WorkspaceToolPackOwner(_StandardPackOwner):
     """Bind an admitted Workspace pack to revocable Session operations."""
 
-    __slots__ = ()
-    options: ToolsOptions
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    options: ToolsOptions = field(default_factory=ToolsOptions, repr=False)
+    scope_id: str = ""
+    _bound: bool = field(default=False, init=False, repr=False)
+    _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
     _requirement: ClassVar[CapabilityRequirement] = replace(
         WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
         facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
@@ -612,9 +624,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         )
         if not isinstance(self.options, ToolsOptions):
             raise TypeError(f"{self._label} Tool owner options are invalid")
-        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
-            raise TypeError(f"{self._label} owner requires an authority gate")
-        require_owner_scope(self.admission, self.scope_id, label=self._label)
+        self._require_authority()
 
     def bind(
         self, registration: SessionToolRegistrationPort
@@ -674,7 +684,10 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         )
 
     def _tool_identities(self) -> tuple[str, ...]:
-        raise NotImplementedError
+        identities = self._tool_packs.get(self.admission.contribution_id)
+        if identities is None:
+            raise ValueError(f"{self._label} Tool owner admission is not a reserved pack")
+        return identities
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
         raise NotImplementedError
