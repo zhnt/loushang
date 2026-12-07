@@ -2752,6 +2752,14 @@ if TYPE_CHECKING:
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
+_StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT", bound=_WorkspaceApprovalRequest, covariant=True)
+
+
+class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):
+    def __call__(
+        self, *, clock: Callable[[], int], plugin_ids: frozenset[str],
+        product_policy_revision: str, source_trust_policy_revision: str,
+    ) -> _StoreApprovalRequestT: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -3728,15 +3736,16 @@ class CapabilityWorkspacePlanPolicy(
         self,
         product_runtime: PackageProductRuntimeBindingV1,
         base_compilation: _FencedBaseT | None,
+        state_root: Path,
+        configurations: Mapping[str, _SelectedPluginConfiguration],
+        external_ids: tuple[str, ...],
+        /,
         *,
         base_type: type[_FencedBaseT],
         prepare_state_root: Callable[[Path], Path],
-        external_ids: tuple[str, ...],
-        configurations: Mapping[str, _SelectedPluginConfiguration],
         session_id: str,
-        state_root: Path,
         clock: Callable[[], int],
-        resume_parents: _PlanParentsT | None,
+        resume_parents: _PlanParentsT | None = None,
         policy_revision: str,
         revisions: ProductSelectedRevisions,
         maximum_files: Callable[[], int],
@@ -3744,7 +3753,7 @@ class CapabilityWorkspacePlanPolicy(
         base_plugin_id: str,
         resource_policy: ProductDataResourcePolicy,
         missing_trust: str,
-        approval_request: Callable[[frozenset[str], str, str], _WorkspaceRequestT],
+        approval_request: _StoreApprovalRequest[_WorkspaceRequestT],
         resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
     ) -> tuple[_FencedBaseT | None, _PreparationT]:
         """Keep selected revisions in custody until the complete preparation can be delivered."""
@@ -3791,7 +3800,11 @@ class CapabilityWorkspacePlanPolicy(
                 make_tool_authority=self.make_tool_authority, base_plugin_id=base_plugin_id,
                 resource_policy=resource_policy, missing_trust=missing_trust,
             )
-            request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
+            request = approval_request(
+                clock=clock, plugin_ids=plugin_ids,
+                product_policy_revision=seed.plan.context.policy_revision,
+                source_trust_policy_revision=trust_revision,
+            )
             base = by_id[base_plugin_id] if base_compilation is not None else None
             external = tuple(by_id[item] for item in external_ids) if base is not None else ()
             prepared = self.prepare_plan(

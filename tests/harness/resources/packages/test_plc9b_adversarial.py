@@ -4261,7 +4261,7 @@ def _exercise_posix_local_wheel_product_composition(
         coding_plugin_distribution_evidence_resolver,
     )
     from loushang.coding.composition.product_capability_plugins import (
-        _prepare_fenced_capabilities,
+        prepare_coding_fenced_capabilities,
     )
     from loushang.coding.composition.sets import resolve_coding_composition_set
     from loushang.coding.control import ControlConfig, SettingsManager
@@ -7767,16 +7767,13 @@ def _exercise_posix_local_wheel_product_composition(
                             reopened_owner.product_owner.policy.policy_revision
                         )
                         _, product_preparation = (
-                            _prepare_fenced_capabilities(
+                            prepare_coding_fenced_capabilities(
                                 reopened_builtin, None,
-                                session_id=(
-                                    session_manager.get_header().conversation_id
-                                ),
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "product-capability-approval"),
-                                external_data_plugin_ids=(),
+                                tmp_path / "product-capability-approval",
+                                product_configurations, (),
+                                session_id=session_manager.get_header().conversation_id,
                                 clock=lambda: 1_700_000_000_000,
-                                product_policy_revision=product_policy_revision,
+                                policy_revision=product_policy_revision,
                             )
                         )
                         try:
@@ -7862,13 +7859,11 @@ def _exercise_posix_local_wheel_product_composition(
                             session_manager.get_header().conversation_id
                         )
                         with pytest.raises(ValueError, match="base selection changed"):
-                            _prepare_fenced_capabilities(
-                                reopened_builtin,
-                                base_compilation=compiled_base,
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, compiled_base,
+                                tmp_path / "stale-builtin-approval",
+                                product_configurations, (),
                                 session_id=builtin_session_id,
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "stale-builtin-approval"),
-                                external_data_plugin_ids=(),
                                 clock=lambda: 1_700_000_000_000,
                             )
                         current_base_compilation = (
@@ -7886,13 +7881,11 @@ def _exercise_posix_local_wheel_product_composition(
                             )
                         )
                         builtin_compilation, builtin_preparation = (
-                            _prepare_fenced_capabilities(
-                                reopened_builtin,
-                                base_compilation=current_base_compilation,
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, current_base_compilation,
+                                tmp_path / "builtin-product-approval",
+                                product_configurations, (),
                                 session_id=builtin_session_id,
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "builtin-product-approval"),
-                                external_data_plugin_ids=(),
                                 clock=lambda: 1_700_000_000_000,
                             )
                         )
@@ -8492,18 +8485,13 @@ def _exercise_posix_local_wheel_product_composition(
                         with pytest.raises(ValueError, match="closed"):
                             application_owner.epoch_runtime.assert_current()
                         _, stale_preparation = (
-                            _prepare_fenced_capabilities(
+                            prepare_coding_fenced_capabilities(
                                 reopened_builtin, None,
-                                session_id=(
-                                    session_manager.get_header().conversation_id
-                                ),
-                                configurations=product_configurations,
-                                state_root=(
-                                    tmp_path / "stale-product-capability-approval"
-                                ),
-                                external_data_plugin_ids=(),
+                                tmp_path / "stale-product-capability-approval",
+                                product_configurations, (),
+                                session_id=session_manager.get_header().conversation_id,
                                 clock=lambda: 1_700_000_000_000,
-                                product_policy_revision=product_policy_revision,
+                                policy_revision=product_policy_revision,
                             )
                         )
                         reopened_builtin.dispose_runtime()

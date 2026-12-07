@@ -136,10 +136,6 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         input_receipt,
         f"{input_receipt}.ResourceCatalogInputReceipt",
     }
-    reviewed_catalog_imports[Path("src/loushang/coding/composition/package_catalog.py")] = {
-        input_receipt,
-        f"{input_receipt}.ResourceCatalogInputReceipt",
-    }
     records = "loushang.harness.resources._catalog_records"
     reviewed_catalog_imports[Path("src/loushang/harness/session/composition_evidence.py")] = {
         records,

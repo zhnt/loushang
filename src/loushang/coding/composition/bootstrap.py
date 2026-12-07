@@ -14,7 +14,7 @@ from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
 from loushang.coding.arch._provider_api import (
     CodingArchPluginConfigV1,
 )
-from loushang.coding.composition import package_catalog
+from loushang.coding.composition import product_capability_plugins
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
@@ -546,7 +546,7 @@ def _create_agent_session(
         profile=resolved_invocation_profile,
     )
 
-    initial_catalog: package_catalog.CatalogStartup = SessionStartupCustody(
+    initial_catalog = SessionStartupCustody(
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
@@ -591,7 +591,7 @@ def _create_agent_session(
             ),
             extend_base_data=extend_coding_base_product_data_resources,
             prepare_capabilities=partial(
-                package_catalog._prepare_fenced_capabilities,
+                product_capability_plugins.prepare_coding_fenced_capabilities,
                 session_id=session_id, clock=coding_plugin_clock,
             ),
         ),

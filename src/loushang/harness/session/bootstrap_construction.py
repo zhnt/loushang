@@ -2581,7 +2581,7 @@ class SessionStartupCustody(
     Generic[
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
         _CatalogSeedSourceT, _LegacyCatalogBaseT,
-        _StartupRequestT, _StartupConfigurationT, _CapabilityAssemblyT, _MaterializerT,
+        _StartupRequestT, _StartupConfigurationT, _MaterializerT,
         _CatalogTranscriptT,
     ],
 ):
@@ -3129,7 +3129,10 @@ class SessionStartupCustody(
             return self.construct_catalog_workspace_session(
                 bundle=bundle, bind_workspace=workspace_factory,
                 product_base_type=workspace_profile.product_base_type,
-                capability=cast("_PreparedCapabilityComposition[_CapabilityAssemblyT] | None", self.preparation),
+                capability=cast(
+                    "_PreparedCapabilityComposition[_PublishedCapabilityComposition] | None",
+                    self.preparation,
+                ),
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
                 tool_modes=workspace_profile.tool_modes,
