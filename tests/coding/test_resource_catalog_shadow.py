@@ -769,8 +769,7 @@ def test_coding_shadow_requires_exact_admission_for_verified_package_candidates(
         )
     )
     try:
-        loader.discover_resources(project)
-        receipt = loader._take_initial_resource_catalog_input_receipt()
+        receipt = loader.prepare_catalog_input_receipt(project)
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as missing:
             build_coding_initial_resource_catalog_adapter(receipt)

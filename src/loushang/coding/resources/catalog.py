@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
-)
 from loushang.harness.resource_catalog._loader_inputs import (
     ProductCatalogReceiptBinding,
-)
-from loushang.harness.resource_catalog._loader_inputs import (
-    _CatalogReceiptSource as _ResourceCatalogReceiptSource,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogAdmissionError,
@@ -23,9 +16,6 @@ from loushang.harness.resource_catalog.product_inputs import (
 )
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
-)
-from loushang.harness.resources.plugins.selection import (
-    PluginSelection,
 )
 from loushang.harness.session.product_composition_assembly import (
     CatalogContributionOwnerPolicy,
@@ -146,28 +136,6 @@ _CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
 )
 
 
-def prepare_coding_initial_resource_catalog_adapter(
-    resource_loader: _ResourceCatalogReceiptSource,
-    *,
-    product_scope_id: str | None = None,
-    disabled_skills: Sequence[str] = (),
-    product_composition: ProductCompositionCompilation | None = None,
-    product_selection: PluginSelection | None = None,
-    admission_now: int | None = None,
-    clock: Callable[[], int] | None = None,
-    source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-) -> InitialResourceCatalogProductAdapter:
-    """Consume exactly one owner-issued receipt for a Catalog-owned Session."""
-
-    return _CATALOG_RECEIPTS.take(
-        resource_loader, product_scope_id=product_scope_id, disabled_skills=disabled_skills,
-        product_composition=product_composition, product_selection=product_selection,
-        admission_now=admission_now, clock=clock, source_policy=source_policy,
-    )
-
-
 build_coding_initial_resource_catalog_adapter = partial(
     _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )
@@ -185,5 +153,4 @@ __all__ = [
     "CodingResourceCatalogAdmissionError",
     "InitialResourceCatalogProductAdapter",
     "ResourceCatalogInputReceipt",
-    "prepare_coding_initial_resource_catalog_adapter",
 ]

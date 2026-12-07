@@ -311,7 +311,10 @@ def test_rcp4_product_input_adapter_is_explicit_private_and_source_narrow() -> N
     assert "acquire_admitted_package_resource" in source
     assert "package_resources" in source
     coding_source = CODING_SHADOW_ADAPTER_PATH.read_text(encoding="utf-8")
-    assert "prepare_coding_initial_resource_catalog_adapter" in coding_source
+    assert "build_coding_initial_resource_catalog_adapter" in coding_source
+    assert "_CATALOG_RECEIPTS.bind" in coding_source
+    assert "_CATALOG_RECEIPTS.project" in coding_source
+    assert "prepare_coding_initial_resource_catalog_adapter" not in coding_source
     bootstrap_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
     assert "resource_authority_mode" not in bootstrap_source
     assert "loushang.coding.resource_authority" not in _imported_modules(

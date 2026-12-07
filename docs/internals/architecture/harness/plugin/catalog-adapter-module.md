@@ -11,6 +11,8 @@
 
 继承 [Plugin 审计 E1](convergence-audit.md)、[Current owner map](../current-owner-map.md)、[RCP5](resource-catalog-rcp5-contract.md)、[D2 已接受设计](composition-route-inputs.md)及 [ARD-008](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md)。D2 本轮已在[范围结案](composition-route-inputs-remaining.md#本轮范围结案2026-11-05)明确处置；E1 不承担其余 seed 策略、清理和路线统一。
 
+后续迁移已退役内部的 `prepare_coding_initial_resource_catalog_adapter`。启动、预览和刷新使用 Harness 直接签发的 Catalog 输入收据，仍由同一个收据绑定负责准入。旧资源发现继续生成其资源快照，取消为已退役入口额外生成和缓存收据。下文的导出清单记录 E1 实施时的状态。
+
 目的：生产调用指向职责清楚的正式模块；历史入口继续得到相同对象，不再保有第二份实现。收益是降低定位和维护成本，不承诺减少启动 I/O、编译次数、内存或运行耗时。
 
 ## 1. Current、调用者与约束
