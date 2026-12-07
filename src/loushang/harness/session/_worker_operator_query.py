@@ -30,6 +30,7 @@ from loushang.harness.worker._ordinary_prepare import (
     _Gate,
     _PosixSource,
     _publish_native_worker_activation,
+    _release_posix_worker_host,
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
@@ -261,27 +262,13 @@ async def _query_selected_worker_once(
                     raise failure(error_prefix + "_receipt_stale")
                 return result
             finally:
-                try:
-                    if supervisor is not None:
-                        try:
-                            if session is not None:
-                                await session.dispose()
-                        finally:
-                            await supervisor._stop_after_product_use(
-                                failure_code=error_prefix + "_failed"
-                            )
-                finally:
-                    gate.close()
-                    try:
-                        if profile is not None:
-                            await profile.close()
-                    finally:
-                        try:
-                            if host is not None:
-                                await host.close()
-                        finally:
-                            if supervisor is not None and supervisor.status.state in {"failed", "fenced"}:
-                                await supervisor.settle_failed_process()
+                await _release_posix_worker_host(
+                    supervisor, host.close if host is not None else None,
+                    failure_code=error_prefix + "_failed",
+                    dispose_session=session.dispose if session is not None else None,
+                    close_gate=gate.close,
+                    close_profile=profile.close if profile is not None else None,
+                )
     except BaseException as error:
         query_error = error
         raise

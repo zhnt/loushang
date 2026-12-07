@@ -183,6 +183,38 @@ class _NativeWorkerAttempt:
     commit_activation: Callable[[], None]
 
 
+async def _release_posix_worker_host(
+    supervisor: WorkerSupervisor | None,
+    close_host: Callable[[], Awaitable[None]] | None,
+    *,
+    failure_code: str,
+    dispose_session: Callable[[], Awaitable[None]] | None = None,
+    close_gate: Callable[[], None] | None = None,
+    close_profile: Callable[[], Awaitable[None]] | None = None,
+) -> None:
+    """Stop, close and settle a POSIX attempt even when a release step fails."""
+    try:
+        if supervisor is not None:
+            try:
+                if dispose_session is not None:
+                    await dispose_session()
+            finally:
+                await supervisor._stop_after_product_use(failure_code=failure_code)
+    finally:
+        if close_gate is not None:
+            close_gate()
+        try:
+            if close_profile is not None:
+                await close_profile()
+        finally:
+            try:
+                if close_host is not None:
+                    await close_host()
+            finally:
+                if supervisor is not None and supervisor.status.state in {"failed", "fenced"}:
+                    await supervisor.settle_failed_process()
+
+
 def _admitted_worker_coordinator(
     inputs: _ActivationInputs,
     evidence: _Evidence,
@@ -370,19 +402,10 @@ async def _prepare_posix_native_worker(
             protocol_version=request.runtime.protocol_version,
         )
 
-        async def settle_supervisor() -> None:
-            try:
-                await supervisor._stop_after_product_use(
-                    failure_code=failure_code_prefix + "_graph_prepare_failed"
-                )
-            finally:
-                try:
-                    await host.close()
-                finally:
-                    if supervisor.status.state in {"failed", "fenced"}:
-                        await supervisor.settle_failed_process()
-
-        stack.push_async_callback(settle_supervisor)
+        stack.push_async_callback(
+            _release_posix_worker_host, supervisor, host.close,
+            failure_code=failure_code_prefix + "_graph_prepare_failed",
+        )
         if coordinator is None:
             cleanup_evidence = activation._worker_evidence(receipt)
             coordinator = _admitted_worker_coordinator(
