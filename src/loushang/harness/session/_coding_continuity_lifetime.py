@@ -18,7 +18,14 @@ from loushang.harness.continuity._binding_lifetime import (
 from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
 from loushang.harness.continuity.provider import ContinuityProvider
 from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeRecentPage,
+    read_coding_resume_header,
+    read_coding_resume_recent_page,
+    read_coding_resume_snapshot,
+)
 from loushang.harness.session._continuity_index import (
+    _IndexedSessionContinuity,
     _IndexedSessionRuntime,
     _PreparedIndexedSession,
     _StagedSessionContinuityActivation,
@@ -36,6 +43,34 @@ _MAX_CODING_CONTINUITY_IMPORT_BYTES = 64 * 1024 * 1024
 _CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
 _RUNTIME_BINDING_ATTRIBUTE = "_loushang_coding_continuity"
 
+
+_MAX_PREVIEW_CACHE = 256
+_INDEX_REQUIRES_MESSAGES = True
+
+
+class StaleContinuityTargetError(RuntimeError):
+    """Raised when a selected summary no longer matches transcript authority."""
+
+
+class ConflictedContinuityTargetError(RuntimeError):
+    """Raised when one Session identity has different discovered authorities."""
+
+
+class _CodingIndexedSessionContinuity(_IndexedSessionContinuity):
+    """Observe indexed Coding history with the canonical retained transcript readers."""
+
+    _provider_id = CODING_CONTINUITY_PROVIDER_ID
+    _domain_id = "coding"
+    _conflicted_target_error = ConflictedContinuityTargetError
+    _product_label = "Coding"
+    _max_preview_cache = _MAX_PREVIEW_CACHE
+    _requires_messages = _INDEX_REQUIRES_MESSAGES
+    _stale_target_error = StaleContinuityTargetError
+    _preview_history_bytes = 1024 * 1024
+    _preview_recent_type = CodingResumeRecentPage
+    _read_preview_header = staticmethod(read_coding_resume_header)
+    _read_preview_snapshot = staticmethod(read_coding_resume_snapshot)
+    _read_preview_recent = staticmethod(read_coding_resume_recent_page)
 
 class CodingContinuityRuntimePort(_IndexedSessionRuntime, Protocol):
     async def prepare_restore_session_operation(
@@ -176,6 +211,8 @@ def get_coding_continuity_bootstrap_status(
 
 _seen: set[int] = set()
 for _value in (
+    StaleContinuityTargetError,
+    ConflictedContinuityTargetError,
     CodingContinuityRuntimePort,
     CodingPreparedSessionOperation,
     CodingContinuityActivationBridge,

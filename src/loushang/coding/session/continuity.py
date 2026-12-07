@@ -61,6 +61,7 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingContinuityActivationBridge,
     CodingContinuityComposition,
     CodingContinuityRuntimePort,
+    _CodingIndexedSessionContinuity,
     make_coding_continuity_binding,
     supports_coding_continuity_secure_staging,
 )
@@ -68,9 +69,17 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingPreparedSessionOperation as CodingPreparedSessionOperation,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
+    ConflictedContinuityTargetError as ConflictedContinuityTargetError,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    StaleContinuityTargetError as StaleContinuityTargetError,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
     _CodingContinuityBindingReservation as _CodingContinuityBindingReservation,
 )
-from loushang.harness.session._coding_resume_history import CodingResumeRecentPage
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeRecentPage as CodingResumeRecentPage,
+)
 from loushang.harness.session._coding_resume_history import (
     read_coding_resume_header as read_coding_resume_header,
 )
@@ -80,16 +89,11 @@ from loushang.harness.session._coding_resume_history import (
 from loushang.harness.session._coding_resume_history import (
     read_coding_resume_snapshot as read_coding_resume_snapshot,
 )
-from loushang.harness.session._continuity_index import (
-    _IndexedSessionContinuity,
-)
 
 if TYPE_CHECKING:
     from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
 
-_MAX_PREVIEW_CACHE = 256
-_INDEX_REQUIRES_MESSAGES = True
 _INDEX_STATUS_DIAGNOSTICS = {
     "expired": (
         "coding_continuity_snapshot_expired",
@@ -106,30 +110,10 @@ _INDEX_STATUS_DIAGNOSTICS = {
 }
 
 
-class StaleContinuityTargetError(RuntimeError):
-    """Raised when a selected summary no longer matches transcript authority."""
-
-
-class ConflictedContinuityTargetError(RuntimeError):
-    """Raised when one Session identity has different discovered authorities."""
-
-
-class CodingContinuityProvider(_IndexedSessionContinuity):
+class CodingContinuityProvider(_CodingIndexedSessionContinuity):
     """Adapt Agent transcript summaries without leaking Coding UI or Git facts."""
 
-    _provider_id = CODING_CONTINUITY_PROVIDER_ID
-    _domain_id = "coding"
-    _conflicted_target_error = ConflictedContinuityTargetError
-    _product_label = "Coding"
-    _max_preview_cache = _MAX_PREVIEW_CACHE
-    _requires_messages = _INDEX_REQUIRES_MESSAGES
-    _stale_target_error = StaleContinuityTargetError
     _index_status_diagnostics = _INDEX_STATUS_DIAGNOSTICS
-    _preview_history_bytes = 1024 * 1024
-    _preview_recent_type = CodingResumeRecentPage
-    _read_preview_header = staticmethod(lambda path: read_coding_resume_header(path))
-    _read_preview_snapshot = staticmethod(lambda path, *, max_bytes: read_coding_resume_snapshot(path, max_bytes=max_bytes))
-    _read_preview_recent = staticmethod(lambda path: read_coding_resume_recent_page(path))
 
     def __init__(
         self,

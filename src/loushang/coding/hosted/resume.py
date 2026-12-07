@@ -11,7 +11,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
-    CodingHostedHistoryBindingV1,
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.apphost.integrations.session_control import (
@@ -27,7 +26,10 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
 )
-from loushang.coding.hosted.session import CodingRealHostedSessionV1
+from loushang.coding.hosted.session import (
+    CodingHostedHistoryBindingV1,
+    CodingRealHostedSessionV1,
+)
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
