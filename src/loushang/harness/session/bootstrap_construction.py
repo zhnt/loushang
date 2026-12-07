@@ -1884,13 +1884,12 @@ class PreparationRootCustody(Generic[_PreparationT]):
         state_prefix: str | None,
         private_prefix: str | None,
         persistent_root: Callable[[], Path],
-        directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory,
     ) -> Path:
         self.state_root = (
-            directory_factory(prefix=state_prefix) if state_prefix is not None else None
+            ExplicitTemporaryDirectory(prefix=state_prefix) if state_prefix is not None else None
         )
         self.private_root = (
-            directory_factory(prefix=private_prefix)
+            ExplicitTemporaryDirectory(prefix=private_prefix)
             if private_prefix is not None
             else None
         )
@@ -2345,7 +2344,6 @@ class CapabilityStartupRoots:
     temporary_prefix: str
     private_plugin_id: str
     private_directory: str
-    directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
 
 
 _CatalogPluginCapabilityT = TypeVar("_CatalogPluginCapabilityT")
@@ -2535,7 +2533,6 @@ class SessionStartupCustody(
                 else None
             ),
             persistent_root=roots.persistent_root,
-            directory_factory=roots.directory_factory,
         )
 
     def configure_startup_capabilities(

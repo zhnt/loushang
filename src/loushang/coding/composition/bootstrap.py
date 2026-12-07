@@ -193,9 +193,6 @@ from loushang.harness.session import (
     prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
 )
 from loushang.harness.session._cleanup import (
-    ExplicitTemporaryDirectory as _ExplicitTemporaryDirectory,
-)
-from loushang.harness.session._cleanup import (
     get_session_construction_cleanup as get_session_construction_cleanup,
 )
 from loushang.harness.session._resume_continuation import (
@@ -656,7 +653,6 @@ def _create_agent_session(
             temporary_prefix="loushang-coding-",
             private_plugin_id="coding.arch.default",
             private_directory="arch-private",
-            directory_factory=_ExplicitTemporaryDirectory,
         ),
     )
 
