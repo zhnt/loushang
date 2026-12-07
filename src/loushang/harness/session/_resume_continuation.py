@@ -1331,9 +1331,9 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     def construct_ordinary(
         cls,
         manager: _ResumeBootstrapWriter[IntentT],
-        *,
         acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
+        *,
         supplied_factory: PackageProductRuntimeFactoryPort | None = None,
         worker_plugin_id: str | None = None,
     ) -> _SessionT:

@@ -1119,6 +1119,11 @@ def _create_agent_session_runtime(
     ),
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
 ) -> AgentSessionRuntime:
+    # Runtime-only arguments stay here. Each Session receives the same Product
+    # options plus its own services, start event, and admitted factory.
+    session_options = dict(locals())
+    for name in ("session_dir", "services", "services_factory", "persist"):
+        del session_options[name]
     require_ordinary_worker_runtime_selection(
         worker_candidate_plugin_id, persistent=persist,
         failure=lambda: CodingWorkerOrdinaryBootstrapError("coding_worker_ordinary_runtime_selection_invalid"),
@@ -1146,6 +1151,15 @@ def _create_agent_session_runtime(
     )
     resolved_composition_set = _canonical_coding_composition_set(composition_set)
 
+    session_options.update(
+        composition_set=resolved_composition_set,
+        resource_catalog_source_policy=resource_catalog_source_policy,
+        sandbox_workspace_writable=sandbox_workspace_writable,
+        lsp_definitions=fixed_lsp_definitions,
+        lsp_baseline_environment=fixed_lsp_environment,
+        invocation_product_profile=resolved_invocation_profile,
+    )
+
     def construct(
         session_manager: SessionManager,
         session_services: BootstrapServices,
@@ -1153,36 +1167,11 @@ def _create_agent_session_runtime(
         product_factory: PackageProductRuntimeFactoryPort | None,
     ) -> AgentSession:
         return _create_agent_session(
+            **session_options,
             session_manager=session_manager,
-            model=model,
-            stream_fn=stream_fn,
-            system_prompt=system_prompt,
-            thinking_level=thinking_level,
-            tools=tools,
-            tool_registry=tool_registry,
-            allowed_tool_names=allowed_tool_names,
-            active_tool_names=active_tool_names,
-            no_tools=no_tools,
-            composition_set=resolved_composition_set,
-            composition_set_explicit=composition_set_explicit,
-            composition_choice_from_cli=composition_choice_from_cli,
             services=session_services,
-            package_product_runtime_factory=product_factory,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            worker_query_turn_tool=worker_query_turn_tool,
-            agent_factory=agent_factory,
             session_start_event=cast(SessionStartEvent | None, start_event),
-            append_system_prompt=append_system_prompt,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            enable_multiagent=enable_multiagent,
-            sandbox_workspace_writable=sandbox_workspace_writable,
-            delegated_execution_profile=delegated_execution_profile,
-            lsp_definitions=fixed_lsp_definitions,
-            lsp_baseline_environment=fixed_lsp_environment,
-            lsp_read_text=lsp_read_text,
-            resource_catalog_source_policy=resource_catalog_source_policy,
-            invocation_product_profile=resolved_invocation_profile,
+            package_product_runtime_factory=product_factory,
         )
 
     return build_ordinary_agent_product_session_runtime(
@@ -1197,9 +1186,7 @@ def _create_agent_session_runtime(
         materialize_new_transcript=worker_candidate_plugin_id is not None,
         new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
         session_cwd=lambda manager: manager.get_cwd(),
-        guard_factory=lambda manager, acquire: _CodingResumeBootstrapAdmission.guard_ordinary_factory(
-            manager, acquire=acquire,
-        ),
+        construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
         borrow_factory=lambda manager, session_services: product_owner_selection.borrow_factory_for_session(
             manager, settings_manager=session_services.settings_manager,
             include_worker=worker_candidate_plugin_id is not None,
@@ -1279,17 +1266,8 @@ def create_agent_session_runtime(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSessionRuntime:
-    return _create_agent_session_runtime(
-        session_dir=session_dir,
-        model=model,
-        stream_fn=stream_fn,
-        system_prompt=system_prompt,
-        thinking_level=thinking_level,
-        tools=tools,
-        tool_registry=tool_registry,
-        allowed_tool_names=allowed_tool_names,
-        active_tool_names=active_tool_names,
-        no_tools=no_tools,
+    options = dict(locals())
+    options.update(
         composition_set=resolve_coding_composition_set(
             "coding-standard" if composition_set is None else composition_set
         ),
@@ -1298,22 +1276,9 @@ def create_agent_session_runtime(
             if composition_set_explicit is None
             else composition_set_explicit
         ),
-        composition_choice_from_cli=composition_choice_from_cli,
-        services=services,
-        services_factory=services_factory,
-        agent_factory=agent_factory,
-        persist=persist,
-        worker_candidate_plugin_id=worker_candidate_plugin_id,
-        worker_query_turn_tool=worker_query_turn_tool,
-        append_system_prompt=append_system_prompt,
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-        enable_multiagent=enable_multiagent,
         sandbox_workspace_writable=True,
-        lsp_definitions=lsp_definitions,
-        lsp_baseline_environment=lsp_baseline_environment,
-        lsp_read_text=lsp_read_text,
     )
+    return _create_agent_session_runtime(**options)
 
 
 # Component entry names borrow the existing operations and retain old identities.

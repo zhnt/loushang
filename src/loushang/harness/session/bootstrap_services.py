@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -260,9 +259,13 @@ def build_ordinary_agent_product_session_runtime(
     platform_home: Callable[[], Path],
     materialize_new_transcript: bool,
     new_session_metadata: Callable[[], dict[str, JSONValue]],
-    guard_factory: Callable[
-        [SessionManagerT, Callable[[], PackageProductRuntimeFactoryPort | None]],
-        AbstractContextManager[PackageProductRuntimeFactoryPort | None],
+    construct_ordinary: Callable[
+        [
+            SessionManagerT,
+            Callable[[], PackageProductRuntimeFactoryPort | None],
+            Callable[[PackageProductRuntimeFactoryPort | None], _OrdinarySessionT],
+        ],
+        _OrdinarySessionT,
     ],
     borrow_factory: Callable[
         [SessionManagerT, ServicesT], PackageProductRuntimeFactoryPort | None
@@ -273,8 +276,11 @@ def build_ordinary_agent_product_session_runtime(
     def construct(
         manager: SessionManagerT, services: ServicesT, start_event: object | None,
     ) -> _OrdinarySessionT:
-        with guard_factory(manager, lambda: borrow_factory(manager, services)) as factory:
-            return build_session(manager, services, start_event, factory)
+        return construct_ordinary(
+            manager,
+            lambda: borrow_factory(manager, services),
+            lambda factory: build_session(manager, services, start_event, factory),
+        )
 
     return build_agent_product_session_runtime(
         session_dir=session_dir,
