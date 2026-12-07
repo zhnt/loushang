@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Set as Set
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -163,6 +164,16 @@ class CodingBasePluginOwners:
     command: CodingBaseCommandOwner | None = field(repr=False)
 
 
+_BIND_BASE_REGISTRATIONS = partial(
+    _BASE_PLUGIN.bind_registration_packs,
+    command_key=("commands.session", "command_pack", "coding.standard"),
+    label="Coding base",
+    tool_factory=CodingBaseToolOwner,
+    command_factory=CodingBaseCommandOwner,
+    make_owners=CodingBasePluginOwners,
+)
+
+
 def coding_base_plugin_root() -> Path:
     """Return the exact checked-in source of the reserved ``coding.base`` id."""
 
@@ -262,34 +273,8 @@ def build_coding_base_plugin_owners(
         raise TypeError("Coding base owners require base assembly")
     if not isinstance(plugin_assembly, ProductPluginCompositionAssembly):
         raise TypeError("Coding base owners require Product Plugin assembly")
-    return _build_coding_base_owners_from_admissions(
-        plan=assembly.plan_seed.plan,
-        product_composition=plugin_assembly.product_composition,
-        owner_bindings=plugin_assembly.contribution_request.owner_bindings,
-        scope_id=assembly.scope_id,
-        tool_contribution_id=assembly.tool_contribution_id,
-        clock=clock,
-        tool_options=tool_options,
-    )
-
-
-def _build_coding_base_owners_from_admissions(
-    *,
-    plan: PluginSelectionPlanV2,
-    product_composition: ProductCompositionCompilation,
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-    scope_id: str,
-    tool_contribution_id: str | None,
-    clock: Callable[[], int],
-    tool_options: ToolsOptions,
-) -> CodingBasePluginOwners:
-    return _BASE_PLUGIN.bind_registration_packs(
-        plan=plan, product_composition=product_composition, owner_bindings=owner_bindings,
-        scope_id=scope_id, tool_contribution_id=tool_contribution_id, clock=clock,
-        tool_options=tool_options,
-        command_key=("commands.session", "command_pack", "coding.standard"),
-        label="Coding base", tool_factory=CodingBaseToolOwner,
-        command_factory=CodingBaseCommandOwner, make_owners=CodingBasePluginOwners,
+    return _BIND_BASE_REGISTRATIONS(
+        assembly, published=plugin_assembly, clock=clock, tool_options=tool_options,
     )
 
 

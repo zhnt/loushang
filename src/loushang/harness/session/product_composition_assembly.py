@@ -1964,14 +1964,27 @@ class ProductBasePluginPolicy:
         )
 
     def bind_registration_packs(
-        self, *, plan: PluginSelectionPlanV2, product_composition: ProductCompositionCompilation,
-        owner_bindings: tuple[ProductContributionOwnerBinding, ...], scope_id: str,
-        tool_contribution_id: str | None, clock: Callable[[], int], tool_options: ToolsOptions,
+        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any],
+        *, published: ProductPluginCompositionAssembly | None = None,
+        clock: Callable[[], int], tool_options: ToolsOptions,
         command_key: tuple[str, OwnerContributionKind, str], label: str,
         tool_factory: Callable[..., _ToolPackOwnerT], command_factory: Callable[..., _CommandPackOwnerT],
         make_owners: Callable[[_ToolPackOwnerT | None, _CommandPackOwnerT | None], _RegistrationOwnersT],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
+        if isinstance(base, StoreBaseSessionCompilation):
+            plan = base.plan
+            product_composition = base.product_composition
+            owner_bindings = base.owner_bindings
+            scope_id = plan.context.scope_id
+        else:
+            if published is None:
+                raise TypeError("Prepared base registration requires a published Product composition")
+            plan = base.plan_seed.plan
+            product_composition = published.product_composition
+            owner_bindings = published.contribution_request.owner_bindings
+            scope_id = base.scope_id
+        tool_contribution_id = base.tool_contribution_id
         tool, command, gate = prepare_compiled_registration_packs(
             plan, product_composition, owner_bindings=owner_bindings, scope_id=scope_id,
             clock=clock, tool_options=tool_options, plugin_id=self.plugin_id, label=label,

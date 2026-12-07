@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
     _BASE_PLUGIN,
+    _BIND_BASE_REGISTRATIONS,
     CodingBasePluginAssemblyError,
     CodingBasePluginOwners,
-    _build_coding_base_owners_from_admissions,
 )
 from loushang.coding.composition.base_plugin import (
     _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
@@ -100,15 +100,7 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
     ) -> CodingBasePluginOwners:
         """Bind Tool and Command owners to the same Product admission facts."""
 
-        return _build_coding_base_owners_from_admissions(
-            plan=self.plan,
-            product_composition=self.product_composition,
-            owner_bindings=self.owner_bindings,
-            scope_id=self.plan.context.scope_id,
-            tool_contribution_id=self.tool_contribution_id,
-            clock=clock,
-            tool_options=tool_options,
-        )
+        return _BIND_BASE_REGISTRATIONS(self, clock=clock, tool_options=tool_options)
 
     def _data_base_selection(self) -> ProductDataBaseSelection:
         return ProductDataBaseSelection(
