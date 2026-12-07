@@ -111,9 +111,6 @@ class _WorkerAttemptRelease:
             return True
 
 
-_ReleaseT = TypeVar("_ReleaseT", bound=_WorkerAttemptRelease)
-
-
 def _prepare_worker_provider_binding(
     *,
     resolved: ResolvedCapabilityProvider,
@@ -132,10 +129,7 @@ def _prepare_worker_provider_binding(
     error_type: Callable[[str], RuntimeError],
     error_prefix: str,
     fingerprint_namespace: bytes,
-    release_type: type[_ReleaseT],
-) -> tuple[
-    CapabilityBundleProviderBinding, CapabilityWorkerReadOnlyFacetProxy, _ReleaseT
-]:
+) -> tuple[CapabilityBundleProviderBinding, CapabilityWorkerReadOnlyFacetProxy, _WorkerAttemptRelease]:
     """Bind approved facts; Product rechecks may perform IO at the original grant point."""
     admission_window = resolved.admission.expires_at - resolved.admission.issued_at
     last_grant_time = resolved.admission.issued_at
@@ -197,7 +191,7 @@ def _prepare_worker_provider_binding(
         graph_generation=graph_generation,
         issue_grant=issue_grant,
     )
-    release = release_type(release_attempt)
+    release = _WorkerAttemptRelease(release_attempt)
 
     def create(context: CapabilityProviderContext) -> CapabilityBundleValue:
         if (
@@ -351,7 +345,6 @@ class _PreparedWorkerProviderMethods(
     _provider_error_type: ClassVar[type[RuntimeError]]
     _provider_error_prefix: ClassVar[str]
     _provider_fingerprint_namespace: ClassVar[bytes]
-    _provider_release_type: ClassVar[type[_WorkerAttemptRelease]]
     _provider_read_inputs: ClassVar[
         Callable[
             ..., tuple[CapabilityProviderCandidateEnvelope, CapabilityWorkerBindingV1]
@@ -439,7 +432,6 @@ class _PreparedWorkerProviderMethods(
             error_type=cls._provider_error_type,
             error_prefix=cls._provider_error_prefix,
             fingerprint_namespace=cls._provider_fingerprint_namespace,
-            release_type=cls._provider_release_type,
         )
         return cast(Callable[..., Self], cls)(
             binding=graph_binding,

@@ -14,7 +14,7 @@ from loushang.harness.session._worker_provider import (
     _read_worker_provider_inputs,
 )
 from loushang.harness.session._worker_provider import (
-    _WorkerAttemptRelease as _SessionWorkerAttemptRelease,
+    _WorkerAttemptRelease as _WorkerAttemptRelease,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
@@ -29,10 +29,6 @@ from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwn
 
 
 class CodingWorkerProviderHostError(WorkerOperationError):
-    pass
-
-
-class _WorkerAttemptRelease(_SessionWorkerAttemptRelease):
     pass
 
 
@@ -65,7 +61,6 @@ class CodingPreparedWorkerProvider(
     _provider_error_type = CodingWorkerProviderHostError
     _provider_error_prefix = "coding_worker_provider"
     _provider_fingerprint_namespace = b"loushang.coding-worker-provider-binding/v1\x00"
-    _provider_release_type = _WorkerAttemptRelease
     _provider_read_inputs = staticmethod(_read_coding_worker_provider_inputs)
     _provider_read_candidate = staticmethod(
         prepare_coding_selected_worker_provider_candidate
