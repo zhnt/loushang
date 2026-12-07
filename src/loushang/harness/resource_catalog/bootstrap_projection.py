@@ -205,6 +205,7 @@ def preview_fenced_product_resources(
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (
+        capture_catalog_base_arguments,
         capture_selected_manifests,
     )
 
@@ -333,14 +334,12 @@ def preview_fenced_product_resources(
                     composition_set=composition, session_id=preview_session_id,
                 )
         else:
-            (base,) = capture((base_plugin_id,))
-            compiled_base = compile_base(
-                base, composition,
-                installation_key=base.snapshot.installation_key,
-                session_id=preview_session_id,
-                host_environment=read_host_environment(),
-                evaluated_at=evaluated_at,
+            base, arguments = capture_catalog_base_arguments(
+                capture, base_plugin_id,
+                read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
+                read_host=read_host_environment,
             )
+            compiled_base = compile_base(base, composition, **arguments)
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))

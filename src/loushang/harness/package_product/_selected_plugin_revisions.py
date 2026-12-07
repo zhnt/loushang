@@ -20,6 +20,7 @@ from typing import (
     Literal,
     Protocol,
     Self,
+    TypedDict,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 
 
@@ -968,6 +970,32 @@ def capture_selected_manifests(
     plugin_ids: Iterable[str],
 ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
     return tuple(_capture_composition_manifest(capture, plugin_id) for plugin_id in plugin_ids)
+
+
+class _SelectedCatalogBaseArguments(TypedDict):
+    installation_key: PluginInstallationKeyV1
+    evaluated_at: int
+    session_id: str
+    host_environment: HostEnvironment
+
+
+def capture_catalog_base_arguments(
+    capture: Callable[[Iterable[str]], tuple[PackageProductSelectedPluginManifestV1, ...]],
+    base_plugin_id: str,
+    *,
+    read_session_id: Callable[[], str],
+    read_time: Callable[[], int],
+    read_host: Callable[[], HostEnvironment],
+) -> tuple[PackageProductSelectedPluginManifestV1, _SelectedCatalogBaseArguments]:
+    """Bind compilation to the captured base revision and its installation key."""
+    (selected,) = capture((base_plugin_id,))
+    evaluated_at = read_time()
+    return selected, {
+        "installation_key": selected.snapshot.installation_key,
+        "evaluated_at": evaluated_at,
+        "session_id": read_session_id(),
+        "host_environment": read_host(),
+    }
 
 
 def capture_enabled_plugin_recheck(

@@ -67,6 +67,7 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     ProductAdmissionFailure,
     ProductBaseSelectionEvidence,
     ProductCatalogSelection,
+    capture_catalog_base_arguments,
     capture_catalog_base_selection,
     capture_enabled_plugin_recheck,
     capture_selected_manifests,
@@ -2817,12 +2818,14 @@ class SessionStartupCustody(
                     capture_manifests(external_ids), evaluated_at=self.clock(), session_id=self.session_id,
                 )
         else:
-            (selected,) = capture_manifests((base_plugin_id,))
-            evaluated_at = self.clock()
+            selected, arguments = capture_catalog_base_arguments(
+                capture_manifests, base_plugin_id,
+                read_session_id=lambda: self.session_id, read_time=self.clock,
+                read_host=lambda: self.workspace_startup.host,
+            )
+            evaluated_at = arguments["evaluated_at"]
             base = preparation.compile_base(
-                selected, installation_key=selected.snapshot.installation_key,
-                evaluated_at=evaluated_at, session_id=self.session_id,
-                host_environment=self.workspace_startup.host, **self.workspace_startup.base_contributions,
+                selected, **arguments, **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
 
