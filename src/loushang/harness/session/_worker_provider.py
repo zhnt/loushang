@@ -746,11 +746,8 @@ def bind_coding_pending_worker_session_inputs(
             _ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, CodingWorkerResumeSettlementBinding,
         ]
     ],
-    composition: _WorkerSessionComposition,
+    session_inputs: WorkerSessionInputPreparation,
     base_policy_type: type[_BasePolicyT],
-    bind_authority: Callable[..., _QueryAuthority],
-    facet_id: str,
-    prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs],
     receipt_owner_type: type[_ReceiptOwnerT],
     pending_launch_type: type[_PendingLaunchT],
     error_type: type[RuntimeError],
@@ -768,6 +765,7 @@ def bind_coding_pending_worker_session_inputs(
         else None
     )
     windows = windows_owner is not None
+    composition = session_inputs.worker_composition
     platform_tag = "windows-" if windows else ""
     label = "Windows Worker" if windows else "Coding Worker"
     policy = PendingWorkerSessionPolicy(
@@ -782,9 +780,9 @@ def bind_coding_pending_worker_session_inputs(
         definition=composition.worker_definition,
         expected_provider_owner=composition.make_provider_owner,
         base_policy_type=base_policy_type,
-        bind_authority=bind_authority,
-        facet_id=facet_id,
-        prepare_session_inputs=prepare_session_inputs,
+        bind_authority=session_inputs.bind_authority,
+        facet_id=session_inputs.facet_id,
+        prepare_session_inputs=session_inputs.prepare,
         resume_settlement_type=CodingWorkerResumeSettlementBinding,
         parent_failure=_parent_failure,
         receipt_owner_type=receipt_owner_type,
@@ -895,165 +893,173 @@ class _PendingWorkerSessionInputs(
         )
 
 
-def _prepare_worker_session_inputs(
-    *,
-    resolved_providers: ResolvedCapabilityProviderSet,
-    provider_owner: CapabilityProviderOwnerAuthority,
-    receipt_owner: _SelectedWorkerManifestOwner,
-    receipt: ProductWorkerActivationReceiptV1,
-    capability_authority: _QueryAuthority | None,
-    adapter: CapabilityQueryWorkerAdapter | None,
-    worker_admission: CapabilityWorkerAdmissionV1,
-    evaluated_at: int,
-    clock: Callable[[], int],
-    release_attempt: Callable[[], Awaitable[None]] | None,
-    base_policy_binding: _BasePolicyGuard | None = None,
-    deferred_prepare: Callable[
-        [int], Awaitable[PreparedSessionWorkerCapabilityComponent]
-    ]
-    | None = None,
-    worker_composition: _WorkerSessionComposition,
-    prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent],
-    receipt_owner_types: tuple[type[object], ...],
-    capability_authority_type: type[object],
-    invalid_inputs_message: str,
-) -> SessionCapabilityCompositionInputs:
-    """Rejoin exact Worker facts and compile the existing Session request."""
-    if (
-        not isinstance(resolved_providers, ResolvedCapabilityProviderSet)
-        or not isinstance(provider_owner, CapabilityProviderOwnerAuthority)
-        or type(receipt_owner) not in receipt_owner_types
-        or (not isinstance(receipt, ProductWorkerActivationReceiptV1))
-        or (not isinstance(worker_admission, CapabilityWorkerAdmissionV1))
-        or (type(evaluated_at) is not int)
-        or (evaluated_at < 0)
-        or (not callable(clock))
-        or (
-            deferred_prepare is None
-            and (
-                not isinstance(capability_authority, capability_authority_type)
-                or not isinstance(adapter, CapabilityQueryWorkerAdapter)
-                or (not callable(release_attempt))
-            )
-        )
-        or (
-            deferred_prepare is not None
-            and (
-                not callable(deferred_prepare)
-                or capability_authority is not None
-                or adapter is not None
-                or (release_attempt is not None)
-            )
-        )
-    ):
-        raise TypeError(invalid_inputs_message)
-    if (
-        len(resolved_providers.entries) != 1
-        or resolved_providers.roots != (resolved_providers.entries[0].capability_id,)
-        or resolved_providers.prebound_providers
-        or resolved_providers.optional_decisions
-    ):
-        raise worker_composition._failure("session_provider_closure_invalid")
-    resolved = resolved_providers.entries[0]
-    spec = resolved.binding_spec
-    if not isinstance(spec, CapabilityWorkerProviderBindingSpec):
-        raise worker_composition._failure("session_provider_not_worker")
-    candidate = worker_composition.read_candidate(
-        receipt_owner=receipt_owner,
-        receipt=receipt,
-        definition=resolved.definition,
-        provider=resolved.provider,
-        base_policy_binding=base_policy_binding,
-    )
-    owner_snapshot = provider_owner.snapshot()
-    selected = receipt_owner.current_selected_manifest(receipt)
-    trust = selected.source_trust_snapshot
-    if (
-        candidate != resolved.admission.candidate
-        or candidate.binding_spec != spec
-        or owner_snapshot.capability_id != resolved.capability_id
-        or (owner_snapshot.policy_revision != resolved.admission.owner_policy_revision)
-        or (owner_snapshot.revocation_epoch != resolved.admission.revocation_epoch)
-        or (trust is None)
-        or (not trust.trusted)
-        or (trust.plugin_id != spec.plugin_id)
-        or (trust.package_source_identity != candidate.package_source_identity)
-        or (trust.source_trust_class != candidate.source_trust_class)
-        or (
-            trust.source_trust_policy_revision != candidate.source_trust_policy_revision
-        )
-        or (
-            not resolved.admission.issued_at
-            <= evaluated_at
-            < resolved.admission.expires_at
-        )
-        or (adapter is not None and adapter.admission != worker_admission)
-        or (resolved_providers.product_id != receipt.policy.product_id)
-        or (
-            resolved_providers.product_policy_revision
-            != candidate.product_policy_revision
-        )
-        or (resolved_providers.evaluated_at != evaluated_at)
-    ):
-        raise worker_composition._failure("session_selection_stale")
-    host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
-    worker_definition = worker_composition.worker_definition
-    if resolved.capability_id == worker_definition.capability_id:
-        if (
-            resolved.definition != worker_definition
-            or provider_owner.policy != worker_composition.make_provider_owner().policy
-        ):
-            raise worker_composition._failure("query_owner_contract_mismatch")
-        host_consumer_requirements = (worker_composition.worker_requirement,)
-    composition = ProductCompositionCompiler().compile(
-        authority_context=ProductCompositionAuthorityContext(
-            product_id=receipt.policy.product_id,
-            scope_id=candidate.scope_id,
-            product_policy_revision=candidate.product_policy_revision,
-            evaluated_at=evaluated_at,
-            owner_snapshots=(),
-            trust_snapshots=(trust,),
-        ),
-        mandatory_roots=(
-            MODEL_INPUT_CAPABILITY_DEFINITION.capability_id,
-            resolved.capability_id,
-        ),
-        admissions=(),
-        definitions=(MODEL_INPUT_CAPABILITY_DEFINITION, resolved.definition),
-        optional_choices=(),
-    )
+@dataclass(frozen=True, slots=True)
+class WorkerSessionInputPreparation:
+    """Compile an exact Worker selection through one Product's Provider policy."""
 
-    async def prepare(graph_generation: int):
-        if deferred_prepare is not None:
-            return await deferred_prepare(graph_generation)
-        assert capability_authority is not None
-        assert adapter is not None
-        assert release_attempt is not None
-        return prepare_binding(
-            resolved=resolved,
+    worker_composition: _WorkerSessionComposition
+    prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent]
+    receipt_owner_types: tuple[type[object], ...]
+    capability_authority_type: type[object]
+    bind_authority: Callable[..., _QueryAuthority]
+    facet_id: str
+    invalid_inputs_message: str
+
+    def prepare(
+        self,
+        *,
+        resolved_providers: ResolvedCapabilityProviderSet,
+        provider_owner: CapabilityProviderOwnerAuthority,
+        receipt_owner: _SelectedWorkerManifestOwner,
+        receipt: ProductWorkerActivationReceiptV1,
+        capability_authority: _QueryAuthority | None,
+        adapter: CapabilityQueryWorkerAdapter | None,
+        worker_admission: CapabilityWorkerAdmissionV1,
+        evaluated_at: int,
+        clock: Callable[[], int],
+        release_attempt: Callable[[], Awaitable[None]] | None,
+        base_policy_binding: _BasePolicyGuard | None = None,
+        deferred_prepare: Callable[
+            [int], Awaitable[PreparedSessionWorkerCapabilityComponent]
+        ]
+        | None = None,
+    ) -> SessionCapabilityCompositionInputs:
+        """Rejoin exact Worker facts and compile the existing Session request."""
+        if (
+            not isinstance(resolved_providers, ResolvedCapabilityProviderSet)
+            or not isinstance(provider_owner, CapabilityProviderOwnerAuthority)
+            or type(receipt_owner) not in self.receipt_owner_types
+            or (not isinstance(receipt, ProductWorkerActivationReceiptV1))
+            or (not isinstance(worker_admission, CapabilityWorkerAdmissionV1))
+            or (type(evaluated_at) is not int)
+            or (evaluated_at < 0)
+            or (not callable(clock))
+            or (
+                deferred_prepare is None
+                and (
+                    not isinstance(capability_authority, self.capability_authority_type)
+                    or not isinstance(adapter, CapabilityQueryWorkerAdapter)
+                    or (not callable(release_attempt))
+                )
+            )
+            or (
+                deferred_prepare is not None
+                and (
+                    not callable(deferred_prepare)
+                    or capability_authority is not None
+                    or adapter is not None
+                    or (release_attempt is not None)
+                )
+            )
+        ):
+            raise TypeError(self.invalid_inputs_message)
+        if (
+            len(resolved_providers.entries) != 1
+            or resolved_providers.roots != (resolved_providers.entries[0].capability_id,)
+            or resolved_providers.prebound_providers
+            or resolved_providers.optional_decisions
+        ):
+            raise self.worker_composition._failure("session_provider_closure_invalid")
+        resolved = resolved_providers.entries[0]
+        spec = resolved.binding_spec
+        if not isinstance(spec, CapabilityWorkerProviderBindingSpec):
+            raise self.worker_composition._failure("session_provider_not_worker")
+        candidate = self.worker_composition.read_candidate(
             receipt_owner=receipt_owner,
             receipt=receipt,
-            capability_authority=capability_authority,
-            adapter=adapter,
-            worker_admission=worker_admission,
-            graph_generation=graph_generation,
-            clock=clock,
-            release_attempt=release_attempt,
+            definition=resolved.definition,
+            provider=resolved.provider,
             base_policy_binding=base_policy_binding,
         )
-
-    return SessionCapabilityCompositionInputs(
-        product_composition=composition,
-        resolved_providers=resolved_providers,
-        host_consumer_requirements=host_consumer_requirements,
-        component_requests=(
-            SessionCapabilityWorkerComponentRequest(
-                resolved=resolved,
-                owner_snapshot=owner_snapshot,
-                trust_snapshot=trust,
-                receipt_fingerprint=receipt.fingerprint,
-                worker_admission_fingerprint=worker_admission.fingerprint,
-                prepare=prepare,
+        owner_snapshot = provider_owner.snapshot()
+        selected = receipt_owner.current_selected_manifest(receipt)
+        trust = selected.source_trust_snapshot
+        if (
+            candidate != resolved.admission.candidate
+            or candidate.binding_spec != spec
+            or owner_snapshot.capability_id != resolved.capability_id
+            or (owner_snapshot.policy_revision != resolved.admission.owner_policy_revision)
+            or (owner_snapshot.revocation_epoch != resolved.admission.revocation_epoch)
+            or (trust is None)
+            or (not trust.trusted)
+            or (trust.plugin_id != spec.plugin_id)
+            or (trust.package_source_identity != candidate.package_source_identity)
+            or (trust.source_trust_class != candidate.source_trust_class)
+            or (
+                trust.source_trust_policy_revision != candidate.source_trust_policy_revision
+            )
+            or (
+                not resolved.admission.issued_at
+                <= evaluated_at
+                < resolved.admission.expires_at
+            )
+            or (adapter is not None and adapter.admission != worker_admission)
+            or (resolved_providers.product_id != receipt.policy.product_id)
+            or (
+                resolved_providers.product_policy_revision
+                != candidate.product_policy_revision
+            )
+            or (resolved_providers.evaluated_at != evaluated_at)
+        ):
+            raise self.worker_composition._failure("session_selection_stale")
+        host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
+        worker_definition = self.worker_composition.worker_definition
+        if resolved.capability_id == worker_definition.capability_id:
+            if (
+                resolved.definition != worker_definition
+                or provider_owner.policy != self.worker_composition.make_provider_owner().policy
+            ):
+                raise self.worker_composition._failure("query_owner_contract_mismatch")
+            host_consumer_requirements = (self.worker_composition.worker_requirement,)
+        composition = ProductCompositionCompiler().compile(
+            authority_context=ProductCompositionAuthorityContext(
+                product_id=receipt.policy.product_id,
+                scope_id=candidate.scope_id,
+                product_policy_revision=candidate.product_policy_revision,
+                evaluated_at=evaluated_at,
+                owner_snapshots=(),
+                trust_snapshots=(trust,),
             ),
-        ),
-    )
+            mandatory_roots=(
+                MODEL_INPUT_CAPABILITY_DEFINITION.capability_id,
+                resolved.capability_id,
+            ),
+            admissions=(),
+            definitions=(MODEL_INPUT_CAPABILITY_DEFINITION, resolved.definition),
+            optional_choices=(),
+        )
+
+        async def prepare(graph_generation: int):
+            if deferred_prepare is not None:
+                return await deferred_prepare(graph_generation)
+            assert capability_authority is not None
+            assert adapter is not None
+            assert release_attempt is not None
+            return self.prepare_binding(
+                resolved=resolved,
+                receipt_owner=receipt_owner,
+                receipt=receipt,
+                capability_authority=capability_authority,
+                adapter=adapter,
+                worker_admission=worker_admission,
+                graph_generation=graph_generation,
+                clock=clock,
+                release_attempt=release_attempt,
+                base_policy_binding=base_policy_binding,
+            )
+
+        return SessionCapabilityCompositionInputs(
+            product_composition=composition,
+            resolved_providers=resolved_providers,
+            host_consumer_requirements=host_consumer_requirements,
+            component_requests=(
+                SessionCapabilityWorkerComponentRequest(
+                    resolved=resolved,
+                    owner_snapshot=owner_snapshot,
+                    trust_snapshot=trust,
+                    receipt_fingerprint=receipt.fingerprint,
+                    worker_admission_fingerprint=worker_admission.fingerprint,
+                    prepare=prepare,
+                ),
+            ),
+        )

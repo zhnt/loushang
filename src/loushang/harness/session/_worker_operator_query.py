@@ -44,8 +44,8 @@ from loushang.harness.worker.supervisor import WorkerSupervisor
 from loushang.hosting.runtime import create_child_session_host
 
 from ._worker_provider import (
+    WorkerSessionInputPreparation,
     _admit_worker_query_adapter,
-    _QueryAuthority,
     _selected_query_worker_binding,
 )
 from .agent_product import (
@@ -53,14 +53,11 @@ from .agent_product import (
     _create_query_only_session,
     capture_worker_symbol_consumer,
 )
-from .capability_composition_inputs import SessionCapabilityCompositionInputs
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PosixLocalWheelProductSessionOwner,
     )
-
-    from .product_composition_assembly import _WorkerSessionComposition
 
 _PayloadT = TypeVar("_PayloadT")
 _NativeT = TypeVar("_NativeT")
@@ -88,7 +85,6 @@ class _OperatorLaunchSource(
 async def _query_selected_worker_once(
     *,
     product: PosixLocalWheelProductSessionOwner,
-    product_id: str,
     workspace: Path,
     session_file: Path,
     transcript_type: type[_TranscriptT],
@@ -97,11 +93,8 @@ async def _query_selected_worker_once(
     validate_symbol: Callable[[str], str],
     invalid_product: str,
     plugin_id: str,
-    composition: _WorkerSessionComposition,
-    bind_authority: Callable[..., _QueryAuthority],
-    facet_id: str,
+    session_inputs: WorkerSessionInputPreparation,
     consumer_type: type[_WorkerSymbolFacetConsumer],
-    prepare_inputs: Callable[..., SessionCapabilityCompositionInputs],
     clock: Callable[[], int],
     eligibility_duration: int,
     admission_duration: int,
@@ -116,6 +109,8 @@ async def _query_selected_worker_once(
 
     if not isinstance(product, PosixLocalWheelProductSessionOwner):
         raise TypeError(invalid_product)
+    composition = session_inputs.worker_composition
+    product_id = composition.product_id
     try:
         symbol = validate_symbol(symbol)
     except ValueError as exc:
@@ -204,7 +199,7 @@ async def _query_selected_worker_once(
                     correlation_id=correlation_id,
                 )
                 owner = composition.make_provider_owner()
-                authority = bind_authority(
+                authority = session_inputs.bind_authority(
                     receipt_owner=source,
                     receipt=receipt,
                     request=request,
@@ -217,7 +212,7 @@ async def _query_selected_worker_once(
                     supervisor=active_supervisor,
                     authority=authority,
                     capability_id=composition.worker_definition.capability_id,
-                    facet_id=facet_id,
+                    facet_id=session_inputs.facet_id,
                     failure=failure,
                     descriptor_mismatch=error_prefix + "_contract_mismatch",
                 )
@@ -235,7 +230,7 @@ async def _query_selected_worker_once(
                     eligibility_duration=eligibility_duration,
                     admission_duration=admission_duration,
                 )
-                inputs = prepare_inputs(
+                inputs = session_inputs.prepare(
                     resolved_providers=resolved,
                     provider_owner=owner,
                     receipt_owner=source,

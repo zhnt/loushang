@@ -19,13 +19,11 @@ from loushang.harness.worker.contracts import (
 )
 
 from .product_worker_query_consumer import (
-    CODING_WORKER_QUERY_FACET_ID,
     CodingWorkerQueryCapabilityConsumer,
     validate_coding_worker_query_symbol,
 )
 from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
 
-_QUERY_PRODUCT_ID = "coding"
 _QUERY_ERROR_PREFIX = "coding_worker_query"
 _QUERY_CORRELATION_ID = "coding-product-worker-query"
 _QUERY_CLEANUP_NOTE = "Coding Worker query C5 cleanup also failed: "
@@ -45,17 +43,12 @@ async def query_coding_product_worker(
 ) -> str:
     """Consume one bounded query from an installed Worker in a real Product Session."""
 
-    from .product_worker_capability import (
-        CodingProductWorkerCapabilityAuthority,
-    )
     from .product_worker_session_composition import (
-        _WORKER_SESSION_COMPOSITION,
-        prepare_coding_product_worker_session_inputs,
+        _WORKER_SESSION_INPUT_PREPARATION,
     )
 
     return await _query_selected_worker_once(
         product=product,
-        product_id=_QUERY_PRODUCT_ID,
         workspace=workspace,
         session_file=session_file,
         transcript_type=SessionManager,
@@ -64,11 +57,8 @@ async def query_coding_product_worker(
         validate_symbol=validate_coding_worker_query_symbol,
         invalid_product="Coding Worker query requires a POSIX Product owner",
         plugin_id=plugin_id,
-        composition=_WORKER_SESSION_COMPOSITION,
-        bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
-        facet_id=CODING_WORKER_QUERY_FACET_ID,
+        session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
         consumer_type=CodingWorkerQueryCapabilityConsumer,
-        prepare_inputs=prepare_coding_product_worker_session_inputs,
         clock=lambda: int(time.time()),
         eligibility_duration=300,
         admission_duration=180,
