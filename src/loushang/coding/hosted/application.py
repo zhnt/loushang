@@ -295,33 +295,14 @@ async def _create_coding_scoped_work_application(
     )
 
 
-def _coding_hosted_resolver(
-    request: CodingForegroundHostedApplicationRequestV1,
-    runtime: AppHostRuntimeV1,
-    foreground_work: bool,
-) -> CodingAppHostHostedSessionResolverV1:
-    return CodingAppHostHostedSessionResolverV1(
-        runtime=runtime,
-        sessions=request.sessions,
-        profile_id=request.profile_id,
-        operation_id_factory=request.operation_id_factory,
-        admitted_scopes=request.admitted_scopes,
-        execution=request.execution is not None,
-        method=request.method if foreground_work else None,
-        goal=request.goal if foreground_work else None,
-        managed_selection=request.managed_selection,
-    )
-
 
 _FOREGROUND_BINDING = _ForegroundApplicationBinding(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
     load_sessions=_MANAGED_CATALOG.load,
-    make_product_factory=lambda request: CodingForegroundProductFactoryV1(
-        request.session_factory, session_owner=request.session_owner,
-    ),
+    product_factory_type=CodingForegroundProductFactoryV1,
     make_profile=CodingHostedProfileFactoryV1,
-    make_resolver=_coding_hosted_resolver,
+    resolver_type=CodingAppHostHostedSessionResolverV1,
     cleanup_failure="coding_foreground_cleanup_incomplete",
 )
 

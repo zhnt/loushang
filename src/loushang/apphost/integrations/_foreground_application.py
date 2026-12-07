@@ -281,6 +281,15 @@ class _ForegroundApplicationInput:
         @property
         def managed_mux(self) -> ManagedMuxServiceBindingV1 | None: ...
 
+        @property
+        def method(self) -> object: ...
+
+        @property
+        def goal(self) -> object: ...
+
+        @property
+        def managed_selection(self) -> bool: ...
+
     def _require_scoped_work_configuration(
         self, *, method: object, method_type: type[object],
         goal: object, goal_type: type[object],
@@ -447,12 +456,13 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
     product_id: str
     product_label: str
     load_sessions: Callable[[SessionIdentityCatalogPortV1], Awaitable[None]]
-    make_product_factory: Callable[[_InstalledRequestT], _ForegroundProductOwner]
+    product_factory_type: Callable[..., _ForegroundProductOwner]
     make_profile: Callable[[str], ProfileFactoryV1]
-    make_resolver: Callable[
-        [_InstalledRequestT, AppHostRuntimeV1, bool], HostedSessionResolverV1
-    ]
+    resolver_type: Callable[..., HostedSessionResolverV1]
     cleanup_failure: str
+
+    def make_product_factory(self, request: _InstalledRequestT) -> _ForegroundProductOwner:
+        return self.product_factory_type(request.session_factory, session_owner=request.session_owner)
 
     def catalog_input(
         self, request: _InstalledRequestT, product_factory: _ForegroundProductOwner,
@@ -470,7 +480,13 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
         return request._foreground_application_request(
             product_id=self.product_id,
             runtime=runtime,
-            resolver=self.make_resolver(request, runtime, foreground_work),
+            resolver=self.resolver_type(
+                runtime=runtime, sessions=request.sessions, profile_id=request.profile_id,
+                operation_id_factory=request.operation_id_factory, admitted_scopes=request.admitted_scopes,
+                execution=request.execution is not None, managed_selection=request.managed_selection,
+                method=request.method if foreground_work else None,
+                goal=request.goal if foreground_work else None,
+            ),
             product_owner=product_factory,
         )
 
