@@ -85,6 +85,12 @@ from loushang.harness.plugin_authoring.provider_admission import (
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
 )
+from loushang.harness.resource_catalog.product_snapshot_source import (
+    ProductSelectedResourceInput,
+    project_base_resource_inputs,
+    read_captured_resource_body,
+    validate_base_resource_selection,
+)
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
@@ -3305,6 +3311,9 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     """The compiled Store base, its host selection and its admitted Tool and Resource inputs."""
 
     __slots__ = ()
+    _base_resource_plugin_id: ClassVar[str]
+    _base_resource_changed_authority: ClassVar[str]
+    _maximum_resource_read_bytes: ClassVar[int]
     plan: PluginSelectionPlanV2
     product_composition: ProductCompositionCompilation
     owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
@@ -3327,11 +3336,13 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     @classmethod
     def from_selected_store(
         cls, policy: ProductBasePluginPolicy, selected: PackageProductSelectedPluginManifestV1,
-        plan: PluginSelectionPlanV2, *, host_environment: HostEnvironment,
-        tool_contribution_id: str | None, tool_names: tuple[str, ...], evaluated_at: int,
+        *, prepare_plan: Callable[[], tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]],
+        host_environment: HostEnvironment, evaluated_at: int,
         prepare_candidate: SelectedProductDataCandidatePreparer,
         incomplete: Callable[[], Exception], capture_bodies: _CaptureResourceBodies[_BodyT],
     ) -> Self:
+        """Keep the admitted plan and its captured resources in one Store compilation."""
+        plan, tool_contribution_id, tool_names = prepare_plan()
         composition, owners, bodies = policy.compile_store_resources(
             selected, plan, evaluated_at=evaluated_at, prepare_candidate=prepare_candidate,
             incomplete=incomplete, capture_bodies=capture_bodies,
@@ -3342,9 +3353,29 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
             tool_contribution_id=tool_contribution_id, tool_names=tool_names, resource_bodies=bodies,
         )
 
-    @abstractmethod
     def __post_init__(self) -> None:
-        """Apply the Product's admission policy to the completed Store selection."""
+        validate_base_resource_selection(
+            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
+            base_plugin_id=self._base_resource_plugin_id,
+            changed_authority=self._base_resource_changed_authority,
+        )
+
+    @staticmethod
+    @abstractmethod
+    def _resource_body_unavailable() -> Exception:
+        """Return the Product-specific error for an absent or oversized admission."""
+
+    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
+        """Read only one admitted body from the immutable Product root capture."""
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            maximum_bytes=self._maximum_resource_read_bytes,
+            unavailable=self._resource_body_unavailable,
+        )
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        """Pair captured bytes with their exact Product owner admissions."""
+        return project_base_resource_inputs(self, self.resource_bodies)
 
 
 class _CaptureResourceBodies(Protocol[_BodyCo]):

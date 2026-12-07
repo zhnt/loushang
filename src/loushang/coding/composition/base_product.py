@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
@@ -43,10 +44,6 @@ from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
-    ProductSelectedResourceInput,
-    project_base_resource_inputs,
-    read_captured_resource_body,
-    validate_base_resource_selection,
 )
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,
@@ -84,27 +81,16 @@ class CodingBaseProductResourceBody(CapturedProductResourceBody):
 class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...] = field(repr=False)
 
-    def __post_init__(self) -> None:
-        validate_base_resource_selection(
-            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
-            base_plugin_id=CODING_BASE_PLUGIN_ID,
-            changed_authority="Product Coding base changed owner authority facts",
-        )
+    _base_resource_plugin_id = CODING_BASE_PLUGIN_ID
+    _base_resource_changed_authority = "Product Coding base changed owner authority facts"
+    _maximum_resource_read_bytes = 16 * 1024 * 1024
 
-    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
-        """Read only one admitted body from the immutable Product root capture."""
-        return read_captured_resource_body(
-            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
-            maximum_bytes=16 * 1024 * 1024,
-            unavailable=lambda: CodingBasePluginAssemblyError(
-                "Product Resource body is unavailable under this owner admission",
-                code="coding_base_product_resource_unavailable",
-            ),
+    @staticmethod
+    def _resource_body_unavailable() -> CodingBasePluginAssemblyError:
+        return CodingBasePluginAssemblyError(
+            "Product Resource body is unavailable under this owner admission",
+            code="coding_base_product_resource_unavailable",
         )
-
-    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
-        """Pair captured bytes with their exact Product owner admissions."""
-        return project_base_resource_inputs(self, self.resource_bodies)
 
     def build_owners(
         self,
@@ -159,20 +145,17 @@ def compile_coding_base_product_selection(
 ) -> CodingBaseProductCompilation:
     """Admit Product-selected declarations without a peer publication handle."""
 
-    plan, tool_id, tool_names = prepare_coding_base_product_plan(
-        selected,
-        composition_set,
-        installation_key=installation_key,
-        session_id=session_id,
-        host_environment=host_environment,
-        include_tool_contribution=include_tool_contribution,
-        include_tool_claim_prompt=include_tool_claim_prompt,
-        include_skill_contribution=include_skill_contribution,
-        include_command_contribution=include_command_contribution,
-    )
     return CodingBaseProductCompilation.from_selected_store(
-        _BASE_PLUGIN, selected, plan, host_environment=host_environment,
-        tool_contribution_id=tool_id, tool_names=tool_names,
+        _BASE_PLUGIN, selected, host_environment=host_environment,
+        prepare_plan=partial(
+            prepare_coding_base_product_plan, selected, composition_set,
+            installation_key=installation_key, session_id=session_id,
+            host_environment=host_environment,
+            include_tool_contribution=include_tool_contribution,
+            include_tool_claim_prompt=include_tool_claim_prompt,
+            include_skill_contribution=include_skill_contribution,
+            include_command_contribution=include_command_contribution,
+        ),
         prepare_candidate=_candidate,
         capture_bodies=_resource_bodies,
         evaluated_at=evaluated_at,
