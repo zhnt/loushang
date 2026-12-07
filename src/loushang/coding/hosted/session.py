@@ -147,7 +147,6 @@ class CodingRealHostedSessionFactoryV1:
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._session_system_prompt = session_system_prompt
         self._construction = HostedCandidateConstruction(
             CodingHostedCatalogError,
             lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
@@ -162,6 +161,7 @@ class CodingRealHostedSessionFactoryV1:
             runtime_factory=package_product_runtime_factory_for_session,
             stream_fn=stream_fn,
             output_capture_factory=output_capture_factory,
+            system_prompt=session_system_prompt,
         )
         self._bind_resume = partial(self._construction.bind_resume, self._load_resume_binding)
 
@@ -182,7 +182,6 @@ class CodingRealHostedSessionFactoryV1:
             opaque_session_binding, binding_key,
             writable_type=CodingHostedCandidateBindingV1,
             history_type=CodingHostedHistoryCandidateBindingV1,
-            default_runtime_factory=self._construction.runtime_selection.factory_for_session,
             acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
             construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
             build_resume=self._bind_resume, build_writable=self._build_writable,
@@ -198,14 +197,7 @@ class CodingRealHostedSessionFactoryV1:
     def _build_writable(
         self, opened: _HostedWritableSessionInputs[SessionManager],
     ) -> AgentSession:
-        return create_agent_session(
-            **opened,
-            stream_fn=self._construction.stream_fn,
-            active_tool_names=self._construction.active_tools,
-            system_prompt=self._session_system_prompt,
-            output_capture_factory=self._construction.output_capture_factory,
-            composition_set=resolve_coding_composition_set(),
-        )
+        return create_agent_session(**opened, composition_set=resolve_coding_composition_set())
 
 
 __all__ = [
