@@ -107,6 +107,7 @@ from loushang.harness.workspace.hosted import HostedWorkspace
 from loushang.harness.workspace.inspection import inspect_workspace
 
 if TYPE_CHECKING:
+    from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
     from loushang.apphost.integrations.resource_access import HostedResourceAccess
     from loushang.apphost.integrations.session_control import SessionModelsV1
@@ -127,6 +128,7 @@ if TYPE_CHECKING:
         _ResumeWriterHistory,
         _SourcedResumeHistory,
     )
+    from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -899,7 +901,7 @@ class _HostedRuntimeSelection(Protocol):
 _HostedRuntimeSelectionT = TypeVar("_HostedRuntimeSelectionT", bound=_HostedRuntimeSelection)
 
 
-class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
+class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT, _HostedScopeT, _HostedWorkspaceT, ManagerT]):
     """Fence new candidate construction before settling its runtime selection."""
 
     def __init__(
@@ -914,6 +916,10 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         tools: list[ToolDefinition] | None,
         model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
+        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
+        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
+        stream_fn: StreamFn | None,
+        output_capture_factory: ExecCaptureFactory | None,
     ) -> None:
         from .resource_tools import hosted_tool_selected
 
@@ -921,6 +927,10 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         self.active_tools = active_tools
         self.tools = tools
         self.model = model
+        self.stream_fn = stream_fn
+        self.output_capture_factory = output_capture_factory
+        self._workspace_environment = workspace_environment
+        self._runtime_factory = runtime_factory
         self._allowed_tools = allowed_tools
         self._tool_policy = tool_policy
         self._services_factory = services_factory
@@ -939,6 +949,29 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         if not self._accepting:
             raise self._error()
 
+    def bind_resume(
+        self,
+        load_binding: Callable[[], Callable[..., _BackgroundResumeBindingT]],
+        source: _HostedResumeConstructionSource,
+        workspace: _HostedWorkspaceOpening[_HostedWorkspaceT],
+        open_services: Callable[[], BootstrapServices],
+    ) -> _BackgroundResumeBindingT:
+        """Construct a detached binding using this owner's admitted workspace and settings."""
+        binding = load_binding()
+        return binding(
+            source,
+            services=open_services(),
+            model=self.model,
+            stream_fn=self.stream_fn,
+            tools=self.tools,
+            resource_tools=workspace.resource_tools,
+            hosted_workspace=workspace.attached,
+            workspace_policy=workspace.policy,
+            user_choice_enabled=workspace.user_choice_enabled,
+            output_capture_factory=self.output_capture_factory,
+            product_owner_selection=self.runtime_selection,
+        )
+
     async def open(
         self,
         opaque_binding: object,
@@ -946,8 +979,6 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         *,
         writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
         history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
-        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
-        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
         acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
         construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
@@ -968,7 +999,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
             return candidate.take_binding()
         workspace = await prepare_hosted_workspace_opening(
-            cast(_HostedScopeT, candidate.record.scope), workspace_environment,
+            cast(_HostedScopeT, candidate.record.scope), self._workspace_environment,
             active_tools=self.active_tools, allowed_tools=self._allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._tool_policy,
         )
@@ -996,7 +1027,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         return await writable.construct_hosted_session(
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             services_factory=self._services_factory,
-            runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
+            runtime_factory=self._runtime_factory, default_runtime_factory=default_runtime_factory,
             acquire_runtime_factory=acquire_runtime_factory, construct_ordinary=construct_ordinary,
             build=build_writable, project=publish_writable,
         )

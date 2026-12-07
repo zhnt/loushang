@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
-    _HostedWorkspaceOpening,
     _HostedWritableSessionInputs,
 )
 from loushang.apphost.integrations._session_projection import (
@@ -37,7 +37,6 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
-    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
@@ -148,13 +147,7 @@ class CodingRealHostedSessionFactoryV1:
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._workspace_environment = workspace_environment
-        self._stream_fn = stream_fn
         self._session_system_prompt = session_system_prompt
-        self._output_capture_factory = output_capture_factory
-        self._package_product_runtime_factory_for_session = (
-            package_product_runtime_factory_for_session
-        )
         self._construction = HostedCandidateConstruction(
             CodingHostedCatalogError,
             lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
@@ -165,7 +158,12 @@ class CodingRealHostedSessionFactoryV1:
             tools=tools,
             model=model,
             services_factory=services_factory,
+            workspace_environment=workspace_environment,
+            runtime_factory=package_product_runtime_factory_for_session,
+            stream_fn=stream_fn,
+            output_capture_factory=output_capture_factory,
         )
+        self._bind_resume = partial(self._construction.bind_resume, self._load_resume_binding)
 
     async def close(self) -> None:
         self._construction.close()
@@ -184,8 +182,6 @@ class CodingRealHostedSessionFactoryV1:
             opaque_session_binding, binding_key,
             writable_type=CodingHostedCandidateBindingV1,
             history_type=CodingHostedHistoryCandidateBindingV1,
-            workspace_environment=self._workspace_environment,
-            runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._construction.runtime_selection.factory_for_session,
             acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
             construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
@@ -193,36 +189,21 @@ class CodingRealHostedSessionFactoryV1:
             project_writable=CodingRealHostedSessionV1,
         )
 
-    def _bind_resume(
-        self, source: CodingHostedResumeSourceV1,
-        workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
-        open_services: Callable[[], BootstrapServices],
-    ) -> CodingDeferredHostedSessionV1:
+    @staticmethod
+    def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
         from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
-        return CodingDeferredHostedSessionV1(
-            source,
-            services=open_services(),
-            model=self._construction.model,
-            stream_fn=self._stream_fn,
-            tools=self._construction.tools,
-            resource_tools=workspace.resource_tools,
-            hosted_workspace=workspace.attached,
-            workspace_policy=workspace.policy,
-            user_choice_enabled=workspace.user_choice_enabled,
-            output_capture_factory=self._output_capture_factory,
-            product_owner_selection=self._construction.runtime_selection,
-        )
+        return CodingDeferredHostedSessionV1
 
     def _build_writable(
         self, opened: _HostedWritableSessionInputs[SessionManager],
     ) -> AgentSession:
         return create_agent_session(
             **opened,
-            stream_fn=self._stream_fn,
+            stream_fn=self._construction.stream_fn,
             active_tool_names=self._construction.active_tools,
             system_prompt=self._session_system_prompt,
-            output_capture_factory=self._output_capture_factory,
+            output_capture_factory=self._construction.output_capture_factory,
             composition_set=resolve_coding_composition_set(),
         )
 
