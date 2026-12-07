@@ -215,6 +215,13 @@ def test_foundation_does_not_own_harness_resource_policy() -> None:
 
 def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None:
     harness_root = Path("src/loushang/harness")
+    sdk_import_owner = harness_root / "session" / "model_selection.py"
+    sdk_import_contract = {
+        "loushang.ai.sdk_import",
+        "loushang.ai.sdk_import.builtin_sdk_for_model",
+        "loushang.ai.sdk_import.is_sdk_loaded",
+        "loushang.ai.sdk_import.load_sdk_symbols",
+    }
     profile_allowlists = {
         harness_root / "plugin_authoring" / "_offline_smoke.py": (
             "loushang.ai.model",
@@ -301,6 +308,8 @@ def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None
             (),
         )
         for imported in _absolute_imports(path):
+            if path == sdk_import_owner and imported in sdk_import_contract:
+                continue
             is_ai_import = _matches_any(imported, ("loushang.ai",))
             is_profile_agent_import = bool(allowed_prefixes) and _matches_any(
                 imported, ("loushang.agent",)
