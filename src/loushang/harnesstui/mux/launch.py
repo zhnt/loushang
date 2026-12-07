@@ -38,6 +38,7 @@ def bind_mux_connection_shell(
 ) -> Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1]:
     """Bind terminal presentation to a borrowed local or managed connection."""
     from ..conversation.theme import terminal_transcript_theme
+    from .shell import HostedMuxShellV1
 
     def build(
         connection: _MuxShellConnection, selector: MuxSelectorV1, scopes: _MuxScopes,
@@ -60,6 +61,7 @@ def bind_foreground_mux_shell(
 ) -> Callable[[AppServicePortV1, MuxSpaceV1, SessionDiscoveryPortV1], HostedMuxShellV1]:
     """Bind the selected mux by id before the foreground terminal takes over."""
     from ..conversation.theme import terminal_transcript_theme
+    from .shell import HostedMuxShellV1
 
     def build(
         client: AppServicePortV1, selected: MuxSpaceV1, discovery: SessionDiscoveryPortV1,
