@@ -57,9 +57,6 @@ from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_PRODUCT_ID,
 )
-from loushang.coding.composition.product_capability_plugins import (
-    CodingBuiltinProductCompositionPreparation as CodingBuiltinProductCompositionPreparation,
-)
 from loushang.coding.composition.provenance import (
     _COMPOSITION_STARTUP,
     composition_header_metadata,
@@ -598,7 +595,6 @@ def _create_agent_session(
             prepare_capabilities=partial(
                 package_catalog._prepare_fenced_capabilities,
                 session_id=session_id, clock=coding_plugin_clock,
-                complete=lambda base, preparation: (base, preparation),
             ),
         ),
         prepare_managed=partial(
