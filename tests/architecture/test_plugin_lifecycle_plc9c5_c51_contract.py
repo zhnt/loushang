@@ -671,7 +671,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/coding/package/product_worker_policy.py"),
         Path("src/loushang/coding/package/product_worker_provider.py"),
         Path("src/loushang/coding/package/product_worker_receipt.py"),
-        Path("src/loushang/coding/package/product_worker_windows_launch_intent.py"),
         CODING_PRODUCT_START_GATE,
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),

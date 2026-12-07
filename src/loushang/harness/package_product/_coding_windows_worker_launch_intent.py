@@ -55,3 +55,5 @@ for _value in (
     CodingWindowsWorkerLaunchIntentV1,
 ):
     _restore_identity(_value, __name__, "loushang.coding.package_product_worker_windows_launch_intent", _seen)
+
+__all__ = ["CodingWindowsWorkerLaunchIntentError", "CodingWindowsWorkerLaunchIntentV1"]

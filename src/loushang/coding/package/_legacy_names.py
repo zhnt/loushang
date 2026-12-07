@@ -29,7 +29,6 @@ NAMES = frozenset(
         "product_worker_start_gate",
         "product_worker_turn_tool",
         "product_worker_windows_cleanup_evidence",
-        "product_worker_windows_launch_intent",
         "product_worker_windows_payload",
         "product_worker_windows_pending_host",
         "product_worker_windows_provisioning",

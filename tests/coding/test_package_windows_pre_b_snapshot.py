@@ -204,7 +204,6 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
     _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
-    commit_coding_windows_product_worker_launch_intent,
 )
 from loushang.coding.package.product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -222,6 +221,7 @@ from loushang.coding.package.product_worker_windows_partial_stage_review import 
     review_coding_windows_product_worker_partial_stage,
 )
 from loushang.coding.package.product_worker_windows_payload import (
+    _WINDOWS_PREPARATION,
     CodingWindowsWorkerPayloadMaterializationError,
     bind_coding_windows_product_worker_launch_request,
     materialize_coding_windows_product_worker_payload,
@@ -5846,7 +5846,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_request_unbound",
                     ):
-                        commit_coding_windows_product_worker_launch_intent(
+                        _WINDOWS_PREPARATION.commit_intent(
                             worker_product,
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -5865,7 +5865,7 @@ finally:
                             CodingWindowsWorkerPayloadMaterializationError,
                             match="coding_worker_payload_marker_changed",
                         ):
-                            commit_coding_windows_product_worker_launch_intent(
+                            _WINDOWS_PREPARATION.commit_intent(
                                 worker_product,
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
@@ -5874,7 +5874,7 @@ finally:
                             )
                     finally:
                         precommit_marker.write_bytes(marker_bytes)
-                    launch_intent = commit_coding_windows_product_worker_launch_intent(
+                    launch_intent = _WINDOWS_PREPARATION.commit_intent(
                         worker_product,
                         receipt_owner=receipt_owner,
                         receipt=receipt,
@@ -5894,7 +5894,7 @@ finally:
                         CodingWindowsWorkerLaunchIntentError,
                         match="coding_worker_launch_intent_attempt_reused",
                     ):
-                        commit_coding_windows_product_worker_launch_intent(
+                        _WINDOWS_PREPARATION.commit_intent(
                             worker_product,
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -6888,8 +6888,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
-from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION, bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
@@ -6947,7 +6946,7 @@ try:
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=1,
     )
-    commit_coding_windows_product_worker_launch_intent(
+    _WINDOWS_PREPARATION.commit_intent(
         product, receipt_owner=receipt_owner, receipt=receipt,
         request=request, payload_lease=lease,
     )
@@ -7070,8 +7069,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
-from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION, bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
@@ -7114,7 +7112,7 @@ try:
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=3,
     )
-    commit_coding_windows_product_worker_launch_intent(
+    _WINDOWS_PREPARATION.commit_intent(
         product, receipt_owner=receipt_owner, receipt=receipt,
         request=request, payload_lease=lease,
     )

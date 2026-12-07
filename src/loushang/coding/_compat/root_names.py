@@ -144,6 +144,7 @@ _PACKAGE_ALIASES = {
     'product_worker_windows_history_cutover_record': 'loushang.harness.package_product._coding_windows_worker_history_cutover_record',
     'product_worker_windows_history_join': 'loushang.harness.package_product._coding_windows_worker_history_join',
     'product_worker_windows_history_preparation': 'loushang.harness.package_product._coding_windows_worker_history_preparation',
+    'product_worker_windows_launch_intent': 'loushang.harness.package_product._coding_windows_worker_launch_intent',
     'product_worker_windows_launch_intent_base': 'loushang.harness.package_product._coding_windows_worker_launch_intent_base',
     'product_worker_windows_opt_in_base': 'loushang.harness.package_product._coding_windows_worker_opt_in_base',
     'product_worker_windows_package_references': 'loushang.harness.package_product._coding_windows_worker_package_references',

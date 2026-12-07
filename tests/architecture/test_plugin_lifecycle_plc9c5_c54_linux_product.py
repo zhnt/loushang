@@ -139,10 +139,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker._windows_provisioning_journal",
     },
-    CODING_ROOT / "package/product_worker_windows_launch_intent.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.product_activation",
-    },
     CODING_ROOT / "package/product_worker_windows_payload.py": {
         "loushang.harness.worker._windows_provisioning_journal",
         "loushang.harness.worker.contracts",
@@ -409,7 +405,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_windows_stage_review.py",
         "product_worker_windows_c5_base.py",
         "product_worker_windows_supervisor_base.py",
-        "product_worker_windows_launch_intent.py",
         "product_worker_windows_crash_stage_review.py",
         "product_worker_windows_partial_stage_review.py",
         "product_worker_windows_reserved_review.py",

@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from loushang.coding.package.product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
-    commit_coding_windows_product_worker_launch_intent,
+)
+
+from loushang.coding.package.product_worker_windows_payload import (
+    _WINDOWS_PREPARATION,
 )
 
 
@@ -60,10 +62,9 @@ def test_windows_worker_launch_intent_rejects_noncanonical_or_duplicate_bytes() 
             CodingWindowsWorkerLaunchIntentV1.from_bytes(changed)
 
 
-def test_launch_intent_reaches_product_admission_after_loading_payload_owner() -> None:
-    """A stale lazy factory import must not prevent the original admission error."""
+def test_launch_intent_refuses_non_product_owner() -> None:
     with pytest.raises(OSError, match="launch intent requires a Product owner"):
-        commit_coding_windows_product_worker_launch_intent(
+        _WINDOWS_PREPARATION.commit_intent(
             object(),
             receipt_owner=object(),
             receipt=object(),
