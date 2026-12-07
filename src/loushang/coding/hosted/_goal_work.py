@@ -34,12 +34,12 @@ class GoalInvocation(_HostedGoalInvocation[CodingGoal]):
 
     async def _review_repository(self):
         from loushang.coding.adapters._goal_repository_review import REPOSITORY_REVIEW
-        from loushang.coding.hosted._repository_work import review_material
 
         setup, owner = self.setup, self.owner
         config = setup.config
         return await self._request_trusted_goal_review(
-            config.max_advances, read_material=partial(review_material, owner, setup.goal_id),
+            config.max_advances,
+            read_material=partial(owner.capture_review_request, setup.goal_id),
             reviewer=config.reviewer, reviewer_id=config.reviewer_id, record=REPOSITORY_REVIEW,
             read_basis=owner.review_basis, submit_review=owner.submit_review,
         )

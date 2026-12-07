@@ -15,7 +15,6 @@ from loushang.ai.api_registry import get_default_api_registry
 from loushang.ai.json_codec import serialize_message
 from loushang.ai.model import Auth, Capabilities, Model
 from loushang.ai.prepared_request import PreparedModelRequest
-from loushang.coding.adapters import _goal_repository_driver as driver
 from loushang.coding.adapters._goal_repository import (
     inspect_repository_goal,
     open_repository_goal,
@@ -28,6 +27,7 @@ from loushang.coding.adapters._goal_repository_task import (
     inventory,
 )
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.integrations import _repository_verifier as driver
 
 
 @pytest.fixture

@@ -2283,6 +2283,16 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
         identity, verification = self._review_evidence(goal_id)
         return identity, verification["passed"]
 
+    def capture_review_request(
+        self, goal_id: str,
+    ) -> tuple[dict[str, object], object]:
+        """Capture the original repository task under its current verified identity."""
+        identity, verification = self._review_evidence(goal_id)
+        return capture_workspace_review_material(
+            identity, verification, read_task=lambda: self._profile.task,
+            maximum_bytes=4 * 1024 * 1024,
+        )
+
     def _review_evidence(self, goal_id):
         self._open_for_commands()
         basis, facts = self._read_review_basis(
