@@ -1788,43 +1788,85 @@ class _BindFencedApplicationRuntime(
     ) -> _ApplicationRuntimeCo: ...
 
 
-def open_fenced_product_application(
-    lifecycle: _SourceLayoutT,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool,
-    windows_candidate: bool,
-    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout],
-    open_state: _OpenFencedApplicationState[_SourceLayoutT, _ApplicationStateT],
-    bind_runtime: _BindFencedApplicationRuntime[
-        _SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT
-    ],
-    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
-    require_current_admission: Callable[[], None] | None,
-    product_label: str,
-) -> _ApplicationT:
-    """Admit an epoch and publish its application only after runtime binding."""
-    _require_explicit_candidate(worker_candidates, label=f"{product_label} Worker")
-    _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
-    layout = resolve_layout(lifecycle)
-    label = f"{product_label} Product"
-    require_current_product_admission(require_current_admission, label=label)
-    epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
-    with handoff_product_open(
-        epoch, cleanup_note=f"{label} epoch cleanup also failed"
-    ):
-        state = open_state(lifecycle, epoch, require_current_admission=require_current_admission)
+@dataclass(frozen=True, slots=True)
+class FencedProductApplicationOpening(
+    Generic[_SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT, _ApplicationT]
+):
+    """Open the existing Product epoch and bind its supported Session runtimes."""
+
+    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout]
+    open_state: _OpenFencedApplicationState[_SourceLayoutT, _ApplicationStateT]
+    bind_runtime: _BindFencedApplicationRuntime[_SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT]
+    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT]
+    product_label: str
+
+    def open_application(
+        self,
+        lifecycle: _SourceLayoutT,
+        *,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        worker_candidates: bool = False,
+        windows_candidate: bool = False,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> _ApplicationT:
+        """Admit an epoch and publish its application only after runtime binding."""
+        product_label = self.product_label
+        _require_explicit_candidate(worker_candidates, label=f"{product_label} Worker")
+        _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
+        if os.name == "nt" and not windows_candidate:
+            raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
+        layout = self.resolve_layout(lifecycle)
+        label = f"{product_label} Product"
         require_current_product_admission(require_current_admission, label=label)
-        runtime = bind_runtime(
-            lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            include_capabilities=True, include_worker_candidates=worker_candidates,
+        epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
+        with handoff_product_open(
+            epoch, cleanup_note=f"{label} epoch cleanup also failed"
+        ):
+            state = self.open_state(lifecycle, epoch, require_current_admission=require_current_admission)
+            require_current_product_admission(require_current_admission, label=label)
+            runtime = self.open_builtin_runtime(
+                lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
+                runtime_protocol_epoch=runtime_protocol_epoch,
+                worker_candidates=worker_candidates,
+            )
+            return self.bind_application(epoch, runtime)
+
+    def open_base_runtime(
+        self,
+        lifecycle: _SourceLayoutT,
+        epoch_runtime: _FencedRuntime,
+        state: _ApplicationStateT,
+        *,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+    ) -> _ApplicationRuntimeT:
+        """Bind only the base Plugin in an already open Product epoch."""
+        return self.bind_runtime(
+            lifecycle, epoch_runtime, state, workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, include_capabilities=False,
+            include_worker_candidates=False,
         )
-        return bind_application(epoch, runtime)
+
+    def open_builtin_runtime(
+        self,
+        lifecycle: _SourceLayoutT,
+        epoch_runtime: _FencedRuntime,
+        state: _ApplicationStateT,
+        *,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        worker_candidates: bool = False,
+    ) -> _ApplicationRuntimeT:
+        """Bind all builtin Packages without granting Worker execution."""
+        return self.bind_runtime(
+            lifecycle, epoch_runtime, state, workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, include_capabilities=True,
+            include_worker_candidates=worker_candidates,
+        )
 
 
 @contextmanager

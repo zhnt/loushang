@@ -16,13 +16,13 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
+    FencedProductApplicationOpening,
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
     bind_fenced_product_session_owner,
     bind_product_workspace_witness,
-    open_fenced_product_application,
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
@@ -235,34 +235,6 @@ def bind_coding_product_workspace_witness(
     )
 
 
-def open_coding_fenced_product_application_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> CodingFencedProductApplicationOwner:
-    """Reopen the exact B fence and bind all first-party Coding Packages."""
-
-    return open_fenced_product_application(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-        resolve_layout=resolve_coding_package_epoch_layout,
-        open_state=open_coding_package_product_state,
-        bind_runtime=_open_coding_product_runtime,
-        bind_application=CodingFencedProductApplicationOwner,
-        require_current_admission=require_current_admission,
-        product_label="Coding",
-    )
-
-
 def admit_coding_external_data_wheel(
     lifecycle: CodingPluginLifecycleStateLayout,
     *,
@@ -344,57 +316,6 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
     )
 
 
-def open_coding_base_product_runtime_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    state: CodingPackageProductStateOwners,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingPosixLocalWheelProductRuntimeOwner:
-    """Compose the installed base Plugin from one fenced Product authority."""
-
-    return _open_coding_product_runtime(
-        lifecycle,
-        epoch_runtime,
-        state,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        include_capabilities=False,
-        include_worker_candidates=False,
-    )
-
-
-def open_coding_builtin_product_runtime_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    state: CodingPackageProductStateOwners,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool = False,
-) -> CodingPosixLocalWheelProductRuntimeOwner:
-    """Compose all three first-party Packages without granting execution."""
-
-    return _open_coding_product_runtime(
-        lifecycle,
-        epoch_runtime,
-        state,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        include_capabilities=True,
-        include_worker_candidates=worker_candidates,
-    )
-
-
 _open_coding_product_runtime = partial(
     bind_fenced_product_session_owner,
     layout_type=CodingPluginLifecycleStateLayout,
@@ -406,6 +327,17 @@ _open_coding_product_runtime = partial(
     desired_policy_revision="coding-product-desired-policy:1",
 )
 
+
+_APPLICATION_OPENING = FencedProductApplicationOpening(
+    resolve_layout=resolve_coding_package_epoch_layout,
+    open_state=open_coding_package_product_state,
+    bind_runtime=_open_coding_product_runtime,
+    bind_application=CodingFencedProductApplicationOwner,
+    product_label="Coding",
+)
+open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
+open_coding_base_product_runtime_owner = _APPLICATION_OPENING.open_base_runtime
+open_coding_builtin_product_runtime_owner = _APPLICATION_OPENING.open_builtin_runtime
 
 _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     settings_paths=lambda workspace: (
