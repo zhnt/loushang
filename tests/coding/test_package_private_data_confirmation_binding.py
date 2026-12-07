@@ -14,7 +14,7 @@ from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal,
 )
 from loushang.coding.package.product_runtime import (
-    open_coding_builtin_product_runtime_owner,
+    _APPLICATION_OPENING,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
@@ -70,13 +70,15 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
             ),
         )
         with pytest.raises(ValueError, match="state authority changed"):
-            open_coding_builtin_product_runtime_owner(
+            _APPLICATION_OPENING.bind_runtime(
                 lifecycle,
                 owner.epoch_runtime,
                 foreign,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=True,
+                include_worker_candidates=False,
             )
         foreign_deletion = replace(
             state,
@@ -85,13 +87,15 @@ def test_confirmation_owner_is_pinned_to_fenced_product_state_without_issuance(
             ),
         )
         with pytest.raises(ValueError, match="state authority changed"):
-            open_coding_builtin_product_runtime_owner(
+            _APPLICATION_OPENING.bind_runtime(
                 lifecycle,
                 owner.epoch_runtime,
                 foreign_deletion,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=True,
+                include_worker_candidates=False,
             )
         assert not expected.exists()
         assert not state.private_data_deletion.path.exists()

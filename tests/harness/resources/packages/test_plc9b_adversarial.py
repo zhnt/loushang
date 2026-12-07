@@ -4276,8 +4276,7 @@ def _exercise_posix_local_wheel_product_composition(
         open_coding_product_capability_resolution,
     )
     from loushang.coding.package.product_runtime import (
-        open_coding_base_product_runtime_owner,
-        open_coding_builtin_product_runtime_owner,
+        _APPLICATION_OPENING,
         open_coding_fenced_product_application_owner,
         open_coding_package_product_state,
     )
@@ -4780,25 +4779,29 @@ def _exercise_posix_local_wheel_product_composition(
             foreign_workspace = tmp_path / "foreign-product-owner-workspace"
             foreign_workspace.mkdir(mode=0o700)
             with pytest.raises(ValueError, match="workspace scope changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     product_state,
                     workspace=foreign_workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
             with pytest.raises(ValueError, match="state authority changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     replace(product_state, state_root=product_source_root),
                     workspace=workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
             with pytest.raises(ValueError, match="state authority changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     replace(
@@ -4810,14 +4813,18 @@ def _exercise_posix_local_wheel_product_composition(
                     workspace=workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
-            product_runtime_owner = open_coding_base_product_runtime_owner(
+            product_runtime_owner = _APPLICATION_OPENING.bind_runtime(
                 legacy_layout,
                 epoch_runtime,
                 product_state,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=False,
+                include_worker_candidates=False,
             )
             assert (
                 product_runtime_owner.product_owner.policy.source_root
@@ -7492,13 +7499,15 @@ def _exercise_posix_local_wheel_product_composition(
                 )
 
                 def compose_builtin_product(selected_state):
-                    owner = open_coding_builtin_product_runtime_owner(
+                    owner = _APPLICATION_OPENING.bind_runtime(
                         legacy_layout,
                         epoch_runtime,
                         selected_state,
                         workspace=workspace,
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
+                        include_capabilities=True,
+                        include_worker_candidates=False,
                     )
                     assert {
                         item.plugin_id for item in owner.product_owner.policy.bindings
@@ -7619,13 +7628,15 @@ def _exercise_posix_local_wheel_product_composition(
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
                     )
-                    reopened_owner = open_coding_base_product_runtime_owner(
+                    reopened_owner = _APPLICATION_OPENING.bind_runtime(
                         legacy_layout,
                         epoch_runtime,
                         reopened_state,
                         workspace=workspace,
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
+                        include_capabilities=False,
+                        include_worker_candidates=False,
                     )
                     assert (
                         reopened_owner.product_owner.policy

@@ -130,10 +130,10 @@ from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
 from loushang.coding.package.product_runtime import (
+    _APPLICATION_OPENING,
     CodingFencedProductApplicationSelection,
     admit_coding_external_worker_wheel,
     bootstrap_coding_builtin_product_plugins,
-    open_coding_builtin_product_runtime_owner,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
@@ -7924,14 +7924,15 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
     try:
         product = owner.runtime_owner.product_owner
         state = open_coding_package_product_state(lifecycle, owner.epoch_runtime)
-        worker_owner = open_coding_builtin_product_runtime_owner(
+        worker_owner = _APPLICATION_OPENING.bind_runtime(
             lifecycle,
             owner.epoch_runtime,
             state,
             workspace=workspace,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
-            worker_candidates=True,
+            include_capabilities=True,
+            include_worker_candidates=True,
         )
         assert worker_owner.product_owner.policy.product_id == "coding"
         factory = product.factory_for_session(

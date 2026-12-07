@@ -1826,47 +1826,12 @@ class FencedProductApplicationOpening(
         ):
             state = self.open_state(lifecycle, epoch, require_current_admission=require_current_admission)
             require_current_product_admission(require_current_admission, label=label)
-            runtime = self.open_builtin_runtime(
+            runtime = self.bind_runtime(
                 lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
                 runtime_protocol_epoch=runtime_protocol_epoch,
-                worker_candidates=worker_candidates,
+                include_capabilities=True, include_worker_candidates=worker_candidates,
             )
             return self.bind_application(epoch, runtime)
-
-    def open_base_runtime(
-        self,
-        lifecycle: _SourceLayoutT,
-        epoch_runtime: _FencedRuntime,
-        state: _ApplicationStateT,
-        *,
-        workspace: Path,
-        runtime_version: str,
-        runtime_protocol_epoch: int,
-    ) -> _ApplicationRuntimeT:
-        """Bind only the base Plugin in an already open Product epoch."""
-        return self.bind_runtime(
-            lifecycle, epoch_runtime, state, workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, include_capabilities=False,
-            include_worker_candidates=False,
-        )
-
-    def open_builtin_runtime(
-        self,
-        lifecycle: _SourceLayoutT,
-        epoch_runtime: _FencedRuntime,
-        state: _ApplicationStateT,
-        *,
-        workspace: Path,
-        runtime_version: str,
-        runtime_protocol_epoch: int,
-        worker_candidates: bool = False,
-    ) -> _ApplicationRuntimeT:
-        """Bind all builtin Packages without granting Worker execution."""
-        return self.bind_runtime(
-            lifecycle, epoch_runtime, state, workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, include_capabilities=True,
-            include_worker_candidates=worker_candidates,
-        )
 
 
 @contextmanager

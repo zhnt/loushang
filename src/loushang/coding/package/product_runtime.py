@@ -21,7 +21,6 @@ from loushang.harness.package_product._application_runtime import (
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
     bind_fenced_product_session_owner,
-    bind_product_workspace_witness,
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
@@ -211,17 +210,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _product_label = "Coding"
 
 
-def bind_coding_product_workspace_witness(
-    factory: object, *, session_id: str
-) -> CodingProductWorkspaceWitnessV1 | None:
-    """Carry the Product factory's admission identity into its Session."""
-
-    return bind_product_workspace_witness(
-        factory, session_id=session_id, witness=CodingProductWorkspaceWitnessV1,
-        product_label="Coding",
-    )
-
-
 def admit_coding_external_data_wheel(
     lifecycle: CodingPluginLifecycleStateLayout,
     *,
@@ -304,8 +292,6 @@ _APPLICATION_OPENING: FencedProductApplicationOpening[
     product_label="Coding",
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
-open_coding_base_product_runtime_owner = _APPLICATION_OPENING.open_base_runtime
-open_coding_builtin_product_runtime_owner = _APPLICATION_OPENING.open_builtin_runtime
 
 _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     settings_paths=lambda workspace: (
@@ -340,12 +326,9 @@ __all__ = [
     "CodingFencedProductApplicationOwner",
     "CodingSessionOwnedProductRuntimeFactory",
     "CodingProductWorkspaceWitnessV1",
-    "bind_coding_product_workspace_witness",
     "CodingPackageProductStateOwners",
     "CodingPosixLocalWheelProductRuntimeOwner",
     "bootstrap_coding_builtin_product_plugins",
     "open_coding_fenced_product_application_owner",
-    "open_coding_base_product_runtime_owner",
-    "open_coding_builtin_product_runtime_owner",
     "open_coding_package_product_state",
 ]
