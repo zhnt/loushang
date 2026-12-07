@@ -916,7 +916,7 @@ def test_transcript_compaction_capability_is_neutral_and_adopted() -> None:
     assert "execute_transcript_compaction" in summary_executor_source
     assert "execute_branch_summary" in summary_executor_source
     assert "ConversationCompactionPlanner" not in coding_adapter_source
-    assert "execute_transcript_compaction" in coding_adapter_source
+    assert "TranscriptSummaryRuntime" in coding_adapter_source
     assert "CodingCompactionRuntime" not in runtime_profile_source
     assert "CodingCompactionRuntime" not in session_source
     assert "Harness owns the mechanism" in binding
