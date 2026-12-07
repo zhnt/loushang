@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import TYPE_CHECKING, Literal, cast
 
 from loushang.foundation.json import JSONValue
@@ -45,6 +46,7 @@ from loushang.harness.transcript.jsonl_file import (
 )
 from loushang.harness.transcript.lifecycle import (
     AgentTranscriptBindingOwner,
+    AgentTranscriptLifecycle,
     AgentTranscriptLifecycleContext,
     AgentTranscriptRuntimeBinding,
     AsyncDisposer,
@@ -73,6 +75,9 @@ def read_product_profile_snapshot(
 
 if TYPE_CHECKING:
     from loushang.harness.journal._rooted_io import RootedFileIO
+    from loushang.harness.transcript.session_factory import (
+        AgentTranscriptSessionFactory,
+    )
 
 _STORE_SLOT = "conversation.store"
 _TRANSCRIPT_SLOT = "agent.transcript_profile"
@@ -136,6 +141,42 @@ class AgentTranscriptProfileRuntime:
         self.spec = spec
         self._binder = RuntimeProfileBinder(
             RuntimeCapabilityRegistry(self._implementations())
+        )
+
+    def create_session_factory(
+        self, *,
+        capability_profile: ResolvedRuntimeProfile,
+        capability_metadata_key: str,
+        excluded_capability_slots: frozenset[str],
+    ) -> AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]:
+        """Bind one standard JSONL factory to the same profile on create and restore."""
+        from loushang.harness.transcript.session_factory import (
+            AgentTranscriptSessionFactory,
+        )
+
+        lifecycle = AgentTranscriptLifecycle(
+            bind_runtime=self.bind_lifecycle,
+            bind_runtime_owned=self.bind_lifecycle_owned,
+        )
+
+        def validate_header(
+            header: ConversationHeader, profile: ResolvedRuntimeProfile, persist: bool,
+        ) -> None:
+            self.validate_restored_header_profiles(
+                header.metadata, profile, capability_metadata_key=capability_metadata_key,
+            )
+
+        return AgentTranscriptSessionFactory(
+            lifecycle=lifecycle,
+            resolve_binding_input=lambda persist: self.resolve(persist=persist),
+            header_metadata=partial(
+                self.header_profile_metadata,
+                capability_profile=capability_profile,
+                capability_metadata_key=capability_metadata_key,
+                excluded_capability_slots=excluded_capability_slots,
+            ),
+            validate_restored_header=validate_header,
+            session_file_factory=lifecycle.default_jsonl_session_file,
         )
 
     def plan(self, *, persist: bool) -> ProductRuntimePlan:

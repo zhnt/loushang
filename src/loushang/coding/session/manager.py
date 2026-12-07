@@ -26,16 +26,12 @@ from loushang.coding.resume.activation_plan import (
     build_session_activation_plan as build_session_activation_plan,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.conversation import (
-    ConversationHeader,
-)
 from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
     ResolvedRuntimeProfile,
     RuntimeProfileBinding,
 )
 from loushang.harness.transcript import (
-    AgentTranscriptLifecycle,
     AgentTranscriptRecord,
     AgentTranscriptSessionFactory,
 )
@@ -81,44 +77,10 @@ class _CodingResumeMessages:
         return coding_resume_input_record_digest(record)
 
 
-_LIFECYCLE = AgentTranscriptLifecycle(
-    bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-    bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
-)
-
-
-def _coding_header_metadata(
-    runtime_profile: ResolvedRuntimeProfile,
-) -> dict[str, JSONValue]:
-    return CODING_TRANSCRIPT_RUNTIME.header_profile_metadata(
-        runtime_profile,
-        capability_profile=CODING_CAPABILITY_PROFILE,
-        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
-        excluded_capability_slots=frozenset({SIDE_QUESTION_PROVIDER_SLOT.key}),
-    )
-
-
-def _validate_coding_restored_header(
-    header: ConversationHeader,
-    runtime_profile: ResolvedRuntimeProfile,
-    persist: bool,
-) -> None:
-    CODING_TRANSCRIPT_RUNTIME.validate_restored_header_profiles(
-        header.metadata, runtime_profile,
-        capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
-    )
-
-
-def _resolve_coding_binding_input(persist: bool) -> ResolvedRuntimeProfile:
-    return CODING_TRANSCRIPT_RUNTIME.resolve(persist=persist)
-
-
-_FACTORY = AgentTranscriptSessionFactory(
-    lifecycle=_LIFECYCLE,
-    resolve_binding_input=_resolve_coding_binding_input,
-    header_metadata=_coding_header_metadata,
-    validate_restored_header=_validate_coding_restored_header,
-    session_file_factory=_LIFECYCLE.default_jsonl_session_file,
+_FACTORY = CODING_TRANSCRIPT_RUNTIME.create_session_factory(
+    capability_profile=CODING_CAPABILITY_PROFILE,
+    capability_metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY,
+    excluded_capability_slots=frozenset({SIDE_QUESTION_PROVIDER_SLOT.key}),
 )
 
 
@@ -139,7 +101,7 @@ class SessionManager(
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
     _resume_writer_plan_proof = _activation_planner
-    _validate_resume_writer_header = staticmethod(_validate_coding_restored_header)
+    _validate_resume_writer_header = staticmethod(_FACTORY._validate_restored_header)
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         _COMPOSITION_STARTUP.require_input_ready(self, message)
