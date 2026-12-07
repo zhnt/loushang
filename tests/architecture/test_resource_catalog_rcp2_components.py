@@ -156,6 +156,9 @@ def test_rcp2_shadow_runner_is_private_and_has_no_production_importer() -> None:
         if path == CODING_SHADOW_ADAPTER_PATH:
             # KD009 §12: the existing Catalog owner binds the loader receipt.
             allowed.add("loushang.harness.resource_catalog._loader_inputs")
+        if path == SESSION_BOOTSTRAP_CONSTRUCTION_PATH:
+            # Startup uses the loader's source policy type during Catalog admission.
+            allowed.add("loushang.harness.resource_catalog._loader_inputs")
         if path in {
             CODING_PRODUCT_PREVIEW_PATH,
             CODING_SHADOW_ADAPTER_PATH,
