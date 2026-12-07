@@ -794,8 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 148 effect/capability rows
-with 168 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 147 effect/capability rows
+with 166 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -971,14 +971,13 @@ src/loushang/coding/composition/bootstrap.py::_create_agent_session::CodingPacka
 src/loushang/coding/composition/bootstrap.py::create_agent_session::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_from_services::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_result::CodingPackageMaterializer = 1
-src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/capability_plugins.py::prepare_coding_capability_plugin_composition::CodingPackageMaterializer = 2
+src/loushang/coding/composition/capability_plugins.py::<module>::CodingPackageMaterializer = 2
+src/loushang/coding/composition/capability_plugins.py::prepare_coding_capability_plugin_composition::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::<module>::PackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
-src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 2
-src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
+src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 3
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
