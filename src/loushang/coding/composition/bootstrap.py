@@ -195,7 +195,6 @@ from loushang.harness.session.bootstrap_construction import (
     SessionStartupCustody,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
-    require_ordinary_worker_runtime_selection,
 )
 from loushang.harness.session.bootstrap_construction import (
     prepare_services_catalog_preview as prepare_services_catalog_preview,
@@ -910,58 +909,41 @@ def _create_agent_session_runtime(
     session_options = dict(locals())
     for name in ("session_dir", "services", "services_factory", "persist"):
         del session_options[name]
-    require_ordinary_worker_runtime_selection(
-        worker_candidate_plugin_id, persistent=persist,
-        failure=lambda: CodingWorkerOrdinaryBootstrapError("coding_worker_ordinary_runtime_selection_invalid"),
-    )
-    resolved_invocation_profile = (
-        canonical_coding_agent_invocation_product_profile(invocation_product_profile)
-        if invocation_product_profile is not None
-        else None
-    )
-    if resolved_invocation_profile is not None:
-        resource_catalog_source_policy = (
-            resolved_invocation_profile.resource_catalog_source_policy
-        )
-        sandbox_workspace_writable = (
-            resolved_invocation_profile.sandbox_workspace_writable
-        )
-    fixed_services = services if services is not None else create_services()
-    fixed_lsp_definitions = tuple(lsp_definitions)
-    fixed_lsp_environment = (
-        dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
-    )
-    product_owner_selection = CodingFencedProductApplicationSelection(
-        worker_candidates=worker_candidate_plugin_id is not None,
-        windows_candidate=sys.platform == "win32",
-    )
-    resolved_composition_set = _canonical_coding_composition_set(composition_set)
 
-    session_options.update(
-        composition_set=resolved_composition_set,
-        resource_catalog_source_policy=resource_catalog_source_policy,
-        sandbox_workspace_writable=sandbox_workspace_writable,
-        lsp_definitions=fixed_lsp_definitions,
-        lsp_baseline_environment=fixed_lsp_environment,
-        invocation_product_profile=resolved_invocation_profile,
-    )
+    def read_product_options() -> dict[str, object]:
+        profile = (
+            canonical_coding_agent_invocation_product_profile(invocation_product_profile)
+            if invocation_product_profile is not None else None
+        )
+        return {
+            "invocation_product_profile": profile,
+            "resource_catalog_source_policy": (
+                resource_catalog_source_policy if profile is None else profile.resource_catalog_source_policy
+            ),
+            "sandbox_workspace_writable": (
+                sandbox_workspace_writable if profile is None else profile.sandbox_workspace_writable
+            ),
+        }
 
     return build_ordinary_agent_product_session_runtime(
-        session_dir=Path(session_dir),
-        runtime_factory=AgentSessionRuntime,
-        product_selection=product_owner_selection,
-        include_worker=worker_candidate_plugin_id is not None,
-        fixed_services=fixed_services,
-        services_factory=services_factory,
-        diagnostics_service=fixed_services.diagnostics_service,
-        persist=persist,
-        owned_transcripts=sys.platform == "linux",
-        platform_home=resolve_platform_home,
-        new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
-        session_cwd=lambda manager: manager.get_cwd(),
+        session_dir=session_dir, runtime_factory=AgentSessionRuntime,
+        worker_plugin_id=worker_candidate_plugin_id,
+        worker_selection_failure=lambda: CodingWorkerOrdinaryBootstrapError(
+            "coding_worker_ordinary_runtime_selection_invalid"
+        ),
+        make_product_selection=lambda include_worker: CodingFencedProductApplicationSelection(
+            worker_candidates=include_worker, windows_candidate=sys.platform == "win32",
+        ),
+        services=services, create_services=create_services, services_factory=services_factory,
+        read_session_builder=lambda: _create_agent_session, session_options=session_options,
+        read_product_options=read_product_options,
+        resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
+        lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
+        diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
+        persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,
+        new_session_metadata=composition_header_metadata, session_cwd=lambda manager: manager.get_cwd(),
         construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
         settings_for=lambda session_services: session_services.settings_manager,
-        build_session=partial(_create_agent_session, **session_options),
     )
 
 

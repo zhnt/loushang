@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -49,6 +49,7 @@ SessionT = TypeVar("SessionT")
 AuditT = TypeVar("AuditT")
 SessionManagerT = TypeVar("SessionManagerT")
 RuntimeT = TypeVar("RuntimeT")
+_CompositionT = TypeVar("_CompositionT")
 
 
 @dataclass(frozen=True)
@@ -309,21 +310,40 @@ class _BuildOrdinarySession(Protocol[_BorrowingManagerT, _SessionBuildServicesT,
     ) -> _BuiltSessionT: ...
 
 
+def _require_ordinary_worker_runtime_selection(
+    plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
+) -> None:
+    """Reject an explicit Worker before creating a nonpersistent Session runtime."""
+    from loushang.harness.package_product._application_runtime import (
+        is_explicit_worker_plugin_id,
+    )
+
+    if plugin_id is not None and (not is_explicit_worker_plugin_id(plugin_id) or not persistent):
+        raise failure()
+
+
 def build_ordinary_agent_product_session_runtime(
     *,
     session_dir: Path,
     runtime_factory: Callable[..., RuntimeT],
-    product_selection: _OrdinaryProductSelection[SessionManagerT, SettingsT],
-    include_worker: bool,
-    fixed_services: ServicesT,
-    build_session: _BuildOrdinarySession[SessionManagerT, ServicesT, _OrdinarySessionT],
+    worker_plugin_id: str | None,
+    worker_selection_failure: Callable[[], Exception],
+    make_product_selection: Callable[[bool], _OrdinaryProductSelection[SessionManagerT, SettingsT]],
+    services: ServicesT | None,
+    create_services: Callable[[], ServicesT],
+    read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    session_options: Mapping[str, object],
+    read_product_options: Callable[[], Mapping[str, object]],
+    resolve_composition: Callable[[], _CompositionT],
+    lsp_definitions: Iterable[object],
+    lsp_baseline_environment: Mapping[str, str] | None,
     session_cwd: Callable[[SessionManagerT], str],
     services_factory: Callable[[str], ServicesT] | None,
-    diagnostics_service: object,
+    diagnostics_for: Callable[[ServicesT], object],
     persist: bool,
-    owned_transcripts: bool,
+    use_owned_transcripts: Callable[[], bool],
     platform_home: Callable[[], Path],
-    new_session_metadata: Callable[[], dict[str, JSONValue]],
+    new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]],
     construct_ordinary: Callable[
         [
             SessionManagerT,
@@ -335,6 +355,29 @@ def build_ordinary_agent_product_session_runtime(
     settings_for: Callable[[ServicesT], SettingsT],
 ) -> RuntimeT:
     """Build one runtime with the standard store and guarded construction of each Session."""
+    _require_ordinary_worker_runtime_selection(
+        worker_plugin_id, persistent=persist, failure=worker_selection_failure,
+    )
+    product_options = read_product_options()
+    fixed_services = services if services is not None else create_services()
+    definitions = tuple(lsp_definitions)
+    environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
+    include_worker = worker_plugin_id is not None
+    product_selection = make_product_selection(include_worker)
+    composition = resolve_composition()
+    session_dir = Path(session_dir)
+    diagnostics_service = diagnostics_for(fixed_services)
+    owned_transcripts = use_owned_transcripts()
+    build_session: _BuildOrdinarySession[SessionManagerT, ServicesT, _OrdinarySessionT] = partial(
+        read_session_builder(),
+        **{
+            **session_options,
+            **product_options,
+            "composition_set": composition,
+            "lsp_definitions": definitions,
+            "lsp_baseline_environment": environment,
+        },
+    )
 
     def construct(
         manager: SessionManagerT, services: ServicesT, start_event: object | None,
@@ -364,7 +407,7 @@ def build_ordinary_agent_product_session_runtime(
                 == (platform_home() / "data/sessions").resolve(strict=False)
             ),
             materialize_new_transcript=include_worker,
-            new_session_header_metadata=new_session_metadata(),
+            new_session_header_metadata=new_session_metadata(composition),
         ),
         fixed_services=fixed_services,
         build_session=construct,

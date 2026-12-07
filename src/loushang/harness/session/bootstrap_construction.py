@@ -2380,14 +2380,6 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         )
 
 
-def require_ordinary_worker_runtime_selection(
-    plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
-) -> None:
-    """Reject an explicit Worker before creating a nonpersistent Session runtime."""
-    if plugin_id is not None and (not is_explicit_worker_plugin_id(plugin_id) or not persistent):
-        raise failure()
-
-
 class _PreparedWorkspacePlugin(Protocol[_WorkspaceAssemblyCo]):
     def bind_workspace(
         self,
