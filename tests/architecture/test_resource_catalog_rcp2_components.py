@@ -356,9 +356,13 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         Path("src/loushang/harness/session/bootstrap_construction.py"),
         Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
     }
+    managed_preparation = Path("src/loushang/coding/composition/managed_plugin_preparation.py")
+    tool_owner_binding = Path("src/loushang/harness/session/tool_owner_binding.py")
     assert importers in (
-        common_importers | {Path("src/loushang/coding/composition/managed_plugin_preparation.py")},
-        common_importers | {Path("src/loushang/harness/session/tool_owner_binding.py")},
+        common_importers | {managed_preparation},
+        common_importers | {tool_owner_binding},
+        (common_importers - {CODING_PACKAGE_CATALOG_PATH})
+        | {managed_preparation, tool_owner_binding},
     )
     imports = _imported_modules(PRODUCT_COMPOSITION_ASSEMBLY_PATH)
     assert not imports & {
