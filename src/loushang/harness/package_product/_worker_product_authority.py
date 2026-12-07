@@ -167,6 +167,7 @@ from ._worker_history_access import (
 )
 
 if TYPE_CHECKING:
+    from ._coding_windows_worker_launch_intent import CodingWindowsWorkerLaunchIntentV1
     from ._coding_windows_worker_recovery_inventory import (
         CodingWindowsWorkerRecoveryAttemptV1,
     )
@@ -208,7 +209,7 @@ class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
         CodingWindowsProductWorkerPendingLaunchV1,
         CodingWindowsWorkerRecoveryAttemptV1,
     ]
-    commit_intent: Callable[..., object]
+    commit_intent: Callable[..., CodingWindowsWorkerLaunchIntentV1]
     open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
 
 
@@ -232,16 +233,15 @@ def bind_coding_windows_worker_preparation(
         CodingWindowsProductWorkerSupervisorJournal,
     )
 
+    payload = bind_coding_windows_payload(
+        receipt_owner_type=receipt_owner_type, histories=_HISTORY_INVENTORY, limits=payload_limits,
+    )
     return _WindowsWorkerPreparationBindings(
         open_state=CodingWindowsWorkerActivationStateStore,
         open_supervisor=CodingWindowsProductWorkerSupervisorJournal,
         evidence=evidence,
-        payload=bind_coding_windows_payload(
-            receipt_owner_type=receipt_owner_type,
-            histories=_HISTORY_INVENTORY,
-            limits=payload_limits,
-        ),
-        commit_intent=_INTENT_RECORDS.commit_bound,
+        payload=payload,
+        commit_intent=partial(_INTENT_RECORDS.commit_bound, payload_program=payload),
         open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
     )
 
@@ -1697,14 +1697,9 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         payload: object,
     ) -> None:
-        preparation = self._worker_preparation()
-        preparation.commit_intent(
-            self.product_owner,
-            receipt_owner=self,
-            receipt=receipt,
-            request=request,
-            payload_lease=payload,
-            payload_program=preparation.payload,
+        self._worker_preparation().commit_intent(
+            self.product_owner, receipt_owner=self, receipt=receipt,
+            request=request, payload_lease=payload,
         )
 
     def _worker_provisioning_store(

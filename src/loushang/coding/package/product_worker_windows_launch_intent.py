@@ -40,15 +40,14 @@ def commit_coding_windows_product_worker_launch_intent(
     payload_lease: CodingWindowsWorkerPayloadLeaseV1,
 ) -> CodingWindowsWorkerLaunchIntentV1:
     """Publish one exact launch identity before any native or process effect."""
-    from .product_worker_windows_payload import _PAYLOAD_PROGRAM
+    from .product_worker_windows_payload import _WINDOWS_PREPARATION
 
-    return _INTENT_RECORDS.commit_bound(
+    return _WINDOWS_PREPARATION.commit_intent(
         product,
         receipt_owner=receipt_owner,
         receipt=receipt,
         request=request,
         payload_lease=payload_lease,
-        payload_program=_PAYLOAD_PROGRAM,
     )
 
 
