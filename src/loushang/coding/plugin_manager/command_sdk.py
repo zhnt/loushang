@@ -13,15 +13,12 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.management_binding import _ProductCliOwner
+from loushang.coding.plugin_manager.binding import CODING_WORKSPACE_PLUGIN_MANAGEMENT
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementCommandClient,
-    open_workspace_plugin_management_command_client,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    coding_fenced_product_exists,
-    matches_coding_workspace_layout,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
@@ -48,13 +45,7 @@ class CodingPluginManagementCommandClientV1(
         "tui": ("coding:tui", "coding-plugin-management-tui-v1"),
     }
 
-    _matches_layout = staticmethod(matches_coding_workspace_layout)
-
-    @staticmethod
-    def _fence_exists(layout: CodingPluginLifecycleStateLayout) -> bool:
-        return coding_fenced_product_exists(layout)
-
-    _bind_fenced_owner = staticmethod(_ProductCliOwner)
+    _management_cli = CODING_WORKSPACE_PLUGIN_MANAGEMENT
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
@@ -87,8 +78,8 @@ def _open_command_client(
     *,
     owner_profile: Literal["sdk", "tui"],
 ) -> CodingPluginManagementCommandClientV1:
-    return open_workspace_plugin_management_command_client(
-        workspace, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.open_command_client(
+        workspace,
         require_fenced=CodingPluginManagementCommandClientV1._require_fenced,
         make_client=partial(CodingPluginManagementCommandClientV1, owner_profile=owner_profile),
     )
