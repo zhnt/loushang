@@ -43,6 +43,7 @@ def commands(
     scope: str, *, root: Path = ROOT, plan: dict | None = None,
     shard: int = 0, shards: int = 1,
     harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
 ) -> list[list[str]]:
     if shards < 1 or not 0 <= shard < shards:
         raise ValueError(f"invalid regression shard {shard}/{shards}")
@@ -249,6 +250,8 @@ def commands(
         "tui_playback": "test-tui-render-contract",
     }
     if scope in targets:
+        if scope == "appservice" and apphost_already_checked:
+            return [["make", "check-appservice-after-apphost"]]
         return [["make", targets[scope]]]
     raise ValueError(f"scope {scope!r} requires its platform-specific workflow")
 
@@ -256,6 +259,7 @@ def commands(
 def run(
     scope: str, *, plan: dict | None = None, shard: int = 0, shards: int = 1,
     harness_already_checked: bool = False,
+    apphost_already_checked: bool = False,
 ) -> None:
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join(
@@ -265,6 +269,7 @@ def run(
     for command in commands(
         scope, plan=plan, shard=shard, shards=shards,
         harness_already_checked=harness_already_checked,
+        apphost_already_checked=apphost_already_checked,
     ):
         print("Running:", " ".join(command), flush=True)
         completed = subprocess.run(command, cwd=ROOT, env=env, check=False)

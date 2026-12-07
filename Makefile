@@ -419,7 +419,7 @@ APPSERVICE_TEST_PATHS := \
 .PHONY: check-harness lint-harness typecheck-harness test-harness check-plc9c5-c51-contract test-plc9c5-c51-contract check-plc9c5-c52-linux-native test-plc9c5-c52-linux-native check-plc9c5-c53-windows-mechanics test-plc9c5-c53-windows-mechanics check-plc9c5-c55b-windows-lpac-native test-plc9c5-c55b-windows-lpac-native
 .PHONY: check-hosting lint-hosting typecheck-hosting test-hosting
 .PHONY: check-apphost lint-apphost typecheck-apphost test-apphost test-hosted-product-g8-evidence test-hosted-product-g9-linux-evidence test-hosted-product-g10-linux-evidence
-.PHONY: check-appservice lint-appservice typecheck-appservice test-appservice
+.PHONY: check-appservice check-appservice-after-apphost lint-appservice typecheck-appservice test-appservice
 .PHONY: check-architecture-docs
 .PHONY: check-harnesstui lint-harnesstui typecheck-harnesstui test-harnesstui
 .PHONY: lane-status
@@ -584,6 +584,18 @@ test-hosted-product-g10-linux-evidence:
 
 check-appservice: lint-appservice typecheck-appservice test-appservice
 
+APPHOST_CHECKED_PATHS = $(APPHOST_TEST_PATHS) $(APPHOST_TARGETED_TEST_PATHS)
+APPSERVICE_PYTEST_PATHS = $(APPSERVICE_TEST_PATHS)
+APPSERVICE_UNCOVERED_PATHS = $(filter-out $(APPHOST_CHECKED_PATHS) $(addsuffix /%,$(APPHOST_CHECKED_PATHS)),$(APPSERVICE_TEST_PATHS))
+# Only the combined local plan calls this, after AppHost passes. Keep the full
+# list if custom pytest options may have changed the AppHost collection.
+ifeq ($(strip $(PYTEST_ADDOPTS)),)
+ifeq ($(origin PYTEST_RUNNER),file)
+check-appservice-after-apphost: APPSERVICE_PYTEST_PATHS = $(or $(APPSERVICE_UNCOVERED_PATHS),$(APPSERVICE_TEST_PATHS))
+endif
+endif
+check-appservice-after-apphost: check-appservice
+
 lint-appservice:
 	uv --cache-dir .uv-cache run --extra dev ruff check scripts/dev/_g18_provenance.py
 	uv --cache-dir .uv-cache run --extra dev ruff check scripts/dev/_g18_recovery.py
@@ -608,7 +620,7 @@ typecheck-appservice:
 	uv --cache-dir .uv-cache run --extra dev mypy --follow-imports=silent $(APPSERVICE_SOURCES)
 
 test-appservice:
-	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(APPSERVICE_TEST_PATHS) -q
+	uv --cache-dir .uv-cache run --extra dev $(PYTEST_RUNNER) $(APPSERVICE_PYTEST_PATHS) -q
 
 check-architecture-docs:
 	.venv/bin/ruff check scripts/architecture/render_current_package_dependencies.py tests/architecture/test_architecture_documentation.py

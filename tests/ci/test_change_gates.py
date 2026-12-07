@@ -29,6 +29,7 @@ selector = load_script("select_checks")
 guard = load_script("verify_gate")
 docs = load_script("check_docs")
 runner = load_script("run_checks")
+local_runner = load_script("check_changed")
 worker_sessions = load_script("windows_worker_session_cases")
 shard_hash = load_script("shard_hash")
 
@@ -220,7 +221,8 @@ class ScopeTests(unittest.TestCase):
                     {"docs", "appservice", "host_runtime"},
                 )
         self.assertIn("$(APPSERVICE_TEST_PATHS)", lint)
-        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("APPSERVICE_PYTEST_PATHS = $(APPSERVICE_TEST_PATHS)", makefile)
+        self.assertIn("$(PYTEST_RUNNER) $(APPSERVICE_PYTEST_PATHS)", makefile)
         # No broad tests/dev exception: unknown tools still get full validation.
         self.assertEqual(self.selected("tests/dev/test_unknown_tool.py"),
                          set(selector.select([], full=True)["checks"]))
@@ -1179,6 +1181,40 @@ class SuiteSelectionTests(unittest.TestCase):
         self.assertEqual(
             runner.commands("unit_coding", harness_already_checked=True),
             runner.commands("unit_coding"),
+        )
+
+    def test_local_appservice_reuses_apphost_only_after_success(self):
+        for apphost_selected, apphost_fails in ((False, False), (True, False), (True, True)):
+            with self.subTest(selected=apphost_selected, fails=apphost_fails):
+                plan = {
+                    "checks": {"apphost": apphost_selected, "appservice": True},
+                    "unit_packages": [], "e2e": False, "reasons": {},
+                }
+                failure = subprocess.CalledProcessError(1, ["make", "check-apphost"])
+                with (
+                    tempfile.TemporaryDirectory() as temporary,
+                    patch.object(local_runner, "ROOT", Path(temporary)),
+                    patch.object(local_runner, "local_paths", return_value=[]),
+                    patch.object(local_runner, "select", return_value=plan),
+                    patch.object(sys, "argv", ["check_changed.py"]),
+                    patch.object(local_runner, "run", side_effect=failure if apphost_fails else None) as run,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    if apphost_fails:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            local_runner.main()
+                        run.assert_called_once_with(
+                            "apphost", harness_already_checked=False, apphost_already_checked=False,
+                        )
+                    else:
+                        local_runner.main()
+                        self.assertEqual(run.call_count, 2 if apphost_selected else 1)
+                        self.assertEqual(run.call_args.args, ("appservice",))
+                        self.assertEqual(run.call_args.kwargs["apphost_already_checked"], apphost_selected)
+        self.assertEqual(runner.commands("appservice"), [["make", "check-appservice"]])
+        self.assertEqual(
+            runner.commands("appservice", apphost_already_checked=True),
+            [["make", "check-appservice-after-apphost"]],
         )
 
     def test_coding_module_matrix_partitions_the_complete_offline_suite(self):
