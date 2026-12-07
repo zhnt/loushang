@@ -1241,13 +1241,16 @@ class _ResumeBootstrapWriter(Protocol[IntentCo]):
 
 
 @dataclass(frozen=True, slots=True)
-class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
+class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginParentsT]):
     """Bind the original Writer and composition through an undelivered bootstrap."""
 
     manager: _ResumeBootstrapWriter[IntentT]
     attempt_id: str
     composition: _ResumeCompositionT
     current_admission: Callable[[IntentT], None]
+    plugin_parents: _PluginParentsT | None = None
+    worker_parent: ResumeEffectParentContextV1 | None = None
+    effect_owner_ids: frozenset[str] | None = None
     _bootstrap_label: ClassVar[str]
     _composition_type: ClassVar[type[_FingerprintedComposition]]
     _resolve_composition: ClassVar[Callable[[str], _FingerprintedComposition]]
@@ -1259,34 +1262,30 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     def require_startup_inputs(
         cls,
         manager: _ResumeBootstrapWriter[IntentT],
-        admission: ResumeBootstrapAdmission[_ResumeCompositionT, IntentT] | None,
+        admission: Self | None,
         *,
-        plugin_parents: object | None,
-        worker_parent: ResumeEffectParentContextV1 | None,
-        effect_owner_ids: frozenset[str] | None,
         worker_selected: bool,
     ) -> None:
         """Admit ordinary startup or accept only the exact prepared Resume facts."""
         label = cls._bootstrap_label
         if admission is None:
             manager.require_no_unsettled_resume_activation()
-        elif type(admission) is not cls:
+            return
+        if type(admission) is not cls:
             raise TypeError(f"{label} bootstrap requires its current admission context")
-        if plugin_parents is not None and (
-            type(plugin_parents) is not cls._plugin_parents_type or admission is None
-        ):
+        if admission.plugin_parents is not None and type(admission.plugin_parents) is not cls._plugin_parents_type:
             raise TypeError(f"{label} Plugin parents require current Resume admission")
+        worker_parent = admission.worker_parent
         if worker_parent is not None and (
             type(worker_parent) is not ResumeEffectParentContextV1
             or worker_parent.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
-            or admission is None
             or not worker_selected
         ):
             raise TypeError(f"{label} Worker parent requires one selected Worker")
+        effect_owner_ids = admission.effect_owner_ids
         if effect_owner_ids is not None and (
             type(effect_owner_ids) is not frozenset
             or any(type(item) is not str for item in effect_owner_ids)
-            or admission is None
         ):
             raise TypeError(f"{label} effect owners require current Resume admission")
 
@@ -1354,11 +1353,18 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         admit_factory: Callable[[], Callable[[], PackageProductRuntimeFactoryPort | None]],
         build: Callable[[Self, PackageProductRuntimeFactoryPort | None], _SessionT],
         cleanup_error: type[ResumeContinuationCleanupFailure],
+        plugin_parents: _PluginParentsT | None,
+        worker_parent: ResumeEffectParentContextV1 | None,
+        effect_owner_ids: frozenset[str] | None,
     ) -> _SessionT:
         """Bind Resume selection, Writer admission and the undelivered Session."""
         acquire_factory = admit_factory()
         composition = resolve_composition()
-        admission = cls(manager, attempt_id, composition, current_admission)
+        admission = cls(
+            manager, attempt_id, composition, current_admission,
+            plugin_parents=plugin_parents, worker_parent=worker_parent,
+            effect_owner_ids=effect_owner_ids,
+        )
 
         def admit() -> None:
             admission.require(manager, composition)
@@ -2042,6 +2048,26 @@ _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
 _ResumeCleanupOwner = _ResumeCleanupSession | _ResumeCleanupWriter
 
 
+_CandidateWriterContra = TypeVar("_CandidateWriterContra", contravariant=True)
+_CandidatePlanContra = TypeVar("_CandidatePlanContra", contravariant=True)
+_CandidateIntentCo = TypeVar("_CandidateIntentCo", bound=_ResumeIntentRead, covariant=True)
+_CandidateParentsContra = TypeVar("_CandidateParentsContra", contravariant=True)
+_CandidateSessionCo = TypeVar("_CandidateSessionCo", covariant=True)
+
+
+class _ResumeCandidateBuilder(Protocol[
+    _CandidateWriterContra, _CandidatePlanContra, _CandidateIntentCo,
+    _CandidateParentsContra, _CandidateSessionCo,
+]):
+    def __call__(
+        self, *, session_manager: _CandidateWriterContra, composition_set: _CandidatePlanContra,
+        attempt_id: str, require_current_admission: Callable[[_CandidateIntentCo], None],
+        resume_plugin_parents: _CandidateParentsContra | None,
+        resume_worker_parent: ResumeEffectParentContextV1 | None,
+        resume_effect_owner_ids: frozenset[str] | None,
+    ) -> Awaitable[_CandidateSessionCo]: ...
+
+
 async def _dispose_resume_candidate(
     owner: _ResumeCleanupOwner, original_error: BaseException, *, is_session: bool,
 ) -> None:
@@ -2172,7 +2198,8 @@ async def prepare_resume_continuation(
     require_selection: Callable[[], object],
     worker_candidates: bool,
     worker_plugin_id: str | None,
-    build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
+    resolve_composition: Callable[[str], _ResumeCompositionT],
+    build_session: _ResumeCandidateBuilder[_WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _SessionT],
     prepare_plugin_state_root: Callable[[_WriterT, str], Path],
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
@@ -2243,7 +2270,15 @@ async def prepare_resume_continuation(
             current()
 
         phase = "runtime_preparation"
-        prepared = session = await build_session(writer, admitted)
+        prepared = session = await build_session(
+            session_manager=writer,
+            composition_set=resolve_composition(composition_comparison.candidate_set_id),
+            attempt_id=attempt.attempt_id,
+            require_current_admission=require_current_admission,
+            resume_plugin_parents=plugin_parents,
+            resume_worker_parent=admitted.worker_parent,
+            resume_effect_owner_ids=admitted.effect_owner_ids,
+        )
         receipt = await prepared._prepare_resume_runtime_graph(
             attempt_id=attempt.attempt_id,
             require_current_admission=require_current_admission,

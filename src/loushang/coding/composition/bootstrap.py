@@ -407,7 +407,7 @@ _PACKAGE_STARTUP = PackageStartupProfile(
 
 
 class _CodingResumeBootstrapAdmission(
-    ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1],
+    ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1, CodingResumePluginParents],
 ):
     __slots__ = ()
     _bootstrap_label = "Coding Resume"
@@ -460,15 +460,10 @@ def _create_agent_session(
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
     use_default_model: bool = True,
     _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
-    _resume_plugin_parents: CodingResumePluginParents | None = None,
-    _resume_worker_parent: ResumeEffectParentContextV1 | None = None,
-    _resume_effect_owner_ids: frozenset[str] | None = None,
 ) -> AgentSession:
+    resume = _resume_bootstrap_admission
     _CodingResumeBootstrapAdmission.require_startup_inputs(
-        session_manager, _resume_bootstrap_admission,
-        plugin_parents=_resume_plugin_parents,
-        worker_parent=_resume_worker_parent,
-        effect_owner_ids=_resume_effect_owner_ids,
+        session_manager, resume,
         worker_selected=worker_candidate_plugin_id is not None,
     )
     _PACKAGE_STARTUP.require_catalog_request_shape(
@@ -567,7 +562,8 @@ def _create_agent_session(
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=("coding.lsp.default",),
         admit_capabilities=lambda capability: _CodingResumeBootstrapAdmission.require_startup_participation(
-            plugin_parents=_resume_plugin_parents, effect_owner_ids=_resume_effect_owner_ids,
+            plugin_parents=resume.plugin_parents if resume is not None else None,
+            effect_owner_ids=resume.effect_owner_ids if resume is not None else None,
             plugins_selected=bool(capability.eager), worker_selected=worker_candidate_plugin_id is not None,
             changed=CodingResourceCatalogAdmissionError,
         ),
@@ -673,10 +669,11 @@ def _create_agent_session(
         extend_base_data=extend_coding_base_product_data_resources,
         prepare_capabilities=partial(
             package_catalog._prepare_fenced_capabilities,
-            session_id=session_id, clock=coding_plugin_clock, resume_parents=_resume_plugin_parents,
+            session_id=session_id, clock=coding_plugin_clock,
+            resume_parents=resume.plugin_parents if resume is not None else None,
             complete=lambda base, preparation: (base, preparation),
         ),
-        require_capabilities=_resume_plugin_parents is not None,
+        require_capabilities=resume is not None and resume.plugin_parents is not None,
         private_cleanup_label="Coding Product Arch private-state cleanup",
     )
 
@@ -712,7 +709,8 @@ def _create_agent_session(
         ),
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         load_worker_preparer=load_worker_preparer,
-        worker_resume_parent=_resume_worker_parent, make_worker_tool=make_worker_tool,
+        worker_resume_parent=resume.worker_parent if resume is not None else None,
+        make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             output_capture_factory=output_capture_factory,
@@ -828,11 +826,11 @@ async def _create_resume_agent_session(
     # Retain the admitted Product options apart from the Writer and selection
     # inputs that are consumed by this handoff.
     options = dict(locals())
-    for name in ("attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates"):
+    for name in (
+        "attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates",
+        "resume_plugin_parents", "resume_worker_parent", "resume_effect_owner_ids",
+    ):
         del options[name]
-    options["_resume_plugin_parents"] = options.pop("resume_plugin_parents")
-    options["_resume_worker_parent"] = options.pop("resume_worker_parent")
-    options["_resume_effect_owner_ids"] = options.pop("resume_effect_owner_ids")
 
     return await _CodingResumeBootstrapAdmission.construct_candidate(
         session_manager, attempt_id=attempt_id,
@@ -855,6 +853,9 @@ async def _create_resume_agent_session(
             }
         ),
         cleanup_error=CodingResumeContinuationCleanupFailure,
+        plugin_parents=resume_plugin_parents,
+        worker_parent=resume_worker_parent,
+        effect_owner_ids=resume_effect_owner_ids,
     )
 
 

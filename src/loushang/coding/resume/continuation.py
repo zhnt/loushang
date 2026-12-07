@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from loushang.agent import ThinkingLevel
@@ -50,7 +51,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.session._resume_continuation import (
     ResumeWriterAdmission,
-    _AdmittedResumeWriterInputs,
     prepare_resume_continuation,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -160,34 +160,6 @@ async def prepare_coding_resume_continuation(
     Commit uncertainty requires original logical-input lookup, not another input.
     """
 
-    async def build_session(
-        manager: SessionManager, admitted: _AdmittedResumeWriterInputs[CodingResumePluginParents],
-    ) -> AgentSession:
-        return await _create_resume_agent_session(
-            session_manager=manager,
-            attempt_id=attempt.attempt_id,
-            composition_set=resolve_coding_composition_set(
-                plan.composition_comparison.candidate_set_id
-            ),
-            require_current_admission=require_current_admission,
-            services=services,
-            model=model,
-            thinking_level=thinking_level,
-            stream_fn=stream_fn,
-            tools=tools,
-            output_capture_factory=output_capture_factory,
-            no_tools=no_tools,
-            allowed_tool_names=allowed_tool_names,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            product_owner_selection=product_owner_selection,
-            worker_candidates=worker_candidates,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            resume_plugin_parents=admitted.plugin_parents,
-            resume_worker_parent=admitted.worker_parent,
-            resume_effect_owner_ids=admitted.effect_owner_ids,
-        )
-
     return await prepare_resume_continuation(
         product_label="Coding Resume",
         attempt=attempt,
@@ -210,7 +182,16 @@ async def prepare_coding_resume_continuation(
         ),
         worker_candidates=worker_candidates,
         worker_plugin_id=worker_candidate_plugin_id,
-        build_session=build_session,
+        resolve_composition=resolve_coding_composition_set,
+        build_session=partial(
+            _create_resume_agent_session, services=services, model=model,
+            thinking_level=thinking_level, stream_fn=stream_fn, tools=tools,
+            output_capture_factory=output_capture_factory, no_tools=no_tools,
+            allowed_tool_names=allowed_tool_names, approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator,
+            product_owner_selection=product_owner_selection,
+            worker_candidates=worker_candidates, worker_candidate_plugin_id=worker_candidate_plugin_id,
+        ),
         prepare_plugin_state_root=prepare_coding_session_plugin_state_root,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,
