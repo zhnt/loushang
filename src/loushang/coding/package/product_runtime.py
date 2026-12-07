@@ -263,21 +263,6 @@ def open_coding_fenced_product_application_owner(
     )
 
 
-def _open_installed_product(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> CodingFencedProductApplicationOwner:
-    """Open the current Coding distribution with its deployed runtime protocol."""
-    return cast(CodingFencedProductApplicationOwner, _FRESH_BOOTSTRAP.open_installed_application(
-        lifecycle, workspace=workspace, worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
-    ))
-
-
 def admit_coding_external_data_wheel(
     lifecycle: CodingPluginLifecycleStateLayout,
     *,
@@ -436,6 +421,7 @@ _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
 )
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
 _FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs
+_open_installed_product = _FRESH_BOOTSTRAP.open_installed_application
 bind_disposable_coding_product_bootstrap = partial(
     _FRESH_BOOTSTRAP.bind_disposable_workspace,
     layout_for=resolve_coding_plugin_lifecycle_state_layout,

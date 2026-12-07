@@ -11,7 +11,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from loushang.harness.cli.package_lifecycle import run_package_operator_command
 from loushang.harness.package_product.product_gc_executor import (
@@ -46,6 +46,10 @@ from loushang.harness.plugin_management.package_gc_results import (
 if TYPE_CHECKING:
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
+    )
+    from loushang.harness.package_product._plugin_bootstrap import (
+        FreshProductBootstrap,
+        _FreshLayoutT,
     )
 
 
@@ -115,7 +119,8 @@ class PackageGcOperator:
         *,
         product_label: str,
         admit_windows_candidate: bool,
-        open_application: Callable[[Path, bool, bool], FencedOrdinaryProductApplication],
+        resolve_layout: Callable[[Path], _FreshLayoutT],
+        product_bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any],
         posix_history: Callable[
             [PosixLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
         ],
@@ -141,7 +146,10 @@ class PackageGcOperator:
             return 1
 
         def execute(workspace: Path) -> dict[str, object]:
-            application = open_application(workspace, args.windows_candidate, args.worker_candidates)
+            application = product_bootstrap.open_installed_application(
+                resolve_layout(workspace), workspace=workspace,
+                windows_candidate=args.windows_candidate, worker_candidates=args.worker_candidates,
+            )
             return self.execute_in_application(
                 application, args, posix_history=posix_history, windows_history=windows_history,
             )

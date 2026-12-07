@@ -11,20 +11,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
-from loushang.coding.cli.application import run_cli
-from loushang.coding.cli.package_gc import main as package_gc_main
 from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
-)
-from loushang.coding.package.product_runtime import (
-    open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+
+from loushang.coding.cli.application import run_cli
+from loushang.coding.cli.package_gc import main as package_gc_main
+from loushang.coding.package.product_runtime import (
+    open_coding_fenced_product_application_owner,
+)
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -48,7 +49,7 @@ def test_package_gc_cli_refuses_unsupported_platform_before_product_open(
 ) -> None:
     with (
         patch.object(sys, "platform", "win32"),
-        patch("loushang.coding.cli.package_gc._open_installed_product") as opened,
+        patch.object(FreshProductBootstrap, "open_installed_application") as opened,
     ):
         assert package_gc_main(["prepare"]) == 1
     opened.assert_not_called()

@@ -5,8 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import (
-    _open_installed_product,
-    admit_coding_external_worker_wheel,
+    _FRESH_BOOTSTRAP,
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
@@ -57,8 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         program="loushang-worker-windows-candidate",
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        admit=admit_coding_external_worker_wheel,
-        open_application=_open_installed_product,
+        product_bootstrap=_FRESH_BOOTSTRAP,
         product_type=WindowsLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",
