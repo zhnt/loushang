@@ -1831,6 +1831,28 @@ class PreparedBasePluginSession(Generic[_PreparedBaseT, _BoundBaseSessionT]):
     product: ProductPluginCompositionPreparation
     _workspace_label: ClassVar[str]
     _bound_type: ClassVar[type[_BoundBaseSessionT]]
+    _base_type: ClassVar[type[_PreparedBaseT]]
+    _base_policy: ClassVar[ProductBasePluginPolicy]
+
+    @classmethod
+    def prepare(
+        cls,
+        assembly: _PreparedBaseT,
+        *,
+        evaluated_at: int,
+        selection_seed: ProductPluginSelectionSeed,
+    ) -> Self:
+        """Compile the admitted base before creating its Session workspace binding."""
+        policy = cls._base_policy
+        if not isinstance(assembly, cls._base_type):
+            raise TypeError(f"{policy.product_label} base Session preparation requires base assembly")
+        return cls(
+            base=assembly,
+            product=assembly.prepare_agent_session_composition(
+                selection_seed, evaluated_at=evaluated_at,
+                plugin_id=policy.plugin_id, product_label=policy.product_label,
+            ),
+        )
 
     @property
     def product_composition(self) -> ProductCompositionCompilation:

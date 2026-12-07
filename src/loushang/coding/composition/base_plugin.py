@@ -46,7 +46,6 @@ from loushang.harness.session.product_composition_assembly import (
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
     _PreparedBasePluginComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -155,6 +154,8 @@ class CodingBasePluginSessionPreparation(
     base: CodingBasePluginAssembly = field(repr=False, compare=False)
     _workspace_label = "Coding base Session"
     _bound_type = CodingBasePluginSessionAssembly
+    _base_type = CodingBasePluginAssembly
+    _base_policy = _BASE_PLUGIN
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,22 +271,7 @@ def prepare_managed_coding_base_plugin_assembly(
     )
 
 
-def prepare_coding_base_plugin_session(
-    assembly: CodingBasePluginAssembly,
-    *,
-    evaluated_at: int,
-    selection_seed: ProductPluginSelectionSeed,
-) -> CodingBasePluginSessionPreparation:
-    """Compile the base selection once before Session host construction."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base Session preparation requires base assembly")
-    return CodingBasePluginSessionPreparation(
-        base=assembly,
-        product=assembly.prepare_agent_session_composition(
-            selection_seed, evaluated_at=evaluated_at, plugin_id=_PLUGIN_ID, product_label="Coding",
-        ),
-    )
+prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
 def prepare_coding_base_resource_plan_seed(
