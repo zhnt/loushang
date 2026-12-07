@@ -49,7 +49,7 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
             'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
-            '_BINDINGS_JOURNAL', '_BUILTIN_PLUGIN_IDS', '_MAX_WHEEL_BYTES',
+            '_BINDINGS_JOURNAL', '_BUILTIN_PLUGIN_IDS', '_MAX_WHEEL_BYTES', 'Literal',
         ),
         postponed_annotations=True,
     ),
