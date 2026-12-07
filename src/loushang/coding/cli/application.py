@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
@@ -22,7 +22,6 @@ from loushang.coding.cli.apphost import (
 )
 from loushang.coding.cli.args import (
     CliArgs,
-    ExtensionFlag,
     help_text,
     parse_args,
     plugin_management_option_requested,
@@ -114,11 +113,9 @@ from loushang.harness.cli import (
     AgentCliApplicationState,
     AgentCliHostRunners,
     AgentCliStatePreparationPorts,
-    CliParseResult,
     CliPhaseResult,
     CliSessionContext,
     PreparedAgentCliHostInput,
-    capture_cli_parse,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -149,6 +146,7 @@ from loushang.harness.cli.agent_host import (
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
     agent_cli_startup_observability,
+    bind_cli_argument_preflight,
     build_agent_cli_runtime,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
@@ -469,40 +467,16 @@ def _load_screen_runner():
     return run_screen_first_cli
 
 
-def _parse_application_args(
-    argv: Sequence[str],
-    stderr: TextIO,
-    extension_flags: Mapping[str, object] | None,
-    allow_unknown: bool,
-) -> CliParseResult[CliArgs]:
-    if _reject_removed_legacy_resource_input(tuple(argv), stderr):
-        return CliParseResult(args=None, exit_code=2)
-    return capture_cli_parse(
-        parse_args,
-        argv,
-        stderr,
-        cast(
-            Mapping[str, ExtensionFlag] | None,
-            extension_flags,
-        ),
-        allow_unknown,
-    )
-
-
-def _reject_removed_legacy_resource_input(
-    argv: tuple[str, ...],
-    stderr: TextIO,
-) -> bool:
-    removed_option = removed_legacy_resource_option(argv)
-    if removed_option is None:
-        return False
-    stderr.write(
+_reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argument_preflight(
+    parse_args,
+    removed_option=removed_legacy_resource_option,
+    describe_removal=lambda option: (
         "Error: coding_legacy_resource_input_removed: "
-        f"{removed_option} is no longer supported; use native "
+        f"{option} is no longer supported; use native "
         ".loushang/resources roots or a verified Plugin with exact "
         "contribution declarations.\n"
-    )
-    return True
+    ),
+)
 
 
 def _coding_state_preparation_ports(

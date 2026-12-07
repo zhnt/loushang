@@ -1410,6 +1410,34 @@ def capture_cli_parse(
         return CliParseResult(args=None, exit_code=code)
 
 
+def bind_cli_argument_preflight(
+    parser: Callable[..., ArgsT], *,
+    removed_option: Callable[[tuple[str, ...]], str | None],
+    describe_removal: Callable[[str], str],
+) -> tuple[
+    Callable[[tuple[str, ...], TextIO], bool],
+    Callable[[Sequence[str], TextIO, Mapping[str, object] | None, bool], CliParseResult[ArgsT]],
+]:
+    """Share one rejection rule between early dispatch and argument parsing."""
+
+    def reject(argv: tuple[str, ...], stderr: TextIO) -> bool:
+        option = removed_option(argv)
+        if option is None:
+            return False
+        stderr.write(describe_removal(option))
+        return True
+
+    def parse(
+        argv: Sequence[str], stderr: TextIO,
+        extension_flags: Mapping[str, object] | None, allow_unknown: bool,
+    ) -> CliParseResult[ArgsT]:
+        if reject(tuple(argv), stderr):
+            return CliParseResult(args=None, exit_code=2)
+        return capture_cli_parse(parser, argv, stderr, extension_flags, allow_unknown)
+
+    return reject, parse
+
+
 def invoke_cli_builder(
     builder: Callable[..., ResultT],
     *,
