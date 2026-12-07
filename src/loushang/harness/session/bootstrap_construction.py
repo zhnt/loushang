@@ -1689,6 +1689,7 @@ _ManagedPreparationT = TypeVar("_ManagedPreparationT")
 class _ManagedRequestFactory(Protocol[_ManagedRequestCo]):
     def __call__(
         self, *, clock: Callable[[], int], plugin_ids: frozenset[str],
+        product_policy_revision: str = ...,
     ) -> _ManagedRequestCo: ...
 
 
@@ -1772,6 +1773,7 @@ def session_plugin_owner_id(
 class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, _PrimaryCo]):
     def __call__(
         self, *, lifecycle: _LifecycleContra, package_materializer: _MaterializerContra,
+        session_id: str, host_environment: HostEnvironment,
         state_cleanup: _Cleanup | None, session_owner_id: str, legacy_disabled: bool,
         **contributions: Unpack[_BasePluginStartupOptions],
     ) -> _PrimaryCo | None: ...
@@ -1779,8 +1781,8 @@ class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, 
 
 def prepare_managed_plugin_startup(
     startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT],
-    *,
     clock: Callable[[], int],
+    *,
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
@@ -1867,6 +1869,7 @@ def prepare_managed_plugin_startup(
         primary = (
             prepare_primary(
                 lifecycle=lifecycle, package_materializer=materializer,
+                session_id=session_id, host_environment=startup.host,
                 state_cleanup=primary_cleanup, session_owner_id=read_session_owner_id(),
                 legacy_disabled=primary_plugin_id in package_startup.legacy_disabled,
                 **startup.base_contributions,
@@ -2520,6 +2523,7 @@ class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
     def __call__(
         self, selected: PackageProductSelectedPluginManifestV1, /, *,
         installation_key: PluginInstallationKeyV1, evaluated_at: int,
+        session_id: str, host_environment: HostEnvironment,
         **contributions: Unpack[_BasePluginStartupOptions],
     ) -> _FencedBaseCo: ...
 
@@ -2530,7 +2534,7 @@ _FencedDataCo = TypeVar("_FencedDataCo", bound=_CatalogDataCompilation, covarian
 class _FencedStandaloneDataCompiler(Protocol[_FencedDataCo]):
     def __call__(
         self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        evaluated_at: int,
+        evaluated_at: int, session_id: str,
     ) -> _FencedDataCo: ...
 
 
@@ -2548,6 +2552,7 @@ class _FencedCapabilityCompiler(
         self, runtime: PackageProductRuntimeBindingV1, base: _CatalogBaseT | None,
         state_root: Path, configurations: Mapping[str, _StartupConfigurationContra],
         external_ids: tuple[str, ...], /, *, resume_parents: object | None,
+        session_id: str, clock: Callable[[], int],
     ) -> tuple[_CatalogBaseT | None, _StartupPreparationCo]: ...
 
 
@@ -2645,7 +2650,7 @@ class _CatalogSessionArguments(TypedDict):
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LegacyCatalogPreparation(Generic[_StartupRequestT]):
     default_revision: str
-    make_request: Callable[[frozenset[str], str], _StartupRequestT]
+    make_request: _ManagedRequestFactory[_StartupRequestT]
     management_disabled: Callable[[Exception], bool]
     open_compatibility: Callable[[], _StartupEnablementCompatibility | None]
 
@@ -2677,7 +2682,7 @@ class SessionStartupCustody(
     ]
     legacy: LegacyCatalogPreparation[_StartupRequestT]
     prepare_managed: Callable[
-        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT]],
+        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT], Callable[[], int]],
         _ManagedCatalogStartup[
             _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
         ] | None,
@@ -2762,7 +2767,10 @@ class SessionStartupCustody(
         plugin_ids = self.workspace_startup.capabilities.eager
         state_root = self._prepare_capability_roots(plugin_ids, fenced=False)
         revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
-        request = legacy.make_request(plugin_ids, legacy.default_revision if revision is None else revision)
+        request = legacy.make_request(
+            clock=self.clock, plugin_ids=plugin_ids,
+            product_policy_revision=legacy.default_revision if revision is None else revision,
+        )
         configuration = self._configure_startup_capabilities(plugin_ids, state_root)
         try:
             assert self.managed is not None
@@ -2798,14 +2806,15 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = preparation.compile_standalone_data(
-                    capture_manifests(external_ids), evaluated_at=self.clock(),
+                    capture_manifests(external_ids), evaluated_at=self.clock(), session_id=self.session_id,
                 )
         else:
             (selected,) = capture_manifests((base_plugin_id,))
             evaluated_at = self.clock()
             base = preparation.compile_base(
                 selected, installation_key=selected.snapshot.installation_key,
-                evaluated_at=evaluated_at, **self.workspace_startup.base_contributions,
+                evaluated_at=evaluated_at, session_id=self.session_id,
+                host_environment=self.workspace_startup.host, **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
 
@@ -2822,7 +2831,7 @@ class SessionStartupCustody(
                 )
                 base, self.preparation = preparation.prepare_capabilities(
                     runtime, base, state_root, configuration, external_ids,
-                    resume_parents=plugin_resume_parents,
+                    resume_parents=plugin_resume_parents, session_id=self.session_id, clock=self.clock,
                 )
             except BaseException as error:
                 if base is None:
@@ -3377,6 +3386,7 @@ class SessionStartupCustody(
                 if runtime is not None:
                     _, custody.preparation = self.fenced.prepare_capabilities(
                         runtime, None, state_root, configurations, (), resume_parents=None,
+                        session_id=self.session_id, clock=self.clock,
                     )
                     if custody.state_root is not None:
                         custody.preparation.state_cleanup = custody.state_cleanup
@@ -3483,7 +3493,7 @@ class SessionStartupCustody(
         )
         startup = self.workspace_startup
         construct = replace(construction, default_system_prompt=startup.kernel_prompt).construct
-        self.managed = self.prepare_managed(startup)
+        self.managed = self.prepare_managed(startup, self.clock)
         try:
             prepare_capabilities = (
                 self.prepare_managed_startup_capabilities

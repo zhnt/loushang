@@ -495,9 +495,7 @@ def _create_agent_session(
         clock=coding_plugin_clock,
         legacy=LegacyCatalogPreparation(
             default_revision=_PRODUCT_POLICY_REVISION,
-            make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
-                clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
-            ),
+            make_request=create_coding_capability_plugin_composition_request,
             management_disabled=lambda error: (
                 isinstance(error, CodingCapabilityPluginCompositionError)
                 and error.code == "coding_capability_plugins_management_disabled"
@@ -509,25 +507,19 @@ def _create_agent_session(
         fenced=FencedCatalogPreparation(
             compile_base=partial(
                 compile_coding_base_product_selection, composition_set=resolved_composition_set,
-                session_id=session_id, host_environment=session_host_environment,
             ),
             compile_standalone_data=partial(
                 compile_coding_external_data_product_selection,
-                composition_set=resolved_composition_set, session_id=session_id,
+                composition_set=resolved_composition_set,
             ),
             extend_base_data=extend_coding_base_product_data_resources,
-            prepare_capabilities=partial(
-                product_capability_plugins.prepare_coding_fenced_capabilities,
-                session_id=session_id, clock=coding_plugin_clock,
-            ),
+            prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
             prepare_primary=partial(
                 prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
-                session_id=session_id, host_environment=session_host_environment,
             ),
-            clock=coding_plugin_clock,
         ),
         capability_startup=CatalogCapabilityStartup(
             persistent_root=partial(
