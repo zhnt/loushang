@@ -13,7 +13,7 @@ from typing import Protocol
 from loushang.harness.resources.packages._wheel_archive import write_new_wheel
 
 from .input_capture import OPENED_DOCUMENT, VISIBLE_FILE, capture_authoring_input
-from .resource_item import AuthoredResourceWheelProfile
+from .resource_item import AuthoredResourceWheelProfile, author_resource_build_entry
 
 
 class _SourceScaffold(Protocol):
@@ -64,7 +64,7 @@ class DataWheelAuthorCli:
         for profile in self.profiles:
             kind = profile.kind
             build = commands.add_parser(
-                f"build-{self.product_id}-{kind}", help=profile.build_help,
+                author_resource_build_entry(self.product_id, kind), help=profile.build_help,
                 description=profile.description,
             )
             build.add_argument(f"{kind}_file", help=profile.source_help)
