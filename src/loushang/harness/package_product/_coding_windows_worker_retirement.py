@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
+from typing import Generic, TypeVar, cast
 
 from loushang.harness.package_product._coding_backup_topology import (
     observe_coding_worker_backup_references_under_gc_guard,
@@ -13,6 +14,10 @@ from loushang.harness.package_product._coding_windows_worker_launch_intent impor
     CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
+    CodingWindowsWorkerCrashCleanupReviewV1,
+    CodingWindowsWorkerCrashLeaseRepairReviewV1,
+    CodingWindowsWorkerCrashNativeSettlementV1,
+    CodingWindowsWorkerLiveCleanupReviewV1,
     CodingWindowsWorkerRecoveryAttemptV1,
     _CodingWindowsWorkerHistories,
     bind_coding_windows_worker_crash_recovery,
@@ -22,7 +27,6 @@ from loushang.harness.package_product._windows_worker_history import (
     ObserveWindowsWorkerBackup,
 )
 from loushang.harness.package_product._windows_worker_recovery import (
-    WindowsCrashRecoveryCommand,
     WindowsProductWorkerCleanupEvidence,
     WindowsProductWorkerCrashRecovery,
     WindowsProductWorkerGcHistoryAuthority,
@@ -36,14 +40,26 @@ from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerPartialStageRetirement,
     WindowsProductWorkerUnlaunchedStageRetirement,
 )
+from loushang.harness.package_product._worker_product_authority import (
+    _WindowsWorkerProductReceiptAuthority,
+)
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
     _receipt_io,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
+    PackageEpochRuntimeLeaseV1,
+)
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._activation import (
+    CodingProductWorkerRetainedAttemptV1,
+)
 from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
@@ -150,26 +166,6 @@ class _StageRetirement:
         _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
     ]
 
-    def bind_crash_recovery(
-        self,
-        load_evidence_type: Callable[[], type[WindowsProductWorkerCleanupEvidence]],
-    ) -> tuple[Callable[[], WindowsProductWorkerCrashRecovery], WindowsCrashRecoveryCommand]:
-        """Reuse the crash stage and its history readers for the entire recovery."""
-
-        def open_program() -> WindowsProductWorkerCrashRecovery:
-            return bind_coding_windows_worker_crash_recovery(
-                evidence_type=load_evidence_type(), stage_retirement=self.crash,
-            )
-
-        product_id = self.complete.entry_product_id
-        assert product_id is not None
-        return open_program, partial(
-            WindowsProductWorkerCrashRecovery.open_and_recover,
-            product_id=product_id,
-            open_program=open_program,
-            unavailable="Windows Worker crash recovery requires its Coding Product",
-        )
-
     def proofs(self) -> WindowsWorkerRetirementProofs:
         return WindowsWorkerRetirementProofs(
             partial=self.partial, crash=self.crash,
@@ -248,6 +244,124 @@ inspect_coding_windows_product_worker_offline_recovery = _HISTORY_INVENTORY.insp
 retire_coding_windows_product_worker_complete_stage = _NORMAL_STAGE_RETIREMENT.retire
 
 
+_ReceiptOwnerT = TypeVar("_ReceiptOwnerT", bound=_WindowsWorkerProductReceiptAuthority)
+
+
+class _CodingWindowsWorkerCleanupEvidence(
+    WindowsProductWorkerCleanupEvidence[_ReceiptOwnerT, CodingWindowsWorkerLiveCleanupReviewV1],
+    Generic[_ReceiptOwnerT],
+):
+    _review_type = CodingWindowsWorkerLiveCleanupReviewV1
+    authority_id = "coding.windows-worker.cleanup-evidence.v2"
+    authority_fingerprint = sha256(
+        b"loushang.coding.windows-worker.cleanup-evidence/v2"
+    ).hexdigest()
+    _cleanup_product_id = "coding"
+    _cleanup_histories = _HISTORY_INVENTORY
+    _host_domain = "coding-windows-store:"
+    _runtime_domain = "coding-windows-runtime:"
+
+
+def _recovery_program() -> WindowsProductWorkerCrashRecovery:
+    return bind_coding_windows_worker_crash_recovery(
+        evidence_type=_CodingWindowsWorkerCleanupEvidence, stage_retirement=_CRASH_STAGE,
+    )
+
+
+_RECOVER_CRASH = partial(
+    WindowsProductWorkerCrashRecovery.open_and_recover,
+    product_id="coding",
+    open_program=_recovery_program,
+    unavailable="Windows Worker crash recovery requires its Coding Product",
+)
+
+
+
+def recover_coding_windows_product_worker_crash_attempt(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingProductWorkerRetainedAttemptV1:
+    """Resume each completed edge without granting authority from a stale review."""
+    return cast(
+        CodingProductWorkerRetainedAttemptV1,
+        _RECOVER_CRASH(product, attempt_id=attempt_id),
+    )
+
+
+def review_coding_windows_product_worker_crash_cleanup(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWindowsWorkerCrashCleanupReviewV1:
+    """Join an orphan, exact stage and current LPAC spec without an effect."""
+    return cast(
+        "CodingWindowsWorkerCrashCleanupReviewV1",
+        _recovery_program().review_cleanup(product, attempt_id=attempt_id),
+    )
+
+
+def review_coding_windows_product_worker_crash_lease_repair(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWindowsWorkerCrashLeaseRepairReviewV1:
+    """Observe an orphan with complete native and Supervisor settlement."""
+    return cast(
+        "CodingWindowsWorkerCrashLeaseRepairReviewV1",
+        _recovery_program().review_lease(product, attempt_id=attempt_id),
+    )
+
+
+def repair_coding_windows_product_worker_crash_orphan_runtime(
+    product: WindowsLocalWheelProductSessionOwner,
+    *,
+    expected_review: CodingWindowsWorkerCrashLeaseRepairReviewV1,
+) -> PackageEpochRuntimeLeaseV1:
+    """Recheck settlement under Package→Product locks before lease repair."""
+    return _recovery_program().repair_lease(product, expected_review=expected_review)
+
+
+def settle_coding_windows_product_worker_crash_native(
+    product: WindowsLocalWheelProductSessionOwner,
+    *,
+    expected_review: CodingWindowsWorkerCrashCleanupReviewV1,
+) -> CodingWindowsWorkerCrashNativeSettlementV1:
+    """Recheck exact Product evidence under Package→GC locks before effects."""
+    return cast(
+        "CodingWindowsWorkerCrashNativeSettlementV1",
+        _recovery_program().settle_native(product, expected_review=expected_review),
+    )
+
+
+def review_coding_windows_product_worker_partial_stage(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWindowsWorkerPartialStageReviewV1:
+    """Review a marker-absent stage under exclusive Package quiescence."""
+
+    return _STAGE_REVIEWS.review_partial(
+        product,
+        attempt_id=attempt_id,
+        record_type=CodingWindowsWorkerPartialStageReviewV1,
+    )
+
+
+def review_coding_windows_product_worker_reserved_no_effect(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWindowsWorkerReservedNoEffectReviewV1:
+    """Capture one exact Product stage while all Package runtimes are closed."""
+
+    return _review_no_effect(product, attempt_id=attempt_id, settled=False)
+
+
+def review_coding_windows_product_worker_settled_unlaunched(
+    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWindowsWorkerReservedNoEffectReviewV1:
+    """Capture a settled reservation with no Supervisor or native effect."""
+
+    return _review_no_effect(product, attempt_id=attempt_id, settled=True)
+
+
+_review_no_effect = partial(
+    _STAGE_REVIEWS.review_no_effect,
+    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
+)
+
+
 class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthority):
     """Require settled Worker history before Package root GC."""
 
@@ -257,6 +371,12 @@ class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthori
 
 # Restore the original SDK identities used by existing pickles.
 for _legacy_module, _records in (
+    ("reserved_review", (review_coding_windows_product_worker_reserved_no_effect, review_coding_windows_product_worker_settled_unlaunched,)),
+    ("partial_stage_review", (review_coding_windows_product_worker_partial_stage,)),
+    ("crash_native_settlement", (settle_coding_windows_product_worker_crash_native,)),
+    ("crash_lease_repair", (review_coding_windows_product_worker_crash_lease_repair, repair_coding_windows_product_worker_crash_orphan_runtime,)),
+    ("crash_cleanup_review", (review_coding_windows_product_worker_crash_cleanup,)),
+    ("crash_recovery", (recover_coding_windows_product_worker_crash_attempt,)),
     ("stage_review", (CodingWindowsWorkerStageReviewError, CodingWindowsWorkerStageReviewV1)),
     (
         "partial_stage_review",

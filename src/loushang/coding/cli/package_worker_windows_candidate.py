@@ -8,7 +8,6 @@ from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_windows_crash_recovery import _RECOVER_CRASH
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
@@ -19,6 +18,7 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _NORMAL_STAGE_RETIREMENT,
+    _RECOVER_CRASH,
 )
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,

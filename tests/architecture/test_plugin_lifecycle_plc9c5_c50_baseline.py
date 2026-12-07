@@ -1144,7 +1144,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_CANARY,
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_runtime.py",
-        CODING_ROOT / "package/product_worker_windows_crash_recovery.py",
         CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "package/product_worker_capability.py",
         CODING_ROOT / "package/product_worker_activation_state_journal.py",

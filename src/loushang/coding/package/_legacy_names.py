@@ -39,16 +39,10 @@ NAMES = frozenset(
         "product_worker_start_gate",
         "product_worker_turn_tool",
         "product_worker_windows_cleanup_evidence",
-        "product_worker_windows_crash_cleanup_review",
-        "product_worker_windows_crash_lease_repair",
-        "product_worker_windows_crash_native_settlement",
-        "product_worker_windows_crash_recovery",
         "product_worker_windows_launch_intent",
-        "product_worker_windows_partial_stage_review",
         "product_worker_windows_payload",
         "product_worker_windows_pending_host",
         "product_worker_windows_provisioning",
         "product_worker_windows_receipt",
-        "product_worker_windows_reserved_review",
     )
 )

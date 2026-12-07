@@ -20,6 +20,75 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'product_worker_windows_crash_recovery': _from_owner(
+        'Recover a retained Windows Worker crash attempt.',
+        _WINDOWS_WORKER_RETIREMENT, ('recover_coding_windows_product_worker_crash_attempt',),
+        compatibility_names=('_RECOVER_CRASH', '_recovery_program', ('_recovery_program', '_open_crash_recovery')),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_crash_cleanup_review': SdkModuleFacade(
+        'Review retained Windows Worker crash cleanup evidence.',
+        (
+            (_WINDOWS_WORKER_INVENTORY, (
+                'CodingWindowsWorkerCrashCleanupReviewError', 'CodingWindowsWorkerCrashCleanupReviewV1',
+                'CodingWindowsWorkerOrphanRuntimeReviewV1',
+            )),
+            (_WINDOWS_WORKER_RETIREMENT, ('review_coding_windows_product_worker_crash_cleanup',)),
+        ),
+        exports=(
+            'CodingWindowsWorkerCrashCleanupReviewError', 'CodingWindowsWorkerCrashCleanupReviewV1',
+            'review_coding_windows_product_worker_crash_cleanup',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_crash_lease_repair': SdkModuleFacade(
+        'Review and repair a settled Windows Worker crash lease.',
+        (
+            (_WINDOWS_WORKER_INVENTORY, (
+                'CodingWindowsWorkerCrashLeaseRepairReviewV1', 'CodingWindowsWorkerOrphanRuntimeReviewV1',
+            )),
+            (_WINDOWS_WORKER_RETIREMENT, (
+                'repair_coding_windows_product_worker_crash_orphan_runtime',
+                'review_coding_windows_product_worker_crash_lease_repair',
+            )),
+        ),
+        exports=(
+            'CodingWindowsWorkerCrashLeaseRepairReviewV1',
+            'repair_coding_windows_product_worker_crash_orphan_runtime',
+            'review_coding_windows_product_worker_crash_lease_repair',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_crash_native_settlement': _from_owner(
+        'Settle native cleanup for a retained Windows Worker crash.',
+        _WINDOWS_WORKER_RETIREMENT, (
+            'CodingWindowsWorkerCrashNativeSettlementV1', 'settle_coding_windows_product_worker_crash_native',
+        ),
+        compatibility_names=('CodingWindowsWorkerCrashCleanupReviewV1',),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_partial_stage_review': _from_owner(
+        'Review an unlaunched Windows Worker stage.',
+        _WINDOWS_WORKER_RETIREMENT, (
+            'CodingWindowsWorkerPartialStageReviewError', 'CodingWindowsWorkerPartialStageReviewV1',
+            'review_coding_windows_product_worker_partial_stage',
+        ),
+        compatibility_names=('_STAGE_REVIEWS',),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_reserved_review': _from_owner(
+        'Review a Windows Worker attempt with no native effect.',
+        _WINDOWS_WORKER_RETIREMENT, (
+            'CodingWindowsWorkerReservedNoEffectReviewV1', 'CodingWindowsWorkerReservedReviewError',
+            'review_coding_windows_product_worker_reserved_no_effect',
+            'review_coding_windows_product_worker_settled_unlaunched',
+        ),
+        compatibility_names=(
+            'CodingWindowsWorkerLaunchIntentV1', 'CodingWindowsWorkerRecoveryAttemptV1',
+            'CodingWindowsWorkerReservedSettlementError', '_STAGE_REVIEWS', '_review_no_effect',
+        ),
+        postponed_annotations=True,
+    ),
     'legacy_skill_cutover_admission': _from_owner(
         'Pre-fence admission for old local Skills under the frozen B snapshot.',
         _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
@@ -58,7 +127,7 @@ PACKAGE_FACADES = {
                 'CodingWorkerBackupReferenceObservationV1',
                 'observe_coding_worker_backup_references_under_gc_guard',
             )),
-            ('loushang.coding.package.product_worker_windows_crash_recovery', ('_RECOVER_CRASH',)),
+            (_WINDOWS_WORKER_RETIREMENT, ('_RECOVER_CRASH',)),
         ),
         exports=(
             'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',

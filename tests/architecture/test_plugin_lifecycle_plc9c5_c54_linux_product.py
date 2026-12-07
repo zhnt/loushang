@@ -27,9 +27,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
     },
-    CODING_ROOT / "package/product_worker_windows_crash_recovery.py": {
-        "loushang.harness.worker.history._activation",
-    },
     CODING_ROOT / "package/product_worker_windows_receipt.py": {
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._windows_record_journals",
