@@ -366,6 +366,10 @@ def observe(case, monkeypatch, tmp_path):
         trace.append(["adapter", kwargs["product_snapshot_resources"] is inputs])
         return Adapter()
 
+    def project_catalog(receipt, **kwargs):
+        adapter = build_adapter(**kwargs)
+        return adapter, adapter.prepare_bootstrap_projection_with_receipt(receipt=receipt)
+
     def clock():
         trace.append(["clock", "seconds"])
         return 10
@@ -385,9 +389,12 @@ def observe(case, monkeypatch, tmp_path):
         lambda: SimpleNamespace(detect=lambda: "controlled-host"),
     )
     monkeypatch.setattr(code, "CodingResourceLoader", Loader)
-    monkeypatch.setattr(
-        catalog_binding, "build_coding_initial_resource_catalog_adapter", build_adapter
-    )
+    if hasattr(code, "prepare_coding_catalog_projection"):
+        monkeypatch.setattr(code, "prepare_coding_catalog_projection", project_catalog)
+    else:
+        monkeypatch.setattr(
+            catalog_binding, "build_coding_initial_resource_catalog_adapter", build_adapter
+        )
     read_preview = getattr(code, "preview_fenced_product_resources", None)
     evidence_owner = (
         preview_owner
