@@ -99,7 +99,7 @@ _CODING_RESOURCE_CATALOG_SOURCE_POLICIES = {
 
 
 def canonical_coding_resource_catalog_source_policy(
-    policy: CodingResourceCatalogSourcePolicy,
+    policy: object,
 ) -> CodingResourceCatalogSourcePolicy:
     """Reject forged Product policies while retaining immutable shared values."""
 
