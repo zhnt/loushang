@@ -206,15 +206,7 @@ class AgentSessionRuntime(
         return await self._prepare_application_resume(
             session_file, plan=plan, require_current_admission=require_current_admission,
             recovery_required=CodingResumeRecoveryRequired,
-            transition_type=SessionLifecycleTransition,
-            prepare=lambda manager_type, selection, admit: prepare_coding_resume_continuation(
-                **{
-                    **options,
-                    "manager_type": manager_type,
-                    "product_owner_selection": cast(CodingFencedProductApplicationSelection, selection),
-                    "require_current_admission": admit,
-                }
-            ),
+            prepare=prepare_coding_resume_continuation, preparation_options=options,
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
             deliver=partial(CodingRuntimePreparedResume, self),

@@ -1404,18 +1404,11 @@ class AgentProductSessionRuntime(
         self,
         session_ref: str | Path,
         *,
-        transition_type: Callable[..., SessionLifecycleTransition],
         plan: _ActivationSourcePlan,
         require_current_admission: Callable[[_EmbeddedAttemptT], None],
         recovery_required: Callable[[str], RuntimeError],
-        prepare: Callable[
-            [
-                type[TranscriptT],
-                _SessionRuntimeSelectionOwner,
-                Callable[[_EmbeddedAttemptT], None],
-            ],
-            Awaitable[_ContinuationT],
-        ],
+        prepare: Callable[..., Awaitable[_ContinuationT]],
+        preparation_options: Mapping[str, object],
         session_of: Callable[[_ContinuationT], SessionT],
         cleanup_error: type[ResumeContinuationCleanupFailure],
         deliver: Callable[
@@ -1458,7 +1451,12 @@ class AgentProductSessionRuntime(
             nonlocal prepared_value
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
-            continuation = await prepare(self._transcript_session_type, selection, admit)
+            continuation = await prepare(**{
+                **preparation_options,
+                "manager_type": self._transcript_session_type,
+                "product_owner_selection": selection,
+                "require_current_admission": admit,
+            })
             prepared_value = session_of(continuation), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):
@@ -1473,7 +1471,7 @@ class AgentProductSessionRuntime(
             assert prepared_value is not None
 
         return await self.lifecycle.prepare_retained_candidate(
-            lambda: transition_type(
+            lambda: SessionLifecycleTransition(
                 reason="resume",
                 target_session_ref=str(session_ref),
                 metadata={
