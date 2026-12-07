@@ -1464,7 +1464,7 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
     assert "bind_agent_screen_approval_presenter" not in coding_ui
     assert "build_agent_screen_surface_workflow_ports" in agent_application
     assert "build_agent_screen_surface_workflow_ports" in agent_surfaces
-    assert "build_standard_agent_screen_surface_workflow_ports" in coding_surfaces
+    assert "class ScreenSurfaceManager(AgentScreenSurfaceWorkflow)" in coding_surfaces
     for duplicate in (
         "snapshot_conversation_command_catalog",
         "format_available_session_models",

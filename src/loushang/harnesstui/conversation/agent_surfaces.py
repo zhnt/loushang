@@ -26,6 +26,8 @@ from loushang.harnesstui.conversation.fork import (
     ForkPromptCandidate,
     build_fork_prompt_surface_view,
 )
+from loushang.harnesstui.conversation.info import bind_conversation_hotkeys
+from loushang.harnesstui.conversation.input_policy import ConversationInputPolicy
 from loushang.harnesstui.conversation.rename import (
     build_session_rename_surface_view,
 )
@@ -36,11 +38,14 @@ from loushang.harnesstui.conversation.side_question import (
 from loushang.harnesstui.multiagent import build_agent_tree_surface_view
 from loushang.harnesstui.selection.binding import (
     SessionModelSelectorSurfaceProfile,
+    bind_reasoning_selection,
 )
 from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
+    STANDARD_SCREEN_SURFACE_WORKFLOW_COPY,
     ScreenSurfaceCommandCatalog,
     ScreenSurfaceForkResult,
+    ScreenSurfaceWorkflow,
     ScreenSurfaceWorkflowPorts,
 )
 
@@ -247,4 +252,78 @@ def build_standard_agent_screen_surface_workflow_ports(
     )
 
 
-__all__ = ["bind_agent_screen_session_usage", "build_standard_agent_screen_surface_workflow_ports"]
+class AgentScreenSurfaceWorkflow(ScreenSurfaceWorkflow):
+    """Connect the standard surfaces to the live screen and current Session."""
+
+    app: ScreenConversationApp
+
+    def __init__(
+        self,
+        *,
+        app: ScreenConversationApp,
+        session: object,
+        runtime: object | None,
+        continuity_reference: StableContinuityReference | None,
+        on_approval: AgentScreenApprovalHandler | None,
+        approval_interaction_provider: Callable[[], SessionApprovalInteractionPort | None] | None,
+        command_catalog: ScreenSurfaceCommandCatalog | None,
+        select_model: Callable[[object, str], Awaitable[str]],
+        build_settings_content: Callable[[], Awaitable[object]],
+        input_policy: ConversationInputPolicy,
+        model_selector_profile: SessionModelSelectorSurfaceProfile,
+        local_surface_route: tuple[Callable[[str], bool], Callable[[str], ScreenSurfaceView]] | None,
+    ) -> None:
+        self.session = session
+        self.runtime = runtime
+        self._usage_snapshot = bind_agent_screen_session_usage(app, self._current_session)
+        build_reasoning, select_reasoning = bind_reasoning_selection(app, self._current_session)
+        ports = build_standard_agent_screen_surface_workflow_ports(
+            session,
+            runtime=runtime,
+            continuity_reference=continuity_reference,
+            session_provider=self._current_session,
+            approval_interaction_provider=approval_interaction_provider,
+            select_model=lambda value: select_model(self._current_session(), value),
+            set_model_label=lambda label: setattr(app.state, "model_label", label),
+            set_session_label=lambda label: setattr(app.state, "session_label", label),
+            set_permission_profile_label=lambda label: setattr(app.state, "permission_profile", label),
+            build_settings_content=build_settings_content,
+            terminal_diagnostics=self._terminal_diagnostics,
+            hotkeys=bind_conversation_hotkeys(
+                self._current_session,
+                policy=input_policy,
+                read_capabilities=lambda: self.app.state.input_capabilities,
+            ),
+            request_render=app.request_render,
+            on_approval=on_approval,
+            command_catalog=command_catalog,
+            model_selector_profile=model_selector_profile,
+            build_reasoning_selector=build_reasoning,
+            select_reasoning_level=select_reasoning,
+            is_running=lambda: app.state.running,
+        )
+        self.command_catalog = ports.command_catalog
+        super().__init__(
+            app=app,
+            ports=ports,
+            copy=STANDARD_SCREEN_SURFACE_WORKFLOW_COPY,
+            local_surface_route=local_surface_route,
+        )
+
+    def _terminal_diagnostics(self) -> str:
+        provider = self.app.terminal_diagnostics_provider
+        if provider is None:
+            return "Terminal diagnostics are not available outside an active TUI session."
+        return provider()
+
+    def _current_session(self) -> object:
+        if self.runtime is None:
+            return self.session
+        return current_agent_runtime_session(self.runtime, self.session)
+
+
+__all__ = [
+    "AgentScreenSurfaceWorkflow",
+    "bind_agent_screen_session_usage",
+    "build_standard_agent_screen_surface_workflow_ports",
+]
