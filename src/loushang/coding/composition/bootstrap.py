@@ -4,7 +4,6 @@ import secrets
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -197,6 +196,8 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CapabilityStartupRoots,
+    CatalogWorkspaceSessionProfile,
+    DeferredCatalogPlugin,
     FencedCatalogPreparation,
     LegacyCatalogPreparation,
     PackageStartupProfile,
@@ -460,6 +461,7 @@ def _create_agent_session(
     use_default_model: bool = True,
     _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
 ) -> AgentSession:
+    session_options = dict(locals())
     resume = _resume_bootstrap_admission
     _CodingResumeBootstrapAdmission.require_startup_inputs(
         session_manager, resume,
@@ -680,11 +682,9 @@ def _create_agent_session(
 
         return CodingWorkerTurnToolBinding(plugin_id)
 
-    create_session = initial_catalog.bind_catalog_workspace_session(
+    workspace_profile = CatalogWorkspaceSessionProfile(
         product_base_type=CodingBaseProductSessionAssembly,
         defaults=CODING_SESSION_TOOL_DEFAULTS,
-        allowed_tools=allowed_tool_names,
-        requested_active_tools=active_tool_names, has_model_override=model is not None,
         bind_workspace=partial(
             bind_workspace_execution, writable_workspace=sandbox_workspace_writable,
             allow_host_access=True, delegated_execution_profile=delegated_execution_profile,
@@ -706,17 +706,6 @@ def _create_agent_session(
             coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=resolved_composition_set,
         ),
-        finish=partial(
-            initial_catalog.install_deferred_workspace_plugin,
-            generation=CodingDeferredLspGeneration,
-            tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            configure=deferred_lsp_configuration,
-            state_directory="deferred-lsp",
-            fenced=fenced_catalog,
-            install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
-                slot, management_cleanup=cleanup,
-            ),
-        ),
     )
 
     def load_subagent_bindings():
@@ -731,24 +720,17 @@ def _create_agent_session(
             lambda cwd: CodingGitWorktreeLeasePort(cwd=cwd, exec_service=workspace_services.exec_service),
         )
 
-    construction_binding = replace(
-        _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        default_system_prompt=coding_kernel_prompt,
-    )
     result = initial_catalog.construct_startup(
-        partial(
-            construction_binding.construct,
-            extension_flag_values=extension_flag_values,
-            explicit_system_prompt=system_prompt,
-            model=model,
-            use_default_model=use_default_model,
-            thinking_level=thinking_level,
-            allowed_tool_names=allowed_tool_names,
-            active_tool_names=active_tool_names,
-            no_tools=no_tools,
-            stream_fn=stream_fn,
-            agent_factory=agent_factory,
-            session_factory=create_session,
+        _CODING_AGENT_PRODUCT_CONSTRUCTION,
+        kernel_prompt=coding_kernel_prompt,
+        session_options=session_options,
+        workspace=workspace_profile,
+        deferred=DeferredCatalogPlugin(
+            generation=CodingDeferredLspGeneration, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            configure=deferred_lsp_configuration, state_directory="deferred-lsp",
+            install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
+                slot, management_cleanup=cleanup,
+            ),
         ),
         read_capability=lambda session: session._coding_capability_plugin_assembly,
         exact_capability_tools={
