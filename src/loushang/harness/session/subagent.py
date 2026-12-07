@@ -226,6 +226,33 @@ class AgentSessionSubagentFactory:
         missing_response: str, completed_response: str,
     ) -> Self:
         """Admit the workspace, then build the original non-persistent child owner."""
+        resolved_cwd, build = cls._prepare_product_builder(
+            cwd=cwd, session_dir=session_dir, registry=registry, runtime_builder=runtime_builder,
+            default_model=default_model, default_model_provider=default_model_provider,
+            services=services, host_environment=host_environment, detect_host=detect_host,
+            product_label=product_label, exact_owner_tools=exact_owner_tools, selected_exact_tools=selected_exact_tools,
+            writable_roles=writable_roles, workspace_ceiling=workspace_ceiling, role_prompt=role_prompt,
+        )
+        return cls(
+            cwd=resolved_cwd, runtime_builder=build, approval_resolver=approval_resolver,
+            workspace_leases=workspace_leases, missing_response=missing_response,
+            completed_response=completed_response,
+        )
+
+    @staticmethod
+    def _prepare_product_builder(
+        *, cwd: str | Path, session_dir: str | Path,
+        registry: WorkspaceToolRegistry, runtime_builder: Callable[..., ChildSessionRuntime],
+        default_model: Model | ModelSelection | None,
+        default_model_provider: Callable[[], Model | ModelSelection | None] | None,
+        services: BootstrapServices | None,
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment],
+        product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
+        writable_roles: frozenset[str],
+        workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
+        role_prompt: Callable[[str], str],
+    ) -> tuple[Path, ChildRuntimeBuilder]:
         resolved_cwd = Path(cwd).expanduser().resolve()
         if not resolved_cwd.is_dir():
             raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
@@ -239,11 +266,7 @@ class AgentSessionSubagentFactory:
             selected_exact_tools=selected_exact_tools, writable_roles=writable_roles,
             workspace_ceiling=workspace_ceiling, role_prompt=role_prompt,
         )
-        return cls(
-            cwd=resolved_cwd, runtime_builder=construction.build, approval_resolver=approval_resolver,
-            workspace_leases=workspace_leases, missing_response=missing_response,
-            completed_response=completed_response,
-        )
+        return resolved_cwd, construction.build
 
     async def create(self, request: SessionSubagentRequest) -> SessionSubagentBinding:
         owner = _AgentSessionChild(

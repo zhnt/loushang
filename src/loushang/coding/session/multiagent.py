@@ -25,9 +25,7 @@ from loushang.harness.sandbox.authorization import workspace_execution_profile
 from loushang.harness.session import BootstrapServices
 from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
-    SessionSubagentBinding,
     SessionSubagentFactory,
-    SessionSubagentRequest,
     bind_agent_session_multiagent,
 )
 from loushang.harness.session.subagent import (
@@ -279,7 +277,7 @@ def coding_recipe_context_plan(
     )
 
 
-class CodingSubagentFactory(SessionSubagentFactory):
+class CodingSubagentFactory(AgentSessionSubagentFactory):
     """Create non-persistent Coding child sessions behind the shared driver seam."""
 
     def __init__(
@@ -297,11 +295,10 @@ class CodingSubagentFactory(SessionSubagentFactory):
         host_environment: HostEnvironment | None = None,
         selected_exact_tool_names: tuple[str, ...],
     ) -> None:
-        self._children = AgentSessionSubagentFactory.from_product(
+        resolved_cwd, build = self._prepare_product_builder(
             cwd=cwd, session_dir=session_dir, registry=tool_registry, runtime_builder=runtime_builder,
             default_model=default_model, default_model_provider=default_model_provider,
-            services=services, approval_resolver=approval_resolver,
-            workspace_leases=workspace_leases, host_environment=host_environment,
+            services=services, host_environment=host_environment,
             detect_host=lambda: LocalHostEnvironmentProbe().detect(), product_label="Coding",
             exact_owner_tools=CODING_EXACT_OWNER_TOOL_NAMES, selected_exact_tools=selected_exact_tool_names,
             writable_roles=frozenset(
@@ -309,13 +306,13 @@ class CodingSubagentFactory(SessionSubagentFactory):
             ),
             workspace_ceiling=lambda path, writable: workspace_execution_profile(path, writable=writable),
             role_prompt=coding_agent_type_system_prompt,
+        )
+        super().__init__(
+            cwd=resolved_cwd, runtime_builder=build,
+            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             missing_response="Coding child produced no assistant response.",
             completed_response="Coding child completed.",
         )
-
-    async def create(self, request: SessionSubagentRequest) -> SessionSubagentBinding:
-        return await self._children.create(request)
-
 
 def install_coding_multiagent_session(
     session: AgentSession,
