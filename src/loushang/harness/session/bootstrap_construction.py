@@ -64,13 +64,14 @@ from loushang.harness.package_product._application_runtime import (
     is_explicit_worker_plugin_id,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
+    CatalogBaseDataExtender,
+    CatalogStandaloneDataCompiler,
+    FencedSelectedResourceInputs,
     ProductAdmissionFailure,
     ProductBaseSelectionEvidence,
     ProductCatalogSelection,
-    capture_catalog_base_arguments,
     capture_catalog_base_selection,
     capture_enabled_plugin_recheck,
-    capture_selected_manifests,
     observe_requested_plugins,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -2537,23 +2538,6 @@ class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
     ) -> _FencedBaseCo: ...
 
 
-_FencedDataCo = TypeVar("_FencedDataCo", bound=_CatalogDataCompilation, covariant=True)
-
-
-class _FencedStandaloneDataCompiler(Protocol[_FencedDataCo]):
-    def __call__(
-        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        evaluated_at: int, session_id: str,
-    ) -> _FencedDataCo: ...
-
-
-class _FencedBaseDataExtender(Protocol[_CatalogBaseT]):
-    def __call__(
-        self, base: _CatalogBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        /, *, evaluated_at: int,
-    ) -> _CatalogBaseT: ...
-
-
 class _FencedCapabilityCompiler(
     Protocol[_CatalogBaseT, _StartupConfigurationContra, _StartupPreparationCo],
 ):
@@ -2570,8 +2554,8 @@ class FencedCatalogPreparation(
     Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
     compile_base: _FencedBaseCompiler[_CatalogBaseT]
-    compile_standalone_data: _FencedStandaloneDataCompiler[_CatalogDataT]
-    extend_base_data: _FencedBaseDataExtender[_CatalogBaseT]
+    compile_standalone_data: CatalogStandaloneDataCompiler[_CatalogDataT]
+    extend_base_data: CatalogBaseDataExtender[_CatalogBaseT]
     prepare_capabilities: _FencedCapabilityCompiler[
         _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
     ]
@@ -2806,23 +2790,21 @@ class SessionStartupCustody(
             f"{self.product_label} Product base cannot mix Catalog routes"
         )
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
-        capture_manifests = partial(
-            capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
+        inputs = FencedSelectedResourceInputs(
+            runtime.capture_selected_plugin_manifest_for,
+            read_session_id=lambda: self.session_id, read_time=self.clock,
+            read_host=lambda: self.workspace_startup.host,
         )
         preparation = self.fenced
         base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                external = preparation.compile_standalone_data(
-                    capture_manifests(external_ids), evaluated_at=self.clock(), session_id=self.session_id,
+                external = inputs.compile_standalone(
+                    external_ids, compile_data=preparation.compile_standalone_data,
                 )
         else:
-            selected, arguments = capture_catalog_base_arguments(
-                capture_manifests, base_plugin_id,
-                read_session_id=lambda: self.session_id, read_time=self.clock,
-                read_host=lambda: self.workspace_startup.host,
-            )
+            selected, arguments = inputs.base_arguments(base_plugin_id)
             evaluated_at = arguments["evaluated_at"]
             base = preparation.compile_base(
                 selected, **arguments, **self.workspace_startup.base_contributions,
@@ -2868,8 +2850,8 @@ class SessionStartupCustody(
             assert evaluated_at is not None
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base = preparation.extend_base_data(
-                    base, capture_manifests(external_ids), evaluated_at=evaluated_at,
+                base = inputs.extend_base(
+                    base, external_ids, evaluated_at=evaluated_at, compile_data=preparation.extend_base_data,
                 )
 
         if receipt is None:

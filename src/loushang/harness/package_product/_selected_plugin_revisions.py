@@ -21,6 +21,7 @@ from typing import (
     Protocol,
     Self,
     TypedDict,
+    TypeVar,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -979,23 +980,62 @@ class _SelectedCatalogBaseArguments(TypedDict):
     host_environment: HostEnvironment
 
 
-def capture_catalog_base_arguments(
-    capture: Callable[[Iterable[str]], tuple[PackageProductSelectedPluginManifestV1, ...]],
-    base_plugin_id: str,
-    *,
-    read_session_id: Callable[[], str],
-    read_time: Callable[[], int],
-    read_host: Callable[[], HostEnvironment],
-) -> tuple[PackageProductSelectedPluginManifestV1, _SelectedCatalogBaseArguments]:
-    """Bind compilation to the captured base revision and its installation key."""
-    (selected,) = capture((base_plugin_id,))
-    evaluated_at = read_time()
-    return selected, {
-        "installation_key": selected.snapshot.installation_key,
-        "evaluated_at": evaluated_at,
-        "session_id": read_session_id(),
-        "host_environment": read_host(),
-    }
+_CatalogDataCo = TypeVar("_CatalogDataCo", covariant=True)
+_CatalogDataT = TypeVar("_CatalogDataT")
+_CatalogBaseT = TypeVar("_CatalogBaseT")
+
+
+class CatalogStandaloneDataCompiler(Protocol[_CatalogDataCo]):
+    def __call__(
+        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
+        evaluated_at: int, session_id: str,
+    ) -> _CatalogDataCo: ...
+
+
+class CatalogBaseDataExtender(Protocol[_CatalogBaseT]):
+    def __call__(
+        self, base: _CatalogBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        /, *, evaluated_at: int,
+    ) -> _CatalogBaseT: ...
+
+
+@dataclass(frozen=True, slots=True)
+class FencedSelectedResourceInputs:
+    """Compile one detached or live Catalog from its caller's selected revisions."""
+
+    capture_manifest: Callable[..., PackageProductSelectedPluginManifestV1]
+    read_session_id: Callable[[], str]
+    read_time: Callable[[], int]
+    read_host: Callable[[], HostEnvironment]
+
+    def base_arguments(
+        self, base_plugin_id: str,
+    ) -> tuple[PackageProductSelectedPluginManifestV1, _SelectedCatalogBaseArguments]:
+        selected = _capture_composition_manifest(self.capture_manifest, base_plugin_id)
+        evaluated_at = self.read_time()
+        return selected, {
+            "installation_key": selected.snapshot.installation_key,
+            "evaluated_at": evaluated_at,
+            "session_id": self.read_session_id(),
+            "host_environment": self.read_host(),
+        }
+
+    def compile_standalone(
+        self, plugin_ids: tuple[str, ...], *, compile_data: CatalogStandaloneDataCompiler[_CatalogDataT],
+    ) -> _CatalogDataT:
+        return compile_data(
+            capture_selected_manifests(self.capture_manifest, plugin_ids),
+            evaluated_at=self.read_time(), session_id=self.read_session_id(),
+        )
+
+    def extend_base(
+        self, base: _CatalogBaseT, plugin_ids: tuple[str, ...], *,
+        evaluated_at: int, compile_data: CatalogBaseDataExtender[_CatalogBaseT],
+    ) -> _CatalogBaseT:
+        return compile_data(
+            base, capture_selected_manifests(self.capture_manifest, plugin_ids),
+            evaluated_at=evaluated_at,
+        )
 
 
 def capture_enabled_plugin_recheck(

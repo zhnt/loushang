@@ -69,6 +69,9 @@ if TYPE_CHECKING:
         ProductCompositionCompilation,
     )
     from loushang.harness.environment import HostEnvironment
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        CatalogBaseDataExtender,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
         _LocalWheelSelectedManifestReader,
@@ -165,13 +168,6 @@ class _PreviewStandaloneDataCompiler(Protocol[_PreviewCompositionContra]):
     ) -> _InstalledResourceCompilation: ...
 
 
-class _PreviewBaseDataCompiler(Protocol[_InstalledBaseT]):
-    def __call__(
-        self, base: _InstalledBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        /, *, evaluated_at: int,
-    ) -> _InstalledBaseT: ...
-
-
 class _PreviewResourceLoader(Protocol):
     def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
 
@@ -194,7 +190,7 @@ def preview_fenced_product_resources(
     read_host_environment: Callable[[], HostEnvironment],
     compile_base: _PreviewBaseCompiler[_PreviewCompositionT, _InstalledBaseT],
     compile_standalone_data: _PreviewStandaloneDataCompiler[_PreviewCompositionT],
-    extend_base_data: _PreviewBaseDataCompiler[_InstalledBaseT],
+    extend_base_data: CatalogBaseDataExtender[_InstalledBaseT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     preview_session_id: str,
@@ -205,8 +201,7 @@ def preview_fenced_product_resources(
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (
-        capture_catalog_base_arguments,
-        capture_selected_manifests,
+        FencedSelectedResourceInputs,
     )
 
     epoch.assert_current()
@@ -232,9 +227,10 @@ def preview_fenced_product_resources(
     base_state = before.installation(base_key).selection.desired_state
     external_ids = manifests.selected_external_data_plugin_ids()
     evaluated_at = int(evaluation_clock())
-    capture = partial(
-        capture_selected_manifests,
+    selected = FencedSelectedResourceInputs(
         manifests.capture_selected_manifest_for_plugin,
+        read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
+        read_host=read_host_environment,
     )
 
     def project(
@@ -329,22 +325,17 @@ def preview_fenced_product_resources(
         if base_state == "installed_disabled":
             if external_ids:
                 plugin_ids = external_ids
-                compiled = compile_standalone_data(
-                    capture(external_ids), evaluated_at=evaluated_at,
-                    composition_set=composition, session_id=preview_session_id,
+                compiled = selected.compile_standalone(
+                    external_ids, compile_data=partial(compile_standalone_data, composition_set=composition),
                 )
         else:
-            base, arguments = capture_catalog_base_arguments(
-                capture, base_plugin_id,
-                read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
-                read_host=read_host_environment,
-            )
+            base, arguments = selected.base_arguments(base_plugin_id)
             compiled_base = compile_base(base, composition, **arguments)
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
-                compiled_base = extend_base_data(
-                    compiled_base, capture(external_ids), evaluated_at=evaluated_at,
+                compiled_base = selected.extend_base(
+                    compiled_base, external_ids, evaluated_at=evaluated_at, compile_data=extend_base_data,
                 )
                 plugin_ids = compiled_base.plan.selected_plugin_ids
             compiled = compiled_base
