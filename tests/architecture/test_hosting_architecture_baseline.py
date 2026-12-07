@@ -703,6 +703,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "integrations/_coding_explicit_composition.py",
         "integrations/_coding_explicit_product.py",
         "integrations/_coding_hosted_identity.py",
+        "integrations/_coding_launch.py",
         "integrations/_continuity_preparation.py",
         "integrations/_explicit_canary_state.py",
         "integrations/_fixed_method.py",

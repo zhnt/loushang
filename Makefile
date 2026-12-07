@@ -180,7 +180,6 @@ APPHOST_SOURCES := \
 	src/loushang/coding/hosted/catalog.py \
 	src/loushang/coding/hosted/session.py \
 	src/loushang/coding/hosted/execution.py \
-	src/loushang/coding/hosted/_execution_work.py \
 	src/loushang/apphost \
 	src/loushang/appserver \
 	src/loushang/appservice \
@@ -311,7 +310,7 @@ APPSERVICE_SOURCES := \
 	src/loushang/coding/hosted/catalog.py \
 	src/loushang/coding/hosted/session.py \
 	src/loushang/coding/hosted/execution.py \
-	src/loushang/coding/hosted/_execution_work.py \
+	src/loushang/apphost/integrations/session_control.py \
 	src/loushang/harness/transcript/jsonl_file.py \
 	src/loushang/harness/transcript/lifecycle.py \
 	src/loushang/harness/transcript/session_factory.py \

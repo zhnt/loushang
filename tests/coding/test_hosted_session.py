@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.api_registry import get_default_api_registry
@@ -50,7 +51,6 @@ from loushang.coding.hosted.session import (
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
 from loushang.harness.config.agent import SettingsManager
@@ -751,11 +751,12 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
 def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
+
+    import loushang.coding.composition.bootstrap as coding_bootstrap
+    import loushang.coding.package.product_runtime as product_runtime
 
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=tmp_path
@@ -1031,11 +1032,11 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
+
+    import loushang.coding.package.product_runtime as product_runtime
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -1115,7 +1116,6 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
