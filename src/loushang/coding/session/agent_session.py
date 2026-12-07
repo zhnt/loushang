@@ -352,6 +352,8 @@ class AgentSession(
                     runtime=coding_base_product_runtime_binding,
                     selected_capabilities=coding_selected_capability_manifests,
                     desired=coding_product_desired_selections,
+                    workspace_witness=coding_product_workspace_witness,
+                    clock=coding_plugin_clock,
                 ),
             prepared_plugins=_catalog_plugin_inputs,
             legacy_capabilities=coding_lsp_plugin_assembly,
@@ -361,11 +363,9 @@ class AgentSession(
             product_base_type=CodingBaseProductSessionAssembly,
             worker_type=_worker_binding_type,
             workspace_binding=workspace_capability_binding,
-            workspace_witness=coding_product_workspace_witness,
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            plugin_clock=coding_plugin_clock,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
@@ -387,7 +387,7 @@ class AgentSession(
         )
         self._coding_base_plugin_assembly = plugins.primary
         self._coding_product_worker_ordinary_binding = worker
-        self.coding_product_workspace_witness = coding_product_workspace_witness
+        self.coding_product_workspace_witness = plugins.workspace_witness
         product_base = (
             plugins.base.compilation
             if plugins.base is not None
@@ -424,7 +424,7 @@ class AgentSession(
             ),
             settings=settings_manager,
             diagnostics=diagnostics_service,
-            clock=coding_plugin_clock,
+            clock=plugins.clock,
             product_label="Coding",
         )
         initialize_prepared_agent_session(

@@ -272,11 +272,9 @@ def admit_prepared_product_session(
     product_base_type: type[object],
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
     workspace_binding: CapabilityBundleProviderBinding | None,
-    workspace_witness: _SessionWorkspaceWitness | None,
     workspace_witness_type: type[_SessionWorkspaceWitness],
     has_peer_materializer: bool,
     has_catalog_bootstrap: bool,
-    plugin_clock: Callable[[], int] | None,
     get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
@@ -288,6 +286,7 @@ def admit_prepared_product_session(
             direct_plugins.primary, direct_plugins.capabilities, legacy_capabilities,
             direct_plugins.legacy, direct_plugins.base, direct_plugins.worker,
             direct_plugins.worker_tool, direct_plugins.external, direct_plugins.runtime,
+            direct_plugins.workspace_witness, direct_plugins.clock,
         )) or direct_plugins.selected_capabilities or direct_plugins.desired:
             raise ValueError(f"{product_label} Catalog Session cannot mix prepared Plugin sources")
         plugins = prepared_plugins
@@ -385,6 +384,7 @@ def admit_prepared_product_session(
         or runtime.product_id != product_id
     ):
         raise ValueError(f"{product_label} Product runtime binding is invalid")
+    workspace_witness = plugins.workspace_witness
     if workspace_witness is not None:
         if (
             not isinstance(workspace_witness, workspace_witness_type)
@@ -394,7 +394,7 @@ def admit_prepared_product_session(
         workspace_witness.assert_current()
     if legacy_base is not None and legacy_session is None and capabilities is None:
         raise ValueError(f"{product_label} base Plugin requires one Session composition")
-    if plugin_clock is not None and not callable(plugin_clock):
+    if plugins.clock is not None and not callable(plugins.clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
     if capabilities is not plugins.capabilities:
         plugins = replace(plugins, capabilities=capabilities)
@@ -2989,16 +2989,15 @@ class ProductWorkspaceBaseSession(Generic[_WorkspaceBaseT]):
     def bind_with_capabilities(
         cls, capability: _PreparedCapabilityComposition[_CapabilityAssemblyT],
         workspace_binding: CapabilityBundleProviderBinding, *,
-        read_base: Callable[[], _WorkspaceBaseT], host_boot_id: str,
+        base: _WorkspaceBaseT, host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
-        combine: Callable[[Self, _CapabilityAssemblyT], _WorkspaceBindingResultT],
-    ) -> _WorkspaceBindingResultT:
-        def complete(assembly: _CapabilityAssemblyT) -> _WorkspaceBindingResultT:
+    ) -> tuple[Self, _CapabilityAssemblyT]:
+        def complete(assembly: _CapabilityAssemblyT) -> tuple[Self, _CapabilityAssemblyT]:
             base_session = cls(
-                compilation=read_base(), workspace_binding=workspace_binding,
+                compilation=base, workspace_binding=workspace_binding,
                 session_inputs=assembly.session_inputs,
             )
-            return combine(base_session, assembly)
+            return base_session, assembly
 
         return capability._bind_workspace_provider(
             workspace_binding, host_boot_id=host_boot_id, tool_modes=tool_modes,

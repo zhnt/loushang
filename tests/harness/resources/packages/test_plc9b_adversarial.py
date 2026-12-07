@@ -7900,7 +7900,7 @@ def _exercise_posix_local_wheel_product_composition(
                             )
                             builtin_base, builtin_capabilities = CodingBaseProductSessionAssembly.bind_with_capabilities(
                                 builtin_preparation, workspace_binding,
-                                read_base=lambda: builtin_compilation,
+                                base=builtin_compilation,
                                 host_boot_id="a" * 32,
                                 tool_modes={
                                     capability_id: "on_demand"
@@ -7909,7 +7909,6 @@ def _exercise_posix_local_wheel_product_composition(
                                     )
                                 },
                                 clock=lambda: 1_700_000_000_000,
-                                combine=lambda base, capabilities: (base, capabilities),
                             )
                             try:
                                 assert (

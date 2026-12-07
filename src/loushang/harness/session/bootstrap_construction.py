@@ -59,6 +59,8 @@ from loushang.harness.capabilities.workspace_provider import (
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.package_product._application_runtime import (
+    ProductWorkspaceWitness,
+    bind_product_workspace_witness,
     is_explicit_worker_plugin_id,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
@@ -2076,6 +2078,7 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     resume: _ResumeStartupParticipation | None = field(repr=False)
     session_manager: _CatalogTranscriptT = field(repr=False)
     services: BootstrapServices = field(repr=False)
+    workspace_witness: ProductWorkspaceWitness | None = field(repr=False)
 
     @property
     def plugin_resume_parents(self) -> object | None:
@@ -2159,6 +2162,7 @@ class AdmittedWorkspaceStartup(
             [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
         materializer_type: type[_MaterializerT],
+        workspace_witness_type: type[ProductWorkspaceWitness],
     ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT]:
         """Prepare the workspace from the same admission that selected its Package route."""
         packages = self.packages
@@ -2186,10 +2190,15 @@ class AdmittedWorkspaceStartup(
             append_system_prompt=append_system_prompt, load_subagents=load_subagents,
         )
         materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
+        session_id = session.get_header().conversation_id
+        workspace_witness = bind_product_workspace_witness(
+            packages.factory, session_id=session_id, witness=workspace_witness_type,
+            product_label=workspace_witness_type._product_label,
+        )
         return CatalogWorkspaceStartup(
             packages, capabilities, restore_history, configuration, startup_tools,
-            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt,
-            resume, session, self.services,
+            materializer, session_id, self.host, self.kernel_prompt,
+            resume, session, self.services, workspace_witness,
         )
 
 
@@ -2425,6 +2434,8 @@ class CatalogPreparedSessionPlugins(
     runtime: PackageProductRuntimeBindingV1 | None
     selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...]
     desired: tuple[PackageProductPluginDesiredSelectionV1, ...]
+    workspace_witness: ProductWorkspaceWitness | None = field(default=None, repr=False)
+    clock: Callable[[], int] | None = field(default=None, repr=False)
 
 
 _FencedBaseCo = TypeVar("_FencedBaseCo", bound=_CatalogBaseCompilation, covariant=True)
@@ -3109,6 +3120,8 @@ class SessionStartupCustody(
                             max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
                         ),
                         desired=selection.desired,
+                        workspace_witness=self.workspace_startup.workspace_witness,
+                        clock=self.clock,
                     ),
                     **arguments,
                 )
@@ -3174,9 +3187,9 @@ class SessionStartupCustody(
                 if runtime_binding is not None and product_base is not None:
                     product_base_session_assembly, capability_plugin_assembly = (
                         product_base_type.bind_with_capabilities(
-                            capability, workspace_binding, read_base=lambda: product_base,
+                            capability, workspace_binding, base=product_base,
                             host_boot_id=self.host_boot_id, tool_modes=selected_tool_modes,
-                            clock=self.clock, combine=lambda base, assembly: (base, assembly),
+                            clock=self.clock,
                         )
                     )
                 else:

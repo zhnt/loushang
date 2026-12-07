@@ -90,8 +90,8 @@ from loushang.coding.lsp.discovery import (
 from loushang.coding.package.product_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
+    CodingProductWorkspaceWitnessV1,
     CodingSessionOwnedProductRuntimeFactory,
-    bind_coding_product_workspace_witness,
 )
 from loushang.coding.package.product_worker_ordinary_error import (
     CodingWorkerOrdinaryBootstrapError,
@@ -533,12 +533,10 @@ def _create_agent_session(
         append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
         materializer_type=PackageMaterializer,
+        workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
     initial_lsp_configuration, deferred_lsp_configuration = startup.configuration
     session_id = startup.session_id
-    product_workspace_witness = bind_coding_product_workspace_witness(
-        package_product_runtime_factory, session_id=session_id
-    )
 
     def coding_plugin_clock() -> int:
         return time.time_ns() // 1_000_000
@@ -660,8 +658,7 @@ def _create_agent_session(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-            coding_product_workspace_witness=product_workspace_witness,
-            coding_plugin_clock=coding_plugin_clock, delegated_execution_profile=delegated_execution_profile,
+            delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=resolved_composition_set,
         ),
     )
