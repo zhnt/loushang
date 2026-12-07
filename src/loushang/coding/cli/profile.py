@@ -25,6 +25,11 @@ _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS = frozenset(
         "resources.no_themes",
     }
 )
+REMOVED_LEGACY_RESOURCE_ARGUMENTS = tuple(
+    argument
+    for argument in STANDARD_CLI_PROFILE.root_arguments
+    if argument.argument_id in _REMOVED_LEGACY_RESOURCE_ARGUMENT_IDS
+)
 _CODING_STANDARD_CLI_PROFILE = CliProfile(
     profile_id="coding.standard",
     root_arguments=tuple(

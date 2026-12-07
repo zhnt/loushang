@@ -7,7 +7,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
-from loushang.coding.cli.profile import CODING_CLI_PROFILE
+from loushang.coding.cli.profile import (
+    CODING_CLI_PROFILE,
+    REMOVED_LEGACY_RESOURCE_ARGUMENTS,
+)
 from loushang.harness.cli.agent_args import (
     AgentCliOperationArgs,
     MethodListFormat,  # noqa: F401 (CLI argument annotation)
@@ -28,6 +31,7 @@ from loushang.harness.cli.parser import (
 from loushang.harness.cli.parser import (
     removed_root_option,
     root_option_requested,
+    set_inactive_argument_defaults,
 )
 from loushang.harness.cli.profile import PLUGIN_MANAGEMENT_ROOT_OPTIONS
 from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
@@ -37,22 +41,8 @@ AgentInvocationProfile = Literal["read-only-v1"]
 ExtensionFlag: TypeAlias = RegisteredFlag | ResolvedFlag
 _AGENT_INVOCATION_PROFILE_OPTION = "--agent-invocation-profile"
 _REMOVED_LEGACY_RESOURCE_OPTIONS = frozenset(
-    {
-        "--extension",
-        "-e",
-        "--no-extensions",
-        "-ne",
-        "--skill",
-        "--no-skills",
-        "-ns",
-        "--prompt-template",
-        "--no-prompt-templates",
-        "-np",
-        "--theme",
-        "--no-themes",
-        "--resource-authority-mode",
-    }
-)
+    flag for argument in REMOVED_LEGACY_RESOURCE_ARGUMENTS for flag in argument.flags
+) | {"--resource-authority-mode"}
 
 
 @dataclass(frozen=True)
@@ -146,16 +136,7 @@ def _build_parser() -> ArgumentParser:
         default=None,
         help=SUPPRESS,
     )
-    parser.set_defaults(
-        extension=[],
-        no_extensions=False,
-        skill=[],
-        no_skills=False,
-        prompt_template=[],
-        no_prompt_templates=False,
-        theme=[],
-        no_themes=False,
-    )
+    set_inactive_argument_defaults(parser, REMOVED_LEGACY_RESOURCE_ARGUMENTS)
     return parser
 
 
