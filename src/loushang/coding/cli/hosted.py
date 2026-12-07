@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 def _load_launch() -> type[CodingHostedLaunchV1]:
-    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
 
     return CodingHostedLaunchV1
 

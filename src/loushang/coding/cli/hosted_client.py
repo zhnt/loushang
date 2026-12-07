@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
-    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
     from loushang.apphost.integrations._foreground_client_control import (
         _ShellFactory,
         _TerminalRunner,
@@ -89,9 +89,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     def load_launch() -> type[CodingHostedLaunchV1]:
-        from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+        from loushang.apphost.integrations import _coding_stdio_launch
 
-        return CodingHostedLaunchV1
+        return _coding_stdio_launch.CodingHostedLaunchV1
 
     return run_foreground_terminal_entry(
         argv, program="loushang-hosted-tui",

@@ -63,7 +63,7 @@ from loushang.foundation.dataclass_records import compatibility_record
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
-    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
     from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
     from loushang.harness.policy import PolicyEvaluator
@@ -273,7 +273,7 @@ async def _create_coding_scoped_work_application(
     allowed_tools: list[str] | None = None,
     system_prompt: str | None = None,
 ) -> HostedApplicationRuntimeV1:
-    from loushang.apphost.integrations._coding_launch import (
+    from loushang.apphost.integrations._coding_stdio_launch import (
         prepare_coding_hosted_session_roots,
     )
     from loushang.coding.hosted.bootstrap import _coding_foreground_request

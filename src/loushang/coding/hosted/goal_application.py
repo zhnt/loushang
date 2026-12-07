@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.application import HostedApplicationRuntimeV1
-from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
 from loushang.coding.hosted._goal_config import CodingHostedGoalV1 as CodingHostedGoalV1
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._repository_config import (
