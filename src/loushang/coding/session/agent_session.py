@@ -151,9 +151,6 @@ from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
-from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PublishedCapabilityComposition,
-)
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
@@ -167,9 +164,10 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.tool_owner_binding import (
+    SessionCapabilityToolPack,
     _SessionLanguageServerAccess,
     prepare_catalog_owner_bindings,
-    select_prepared_capability_tool_owner,
+    select_prepared_capability_tool_packs,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -206,6 +204,10 @@ _PLUGIN_RESTART = SessionPluginRestartPolicy(
     capability_error=CodingCapabilityPluginCompositionError,
 )
 
+_CAPABILITY_TOOL_PACKS = {
+    "coding.lsp.default": SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
+    "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
+}
 
 def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     from loushang.coding.package.product_worker_session_composition import (
@@ -373,16 +375,11 @@ class AgentSession(
         worker, capability_plugin_assembly = plugins.worker, plugins.capabilities
         self._lsp_access = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
-        lsp_tool_owner = select_prepared_capability_tool_owner(
-            capability_plugin_assembly, "coding.lsp.default", owner_type=CodingLspToolOwner,
-            plugin_label="Coding LSP",
-        )
-        arch_tool_owner = select_prepared_capability_tool_owner(
-            capability_plugin_assembly, "coding.arch.default", owner_type=CodingArchToolOwner,
-            plugin_label="Coding Arch",
+        tool_packs = select_prepared_capability_tool_packs(
+            capability_plugin_assembly, _CAPABILITY_TOOL_PACKS,
         )
         self._coding_lsp_plugin_assembly = (
-            capability_plugin_assembly if lsp_tool_owner is not None else None
+            capability_plugin_assembly if "coding.lsp.default" in tool_packs else None
         )
         self._coding_base_plugin_assembly = plugins.primary
         self._coding_product_worker_ordinary_binding = worker
@@ -406,7 +403,12 @@ class AgentSession(
             worker=worker,
             base_plugin_id="coding.base",
             product_label="Coding",
-            publish_access=self._capture_lsp_access,
+            publish_access=partial(
+                self._publish_language_server_access,
+                plugin_id="coding.lsp.default",
+                requirement=CODING_LSP_SESSION_REQUIREMENT,
+                read_access=lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
+            ),
         )
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
@@ -417,10 +419,7 @@ class AgentSession(
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
             build_legacy_base=build_coding_base_plugin_owners,
             base_slot=CodingBaseToolRegistrationSlot,
-            capability_packs=(
-                (lsp_tool_owner, CodingLspToolRegistrationSlot),
-                (arch_tool_owner, CodingArchToolRegistrationSlot),
-            ),
+            capability_packs=tool_packs,
             settings=settings_manager,
             diagnostics=diagnostics_service,
             clock=plugins.clock,
@@ -462,15 +461,6 @@ class AgentSession(
             prepare_registrations=prepare_registrations,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
-
-    def _capture_lsp_access(
-        self, assembly: _PublishedCapabilityComposition
-    ) -> None:
-        if assembly.tool_owners.get("coding.lsp.default") is not None:
-            self._publish_language_server_access(
-                CODING_LSP_SESSION_REQUIREMENT,
-                lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
-            )
 
     def _product_session_commands(self) -> Mapping[
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]

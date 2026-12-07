@@ -154,25 +154,35 @@ class DeferredToolRegistrationSlot:
         )
 
 
-_SelectedToolOwnerT = TypeVar("_SelectedToolOwnerT")
-
-
 class _PreparedCapabilityToolOwners(Protocol):
     def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
-def select_prepared_capability_tool_owner(
+@dataclass(frozen=True, slots=True)
+class SessionCapabilityToolPack:
+    """Product requirements for one prepared Tool owner and its Session slot."""
+
+    owner_type: type[_ReservedToolPackOwner]
+    slot_type: type[DeferredToolRegistrationSlot]
+    plugin_label: str
+
+
+def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
-    plugin_id: str,
-    *,
-    owner_type: type[_SelectedToolOwnerT],
-    plugin_label: str,
-) -> _SelectedToolOwnerT | None:
-    """Take the admitted Tool owner for the exact installed Plugin."""
-    owner = assembly.tool_owner_for(plugin_id) if assembly is not None else None
-    if owner is not None and not isinstance(owner, owner_type):
-        raise TypeError(f"{plugin_label} Plugin selected an invalid Tool owner")
-    return owner
+    packs: Mapping[str, SessionCapabilityToolPack],
+) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
+    """Select admitted Tool owners in Product registration order."""
+    selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
+    if assembly is None:
+        return selected
+    for plugin_id, pack in packs.items():
+        owner = assembly.tool_owner_for(plugin_id)
+        if owner is None:
+            continue
+        if not isinstance(owner, pack.owner_type):
+            raise TypeError(f"{pack.plugin_label} Plugin selected an invalid Tool owner")
+        selected[plugin_id] = (owner, pack.slot_type)
+    return selected
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,8 +277,8 @@ def prepare_catalog_owner_bindings(
     has_catalog_bootstrap: bool,
     build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: tuple[
-        tuple[_ReservedToolPackOwner | None, type[DeferredToolRegistrationSlot]], ...
+    capability_packs: Mapping[
+        str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]
     ],
     settings: object | None,
     diagnostics: DiagnosticsService | None,
@@ -308,7 +318,7 @@ def prepare_catalog_owner_bindings(
         ),
         base_command=owners.command.bind if owners is not None and owners.command is not None else None,
         capability_tools=tuple(
-            (owner.bind, slot) for owner, slot in capability_packs if owner is not None
+            (owner.bind, slot) for owner, slot in capability_packs.values()
         ),
     )
 
@@ -829,10 +839,13 @@ class _SessionLanguageServerAccess:
 
     def _publish_language_server_access(
         self,
+        assembly: _PublishedCapabilityComposition,
+        *,
+        plugin_id: str,
         requirement: CapabilityRequirement,
         read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
     ) -> None:
-        if self._coding_lsp_plugin_capture is None:
+        if assembly.tool_owners.get(plugin_id) is not None and self._coding_lsp_plugin_capture is None:
             capture = self._capability_graph_runtime.capture(requirement)
             self._lsp_access = read_access(capture)
             self._coding_lsp_plugin_capture = capture
