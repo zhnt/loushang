@@ -63,7 +63,7 @@ class CodingWindowsWorkerProductReceiptOwner(
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
 
     def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
-        from .worker_preparation_inputs import _WINDOWS_PREPARATION
+        from .product_worker_windows_payload import _WINDOWS_PREPARATION
 
         return _WINDOWS_PREPARATION
 

@@ -10,6 +10,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     ClassVar,
     Generic,
     Literal,
@@ -165,6 +166,16 @@ from ._worker_history_access import (
     require_windows_worker_candidate_product,
 )
 
+if TYPE_CHECKING:
+    from ._coding_windows_worker_recovery_inventory import (
+        CodingWindowsWorkerRecoveryAttemptV1,
+    )
+    from ._worker_payload_records import (
+        CodingWindowsProductWorkerPendingLaunchV1,
+        CodingWindowsWorkerPayloadLeaseV1,
+    )
+    from ._worker_windows_attempt import WindowsProductWorkerPayload
+
 _STALE_WITNESS: ActivationWitness = ("0" * 64, "0" * 64, "stale", 0, 0)
 R = TypeVar("R", bound=_ReceiptRecordMethods)
 D = TypeVar("D", bound=_OptInDecisionMethods)
@@ -192,6 +203,11 @@ class _PosixWorkerPreparationBindings(_WorkerPreparationBindings):
 @dataclass(frozen=True, slots=True)
 class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
     open_state: type[WindowsProductActivationStateStore]
+    payload: WindowsProductWorkerPayload[
+        CodingWindowsWorkerPayloadLeaseV1,
+        CodingWindowsProductWorkerPendingLaunchV1,
+        CodingWindowsWorkerRecoveryAttemptV1,
+    ]
     commit_intent: Callable[..., object]
     open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
 
@@ -199,13 +215,19 @@ class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
 def bind_coding_windows_worker_preparation(
     *,
     evidence: Callable[..., _Evidence],
-    payload: _WorkerPayloadCustody,
-    open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore],
+    receipt_owner_type: type[object],
+    payload_limits: Callable[[], tuple[int, int]],
 ) -> _WindowsWorkerPreparationBindings:
+    """Bind the full Windows attempt to its original Product history owners."""
     from ._coding_windows_worker_activation_state_journal import (
         CodingWindowsWorkerActivationStateStore,
     )
     from ._coding_windows_worker_launch_intent import _INTENT_RECORDS
+    from ._coding_windows_worker_recovery_inventory import bind_coding_windows_payload
+    from ._coding_windows_worker_retirement import (
+        _HISTORY_INVENTORY,
+        CodingWindowsProductWorkerProvisioningStateStore,
+    )
     from ._coding_windows_worker_supervisor_journal import (
         CodingWindowsProductWorkerSupervisorJournal,
     )
@@ -214,9 +236,13 @@ def bind_coding_windows_worker_preparation(
         open_state=CodingWindowsWorkerActivationStateStore,
         open_supervisor=CodingWindowsProductWorkerSupervisorJournal,
         evidence=evidence,
-        payload=payload,
+        payload=bind_coding_windows_payload(
+            receipt_owner_type=receipt_owner_type,
+            histories=_HISTORY_INVENTORY,
+            limits=payload_limits,
+        ),
         commit_intent=_INTENT_RECORDS.commit_bound,
-        open_provisioning=open_provisioning,
+        open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
     )
 
 

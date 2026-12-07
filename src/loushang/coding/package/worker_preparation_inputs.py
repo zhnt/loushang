@@ -1,4 +1,4 @@
-"""Coding query policy and native preparation journal bindings."""
+"""Coding query policy for pending Worker Session inputs."""
 
 from __future__ import annotations
 
@@ -23,27 +23,10 @@ from loushang.coding.package.product_worker_session_composition import (
     _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
 )
-from loushang.coding.package.product_worker_windows_cleanup_evidence import (
-    CodingWindowsWorkerCleanupEvidenceAuthority,
-)
-from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROGRAM
-from loushang.coding.package.product_worker_windows_provisioning import (
-    CodingWindowsProductWorkerProvisioningStateStore,
-)
-from loushang.harness.package_product._worker_product_authority import (
-    bind_coding_windows_worker_preparation,
-)
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     _parent_failure,
 )
-
-_WINDOWS_PREPARATION = bind_coding_windows_worker_preparation(
-    evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
-    payload=_PAYLOAD_PROGRAM,
-    open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
-)
-
 
 bind_pending_session_inputs = partial(
     CodingPreparedWorkerProvider._bind_pending_session_inputs,

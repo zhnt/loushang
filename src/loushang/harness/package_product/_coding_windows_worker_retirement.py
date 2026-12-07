@@ -42,8 +42,10 @@ from loushang.harness.package_product._windows_worker_retirement import (
 )
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductReceiptAuthority,
+    coding_worker_session_scope_id,
 )
 from loushang.harness.package_product._worker_windows_attempt import (
+    WindowsProductWorkerProvisioningAccess,
     WindowsWorkerRetirementRecords,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -242,6 +244,21 @@ inspect_coding_windows_product_worker_attempt_gc_observations = (
 )
 inspect_coding_windows_product_worker_offline_recovery = _HISTORY_INVENTORY.inspect_offline
 retire_coding_windows_product_worker_complete_stage = _NORMAL_STAGE_RETIREMENT.retire
+
+
+class CodingWindowsProductWorkerProvisioningStateStore(WindowsProductWorkerProvisioningAccess):
+    """Bind one exact LPAC attempt to the original Product state root."""
+
+    _session_scope_id = staticmethod(coding_worker_session_scope_id)
+    _histories = _HISTORY_INVENTORY
+
+
+_restore_identity(
+    CodingWindowsProductWorkerProvisioningStateStore,
+    __name__,
+    "loushang.coding.package_product_worker_windows_provisioning",
+    set(),
+)
 
 
 _ReceiptOwnerT = TypeVar("_ReceiptOwnerT", bound=_WindowsWorkerProductReceiptAuthority)
