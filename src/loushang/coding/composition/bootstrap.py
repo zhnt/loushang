@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -1119,38 +1119,22 @@ def _create_agent_session_runtime(
         invocation_product_profile=resolved_invocation_profile,
     )
 
-    def construct(
-        session_manager: SessionManager,
-        session_services: BootstrapServices,
-        start_event: object | None,
-        product_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> AgentSession:
-        return _create_agent_session(
-            **session_options,
-            session_manager=session_manager,
-            services=session_services,
-            session_start_event=cast(SessionStartEvent | None, start_event),
-            package_product_runtime_factory=product_factory,
-        )
-
     return build_ordinary_agent_product_session_runtime(
         session_dir=Path(session_dir),
-        runtime_factory=partial(AgentSessionRuntime, product_owner_selection=product_owner_selection),
+        runtime_factory=AgentSessionRuntime,
+        product_selection=product_owner_selection,
+        include_worker=worker_candidate_plugin_id is not None,
         fixed_services=fixed_services,
         services_factory=services_factory,
         diagnostics_service=fixed_services.diagnostics_service,
         persist=persist,
         owned_transcripts=sys.platform == "linux",
         platform_home=resolve_platform_home,
-        materialize_new_transcript=worker_candidate_plugin_id is not None,
         new_session_metadata=lambda: composition_header_metadata(resolved_composition_set),
         session_cwd=lambda manager: manager.get_cwd(),
         construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
-        borrow_factory=lambda manager, session_services: product_owner_selection.borrow_factory_for_session(
-            manager, settings_manager=session_services.settings_manager,
-            include_worker=worker_candidate_plugin_id is not None,
-        ),
-        build_session=construct,
+        settings_for=lambda session_services: session_services.settings_manager,
+        build_session=partial(_create_agent_session, **session_options),
     )
 
 

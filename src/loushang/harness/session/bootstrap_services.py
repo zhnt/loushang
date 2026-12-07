@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 
 from loushang.agent.types import ThinkingLevel
 from loushang.ai.model.registry import ModelRegistry as AiModelRegistry
@@ -26,6 +26,7 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.workspace.exec import ExecService
 
 if TYPE_CHECKING:
+    from loushang.harness.extensions.context import SessionStartEvent
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
@@ -240,24 +241,41 @@ def build_agent_product_session_runtime(
 
 
 _OrdinarySessionT = TypeVar("_OrdinarySessionT", bound="AgentProductSession")
+_BorrowingManagerT = TypeVar("_BorrowingManagerT", contravariant=True)
+_BorrowingSettingsT = TypeVar("_BorrowingSettingsT", contravariant=True)
+_SessionBuildServicesT = TypeVar("_SessionBuildServicesT", contravariant=True)
+_BuiltSessionT = TypeVar("_BuiltSessionT", bound="AgentProductSession", covariant=True)
+
+
+class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
+    def borrow_factory_for_session(
+        self, manager: _BorrowingManagerT, /, *,
+        settings_manager: _BorrowingSettingsT, include_worker: bool,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
+class _BuildOrdinarySession(Protocol[_BorrowingManagerT, _SessionBuildServicesT, _BuiltSessionT]):
+    def __call__(
+        self, *, session_manager: _BorrowingManagerT, services: _SessionBuildServicesT,
+        session_start_event: SessionStartEvent | None,
+        package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> _BuiltSessionT: ...
 
 
 def build_ordinary_agent_product_session_runtime(
     *,
     session_dir: Path,
     runtime_factory: Callable[..., RuntimeT],
+    product_selection: _OrdinaryProductSelection[SessionManagerT, SettingsT],
+    include_worker: bool,
     fixed_services: ServicesT,
-    build_session: Callable[
-        [SessionManagerT, ServicesT, object | None, PackageProductRuntimeFactoryPort | None],
-        _OrdinarySessionT,
-    ],
+    build_session: _BuildOrdinarySession[SessionManagerT, ServicesT, _OrdinarySessionT],
     session_cwd: Callable[[SessionManagerT], str],
     services_factory: Callable[[str], ServicesT] | None,
     diagnostics_service: object,
     persist: bool,
     owned_transcripts: bool,
     platform_home: Callable[[], Path],
-    materialize_new_transcript: bool,
     new_session_metadata: Callable[[], dict[str, JSONValue]],
     construct_ordinary: Callable[
         [
@@ -267,9 +285,7 @@ def build_ordinary_agent_product_session_runtime(
         ],
         _OrdinarySessionT,
     ],
-    borrow_factory: Callable[
-        [SessionManagerT, ServicesT], PackageProductRuntimeFactoryPort | None
-    ],
+    settings_for: Callable[[ServicesT], SettingsT],
 ) -> RuntimeT:
     """Build one runtime with the standard store and guarded construction of each Session."""
 
@@ -278,14 +294,21 @@ def build_ordinary_agent_product_session_runtime(
     ) -> _OrdinarySessionT:
         return construct_ordinary(
             manager,
-            lambda: borrow_factory(manager, services),
-            lambda factory: build_session(manager, services, start_event, factory),
+            lambda: product_selection.borrow_factory_for_session(
+                manager, settings_manager=settings_for(services), include_worker=include_worker,
+            ),
+            lambda factory: build_session(
+                session_manager=manager, services=services,
+                session_start_event=cast("SessionStartEvent | None", start_event),
+                package_product_runtime_factory=factory,
+            ),
         )
 
     return build_agent_product_session_runtime(
         session_dir=session_dir,
         runtime_factory=partial(
             runtime_factory,
+            product_owner_selection=product_selection,
             owned_transcripts=owned_transcripts,
             store_state_root=platform_home() / "state/session-stores" if owned_transcripts else None,
             enroll_legacy_shared_store=(
@@ -293,7 +316,7 @@ def build_ordinary_agent_product_session_runtime(
                 and session_dir.expanduser().resolve(strict=False)
                 == (platform_home() / "data/sessions").resolve(strict=False)
             ),
-            materialize_new_transcript=materialize_new_transcript,
+            materialize_new_transcript=include_worker,
             new_session_header_metadata=new_session_metadata(),
         ),
         fixed_services=fixed_services,
