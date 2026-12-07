@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
     _HostedWritableSessionInputs,
@@ -146,6 +147,20 @@ class CodingRealHostedSessionFactoryV1(
             stream_fn=stream_fn,
             output_capture_factory=output_capture_factory,
             system_prompt=session_system_prompt,
+        )
+
+    async def create_session(
+        self,
+        *,
+        binding_key: SessionBindingKeyV1,
+        opaque_session_binding: object,
+    ) -> (
+        CodingRealHostedSessionV1
+        | CodingHostedHistoryBindingV1
+        | CodingDeferredHostedSessionV1
+    ):
+        return await super().create_session(
+            binding_key=binding_key, opaque_session_binding=opaque_session_binding,
         )
 
 
