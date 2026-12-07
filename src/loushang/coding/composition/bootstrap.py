@@ -194,7 +194,7 @@ from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
-    CapabilityStartupRoots,
+    CatalogCapabilityStartup,
     CatalogWorkspaceSessionProfile,
     DeferredCatalogPlugin,
     FencedCatalogPreparation,
@@ -243,9 +243,6 @@ from loushang.harness.workspace.process.language_server_discovery import (
 if TYPE_CHECKING:
     from loushang.coding.composition.capability_plugins import (
         CodingCapabilityPluginCompositionRequest,
-    )
-    from loushang.coding.composition.capability_specs import (
-        CodingCapabilityPluginConfig,
     )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
@@ -575,41 +572,32 @@ def _create_agent_session(
         legacy_base_refresh_seed=prepare_coding_base_resource_plan_seed,
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
-        include_configured=(
+        include_configured_override=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
-            else admission.packages.source_policy.include_package_resources
+            else None
         ),
         clock=coding_plugin_clock,
-        capability_roots=CapabilityStartupRoots(
-            persistent=session_manager.persist,
+        capability_startup=CatalogCapabilityStartup(
             persistent_root=partial(
                 _coding_capability_plugin_state_root, session_manager, session_id=session_id,
             ),
             temporary_prefix="loushang-coding-",
+            common={"coding.lsp.default": initial_lsp_configuration},
             private_plugin_id="coding.arch.default",
             private_directory="arch-private",
+            private_capability_label="Arch",
+            configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
+                workspace_root=cwd, private_data_root=root,
+            ),
+            legacy_private_path=Path("private-data", "coding-arch-default"),
+            prepare_fenced_private_root=lambda runtime: prepare_coding_product_arch_private_data_root(
+                session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
+            ),
         ),
     )
 
-    capability_configurations: Mapping[str, Callable[[], CodingLspPluginConfigV1 | CodingArchPluginConfigV1]] = {
-        "coding.lsp.default": initial_lsp_configuration,
-    }
-    build_capability_configurations = partial(
-        initial_catalog.configure_startup_capabilities,
-        common=capability_configurations,
-        configure_private=lambda cwd, root: CodingArchPluginConfigV1.from_runtime_inputs(
-            workspace_root=cwd, private_data_root=root,
-        ),
-        legacy_private_path=Path("private-data", "coding-arch-default"),
-        product_private_root=lambda runtime: prepare_coding_product_arch_private_data_root(
-            session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
-        ),
-    )
-
-    legacy_catalog: LegacyCatalogPreparation[
-        CodingCapabilityPluginCompositionRequest, CodingCapabilityPluginConfig
-    ] = LegacyCatalogPreparation(
+    legacy_catalog: LegacyCatalogPreparation[CodingCapabilityPluginCompositionRequest] = LegacyCatalogPreparation(
         default_revision=_PRODUCT_POLICY_REVISION,
         make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
             clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
@@ -641,7 +629,6 @@ def _create_agent_session(
             complete=lambda base, preparation: (base, preparation),
         ),
         require_capabilities=resume is not None and resume.plugin_parents is not None,
-        private_cleanup_label="Coding Product Arch private-state cleanup",
     )
 
     def load_worker_preparer() -> _OrdinaryWorkerPreparer[
@@ -705,7 +692,7 @@ def _create_agent_session(
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            configure=deferred_lsp_configuration, state_directory="deferred-lsp",
+            configure=deferred_lsp_configuration, state_directory="deferred-lsp", capability_label="LSP",
             install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
                 slot, management_cleanup=cleanup,
             ),
@@ -731,12 +718,9 @@ def _create_agent_session(
             clock=coding_plugin_clock,
         ),
         blocked_image_placeholder="Image reading is disabled.",
-        configure_capabilities=build_capability_configurations,
         legacy=legacy_catalog,
         fenced=fenced_catalog,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
-        private_label="Coding Arch private-state cleanup",
-        deferred_label="Deferred Coding LSP management-state cleanup",
     )
     return result.session
 
