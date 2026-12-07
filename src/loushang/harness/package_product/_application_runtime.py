@@ -1834,6 +1834,36 @@ class FencedProductApplicationOpening(
             return self.bind_application(epoch, runtime)
 
 
+_FencedApplicationStateT = TypeVar("_FencedApplicationStateT", bound=_FencedSessionState)
+
+
+def bind_fenced_application_opening(
+    *,
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+    layout_type: type[_SourceLayoutT],
+    state_type: type[_FencedApplicationStateT],
+    open_state: _OpenFencedApplicationState[_SourceLayoutT, _FencedApplicationStateT],
+    bind_owner: Callable[[_ProductSessionOwner], _ApplicationRuntimeT],
+    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
+    workspace_scope: Callable[[Path], str],
+    actor_id: str,
+    desired_policy_revision: str,
+) -> FencedProductApplicationOpening[
+    _SourceLayoutT, _FencedApplicationStateT, _ApplicationRuntimeT, _ApplicationT
+]:
+    """Bind application opening and Session ownership to the same Source epoch."""
+    return FencedProductApplicationOpening(
+        resolve_layout=source_catalogs.resolve_epoch, open_state=open_state,
+        bind_runtime=partial(
+            bind_fenced_product_session_owner,
+            layout_type=layout_type, state_type=state_type, bind_owner=bind_owner,
+            workspace_scope=workspace_scope, source_catalogs=source_catalogs,
+            actor_id=actor_id, desired_policy_revision=desired_policy_revision,
+        ),
+        bind_application=bind_application, product_label=source_catalogs.product_label,
+    )
+
+
 @contextmanager
 def hold_accepted_product_adoption(
     *,

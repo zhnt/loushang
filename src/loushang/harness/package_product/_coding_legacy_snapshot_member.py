@@ -186,12 +186,12 @@ def bind_coding_fresh_product_bootstrap(
         namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
     )
     return FreshProductBootstrap(
-        label="Coding",
+        label=source_catalogs.product_label,
         policy=policy,
         runtime_protocol_epoch=runtime_protocol_epoch,
         cutover=LegacyProductSnapshotCutover(
             inputs=inputs,
-            resolve_epoch=resolve_coding_package_epoch_layout,
+            resolve_epoch=source_catalogs.resolve_epoch,
             bind_classification=_bind_legacy_workspace_classification,
             bind_preparation=CodingPreBSnapshotPreparation,
             bind_result=CodingPackagePreBCutover,

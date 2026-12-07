@@ -15,12 +15,11 @@ from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
-    FencedProductApplicationOpening,
     FencedProductApplicationSelection,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
-    bind_fenced_product_session_owner,
+    bind_fenced_application_opening,
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
@@ -269,27 +268,16 @@ def bootstrap_coding_builtin_product_plugins(
     )
 
 
-_open_coding_product_runtime = partial(
-    bind_fenced_product_session_owner,
+_APPLICATION_OPENING = bind_fenced_application_opening(
+    source_catalogs=_SOURCE_CATALOGS,
     layout_type=CodingPluginLifecycleStateLayout,
     state_type=CodingPackageProductStateOwners,
+    open_state=open_coding_package_product_state,
     bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
+    bind_application=CodingFencedProductApplicationOwner,
     workspace_scope=_workspace_scope_id,
-    source_catalogs=_SOURCE_CATALOGS,
     actor_id="product:coding",
     desired_policy_revision="coding-product-desired-policy:1",
-)
-
-
-_APPLICATION_OPENING: FencedProductApplicationOpening[
-    CodingPluginLifecycleStateLayout, CodingPackageProductStateOwners,
-    CodingPosixLocalWheelProductRuntimeOwner, CodingFencedProductApplicationOwner,
-] = FencedProductApplicationOpening(
-    resolve_layout=resolve_coding_package_epoch_layout,
-    open_state=open_coding_package_product_state,
-    bind_runtime=_open_coding_product_runtime,
-    bind_application=CodingFencedProductApplicationOwner,
-    product_label="Coding",
 )
 open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
 
