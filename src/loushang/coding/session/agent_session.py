@@ -27,6 +27,7 @@ from loushang.coding.composition.base_plugin import (
     build_coding_base_plugin_owners,
 )
 from loushang.coding.composition.base_product import (
+    CodingBaseProductCompilation,
     CodingBaseProductSessionAssembly,
 )
 from loushang.coding.composition.capability_plugins import (
@@ -166,7 +167,6 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.session.tool_owner_binding import (
     SessionCapabilityToolPack,
     _SessionLanguageServerAccess,
-    prepare_catalog_owner_bindings,
     select_prepared_capability_tool_packs,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -230,6 +230,7 @@ class AgentSession(
 
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _session_plugin_restart = _PLUGIN_RESTART
+    _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
@@ -382,20 +383,13 @@ class AgentSession(
             capability_plugin_assembly if "coding.lsp.default" in tool_packs else None
         )
         self._coding_base_plugin_assembly = plugins.primary
-        self._coding_product_worker_ordinary_binding = worker
         self.coding_product_workspace_witness = plugins.workspace_witness
-        product_base = (
-            plugins.base.compilation
-            if plugins.base is not None
-            else None
-        )
-        self._coding_base_product_compilation = product_base
         self._coding_session_manager = session_manager
-        self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
         owner_publication_hooks = self._bind_prepared_session_profile(
             session_manager,
-            base=product_base,
+            base=plugins.base.compilation if plugins.base is not None else None,
+            selection=product_selection,
             external=plugins.external,
             read_capabilities=lambda: self._coding_capability_plugin_assembly,
             read_legacy_base=lambda: self._coding_base_plugin_assembly,
@@ -413,18 +407,6 @@ class AgentSession(
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
         self.cwd_bound_services_audit: CwdBoundServicesAudit | None = None
-        prepare_registrations = partial(
-            prepare_catalog_owner_bindings,
-            plugins=plugins,
-            has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            build_legacy_base=build_coding_base_plugin_owners,
-            base_slot=CodingBaseToolRegistrationSlot,
-            capability_packs=tool_packs,
-            settings=settings_manager,
-            diagnostics=diagnostics_service,
-            clock=plugins.clock,
-            product_label="Coding",
-        )
         initialize_prepared_agent_session(
             self,
             partial(
@@ -458,7 +440,9 @@ class AgentSession(
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,
-            prepare_registrations=prepare_registrations,
+            build_legacy_base=build_coding_base_plugin_owners,
+            base_slot=CodingBaseToolRegistrationSlot,
+            capability_packs=tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",
         )
 
@@ -496,15 +480,9 @@ class AgentSession(
     def _session_startup_plan(self) -> CodingCompositionSetPlan | None:
         return self._coding_composition_plan
 
-    def _require_resume_worker_effect_settlement(
-        self, attempt: CodingActivationAttemptV1
-    ) -> None:
-        """Reconcile Worker startup through this Session's original C5 owner."""
-
-        binding = self._coding_product_worker_ordinary_binding
-        _require_coding_worker_resume_settlement(
-            attempt, None if binding is None else binding.resume_settlement,
-        )
+    @property
+    def _coding_base_product_compilation(self) -> CodingBaseProductCompilation | None:
+        return cast("CodingBaseProductCompilation | None", self._receipt_base)
 
     def _get_builtin_session_info(self) -> dict[str, object]:
         info = super()._get_builtin_session_info()

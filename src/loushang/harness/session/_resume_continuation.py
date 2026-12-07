@@ -112,6 +112,9 @@ if TYPE_CHECKING:
         ProductSessionSelection,
     )
     from loushang.harness.resources.loader import ResourceLoader
+    from loushang.harness.session._worker_provider import (
+        CodingWorkerResumeSettlementBinding,
+    )
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
@@ -1359,6 +1362,9 @@ class _WorkerCompositionEvidence(Protocol):
     @property
     def activation_receipt(self) -> ProductWorkerActivationReceiptV1 | None: ...
 
+    @property
+    def resume_settlement(self) -> CodingWorkerResumeSettlementBinding | None: ...
+
 
 class _SelectionWitness(Protocol):
     def assert_current(self) -> None: ...
@@ -1399,6 +1405,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _composition_catalog_schema: ClassVar[str]
     _missing_composition_receipt_plan: ClassVar[str]
     _product_session_selection: ProductSessionSelection
+    _resume_worker_settlement: Callable[[IntentT, CodingWorkerResumeSettlementBinding | None], None]
 
     @property
     def execution_available(self) -> bool:
@@ -1442,6 +1449,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         transcript: ProductTranscriptSession,
         *,
         base: ProductBaseSelectionEvidence | None,
+        selection: ProductSessionSelection,
         external: _ExternalCompositionEvidence | None,
         read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
         read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
@@ -1452,6 +1460,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
     ) -> tuple[_OwnerPublicationHooks, ...]:
         """Bind startup publication and Resume to the same original owners before graph IO."""
+        self._product_session_selection = selection
         self._receipt_base = base
         self._receipt_external = external
         self._read_prepared_capabilities = read_capabilities
@@ -1573,7 +1582,10 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             )
 
     def _require_resume_worker_effect_settlement(self, attempt: IntentT) -> None:
-        raise NotImplementedError
+        binding = self._receipt_worker
+        self._resume_worker_settlement(
+            attempt, None if binding is None else binding.resume_settlement,
+        )
 
     def _mark_runtime_preflight_complete(self) -> None:
         self._desired_preflight_completed = True

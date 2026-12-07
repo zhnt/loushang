@@ -255,7 +255,10 @@ if TYPE_CHECKING:
         _InstallRootMultiagent,
     )
     from loushang.harness.session.tool_owner_binding import (
+        DeferredToolRegistrationSlot,
+        PreparedCapabilityToolPacks,
         PreparedOwnerBindings,
+        _BuildLegacyBasePacks,
         _DeferredSessionCapabilityGeneration,
     )
     from loushang.harness.tools.process_hosting import (
@@ -1347,7 +1350,9 @@ def initialize_prepared_agent_session(
     exec_service: ExecService | None,
     sandbox: SandboxExecutionRuntime | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
-    prepare_registrations: Callable[[], PreparedOwnerBindings],
+    build_legacy_base: _BuildLegacyBasePacks[_CatalogSeedSourceT],
+    base_slot: type[DeferredToolRegistrationSlot],
+    capability_packs: PreparedCapabilityToolPacks,
     product_id: str,
     product_label: str,
 ) -> None:
@@ -1355,6 +1360,9 @@ def initialize_prepared_agent_session(
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
+    )
+    from loushang.harness.session.tool_owner_binding import (
+        prepare_catalog_owner_bindings,
     )
 
     session._sandbox_runtime = sandbox
@@ -1371,7 +1379,17 @@ def initialize_prepared_agent_session(
     legacy_base, product_base, worker = plugins.legacy, plugins.base, plugins.worker
     with hold_session_construction_resources(
         profile,
-        prepare_registrations=prepare_registrations,
+        prepare_registrations=partial(
+            prepare_catalog_owner_bindings,
+            plugins=plugins,
+            has_catalog_bootstrap=construction_options.get("initial_resource_catalog_bootstrap") is not None,
+            build_legacy_base=build_legacy_base,
+            base_slot=base_slot,
+            capability_packs=capability_packs,
+            settings=construction_options.get("settings_manager"),
+            diagnostics=cast("DiagnosticsService | None", construction_options.get("diagnostics_service")),
+            product_label=product_label,
+        ),
         candidate=candidate,
         side_question=side_question,
         resolve_profile=resolve_profile,

@@ -167,6 +167,11 @@ class SessionCapabilityToolPack:
     plugin_label: str
 
 
+PreparedCapabilityToolPacks = Mapping[
+    str, tuple["_ReservedToolPackOwner", type[DeferredToolRegistrationSlot]]
+]
+
+
 def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
     packs: Mapping[str, SessionCapabilityToolPack],
@@ -277,12 +282,9 @@ def prepare_catalog_owner_bindings(
     has_catalog_bootstrap: bool,
     build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: Mapping[
-        str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]
-    ],
+    capability_packs: PreparedCapabilityToolPacks,
     settings: object | None,
     diagnostics: DiagnosticsService | None,
-    clock: Callable[[], int] | None,
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Prepare the selected base and Capability registrations for one Session."""
@@ -299,6 +301,7 @@ def prepare_catalog_owner_bindings(
     base = product_base if product_base is not None else legacy_base
     owners = None
     if base is not None:
+        clock = plugins.clock
         if clock is None or (product_base is None and plugin_assembly is None):
             raise ValueError(f"{product_label} base owner inputs are unavailable")
         options = ToolsOptions.for_session_owner(
