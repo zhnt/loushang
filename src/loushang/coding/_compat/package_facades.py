@@ -53,7 +53,7 @@ PACKAGE_FACADES = {
             (_PACKAGE_PRODUCT + '_coding_legacy_source_consumption', (
                 'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
                 'CodingLegacyLocalEnablementReceiptV1',
-            ), ('_INSTALL_POLICY',)),
+            ), ()),
             ('loushang.harness.plugin_management.records', (), ('PluginPackageRevisionRefV1',)),
             ('loushang.coding.package.legacy_local_adoption', (), ('_LOCAL_ADOPTIONS',)),
         ),
@@ -64,7 +64,7 @@ PACKAGE_FACADES = {
         _WHEEL_SOURCES, (
             'CodingExternalDataWheelBindingV1', 'CodingExternalDataWheelCatalog', 'CodingExternalDataWheelError',
         ),
-        compatibility_names=('_MAX_WHEEL_BYTES', '_MAX_WHEEL_FILENAME', 'ClassVar', 're'),
+        compatibility_names=('_MAX_WHEEL_BYTES', 'ClassVar', 're'),
         postponed_annotations=True,
     ),
     'external_worker_wheel': _from_owner(
@@ -74,9 +74,8 @@ PACKAGE_FACADES = {
             'CodingWindowsExternalWorkerWheelCatalog', 'CodingExternalWorkerWheelError',
         ),
         compatibility_names=(
-            '_MAX_WHEEL_BYTES', '_MAX_WHEEL_FILENAME', '_MAX_WINDOWS_RECORD_BYTES',
-            '_CodingWorkerWheelSource', '_CodingWindowsWorkerWheelSource',
-            '_worker_receipt_io', '_worker_source_files', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
+            '_MAX_WHEEL_BYTES', '_CodingWorkerWheelSource',
+            '_worker_source_files', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
         ),
         postponed_annotations=True,
     ),
@@ -86,7 +85,7 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
             'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
-            '_BINDINGS_JOURNAL', '_BUILTIN_PLUGIN_IDS', '_MAX_WHEEL_BYTES', 'Literal',
+            '_MAX_WHEEL_BYTES', 'Literal',
         ),
         postponed_annotations=True,
     ),
@@ -382,7 +381,7 @@ PACKAGE_FACADES = {
             '_native_io', '_archive_io', 'CodingPluginLifecycleStateLayout',
             'WindowsLocalWheelProductSessionOwner', 'CodingArchPrivateDataTargetSnapshotV1',
             'CodingArchPrivateDataBackupReceiptV1', 'WindowsProductBackup',
-            'require_coding_arch_backup_writer', '_RETENTION', '_read_expiry_history',
+            'require_coding_arch_backup_writer', '_RETENTION',
             '_ARCH_TARGET_ACCESS',
         ),
         postponed_annotations=True,
@@ -684,7 +683,6 @@ PACKAGE_FACADES = {
                 (
                     '_DIRECTORY',
                     '_MAX_WHEEL_BYTES',
-                    '_MAX_WHEEL_FILENAME',
                     'CodingExternalDependencyWheelBindingV1',
                     'CodingExternalDependencyWheelCatalog',
                     'CodingExternalDependencyWheelError',
