@@ -167,6 +167,8 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
+        PosixLocalWheelProductSessionOwner,
+        WindowsLocalWheelProductSessionOwner,
     )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
@@ -511,141 +513,6 @@ class _WorkerSessionComposition:
     def __getstate__(self) -> list[object]:
         # Saved compose/validate methods may have only the original slots.
         return [getattr(self, item.name) for item in fields(self) if hasattr(self, item.name)]
-
-    def prepare_ordinary(
-        self,
-        ordinary: _PreparedBaseSession,
-        *,
-        transcript: ProductTranscriptSession,
-        runtime: PackageProductRuntimeBindingV1,
-        product_owner: object,
-        plugin_id: str,
-        transcript_type: type[ProductTranscriptSession],
-        ordinary_type: type[_PreparedBaseSession],
-        posix: _PendingWorkerSessionInputs[Any, Any, Any, Any],
-        windows: _PendingWorkerSessionInputs[Any, Any, Any, Any],
-        invalid_inputs: str,
-        startup_type: str,
-        startup_label: str,
-        startup_failure: Callable[[str], RuntimeError],
-        eligibility_duration: int,
-        admission_duration: int,
-        clock: Callable[[], int],
-        resume_parent_context: ResumeEffectParentContextV1 | None,
-        binding_type: Callable[..., _WorkerBindingT],
-    ) -> _WorkerBindingT:
-        """Prove one receipt and compile its deferred Worker into the Session graph."""
-        from loushang.harness.package_product._application_runtime import (
-            is_explicit_worker_plugin_id,
-        )
-        from loushang.harness.package_product._worker_product_authority import (
-            _issue_selected_worker_receipt,
-        )
-        from loushang.harness.package_product.product_local_wheel_runtime import (
-            PosixLocalWheelProductSessionOwner,
-            WindowsLocalWheelProductSessionOwner,
-        )
-        from loushang.harness.package_product.product_runtime import (
-            PackageProductRuntimeBindingV1,
-        )
-        from loushang.harness.resume_effects import ResumeEffectParentContextV1
-
-        native_type = type(product_owner)
-        if (
-            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
-            or not isinstance(runtime, PackageProductRuntimeBindingV1)
-            or not isinstance(transcript, transcript_type)
-            or not isinstance(ordinary, ordinary_type)
-            or not is_explicit_worker_plugin_id(plugin_id)
-            or not callable(clock)
-            or (
-                resume_parent_context is not None
-                and type(resume_parent_context) is not ResumeEffectParentContextV1
-            )
-        ):
-            raise TypeError(invalid_inputs)
-        platform = windows if native_type is WindowsLocalWheelProductSessionOwner else posix
-        if not transcript.is_persisted():
-            raise startup_failure("transcript_not_materialized")
-        base_context = ordinary.session_inputs.product_composition.authority_context
-        plan_context = ordinary.compilation.plan.context
-        if (
-            runtime.session_id != transcript.get_header().conversation_id
-            or plan_context.scope_id != f"session:{runtime.session_id}"
-            or base_context.product_policy_revision != plan_context.policy_revision
-        ):
-            raise startup_failure("product_scope_changed")
-        startup = read_composition_receipt(
-            transcript.get_entries(), extension_type=startup_type, label=startup_label
-        )
-        if startup is None and transcript.get_entries():
-            raise startup_failure("startup_provenance_missing")
-        owner, receipt = _issue_selected_worker_receipt(
-            platform.receipt_owner_type._open_product_selected,
-            product_owner=product_owner,
-            runtime=runtime,
-            plugin_id=plugin_id,
-            session_dir=transcript.get_session_dir(),
-            session_manager=transcript,
-            active_session=True,
-        )
-        if receipt is None:
-            raise startup_failure("candidate_not_allowed")
-        settlement = (
-            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
-            if resume_parent_context is not None
-            else None
-        )
-        selected = _capture_worker_startup_selection(
-            runtime=runtime,
-            plugin_id=plugin_id,
-            receipt=receipt,
-            existing_startup=startup,
-            failure=startup_failure,
-        )
-        base_policy = platform.base_policy_type(
-            base=ordinary.compilation, receipt_owner=owner, receipt=receipt
-        )
-        provider_owner = self.make_provider_owner()
-        resolved, evaluated_at = self.resolve_provider(
-            owner=provider_owner,
-            receipt_owner=owner,
-            receipt=receipt,
-            plugin_id=plugin_id,
-            clock=lambda: base_context.evaluated_at,
-            eligibility_duration=eligibility_duration,
-            admission_duration=admission_duration,
-            base_policy_binding=base_policy,
-        )
-        assert type(owner) is platform.receipt_owner_type
-        pending = owner._plan_worker_launch(
-            receipt, attempt_id=secrets.token_hex(16)
-        )
-        worker = platform.prepare(
-            resolved_providers=resolved,
-            provider_owner=provider_owner,
-            receipt_owner=owner,
-            receipt=receipt,
-            pending_launch=pending,
-            evaluated_at=evaluated_at,
-            clock=clock,
-            base_policy_binding=base_policy,
-            resume_parent_context=resume_parent_context,
-            resume_settlement=settlement,
-        )
-        combined = self.compose_selected(
-            ordinary=ordinary.session_inputs,
-            worker=worker,
-            workspace_binding=ordinary.workspace_binding,
-        )
-        return binding_type(
-            ordinary=ordinary.session_inputs,
-            combined=combined,
-            workspace_binding=ordinary.workspace_binding,
-            selected_worker_manifest=selected,
-            activation_receipt=receipt,
-            resume_settlement=settlement,
-        )
 
     def resolve_provider(
         self,
@@ -1040,6 +907,149 @@ class _WorkerSessionComposition:
             resolved,
             host_capability_ids=_AGENT_HOST_CAPABILITY_IDS,
             host_providers=(workspace_binding.provider,),
+        )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
+    """Bind one Product's Worker admission to the existing Session preparation."""
+
+    composition: _WorkerSessionComposition
+    transcript_type: type[ProductTranscriptSession]
+    ordinary_type: type[_PreparedBaseSession]
+    posix: _PendingWorkerSessionInputs[Any, Any, Any, Any]
+    windows: _PendingWorkerSessionInputs[Any, Any, Any, Any]
+    invalid_inputs: str
+    startup_type: str
+    startup_label: str
+    startup_failure: Callable[[str], RuntimeError]
+    eligibility_duration: int
+    admission_duration: int
+    binding_type: Callable[..., _WorkerBindingT]
+
+    def prepare(
+        self,
+        *,
+        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        session_manager: ProductTranscriptSession,
+        plugin_id: str,
+        ordinary: _PreparedBaseSession,
+        clock: Callable[[], int],
+        resume_parent_context: ResumeEffectParentContextV1 | None = None,
+    ) -> _WorkerBindingT:
+        """Prove one receipt and compile its deferred Worker into the Session graph."""
+        from loushang.harness.package_product._application_runtime import (
+            is_explicit_worker_plugin_id,
+        )
+        from loushang.harness.package_product._worker_product_authority import (
+            _issue_selected_worker_receipt,
+        )
+        from loushang.harness.package_product.product_local_wheel_runtime import (
+            PosixLocalWheelProductSessionOwner,
+            WindowsLocalWheelProductSessionOwner,
+        )
+        from loushang.harness.package_product.product_runtime import (
+            PackageProductRuntimeBindingV1,
+        )
+        from loushang.harness.resume_effects import ResumeEffectParentContextV1
+
+        native_type = type(product_owner)
+        if (
+            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
+            or not isinstance(runtime, PackageProductRuntimeBindingV1)
+            or not isinstance(session_manager, self.transcript_type)
+            or not isinstance(ordinary, self.ordinary_type)
+            or not is_explicit_worker_plugin_id(plugin_id)
+            or not callable(clock)
+            or (
+                resume_parent_context is not None
+                and type(resume_parent_context) is not ResumeEffectParentContextV1
+            )
+        ):
+            raise TypeError(self.invalid_inputs)
+        platform = self.windows if native_type is WindowsLocalWheelProductSessionOwner else self.posix
+        startup_failure = self.startup_failure
+        if not session_manager.is_persisted():
+            raise startup_failure("transcript_not_materialized")
+        base_context = ordinary.session_inputs.product_composition.authority_context
+        plan_context = ordinary.compilation.plan.context
+        if (
+            runtime.session_id != session_manager.get_header().conversation_id
+            or plan_context.scope_id != f"session:{runtime.session_id}"
+            or base_context.product_policy_revision != plan_context.policy_revision
+        ):
+            raise startup_failure("product_scope_changed")
+        startup = read_composition_receipt(
+            session_manager.get_entries(), extension_type=self.startup_type, label=self.startup_label
+        )
+        if startup is None and session_manager.get_entries():
+            raise startup_failure("startup_provenance_missing")
+        owner, receipt = _issue_selected_worker_receipt(
+            platform.receipt_owner_type._open_product_selected,
+            product_owner=product_owner,
+            runtime=runtime,
+            plugin_id=plugin_id,
+            session_dir=session_manager.get_session_dir(),
+            session_manager=session_manager,
+            active_session=True,
+        )
+        if receipt is None:
+            raise startup_failure("candidate_not_allowed")
+        settlement = (
+            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
+            if resume_parent_context is not None
+            else None
+        )
+        selected = _capture_worker_startup_selection(
+            runtime=runtime,
+            plugin_id=plugin_id,
+            receipt=receipt,
+            existing_startup=startup,
+            failure=startup_failure,
+        )
+        base_policy = platform.base_policy_type(
+            base=ordinary.compilation, receipt_owner=owner, receipt=receipt
+        )
+        provider_owner = self.composition.make_provider_owner()
+        resolved, evaluated_at = self.composition.resolve_provider(
+            owner=provider_owner,
+            receipt_owner=owner,
+            receipt=receipt,
+            plugin_id=plugin_id,
+            clock=lambda: base_context.evaluated_at,
+            eligibility_duration=self.eligibility_duration,
+            admission_duration=self.admission_duration,
+            base_policy_binding=base_policy,
+        )
+        assert type(owner) is platform.receipt_owner_type
+        pending = owner._plan_worker_launch(
+            receipt, attempt_id=secrets.token_hex(16)
+        )
+        worker = platform.prepare(
+            resolved_providers=resolved,
+            provider_owner=provider_owner,
+            receipt_owner=owner,
+            receipt=receipt,
+            pending_launch=pending,
+            evaluated_at=evaluated_at,
+            clock=clock,
+            base_policy_binding=base_policy,
+            resume_parent_context=resume_parent_context,
+            resume_settlement=settlement,
+        )
+        combined = self.composition.compose_selected(
+            ordinary=ordinary.session_inputs,
+            worker=worker,
+            workspace_binding=ordinary.workspace_binding,
+        )
+        return self.binding_type(
+            ordinary=ordinary.session_inputs,
+            combined=combined,
+            workspace_binding=ordinary.workspace_binding,
+            selected_worker_manifest=selected,
+            activation_receipt=receipt,
+            resume_settlement=settlement,
         )
 
 

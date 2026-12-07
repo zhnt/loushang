@@ -627,10 +627,10 @@ def _create_agent_session(
         CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
     ]:
         from loushang.coding.package.product_worker_ordinary_bootstrap import (
-            prepare_coding_product_worker_ordinary_binding,
+            _ORDINARY_WORKER,
         )
 
-        return prepare_coding_product_worker_ordinary_binding
+        return _ORDINARY_WORKER.prepare
 
     def make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
         from loushang.coding.package.product_worker_turn_tool import (

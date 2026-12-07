@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import secrets as secrets
 from collections.abc import Callable
 
 from loushang.coding.composition.base_product import CodingBaseProductSessionAssembly
-from loushang.coding.composition.provenance import (
-    CODING_COMPOSITION_STARTUP_TYPE,
-)
+from loushang.coding.composition.provenance import CODING_COMPOSITION_STARTUP_TYPE
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -18,6 +15,9 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.session.product_composition_assembly import (
+    OrdinaryWorkerSessionPreparation,
+)
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
 from .product_worker_pending_host import _PENDING_INPUTS as _POSIX_PENDING
@@ -27,19 +27,25 @@ from .product_worker_session_composition import (
 )
 from .product_worker_windows_pending_host import _PENDING_INPUTS as _WINDOWS_PENDING
 
-_PROVIDER_ELIGIBILITY_DURATION = 300000
-_PROVIDER_ADMISSION_DURATION = 180000
-
-
-def _startup_failure(code: str) -> CodingWorkerOrdinaryBootstrapError:
-    return CodingWorkerOrdinaryBootstrapError("coding_worker_ordinary_" + code)
+_ORDINARY_WORKER = OrdinaryWorkerSessionPreparation(
+    composition=_WORKER_SESSION_COMPOSITION,
+    transcript_type=SessionManager,
+    ordinary_type=CodingBaseProductSessionAssembly,
+    posix=_POSIX_PENDING,
+    windows=_WINDOWS_PENDING,
+    invalid_inputs="Coding Worker ordinary Product inputs are invalid",
+    startup_type=CODING_COMPOSITION_STARTUP_TYPE,
+    startup_label="Coding Session",
+    startup_failure=lambda code: CodingWorkerOrdinaryBootstrapError(f"coding_worker_ordinary_{code}"),
+    eligibility_duration=300_000,
+    admission_duration=180_000,
+    binding_type=CodingProductWorkerOrdinarySessionBinding,
+)
 
 
 def prepare_coding_product_worker_ordinary_binding(
     *,
-    product_owner: (
-        PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
-    ),
+    product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
     runtime: PackageProductRuntimeBindingV1,
     session_manager: SessionManager,
     plugin_id: str,
@@ -47,31 +53,11 @@ def prepare_coding_product_worker_ordinary_binding(
     clock: Callable[[], int],
     resume_parent_context: ResumeEffectParentContextV1 | None = None,
 ) -> CodingProductWorkerOrdinarySessionBinding:
-    """Join exact Product, transcript, base graph, and Worker authorities.
-
-    This function does not launch a Worker. The returned graph request starts
-    one only during async preparation and owns its subsequent cleanup.
-    """
-
-    return _WORKER_SESSION_COMPOSITION.prepare_ordinary(
-        ordinary,
-        transcript=session_manager,
-        runtime=runtime,
-        product_owner=product_owner,
-        plugin_id=plugin_id,
-        transcript_type=SessionManager,
-        ordinary_type=CodingBaseProductSessionAssembly,
-        posix=_POSIX_PENDING,
-        windows=_WINDOWS_PENDING,
-        invalid_inputs="Coding Worker ordinary Product inputs are invalid",
-        startup_type=CODING_COMPOSITION_STARTUP_TYPE,
-        startup_label="Coding Session",
-        startup_failure=_startup_failure,
-        eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
-        admission_duration=_PROVIDER_ADMISSION_DURATION,
-        clock=clock,
+    """Prepare an admitted Worker graph request for deferred Session startup."""
+    return _ORDINARY_WORKER.prepare(
+        product_owner=product_owner, runtime=runtime, session_manager=session_manager,
+        plugin_id=plugin_id, ordinary=ordinary, clock=clock,
         resume_parent_context=resume_parent_context,
-        binding_type=CodingProductWorkerOrdinarySessionBinding,
     )
 
 
