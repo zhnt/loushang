@@ -100,7 +100,7 @@ PACKAGE_FACADES = {
         'Review and recover a Linux Worker registered before effect start.',
         (
             (_LINUX_WORKER_RECOVERY, (
-                '_REGISTERED_RECOVERY', '_recovery_bindings',
+                '_recovery_bindings',
                 'review_coding_product_worker_registered_orphan',
                 'repair_coding_product_worker_registered_orphan',
                 'recover_coding_product_worker_registered_no_effect',
@@ -132,7 +132,6 @@ PACKAGE_FACADES = {
                 'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1', '_stream_fingerprint',
             )),
             (_PACKAGE_PRODUCT + '_posix_worker_snapshots', (
-                ('_CODING_POSIX_WORKER_SNAPSHOTS', '_SNAPSHOT_HISTORY'),
                 'capture_coding_worker_history_streams_under_gc_guard',
                 'read_coding_worker_histories_under_gc_guard',
                 'verify_coding_worker_history_stream_extensions_under_gc_guard',
@@ -149,7 +148,7 @@ PACKAGE_FACADES = {
     'product_worker_windows_crash_recovery': _from_owner(
         'Recover a retained Windows Worker crash attempt.',
         _WINDOWS_WORKER_RETIREMENT, ('recover_coding_windows_product_worker_crash_attempt',),
-        compatibility_names=('_RECOVER_CRASH', '_recovery_program', ('_recovery_program', '_open_crash_recovery')),
+        compatibility_names=('_recovery_program',),
         postponed_annotations=True,
     ),
     'product_worker_windows_crash_cleanup_review': SdkModuleFacade(
@@ -157,7 +156,6 @@ PACKAGE_FACADES = {
         (
             (_WINDOWS_WORKER_INVENTORY, (
                 'CodingWindowsWorkerCrashCleanupReviewError', 'CodingWindowsWorkerCrashCleanupReviewV1',
-                'CodingWindowsWorkerOrphanRuntimeReviewV1',
             )),
             (_WINDOWS_WORKER_RETIREMENT, ('review_coding_windows_product_worker_crash_cleanup',)),
         ),
@@ -171,7 +169,7 @@ PACKAGE_FACADES = {
         'Review and repair a settled Windows Worker crash lease.',
         (
             (_WINDOWS_WORKER_INVENTORY, (
-                'CodingWindowsWorkerCrashLeaseRepairReviewV1', 'CodingWindowsWorkerOrphanRuntimeReviewV1',
+                'CodingWindowsWorkerCrashLeaseRepairReviewV1',
             )),
             (_WINDOWS_WORKER_RETIREMENT, (
                 'repair_coding_windows_product_worker_crash_orphan_runtime',
@@ -211,7 +209,7 @@ PACKAGE_FACADES = {
         ),
         compatibility_names=(
             'CodingWindowsWorkerLaunchIntentV1', 'CodingWindowsWorkerRecoveryAttemptV1',
-            'CodingWindowsWorkerReservedSettlementError', '_STAGE_REVIEWS', '_review_no_effect',
+            'CodingWindowsWorkerReservedSettlementError', '_STAGE_REVIEWS',
         ),
         postponed_annotations=True,
     ),
@@ -241,19 +239,14 @@ PACKAGE_FACADES = {
                 'require_coding_windows_worker_terminal_cleanup_attempt',
             )),
             (_WINDOWS_WORKER_RETIREMENT, (
-                'bind_windows_worker_stage_recovery', 'inspect_coding_windows_product_worker_offline_recovery',
+                'inspect_coding_windows_product_worker_offline_recovery',
                 'inspect_coding_windows_product_worker_attempt_references',
                 'inspect_coding_windows_product_worker_attempt_gc_observations',
                 'inspect_coding_windows_product_worker_recovery_inventory',
                 'retire_coding_windows_product_worker_complete_stage', '_HISTORY_INVENTORY',
-                '_NORMAL_STAGE_RETIREMENT', '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
-                '_UNLAUNCHED_STAGE', '_retirements',
+                '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
+                '_UNLAUNCHED_STAGE',
             )),
-            (_PACKAGE_PRODUCT + '_coding_backup_topology', (
-                'CodingWorkerBackupReferenceObservationV1',
-                'observe_coding_worker_backup_references_under_gc_guard',
-            )),
-            (_WINDOWS_WORKER_RETIREMENT, ('_RECOVER_CRASH',)),
         ),
         exports=(
             'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
@@ -268,7 +261,7 @@ PACKAGE_FACADES = {
     'product_worker_windows_gc_history': _from_owner(
         'Coding-owned proof that retained Windows Worker history has no GC debt.',
         _WINDOWS_WORKER_RETIREMENT,
-        ('CodingWindowsWorkerGcHistoryAuthority', 'WindowsProductWorkerGcHistoryAuthority', '_HISTORY_INVENTORY'),
+        ('CodingWindowsWorkerGcHistoryAuthority', '_HISTORY_INVENTORY'),
         exports=('CodingWindowsWorkerGcHistoryAuthority',),
         postponed_annotations=True,
     ),
@@ -284,15 +277,14 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingWindowsWorkerOfflineRecoverySnapshotV1',
             'CodingWindowsWorkerGcHistoryAuthority', 'WINDOWS_WORKER_BASE_STAGE_NAMES',
-            '_HISTORY_INVENTORY', '_HISTORY_SOURCES', 'bind_windows_worker_history_sources',
+            '_HISTORY_INVENTORY', '_HISTORY_SOURCES',
         ),
     ),
     'product_worker_windows_checkpoint': _from_owner(
         'Coding inputs to the shared Windows Worker checkpoint operation.',
         _PACKAGE_PRODUCT + '_coding_windows_worker_checkpoint',
         ('CodingWindowsWorkerHistoryCheckpointV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
-         'bind_windows_worker_history_commands', 'observe_coding_worker_backup_references_under_gc_guard',
-         '_HISTORY_COMMANDS', '_HISTORY_SOURCES'),
+         '_HISTORY_COMMANDS'),
         exports=('CodingWindowsWorkerHistoryCheckpointV1',),
     ),
     'product_worker_windows_persisted_bases': _from_owner(
@@ -304,7 +296,6 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerLaunchIntentSemanticBaseV1', 'CodingWindowsWorkerOptInSemanticBaseV1',
             'CodingWindowsWorkerNativeProvisioningSemanticBaseV1', 'CodingWindowsWorkerReceiptSemanticBaseV1',
             'CodingWindowsWorkerSupervisorSemanticBaseV1', '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
-            'bind_windows_worker_persisted_history',
         ),
         exports=('CodingWindowsWorkerPersistedBasesV1',),
     ),
@@ -312,7 +303,7 @@ PACKAGE_FACADES = {
         'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
         (
             (_PACKAGE_PRODUCT + '_linux_worker_recovery', (
-                'CodingPosixWorkerCleanupEvidenceAuthority', 'CleanupEvidenceAuthority',
+                'CodingPosixWorkerCleanupEvidenceAuthority',
                 ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
                 ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
             )),
@@ -332,8 +323,7 @@ PACKAGE_FACADES = {
             'CodingWorkerBackupReferenceObservationV1', 'CodingProductWorkerRetainedAttemptV1',
             'CodingWorkerOptInDecisionV1', 'CodingWorkerReceiptRecordV1', 'GatedGroupStatus',
             'CodingWorkerHistoryStreamSnapshotV1', 'CodingWorkerStartGateRecordV1',
-            'WorkerAttemptRecordV1', 'PosixLocalWheelProductSessionOwner', 'HistoryProofBindings',
-            'observe_coding_worker_backup_references_under_gc_guard', 'review_history',
+            'WorkerAttemptRecordV1', 'PosixLocalWheelProductSessionOwner',
             'PluginPackageRevisionRefV1',
         ),
         exports=(
@@ -345,7 +335,7 @@ PACKAGE_FACADES = {
     'product_worker_posix_gc_history': _from_owner(
         'Read-only Linux Worker history proof for Product Package GC.',
         _LINUX_WORKER_HISTORY,
-        ('CodingPosixWorkerGcHistoryAuthority', 'PosixProductWorkerGcHistoryAuthority',
+        ('CodingPosixWorkerGcHistoryAuthority',
          '_history_proof_bindings'),
         exports=('CodingPosixWorkerGcHistoryAuthority',),
         postponed_annotations=True,
@@ -362,8 +352,8 @@ PACKAGE_FACADES = {
             'rollback_coding_product_worker_history_checkpoint_tail',
         ),
         compatibility_names=(
-            'PosixProductWorkerCheckpoints', '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
-            'CheckpointCommands', ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
+            '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
+            ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
             'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
             '_history_proof_bindings',
         ),
@@ -655,7 +645,6 @@ PACKAGE_FACADES = {
             'CodingWorkerReceiptRecordV1',
             'CodingWorkerReceiptReplayV2',
             'CodingWorkerReceiptSemanticBaseV2',
-            ('_parse_coding_receipt_segment', '_parse_receipt_segment'),
         ),
         exports=('CodingWorkerReceiptReplayV2', 'CodingWorkerReceiptSemanticBaseV2'),
     ),
@@ -709,7 +698,6 @@ PACKAGE_FACADES = {
     'product_worker_windows_opt_in_journal': SdkModuleFacade(
         'Compatibility names for the shared Worker journal.\n\nNative Windows custody for inert Coding Worker opt-in decisions.\n',
         (
-            (_WORKER_HISTORY + '_opt_in', (('_CODING_OPT_IN_CODEC', '_CODEC'),)),
             (_WORKER_HISTORY + '_windows_record_journals', ('CodingWindowsWorkerOptInJournal',)),
         ),
         exports=('CodingWindowsWorkerOptInJournal',),
@@ -733,7 +721,6 @@ PACKAGE_FACADES = {
     'product_worker_windows_receipt_journal': SdkModuleFacade(
         'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
         (
-            (_WORKER_HISTORY + '_receipts', (('_CODING_RECEIPT_CODEC', '_CODEC'),)),
             (_WORKER_HISTORY + '_windows_record_journals', (
                 'CodingWindowsWorkerReceiptJournal',
             )),
@@ -783,17 +770,15 @@ PACKAGE_FACADES = {
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
         imports=(
             ('typing', ('Literal',)),
-            ('loushang.harness.journal', ('SORTED_UNICODE_JSONL_FORMAT',)),
             (
                 'loushang.harness.worker.history._opt_in',
                 (
-                    ('_CODING_OPT_IN_CODEC', '_CODEC'),
                     'CodingWorkerOptInDecisionV1',
                     'CodingWorkerOptInJournalError',
                     'CodingWorkerOptInRetentionProjectionV1',
                 ),
             ),
-            ('loushang.harness.worker.history._opt_in_store', ('_STEM', 'CodingWorkerOptInJournal')),
+            ('loushang.harness.worker.history._opt_in_store', ('CodingWorkerOptInJournal',)),
             ('loushang.harness.worker.product_facts', ('CodingWorkerOptInV1',)),
         ),
         exports=(
@@ -810,7 +795,6 @@ PACKAGE_FACADES = {
             (
                 'loushang.harness.package_product._posix_worker_journals',
                 (
-                    ('_CODING_START_GATE_CODEC', '_CODEC'),
                     'CodingWorkerStartGateJournal',
                     'CodingWorkerStartGateJournalError',
                 ),
@@ -833,7 +817,7 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerUnlaunchedRetirementError',
             )),
             (_WINDOWS_WORKER_RETIREMENT, (
-                '_STAGE_REVIEWS', '_retirements', '_PARTIAL_STAGE', '_CRASH_STAGE',
+                '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
                 '_UNLAUNCHED_STAGE',
                 ('_NORMAL_STAGE_RETIREMENT', '_operations'),
                 'retire_coding_windows_product_worker_complete_stage',
@@ -864,7 +848,7 @@ PACKAGE_FACADES = {
         'Settle one Linux Worker C5 attempt after exact offline crash recovery.',
         (
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerCrashC5SettlementError',)),
-            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_crash_c5')),
+            (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_crash_c5',)),
         ),
         exports=('CodingWorkerCrashC5SettlementError', 'settle_coding_product_worker_crash_c5'),
         postponed_annotations=True,
@@ -873,7 +857,7 @@ PACKAGE_FACADES = {
         'Settle one registered Linux Worker only after its no-effect repair closes.',
         (
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerRegisteredC5SettlementError',)),
-            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_registered_c5')),
+            (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_registered_c5',)),
         ),
         exports=('CodingWorkerRegisteredC5SettlementError', 'settle_coding_product_worker_registered_c5'),
         postponed_annotations=True,
@@ -886,9 +870,9 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
             ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
             ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',)),
-            ('loushang.harness.worker.payload._storage', ('registered_payload_repair_names', ('registered_payload_repair_names', '_names'))),
+            ('loushang.harness.worker.payload._storage', (('registered_payload_repair_names', '_names'),)),
             (_PACKAGE_PRODUCT + '_worker_payload_records', ('CodingWorkerPayloadDebtPlanV1',)),
-            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'read_coding_product_worker_registered_payload_repair_intent', 'repair_coding_product_worker_registered_payload_debt')),
+            (_LINUX_WORKER_RECOVERY, ('read_coding_product_worker_registered_payload_repair_intent', 'repair_coding_product_worker_registered_payload_debt')),
         ),
         exports=('CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1', 'read_coding_product_worker_registered_payload_repair_intent', 'registered_payload_repair_matches_no_effect_closure', 'repair_coding_product_worker_registered_payload_debt'),
         postponed_annotations=True,
