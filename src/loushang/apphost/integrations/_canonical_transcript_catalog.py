@@ -914,13 +914,17 @@ class HostedCandidateConstruction(
     """Construct, publish and retire Hosted candidates through one factory."""
 
     _error: ClassVar[type[RuntimeError]]
-    _make_runtime_selection: ClassVar[Callable[[], _HostedRuntimeSelection[ManagerT]]]
+    _make_runtime_selection: ClassVar[staticmethod[[], _HostedRuntimeSelection[ManagerT]]]
     _writable_type: ClassVar[type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]]]
     _history_type: ClassVar[type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]]]
-    _acquire_runtime_factory: ClassVar[Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None]]
+    _acquire_runtime_factory: ClassVar[
+        staticmethod[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None]
+    ]
     _construct_ordinary: ClassVar[_ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT]]
-    _load_resume_binding: ClassVar[Callable[[], Callable[..., _BackgroundResumeBindingT]]]
-    _build_writable: ClassVar[Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT]]
+    _load_resume_binding: ClassVar[staticmethod[[], Callable[..., _BackgroundResumeBindingT]]]
+    _build_writable: ClassVar[
+        staticmethod[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT]
+    ]
     _project_writable: ClassVar[_ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT]]
     _choice_tool: ClassVar[str]
 
