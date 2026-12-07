@@ -13,7 +13,6 @@ NAMES = frozenset(
         "legacy_local_installation",
         "legacy_local_wheel",
         "legacy_removed_adoption",
-        "legacy_skill_cutover_admission",
         "pre_b_snapshot",
         "private_data_backup_sdk",
         "private_data_windows_backup_client",

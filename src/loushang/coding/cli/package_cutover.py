@@ -51,10 +51,6 @@ def _load_cutover_operations() -> PackageCutoverOperations[
     from loushang.coding.package.legacy_removed_adoption import (
         adopt_coding_first_b_removed_local,
     )
-    from loushang.coding.package.legacy_skill_cutover_admission import (
-        _DATA_ADMISSION,
-        admit_coding_single_legacy_skill_snapshot,
-    )
     from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
     from loushang.coding.package.product_runtime import (
         CODING_PACKAGE_PRODUCT_POLICY_REVISION,
@@ -73,6 +69,10 @@ def _load_cutover_operations() -> PackageCutoverOperations[
     )
     from loushang.harness.package_product._coding_legacy_review import (
         review_coding_legacy_installed_local_source,
+    )
+    from loushang.harness.package_product._coding_legacy_source_evidence import (
+        _DATA_ADMISSION,
+        admit_coding_single_legacy_skill_snapshot,
     )
 
     return PackageCutoverOperations(

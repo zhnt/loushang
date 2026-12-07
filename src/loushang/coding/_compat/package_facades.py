@@ -17,6 +17,18 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'legacy_skill_cutover_admission': _from_owner(
+        'Pre-fence admission for old local Skills under the frozen B snapshot.',
+        _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
+        (
+            'Literal', '_MAX_REMOVAL_BINDINGS', '_source_evidence',
+            'CodingPluginLifecycleStateLayout', 'LegacyDataSnapshotAdmission',
+            'PackageEpochCutoverSnapshotReceiptV1', 'CodingPreBSnapshotPreparation',
+            '_DATA_ADMISSION', 'admit_coding_single_legacy_skill_snapshot',
+        ),
+        exports=('admit_coding_single_legacy_skill_snapshot',),
+        postponed_annotations=True,
+    ),
     'product_worker_windows_recovery_inventory': SdkModuleFacade(
         'Coding Product inputs and public entry points for Windows Worker recovery reads.',
         (

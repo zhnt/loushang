@@ -13,6 +13,9 @@ from loushang.harness.package_product._coding_legacy_local_acceptance import (
 from loushang.harness.package_product._coding_legacy_source_consumption import (
     _consumption_protocol,
 )
+from loushang.harness.package_product._coding_legacy_source_evidence import (
+    _DATA_ADMISSION,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
@@ -35,7 +38,6 @@ from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES,
     trust_class_for_legacy_data_resource,
 )
-from .legacy_skill_cutover_admission import _DATA_ADMISSION
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _SOURCE_CATALOGS,
