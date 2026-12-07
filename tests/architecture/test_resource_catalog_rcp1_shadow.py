@@ -146,6 +146,17 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         f"{records}.ResourceCatalogSnapshot",
         f"{records}.fingerprint_catalog_value",
     }
+    reviewed_catalog_imports[RESOURCE_ROOT / "skill_discovery.py"] = {
+        records,
+        f"{records}.fingerprint_catalog_value",
+    }
+    reviewed_catalog_imports[RESOURCE_ROOT / "_skill_discovery_evidence.py"] = {
+        records,
+        f"{records}.ResourceCatalogSnapshot",
+        f"{records}.ResourceSourceSnapshot",
+        f"{records}.catalog_snapshot_fingerprint",
+        f"{records}.fingerprint_catalog_value",
+    }
     optional_consumers = {
         path
         for path in consumers
@@ -158,9 +169,8 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         <= reviewed_catalog_imports[path]
     }
     expected_consumers = {
-        # Existing Product preview/discovery consume immutable Catalog data.
+        # Existing Product preview consumes immutable Catalog data.
         Path("src/loushang/coding/package/product_preview.py"),
-        Path("src/loushang/coding/plugin_manager/local_discovery.py"),
         # Resume fingerprints the selected Catalog snapshot in Harness.
         Path("src/loushang/harness/session/_resume_continuation.py"),
         Path('src/loushang/coding/resources/catalog.py'),
