@@ -271,53 +271,6 @@ def create_services(
     )
 
 
-def _create_agent_session_services(
-    *,
-    cwd: str | Path,
-    services: BootstrapServices | None = None,
-    ai_model_registry: AiModelRegistry | None = None,
-    resource_loader: DefaultResourceLoader | None = None,
-    settings_manager: SettingsManager | None = None,
-    exec_service: ExecService | None = None,
-    default_model: ModelSelection | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    system_prompt: str = "",
-    global_settings_path: str | Path | None = None,
-    project_settings_path: str | Path | None = None,
-    resource_loader_options: dict[str, object] | None = None,
-    extension_flag_values: ExtensionFlagValues | None = None,
-    resource_catalog_source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-) -> AgentSessionServices:
-    resolved_source_policy = canonical_coding_resource_catalog_source_policy(
-        resource_catalog_source_policy
-    )
-
-    return _CODING_AGENT_PRODUCT_CONSTRUCTION.prepare_standard_agent_session_services(
-        cwd=cwd,
-        services=services,
-        resource_loader_factory=DefaultResourceLoader,
-        open_workspace_settings=partial(
-            open_coding_workspace_settings,
-            global_settings_path=global_settings_path,
-            project_settings_path=project_settings_path,
-        ),
-        ai_model_registry=ai_model_registry,
-        resource_loader=resource_loader,
-        settings_manager=settings_manager,
-        exec_service=exec_service,
-        default_model=default_model,
-        thinking_level=thinking_level,
-        system_prompt=system_prompt,
-        resource_loader_options=resource_loader_options,
-        extension_flag_values=extension_flag_values,
-        source_policy=resolved_source_policy,
-        admission_failure=CodingResourceCatalogAdmissionError,
-        prepare_catalog=prepare_coding_catalog_projection,
-    )
-
-
 def create_agent_session_services(
     *,
     cwd: str | Path,
@@ -336,9 +289,7 @@ def create_agent_session_services(
 ) -> AgentSessionServices:
     """Prepare standard cwd-bound services through the stable Coding SDK."""
 
-    return _create_agent_session_services(
-        **locals(), resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
-    )
+    return create_agent_session_services_with_catalog_policy(**locals())
 
 
 def audit_cwd_bound_services(
@@ -1108,7 +1059,15 @@ def create_agent_session_runtime(
 
 
 # Component entry names borrow the existing operations and retain old identities.
-create_agent_session_services_with_catalog_policy = _create_agent_session_services
+create_agent_session_services_with_catalog_policy = partial(
+    _CODING_AGENT_PRODUCT_CONSTRUCTION.prepare_standard_agent_session_services,
+    resource_loader_factory=DefaultResourceLoader,
+    open_workspace_settings=open_coding_workspace_settings,
+    resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+    resolve_source_policy=canonical_coding_resource_catalog_source_policy,
+    admission_failure=CodingResourceCatalogAdmissionError,
+    prepare_catalog=prepare_coding_catalog_projection,
+)
 construct_coding_agent_session = _create_agent_session
 create_agent_session_runtime_with_product_policy = _create_agent_session_runtime
 create_agent_invocation_session_runtime = _create_agent_invocation_session_runtime
