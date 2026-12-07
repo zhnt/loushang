@@ -126,11 +126,6 @@ async def bind_coding_configured_continuity(
         CodingFencedProductApplicationSelection,
     )
 
-    product_route = isinstance(
-        getattr(runtime, "_product_owner_selection", None),
-        CodingFencedProductApplicationSelection,
-    )
-
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
         all_sessions=all_sessions,
@@ -143,7 +138,7 @@ async def bind_coding_configured_continuity(
         bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
             layout, settings_manager,
         ),
-        fenced_workspace=product_route,
+        fenced_selection_type=CodingFencedProductApplicationSelection,
         legacy_configuration_error=partial(
             CodingContinuityBootstrapError,
             code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
@@ -156,7 +151,6 @@ async def bind_coding_configured_continuity(
             materializer_type=CodingPackageMaterializer,
             build_lifecycle=build_coding_plugin_lifecycle,
             runtime_id=runtime_id,
-            approval=_INSTALLED_CONTINUITY_APPROVAL,
             clock=clock,
             distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
             error_code_prefix="coding_continuity",
@@ -168,8 +162,6 @@ async def bind_coding_configured_continuity(
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
             bind_generation=partial(bind_coding_plugin_continuity, runtime),
-            cwd=cwd,
-            all_sessions=all_sessions,
         ),
     )
 

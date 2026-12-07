@@ -203,6 +203,17 @@ OpenedContinuityInstallation = tuple[
 ]
 
 
+_InstalledLayoutContra = TypeVar("_InstalledLayoutContra", bound="InstalledContinuityStateLayout", contravariant=True)
+_PluginLayoutContra = TypeVar("_PluginLayoutContra", contravariant=True)
+
+
+class _OpenConfiguredContinuityInstallation(Protocol[_InstalledLayoutContra, _PluginLayoutContra, _CompositionT]):
+    def __call__(
+        self, layout: _InstalledLayoutContra, common_layout: _PluginLayoutContra, /, *,
+        approval: InstalledContinuityApprovalPolicy, cwd: str | Path, all_sessions: bool,
+    ) -> OpenedContinuityInstallation[_CompositionT]: ...
+
+
 async def bind_configured_continuity(
     runtime: object,
     diagnostics: DiagnosticsService | None,
@@ -217,15 +228,14 @@ async def bind_configured_continuity(
     plugin_layout_type: type[_PluginLayoutT],
     legacy_startup: LegacyPluginManagementStartup[_PluginLayoutT],
     bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
-    fenced_workspace: bool,
+    fenced_selection_type: type[object],
     legacy_configuration_error: Callable[[], Exception],
     current_composition: Callable[[], _CompositionT | None],
     bind_base: Callable[[], _CompositionT],
-    open_installation: Callable[
-        [_InstalledLayoutT, _PluginLayoutT], OpenedContinuityInstallation[_CompositionT]
-    ],
+    open_installation: _OpenConfiguredContinuityInstallation[_InstalledLayoutT, _PluginLayoutT, _CompositionT],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
+    fenced_workspace = isinstance(getattr(runtime, "_product_owner_selection", None), fenced_selection_type)
     read_selection = partial(
         read_configured_plugin_selection,
         settings_manager,
@@ -280,7 +290,9 @@ async def bind_configured_continuity(
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        lifecycle, read_inputs = open_installation(layout, common_layout)
+        lifecycle, read_inputs = open_installation(
+            layout, common_layout, approval=approval, cwd=cwd, all_sessions=all_sessions,
+        )
         lease.pop_all()
         return await bind_installed_continuity(selected, lifecycle, read_inputs())
     except BaseException as error:
@@ -487,9 +499,6 @@ class InstalledContinuityLifecycle:
             lambda security: build_lifecycle(common_layout, security_acceptances=security),
         )
         return lifecycle, read_inputs
-
-
-_PluginLayoutContra = TypeVar("_PluginLayoutContra", contravariant=True)
 
 
 class _BuildContinuityLifecycle(Protocol[_PluginLayoutContra]):
