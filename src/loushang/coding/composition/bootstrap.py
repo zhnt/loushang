@@ -455,17 +455,18 @@ def _create_agent_session(
             coding_multiagent_system_prompt, host_environment=session_host_environment,
         )
 
+    lsp_plugin_id = "coding.lsp.default"
     startup = admission.prepare_workspace(
         read_startup=historical_startup_composition_record,
         mounts=capability_mounts,
-        excluded=("coding.lsp.default",)
+        excluded=(lsp_plugin_id,)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
-        may_defer=("coding.lsp.default",),
+        may_defer=(lsp_plugin_id,),
         changed_participation=CodingResourceCatalogAdmissionError,
-        configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
-            CodingLspPluginConfigV1.from_runtime_inputs,
+        configuration_plugin_id=lsp_plugin_id,
+        configure_capability=partial(
+            lsp_discovery.bind_configurations, CodingLspPluginConfigV1.from_runtime_inputs,
             read_definitions=lambda catalog: catalog.definitions,
-            eager="coding.lsp.default" in capability.eager, enabled="coding.lsp.default" in capability.enabled,
             reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
         ),
         registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
@@ -526,7 +527,7 @@ def _create_agent_session(
                 _coding_capability_plugin_state_root, session_manager, session_id=session_id,
             ),
             temporary_prefix="loushang-coding-",
-            common={"coding.lsp.default": initial_lsp_configuration},
+            common={lsp_plugin_id: initial_lsp_configuration},
             private_plugin_id="coding.arch.default",
             private_directory="arch-private",
             private_capability_label="Arch",
@@ -604,7 +605,7 @@ def _create_agent_session(
         ),
         read_capability=lambda session: session._coding_capability_plugin_assembly,
         exact_capability_tools={
-            "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            lsp_plugin_id: CODING_LSP_EXACT_OWNER_TOOL_NAMES,
             "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
         },
         approval_resolver=approval_resolver,

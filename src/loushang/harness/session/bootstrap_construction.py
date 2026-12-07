@@ -2208,6 +2208,10 @@ _StartupCompositionT = TypeVar("_StartupCompositionT", bound=_CompositionSetPlan
 _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationProfile)
 
 
+class _ConfigureStartupCapability(Protocol[_WorkspaceConfigurationCo]):
+    def __call__(self, *, eager: bool, enabled: bool) -> _WorkspaceConfigurationCo: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AdmittedWorkspaceStartup(
     Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT],
@@ -2230,7 +2234,8 @@ class AdmittedWorkspaceStartup(
         excluded: Collection[str],
         may_defer: Collection[str],
         changed_participation: Callable[[tuple[str, ...]], Exception],
-        configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
+        configuration_plugin_id: str,
+        configure_capability: _ConfigureStartupCapability[_ConfigurationT],
         registry: WorkspaceToolRegistry | None,
         tools: list[ToolDefinition] | None,
         allowed_tools: Sequence[str] | ToolSelection | None,
@@ -2264,7 +2269,10 @@ class AdmittedWorkspaceStartup(
                 worker_selected=packages.worker is not None,
                 changed=changed_participation,
             )
-        configuration = configure_capabilities(capabilities)
+        configuration = configure_capability(
+            eager=configuration_plugin_id in capabilities.eager,
+            enabled=configuration_plugin_id in capabilities.enabled,
+        )
         startup_tools = prepare_root_session_startup_tools(
             registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=self.no_tools,
             capability_plugins_enabled=bool(capabilities.enabled),
