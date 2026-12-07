@@ -207,7 +207,6 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
     construct_standard_agent_session_result,
-    read_agent_session_extension_flags,
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
@@ -863,11 +862,11 @@ def create_agent_session_from_services(
 ) -> CreateAgentSessionResult:
     options = dict(locals())
     del options["agent_services"]
-    extension_flag_values = read_agent_session_extension_flags(
-        agent_services, factory=package_product_runtime_factory,
-    )
-    return create_agent_session_result(
-        **options, services=agent_services.services, extension_flag_values=extension_flag_values,
+    return construct_standard_agent_session_result(
+        factory=package_product_runtime_factory, create_services=create_services,
+        construct=create_agent_session, session_options=options,
+        read_prepared_services=lambda: agent_services,
+        build_result=build_standard_agent_session_result,
     )
 
 
@@ -907,11 +906,8 @@ def create_agent_session_result(
     options = dict(locals())
     return construct_standard_agent_session_result(
         factory=package_product_runtime_factory,
-        resolve_services=lambda: services or create_services(),
-        construct=lambda resolved_services: create_agent_session(
-            **{**options, "services": resolved_services}
-        ),
-        read_audit=lambda session: session.cwd_bound_services_audit,
+        create_services=create_services, services=services,
+        construct=create_agent_session, session_options=options,
         build_result=build_standard_agent_session_result,
     )
 

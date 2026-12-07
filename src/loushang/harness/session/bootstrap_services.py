@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 
 
 SettingsT = TypeVar("SettingsT")
@@ -403,44 +404,38 @@ def build_standard_agent_session_result(
     )
 
 
-def read_agent_session_extension_flags(
-    prepared: AgentSessionServices,
-    *,
-    factory: PackageProductRuntimeFactoryPort | None,
-) -> ExtensionFlagValues | None:
-    """Read the prepared flags before transferring the Package Product factory."""
-    from loushang.harness.package_product.product_runtime import guard_unbound_factory
-
-    with guard_unbound_factory(factory):
-        return (
-            prepared.extension_runner.get_flag_values()
-            if prepared.extension_runner is not None else None
-        )
-
-
 def construct_standard_agent_session_result(
     *,
     factory: PackageProductRuntimeFactoryPort | None,
-    resolve_services: Callable[[], BootstrapServices],
-    construct: Callable[[BootstrapServices], _OrdinarySessionT],
-    read_audit: Callable[[_OrdinarySessionT], AuditT | None],
+    create_services: Callable[[], BootstrapServices],
+    construct: Callable[..., _OrdinarySessionT],
+    session_options: Mapping[str, object],
     build_result: Callable[
-        ..., CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]
+        ..., CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]
     ],
-) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]:
-    """Keep factory and Session custody through the SDK's two handoffs."""
+    services: BootstrapServices | None = None,
+    read_prepared_services: Callable[[], AgentSessionServices] | None = None,
+) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
+    """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
 
+    if read_prepared_services is not None:
+        with guard_unbound_factory(factory):
+            prepared = read_prepared_services()
+            runner = prepared.extension_runner
+            flags = runner.get_flag_values() if runner is not None else None
+        services = prepared.services
+        session_options = {**session_options, "extension_flag_values": flags}
     with guard_unbound_factory(factory):
-        services = resolve_services()
-    session = construct(services)
+        services = services or create_services()
+    session = construct(**{**session_options, "services": services})
     with guard_session_construction_handoff(session):
         return build_result(
             session,
             resource_bundle=session.resource_bundle,
             diagnostics_service=services.diagnostics_service,
             session_id=session.session_id,
-            cwd_bound_services_audit=read_audit(session),
+            cwd_bound_services_audit=session.cwd_bound_services_audit,
         )
 
 
