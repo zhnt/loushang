@@ -5,9 +5,8 @@ from __future__ import annotations
 import asyncio
 import shlex
 from collections.abc import Awaitable, Callable, Coroutine
-from functools import partial
 from secrets import token_hex
-from typing import Protocol, TypeVar
+from typing import TypeVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 from loushang.appserver.execution.client import ExecutionPortV1
@@ -20,7 +19,6 @@ from loushang.appserver.protocol import (
     InteractionRespondV1,
     MuxMemberCloseV1,
     MuxSelectorV1,
-    MuxSpaceV1,
     SessionOpenSpecV1,
     SessionScopeV1,
 )
@@ -41,6 +39,7 @@ from .conversation_binding import (
     submit_hosted_conversation_action,
 )
 from .model import HarnessWindowState, HostedMuxState
+from .profile import bind_foreground_mux_shell, bind_mux_connection_shell
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
 from .session_picker import SessionPickerV1
@@ -174,18 +173,17 @@ class HostedMuxShellV1:
         try:
             self.refresh_capability_completions()
             self._handle(event)
+            return
         except AppServiceError as error:
             self.notice = error.code.value
-            if self.picker.visible:
-                self.picker.status = self.notice
         except (ValueError, KeyError) as error:
             self.notice = (
                 str(error)
                 if str(error) in {"draft_limit", "action_queue_full"}
                 else "invalid_or_unavailable_action"
             )
-            if self.picker.visible:
-                self.picker.status = self.notice
+        if self.picker.visible:
+            self.picker.status = self.notice
 
     def resize(self, width: int, height: int) -> None:
         self._router.width, self._router.height = width, height
@@ -663,87 +661,4 @@ class HostedMuxShellV1:
         self._settled = True
 
 
-_MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
-
-
-class _MuxShellConnection(Protocol):
-    @property
-    def client(self) -> AppServicePortV1: ...
-
-    @property
-    def discovery_client(self) -> SessionDiscoveryPortV1 | None: ...
-
-    @property
-    def execution_client(self) -> ExecutionPortV1 | None: ...
-
-
-class _ForegroundMuxScope(Protocol):
-    @property
-    def scope(self) -> SessionScopeV1: ...
-
-    @property
-    def fingerprint(self) -> str: ...
-
-
-def bind_mux_connection_shell(
-    *, product_id: str,
-) -> Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1]:
-    """Bind terminal presentation to a borrowed local or managed connection."""
-    from ..conversation.theme import terminal_transcript_theme
-
-    def build(
-        connection: _MuxShellConnection, selector: MuxSelectorV1, scopes: _MuxScopes,
-    ) -> HostedMuxShellV1:
-        return HostedMuxShellV1(
-            connection.client, selector=selector, product_id=product_id, scopes=scopes,
-            discovery_client=connection.discovery_client, execution_client=connection.execution_client,
-            transcript_theme=terminal_transcript_theme(),
-        )
-
-    return build
-
-
-def bind_foreground_mux_shell(
-    selector_type: type[MuxSelectorV1],
-    *,
-    product_id: str,
-    read_scopes: Callable[[], _MuxScopes],
-    read_execution: Callable[[], ExecutionPortV1 | None],
-) -> Callable[[AppServicePortV1, MuxSpaceV1, SessionDiscoveryPortV1], HostedMuxShellV1]:
-    """Bind the selected mux by id before the foreground terminal takes over."""
-    from ..conversation.theme import terminal_transcript_theme
-
-    def build(
-        client: AppServicePortV1, selected: MuxSpaceV1, discovery: SessionDiscoveryPortV1,
-    ) -> HostedMuxShellV1:
-        return HostedMuxShellV1(
-            client, selector=selector_type(mux_space_id=selected.mux_space_id),
-            product_id=product_id, scopes=read_scopes(), discovery_client=discovery,
-            close_timeout=20, execution_client=read_execution(), exit_ends_application=True,
-            transcript_theme=terminal_transcript_theme(),
-        )
-
-    return build
-
-
-def bind_foreground_mux_presentation(
-    connection: _MuxShellConnection,
-    *,
-    product_id: str,
-    read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
-) -> Callable[
-    [type[MuxSelectorV1]],
-    Callable[[AppServicePortV1, MuxSpaceV1, SessionDiscoveryPortV1], HostedMuxShellV1],
-]:
-    """Borrow live execution and discovery details after foreground startup."""
-    return partial(
-        bind_foreground_mux_shell, product_id=product_id,
-        read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in read_launch_scopes()),
-        read_execution=lambda: connection.execution_client,
-    )
-
-
-__all__ = [
-    "HostedMuxShellV1", "bind_foreground_mux_presentation",
-    "bind_foreground_mux_shell", "bind_mux_connection_shell",
-]
+__all__ = ["HostedMuxShellV1", "bind_foreground_mux_shell", "bind_mux_connection_shell"]

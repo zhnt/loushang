@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from loushang.foundation.observability import get_log
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harnesstui.conversation.theme import PluginThemeBinding
+from loushang.harnesstui.conversation.plugin_theme import PluginThemeBinding
 from loushang.tui import loushang_welcome_theme
 from loushang.tui.theme import ThemeResolver, ThemeStyle
 
