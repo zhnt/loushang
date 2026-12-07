@@ -31,7 +31,7 @@ PACKAGE_FACADES = {
             (_PACKAGE_PRODUCT + '_coding_legacy_snapshot_member', (
                 'CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation',
             ), (
-                'Path', 'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
+                'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
                 'PackageProductWindowsCutoverAttemptV1', 'PackageProductWindowsPreBSnapshotOwner',
             )),
             (_PACKAGE_PRODUCT + '_coding_legacy_classification', (), (
@@ -64,7 +64,6 @@ PACKAGE_FACADES = {
         _WHEEL_SOURCES, (
             'CodingExternalDataWheelBindingV1', 'CodingExternalDataWheelCatalog', 'CodingExternalDataWheelError',
         ),
-        compatibility_names=('ClassVar', 're'),
         postponed_annotations=True,
     ),
     'external_worker_wheel': _from_owner(
@@ -74,7 +73,7 @@ PACKAGE_FACADES = {
             'CodingWindowsExternalWorkerWheelCatalog', 'CodingExternalWorkerWheelError',
         ),
         compatibility_names=(
-            '_CodingWorkerWheelSource', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
+            '_CodingWorkerWheelSource', 'PackageProductLocalWorkerAdmissionV1',
         ),
         postponed_annotations=True,
     ),
@@ -84,7 +83,6 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
             'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
-            'Literal',
         ),
         postponed_annotations=True,
     ),
@@ -198,7 +196,6 @@ PACKAGE_FACADES = {
         'Pre-fence admission for old local Skills under the frozen B snapshot.',
         _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
         (
-            'Literal',
             'CodingPluginLifecycleStateLayout', 'LegacyDataSnapshotAdmission',
             'PackageEpochCutoverSnapshotReceiptV1', 'CodingPreBSnapshotPreparation',
             '_DATA_ADMISSION', 'admit_coding_single_legacy_skill_snapshot',
@@ -214,7 +211,7 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
                 'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'CodingWindowsWorkerLaunchIntentV1',
                 'CodingProductWorkerRetainedAttemptV1', 'CodingWorkerOptInDecisionV1',
-                'CodingWorkerReceiptRecordV1', 'Literal',
+                'CodingWorkerReceiptRecordV1',
                 'require_coding_windows_worker_current_attempt',
                 'require_coding_windows_worker_native_release_attempt',
                 'require_coding_windows_worker_terminal_cleanup_attempt',
@@ -295,7 +292,7 @@ PACKAGE_FACADES = {
         'Read-only Product evidence for one Linux Worker history-retention decision.',
         _LINUX_WORKER_HISTORY,
         (
-            'Literal', 'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
+            'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
             'review_coding_product_worker_history_retention', '_history_proof_bindings',
             'CodingWorkerBackupReferenceObservationV1', 'CodingProductWorkerRetainedAttemptV1',
             'CodingWorkerOptInDecisionV1', 'CodingWorkerReceiptRecordV1', 'GatedGroupStatus',
@@ -667,38 +664,21 @@ PACKAGE_FACADES = {
             )),
         ),
     ),
-    'external_dependency_wheel': SdkModuleFacade(
-        docstring='Compatibility imports for the dependency Wheel Source contracts.',
-        imports=(
-            ('typing', ('ClassVar',)),
-            (
-                'loushang.harness.package_product._coding_wheel_sources',
-                (
-                    'CodingExternalDependencyWheelBindingV1',
-                    'CodingExternalDependencyWheelCatalog',
-                    'CodingExternalDependencyWheelError',
-                ),
-            ),
-        ),
-        exports=(
+    'external_dependency_wheel': _from_owner(
+        'Compatibility imports for the dependency Wheel Source contracts.',
+        _WHEEL_SOURCES, (
             'CodingExternalDependencyWheelBindingV1',
             'CodingExternalDependencyWheelCatalog',
             'CodingExternalDependencyWheelError',
         ),
         postponed_annotations=True,
     ),
-    'private_data_windows_archive_snapshot': SdkModuleFacade(
-        docstring='Bounded metadata for one immutable Windows Arch backup archive.',
-        imports=(
-            ('typing', ('ClassVar',)),
-            (
-                'loushang.harness.plugin_management._arch_private_data_records',
-                (
-                    'CodingArchPrivateDataMemberV1',
-                    'CodingArchPrivateDataTargetSnapshotV1',
-                    'CodingWindowsArchBackupArchiveSnapshotV1',
-                ),
-            ),
+    'private_data_windows_archive_snapshot': _from_owner(
+        'Bounded metadata for one immutable Windows Arch backup archive.',
+        _PRIVATE_DATA_RECORDS, (
+            'CodingArchPrivateDataMemberV1',
+            'CodingArchPrivateDataTargetSnapshotV1',
+            'CodingWindowsArchBackupArchiveSnapshotV1',
         ),
         exports=('CodingWindowsArchBackupArchiveSnapshotV1',),
         postponed_annotations=True,
@@ -706,7 +686,6 @@ PACKAGE_FACADES = {
     'product_worker_opt_in': SdkModuleFacade(
         docstring='Compatibility names for the shared Worker journal.\n\nDurable, default-dark Coding Product decisions for local Worker candidates.\n',
         imports=(
-            ('typing', ('Literal',)),
             (
                 'loushang.harness.worker.history._opt_in',
                 (
@@ -726,22 +705,13 @@ PACKAGE_FACADES = {
         ),
     ),
     'product_worker_start_gate_journal': SdkModuleFacade(
-        docstring='Compatibility names for the shared Worker journal.\n\nProduct-fixed intent and native-identity history for gated Linux Workers.\n',
-        imports=(
-            ('typing', ('Literal',)),
-            (
-                'loushang.harness.package_product._posix_worker_journals',
-                (
-                    'CodingWorkerStartGateJournal',
-                    'CodingWorkerStartGateJournalError',
-                ),
-            ),
-            ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
-        ),
-        exports=(
-            'CodingWorkerStartGateJournal',
-            'CodingWorkerStartGateJournalError',
-            'CodingWorkerStartGateRecordV1',
+        'Compatibility names for the shared Worker journal.\n\nProduct-fixed intent and native-identity history for gated Linux Workers.\n',
+        (
+            (_PACKAGE_PRODUCT + '_posix_worker_journals', (
+                'CodingWorkerStartGateJournal',
+                'CodingWorkerStartGateJournalError',
+            )),
+            (_WORKER_HISTORY + '_start_gate', ('CodingWorkerStartGateRecordV1',)),
         ),
     ),
     'product_worker_windows_stage_retirement': SdkModuleFacade(
