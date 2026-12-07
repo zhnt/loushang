@@ -1035,3 +1035,21 @@ class CompositionStartupEvidence:
                 await transcript.append_custom_entry(self.extension_type, startup_data)
         if not existing_only:
             mark_prepared()
+
+
+
+CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
+CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
+CODING_COMPOSITION_STARTUP_EVIDENCE = CompositionStartupEvidence(
+    header_key=CODING_COMPOSITION_HEADER_KEY,
+    extension_type=CODING_COMPOSITION_STARTUP_TYPE,
+    label="Coding Session",
+)
+
+
+def read_coding_composition_provenance(
+    metadata: Mapping[str, object],
+) -> CodingCompositionProvenanceV1 | None:
+    """Read the recorded composition without consulting the current registry."""
+    identity = CODING_COMPOSITION_STARTUP_EVIDENCE.read_header(metadata)
+    return CodingCompositionProvenanceV1(*identity) if identity is not None else None

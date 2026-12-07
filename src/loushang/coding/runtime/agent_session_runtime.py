@@ -18,18 +18,18 @@ from loushang.coding.resume._cleanup import (
 from loushang.coding.resume._cleanup import (
     retain_resume_cleanup_failure as retain_resume_cleanup_failure,
 )
-from loushang.coding.resume.history import (
+from loushang.coding.session import AgentSession
+from loushang.coding.session.manager import SessionManager
+from loushang.foundation.json import JSONValue
+from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.session import AgentProductSessionRuntime
+from loushang.harness.session._coding_resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHistoryPreview,
     CodingResumeRecentPage,
     read_coding_resume_recent_page,
     read_coding_resume_snapshot,
 )
-from loushang.coding.session import AgentSession
-from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
     _ConfiguredResumeHistory,
     _ConfiguredSessionResumePlanning,

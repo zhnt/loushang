@@ -17,13 +17,19 @@ from loushang.agent import Agent
 from loushang.ai.model import Model, OpenAIResponsesConfig
 from loushang.ai.options import RetryOptions
 from loushang.ai.types import AssistantMessage, ImagePart, ToolCall, UserMessage
+from loushang.apphost.integrations._coding_hosted_identity import (
+    CodingHostedCatalogError,
+)
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
     record_resource_ids,
 )
 from loushang.apphost.integrations.resource_tools import bind_hosted_session_tools
-from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
+from loushang.apphost.integrations.user_choice import (
+    HostedUserChoiceRuntime,
+    pending_choice_from_transcript,
+)
 from loushang.appserver.goal import GoalBatchObservationV1
 from loushang.appserver.method_work import (
     MethodWorkObservationV1,
@@ -52,6 +58,7 @@ from loushang.harness.events.runtime_projection import project_session_runtime_e
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session import SessionControlPort
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.transcript import assistant_message_text
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
@@ -1060,3 +1067,31 @@ class _HostedDeferredPresentation(
         return await self._approval.handle_result(
             action_id, outcome=cast(ApprovalOutcome, outcome)
         )
+
+
+class CodingHostedHistoryBindingV1(
+    _HostedHistoryDisplay[CodingResumeHistoryPreview, CodingHostedSnapshotProjectionV1]
+):
+    """Detached historical display with no Writer or execution control.
+
+    The catalog admits identity and the source revision before constructing this
+    binding. AppService still owns caller read authorization. A display snapshot
+    cannot be promoted into a current runtime or used as activation evidence.
+    """
+
+    _history_closed_message = "coding_hosted_session_closed"
+
+    def __init__(
+        self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
+    ) -> None:
+        super().__init__(
+            identity, history,
+            product_id="coding", history_type=CodingResumeHistoryPreview,
+            unavailable=CodingHostedCatalogError,
+            snapshot_type=CodingHostedSnapshotProjectionV1,
+            read_pending_choice=pending_choice_from_transcript,
+        )
+
+_restore_identity(
+    CodingHostedHistoryBindingV1, __name__, "loushang.coding.hosted_session", set(),
+)

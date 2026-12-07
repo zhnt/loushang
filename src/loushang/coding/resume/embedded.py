@@ -17,10 +17,6 @@ from loushang.coding.resume.first_input import (
     prepare_first_input,
     select_first_input_plugins,
 )
-from loushang.coding.resume.history import (
-    CodingResumeHistoryPreview,
-    CodingResumeRecentPage,
-)
 from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.agent_session_runtime import (
     AgentSessionRuntime,
@@ -28,6 +24,10 @@ from loushang.coding.runtime.agent_session_runtime import (
 )
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeHistoryPreview,
+    CodingResumeRecentPage,
+)
 from loushang.harness.session.approval_interaction import (
     _RootResumeApprovalPresentation,
 )

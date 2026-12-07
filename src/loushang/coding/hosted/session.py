@@ -18,11 +18,14 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
-    _HostedHistoryDisplay,
     _HostedLivePresentation,
+)
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedHistoryBindingV1 as CodingHostedHistoryBindingV1,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
+from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
@@ -40,16 +43,10 @@ from loushang.coding.hosted.catalog import (
     CodingHostedScopeV1,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
-from loushang.coding.hosted.user_choice import (
-    ASK_USER,
-    HostedUserChoice,
-    pending_choice_from_transcript,
-)
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import (
@@ -68,31 +65,6 @@ CodingHostedProductRuntimeFactoryForSession = Callable[
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-
-
-class CodingHostedHistoryBindingV1(
-    _HostedHistoryDisplay[CodingResumeHistoryPreview, CodingHostedSnapshotProjectionV1]
-):
-    """Detached historical display with no Writer or execution control.
-
-    The catalog admits identity and the source revision before constructing this
-    binding. AppService still owns caller read authorization. A display snapshot
-    cannot be promoted into a current runtime or used as activation evidence.
-    """
-
-    _history_closed_message = "coding_hosted_session_closed"
-
-    def __init__(
-        self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
-    ) -> None:
-        super().__init__(
-            identity, history,
-            product_id="coding", history_type=CodingResumeHistoryPreview,
-            unavailable=CodingHostedCatalogError,
-            snapshot_type=CodingHostedSnapshotProjectionV1,
-            read_pending_choice=pending_choice_from_transcript,
-        )
-
 
 
 class CodingRealHostedSessionV1(

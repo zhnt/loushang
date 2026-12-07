@@ -23,12 +23,12 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.composition_comparison import (
     compare_coding_resume_composition as compare_coding_resume_composition,
 )
-from loushang.coding.resume.history import (
+from loushang.harness.resources.loader import ResourceLoader
+from loushang.harness.session._coding_resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHistoryPreview,
     read_coding_resume_snapshot,
 )
-from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._resume_continuation import (
     ResumeActivationPlanner,
     _ActivationOwnerInputRecord,

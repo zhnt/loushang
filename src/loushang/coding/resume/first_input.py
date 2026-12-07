@@ -28,7 +28,9 @@ from loushang.harness.transcript._coding_resume_attempt_v2 import (
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-    from loushang.coding.resume.history import CodingResumeHistoryPreview
+    from loushang.harness.session._coding_resume_history import (
+        CodingResumeHistoryPreview,
+    )
     from loushang.harness.session._resume_continuation import FirstResumeInput
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.transcript._coding_resume_attempt import (

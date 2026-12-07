@@ -13,6 +13,7 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.harness.approval._plugin_resume_parents import (
     require_absent_plugin_resume_effects,
 )
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 from loushang.harness.session.composition_evidence import (
     ResumeCapabilityStartup,
@@ -23,8 +24,6 @@ from loushang.harness.transcript._coding_resume_attempt import (
 from loushang.harness.transcript._coding_resume_attempt_v2 import (
     CodingActivationAttemptV2,
 )
-
-from .history import CodingResumeHistoryPreview
 
 _RESUME_STARTUP = ResumeCapabilityStartup(
     historical_plugins={"coding.lsp.default": CODING_LSP_CAPABILITY},

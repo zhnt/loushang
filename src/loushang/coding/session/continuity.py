@@ -9,16 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import ClassVar as ClassVar
 
-from loushang.coding.resume.history import CodingResumeRecentPage
-from loushang.coding.resume.history import (
-    read_coding_resume_header as read_coding_resume_header,
-)
-from loushang.coding.resume.history import (
-    read_coding_resume_recent_page as read_coding_resume_recent_page,
-)
-from loushang.coding.resume.history import (
-    read_coding_resume_snapshot as read_coding_resume_snapshot,
-)
 from loushang.foundation.platform_paths import (
     resolve_platform_paths as resolve_platform_paths,
 )
@@ -79,6 +69,16 @@ from loushang.harness.session._coding_continuity_lifetime import (
 )
 from loushang.harness.session._coding_continuity_lifetime import (
     _CodingContinuityBindingReservation as _CodingContinuityBindingReservation,
+)
+from loushang.harness.session._coding_resume_history import CodingResumeRecentPage
+from loushang.harness.session._coding_resume_history import (
+    read_coding_resume_header as read_coding_resume_header,
+)
+from loushang.harness.session._coding_resume_history import (
+    read_coding_resume_recent_page as read_coding_resume_recent_page,
+)
+from loushang.harness.session._coding_resume_history import (
+    read_coding_resume_snapshot as read_coding_resume_snapshot,
 )
 from loushang.harness.session._continuity_index import (
     _IndexedSessionContinuity,

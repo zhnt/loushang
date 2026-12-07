@@ -10,7 +10,6 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.apphost import (
     ClaimedSessionCandidateV1,
@@ -48,6 +47,9 @@ from loushang.apphost.integrations._coding_hosted_identity import (
 from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
 )
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedHistoryBindingV1,
+)
 from loushang.apphost.integrations.session_control import (
     CodingHostedSessionBindingV1,
 )
@@ -62,18 +64,18 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.resume.history import (
+from loushang.coding.session.manager import (
+    CODING_SESSION_TRANSCRIPT_FACTORY,
+    SessionManager,
+)
+from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
+from loushang.harness.session._coding_resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHeaderPreview,
     CodingResumeHistoryPreview,
     inspect_coding_resume_header,
     read_coding_resume_snapshot,
 )
-from loushang.coding.session.manager import (
-    CODING_SESSION_TRANSCRIPT_FACTORY,
-    SessionManager,
-)
-from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.session._coding_resume_model_outcome import (
     CodingResumeModelOutcomeObservationV1,
     observe_coding_resume_model_outcome,
@@ -85,9 +87,6 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
 )
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
-
-if TYPE_CHECKING:
-    from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
@@ -111,8 +110,6 @@ class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
 
 
 def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
-    from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
-
     return CodingHostedHistoryBindingV1
 
 

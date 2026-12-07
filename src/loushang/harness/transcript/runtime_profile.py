@@ -52,6 +52,25 @@ from loushang.harness.transcript.lifecycle import (
 from loushang.harness.transcript.profile import AgentTranscriptProfile
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
+CODING_RUNTIME_PROFILE_METADATA_KEY = "runtimeProfile"
+CODING_CAPABILITY_PROFILE_METADATA_KEY = "capabilityProfile"
+
+
+def read_product_profile_snapshot(
+    raw_snapshot: JSONValue, *, product_id: str, product_name: str, profile_kind: str, action: str,
+) -> RuntimeProfileSnapshot | None:
+    """Decode the persisted profile and verify its Product without opening a Writer."""
+    if raw_snapshot is None:
+        return None
+    snapshot = RuntimeProfileSnapshot.from_json(raw_snapshot)
+    if snapshot.product_id != product_id:
+        raise ValueError(
+            f"{product_name} cannot {action} a session with a {profile_kind} "
+            f"profile for Product {snapshot.product_id!r}"
+        )
+    return snapshot
+
+
 if TYPE_CHECKING:
     from loushang.harness.journal._rooted_io import RootedFileIO
 
@@ -239,15 +258,11 @@ class AgentTranscriptProfileRuntime:
     def _read_product_snapshot(
         self, raw_snapshot: JSONValue, *, profile_kind: str, action: str,
     ) -> RuntimeProfileSnapshot | None:
-        if raw_snapshot is None:
-            return None
-        snapshot = RuntimeProfileSnapshot.from_json(raw_snapshot)
-        if snapshot.product_id != self.spec.product_id:
-            raise ValueError(
-                f"{self.spec.product_name} cannot {action} a session with a {profile_kind} "
-                f"profile for Product {snapshot.product_id!r}"
-            )
-        return snapshot
+        return read_product_profile_snapshot(
+            raw_snapshot,
+            product_id=self.spec.product_id, product_name=self.spec.product_name,
+            profile_kind=profile_kind, action=action,
+        )
 
     def validate_snapshot(
         self,

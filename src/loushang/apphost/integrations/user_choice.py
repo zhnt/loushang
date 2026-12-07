@@ -30,6 +30,7 @@ from loushang.appserver.protocol.model import (
     USER_CHOICE_MAX_OPTIONS,
     USER_CHOICE_QUESTION_CHARS,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.execution import DirectExecution, DirectToolContext
 from loushang.harness.transcript import AgentTranscriptRecord
@@ -41,7 +42,7 @@ ASK_USER = "ask_user"
 _STANDALONE = "Call ask_user by itself in an assistant message, with no other tool calls."
 
 
-class _UnverifiableChoice(ValueError):
+class _UnverifiableUserChoice(ValueError):
     """A redacted diagnostic for ambiguous or invalid transcript evidence."""
 
 
@@ -100,7 +101,7 @@ class HostedUserChoiceRuntime:
 
     _result_kind: ClassVar[str]
     _logger: ClassVar[logging.Logger] = logging.getLogger(__name__)
-    _evidence_error: ClassVar[type[ValueError]] = _UnverifiableChoice
+    _evidence_error: ClassVar[type[ValueError]] = _UnverifiableUserChoice
 
     def __init__(self) -> None:
         self.pending: UserChoicePromptV1 | None = None
@@ -259,3 +260,33 @@ class HostedUserChoiceRuntime:
             details={"kind": self._result_kind, "questionId": prompt.question_id},
             terminate=True,
         )
+
+
+class _UnverifiableChoice(ValueError):
+    """A redacted diagnostic for ambiguous or invalid transcript evidence."""
+
+
+class HostedUserChoice(HostedUserChoiceRuntime):
+    """Keep the result tag used by existing Coding transcripts."""
+
+    _result_kind = "coding.user_choice/v1"
+    _logger = logging.getLogger("loushang.coding.hosted.user_choice")
+    _evidence_error = _UnverifiableChoice
+
+
+def recover_pending_choice(
+    selected_records: Sequence[AgentTranscriptRecord], session_id: str
+) -> UserChoicePromptV1 | None:
+    """Project the latest committed question in a validated active branch."""
+    return HostedUserChoice.recover_pending_choice(selected_records, session_id)
+
+
+def pending_choice_from_transcript(
+    selected_records: Sequence[AgentTranscriptRecord], session_id: str
+) -> UserChoicePromptV1 | None:
+    return HostedUserChoice.pending_choice_from_transcript(selected_records, session_id)
+
+
+
+for _export in (_UnverifiableChoice, HostedUserChoice, recover_pending_choice, pending_choice_from_transcript):
+    _restore_identity(_export, __name__, "loushang.coding.hosted_user_choice", set())

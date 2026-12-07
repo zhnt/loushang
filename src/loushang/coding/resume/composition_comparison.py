@@ -15,7 +15,7 @@ from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session._resume_continuation import (
     compare_resume_composition_evidence,
 )
