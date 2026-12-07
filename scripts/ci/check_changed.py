@@ -23,7 +23,13 @@ def main() -> None:
     artifact.write_text(json.dumps(plan, indent=2) + "\n")
     pending = []
     scopes = list(plan["checks"].items())
-    scopes.extend((f"unit_{package}", True) for package in plan["unit_packages"])
+    # The local Coding regression includes the same offline inventory as its
+    # PR unit route, with E2E smoke additionally eligible in the full route.
+    scopes.extend(
+        (f"unit_{package}", True)
+        for package in plan["unit_packages"]
+        if package != "coding" or not plan["checks"]["coding"]
+    )
     scopes.append(("e2e_smoke", plan["e2e"]))
     for scope, selected in scopes:
         if not selected:
