@@ -276,6 +276,9 @@ class _LegacyLoader(_ComponentLoader):
                 setattr(package, name, module)
 
 
+_FacadeNames = tuple[str | tuple[str, str], ...]
+
+
 @dataclass(frozen=True, slots=True)
 class SdkModuleFacade:
     """An old module's imports and export order, with no implementation of its own."""
@@ -284,6 +287,25 @@ class SdkModuleFacade:
     imports: tuple[tuple[str, tuple[str | tuple[str, str], ...]], ...]
     exports: tuple[str, ...] | None = None
     postponed_annotations: bool = False
+
+    @classmethod
+    def with_compatibility_imports(
+        cls,
+        docstring: str | None,
+        groups: tuple[tuple[str, _FacadeNames, _FacadeNames], ...],
+        *,
+        postponed_annotations: bool = False,
+    ) -> SdkModuleFacade:
+        """Bind each owner's public imports, then its compatibility-only names."""
+        return cls(
+            docstring,
+            tuple((owner, public + compatibility) for owner, public, compatibility in groups),
+            exports=tuple(
+                name if isinstance(name, str) else name[1]
+                for _, public, _ in groups for name in public
+            ),
+            postponed_annotations=postponed_annotations,
+        )
 
     def source(self) -> str:
         lines = [] if self.docstring is None else [repr(self.docstring)]

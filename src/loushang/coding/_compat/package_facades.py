@@ -17,46 +17,45 @@ def _from_owner(
     exports: tuple[str, ...] | None = None, postponed_annotations: bool = False,
 ) -> SdkModuleFacade:
     if compatibility_names and exports is None:
-        exports = tuple(name if isinstance(name, str) else name[1] for name in names)
+        return SdkModuleFacade.with_compatibility_imports(
+            docstring, ((owner, names, compatibility_names),),
+            postponed_annotations=postponed_annotations,
+        )
     return SdkModuleFacade(docstring, ((owner, names + compatibility_names),), exports, postponed_annotations)
 
 
 PACKAGE_FACADES = {
-    'pre_b_snapshot': SdkModuleFacade(
+    'pre_b_snapshot': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for Package snapshot and first-fence setup.',
         (
             (_PACKAGE_PRODUCT + '_coding_legacy_snapshot_member', (
-                'CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation', 'Path',
-                'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
+                'CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation',
+            ), (
+                'Path', 'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
                 'PackageProductWindowsCutoverAttemptV1', 'PackageProductWindowsPreBSnapshotOwner',
             )),
-            (_PACKAGE_PRODUCT + '_coding_legacy_classification', (
+            (_PACKAGE_PRODUCT + '_coding_legacy_classification', (), (
                 'CodingLegacyWorkspaceClassificationV1', 'classify_coding_legacy_workspace',
             )),
-            (_PACKAGE_PRODUCT + '_coding_package_layout', (
+            (_PACKAGE_PRODUCT + '_coding_package_layout', (), (
                 'resolve_coding_lifecycle_pre_b_members', 'resolve_coding_package_pre_b_store_members',
                 'resolve_coding_package_epoch_layout', 'resolve_coding_plugin_lifecycle_state_layout',
             )),
-            ('loushang.coding.package.product_runtime', (
+            ('loushang.coding.package.product_runtime', (), (
                 '_SNAPSHOT_CUTOVER', '_FRESH_BOOTSTRAP', 'bind_disposable_coding_product_bootstrap',
             )),
         ),
-        exports=('CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation'),
         postponed_annotations=True,
     ),
-    'legacy_local_installation': SdkModuleFacade(
+    'legacy_local_installation': SdkModuleFacade.with_compatibility_imports(
         'Compatibility imports for reviewed legacy Package installation.',
         (
             (_PACKAGE_PRODUCT + '_coding_legacy_source_consumption', (
                 'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
-                'CodingLegacyLocalEnablementReceiptV1', '_INSTALL_POLICY',
-            )),
-            ('loushang.harness.plugin_management.records', ('PluginPackageRevisionRefV1',)),
-            ('loushang.coding.package.legacy_local_adoption', ('_LOCAL_ADOPTIONS',)),
-        ),
-        exports=(
-            'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
-            'CodingLegacyLocalEnablementReceiptV1',
+                'CodingLegacyLocalEnablementReceiptV1',
+            ), ('_INSTALL_POLICY',)),
+            ('loushang.harness.plugin_management.records', (), ('PluginPackageRevisionRefV1',)),
+            ('loushang.coding.package.legacy_local_adoption', (), ('_LOCAL_ADOPTIONS',)),
         ),
         postponed_annotations=True,
     ),
@@ -125,23 +124,17 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_history_stream_snapshot': SdkModuleFacade(
+    'product_worker_history_stream_snapshot': SdkModuleFacade.with_compatibility_imports(
         'Authenticated Linux Product Worker snapshots for retention checkpoints.',
         (
             (_WORKER_HISTORY + '_snapshot', (
-                'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1', '_stream_fingerprint',
-            )),
+                'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
+            ), ('_stream_fingerprint',)),
             (_PACKAGE_PRODUCT + '_posix_worker_snapshots', (
                 'capture_coding_worker_history_streams_under_gc_guard',
                 'read_coding_worker_histories_under_gc_guard',
                 'verify_coding_worker_history_stream_extensions_under_gc_guard',
-            )),
-        ),
-        exports=(
-            'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
-            'capture_coding_worker_history_streams_under_gc_guard',
-            'read_coding_worker_histories_under_gc_guard',
-            'verify_coding_worker_history_stream_extensions_under_gc_guard',
+            ), ()),
         ),
         postponed_annotations=True,
     ),
@@ -159,10 +152,6 @@ PACKAGE_FACADES = {
             )),
             (_WINDOWS_WORKER_RETIREMENT, ('review_coding_windows_product_worker_crash_cleanup',)),
         ),
-        exports=(
-            'CodingWindowsWorkerCrashCleanupReviewError', 'CodingWindowsWorkerCrashCleanupReviewV1',
-            'review_coding_windows_product_worker_crash_cleanup',
-        ),
         postponed_annotations=True,
     ),
     'product_worker_windows_crash_lease_repair': SdkModuleFacade(
@@ -175,11 +164,6 @@ PACKAGE_FACADES = {
                 'repair_coding_windows_product_worker_crash_orphan_runtime',
                 'review_coding_windows_product_worker_crash_lease_repair',
             )),
-        ),
-        exports=(
-            'CodingWindowsWorkerCrashLeaseRepairReviewV1',
-            'repair_coding_windows_product_worker_crash_orphan_runtime',
-            'review_coding_windows_product_worker_crash_lease_repair',
         ),
         postponed_annotations=True,
     ),
@@ -261,8 +245,8 @@ PACKAGE_FACADES = {
     'product_worker_windows_gc_history': _from_owner(
         'Coding-owned proof that retained Windows Worker history has no GC debt.',
         _WINDOWS_WORKER_RETIREMENT,
-        ('CodingWindowsWorkerGcHistoryAuthority', '_HISTORY_INVENTORY'),
-        exports=('CodingWindowsWorkerGcHistoryAuthority',),
+        ('CodingWindowsWorkerGcHistoryAuthority',),
+        compatibility_names=('_HISTORY_INVENTORY',),
         postponed_annotations=True,
     ),
     'product_worker_windows_history_sources': _from_owner(
@@ -283,35 +267,34 @@ PACKAGE_FACADES = {
     'product_worker_windows_checkpoint': _from_owner(
         'Coding inputs to the shared Windows Worker checkpoint operation.',
         _PACKAGE_PRODUCT + '_coding_windows_worker_checkpoint',
-        ('CodingWindowsWorkerHistoryCheckpointV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
-         '_HISTORY_COMMANDS'),
-        exports=('CodingWindowsWorkerHistoryCheckpointV1',),
+        ('CodingWindowsWorkerHistoryCheckpointV1',),
+        compatibility_names=('CodingWindowsWorkerHistorySourceSnapshotV1', '_HISTORY_COMMANDS'),
     ),
     'product_worker_windows_persisted_bases': _from_owner(
         'Coding entry for the shared Windows Worker retained history reader.',
         _PACKAGE_PRODUCT + '_coding_windows_worker_persisted_bases',
-        (
-            'CodingWindowsWorkerPersistedBasesV1', 'CodingWindowsWorkerC5SemanticBaseV1',
-            'CodingWindowsWorkerHistoryCheckpointV1', 'CodingWindowsWorkerHistorySemanticJoinV1',
-            'CodingWindowsWorkerLaunchIntentSemanticBaseV1', 'CodingWindowsWorkerOptInSemanticBaseV1',
-            'CodingWindowsWorkerNativeProvisioningSemanticBaseV1', 'CodingWindowsWorkerReceiptSemanticBaseV1',
-            'CodingWindowsWorkerSupervisorSemanticBaseV1', '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
+        ('CodingWindowsWorkerPersistedBasesV1',),
+        compatibility_names=(
+            'CodingWindowsWorkerC5SemanticBaseV1', 'CodingWindowsWorkerHistoryCheckpointV1',
+            'CodingWindowsWorkerHistorySemanticJoinV1', 'CodingWindowsWorkerLaunchIntentSemanticBaseV1',
+            'CodingWindowsWorkerOptInSemanticBaseV1', 'CodingWindowsWorkerNativeProvisioningSemanticBaseV1',
+            'CodingWindowsWorkerReceiptSemanticBaseV1', 'CodingWindowsWorkerSupervisorSemanticBaseV1',
+            '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
         ),
-        exports=('CodingWindowsWorkerPersistedBasesV1',),
     ),
-    'product_worker_cleanup_evidence': SdkModuleFacade(
+    'product_worker_cleanup_evidence': SdkModuleFacade.with_compatibility_imports(
         'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
         (
             (_PACKAGE_PRODUCT + '_linux_worker_recovery', (
                 'CodingPosixWorkerCleanupEvidenceAuthority',
+            ), (
                 ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
                 ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
             )),
-            (_LINUX_WORKER_HISTORY, (
+            (_LINUX_WORKER_HISTORY, (), (
                 'PosixLocalWheelProductSessionOwner', 'CodingWorkerHistoryRetentionReviewV1',
             )),
         ),
-        exports=('CodingPosixWorkerCleanupEvidenceAuthority',),
         postponed_annotations=True,
     ),
     'product_worker_history_retention': _from_owner(
@@ -335,9 +318,8 @@ PACKAGE_FACADES = {
     'product_worker_posix_gc_history': _from_owner(
         'Read-only Linux Worker history proof for Product Package GC.',
         _LINUX_WORKER_HISTORY,
-        ('CodingPosixWorkerGcHistoryAuthority',
-         '_history_proof_bindings'),
-        exports=('CodingPosixWorkerGcHistoryAuthority',),
+        ('CodingPosixWorkerGcHistoryAuthority',),
+        compatibility_names=('_history_proof_bindings',),
         postponed_annotations=True,
     ),
     'product_worker_history_checkpoint': _from_owner(
@@ -373,21 +355,20 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'private_data_backup': SdkModuleFacade(
+    'private_data_backup': SdkModuleFacade.with_compatibility_imports(
         "Supply Coding's writer admission to the POSIX backup owner.",
         (
             (_PACKAGE_PRODUCT + '_coding_posix_private_archive', (
                 'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
-                'CodingArchPrivateDataBackupReceiptV1', '_archive_codec',
-                '_private_io', 'PackageProductPosixFencedRuntimeOwner',
+                'CodingArchPrivateDataBackupReceiptV1',
+            ), (
+                '_archive_codec', '_private_io', 'PackageProductPosixFencedRuntimeOwner',
                 'CodingPluginLifecycleStateLayout', 'PosixLocalWheelProductSessionOwner',
                 'require_coding_arch_backup_writer',
             )),
-            (_PACKAGE_PRODUCT + '_coding_private_backup_records', (('backup_parent', '_backup_parent'),)),
-        ),
-        exports=(
-            'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
-            'CodingArchPrivateDataBackupReceiptV1',
+            (_PACKAGE_PRODUCT + '_coding_private_backup_records', (), (
+                ('backup_parent', '_backup_parent'),
+            )),
         ),
         postponed_annotations=True,
     ),
@@ -396,14 +377,14 @@ PACKAGE_FACADES = {
         'This owner retains and verifies bytes. It grants no deletion, restore, expiry,\n'
         'nor ordinary Session routing authority. An incomplete stage stays as debt.\n',
         _PACKAGE_PRODUCT + '_coding_windows_private_archive',
-        (
-            'CodingWindowsArchPrivateDataBackupOwner', '_native_io', '_archive_io',
-            'CodingPluginLifecycleStateLayout', 'WindowsLocalWheelProductSessionOwner',
-            'CodingArchPrivateDataTargetSnapshotV1', 'CodingArchPrivateDataBackupReceiptV1',
-            'WindowsProductBackup', 'require_coding_arch_backup_writer',
-            '_RETENTION', '_read_expiry_history', '_ARCH_TARGET_ACCESS',
+        ('CodingWindowsArchPrivateDataBackupOwner',),
+        compatibility_names=(
+            '_native_io', '_archive_io', 'CodingPluginLifecycleStateLayout',
+            'WindowsLocalWheelProductSessionOwner', 'CodingArchPrivateDataTargetSnapshotV1',
+            'CodingArchPrivateDataBackupReceiptV1', 'WindowsProductBackup',
+            'require_coding_arch_backup_writer', '_RETENTION', '_read_expiry_history',
+            '_ARCH_TARGET_ACCESS',
         ),
-        exports=('CodingWindowsArchPrivateDataBackupOwner',),
         postponed_annotations=True,
     ),
     'private_data_backup_expiry_journal': _from_owner(
@@ -516,47 +497,36 @@ PACKAGE_FACADES = {
             'write_coding_worker_checkpoint_anchor',
         ),
     ),
-    'product_worker_history_cutover_v2': SdkModuleFacade(
+    'product_worker_history_cutover_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
         (
-            ('loushang.harness.worker._segmented_history', ('CodingWorkerSealedSegmentV1',)),
+            ('loushang.harness.worker._segmented_history', (), ('CodingWorkerSealedSegmentV1',)),
             (_WORKER_HISTORY + '_cutover', (
-                'CodingWorkerProductCutoverIndexV2',
-                'CodingWorkerStreamCutoverV2',
-            )),
+                'CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2',
+            ), ()),
         ),
-        exports=('CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2'),
     ),
     'product_worker_history_deletion_v2': _from_owner(
         'Compatibility exports for the shared Worker history owner.',
         _WORKER_HISTORY + '_deletion',
         ('CodingWorkerV2DeletionLedger',),
     ),
-    'product_worker_history_prepared_v2': SdkModuleFacade(
+    'product_worker_history_prepared_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
         (
-            ('loushang.harness.worker._segmented_history', ('CodingWorkerSegmentedHistoryV1',)),
-            (_WORKER_HISTORY + '_cutover', (
-                'CodingWorkerProductCutoverIndexV2',
-                'CodingWorkerStreamCutoverV2',
+            ('loushang.harness.worker._segmented_history', (), ('CodingWorkerSegmentedHistoryV1',)),
+            (_WORKER_HISTORY + '_cutover', (), (
+                'CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2',
             )),
-            (_WORKER_HISTORY + '_no_effect', ('CodingWorkerNoEffectArchiveV2',)),
-            (_WORKER_HISTORY + '_preparation', (
-                'CodingWorkerV2PreparationError',
-                'CodingWorkerV2PreparationIntent',
+            (_WORKER_HISTORY + '_no_effect', (), ('CodingWorkerNoEffectArchiveV2',)),
+            (_WORKER_HISTORY + '_preparation', (), (
+                'CodingWorkerV2PreparationError', 'CodingWorkerV2PreparationIntent',
             )),
             (_WORKER_HISTORY + '_prepared', (
-                'CodingWorkerPreparedProductCutoverV2',
-                'CodingWorkerTypedBasesV2',
+                'CodingWorkerPreparedProductCutoverV2', 'CodingWorkerTypedBasesV2',
                 'require_coding_worker_v2_retained_reference_closure',
-                'require_coding_worker_no_effect_archive_sources',
-            )),
-            (_WORKER_HISTORY + '_receipts', ('CodingWorkerReceiptRecordV1',)),
-        ),
-        exports=(
-            'CodingWorkerPreparedProductCutoverV2',
-            'CodingWorkerTypedBasesV2',
-            'require_coding_worker_v2_retained_reference_closure',
+            ), ('require_coding_worker_no_effect_archive_sources',)),
+            (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
         ),
     ),
     'product_worker_history_read_v2': SdkModuleFacade(
@@ -580,41 +550,33 @@ PACKAGE_FACADES = {
             'verify_coding_worker_v2_precommit_history',
         ),
     ),
-    'product_worker_history_retirement_preview': SdkModuleFacade(
+    'product_worker_history_retirement_preview': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
         (
-            ('loushang.harness.worker._segmented_history', ('CodingWorkerSegmentedHistoryV1',)),
+            ('loushang.harness.worker._segmented_history', (), ('CodingWorkerSegmentedHistoryV1',)),
             (_WORKER_HISTORY + '_preview', (
-                'CodingWorkerRetirementPreviewError',
-                'CodingWorkerStreamRetirementPreviewV2',
+                'CodingWorkerRetirementPreviewError', 'CodingWorkerStreamRetirementPreviewV2',
                 'preview_first_coding_worker_stream_retirement_v2',
-            )),
-        ),
-        exports=(
-            'CodingWorkerRetirementPreviewError',
-            'CodingWorkerStreamRetirementPreviewV2',
-            'preview_first_coding_worker_stream_retirement_v2',
+            ), ()),
         ),
     ),
-    'product_worker_no_effect_archive_v2': SdkModuleFacade(
+    'product_worker_no_effect_archive_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
         (
-            (_WORKER_HISTORY + '_activation', ('CodingProductWorkerRetainedAttemptV1',)),
-            (_WORKER_HISTORY + '_no_effect', (
-                'CodingWorkerNoEffectArchiveV2',
-                'CodingWorkerNoEffectProofV2',
-            )),
-            (_WORKER_HISTORY + '_opt_in', ('CodingWorkerOptInDecisionV1',)),
-            (_WORKER_HISTORY + '_preparation', (
-                'read_bound_coding_worker_no_effect_archive_v2',
-            )),
-            (_WORKER_HISTORY + '_receipts', ('CodingWorkerReceiptRecordV1',)),
-            (_WORKER_HISTORY + '_start_gate', ('CodingWorkerStartGateRecordV1',)),
-        ),
-        exports=(
-            'CodingWorkerNoEffectArchiveV2',
-            'CodingWorkerNoEffectProofV2',
-            'read_bound_coding_worker_no_effect_archive_v2',
+            (_WORKER_HISTORY + '_activation', (), ('CodingProductWorkerRetainedAttemptV1',)),
+            (
+                _WORKER_HISTORY + '_no_effect',
+                ('CodingWorkerNoEffectArchiveV2', 'CodingWorkerNoEffectProofV2'),
+                (),
+            ),
+            (_WORKER_HISTORY + '_opt_in', (), ('CodingWorkerOptInDecisionV1',)),
+            (
+                _WORKER_HISTORY + '_preparation',
+                ('read_bound_coding_worker_no_effect_archive_v2',),
+                (),
+            ),
+            (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
+            (_WORKER_HISTORY + '_start_gate', (), ('CodingWorkerStartGateRecordV1',)),
         ),
     ),
     'product_worker_opt_in_base_v2': _from_owner(
@@ -631,12 +593,8 @@ PACKAGE_FACADES = {
     'product_worker_opt_in_owner': _from_owner(
         'Compatibility exports for the shared POSIX Worker opt-in owner.',
         _PACKAGE_PRODUCT + '_worker_product_authority',
-        (
-            'CodingWorkerProductOptInError',
-            'CodingWorkerProductOptInOwner',
-            '_CodingWorkerOptInPolicy',
-        ),
-        exports=('CodingWorkerProductOptInError', 'CodingWorkerProductOptInOwner'),
+        ('CodingWorkerProductOptInError', 'CodingWorkerProductOptInOwner'),
+        compatibility_names=('_CodingWorkerOptInPolicy',),
     ),
     'product_worker_receipt_base_v2': _from_owner(
         'Compatibility exports for the Worker history types.',
@@ -651,13 +609,8 @@ PACKAGE_FACADES = {
     'product_worker_resume': _from_owner(
         'Compatibility exports for Worker Resume settlement.',
         'loushang.harness.session._worker_provider',
-        (
-            'CodingWorkerResumeParentError',
-            'CodingWorkerResumeSettlementBinding',
-            '_parent_failure',
-            '_require_coding_worker_resume_settlement',
-        ),
-        exports=('CodingWorkerResumeParentError', 'CodingWorkerResumeSettlementBinding'),
+        ('CodingWorkerResumeParentError', 'CodingWorkerResumeSettlementBinding'),
+        compatibility_names=('_parent_failure', '_require_coding_worker_resume_settlement'),
     ),
     'product_worker_start_gate_base_v2': _from_owner(
         'Compatibility exports for the Worker history types.',
@@ -669,20 +622,19 @@ PACKAGE_FACADES = {
         ),
         exports=('CodingWorkerStartGateReplayV2', 'CodingWorkerStartGateSemanticBaseV2'),
     ),
-    'product_worker_supervisor_base_v2': SdkModuleFacade(
+    'product_worker_supervisor_base_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the Worker history types.',
         (
-            (_WORKER_HISTORY + '_supervisor', (
-                'CodingWorkerSupervisorKeyBaseV2',
-                'CodingWorkerSupervisorReplayV2',
-                'CodingWorkerSupervisorSemanticBaseV2',
-            )),
-            ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',)),
-        ),
-        exports=(
-            'CodingWorkerSupervisorKeyBaseV2',
-            'CodingWorkerSupervisorReplayV2',
-            'CodingWorkerSupervisorSemanticBaseV2',
+            (
+                _WORKER_HISTORY + '_supervisor',
+                (
+                    'CodingWorkerSupervisorKeyBaseV2',
+                    'CodingWorkerSupervisorReplayV2',
+                    'CodingWorkerSupervisorSemanticBaseV2',
+                ),
+                (),
+            ),
+            ('loushang.harness.worker.journal', (), ('WorkerAttemptRecordV1',)),
         ),
     ),
     'product_worker_supervisor_journal': _from_owner(
@@ -700,23 +652,20 @@ PACKAGE_FACADES = {
         (
             (_WORKER_HISTORY + '_windows_record_journals', ('CodingWindowsWorkerOptInJournal',)),
         ),
-        exports=('CodingWindowsWorkerOptInJournal',),
     ),
     'product_worker_windows_opt_in_owner': _from_owner(
         'Compatibility export for the shared Windows Worker opt-in owner.',
         _PACKAGE_PRODUCT + '_worker_product_authority',
         ('CodingWindowsWorkerProductOptInOwner',),
     ),
-    'product_worker_windows_orphan_review': SdkModuleFacade(
+    'product_worker_windows_orphan_review': SdkModuleFacade.with_compatibility_imports(
         'Published Windows Worker orphan review identity.',
         (
             (_PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory', (
                 'CodingWindowsWorkerOrphanRuntimeReviewV1',
-                'CodingWindowsWorkerRecoveryAttemptV1',
-            )),
-            (_WORKER_HISTORY + '_receipts', ('CodingWorkerReceiptRecordV1',)),
+            ), ('CodingWindowsWorkerRecoveryAttemptV1',)),
+            (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
         ),
-        exports=('CodingWindowsWorkerOrphanRuntimeReviewV1',),
     ),
     'product_worker_windows_receipt_journal': SdkModuleFacade(
         'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
@@ -725,7 +674,6 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerReceiptJournal',
             )),
         ),
-        exports=('CodingWindowsWorkerReceiptJournal',),
     ),
     'external_dependency_wheel': SdkModuleFacade(
         docstring='Compatibility imports for the dependency Wheel Source contracts.',
@@ -850,7 +798,6 @@ PACKAGE_FACADES = {
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerCrashC5SettlementError',)),
             (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_crash_c5',)),
         ),
-        exports=('CodingWorkerCrashC5SettlementError', 'settle_coding_product_worker_crash_c5'),
         postponed_annotations=True,
     ),
     'product_worker_registered_c5_settlement': SdkModuleFacade(
@@ -859,7 +806,6 @@ PACKAGE_FACADES = {
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerRegisteredC5SettlementError',)),
             (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_registered_c5',)),
         ),
-        exports=('CodingWorkerRegisteredC5SettlementError', 'settle_coding_product_worker_registered_c5'),
         postponed_annotations=True,
     ),
     'product_worker_registered_payload_repair': SdkModuleFacade(

@@ -41,35 +41,26 @@ def install() -> SdkModuleImports:
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
-            "loushang.coding.resume.history": SdkModuleFacade(
+            "loushang.coding.resume.history": SdkModuleFacade.with_compatibility_imports(
                 "Compatibility imports for the historical transcript readers.",
                 (("loushang.harness.session._coding_resume_history", (
                     "CodingResumeHeaderPreview", "CodingResumeHistoryPreview", "CodingResumeRecentPage",
                     "MAX_CODING_RESUME_HISTORY_BYTES", "inspect_coding_resume_header",
                     "read_coding_resume_header", "read_coding_resume_recent_page", "read_coding_resume_snapshot",
+                ), (
                     "CodingCompositionProvenanceV1", "CodingActivationAttemptV1", "CodingRuntimeBindingV1",
                     "CodingRuntimeBindingV2", "project_coding_activation_attempt_path_v2",
                     "Path", "Literal", "ConversationHeader",
                 )),),
-                exports=(
-                    "CodingResumeHeaderPreview", "CodingResumeHistoryPreview", "CodingResumeRecentPage",
-                    "MAX_CODING_RESUME_HISTORY_BYTES", "inspect_coding_resume_header",
-                    "read_coding_resume_header", "read_coding_resume_recent_page", "read_coding_resume_snapshot",
-                ),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted.user_choice": SdkModuleFacade(
+            "loushang.coding.hosted.user_choice": SdkModuleFacade.with_compatibility_imports(
                 "Compatibility imports for Hosted user choice and transcript recovery.",
                 (("loushang.apphost.integrations.user_choice", (
                     "ASK_USER", "HostedUserChoice", "HostedUserChoiceRuntime", "UserChoicePromptV1",
                     "AgentTranscriptRecord", "recover_pending_choice", "pending_choice_from_transcript",
-                    "Sequence", "logging", "_UnverifiableChoice",
-                )),),
-                exports=(
-                    "ASK_USER", "HostedUserChoice", "HostedUserChoiceRuntime", "UserChoicePromptV1",
-                    "AgentTranscriptRecord", "recover_pending_choice", "pending_choice_from_transcript",
                     "Sequence", "logging",
-                ),
+                ), ("_UnverifiableChoice",)),),
                 postponed_annotations=True,
             ),
             "loushang.coding.hosted._execution_work": SdkModuleFacade(
@@ -89,13 +80,13 @@ def install() -> SdkModuleImports:
                 ),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted._method_work": SdkModuleFacade(
+            "loushang.coding.hosted._method_work": SdkModuleFacade.with_compatibility_imports(
                 "Coding's prepared Method and nominal step bindings for Hosted Work.",
                 (("loushang.apphost.integrations.session_control", (
                     "MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1",
+                ), (
                     "_StepFailed", "_HostedMethodInvocation", "_HostedMethodPrompt",
                 )),),
-                exports=("MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1"),
                 postponed_annotations=True,
             ),
         },
