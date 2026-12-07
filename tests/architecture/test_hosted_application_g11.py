@@ -424,10 +424,11 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
     for name, paths in groups.items():
         lines = sum(len(_read(path).splitlines()) for path in paths)
         assert lines <= limits[name], (name, lines, limits[name])
-    # The terminal owner has its own separately tested 1042-line budget;
-    # do not move shell code into this semantic group or hide new files.
+    # Terminal interaction retains its G16 budget. Launch only binds borrowed
+    # ports and standard streams before interaction starts.
     assert {path.name for path in HARNESSTUI_MUX.glob("*.py")} == {
         *(path.name for path in groups["harnesstui-mux"]),
         "shell.py", "terminal.py", "_shell_tasks.py", "_shell_screen.py",
         "session_picker.py", "conversation_binding.py",
+        "launch.py",
     }

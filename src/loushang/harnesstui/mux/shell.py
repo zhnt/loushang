@@ -29,7 +29,6 @@ from loushang.tui.theme import ThemeResolver
 
 from ..conversation.input import ConversationInputRouter
 from ..conversation.input_policy import ConversationCapabilities, ConversationOperation
-from ..mux_launch import bind_foreground_mux_shell, bind_mux_connection_shell
 from ._session_commands import MODEL_COMMANDS, HostedSessionCommandUI, command_name
 from ._shell_screen import HostedMuxScreenV1, safe_text
 from ._shell_tasks import ShellActions, join, owned_task
@@ -39,6 +38,7 @@ from .conversation_binding import (
     ExecutionSubmissionKey,
     submit_hosted_conversation_action,
 )
+from .launch import bind_foreground_mux_shell, bind_mux_connection_shell
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft

@@ -12,7 +12,7 @@ from loushang.appserver.execution.client import ExecutionPortV1
 from loushang.appserver.protocol import MuxSelectorV1, MuxSpaceV1, SessionScopeV1
 
 if TYPE_CHECKING:
-    from .mux.shell import HostedMuxShellV1
+    from .shell import HostedMuxShellV1
 
 
 _MuxScopes = tuple[tuple[SessionScopeV1, str], ...]
@@ -41,8 +41,8 @@ def bind_mux_connection_shell(
     *, product_id: str,
 ) -> Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1]:
     """Bind terminal presentation to a borrowed local or managed connection."""
-    from .conversation.theme import terminal_transcript_theme
-    from .mux.shell import HostedMuxShellV1
+    from ..conversation.theme import terminal_transcript_theme
+    from .shell import HostedMuxShellV1
 
     def build(
         connection: _MuxShellConnection, selector: MuxSelectorV1, scopes: _MuxScopes,
@@ -64,8 +64,8 @@ def bind_foreground_mux_shell(
     read_execution: Callable[[], ExecutionPortV1 | None],
 ) -> Callable[[AppServicePortV1, MuxSpaceV1, SessionDiscoveryPortV1], HostedMuxShellV1]:
     """Bind the selected mux by id before the foreground terminal takes over."""
-    from .conversation.theme import terminal_transcript_theme
-    from .mux.shell import HostedMuxShellV1
+    from ..conversation.theme import terminal_transcript_theme
+    from .shell import HostedMuxShellV1
 
     def build(
         client: AppServicePortV1, selected: MuxSpaceV1, discovery: SessionDiscoveryPortV1,
@@ -106,7 +106,7 @@ def bind_local_mux_presentation(*, product_id: str) -> tuple[
 
 
 async def run_local_mux_terminal(shell: HostedMuxShellV1, output: TextIO) -> int:
-    from .mux.terminal import run_hosted_mux_shell
+    from .terminal import run_hosted_mux_shell
 
     return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
 
