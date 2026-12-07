@@ -130,21 +130,18 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/continuity.py"),
         Path("src/loushang/apphost/foreground.py"),
         Path("src/loushang/apphost/integrations/session_control.py"),
+        Path("src/loushang/apphost/integrations/_session_projection.py"),
         Path("src/loushang/apphost/integrations/_foreground_launch.py"),
+        Path("src/loushang/apphost/integrations/_coding_launch.py"),
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
         Path('src/loushang/coding/hosted/resume.py'),
-        Path('src/loushang/coding/hosted/session.py'),
-        Path('src/loushang/coding/hosted/_execution_work.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
-        # Exact current-subject guard extracted from that same execution owner.
-        Path("src/loushang/coding/resume/subject.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
         Path('src/loushang/coding/hosted/method.py'),
-        Path('src/loushang/coding/hosted/_method_work.py'),
         Path('src/loushang/coding/hosted/goal.py'),
         Path("src/loushang/apphost/managed/bootstrap.py"),
         Path("src/loushang/apphost/managed/mux_creation.py"),
@@ -228,10 +225,31 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                        and node.module and node.module.startswith("loushang.apphost")]
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
-        ("loushang.apphost.integrations.session_control", ["_ExecutionSessionServiceAdapter"]),
+        (
+            "loushang.apphost.integrations._foreground_application",
+            ["_bind_hosted_execution_profile", "_execution_port_selector"],
+        ),
+        (
+            "loushang.apphost.integrations._session_projection",
+            ["CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"],
+        ),
+        (
+            "loushang.apphost.integrations.session_control",
+            [
+                "CodingHostedSessionBindingV1",
+                "CodingHostedSessionV1",
+                "_ExecutionSessionServiceAdapter",
+                "_ForegroundExecutionPublication",
+            ],
+        ),
+        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectControl"]),
+        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectScope"]),
         ("loushang.apphost.integrations.session_control", ["_HostedGoalInvocation"]),
         ("loushang.apphost.integrations.session_control", ["_HostedMethodInvocation"]),
         ("loushang.apphost.integrations.session_control", ["_HostedMethodPrompt"]),
+        ("loushang.apphost.integrations.session_control", ["_require_current_coding_hosted_resume_subject"]),
+        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_subject"]),
+        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_submission_id"]),
         ("loushang.apphost.integrations.session_product", ["_owns_execution_projection"]),
     ]
     # The foreground owner may select the optional adapter, but only within
@@ -260,7 +278,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
         ("_select_coding_execution_port",),
-        ("create_leased_coding_execution_session",),
+        ("_EXECUTION_PUBLICATION",),
     }
     assert len(execution_imports) == 2
     assert execution_imports == guarded_imports | loader_imports

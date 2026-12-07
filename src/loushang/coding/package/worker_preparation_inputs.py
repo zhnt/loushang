@@ -7,9 +7,6 @@ from functools import partial
 from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
 )
-from loushang.coding.package.product_worker_cleanup_evidence import (
-    CodingPosixWorkerCleanupEvidenceAuthority,
-)
 from loushang.coding.package.product_worker_payload import _PAYLOAD_CUSTODY
 from loushang.coding.package.product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
@@ -36,6 +33,9 @@ from loushang.coding.package.product_worker_windows_cleanup_evidence import (
 from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROGRAM
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
+)
+from loushang.harness.package_product._linux_worker_recovery import (
+    CodingPosixWorkerCleanupEvidenceAuthority,
 )
 from loushang.harness.package_product._worker_product_authority import (
     bind_coding_posix_worker_preparation,

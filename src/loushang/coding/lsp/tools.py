@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from loushang.coding.lsp.ports import InspectSymbolRuntime as InspectSymbolRuntime
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.language_server import (
     build_document_outline_tool,
     build_inspect_symbol_tool,
+)
+from loushang.harness.workspace.process._lsp_ports import (
+    InspectSymbolRuntime as InspectSymbolRuntime,
 )
 from loushang.harness.workspace.process._lsp_queries import (
     DOCUMENT_OUTLINE_TOOL_NAME,

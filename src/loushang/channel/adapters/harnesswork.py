@@ -6,6 +6,7 @@ import asyncio
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol, TextIO, cast
 
 from loushang.channel import (
@@ -23,11 +24,16 @@ from loushang.channel.adapters.runtime_events import AgentRuntimeChannelProjecti
 from loushang.channel.types import ChannelEnvelope
 from loushang.harness.session import JsonEventView, require_active_session_control
 from loushang.harnesswork.event_log import EventLogBackend, InMemoryEventLogBackend
+from loushang.harnesswork.integrations.agent_session import (
+    create_agent_session_work_runtime,
+)
 from loushang.harnesswork.integrations.session import (
     SessionIdReader,
     SessionOperationInProgressError,
     SessionPromptPort,
+    SessionWorkProfile,
     SessionWorkRuntime,
+    build_cli_session_work,
 )
 from loushang.harnesswork.types import WorkEvent, WorkOperation
 
@@ -312,7 +318,7 @@ async def run_active_session_work_channel(
     *,
     runtime: object,
     profile: SessionWorkChannelProfile,
-    build_work_runtime: _SessionWorkFactory,
+    build_work_runtime: _SessionWorkFactory | SessionWorkProfile,
     stdin: TextIO,
     stdout: TextIO,
     stderr: TextIO | None = None,
@@ -324,10 +330,13 @@ async def run_active_session_work_channel(
     """Run the Channel against the active Session and its selected Work backend."""
     session = cast(SessionWorkChannelSession, require_active_session_control(runtime))
     event_log = work_event_log or InMemoryEventLogBackend()
-    resolved_runtime = work_runtime or build_work_runtime(
-        session=session,
-        event_log=event_log,
-        session_id=lambda: session.session_id,
+    open_work = (
+        partial(create_agent_session_work_runtime, profile=build_work_runtime)
+        if isinstance(build_work_runtime, SessionWorkProfile)
+        else build_work_runtime
+    )
+    resolved_runtime = work_runtime or build_cli_session_work(
+        session, event_log, open_work=open_work,
     )
     return await run_session_work_channel_host(
         session=session,

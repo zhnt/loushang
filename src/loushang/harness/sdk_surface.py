@@ -8,9 +8,9 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from importlib import import_module
-from importlib.abc import Loader, MetaPathFinder
+from importlib.abc import InspectLoader, Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
-from types import ModuleType
+from types import CodeType, ModuleType
 from typing import Any
 
 
@@ -276,6 +276,47 @@ class _LegacyLoader(_ComponentLoader):
                 setattr(package, name, module)
 
 
+@dataclass(frozen=True, slots=True)
+class SdkModuleFacade:
+    """An old module's imports and export order, with no implementation of its own."""
+
+    docstring: str | None
+    imports: tuple[tuple[str, tuple[str | tuple[str, str], ...]], ...]
+    exports: tuple[str, ...] | None = None
+    postponed_annotations: bool = False
+
+    def source(self) -> str:
+        lines = [] if self.docstring is None else [repr(self.docstring)]
+        if self.postponed_annotations:
+            lines.append("from __future__ import annotations")
+        imported: list[str] = []
+        for module, names in self.imports:
+            lines.append(f"from {module} import (")
+            for item in names:
+                name, alias = (item, item) if isinstance(item, str) else item
+                imported.append(alias)
+                declaration = name if name == alias else f"{name} as {alias}"
+                lines.append(f"    {declaration},")
+            lines.append(")")
+        exports = imported if self.exports is None else list(self.exports)
+        lines.append(f"__all__ = {exports!r}")
+        return "\n".join(lines) + "\n"
+
+
+class _FacadeLoader(InspectLoader):
+    def __init__(self, facade: SdkModuleFacade) -> None:
+        self._facade = facade
+
+    def get_filename(self, fullname: str) -> str:
+        return f"sdk-facade://{fullname}"
+
+    def get_source(self, fullname: str) -> str:
+        return self._facade.source()
+
+    def get_code(self, fullname: str) -> CodeType:
+        return self.source_to_code(self.get_source(fullname), self.get_filename(fullname))
+
+
 class SdkModuleImports(MetaPathFinder):
     """Resolve a Product's frozen names to its existing implementation modules."""
 
@@ -286,15 +327,23 @@ class SdkModuleImports(MetaPathFinder):
         aliases: Mapping[str, str],
         legacy_identities: Mapping[str, str],
         bootstrap_marker: str,
+        facades: Mapping[str, SdkModuleFacade] | None = None,
     ) -> None:
         self.package = package
         self._aliases = dict(aliases)
         self._legacy_identities = dict(legacy_identities)
         self._bootstrap_marker = bootstrap_marker
+        self._facades = dict(facades or {})
 
     def _implementation_spec(
         self, fullname: str, path: Any, target: ModuleType | None = None
     ) -> ModuleSpec | None:
+        facade = self._facades.get(fullname)
+        if facade is not None:
+            loader = _FacadeLoader(facade)
+            spec = ModuleSpec(fullname, loader, origin=loader.get_filename(fullname))
+            spec.has_location = True
+            return spec
         # Respect the registered implementation owner, including frozen builds
         # and custom finders, rather than bypassing them with a filesystem lookup.
         for finder in sys.meta_path:
@@ -326,11 +375,12 @@ class SdkModuleImports(MetaPathFinder):
             )
             legacy_spec.has_location = original.has_location
             return legacy_spec
-        if fullname in self._legacy_identities:
+        if fullname in self._legacy_identities or fullname in self._facades:
             spec = self._implementation_spec(fullname, path, target)
-            if spec is not None and spec.loader is not None:
+            legacy = self._legacy_identities.get(fullname)
+            if spec is not None and spec.loader is not None and legacy is not None:
                 spec.loader = _ComponentLoader(
-                    spec.loader, fullname, self._legacy_identities[fullname], self._aliases,
+                    spec.loader, fullname, legacy, self._aliases,
                 )
             return spec
         return None
@@ -342,6 +392,7 @@ def install_sdk_module_imports(
     aliases: Mapping[str, str],
     legacy_identities: Mapping[str, str],
     bootstrap_marker: str,
+    facades: Mapping[str, SdkModuleFacade] | None = None,
 ) -> SdkModuleImports:
     """Install the compatibility finder in front of the implementation finders."""
 
@@ -353,6 +404,7 @@ def install_sdk_module_imports(
         aliases=aliases,
         legacy_identities=legacy_identities,
         bootstrap_marker=bootstrap_marker,
+        facades=facades,
     )
     sys.meta_path.insert(0, finder)
     return finder

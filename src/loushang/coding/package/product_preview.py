@@ -13,8 +13,11 @@ from loushang.coding.composition.base_plugin import (
 from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection as compile_coding_base_product_selection,
 )
+from loushang.coding.composition.base_product import (
+    extend_coding_base_product_data_resources,
+)
 from loushang.coding.composition.external_data import (
-    compile_coding_selected_data_resources,
+    compile_coding_external_data_product_selection,
 )
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
@@ -134,7 +137,8 @@ class CodingFencedProductReadOnlyPreviewOwner(
             observe_clock=time.time_ns,
             read_host_environment=lambda: LocalHostEnvironmentProbe().detect(),
             compile_base=compile_coding_base_product_selection,
-            compile_data=compile_coding_selected_data_resources,
+            compile_standalone_data=compile_coding_external_data_product_selection,
+            extend_base_data=extend_coding_base_product_data_resources,
             create_catalog_loader=CodingResourceLoader,
             prepare_catalog=prepare_coding_catalog_projection,
             preview_session_id=_RESOURCE_PREVIEW_SESSION_ID,

@@ -39,9 +39,10 @@ if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
-    from loushang.hosting.contracts import ProcessLaunchRequest
 
 from ._foreground_launch import (
+    _ForegroundLaunch,
+    build_foreground_execution_child_request,
     require_foreground_startup_remaining,
     require_local_mux_arguments,
     resolve_foreground_launch_arguments,
@@ -326,8 +327,9 @@ class _ForegroundClientControl(Generic[ShellT]):
     @classmethod
     def for_launch(
         cls,
-        build_request: Callable[[], ProcessLaunchRequest],
+        launch: _ForegroundLaunch,
         *,
+        module: str,
         mux_name: str,
         started_at: float,
         bind_shell: Callable[
@@ -336,6 +338,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         bind_terminal: Callable[[], _TerminalRunner[ShellT]],
     ) -> _ForegroundClientControl[ShellT]:
         """Bind one bounded process owner to its authoritative mux selector."""
+        require_foreground_startup_remaining(started_at, now=time.monotonic())
         from loushang.apphost.launcher import HostedForegroundClientV1
         from loushang.appserver.protocol import MuxSelectorV1
         from loushang.appserver.protocol.connection_profile import (
@@ -344,7 +347,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         from loushang.hosting.runtime import create_process_host
 
         selector = MuxSelectorV1(name=mux_name)
-        request = build_request()
+        request = build_foreground_execution_child_request(launch, module=module)
         preparation = _LaunchPreparation(request)
         remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
         owner = HostedForegroundClientV1(

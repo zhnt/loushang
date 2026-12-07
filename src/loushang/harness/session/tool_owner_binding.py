@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities.component_host import (
     CapabilityComponentAdmissionStart,
@@ -68,6 +68,10 @@ from loushang.harness.workspace.operations import (
     WriteOperations,
 )
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
+)
 
 from .capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
@@ -95,9 +99,14 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+        _CatalogSeedSource,
+    )
     from loushang.harness.session.product_composition_assembly import (
         ProductPluginCompositionAssembly,
     )
+    from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
     from .agent_product import AgentProductSession
 
@@ -239,7 +248,7 @@ class _RegistrationPluginAssembly(Protocol):
     def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
 
 
-_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound=_RegistrationBase)
+_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound="_CatalogSeedSource")
 _LegacyRegistrationBaseContra = TypeVar(
     "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
 )
@@ -254,11 +263,8 @@ class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
 
 def prepare_catalog_owner_bindings(
     *,
+    plugins: CatalogPreparedSessionPlugins[_LegacyRegistrationBaseT, Any, Any, Any, Any, Any, Any],
     has_catalog_bootstrap: bool,
-    legacy_base: _LegacyRegistrationBaseT | None,
-    legacy_session: _RegistrationPluginAssembly | None,
-    capabilities: _RegistrationPluginAssembly | None,
-    product_base: _ProductRegistrationBase | None,
     build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: tuple[
@@ -270,6 +276,12 @@ def prepare_catalog_owner_bindings(
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Prepare the selected base and Capability registrations for one Session."""
+    legacy_base = plugins.primary
+    legacy_session: _RegistrationPluginAssembly | None = plugins.legacy
+    capabilities: _RegistrationPluginAssembly | None = plugins.capabilities
+    product_base: _ProductRegistrationBase | None = (
+        plugins.base.compilation if plugins.base is not None else None
+    )
     plugin_assembly = (
         capabilities.plugin_assembly if capabilities is not None
         else legacy_session.plugin_assembly if legacy_session is not None else None
@@ -792,6 +804,59 @@ def describe_dormant_plugin_tools(
         )
         for definition in definitions
     ]
+
+
+class _SessionLanguageServerAccess:
+    """Publish a borrowed language-server view while the capability graph owns its lifetime."""
+
+    _lsp_access: CodingLspSessionAccess | None
+    _coding_lsp_plugin_capture: CapabilityFacetSet | None
+    _capability_graph_runtime: RuntimeCapabilityGraphRuntime
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None
+
+    def _publish_language_server_access(
+        self,
+        requirement: CapabilityRequirement,
+        read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
+    ) -> None:
+        if self._coding_lsp_plugin_capture is None:
+            capture = self._capability_graph_runtime.capture(requirement)
+            self._lsp_access = read_access(capture)
+            self._coding_lsp_plugin_capture = capture
+
+    def get_lsp_status(self) -> LspSessionStatus:
+        if self._lsp_access is not None:
+            return self._lsp_access.status()
+        if self._deferred_tool_slot is not None:
+            return LspSessionStatus(enabled=True)
+        return disabled_lsp_session_status()
+
+    async def stop_lsp_server(
+        self,
+        *,
+        definition_id: str,
+        workspace_root: str,
+    ) -> bool:
+        if self._lsp_access is None:
+            return False
+        return await self._lsp_access.stop(
+            definition_id=definition_id,
+            workspace_root=workspace_root,
+        )
+
+    def _language_server_command_access(self) -> CodingLspSessionAccess | None:
+        from loushang.harness.workspace.process._lsp_runtime import _DORMANT_LSP_ACCESS
+
+        return self._lsp_access or (
+            _DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None
+        )
+
+    def _clear_deferred_profile_access(self) -> None:
+        self._lsp_access = None
+
+    def _clear_retired_profile_access(self) -> None:
+        self._coding_lsp_plugin_capture = None
+        self._lsp_access = None
 
 
 @dataclass(slots=True)

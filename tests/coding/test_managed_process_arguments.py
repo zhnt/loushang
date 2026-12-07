@@ -77,6 +77,7 @@ def test_backend_import_failure_closes_adopted_endpoint(tmp_path, monkeypatch, c
 
 @pytest.mark.parametrize("mode", ["disabled", "active", "expired"])
 def test_process_installs_only_unexpired_explicit_trace(tmp_path, monkeypatch, mode):
+    from loushang.apphost import local_application
     from loushang.apphost.managed.trace_buffer import ManagedTraceBuffer
     from loushang.foundation.observability import get_log
     from loushang.foundation.observability._router import reset_observability
@@ -119,7 +120,7 @@ def test_process_installs_only_unexpired_explicit_trace(tmp_path, monkeypatch, m
     monkeypatch.setattr(managed_bootstrap, "monotonic", lambda: 100)
     monkeypatch.setattr(managed_bootstrap.socket, "socket", lambda **kwargs: object())
     monkeypatch.setattr(managed_bootstrap, "ManagedChildBootstrapV1", Bootstrap)
-    monkeypatch.setattr(managed_local, "create_coding_managed_local_launch", lambda *args, **kwargs: object())
+    monkeypatch.setattr(local_application, "_prepare_managed_local_launch", lambda *args, **kwargs: object())
     monkeypatch.setattr(managed_local, "CodingManagedLocalCommandV1", lambda *args, **kwargs: object())
     reset_observability()
     try:

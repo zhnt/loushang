@@ -16,7 +16,7 @@ from unicodedata import category
 from loushang.agent import Agent
 from loushang.ai.model import Model, OpenAIResponsesConfig
 from loushang.ai.options import RetryOptions
-from loushang.ai.types import AssistantMessage, ToolCall, UserMessage
+from loushang.ai.types import AssistantMessage, ImagePart, ToolCall, UserMessage
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
@@ -40,6 +40,8 @@ from loushang.appserver.protocol import (
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
+from loushang.appservice.execution_guard import ExecutionWorkV1
+from loushang.foundation.json import JSONValue
 from loushang.harness.approval import (
     ApprovalOutcome,
     DenyApprovalResolver,
@@ -71,6 +73,7 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._resource_host_reference import (
         WorkspaceReferencePaths,
     )
+    from loushang.apphost.integrations.session_control import _HostedPromptExecutionWork
     from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.bootstrap_construction import (
@@ -751,6 +754,7 @@ class _HostedLivePresentation(
     _resume_input_unavailable: type[RuntimeError]
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
+    _prompt_execution_type: type[_HostedPromptExecutionWork]
 
     def __init__(
         self,
@@ -918,6 +922,17 @@ class _HostedLivePresentation(
 
     async def wait_for_title(self) -> None:
         await self._title.wait()
+
+    def create_execution_work(
+        self, text: str, cancel_requested: Callable[[], bool],
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
+    ) -> ExecutionWorkV1:
+        return self._prompt_execution_type(
+            self._session, text, cancel_requested, images=images, input_metadata=input_metadata,
+            start_title=self.start_title_if_unnamed,
+            wait_for_title=self.wait_for_title,
+        )
 
     def start_title_if_unnamed(self) -> None:
         self._title.start(closing=self._close_task is not None)

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import hashlib as hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import cast
 
-from loushang.harnesswork.goal import GoalError, GoalState
+from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.integrations.goal_run import (
     FOREGROUND_GOAL_CONTROLS as CONTROLS,  # noqa: F401
 )
 from loushang.harnesswork.integrations.goal_run import (
+    ForegroundGoalProgress,
     _ForegroundGoalCommands,
     execute_foreground_goal_command,
     parse_foreground_goal_task,
@@ -38,37 +39,19 @@ class _SessionCommands(_ForegroundGoalCommands):
     _created_message = "Created without running. /goal run starts execution; /goal abandon declines."
     _rejected_message = "Review rejected; /goal run plans from the recorded feedback."
 
-    def __init__(self, session):
-        self.session = session
-        super().__init__()
+    def _render_goal_history(self, goals: Iterable[GoalState]) -> str:
+        return "\n".join(
+            f"Goal {state.id}: {state.status}; history read-only; validity=not_checked"
+            for state in goals
+        )
 
-    def status(self):
-        if self.owner is None:
-            from loushang.coding.adapters.interactive_goal import read_task_history
-
-            try:
-                history = read_task_history(self.session)
-            except GoalError as error:
-                if str(error) == "unknown Goal: Session has no Goal journal":
-                    return HELP
-                raise
-            return "\n".join(
-                f"Goal {g.id}: {g.status}; history read-only; validity=not_checked"
-                for g in history.goals.values()
-            )
-        if self.goal_id is None:
-            return HELP
-        state = self.owner.controller.query(self.goal_id)
-        if self.owner._closed:
-            return f"Goal {state.id}: {state.status}; history read-only; validity=not_checked"
-        facts = self.owner.controller.facts()
-        allowance = self.owner._allowances[self.goal_id]
+    def _render_goal_progress(self, state: GoalState, progress: ForegroundGoalProgress) -> str:
         return (
             f"Goal {state.id}: {state.status} ({state.reason or 'ready'})\n"
             f"Target: {state.requirements[0].text}\n"
-            f"Model calls: {allowance.total_calls}/{allowance.total_limit}; "
-            f"Work: {sum(b.goal_id == state.id for b in facts.batches)}/{state.limit}; "
-            f"execution_unresolved={facts.unresolved}; validity=not_checked\n"
+            f"Model calls: {progress.model_calls}/{progress.model_call_limit}; "
+            f"Work: {progress.work_count}/{state.limit}; "
+            f"execution_unresolved={progress.execution_unresolved}; validity=not_checked\n"
             "Use /goal review to inspect current evidence and request acceptance."
         )
 

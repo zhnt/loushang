@@ -64,25 +64,6 @@ CODING_PRODUCT_WORKER_NATIVE_PROFILE_IDS = (
 )
 
 
-_ROLLBACK_STEPS = (
-    "R1-LATCH-FUTURE",
-    "R2-FENCE-ATTEMPTS",
-    "R3-REVOKE-DRAIN",
-    "R4-TERMINATE-TREE",
-    "R5-SETTLE-OR-DEBT",
-    "R6-SETTLE-READINESS",
-    "R7-ISSUE-CURRENT",
-)
-_RECOVERY_STEPS = (
-    "V1-PRIOR-ABSENT",
-    "V2-EXACT-REAPED",
-    "V3-SAMEBOOT-UNKNOWN",
-    "V4-CHANGEDBOOT-ABSENT",
-    "V5-BUDGET-EXHAUSTED",
-    "V6-HOST-RESTART",
-)
-
-
 class CodingProductWorkerCanaryError(RuntimeError):
     """Stable, redacted Product-composition failure."""
 
@@ -109,14 +90,6 @@ class CodingProductWorkerCanary(
     """One selected attempt shared by every canary-capable Coding entrypoint."""
 
     _status_type = CodingProductWorkerCanaryStatusV1
-
-    @property
-    def rollback_steps(self) -> tuple[str, ...]:
-        return _ROLLBACK_STEPS
-
-    @property
-    def recovery_steps(self) -> tuple[str, ...]:
-        return _RECOVERY_STEPS
 
     def receipt_for_entrypoint(
         self, entrypoint: str
@@ -150,11 +123,6 @@ class CodingProductWorkerCanary(
             "recovery_incomplete": "Coding Worker recovery evidence is incomplete",
         }
         return CodingProductWorkerCanaryError(messages[message], code=code)
-
-    @staticmethod
-    def _expected_recovery_steps() -> tuple[str, ...]:
-        return _RECOVERY_STEPS
-
 
 def bind_coding_product_worker_canary(
     *,

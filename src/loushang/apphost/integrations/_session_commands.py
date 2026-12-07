@@ -26,6 +26,7 @@ from loushang.harness.commands import (
 )
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
+from loushang.harness.session.commands.execution import language_server_command_mutates
 from loushang.harness.transcript.maintenance import CompactionAborted
 
 if TYPE_CHECKING:
@@ -261,6 +262,33 @@ class HostedSessionCommands(Generic[SessionT]):
         wait_for_title: Callable[[], Awaitable[None]],
     ) -> _CommandWork[SessionT]:
         return _CommandWork(self, invocation, wait_for_title)
+
+
+class HostedLanguageServerCommands(HostedSessionCommands[SessionT]):
+    """Opt a product command into hosted language-server admission and projection."""
+
+    _language_server_command: str
+    _language_server_disabled_message: str
+
+    def _product_command_mode(self, name: str, args: str) -> Literal["read", "session"] | None:
+        if name == self._language_server_command:
+            return "session" if language_server_command_mutates(args) else "read"
+        return None
+
+    def _project_product_fields(self, data: dict[str, object]) -> None:
+        if data.get("command") != self._language_server_command:
+            return
+        data.pop("display", None)
+        if isinstance(servers := data.get("servers"), list):
+            data["servers"] = [
+                {key: value for key, value in entry.items() if key != "last_error"}
+                for entry in servers
+                if isinstance(entry, Mapping)
+            ]
+        if data.get("enabled") is False:
+            data.setdefault("message", self._language_server_disabled_message)
+        elif data.get("servers") == []:
+            data.setdefault("message", "No language server has been started in this session.")
 
 
 def _project_result(

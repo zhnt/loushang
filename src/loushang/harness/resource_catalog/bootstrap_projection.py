@@ -158,12 +158,18 @@ class _PreviewBaseCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseCo]
     ) -> _InstalledBaseCo: ...
 
 
-class _PreviewDataCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseT]):
+class _PreviewStandaloneDataCompiler(Protocol[_PreviewCompositionContra]):
     def __call__(
-        self, base: _InstalledBaseT | None,
-        selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        evaluated_at: int, /, *, composition_set: _PreviewCompositionContra, session_id: str,
-    ) -> tuple[_InstalledBaseT | None, _InstalledResourceCompilation | None]: ...
+        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
+        evaluated_at: int, composition_set: _PreviewCompositionContra, session_id: str,
+    ) -> _InstalledResourceCompilation: ...
+
+
+class _PreviewBaseDataCompiler(Protocol[_InstalledBaseT]):
+    def __call__(
+        self, base: _InstalledBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        /, *, evaluated_at: int,
+    ) -> _InstalledBaseT: ...
 
 
 class _PreviewResourceLoader(Protocol):
@@ -189,7 +195,8 @@ def preview_fenced_product_resources(
     observe_clock: Callable[[], int],
     read_host_environment: Callable[[], HostEnvironment],
     compile_base: _PreviewBaseCompiler[_PreviewCompositionT, _InstalledBaseT],
-    compile_data: _PreviewDataCompiler[_PreviewCompositionT, _InstalledBaseT],
+    compile_standalone_data: _PreviewStandaloneDataCompiler[_PreviewCompositionT],
+    extend_base_data: _PreviewBaseDataCompiler[_InstalledBaseT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     preview_session_id: str,
@@ -317,9 +324,6 @@ def preview_fenced_product_resources(
             ),
         )
 
-    compile_external = partial(
-        compile_data, composition_set=composition, session_id=preview_session_id,
-    )
     compiled: _InstalledResourceCompilation | None = None
     plugin_ids: tuple[str, ...] = ()
     try:
@@ -328,7 +332,10 @@ def preview_fenced_product_resources(
         if base_state == "installed_disabled":
             if external_ids:
                 plugin_ids = external_ids
-                _, compiled = compile_external(None, capture(external_ids), evaluated_at)
+                compiled = compile_standalone_data(
+                    capture(external_ids), evaluated_at=evaluated_at,
+                    composition_set=composition, session_id=preview_session_id,
+                )
         else:
             (base,) = capture((base_plugin_id,))
             compiled_base = compile_base(
@@ -341,11 +348,9 @@ def preview_fenced_product_resources(
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
-                extended, _ = compile_external(
-                    compiled_base, capture(external_ids), evaluated_at,
+                compiled_base = extend_base_data(
+                    compiled_base, capture(external_ids), evaluated_at=evaluated_at,
                 )
-                assert extended is not None
-                compiled_base = extended
                 plugin_ids = compiled_base.plan.selected_plugin_ids
             compiled = compiled_base
     except composition_errors as error:

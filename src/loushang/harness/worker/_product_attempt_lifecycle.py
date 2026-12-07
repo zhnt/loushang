@@ -1166,6 +1166,25 @@ class _ActivationAdmissionLease(Protocol):
     def begin_effect(self) -> None: ...
 
 
+_ROLLBACK_STEPS = (
+    "R1-LATCH-FUTURE",
+    "R2-FENCE-ATTEMPTS",
+    "R3-REVOKE-DRAIN",
+    "R4-TERMINATE-TREE",
+    "R5-SETTLE-OR-DEBT",
+    "R6-SETTLE-READINESS",
+    "R7-ISSUE-CURRENT",
+)
+_RECOVERY_STEPS = (
+    "V1-PRIOR-ABSENT",
+    "V2-EXACT-REAPED",
+    "V3-SAMEBOOT-UNKNOWN",
+    "V4-CHANGEDBOOT-ABSENT",
+    "V5-BUDGET-EXHAUSTED",
+    "V6-HOST-RESTART",
+)
+
+
 class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
     _status_type: type[_StatusT]
 
@@ -1372,6 +1391,14 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
                     raise self._lifecycle_error("required_start", code=code) from exc
                 return self._status
 
+    @property
+    def rollback_steps(self) -> tuple[str, ...]:
+        return _ROLLBACK_STEPS
+
+    @property
+    def recovery_steps(self) -> tuple[str, ...]:
+        return _RECOVERY_STEPS
+
     async def rollback(self) -> _StatusT:
         """Run the fixed latch-first rollback sequence without same-attempt fallback."""
         async with self._operation_lock:
@@ -1450,7 +1477,7 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
                 receipt=cast(ProductWorkerActivationReceiptV1, self._receipt),
                 request=cast(ManagedWorkerLaunchRequestV1, self._request),
             )
-            if steps != self._expected_recovery_steps():
+            if steps != _RECOVERY_STEPS:
                 raise self._lifecycle_error(
                     "recovery_incomplete",
                     code=self._lifecycle_code("worker_recovery_incomplete"),
@@ -1637,9 +1664,6 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         raise NotImplementedError
 
     def _lifecycle_error(self, message: str, *, code: str) -> RuntimeError:
-        raise NotImplementedError
-
-    def _expected_recovery_steps(self) -> tuple[str, ...]:
         raise NotImplementedError
 
     def _attempt_status(

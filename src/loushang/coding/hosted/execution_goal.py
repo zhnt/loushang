@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from loushang.apphost.integrations.session_control import (
+    _HostedInteractiveGoalExecution,
+)
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-from loushang.coding.hosted.service_adapter import _HostedInteractiveGoalExecution
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.hosted.session_goal import HostedSessionGoal
 

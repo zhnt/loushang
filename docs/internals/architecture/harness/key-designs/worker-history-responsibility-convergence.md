@@ -12,7 +12,7 @@
 
 首个业务路径是：已有Worker声明受原批准约束→Supervisor记录一次attempt及状态变化→只读查询→关闭/重开后回放同一历史→原进程和资源结清后才允许下一attempt。重开查询不等于重启进程、发布切换或授予清理权。
 
-本专项起点时，[WorkerSupervisorJournal](../../../../../src/loushang/harness/worker/journal.py)已拥有claim/transition/epoch、重复attempt和未结清前驱拒绝；[Supervisor](../../../../../src/loushang/harness/worker/supervisor.py)已拥有运行状态机。当时Coding的[525行子类](../../../../../src/loushang/coding/package/product_worker_supervisor_journal.py)覆写持久化和V2语义投影，不能把它误称为第二个Supervisor引擎。当时原[分段历史](../../../../../src/loushang/harness/worker/_segmented_history.py)已经共享，Coding对应18行只是兼容转发。
+本专项起点时，[WorkerSupervisorJournal](../../../../../src/loushang/harness/worker/journal.py)已拥有claim/transition/epoch、重复attempt和未结清前驱拒绝；[Supervisor](../../../../../src/loushang/harness/worker/supervisor.py)已拥有运行状态机。当时Coding的[525行子类](../../../../../src/loushang/coding/_compat/package_facades.py)覆写持久化和V2语义投影，不能把它误称为第二个Supervisor引擎。当时原[分段历史](../../../../../src/loushang/harness/worker/_segmented_history.py)已经共享，Coding对应18行只是兼容转发。
 
 静态AST导入清点覆盖110文件：从该子类可达的C07文件为43个/18,156行；其中一个静态强连通簇32文件。包含local/lazy/TYPE_CHECKING导入，不代表运行时循环或全调用图，也不等于43文件都须搬迁。它揭示Supervisor写入围栏与五流checkpoint、V2 owner index、retention以及启动清理事实有共同依赖，不能仅搬一个525行类后留下Core→Coding反向调用。
 
@@ -493,7 +493,7 @@ A15落实：两内部模块已接通原消费者。18字段只在中性Core定�
 | [HistorySnapshotAccess](../../../../../src/loushang/harness/worker/history/_snapshot_io.py) | `state_root`、`pin_state_read()`、`assert_current()` | 原Product根目录与GC读寿命；Worker五流snapshot/prefix算法 |
 | [CheckpointCommandAccess](../../../../../src/loushang/harness/worker/history/_checkpoint_commands.py) | 扩展snapshot合同的scope/store；原review只读值及写命令的`captured_store` view另行传入，求值时点遵循A12合同 | 原Product保准入；该接口服务checkpoint read/publish/repair/rollback，stage/retire仍由原PreparationHistory/HistoryPublication及其准入调用者负责 |
 | [SegmentedActivationJournal](../../../../../src/loushang/harness/worker/history/_activation_store.py) | 原path、成对可选scope/store及同一retained reader | 原WorkerActivationStateJournal的CAS/绑定寿命；不能强套Supervisor的动态属性端口 |
-| [Coding绑定](../../../../../src/loushang/coding/package/worker_history_access.py) | 将上述调用直接映射到原Product实例 | 无新缓存、持久索引、GC或状态权威 |
+| [Coding绑定](../../../../../src/loushang/harness/package_product/_worker_history_access.py) | 将上述调用直接映射到原Product实例 | 无新缓存、持久索引、GC或状态权威 |
 
 这些是Worker内部协作合同，不能因已出现多个类就再建立公共HistoryService、统一access大对象或反射式插件registry。五流reader、记录绑定和原Resources RecordSchema继续复用现有实现；不得在Coding与Core各留一份执行算法。三种access合同各有实际使用者，scope/store的构造时绑定与调用时重读也不同，不能为消除名称重复而改变求值时点。
 

@@ -638,7 +638,7 @@ implemented.
 | Package retention and cleanup | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageLifecycleLedger` | Durable pins, cleanup leases/attempts/repair decisions, recovery barrier, retention snapshots, and GC candidates | Retain as lifecycle evidence; PLC9D must add deletion execution/result without weakening candidate recheck |
 | Dark GC reservation and reference fence | `src/loushang/harness/plugin_management/package_gc_reservation.py::PluginPackageGcReservationJournal` and `src/loushang/harness/plugin_management/gc_fence.py::PluginPackageGcReferenceGatePort` | PLC9D2 journals exact reservation/cancellation, replays active fences, and guards opt-in desired/Instance/Package reference writers in one lock order | Retain dark; D3 needs Product-wide writer binding and downgrade exclusion before Store-owned rooted deletion; a reservation alone is not authorization |
 | Coding Product composition | `src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py::CodingPluginLifecycle` | Product adapter composes the generic ledgers under one workspace identity and coordination lock | Retain as an outer Product adapter until common application ports replace Product-specific call sites; it must not become a second generic owner |
-| Coding compatibility entry | `src/loushang/coding/plugin_manager/lifecycle.py` | Re-exports the existing Session Plugin lifecycle owner for established Coding imports | Keep the published names available through the compatibility entry |
+| Coding compatibility entry | `loushang.coding.plugin_manager.lifecycle` | The SDK loader exposes the existing Session Plugin lifecycle owner under the established Coding import path | Keep the published names available through the compatibility entry |
 | Coding compatible startup, fresh B cutover and builtin bootstrap | `src/loushang/coding/package/product_runtime.py::CodingFencedProductApplicationSelection`, `src/loushang/harness/package_product/_plugin_bootstrap.py::FreshProductBootstrap.first_cutover`, `src/loushang/coding/package/product_runtime.py::bootstrap_coding_builtin_product_plugins`, `src/loushang/coding/cli/package_cutover.py::main`, `src/loushang/harness/package_product/_plugin_bootstrap.py::FreshProductBootstrap.prepare_session_workspace`, `src/loushang/harness/package_product/_application_runtime.py::FencedOrdinaryProductApplication.factory_for_session`, and `src/loushang/harness/package_product/product_local_wheel_runtime.py::_settled_install_command_id` | Existing unfenced inputs select the compatible Session owner without conversion. Genuinely fresh inputs enter the Product store after a no-write preflight. The offline fresh-only command prepares private roots, fences the store and bootstraps builtins. Interrupted fresh bootstrap resumes from its verified snapshot. A fenced Session routes Package actions through the Product without legacy fallback. Harness owns native fence routing, ordinary lease retry, and settled install handoff reads. Coding supplies native admission, settings and the builtin package policy | [ARD-008](../../decisions/accepted/ARD-008-workspace-upgrade-compatibility.md) requires continued use of existing settings, Plugin choices and history. Explicit fresh-only cutover still refuses old inputs without writes. Operator disable/remove remains preserved. Windows ordinary B activation retains its existing native evidence and platform limits |
 | Coding cutover backup status | `src/loushang/harness/package_product/_coding_cutover_backup.py::inspect_coding_package_cutover_backup` | D3m reopens the exact Product fence and verifies its real pre-B workspace snapshot owner; pathless `--backup-status` reports retained or unknown with expiry unknown | Do not interpret this workspace snapshot as per-Installation Plugin backup retention or as permission to expire/delete it |
 | Coding pre-B Source snapshot | `src/loushang/harness/package_product/_coding_source_snapshot.py` | Includes the legacy `disabled_plugins` settings field in an authenticated offline snapshot; it is evidence, not B Product selection | Retain as restore/adoption input; never infer a B desired Installation or enablement change from the snapshot alone |
@@ -794,7 +794,7 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 154 effect/capability rows
+119 ingress/declaration rows with 172 occurrences and 153 effect/capability rows
 with 173 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
@@ -969,7 +969,6 @@ src/loushang/coding/composition/base_plugin.py::prepare_coding_base_plugin_assem
 src/loushang/coding/composition/base_plugin.py::prepare_managed_coding_base_plugin_assembly::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::_create_agent_session::CodingPackageMaterializer = 2
-src/loushang/coding/composition/bootstrap.py::_create_agent_session.prepare_primary::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_from_services::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::create_agent_session_result::CodingPackageMaterializer = 1
@@ -979,11 +978,10 @@ src/loushang/coding/composition/continuity.py::<module>::CodingPackageMaterializ
 src/loushang/coding/composition/continuity.py::<module>::PackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::CodingPackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
-src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 3
-src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 2
+src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 2
+src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins.prepare_capability::CodingPackageMaterializer = 1
 src/loushang/coding/composition/package_catalog.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/package_catalog.py::InitialCatalogHandoff::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
@@ -1101,7 +1099,7 @@ src/loushang/harness/session/bootstrap_configuration.py::<module>::PackageSource
 src/loushang/harness/session/bootstrap_configuration.py::StandardAgentSessionConfigurationRequest::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_configuration.py::StandardAgentSessionConfigurationRuntime._package_sources::PackageSourceResolver = 1
 src/loushang/harness/session/bootstrap_construction.py::<module>::GitPackageMaterializerBackend = 1
-src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 2
+src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 3
 src/loushang/harness/session/bootstrap_construction.py::AgentProductConstructionBinding.construct::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
 src/loushang/harness/session/bootstrap_construction.py::_CatalogSessionArguments::PackageMaterializer = 1
@@ -1175,7 +1173,7 @@ publication outside those exact canaries.
 | Backup retention/expiry | `src/loushang/harness/plugin_management/application.py::PluginManagementReadModelProjector` | D3k conditionally projects a backup-owner snapshot and receipt-backed expiry; Coding now binds a POSIX per-Installation Arch backup owner for `retained`/`unknown`, plus separate confirmed expiry execution and a terminal receipt. D3m separately verifies the real workspace cutover snapshot | Retain the narrow authenticated Arch owner; other data types and Windows remain unsupported/unknown, and expiry execution remains restricted to the separate POSIX receipt-backed owner. Never infer expiry from local deletion or workspace-level backup availability |
 
 The Windows Arch backup candidate in
-`src/loushang/coding/package/private_data_windows_backup.py` copies only the
+`src/loushang/harness/package_product/_coding_windows_private_archive.py` copies only the
 current Product-observed cache shape, uses the shared backup receipt, resumes
 an exact-prefix partial file or intact unpublished archive, and supplies a
 verified `retained` or

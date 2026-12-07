@@ -1,13 +1,15 @@
 """Opt-in hosted Goal facade borrowing the original canonical Coding Session."""
 from __future__ import annotations
 
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+)
 from loushang.apphost.integrations.session_control import (
     _HostedScopedGoalExecution,
     project_private_goal_work,
 )
 from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appservice.execution_registry import ExecutionLimitsV1
-from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._goal_work import GoalInvocation
@@ -42,12 +44,9 @@ class CodingHostedGoalSessionV1(
         return "Repository Goal" if self._setup.repository is not None else None
 
 def create_coding_goal_service_binding(application_id, *, service_instance_id=None):
-    def select(port):
-        return port if isinstance(port, CodingHostedGoalSessionV1) else None
-
-    return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id,
-        limits=ExecutionLimitsV1(active=1, submissions=1), select_goal_port=select,
+    return _bind_hosted_execution_profile(
+        application_id, CodingHostedGoalSessionV1, service_instance_id=service_instance_id,
+        limits=ExecutionLimitsV1(active=1, submissions=1), scoped_work="goal",
     )
 
 

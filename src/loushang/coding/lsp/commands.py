@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.lsp.runtime import CodingLspSessionAccess
-from loushang.coding.lsp.status import (
-    LspSessionStatus,
-    disabled_lsp_session_status,
-)
 from loushang.harness.commands import SessionCommandDescriptor
 from loushang.harness.resources.source import create_source_info
 from loushang.harness.session import CommandExecutionResult
@@ -14,8 +9,14 @@ from loushang.harness.session.commands.execution import (
     execute_language_server_command,
     language_server_command_mutates,
 )
+from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
+)
 
 LSP_SESSION_COMMAND_NAME = "lsp"
+_LSP_DISABLED_MESSAGE = "Coding LSP is disabled for this session."
 
 
 LspSessionRuntime = CodingLspSessionAccess
@@ -47,7 +48,7 @@ async def execute_lsp_session_command(
     payload = await execute_language_server_command(
         runtime, args, command=LSP_SESSION_COMMAND_NAME,
         disabled_status=disabled_lsp_session_status,
-        disabled_message="Coding LSP is disabled for this session.",
+        disabled_message=_LSP_DISABLED_MESSAGE,
         display_status=_status_display,
     )
     return CommandExecutionResult(invocation_name=LSP_SESSION_COMMAND_NAME, result=payload)

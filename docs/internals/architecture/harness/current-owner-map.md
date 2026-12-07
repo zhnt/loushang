@@ -2772,7 +2772,7 @@ clock. The existing DiagnosticsService coalesces individual recurring
 events and cannot replace an entire document set or invalidate it when the
 document advances. The original Coding record class still constructs each
 entry, preserving its fields and serialized location.
-[Supervisor](../../../../src/loushang/coding/lsp/supervisor.py) and
+[Supervisor](../../../../src/loushang/harness/workspace/process/_lsp_supervisor.py) and
 [retained publication owner](../../../../src/loushang/harness/diagnostics/publications.py).
 
 Against `b24ad3066`, the Coding diff removes 131 lines and adds 37 for
@@ -2898,7 +2898,7 @@ client lifetime and the existing path resolver enforces containment. Neither
 previously maintained document revisions. This is one production integration
 of the new revision operation.
 [Query](../../../../src/loushang/coding/lsp/tools.py),
-[protocol binding](../../../../src/loushang/coding/lsp/documents.py) and
+[protocol binding](../../../../src/loushang/harness/workspace/process/_lsp_documents.py) and
 [Workspace revisions](../../../../src/loushang/harness/workspace/documents.py).
 
 | Compared with `7ee201a7e` | Coding added | Coding deleted | Coding net | Harness net | Four production roots net |
@@ -2966,7 +2966,7 @@ command now reuses the same path generator and synchronous first-match
 search with its original filesystem-root boundary and file predicate.
 Coding still selects the language server, ranks candidates and defines
 the LSP error messages. The original method references remain loadable.
-[Selector](../../../../src/loushang/coding/lsp/selector.py),
+[Selector](../../../../src/loushang/harness/workspace/process/_lsp_selector.py),
 [Workspace search](../../../../src/loushang/harness/workspace/paths.py) and
 [changelog consumer](../../../../src/loushang/harness/session/changelog.py).
 
@@ -11910,7 +11910,7 @@ while evaluating reuse of the existing compatible-record helper. A broader
 record consolidation needs the same evidence for each family before
 counting any source as removable.
 [Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
-[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
 
@@ -11970,7 +11970,7 @@ their type names, Product-typed fields, validation policy and wire schema
 bindings. The exclusive recovery, history and journal operations
 continue to go through their existing owners.
 [Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
-[Gated review](../../../../src/loushang/coding/package/product_worker_start_gate_recovery.py)
+[Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 
 On Linux, the same 197 targeted nodes had 196 passes and one existing
@@ -12309,8 +12309,8 @@ runtime closure both dispose through that same Supervisor. Coding retains
 its server definitions, error policy, Tool shape, result types and
 original binding and runtime entries.
 [Workspace session owner](../../../../src/loushang/harness/workspace/process/language_server_supervision.py)
-[Coding binding](../../../../src/loushang/coding/lsp/binding.py)
-[Coding runtime binding](../../../../src/loushang/coding/lsp/runtime.py)
+[Workspace LSP binding](../../../../src/loushang/harness/workspace/process/_lsp_binding.py)
+[Workspace runtime binding](../../../../src/loushang/harness/workspace/process/_lsp_runtime.py)
 
 The same 43 non-live Linux cases passed before and after `de6759b93`.
 They cover a real Workspace process launcher, Provider publication and
@@ -12616,7 +12616,7 @@ admission, historical proof checks, pinned handles, deletion and retry.
 Coding supplies the review schemas, receipt type and error policy.
 [Harness recovery inventory](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
 [Harness retirement commands](../../../../src/loushang/harness/package_product/_windows_worker_retirement.py)
-[Coding retirement profile](../../../../src/loushang/coding/package/product_worker_windows_stage_retirement.py)
+[Coding retirement profile](../../../../src/loushang/harness/package_product/_coding_windows_worker_retirement.py)
 
 The three special retirement forwarding modules and their historical root
 imports have exited. The two special error classes now resolve from the
@@ -13006,7 +13006,7 @@ recovery error mapping. The old Coding owner-record, enrollment, and seal
 forwards had only test callers. The tests now invoke the same coordinator
 operations used by the POSIX and Windows Worker preparation routes.
 [Harness Worker C5 settlement](../../../../src/loushang/harness/worker/product_activation.py)
-[Coding Resume admission](../../../../src/loushang/coding/package/product_worker_resume.py)
+[Harness Worker Resume settlement binding](../../../../src/loushang/harness/session/_worker_provider.py)
 
 The same 38 Linux cases passed at the frozen baseline `3e211f682` and
 after the change. They cover exact C5 membership, parent mismatch,
@@ -13184,7 +13184,7 @@ that use those locks and tables. The startup path namespaces and the
 public lifecycle declarations have the same values and signatures.
 [Package startup owner](../../../../src/loushang/harness/package_product/_legacy_runtime.py)
 [Session lease owner](../../../../src/loushang/harness/session/plugin_lifecycle/_owner_lease.py)
-[Coding lifecycle binding](../../../../src/loushang/coding/plugin_manager/lifecycle.py)
+[Coding lifecycle binding](../../../../src/loushang/harness/session/plugin_lifecycle/_coding_lifecycle.py)
 
 The same ten lease cases passed at the baseline and on the implementation,
 including last-owner release, concurrent replacement, unlock failure,

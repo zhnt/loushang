@@ -65,9 +65,6 @@ from loushang.harness.transcript._coding_resume_projection import _RESUME_RECORD
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
 )
-from loushang.harness.transcript.product_session import (
-    _ApplicationProductTranscriptSession,
-)
 from loushang.harness.transcript.session_factory import SessionFileFactory
 
 _RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
@@ -253,15 +250,7 @@ def _bind_owned_session_manager(
     ],
 ) -> type[SessionManager]:
     """Reference the runtime's factory, with non-mutating disk preview loaders."""
-    class ApplicationSessionManager(
-        _ApplicationProductTranscriptSession[
-            ResolvedRuntimeProfile, RuntimeProfileBinding
-        ],
-        SessionManager,
-    ):
-        pass
-
-    return ApplicationSessionManager._bind_owned_factories(factory, template=_FACTORY)
+    return SessionManager._bind_application_session_type(factory, template=_FACTORY)
 
 
 __all__ = ["SessionManager"]

@@ -4,7 +4,11 @@ import ast
 import re
 from pathlib import Path
 
-from tests.architecture._source_imports import resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    read_python_source,
+    resolved_imports,
+)
 
 BASELINE = Path(
     "docs/internals/architecture/harness/plugin/plugin-lifecycle-plc9c5-c50-baseline.md"
@@ -433,7 +437,7 @@ EXPECTED_DRILL_LEDGER = (
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _section(text: str, heading: str) -> str:
@@ -876,20 +880,18 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
     }
     worker = "loushang.harness.worker"
     optional_product_edges = {
+        HARNESS_ROOT / "package_product/_coding_product_state.py": {
+            f"{worker}.history._opt_in_store",
+            f"{worker}.history._opt_in_store.CodingWorkerOptInJournal",
+        },
         HARNESS_ROOT / "package_product/_application_runtime.py": {
             f"{worker}.package_candidate",
             f"{worker}.package_candidate.WorkerPackageCandidateV1",
             f"{worker}.product_activation",
             f"{worker}.product_activation.ProductWorkerActivationCoordinator",
         },
-        HARNESS_ROOT / "package_product/_coding_product_state.py": {
-            f"{worker}.history._opt_in_store",
-            f"{worker}.history._opt_in_store.CodingWorkerOptInJournal",
-        },
         HARNESS_ROOT / "package_product/_worker_history_access.py": {
-            f"{worker}.history._activation_store",
             f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
-            f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
             f"{worker}.history._receipt_store",
@@ -898,6 +900,9 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.history._receipts.CodingWorkerReceiptError",
             f"{worker}.history._receipts.CodingWorkerReceiptRecordV1",
             f"{worker}.history._receipts._CODING_RECEIPT_CODEC",
+            f"{worker}.history._receipts.WORKER_RECEIPT_JOURNAL_NAME",
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._windows_product_journals",
             f"{worker}.history._windows_product_journals.WindowsActivationStateJournal",
             f"{worker}.history._windows_product_journals.WindowsHistoryAccess",
@@ -905,12 +910,12 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.product_activation._ActivationStateStore",
         },
         HARNESS_ROOT / "package_product/_posix_worker_snapshots.py": {
-            f"{worker}._segmented_history",
-            f"{worker}._segmented_history.CodingWorkerSegmentedHistoryV1",
             f"{worker}.history._read_v2",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
-            f"{worker}.history._snapshot",
             f"{worker}.history._snapshot.CodingWorkerHistoryStreamSnapshotV1",
+            f"{worker}._segmented_history",
+            f"{worker}._segmented_history.CodingWorkerSegmentedHistoryV1",
+            f"{worker}.history._snapshot",
             f"{worker}.history._snapshot._SnapshotMethods",
             f"{worker}.history._snapshot_io",
             f"{worker}.history._snapshot_io.SnapshotHistory",
@@ -918,20 +923,20 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         HARNESS_ROOT / "package_product/_posix_worker_journals.py": {
             f"{worker}.contracts",
             f"{worker}.contracts.WorkerOperationError",
-            f"{worker}.history._activation_store",
             f"{worker}.history._activation_store.CodingProductWorkerActivationStateJournal",
-            f"{worker}.history._activation_store.SegmentedActivationJournal",
             f"{worker}.history._base_codec",
             f"{worker}.history._base_codec.history_journal_codec",
-            f"{worker}.history._read_v2",
-            f"{worker}.history._read_v2.RetainedHistoryReader",
             f"{worker}.history._read_v2._CODING_HISTORY_READER",
             f"{worker}.history._receipts",
             f"{worker}.history._receipts.CodingWorkerReceiptError",
+            f"{worker}.history._start_gate.CodingWorkerStartGateRecordV1",
+            f"{worker}.history._activation_store",
+            f"{worker}.history._activation_store.SegmentedActivationJournal",
+            f"{worker}.history._read_v2",
+            f"{worker}.history._read_v2.RetainedHistoryReader",
             f"{worker}.history._rooted_supervisor",
             f"{worker}.history._rooted_supervisor.RootedSupervisorJournal",
             f"{worker}.history._start_gate",
-            f"{worker}.history._start_gate.CodingWorkerStartGateRecordV1",
             f"{worker}.history._start_gate._StartGateRecordMethods",
             f"{worker}.history._start_gate_store",
             f"{worker}.history._start_gate_store.StartGateHistory",
@@ -1076,7 +1081,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
 
     coding_worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports_containing(path, "worker")
@@ -1131,7 +1136,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     # These Product bindings may drop their last direct Worker re-export.
     retired_package_consumers = {
         CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
     }
     assert (
@@ -1139,7 +1143,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     ) - optional_initial_seal - optional_retirement_proofs - retired_resume_consumer == {
         CODING_CANARY,
         CODING_ROOT / "package/product_preview.py",
-        CODING_ROOT / "cli/package_worker_native.py",
         CODING_ROOT / "package/product_runtime.py",
         CODING_ROOT / "package/product_worker_windows_crash_recovery.py",
         CODING_ROOT / "package/product_worker_windows_receipt.py",
@@ -1148,7 +1151,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_activation_history.py",
         CODING_ROOT / "package/product_worker_activation_base_v2.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
-        CODING_ROOT / "package/product_worker_history_retention.py",
         CODING_ROOT / "package/product_worker_registered_payload_repair.py",
         CODING_ROOT / "package/product_worker_registered_recovery.py",
         CODING_ROOT / "package/product_worker_payload.py",
@@ -1169,13 +1171,9 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
         CODING_ROOT / "package/product_worker_windows_launch_intent.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
-        CODING_ROOT / "package/product_worker_windows_history_sources.py",
-        CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_receipt_journal.py",
         CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
-        CODING_ROOT / "package/product_worker_windows_recovery_inventory.py",
         CODING_ROOT / "package/product_worker_windows_orphan_review.py",
-        CODING_ROOT / "package/product_worker_history_checkpoint.py",
         CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py",
         CODING_ROOT / "package/product_worker_history_cutover_v2.py",
         CODING_ROOT / "package/product_worker_history_deletion_v2.py",
@@ -1187,10 +1185,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_opt_in_base_v2.py",
         CODING_ROOT / "package/product_worker_receipt_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
-        CODING_ROOT / "package/product_worker_windows_checkpoint.py",
-        CODING_ROOT / "package/product_worker_history_preflight_v2.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
-        CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
     }
     hosting_consumers = {
         path
@@ -1214,7 +1209,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/coordinator.py",
         APPHOST_ROOT / "integrations/_foreground_client_control.py",
         CODING_APPHOST_CANARY,
-        CODING_ROOT / "cli/hosted_client.py",
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
@@ -1235,7 +1229,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     managed_edges = {
         APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
         APPHOST_ROOT / "integrations/_foreground_client_control.py": {
-            "contracts": {"ProcessLaunchRequest"},
             "runtime": {"create_process_host"},
         },
         APPHOST_ROOT / "local_application.py": {

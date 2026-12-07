@@ -21,6 +21,7 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
 )
+from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
@@ -162,6 +163,14 @@ class WorkerSymbolQueryProfile:
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} Provider Plugin ID is invalid")
         return f"plugin:{plugin_id}"
+
+    def provider(self, plugin_id: str, *, implementation_version: int) -> CapabilityBundleProvider:
+        """Describe the Provider governed by this same query-owner policy."""
+        return CapabilityBundleProvider.for_definition(
+            self.definition, provider_id=self.provider_id,
+            implementation_version=implementation_version,
+            source_id=self.provider_source_id(plugin_id), selection_rule=self.selection_rule,
+        )
 
     def owner_authority(self) -> CapabilityProviderOwnerAuthority:
         return CapabilityProviderOwnerAuthority(

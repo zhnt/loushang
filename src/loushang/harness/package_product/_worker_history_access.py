@@ -29,6 +29,7 @@ from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
     _CODING_RECEIPT_CODEC,
+    WORKER_RECEIPT_JOURNAL_NAME,
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
 )
@@ -101,6 +102,21 @@ def bind_windows_product_worker_journal(
     """Bind a native journal to its exact Product state path and scope."""
     return create(
         product.state_root / name, scope_id=product.policy.project_scope_id
+    )
+
+
+def open_posix_product_worker_receipt_history(
+    product: PosixLocalWheelProductSessionOwner,
+    *,
+    create: Callable[..., _JournalT],
+    product_label: str,
+) -> _JournalT:
+    """Open the receipt reader against the original Product state and GC authority."""
+    if not isinstance(product, PosixLocalWheelProductSessionOwner):
+        raise TypeError(f"{product_label} Product owner is required")
+    return create(
+        product.state_root / WORKER_RECEIPT_JOURNAL_NAME,
+        access=PosixProductWorkerHistoryAccess(product),
     )
 
 

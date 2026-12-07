@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal as Literal
 
 from loushang.harness.package_product._backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
@@ -46,6 +47,9 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     compatibility_record,
 )
 from loushang.harness.sdk_surface import _restore_identity
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._activation import (
     CodingProductWorkerRetainedAttemptV1,
@@ -123,6 +127,15 @@ class CodingWindowsWorkerOrphanRuntimeReviewV1(_WindowsOrphanRuntimeReviewMethod
     attempt: CodingWindowsWorkerRecoveryAttemptV1 | None
     receipt_record: CodingWorkerReceiptRecordV1 | None
     native_job_absent: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsWorkerLiveCleanupReviewV1:
+    """One live-runtime read; no field grants cleanup or Package GC."""
+
+    runtime: CodingWindowsWorkerOrphanRuntimeReviewV1
+    native: WindowsWorkerProvisioningAttemptV1 | None
+    activation: CodingProductWorkerRetainedAttemptV1 | None
 
 
 class CodingWindowsWorkerCrashCleanupReviewError(WorkerOperationError):
@@ -213,6 +226,7 @@ _restore_identity(
 
 
 for _crash_export, _legacy_module in (
+    (CodingWindowsWorkerLiveCleanupReviewV1, "cleanup_evidence"),
     (CodingWindowsWorkerCrashCleanupReviewError, "crash_cleanup_review"),
     (CodingWindowsWorkerCrashCleanupReviewV1, "crash_cleanup_review"),
     (CodingWindowsWorkerCrashLeaseRepairReviewV1, "crash_lease_repair"),
@@ -276,3 +290,8 @@ def bind_coding_windows_payload(
         ),
         stale_message="Coding Windows Product Worker selection changed",
     )
+
+
+require_coding_windows_worker_current_attempt = _RECOVERY_ADMISSION.require_current
+require_coding_windows_worker_native_release_attempt = _RECOVERY_ADMISSION.require_native_release
+require_coding_windows_worker_terminal_cleanup_attempt = _RECOVERY_ADMISSION.require_terminal_cleanup

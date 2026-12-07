@@ -2,10 +2,27 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING
 
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+    _execution_port_selector,
+)
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
 from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    CodingHostedSessionV1,
     _ExecutionSessionServiceAdapter,
+    _ForegroundExecutionPublication,
+)
+from loushang.apphost.integrations.session_control import (
+    HostedResumeSubjectControl as HostedResumeSubjectControl,
+)
+from loushang.apphost.integrations.session_control import (
+    HostedResumeSubjectScope as HostedResumeSubjectScope,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedGoalInvocation as _HostedGoalInvocation,
@@ -16,37 +33,30 @@ from loushang.apphost.integrations.session_control import (
 from loushang.apphost.integrations.session_control import (
     _HostedMethodPrompt as _HostedMethodPrompt,
 )
+from loushang.apphost.integrations.session_control import (
+    _require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
+)
+from loushang.apphost.integrations.session_control import (
+    current_coding_hosted_resume_subject as current_coding_hosted_resume_subject,
+)
+from loushang.apphost.integrations.session_control import (
+    current_coding_hosted_resume_submission_id as current_coding_hosted_resume_submission_id,
+)
 from loushang.apphost.integrations.session_product import (
     _owns_execution_projection as _owns_execution_projection,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
-from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+from loushang.appservice.execution_service import (
+    HostedExecutionServiceBindingV1,
+)
 
-from ._execution_work import (
-    HostedResumeSubjectControl as HostedResumeSubjectControl,
-)
-from ._execution_work import (
-    HostedResumeSubjectScope as HostedResumeSubjectScope,
-)
-from ._execution_work import (
-    _require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
-)
-from ._execution_work import (
-    current_coding_hosted_resume_subject as current_coding_hosted_resume_subject,
-)
-from ._execution_work import (
-    current_coding_hosted_resume_submission_id as current_coding_hosted_resume_submission_id,
-)
 from ._session_commands import CodingHostedSessionCommands
 from .execution_goal import _HostedExecutionGoal
 from .resume import CodingDeferredHostedSessionV1
-from .service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
-    CodingHostedSessionV1,
-    CodingHostedSnapshotProjectionV1,
-)
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
+
+if TYPE_CHECKING:
+    from .application import _LeasedCodingHostedBinding
 
 
 class CodingHostedExecutionSessionV1(
@@ -89,8 +99,7 @@ class CodingHostedExecutionSessionV1(
         active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
         return CodingHostedSessionCommands(active._session) if active is not None else None
 
-def _select_coding_execution_port(port: object) -> CodingHostedExecutionSessionV1 | None:
-    return port if isinstance(port, CodingHostedExecutionSessionV1) else None
+_select_coding_execution_port = _execution_port_selector(CodingHostedExecutionSessionV1)
 
 
 def create_coding_execution_service_binding(
@@ -98,26 +107,20 @@ def create_coding_execution_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(),
 ) -> HostedExecutionServiceBindingV1:
     """Explicit composition selection; create a fresh value per application instance."""
-    return HostedExecutionServiceBindingV1._for_profile(
+    return _bind_hosted_execution_profile(
         application_id, _select_coding_execution_port,
         service_instance_id=service_instance_id, limits=limits,
     )
 
 
-def create_leased_coding_execution_session(
-    binding: object, owner: CodingHostedSessionBindingV1,
-) -> CodingHostedSessionV1:
-    if type(binding) is CodingHostedHistoryBindingV1:
-        return CodingHostedSessionV1(owner, execution_submission=True)
-    if type(binding) not in {
-        CodingRealHostedSessionV1,
-        CodingDeferredHostedSessionV1,
-    }:
-        raise TypeError("execution requires a Coding Product Session")
-    return CodingHostedExecutionSessionV1(
-        cast(CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1, binding),
-        owner=owner,
-    )
+_EXECUTION_PUBLICATION: _ForegroundExecutionPublication[
+    _LeasedCodingHostedBinding
+] = _ForegroundExecutionPublication(
+    history_type=CodingHostedHistoryBindingV1,
+    execution_types=(CodingRealHostedSessionV1, CodingDeferredHostedSessionV1),
+    publish_history=lambda owner: CodingHostedSessionV1(owner, execution_submission=True),
+    publish_execution=CodingHostedExecutionSessionV1,
+)
 
 
 __all__ = ["CodingHostedExecutionSessionV1"]

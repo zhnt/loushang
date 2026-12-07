@@ -4,16 +4,22 @@ from __future__ import annotations
 
 from typing import cast
 
-from loushang.apphost.integrations.session_control import _HostedFixedMethodExecution
+from loushang.apphost.integrations._foreground_application import (
+    _bind_hosted_execution_profile,
+)
+from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    MethodInvocation,
+    MethodPrompt,
+    _HostedFixedMethodExecution,
+)
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.harnesswork import CODING_WORK_PROFILE
 from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
-from loushang.coding.hosted._method_work import MethodInvocation, MethodPrompt
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
-from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
 
@@ -42,10 +48,7 @@ def create_coding_method_service_binding(
     limits: ExecutionLimitsV1 = ExecutionLimitsV1(active=1, submissions=8),
 ) -> HostedExecutionServiceBindingV1:
     """Fixed-Method SDK profile; default prompt services are unaffected."""
-    def select(port):  # type: ignore[no-untyped-def]
-        return port if isinstance(port, CodingHostedMethodSessionV1) else None
-
-    return HostedExecutionServiceBindingV1._for_profile(
-        application_id, select, service_instance_id=service_instance_id,
-        limits=limits, select_work_port=select,
+    return _bind_hosted_execution_profile(
+        application_id, CodingHostedMethodSessionV1, service_instance_id=service_instance_id,
+        limits=limits, scoped_work="method",
     )

@@ -4,7 +4,12 @@ import ast
 import json
 from pathlib import Path
 
-from tests.architecture._source_imports import imported_modules, resolved_imports
+from tests.architecture._source_imports import (
+    coding_package_sources,
+    imported_modules,
+    read_python_source,
+    resolved_imports,
+)
 
 CANARY = Path('src/loushang/coding/hosted/_worker_canary.py')
 CANARY_LIFECYCLE = Path("src/loushang/harness/worker/_product_attempt_lifecycle.py")
@@ -15,9 +20,6 @@ WORKER_ROOT = Path("src/loushang/harness/worker")
 HOSTING_ROOT = Path("src/loushang/hosting")
 PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_runtime.py": {
-        "loushang.harness.worker.history._opt_in_store",
-    },
-    CODING_ROOT / "cli/package_worker_native.py": {
         "loushang.harness.worker.history._opt_in_store",
     },
     # Retained Product inputs use bounded history types at their existing entry points.
@@ -31,12 +33,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_receipt.py": {
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._windows_record_journals",
-    },
-    CODING_ROOT / "package/product_worker_windows_history_sources.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
-    CODING_ROOT / "package/product_worker_windows_gc_history.py": {
-        "loushang.harness.worker.history._windows_sources",
     },
     CODING_ROOT / "package/product_worker_policy.py": {
         "loushang.harness.worker.contracts",
@@ -62,15 +58,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._activation_base",
     },
     CODING_ROOT / "package/product_worker_activation_history.py": {
-        "loushang.harness.worker.history._activation",
-    },
-    CODING_ROOT / "package/product_worker_history_retention.py": {
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.history._retention",
-        "loushang.harness.worker.history._snapshot",
-        "loushang.harness.worker.history._start_gate",
-        "loushang.harness.worker.journal",
         "loushang.harness.worker.history._activation",
     },
     CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
@@ -175,23 +162,8 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._windows_record_journals",
     },
-    CODING_ROOT / "package/product_worker_windows_recovery_inventory.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation",
-        "loushang.harness.worker.history._opt_in",
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.journal",
-    },
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
-    },
-    CODING_ROOT / "package/product_worker_history_checkpoint.py": {
-        "loushang.harness.worker.history._anchor",
-        "loushang.harness.worker.history._checkpoint",
-        "loushang.harness.worker.history._checkpoint_commands",
-        "loushang.harness.worker.history._checkpoint_history",
-        "loushang.harness.worker.history._snapshot",
     },
     CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py": {
         "loushang.harness.worker.history._anchor",
@@ -237,22 +209,8 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_start_gate_base_v2.py": {
         "loushang.harness.worker.history._start_gate",
     },
-    CODING_ROOT / "package/product_worker_windows_checkpoint.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
-    CODING_ROOT / "package/product_worker_history_preflight_v2.py": {
-        "loushang.harness.worker.contracts",
-        "loushang.harness.worker.history._cutover",
-        "loushang.harness.worker.history._prepared",
-        "loushang.harness.worker.history._publication",
-        "loushang.harness.worker.history._read_v2",
-    },
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-        "loushang.harness.worker.history._activation",
     },
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")
@@ -305,7 +263,7 @@ C54_CASES = {
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    return read_python_source(path)
 
 
 def _imports(path: Path) -> set[str]:
@@ -385,7 +343,7 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     assert source.count("def bind_coding_product_worker_canary(") == 1
     worker_consumers = {
         path
-        for path in CODING_ROOT.rglob("*.py")
+        for path in coding_package_sources(CODING_ROOT)
         if any(
             imported.startswith("loushang.harness.worker")
             for imported in _imports(path)
@@ -441,7 +399,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
     retired_resume_consumer = {CODING_ROOT / "resume/continuation.py"}
     retired_package_consumers = {
         CODING_ROOT / "package/product_worker_supervisor_journal.py",
-        CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
     }
     assert (
@@ -469,7 +426,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
-        "product_worker_windows_recovery_inventory.py": ("_windows_semantic_contracts", "_RecoveryFacts"),
     }
     # Released delegates may drop specific imports transferred to the original owners.
     retired_dependencies = {
@@ -492,14 +448,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         },
         "product_worker_supervisor_journal.py": {
             "loushang.harness.worker.history._rooted_supervisor",
-        },
-        "product_worker_windows_gc_history.py": {
-            "loushang.harness.worker.history._windows_sources",
-        },
-        "product_worker_windows_recovery_inventory.py": {
-            "loushang.harness.worker._windows_provisioning_journal",
-            "loushang.harness.worker.activation_state_journal",
-            "loushang.harness.worker.journal",
         },
         "product_worker_windows_provisioning_base.py": {
             "loushang.harness.worker._windows_provisioning_journal",
@@ -666,7 +614,7 @@ def test_c54_health_precedes_domain_publication_and_ambiguity_is_reclaimed() -> 
 
 
 def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
-    assert _literal_collection(CANARY, "_ROLLBACK_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_ROLLBACK_STEPS") == (
         "R1-LATCH-FUTURE",
         "R2-FENCE-ATTEMPTS",
         "R3-REVOKE-DRAIN",
@@ -675,7 +623,7 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
         "R6-SETTLE-READINESS",
         "R7-ISSUE-CURRENT",
     )
-    assert _literal_collection(CANARY, "_RECOVERY_STEPS") == (
+    assert _literal_collection(CANARY_LIFECYCLE, "_RECOVERY_STEPS") == (
         "V1-PRIOR-ABSENT",
         "V2-EXACT-REAPED",
         "V3-SAMEBOOT-UNKNOWN",
@@ -699,12 +647,7 @@ def test_c54_rollback_recovery_and_no_fallback_are_fixed() -> None:
     )
     assert "current_owner.start" not in rollback
     recover = _class_method_source(CANARY_LIFECYCLE, "_ProductWorkerAttemptLifecycle", "recover")
-    assert (
-        "steps != self._expected_recovery_steps()" in recover
-        and "return _RECOVERY_STEPS" in _class_method_source(
-            CANARY, "CodingProductWorkerCanary", "_expected_recovery_steps"
-        )
-    )
+    assert "steps != _RECOVERY_STEPS" in recover
     assert (
         'self._lifecycle_code("worker_recovery_incomplete")' in recover
         and 'return "coding_" + reason' in _class_method_source(

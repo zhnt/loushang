@@ -6,51 +6,37 @@ The managed child still owns durable handoff and every shutdown phase.
 
 from __future__ import annotations
 
-from dataclasses import field
-from pathlib import Path
+from collections.abc import Callable
+from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1 as CodingManagedApplicationLaunchV1,
+)
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedLocalLaunchV1 as CodingManagedLocalLaunchV1,
+)
+from loushang.apphost.integrations._coding_launch import (
+    create_coding_managed_local_launch as create_coding_managed_local_launch,
+)
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
-    _LocalLaunchFields,
-    _prepare_managed_local_launch,
-    _validate_managed_local_launch,
 )
-from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.appserver.local_record import (
-    LocalConnectionRecordV1,
-    LocalRecordScopeV1,
+    LocalConnectionRecordV1 as LocalConnectionRecordV1,
 )
-from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
+from loushang.appservice.managed_mux import (
+    ManagedMuxServiceBindingV1 as ManagedMuxServiceBindingV1,
+)
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.local import CodingLocalCommandV1
 from loushang.coding.hosted.managed.bootstrap import (
-    CodingManagedApplicationLaunchV1,
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
-from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.tools.core import ToolDefinition
-
-
-@compatibility_record
-class CodingManagedLocalLaunchV1(_LocalLaunchFields):
-    application: CodingManagedApplicationLaunchV1
-    app_tunnel: LocalConnectionRecordV1 | None = field(default=None, repr=False, kw_only=True)
-    instance_id: str | None = field(default=None, kw_only=True)
-    managed_mux: ManagedMuxServiceBindingV1 | None = field(default=None, repr=False, kw_only=True)
-
-    def __post_init__(self) -> None:
-        _validate_managed_local_launch(
-            self, application_type=CodingManagedApplicationLaunchV1, product_id="coding",
-        )
-
-    @property
-    def scopes(self) -> tuple[LocalRecordScopeV1, ...]:
-        # Workspace scopes are learned after authenticating the Host.
-        return ()
 
 
 class CodingManagedLocalCommandV1(CodingLocalCommandV1):
@@ -76,37 +62,9 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
 
     _uses_managed_launch = True
 
-    def _create_attempt(
-        self, launch: _LocalLaunchFacts, *, model: Model | ModelSelection | None,
-        stream_fn: StreamFn | None, tools: list[ToolDefinition] | None,
-    ) -> CodingHostedContinuityAttemptV1:
-        assert type(launch) is CodingManagedLocalLaunchV1
-        return create_coding_managed_attempt(
-            launch.application, model=model, stream_fn=stream_fn, tools=tools,
-            session_discovery=launch.session_discovery,
-            managed_mux=launch.managed_mux,
-            output_capture_factory=self._output_capture_factory,
-            package_product_runtime_factory_for_session=(
-                self._package_product_runtime_factory_for_session
-            ),
-        )
-
-
-def create_coding_managed_local_launch(
-    invocation: ManagedChildInvocationV1, *, session_root: Path,
-    application_id: str, endpoint: str, session_discovery: bool = False,
-    store_state_root: Path | None = None,
-    managed_mux: ManagedMuxServiceBindingV1 | None = None,
-) -> CodingManagedLocalLaunchV1:
-    """Derive neutral deployment paths; keep canonical Session selection Coding-owned."""
-    return _prepare_managed_local_launch(
-        invocation, product_id="coding", application_id=application_id, endpoint=endpoint,
-        session_root=session_root, session_discovery=session_discovery,
-        store_state_root=store_state_root,
-        managed_mux=managed_mux,
-        make_application=CodingManagedApplicationLaunchV1,
-        make_local_launch=CodingManagedLocalLaunchV1,
-    )
+    @staticmethod
+    def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:
+        return create_coding_managed_attempt
 
 
 __all__ = ["CodingManagedLocalLaunchV1", "CodingManagedLocalCommandV1", "create_coding_managed_local_launch"]

@@ -284,6 +284,24 @@ class ProductTranscriptSession(
         raise NotImplementedError("Product transcript sessions must bind a factory")
 
     @classmethod
+    def _bind_application_session_type(
+        cls,
+        factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+        *,
+        template: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> type[Self]:
+        """Give one application its owned Writer and transient transcript factories."""
+        application_type = cast(
+            "type[_ApplicationProductTranscriptSession[BindingInputT, ProductBindingT]]",
+            type(
+                "ApplicationSessionManager",
+                (_ApplicationProductTranscriptSession, cls),
+                {"__module__": cls.__module__},
+            ),
+        )
+        return cast(type[Self], application_type._bind_owned_factories(factory, template=template))
+
+    @classmethod
     def _factory_for_persistence(
         cls, persist: bool,
     ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:

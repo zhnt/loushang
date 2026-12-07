@@ -62,6 +62,7 @@ from loushang.harness.session.transcript_lifecycle import (
 )
 from loushang.harness.transcript import ProductTranscriptSession
 from loushang.harness.transcript.session_catalog import (
+    read_transcript_history_or_recent,
     session_file_authority_fingerprint,
 )
 
@@ -852,6 +853,72 @@ _RESUME_HISTORY_VIEW_SCOPE: ContextVar[_ResumeHistoryViewScope | None] = Context
 )
 
 
+_HistorySnapshotT = TypeVar("_HistorySnapshotT", bound=_SessionHistoryPreview)
+_RecentHistoryPageT = TypeVar("_RecentHistoryPageT", bound=_SessionHistoryPreview)
+DEFAULT_SESSION_RESUME_HISTORY_BYTES = 64 * 1024 * 1024
+
+
+class _ConfiguredResumeHistory(Generic[_HistorySnapshotT, _RecentHistoryPageT]):
+    """Read bounded transcript history through the existing runtime's read owner."""
+
+    _resume_view_label: ClassVar[str]
+    _resume_history_maximum_bytes: ClassVar[int] = DEFAULT_SESSION_RESUME_HISTORY_BYTES
+    _read_resume_snapshot: _ResumeSnapshotReader[_HistorySnapshotT]
+    _read_resume_recent_page: _ResumeRecentPageReader[_RecentHistoryPageT]
+
+    if TYPE_CHECKING:
+        async def _preview_session_history_data(
+            self,
+            session_id: str | Path,
+            reader: Callable[[ResolvedDiscoveredSessionFile], HistoryPreviewT],
+            *,
+            byte_budget: int,
+            maximum_budget: int,
+            invalid_budget: str,
+        ) -> HistoryPreviewT: ...
+
+    async def preview_resume_history(
+        self,
+        session_id: str | Path,
+        *,
+        max_bytes: int = DEFAULT_SESSION_RESUME_HISTORY_BYTES,
+        selected_leaf_id: str | None = None,
+    ) -> _HistorySnapshotT:
+        """Read a verified selected path while the runtime retains unsettled reads."""
+        reader = self._read_resume_snapshot
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(
+                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+                expected_source_fingerprint=source.authority_fingerprint,
+            ),
+            byte_budget=max_bytes,
+            maximum_budget=self._resume_history_maximum_bytes,
+            invalid_budget=f"invalid {self._resume_view_label} history byte budget",
+        )
+
+    async def preview_resume_startup(
+        self, session_id: str | Path,
+    ) -> _HistorySnapshotT | _RecentHistoryPageT:
+        """Fall back to a display-only tail only when the selected path is oversized."""
+        return await read_transcript_history_or_recent(
+            lambda: self.preview_resume_history(session_id),
+            lambda: self.preview_resume_recent_page(session_id),
+        )
+
+    async def preview_resume_recent_page(
+        self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
+    ) -> _RecentHistoryPageT:
+        """Read bounded head and tail data without admitting a writable transcript."""
+        reader = self._read_resume_recent_page
+        return await self._preview_session_history_data(
+            session_id,
+            lambda source: reader(source.path, segment_bytes=segment_bytes),
+            byte_budget=segment_bytes, maximum_budget=1024 * 1024,
+            invalid_budget=f"invalid {self._resume_view_label} history segment budget",
+        )
+
+
 class AgentProductSessionRuntime(
     ProductSessionRuntime[SessionT, TranscriptT, str],
     Generic[SessionT, TranscriptT],
@@ -919,25 +986,33 @@ class AgentProductSessionRuntime(
         if current_session is not None:
             prepare_current_agent_session(current_session, self)
 
-    def _bind_application_transcript(
+    def _initialize_application_runtime(
         self,
         *,
         product_id: str,
         product_label: str,
+        session_dir: Path,
+        session_factory: Callable[..., SessionT],
         persist: bool,
+        new_session_header_metadata: Mapping[str, JSONValue] | None,
+        diagnostics_service: DiagnosticsService | None,
+        auto_refresh_session_index: bool,
+        session_index_refresh_interval: float,
+        session_index_flush_delay: float,
         materialize_new_transcript: bool,
         owned_transcripts: bool,
         enroll_legacy_shared_store: bool,
         store_state_root: Path | None,
         current_session: SessionT | None,
         legacy_manager: type[TranscriptT],
-        transcript_template: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
-        bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
         product_selection: _SessionRuntimeSelectionOwner | None,
         product_selection_type: type[_SessionRuntimeSelectionOwner],
         start_planning: Callable[[], None],
-    ) -> type[TranscriptT]:
-        """Admit transcript and Product owners for this runtime's ordered shutdown."""
+    ) -> None:
+        """Initialize the admitted transcript, planning and child-session lifecycle."""
+        from loushang.harness.session.multiagent import (
+            compose_multiagent_before_release,
+        )
         from loushang.harness.transcript.session_factory import (
             AgentTranscriptSessionFactory,
         )
@@ -955,21 +1030,42 @@ class AgentProductSessionRuntime(
         )
         if product_selection is not None and not isinstance(product_selection, product_selection_type):
             raise TypeError(f"{product_label} Product owner selection is invalid")
+        transcript_template = legacy_manager._session_factory() if owned_transcripts else None
         factory = (
             transcript_template._for_layout(
                 owned_product_id=product_id,
                 store_state_root=store_state_root,
                 enroll_legacy_shared_store=enroll_legacy_shared_store,
             )
-            if owned_transcripts else None
+            if transcript_template is not None else None
         )
         self._owned_transcript_factory = factory
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()
         start_planning()
-        if self._owned_transcript_factory is None:
-            return legacy_manager
-        return bind_owned_manager(self._owned_transcript_factory)
+        transcript_type = legacy_manager
+        if self._owned_transcript_factory is not None:
+            assert transcript_template is not None
+            transcript_type = legacy_manager._bind_application_session_type(
+                self._owned_transcript_factory, template=transcript_template,
+            )
+        AgentProductSessionRuntime.__init__(
+            self,
+            transcript_session_type=transcript_type,
+            session_dir=session_dir,
+            session_factory=session_factory,
+            persist=persist,
+            materialize_new_transcript=materialize_new_transcript,
+            new_session_header_metadata=new_session_header_metadata,
+            current_session=current_session,
+            diagnostics_service=diagnostics_service,
+            before_release=compose_multiagent_before_release(
+                resolve_runtime=lambda session: getattr(session, "multiagent_runtime", None),
+            ),
+            auto_refresh_session_index=auto_refresh_session_index,
+            session_index_refresh_interval=session_index_refresh_interval,
+            session_index_flush_delay=session_index_flush_delay,
+        )
 
     async def _dispose_session_runtime_dependencies(
         self,
@@ -1488,39 +1584,6 @@ class AgentProductSessionRuntime(
         ):
             raise ValueError(f"{error_prefix}_stale")
         return history
-
-    async def _preview_resume_snapshot(
-        self,
-        session_id: str | Path,
-        reader: _ResumeSnapshotReader[HistoryPreviewT],
-        *,
-        max_bytes: int,
-        maximum_budget: int,
-        selected_leaf_id: str | None,
-    ) -> HistoryPreviewT:
-        return await self._preview_session_history_data(
-            session_id,
-            lambda source: reader(
-                source.path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-                expected_source_fingerprint=source.authority_fingerprint,
-            ),
-            byte_budget=max_bytes, maximum_budget=maximum_budget,
-            invalid_budget=f"invalid {self._resume_view_label} history byte budget",
-        )
-
-    async def _preview_resume_recent_page(
-        self,
-        session_id: str | Path,
-        reader: _ResumeRecentPageReader[HistoryPreviewT],
-        *,
-        segment_bytes: int,
-    ) -> HistoryPreviewT:
-        return await self._preview_session_history_data(
-            session_id,
-            lambda source: reader(source.path, segment_bytes=segment_bytes),
-            byte_budget=segment_bytes, maximum_budget=1024 * 1024,
-            invalid_budget=f"invalid {self._resume_view_label} history segment budget",
-        )
 
     async def _drain_session_history_reads(self) -> None:
         cancellation: asyncio.CancelledError | None = None

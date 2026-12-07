@@ -192,6 +192,7 @@ from loushang.harness.session.model_selection import (
     iter_available_model_details,
     model_choice_data_from_details,
 )
+from loushang.harness.transcript._coding_resume_attempt import CodingActivationAttemptV1
 from loushang.harness.transcript._coding_resume_input_lookup import (
     CodingResumeInputLookupQueryV1,
     CodingResumeInputLookupResultV1,
@@ -223,6 +224,10 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.agent_product_runtime import (
+        _SessionPlanningConfiguration,
+        _SessionPlanningSlot,
+    )
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
@@ -1470,6 +1475,25 @@ def _require_execution_close_owner(
         raise ValueError("execution close owner must own the exact Product binding")
 
 
+@dataclass(frozen=True, slots=True)
+class _ForegroundExecutionPublication(Generic[LeasedBindingT]):
+    """Publish the port appropriate to the Session held by the profile lease."""
+
+    history_type: type[object]
+    execution_types: tuple[type[object], ...]
+    publish_history: Callable[[LeasedBindingT], HostedSessionPortV1]
+    publish_execution: Callable[..., HostedSessionPortV1]
+
+    def publish(
+        self, binding: object, owner: LeasedBindingT, *, product_label: str,
+    ) -> HostedSessionPortV1:
+        if type(binding) is self.history_type:
+            return self.publish_history(owner)
+        if type(binding) not in self.execution_types:
+            raise TypeError(f"execution requires a {product_label} Product Session")
+        return self.publish_execution(binding, owner=owner)
+
+
 class _ForegroundSessionResolver(Generic[LeasedBindingT]):
     """Admit, attach and publish a foreground binding under one AppHost owner."""
 
@@ -1506,7 +1530,7 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         load_scoped_work: Callable[
             [Literal["Goal", "Method"]], tuple[type[object], Callable[..., HostedSessionPortV1]]
         ],
-        load_execution: Callable[[], Callable[[LeasedBindingT], HostedSessionPortV1]],
+        load_execution: Callable[[], _ForegroundExecutionPublication[LeasedBindingT]],
         managed_resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
     ) -> None:
         from loushang.apphost.runtime import AppHostRuntimeV1
@@ -1583,10 +1607,12 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
                     raise TypeError(f"hosted {kind} requires a fresh {self._product_label} Session")
                 return publish_work(binding, configuration, owner=owner)
             if self._load_execution is not None:
-                publish = self._load_execution()
+                publication = self._load_execution()
                 if self._managed_selection:
                     self._seal_managed_execution(owner, request)
-                return publish(owner)
+                return publication.publish(
+                    owner._binding, owner, product_label=self._product_label,
+                )
             return self._publish_session(owner)
 
     @asynccontextmanager
@@ -2784,6 +2810,86 @@ def read_hosted_interactive_goal_recovery(
     return result
 
 
+
+class CodingExecutionWorkV1(_HostedPromptExecutionWork):
+    """Retain the Coding work type for ordinary prompts and Method steps."""
+
+
+class _StepFailed(RuntimeError):
+    pass
+
+
+class MethodInvocation(_HostedMethodInvocation):
+    _step_type = CodingExecutionWorkV1
+    _step_failure = _StepFailed
+
+
+class MethodPrompt(_HostedMethodPrompt):
+    """Keep the original Method prompt adapter type."""
+
+
+HostedResumeSubjectScope = ScopedAppServicePortV1
+HostedResumeSubjectControl = SessionSnapshotRequestV1
+
+
+def current_coding_hosted_resume_subject() -> tuple[
+    HostedResumeSubjectScope, HostedResumeSubjectControl, str,
+]:
+    """Borrow the original scope captured by native execution admission.
+
+    This observation neither reserves execution nor confirms permissions. The
+    caller still binds exact Approval and rechecks the original owner before
+    Resume mutation, publication and transport.
+    """
+
+    return ScopedAppServicePortV1.current_resume_subject()
+
+
+def current_coding_hosted_resume_submission_id() -> str | None:
+    """Read the initiating stable ID; legacy Ack submissions have no such ID."""
+
+    return ScopedAppServicePortV1.current_resume_submission_id()
+
+
+def _require_current_coding_hosted_resume_subject(
+    attempt: CodingActivationAttemptV1,
+    scope: HostedResumeSubjectScope | None,
+    control: HostedResumeSubjectControl | None,
+) -> None:
+    if type(scope) is not ScopedAppServicePortV1 or type(control) is not SessionSnapshotRequestV1:
+        raise TypeError("Coding Resume requires the original Hosted subject owner and control")
+    scope.require_current_resume_subject(
+        control, attempt.subject_digest, expected_session_id=attempt.session_id,
+    )
+
+
+require_current_coding_hosted_resume_subject = _require_current_coding_hosted_resume_subject
+
+
+def read_interactive_goal_recovery(directory: Path, session_id: str) -> InteractiveGoalRecoveryV1:
+    from loushang.harnesswork.integrations.goal_store import _GOAL_STORE_OWNER_ID
+
+    return read_hosted_interactive_goal_recovery(
+        directory, session_id, owner_id=_GOAL_STORE_OWNER_ID, max_bytes=64 * 1024 * 1024,
+    )
+
+
+_execution_sdk_seen: set[int] = set()
+for _execution_entry, _execution_module in (
+    (CodingExecutionWorkV1, "_hosted_execution_work"),
+    (current_coding_hosted_resume_subject, "_hosted_execution_work"),
+    (current_coding_hosted_resume_submission_id, "_hosted_execution_work"),
+    (_require_current_coding_hosted_resume_subject, "_hosted_execution_work"),
+    (MethodInvocation, "_hosted_method_work"),
+    (MethodPrompt, "_hosted_method_work"),
+    (_StepFailed, "_hosted_method_work"),
+    (read_interactive_goal_recovery, "appservice_adapter"),
+):
+    _restore_identity(
+        _execution_entry, __name__, f"loushang.coding.{_execution_module}", _execution_sdk_seen,
+    )
+
+
 _HostedWriterT = TypeVar(
     "_HostedWriterT", bound="_ResumeContinuationTranscript[Any, Any, Any, Any, Any]",
 )
@@ -3285,9 +3391,23 @@ class _HostedActiveExecution(Protocol):
     ) -> ExecutionWorkV1: ...
 
 
+@dataclass(frozen=True, slots=True)
+class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT]):
+    """Product hooks used by the original AppHost first-input transaction."""
+
+    prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
+    select_plugins: Callable[..., tuple[Path, tuple[object, ...]]]
+    prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
+    project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT]
+    build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT]
+
+
 class _HostedDeferredSession(
     _HostedDeferredPresentation[SnapshotT, EventT],
-    Generic[SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT],
+    Generic[
+        SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT,
+        _HostedResumeSessionT, _HostedResumeResultT,
+    ],
 ):
     """Keep detached presentation, planning and the live control in one binding."""
 
@@ -3307,8 +3427,17 @@ class _HostedDeferredSession(
         active_model: Callable[[_HostedBindingT], Model | None],
         read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
+        planning_slot: Callable[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]],
+        planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]],
+        read_composition: Callable[[], object],
+        planning_subject_namespace: str,
+        recovery_error: Callable[[str], RuntimeError],
     ) -> None:
-        """Bind presentation, approval and control to the same detached source."""
+        """Bind presentation, planning and control to the same detached source."""
+        from loushang.harness.session.agent_product_runtime import (
+            DetachedResumePlanning,
+        )
+
         self._source = source
         self.identity = source.record.identity
         self._services = services
@@ -3331,6 +3460,21 @@ class _HostedDeferredSession(
             closed_message=closed_message, invalid_activation=invalid_activation,
         )
 
+        self._planning = DetachedResumePlanning(
+            slot_factory=planning_slot,
+            require_source=lambda: self._source.require_current_source(),
+            read_history=lambda: self._source.history,
+            read_policy=self._resume_policy,
+            configuration=lambda policy: planning_configuration(
+                current_composition=read_composition(),
+                workspace_root=self._workspace,
+                resource_loader=self._services.resource_loader,
+                subject_digest=partial(self._control.plan_subject_digest, planning_subject_namespace),
+                policy_digest=lambda: policy.configuration_fingerprint(),
+            ),
+            recovery_error=recovery_error,
+        )
+
     async def start_background_planning(self) -> None:
         await self._planning.start(
             project_cwd=lambda: (
@@ -3341,12 +3485,11 @@ class _HostedDeferredSession(
             ),
         )
 
-    if TYPE_CHECKING:
-        async def activate(
-            self, text: str, *, scope: ScopedAppServicePortV1, subject_control: SessionSnapshotRequestV1,
-            subject_digest: str, submission_id: str, images: list[ImagePart] | None = None,
-            input_metadata: Mapping[str, JSONValue] | None = None,
-        ) -> _PublishedResumeInput[_ResumeContinuationSession[Any]]: ...
+    @staticmethod
+    def _load_resume_activation() -> _HostedResumeActivation[
+        _HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT,
+    ]:
+        raise NotImplementedError
 
     def _resume_policy(self) -> NativeResumePolicy:
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -3356,7 +3499,7 @@ class _HostedDeferredSession(
             raise self._control._invalid_activation()
         return cast("NativeResumePolicy", policy)
 
-    async def _activate_detached_input(
+    async def activate(
         self,
         text: str,
         *,
@@ -3364,17 +3507,13 @@ class _HostedDeferredSession(
         subject_control: SessionSnapshotRequestV1,
         subject_digest: str,
         submission_id: str,
-        images: list[ImagePart] | None,
-        input_metadata: Mapping[str, JSONValue] | None,
-        prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
-        select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
-        prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]],
-        project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT],
-        build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT],
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _HostedResumeResultT:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
+        activation = self._load_resume_activation()
         prepare = partial(
-            prepare_continuation, services=self._services, stream_fn=self._stream_fn,
+            activation.prepare_continuation, services=self._services, stream_fn=self._stream_fn,
             output_capture_factory=self._output_capture_factory,
             _hosted_workspace=self._hosted_workspace,
             product_owner_selection=self._product_owner_selection,
@@ -3404,17 +3543,17 @@ class _HostedDeferredSession(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             read_policy=self._resume_policy, read_plan=self._current_plan,
-            prepare_first_input=prepare_first_input,
-            prepare_epoch=prepare_epoch, select_plugins=select_plugins,
+            prepare_first_input=activation.prepare_first_input,
+            prepare_epoch=prepare_epoch, select_plugins=activation.select_plugins,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
-            bind=lambda committed: project(
+            bind=lambda committed: activation.project(
                 committed.session, self.identity, self._approval,
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
         )
-        return build_result(
+        return activation.build_result(
             continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
 

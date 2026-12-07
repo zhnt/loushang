@@ -26,17 +26,12 @@ from loushang.coding.resume.history import (
     read_coding_resume_snapshot,
 )
 from loushang.coding.session import AgentSession
-from loushang.coding.session.manager import (
-    CODING_SESSION_TRANSCRIPT_FACTORY,
-    SessionManager,
-)
-from loushang.coding.session.manager import (
-    bind_owned_coding_session_manager as _bind_owned_session_manager,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
+    _ConfiguredResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
 )
@@ -45,10 +40,6 @@ from loushang.harness.session.lifecycle import (
 )
 from loushang.harness.session.lifecycle import (
     SessionLifecycleTransition as SessionLifecycleTransition,
-)
-from loushang.harness.session.multiagent import compose_multiagent_before_release
-from loushang.harness.transcript.session_catalog import (
-    read_transcript_history_or_recent,
 )
 
 from .resume_planning import ResumePlanningConfiguration, ResumePlanningSlot
@@ -90,6 +81,7 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
 class AgentSessionRuntime(
     AgentProductSessionRuntime[AgentSession, SessionManager],
+    _ConfiguredResumeHistory[CodingResumeHistoryPreview, CodingResumeRecentPage],
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
         "CodingCompositionSetPlan", "ActivationOwnerInputRefV1",
@@ -105,6 +97,13 @@ class AgentSessionRuntime(
     _embedded_resume_label = "Coding Embedded Resume"
     _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
+    _resume_history_maximum_bytes = MAX_CODING_RESUME_HISTORY_BYTES
+    _read_resume_snapshot = staticmethod(
+        lambda path, **options: read_coding_resume_snapshot(path, **options),
+    )
+    _read_resume_recent_page = staticmethod(
+        lambda path, **options: read_coding_resume_recent_page(path, **options),
+    )
     _resume_planning_configuration = ResumePlanningConfiguration
 
     @property
@@ -131,38 +130,23 @@ class AgentSessionRuntime(
         enroll_legacy_shared_store: bool = False,
         product_owner_selection: CodingFencedProductApplicationSelection | None = None,
     ) -> None:
-        transcript_type = self._bind_application_transcript(
+        self._initialize_application_runtime(
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
-            persist=persist,
-            materialize_new_transcript=materialize_new_transcript,
-            owned_transcripts=owned_transcripts,
-            enroll_legacy_shared_store=enroll_legacy_shared_store,
-            store_state_root=store_state_root,
-            current_session=current_session,
-            legacy_manager=SessionManager,
-            transcript_template=CODING_SESSION_TRANSCRIPT_FACTORY,
-            bind_owned_manager=_bind_owned_session_manager,
-            product_selection=product_owner_selection,
-            product_selection_type=CodingFencedProductApplicationSelection,
-            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
-        )
-        super().__init__(
-            transcript_session_type=transcript_type,
             session_dir=session_dir,
             session_factory=session_factory,
             persist=persist,
             materialize_new_transcript=materialize_new_transcript,
             new_session_header_metadata=new_session_header_metadata,
+            owned_transcripts=owned_transcripts,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+            store_state_root=store_state_root,
             current_session=current_session,
+            legacy_manager=SessionManager,
+            product_selection=product_owner_selection,
+            product_selection_type=CodingFencedProductApplicationSelection,
+            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
             diagnostics_service=diagnostics_service,
-            before_release=compose_multiagent_before_release(
-                resolve_runtime=lambda session: getattr(
-                    session,
-                    "multiagent_runtime",
-                    None,
-                )
-            ),
             auto_refresh_session_index=auto_refresh_session_index,
             session_index_refresh_interval=session_index_refresh_interval,
             session_index_flush_delay=session_index_flush_delay,
@@ -209,6 +193,9 @@ class AgentSessionRuntime(
         This entry neither dispatches a model nor resubmits the committed input.
         """
 
+        options = dict(locals())
+        del options["self"]
+
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
@@ -221,27 +208,12 @@ class AgentSessionRuntime(
             recovery_required=CodingResumeRecoveryRequired,
             transition_type=SessionLifecycleTransition,
             prepare=lambda manager_type, selection, admit: prepare_coding_resume_continuation(
-                manager_type=manager_type,
-                session_file=session_file,
-                plan=plan,
-                current_owner_inputs=current_owner_inputs,
-                attempt=attempt,
-                input_record_id=input_record_id,
-                text=text,
-                created_at=created_at,
-                require_current_admission=admit,
-                require_current_epoch_settlement=require_current_epoch_settlement,
-                images=images,
-                services=services,
-                model=model,
-                no_tools=no_tools,
-                thinking_level=thinking_level,
-                approval_resolver=approval_resolver,
-                tool_policy_evaluator=tool_policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                product_owner_selection=cast(CodingFencedProductApplicationSelection, selection),
-                worker_candidates=worker_candidates,
-                worker_candidate_plugin_id=worker_candidate_plugin_id,
+                **{
+                    **options,
+                    "manager_type": manager_type,
+                    "product_owner_selection": cast(CodingFencedProductApplicationSelection, selection),
+                    "require_current_admission": admit,
+                }
             ),
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
@@ -257,50 +229,23 @@ class AgentSessionRuntime(
         return CodingResumeRecoveryRequired(reason_code)
 
     async def preview_resume_history(
-        self,
-        session_id: str | Path,
-        *,
+        self, session_id: str | Path, *,
         max_bytes: int = MAX_CODING_RESUME_HISTORY_BYTES,
         selected_leaf_id: str | None = None,
     ) -> CodingResumeHistoryPreview:
-        """Observe discovered history without selecting a writable Session.
-
-        The root retains cancelled waiters' native reads until completion. This
-        is a data entry, not a lifecycle replacement or execution admission.
-        """
-
-        return await self._preview_resume_snapshot(
-            session_id, read_coding_resume_snapshot, max_bytes=max_bytes,
-            maximum_budget=MAX_CODING_RESUME_HISTORY_BYTES, selected_leaf_id=selected_leaf_id,
+        return await super().preview_resume_history(
+            session_id, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
 
     async def preview_resume_startup(
         self, session_id: str | Path,
     ) -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-        """Load verified history, falling back to a bounded read-only page.
-
-        A transcript above the selected-path budget remains viewable, but its
-        tail is not sufficient evidence for selecting ancestry or acquiring a
-        Writer. Other decode and identity failures remain errors.
-        """
-
-        return await read_transcript_history_or_recent(
-            lambda: self.preview_resume_history(session_id),
-            lambda: self.preview_resume_recent_page(session_id),
-        )
+        return await super().preview_resume_startup(session_id)
 
     async def preview_resume_recent_page(
         self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
     ) -> CodingResumeRecentPage:
-        """Observe bounded head/tail data through the original history owner.
-
-        The page is an unverified display, not selected ancestry or activation
-        input. It shares the original read capacity and native close settlement.
-        """
-
-        return await self._preview_resume_recent_page(
-            session_id, read_coding_resume_recent_page, segment_bytes=segment_bytes,
-        )
+        return await super().preview_resume_recent_page(session_id, segment_bytes=segment_bytes)
 
     async def dispose_session_runtime(
         self,

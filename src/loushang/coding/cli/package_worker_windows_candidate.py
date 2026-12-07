@@ -3,34 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from functools import partial
 
 from loushang.coding.package.product_runtime import (
     _open_installed_product,
     admit_coding_external_worker_wheel,
 )
-from loushang.coding.package.product_worker_windows_crash_recovery import (
-    _RECOVER_CRASH,
-)
-from loushang.coding.package.product_worker_windows_stage_retirement import (
-    _operations as _NORMAL_STAGE_RETIREMENT,
-)
+from loushang.coding.package.product_worker_windows_crash_recovery import _RECOVER_CRASH
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
-    execute_windows_worker_release_action,
-)
-from loushang.harness.cli.worker_recovery import (
-    execute_windows_worker_recovery_action,
+    bind_windows_candidate_actions,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._coding_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendV1,
-)
-from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
-    CodingWindowsWorkerNativeApprovalOwner,
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _NORMAL_STAGE_RETIREMENT,
 )
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,
@@ -78,25 +66,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-_RECOVERY_OPERATOR = partial(
-    execute_windows_worker_recovery_action,
+_execute = bind_windows_candidate_actions(
+    _CANDIDATE_OPERATOR,
+    opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
+    release_input=_RELEASE_INPUT,
     recover_crash=_RECOVER_CRASH,
     retirement=_NORMAL_STAGE_RETIREMENT,
-)
-
-
-_release = partial(
-    execute_windows_worker_release_action,
-    release_input=_RELEASE_INPUT,
-    open_approval=lambda product: CodingWindowsWorkerNativeApprovalOwner(product),
-    backend_type=CodingWindowsWorkerInstalledBackendV1,
-)
-
-
-_execute = _CANDIDATE_OPERATOR.bind_product_actions(
-    opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
-    recover=_RECOVERY_OPERATOR,
-    release=_release,
 )
 
 

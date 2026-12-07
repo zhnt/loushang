@@ -846,7 +846,6 @@ def test_hosted_close_fences_candidates_before_retrying_selection_cleanup(monkey
 def test_hosted_factory_close_fences_unpublished_writable_candidate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
 ) -> None:
-    from contextlib import nullcontext
     from types import SimpleNamespace
 
     from loushang.apphost.integrations import _canonical_transcript_catalog as canonical
@@ -868,8 +867,8 @@ def test_hosted_factory_close_fences_unpublished_writable_candidate(
             selection = factory._construction.runtime_selection
             monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
             monkeypatch.setattr(
-                "loushang.coding.hosted.session.hold_ordinary_coding_session_factory",
-                lambda *a, **kw: nullcontext(),
+                "loushang.coding.hosted.session._CodingResumeBootstrapAdmission.construct_ordinary",
+                lambda manager, acquire_factory, build, **kwargs: build(None),
             )
 
             def build(opened):

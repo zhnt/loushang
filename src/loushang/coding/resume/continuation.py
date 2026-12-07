@@ -18,9 +18,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.composition.bootstrap import (
-    coding_capability_plugin_state_root as _coding_capability_plugin_state_root,
-)
-from loushang.coding.composition.bootstrap import (
     create_resume_agent_session as _create_resume_agent_session,
 )
 from loushang.coding.composition.capability_plugins import CodingResumePluginParents
@@ -44,6 +41,9 @@ from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    prepare_coding_session_plugin_state_root,
 )
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.policy import PolicyEvaluator
@@ -160,11 +160,6 @@ async def prepare_coding_resume_continuation(
     Commit uncertainty requires original logical-input lookup, not another input.
     """
 
-    def prepare_plugin_state_root(manager: SessionManager) -> Path:
-        return prepare_coding_product_approval_state_root(
-            _coding_capability_plugin_state_root(manager, session_id=attempt.session_id)
-        )
-
     async def build_session(
         manager: SessionManager, admitted: _AdmittedResumeWriterInputs[CodingResumePluginParents],
     ) -> AgentSession:
@@ -216,7 +211,7 @@ async def prepare_coding_resume_continuation(
         worker_candidates=worker_candidates,
         worker_plugin_id=worker_candidate_plugin_id,
         build_session=build_session,
-        prepare_plugin_state_root=prepare_plugin_state_root,
+        prepare_plugin_state_root=prepare_coding_session_plugin_state_root,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,
         retained_cleanup_error=CodingResumeContinuationCleanupFailure,

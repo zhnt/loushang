@@ -9,25 +9,14 @@ from functools import partial
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
+    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
     from loushang.apphost.integrations._foreground_client_control import (
         _ShellFactory,
         _TerminalRunner,
     )
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.protocol import MuxSelectorV1
-    from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
-    from loushang.hosting.contracts import ProcessLaunchRequest
-
-
-def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
-    from loushang.apphost.integrations._foreground_launch import (
-        build_foreground_execution_child_request,
-    )
-
-    return build_foreground_execution_child_request(
-        launch, module="loushang.coding.cli.hosted",
-    )
 
 
 class CodingHostedTuiCommandV1:
@@ -46,11 +35,6 @@ class CodingHostedTuiCommandV1:
         started_at: float | None = None,
     ) -> None:
         started_at = time.monotonic() if started_at is None else started_at
-        from loushang.apphost.integrations._foreground_launch import (
-            require_foreground_startup_remaining,
-        )
-
-        require_foreground_startup_remaining(started_at, now=time.monotonic())
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
         )
@@ -68,7 +52,7 @@ class CodingHostedTuiCommandV1:
             )
 
         self._control = _ForegroundClientControl.for_launch(
-            partial(_launch_request, launch), mux_name=mux_name, started_at=started_at,
+            launch, module="loushang.coding.cli.hosted", mux_name=mux_name, started_at=started_at,
             bind_shell=bind_shell, bind_terminal=_bind_terminal_runner,
         )
 
@@ -108,7 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     def load_launch() -> type[CodingHostedLaunchV1]:
-        from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+        from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
 
         return CodingHostedLaunchV1
 

@@ -187,7 +187,6 @@ RETIRED_CODING_UI_MODULES = {
 }
 
 RETAINED_CODING_UI_PRODUCT_ADAPTER_MODULES = {
-    "_plugin_completion",
     "cli",
     "completion",
     "hotkeys",

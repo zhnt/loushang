@@ -9,7 +9,15 @@ from functools import partial
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
-from loushang.apphost.integrations.session_control import _HostedDeferredSession
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
+from loushang.apphost.integrations.session_control import (
+    _HostedDeferredSession,
+    _HostedResumeActivation,
+    read_interactive_goal_recovery,
+)
 from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.coding.composition.bootstrap import BootstrapServices
@@ -17,11 +25,6 @@ from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
-)
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSnapshotProjectionV1,
-    read_interactive_goal_recovery,
 )
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
@@ -32,7 +35,6 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.resume_planning import (
     ResumePlanningConfiguration,
     ResumePlanningSlot,
@@ -41,7 +43,6 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
@@ -53,6 +54,7 @@ class CodingDeferredHostedSessionV1(
     _HostedDeferredSession[
         CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1,
         CodingRealHostedSessionV1, SessionManager, SessionActivationPlanV1,
+        AgentSession, "_ActivatedHostedResumeV1",
     ]
 ):
     """One AppHost binding from detached history through first activation."""
@@ -88,28 +90,16 @@ class CodingDeferredHostedSessionV1(
             read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
-        )
-        self._planning = DetachedResumePlanning(
-            slot_factory=ResumePlanningSlot,
-            require_source=lambda: self._source.require_current_source(),
-            read_history=lambda: self._source.history,
-            read_policy=lambda: self._resume_policy(),
-            configuration=lambda policy: self._planning_configuration(policy),
+            planning_slot=ResumePlanningSlot,
+            planning_configuration=ResumePlanningConfiguration,
+            read_composition=partial(resolve_coding_composition_set, "coding-standard"),
+            planning_subject_namespace="coding.hosted.resume-plan/v1",
             recovery_error=CodingResumeRecoveryRequired,
         )
 
     @property
     def _active(self) -> CodingRealHostedSessionV1 | None:
         return self._control.resume_binding
-
-    def _planning_configuration(self, policy: NativeResumePolicy) -> ResumePlanningConfiguration:
-        return ResumePlanningConfiguration(
-            current_composition=resolve_coding_composition_set("coding-standard"),
-            workspace_root=self._workspace,
-            resource_loader=self._services.resource_loader,
-            subject_digest=partial(self._control.plan_subject_digest, "coding.hosted.resume-plan/v1"),
-            policy_digest=lambda: policy.configuration_fingerprint(),
-        )
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding
@@ -125,6 +115,15 @@ class CodingDeferredHostedSessionV1(
         images: list[ImagePart] | None = None,
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _ActivatedHostedResumeV1:
+        return await super().activate(
+            text, scope=scope, subject_control=subject_control, subject_digest=subject_digest,
+            submission_id=submission_id, images=images, input_metadata=input_metadata,
+        )
+
+    @staticmethod
+    def _load_resume_activation() -> _HostedResumeActivation[
+        AgentSession, CodingRealHostedSessionV1, _ActivatedHostedResumeV1,
+    ]:
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
@@ -133,10 +132,7 @@ class CodingDeferredHostedSessionV1(
             select_first_input_plugins,
         )
 
-        return await self._activate_detached_input(
-            text, scope=scope, subject_control=subject_control,
-            subject_digest=subject_digest, submission_id=submission_id,
-            images=images, input_metadata=input_metadata,
+        return _HostedResumeActivation(
             prepare_first_input=prepare_first_input,
             select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,

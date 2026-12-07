@@ -13,14 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 import loushang.coding.package.legacy_windows_receipt as receipt_module
 import loushang.coding.package.product_worker_windows_history_cutover_record as cutover_module
 import loushang.coding.package.product_worker_windows_persisted_bases as code
-import loushang.harness.package_product._windows_worker_history as history
-import loushang.harness.package_product._worker_windows_attempt as core
-import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
+import pytest
 from loushang.coding.package.product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
 )
@@ -33,6 +29,11 @@ from loushang.coding.package.product_worker_windows_history_preparation import (
 from loushang.coding.package.product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
 )
+
+import loushang.harness.package_product._coding_windows_worker_persisted_bases as retained_owner
+import loushang.harness.package_product._windows_worker_history as history
+import loushang.harness.package_product._worker_windows_attempt as core
+import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
 from loushang.harness.package_product._windows_worker_references import (
     windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
 )
@@ -177,7 +178,7 @@ def observe(spec, monkeypatch):
     if spec.get("corrupt"):
         files[spec["corrupt"]] = b"{}"
     original_lstat = Path.lstat
-    original_cutover_codec = code._persisted_cutover_codec
+    original_cutover_codec = code._PERSISTED_HISTORY.cutover_codec
     original_names = WindowsHistoryNames.require_known
     original_ctor = code.CodingWindowsWorkerPersistedBasesV1.__init__
     classes = [
@@ -409,26 +410,28 @@ def observe(spec, monkeypatch):
             "require_persisted_bases",
             validate,
         )
-        patch.setattr(code, "_persisted_cutover_codec", bind_cutover_codec)
+        persisted_history = replace(
+            code._PERSISTED_HISTORY, cutover_codec=bind_cutover_codec,
+        )
         try:
             if spec.get("review"):
                 patch.setattr(
                     history.WindowsProductWorkerHistoryCommands,
                     "checkpoint_under_guard", reprove_checkpoint,
                 )
-                outcome = code._PERSISTED_HISTORY.review_cutover_candidate(
+                outcome = persisted_history.review_cutover_candidate(
                     product, record_type=cutover_module.CodingWindowsWorkerHistoryCutoverRecordV1,
                 )
             elif spec.get("under"):
                 outcome = (
-                    code._PERSISTED_HISTORY.read_under_guard(
+                    persisted_history.read_under_guard(
                         product, spec.get("root", root), require_cutover=require_cutover
                     )
                 )
             elif require_cutover:
-                outcome = code._PERSISTED_HISTORY.read_cutover(product)
+                outcome = persisted_history.read_cutover(product)
             else:
-                outcome = code._PERSISTED_HISTORY.read_bases(product)
+                outcome = persisted_history.read_bases(product)
         except BaseException as caught:
             error = error_data(caught)
     assert trace.fired == [
@@ -491,10 +494,15 @@ def observe(spec, monkeypatch):
 def source_guard():
     root = Path(__file__).resolve().parents[2]
     for module, relative in (
-        (code, "src/loushang/coding/package/product_worker_windows_persisted_bases.py"),
+        (
+            retained_owner,
+            "src/loushang/harness/package_product/_coding_windows_worker_persisted_bases.py",
+        ),
         (core, "src/loushang/harness/package_product/_worker_windows_attempt.py"),
     ):
         assert Path(module.__file__).resolve() == root / relative
+    assert code.CodingWindowsWorkerPersistedBasesV1 is retained_owner.CodingWindowsWorkerPersistedBasesV1
+    assert code._PERSISTED_HISTORY is retained_owner._PERSISTED_HISTORY
 
 
 _ROWS = json.loads(gzip.decompress(EXPECTED.read_bytes()))

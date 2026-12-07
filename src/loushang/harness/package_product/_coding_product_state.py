@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 from loushang.harness.package_product._application_runtime import (
     FencedProductStateOwners,
-    _ValidateProductTopology,
     open_fenced_product_management_state,
+)
+from loushang.harness.package_product._coding_backup_topology import (
+    ensure_coding_product_backup_types,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -37,13 +39,12 @@ class CodingPackageProductStateOwners(
     private_data_deletion: CodingArchPrivateDataDeletionJournal
 
 
-def open_coding_package_management_state(
+def open_coding_package_product_state(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: (
         PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
     ),
     *,
-    validate_topology: _ValidateProductTopology,
     before_recovery: Callable[[], None] | None = None,
     require_current_admission: Callable[[], None] | None = None,
 ) -> CodingPackageProductStateOwners:
@@ -57,7 +58,7 @@ def open_coding_package_management_state(
         worker_opt_in_journal=CodingWorkerOptInJournal,
         deletion_journal=CodingArchPrivateDataDeletionJournal,
         state_type=CodingPackageProductStateOwners,
-        validate_topology=validate_topology,
+        validate_topology=ensure_coding_product_backup_types,
         before_recovery=before_recovery,
         require_current_admission=require_current_admission,
         product_label="Coding",
@@ -66,4 +67,8 @@ def open_coding_package_management_state(
 
 _restore_identity(
     CodingPackageProductStateOwners, __name__, "loushang.coding.package_product_runtime", set()
+)
+
+_restore_identity(
+    open_coding_package_product_state, __name__, "loushang.coding.package_product_runtime", set()
 )

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import field
 from functools import partial
 from secrets import token_hex
-from typing import TYPE_CHECKING, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,  # noqa: F401 (foreground request annotation)
@@ -32,7 +32,14 @@ from loushang.apphost.integrations._foreground_application import (
     _ManagedForegroundCatalogPolicy,
     _open_scoped_foreground_application,
 )
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedEventProjectionV1,
+    CodingHostedSnapshotProjectionV1,
+)
 from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+    CodingHostedSessionV1,
+    _ForegroundExecutionPublication,
     _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
 )
@@ -51,18 +58,12 @@ from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1
-from loushang.coding.hosted.service_adapter import (
-    CodingHostedEventProjectionV1,
-    CodingHostedSessionBindingV1,
-    CodingHostedSessionV1,
-    CodingHostedSnapshotProjectionV1,
-)
 from loushang.foundation.dataclass_records import compatibility_record
 
 if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
-    from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
     from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
     from loushang.harness.policy import PolicyEvaluator
@@ -201,12 +202,10 @@ def _load_scoped_work(
     return CodingRealHostedSessionV1, CodingHostedMethodSessionV1
 
 
-def _load_execution_publisher() -> Callable[[_LeasedCodingHostedBinding], HostedSessionPortV1]:
-    from loushang.coding.hosted.execution import create_leased_coding_execution_session
+def _load_execution_publisher() -> _ForegroundExecutionPublication[_LeasedCodingHostedBinding]:
+    from loushang.coding.hosted.execution import _EXECUTION_PUBLICATION
 
-    return lambda owner: create_leased_coding_execution_session(
-        cast(CodingHostedSessionBindingV1, owner._binding), owner,
-    )
+    return _EXECUTION_PUBLICATION
 
 
 class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
@@ -274,10 +273,10 @@ async def _create_coding_scoped_work_application(
     allowed_tools: list[str] | None = None,
     system_prompt: str | None = None,
 ) -> HostedApplicationRuntimeV1:
-    from loushang.coding.hosted.bootstrap import (
-        _coding_foreground_request,
+    from loushang.apphost.integrations._coding_launch import (
         prepare_coding_hosted_session_roots,
     )
+    from loushang.coding.hosted.bootstrap import _coding_foreground_request
     from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
 
     return await _open_scoped_foreground_application(

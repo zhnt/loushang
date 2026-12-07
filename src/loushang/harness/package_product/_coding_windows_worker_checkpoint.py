@@ -6,8 +6,9 @@ Publication and an eventual owner switch must provide separate authority.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._coding_windows_worker_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
@@ -16,16 +17,19 @@ from loushang.harness.package_product._coding_windows_worker_history_preparation
     _receipt_io,
 )
 from loushang.harness.package_product._coding_windows_worker_history_sources import (
+    _HISTORY_SOURCES,
     CodingWindowsWorkerHistorySemanticReadV1,
+    _CodingWindowsHistorySources,
 )
 from loushang.harness.package_product._coding_windows_worker_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
 )
+from loushang.harness.package_product._coding_worker_windows_native_approval_journal import (
+    CodingWindowsWorkerNativeApprovalJournal,
+)
 from loushang.harness.package_product._windows_worker_history import (
-    CapturePreparedWindowsSemantic,
     ObserveWindowsWorkerBackup,
     WindowsProductWorkerHistoryCommands,
-    _NativeApprovalHistory,
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._base_codec import wire_history_record
@@ -55,9 +59,8 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
 
 def bind_windows_worker_history_commands(
     *,
-    capture_semantic: CapturePreparedWindowsSemantic[CodingWindowsWorkerHistorySemanticReadV1],
+    sources: _CodingWindowsHistorySources,
     observe_backup: ObserveWindowsWorkerBackup,
-    approval_journal: Callable[..., _NativeApprovalHistory],
 ) -> WindowsProductWorkerHistoryCommands[
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistoryPreparationV1,
@@ -69,13 +72,19 @@ def bind_windows_worker_history_commands(
         preparation_type=CodingWindowsWorkerHistoryPreparationV1,
         reference_type=CodingWindowsWorkerPackageReferenceReviewV1,
         checkpoint_type=CodingWindowsWorkerHistoryCheckpointV1,
-        capture_semantic=capture_semantic,
+        capture_semantic=sources.capture_semantics_under_guard,
         observe_backup=observe_backup,
-        approval_journal=approval_journal,
+        approval_journal=CodingWindowsWorkerNativeApprovalJournal,
         io=_receipt_io,
     )
 
 
 _restore_identity(
     CodingWindowsWorkerHistoryCheckpointV1, __name__, "loushang.coding.package_product_worker_windows_checkpoint", set()
+)
+
+
+_HISTORY_COMMANDS = bind_windows_worker_history_commands(
+    sources=_HISTORY_SOURCES,
+    observe_backup=observe_coding_worker_backup_references_under_gc_guard,
 )

@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar, cast
@@ -18,6 +19,9 @@ from typing import Generic, Literal, Protocol, TypeVar, cast
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product._backup_topology import (
     CodingWorkerBackupReferenceObservationV1,
+)
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
 )
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
@@ -28,9 +32,11 @@ from loushang.harness.package_product._posix_worker_snapshots import (
 )
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
+    _CodingReceiptHistory,
     bind_posix_product_worker_activation_journal,
     bind_posix_product_worker_opt_in_journal,
     is_exact_posix_worker_history_product,
+    open_posix_product_worker_receipt_history,
     posix_worker_activation_journal_path,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -38,6 +44,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
+)
+from loushang.harness.plugin_management.records import (
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -62,6 +71,7 @@ from loushang.harness.worker.history._activation_store import (
 from loushang.harness.worker.history._anchor import CodingWorkerCheckpointAnchorV1
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._checkpoint import (
+    CodingWorkerHistoryCheckpointError,
     CodingWorkerHistoryCheckpointV1,
     _CheckpointMethods,
 )
@@ -74,7 +84,10 @@ from loushang.harness.worker.history._checkpoint_history import (
     _AnchorT,
     _CheckpointT,
 )
-from loushang.harness.worker.history._cutover import _IndexMethods
+from loushang.harness.worker.history._cutover import (
+    CodingWorkerProductCutoverIndexV2,
+    _IndexMethods,
+)
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
@@ -89,9 +102,16 @@ from loushang.harness.worker.history._opt_in_store import (
     CodingWorkerOptInJournal,
     OptInJournal,
 )
-from loushang.harness.worker.history._preparation import _PreparationIntentMethods
-from loushang.harness.worker.history._prepared import _PreparedMethods
+from loushang.harness.worker.history._preparation import (
+    CodingWorkerV2PreparationIntent,
+    _PreparationIntentMethods,
+)
+from loushang.harness.worker.history._prepared import (
+    CodingWorkerPreparedProductCutoverV2,
+    _PreparedMethods,
+)
 from loushang.harness.worker.history._publication import HistoryPublication
+from loushang.harness.worker.history._read_v2 import _CODING_HISTORY_READER
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptRecordV1,
@@ -1500,11 +1520,7 @@ def _checkpoint_commands() -> CheckpointCommands[
     return CheckpointCommands(_CODING_CHECKPOINT_HISTORY, _CODING_POSIX_WORKER_SNAPSHOTS)
 
 
-def bind_coding_posix_history_proofs(
-    *,
-    receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory],
-    backup_attestation: Callable[..., BackupObservation],
-) -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
+def _history_proof_bindings() -> HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]:
     """Use the original five streams for checkpoint, GC and recovery proofs."""
     from ._coding_worker_installed_native import _PRODUCT_NATIVE_RELEASE
     from ._coding_worker_native_release import CodingWorkerNativeReleaseError
@@ -1524,7 +1540,11 @@ def bind_coding_posix_history_proofs(
         product_label="Coding",
         gates=CodingWorkerStartGateJournal,
         supervisor=CodingProductWorkerSupervisorJournal.open_current,
-        receipts=receipts,
+        receipts=partial(
+            open_posix_product_worker_receipt_history,
+            create=_CodingReceiptHistory,
+            product_label="Coding Worker",
+        ),
         opt_in_type=CodingWorkerOptInJournal,
         admitted_opt_in=CodingWorkerProductOptInOwner,
         activation_type=CodingProductWorkerActivationStateJournal,
@@ -1539,19 +1559,87 @@ def bind_coding_posix_history_proofs(
         gated_review=CodingWorkerGatedRecoveryReviewV1,
         review=CodingWorkerHistoryRetentionReviewV1,
         reference=CodingWorkerAttemptReferenceV1,
-        backup_attestation=backup_attestation,
+        backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )
 
 
-_seen_history_exports: set[int] = set()
-for _history_export, _legacy_module in (
+class CodingPosixWorkerGcHistoryAuthority(PosixProductWorkerGcHistoryAuthority):
+    """Join all retained Product attempts under the GC owner's existing guard."""
+
+    _product_id = "coding"
+    _invalid_product = "Coding Linux Worker GC requires its Product owner"
+    _bindings = staticmethod(_history_proof_bindings)
+
+
+def review_coding_product_worker_history_retention(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+) -> CodingWorkerHistoryRetentionReviewV1:
+    """Join fresh Product facts while runtime and GC owner locks are held."""
+    return review_history(_history_proof_bindings(), product, attempt_id=attempt_id)
+
+
+_PRODUCT_CHECKPOINTS = PosixProductWorkerCheckpoints(
+    product_id="coding",
+    product_label="Coding",
+    bindings_for_product=_history_proof_bindings,
+    commands=_checkpoint_commands,
+    closure_error=CodingWorkerHistoryCheckpointError,
+)
+
+read_coding_product_worker_history_checkpoints_under_gc_guard = _PRODUCT_CHECKPOINTS.read
+read_coding_worker_checkpoint_writer_fence = _PRODUCT_CHECKPOINTS.read_writer_fence
+publish_coding_product_worker_history_checkpoint = _PRODUCT_CHECKPOINTS.publish
+repair_coding_product_worker_history_checkpoint_append = _PRODUCT_CHECKPOINTS.repair
+rollback_coding_product_worker_history_checkpoint_tail = _PRODUCT_CHECKPOINTS.rollback
+
+
+class CodingWorkerCutoverPreflightError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2OwnerCommitError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2RetirementError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerV2SealError(WorkerOperationError):
+    pass
+
+
+_PRODUCT_HISTORY_CUTOVER: PosixProductHistoryCommands[
+    CodingWorkerHistoryRetentionReviewV1, CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent, CodingWorkerProductCutoverIndexV2,
+] = PosixProductHistoryCommands(
+    product_id="coding",
+    product_label="Coding",
+    bindings_for_product=_history_proof_bindings,
+    prepared_type=CodingWorkerPreparedProductCutoverV2,
+    preflight_error_type=CodingWorkerCutoverPreflightError,
+    commit_error_type=CodingWorkerV2OwnerCommitError,
+    retirement_error_type=CodingWorkerV2RetirementError,
+    seal_error_type=CodingWorkerV2SealError,
+    publication=HistoryPublication(_CODING_HISTORY_READER),
+)
+
+_history_sdk_exports: set[int] = set()
+for _entry, _route in (
     (CodingWorkerAttemptReferenceV1, "history_retention"),
     (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
     (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
     (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
     (_checkpoint_commands, "history_checkpoint"),
+    (_history_proof_bindings, "history_retention"),
+    (review_coding_product_worker_history_retention, "history_retention"),
+    (CodingPosixWorkerGcHistoryAuthority, "posix_gc_history"),
+    (CodingWorkerCutoverPreflightError, "history_preflight_v2"),
+    (CodingWorkerV2OwnerCommitError, "history_preflight_v2"),
+    (CodingWorkerV2RetirementError, "history_preflight_v2"),
+    (CodingWorkerV2SealError, "history_preflight_v2"),
 ):
     _restore_identity(
-        _history_export, __name__, f"loushang.coding.package_product_worker_{_legacy_module}",
-        _seen_history_exports,
+        _entry, __name__, f"loushang.coding.package_product_worker_{_route}",
+        _history_sdk_exports,
     )

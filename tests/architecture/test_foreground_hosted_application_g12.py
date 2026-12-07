@@ -113,7 +113,8 @@ def test_G12_FOREGROUND_PRODUCT_has_only_reviewed_dependencies() -> None:
         "loushang.apphost",
         "loushang.apphost.application",
         "loushang.appservice",
-        'loushang.coding.hosted.service_adapter',
+        "loushang.apphost.integrations._session_projection",
+        "loushang.apphost.integrations.session_control",
     ):
         assert _imports_prefix(imports, required)
     for forbidden in (

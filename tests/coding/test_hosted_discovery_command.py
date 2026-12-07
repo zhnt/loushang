@@ -45,7 +45,7 @@ def test_stdio_command_keeps_product_runtime_selection_lazy_and_trusted(tmp_path
             launch, package_product_runtime_factory_for_session=select
         )
         factory = command._attempt._request.foreground.session_factory
-        assert factory._package_product_runtime_factory_for_session is select
+        assert factory._construction._runtime_factory is select
         assert called == []
         await command.close()
         assert not tuple(tmp_path.iterdir())

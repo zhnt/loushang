@@ -17,6 +17,12 @@ from loushang.harness.package_product._coding_package_layout import (
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
+from loushang.harness.package_product._coding_posix_private_archive import (
+    CodingArchPrivateDataBackupReadSource,
+)
+from loushang.harness.package_product._coding_product_state import (
+    open_coding_package_product_state,
+)
 from loushang.harness.plugin_management import PluginBackupRetentionProjectionSourcePort
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandAuthorityV1,
@@ -25,7 +31,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .product_runtime import _SOURCE_CATALOGS, open_coding_package_product_state
+from .product_runtime import _SOURCE_CATALOGS
 
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"
 CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
@@ -54,8 +60,6 @@ class _ProductCliOwner(FencedProductManagementApplication[CodingPluginLifecycleS
     def _backup_retention(
         self, runtime: PackageProductPosixFencedRuntimeOwner
     ) -> PluginBackupRetentionProjectionSourcePort:
-        from .private_data_backup import CodingArchPrivateDataBackupReadSource
-
         return CodingArchPrivateDataBackupReadSource(self.layout, runtime)
 
 

@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from os import stat_result
 from pathlib import Path
@@ -473,6 +474,17 @@ def read_session_goal_history(
     store = new_read_only_store(session_directory, header)
     with _read_cold_goal_history(store, missing_ok=missing_ok) as history:
         return history
+
+
+def read_task_history(session, *, missing_ok: bool = False) -> GoalHistory | None:
+    """Read an interactive task from its original Session's Goal journal."""
+    return read_session_goal_history(
+        session_id=session.session_id,
+        session_directory=Path(session.session_manager.get_session_dir()),
+        policy_id=TASK_POLICY,
+        new_read_only_store=partial(GoalJournal, read_only=True),
+        missing_ok=missing_ok,
+    )
 
 
 @dataclass(frozen=True, slots=True)

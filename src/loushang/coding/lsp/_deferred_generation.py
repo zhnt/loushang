@@ -12,7 +12,6 @@ from loushang.coding.lsp._provider_api import (
     CODING_LSP_TOOL_RUNTIME_REQUIREMENT,
     CodingLspSessionCapabilityConsumer,
 )
-from loushang.coding.lsp.runtime import CodingLspSessionAccess
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
@@ -22,6 +21,7 @@ from loushang.harness.session.tool_owner_binding import (
     describe_dormant_plugin_tools,
 )
 from loushang.harness.tools.workspace.language_server import DormantLanguageServerTools
+from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
 
 def dormant_lsp_tool_infos() -> list[dict[str, object]]:

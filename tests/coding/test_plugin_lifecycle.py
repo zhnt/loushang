@@ -2947,11 +2947,9 @@ def test_product_session_runtime_release_failure_retains_lease_until_retry(
 
 
 def test_explicit_ephemeral_root_is_not_deleted_by_gc() -> None:
-    import loushang.coding.composition.bootstrap as bootstrap_module
+    from loushang.harness.session._cleanup import ExplicitTemporaryDirectory
 
-    owner = bootstrap_module._ExplicitTemporaryDirectory(
-        prefix="loushang-coding-no-finalizer-test-"
-    )
+    owner = ExplicitTemporaryDirectory(prefix="loushang-coding-no-finalizer-test-")
     root = Path(owner.name)
     assert root.is_dir()
 

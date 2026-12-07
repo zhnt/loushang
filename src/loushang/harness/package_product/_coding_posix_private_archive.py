@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._coding_backup_topology import (
+    require_coding_arch_backup_writer,
+)
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
@@ -75,7 +78,7 @@ class _ArchPrivateBackupStorage(
         CodingArchPrivateDataBackupReceiptV1,
     ]
 ):
-    """Shared archive bindings with writer admission supplied by the Product."""
+    """Shared storage for the deployed POSIX archive format."""
 
     __slots__ = ()
     layout: CodingPluginLifecycleStateLayout
@@ -90,4 +93,17 @@ class _ArchPrivateBackupStorage(
 
 _restore_identity(
     CodingArchPrivateDataBackupReadSource, __name__, "loushang.coding.package_private_data_backup", set()
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingArchPrivateDataBackupOwner(_ArchPrivateBackupStorage):
+    layout: CodingPluginLifecycleStateLayout
+    product: PosixLocalWheelProductSessionOwner
+
+    _require_writer = staticmethod(require_coding_arch_backup_writer)
+
+
+_restore_identity(
+    CodingArchPrivateDataBackupOwner, __name__, "loushang.coding.package_private_data_backup", set()
 )

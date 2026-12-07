@@ -6,14 +6,13 @@ returned application attempt retains admission before its explicit open.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from functools import partial
-from pathlib import Path
+from pathlib import Path as Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
-from loushang.apphost.integrations._foreground_launch import (
-    validate_managed_application_launch,
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1 as CodingManagedApplicationLaunchV1,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import (
@@ -28,23 +27,6 @@ from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-
-
-@dataclass(frozen=True, slots=True)
-class CodingManagedApplicationLaunchV1:
-    """Explicit canonical Session launch, separate from legacy G16 roots."""
-
-    host_root: Path = field(repr=False)
-    application_root: Path = field(repr=False)
-    application_id: str
-    session_root: Path = field(repr=False)
-    store_state_root: Path | None = field(default=None, repr=False, kw_only=True)
-
-    def __post_init__(self) -> None:
-        validate_managed_application_launch(
-            self.application_id, self.host_root, self.application_root, self.session_root,
-            self.store_state_root,
-        )
 
 
 def create_coding_managed_attempt(

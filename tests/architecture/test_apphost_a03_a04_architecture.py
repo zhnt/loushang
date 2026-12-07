@@ -142,6 +142,11 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
     }
     hosted_contract_values = {
+        APPHOST / "integrations/_coding_launch.py": {
+            "local_record": {"LocalConnectionRecordV1", "LocalRecordScopeV1"},
+            "protocol": {"SessionScopeV1"},
+            "protocol.connection_profile": {"AppConnectionProfileV1"},
+        },
         APPHOST / "integrations/_coding_hosted_identity.py": {
             "protocol": {"SessionIdentityV1", "SessionScopeV1"},
         },
@@ -263,10 +268,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
                 Path('src/loushang/coding/hosted/session_goal.py'),
                 Path('src/loushang/coding/hosted/user_choice.py'),
             }
-            # Retained native execution and original subject borrow, no binder.
-            or consumer == Path('src/loushang/coding/hosted/_execution_work.py')
-            # Same exact current-subject guard extracted from that owner.
-            or consumer == Path("src/loushang/coding/resume/subject.py")
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")
             or consumer == Path("src/loushang/coding/cli/mux.py")

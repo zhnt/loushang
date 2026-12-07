@@ -310,6 +310,9 @@ def test_managed_application_cannot_overlap_session_data(tmp_path, target):
 def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, monkeypatch, fault):
     from types import SimpleNamespace
 
+    from loushang.apphost.integrations.session_control import (
+        _ForegroundExecutionPublication,
+    )
     from loushang.appserver.protocol import SessionScopeV1
     from loushang.coding.hosted import execution as hosted_execution
 
@@ -319,10 +322,10 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
         owner = attempt(tmp_path)
         request = owner._request
         runtime = await owner.open()
-        create = hosted_execution.create_leased_coding_execution_session
+        publish = _ForegroundExecutionPublication.publish
         checked = []
 
-        def inspect(binding, leased):
+        def inspect(publication, binding, leased, *, product_label):
             assert hosted_execution._owns_execution_projection(leased, binding)
             assert not binding.execution_claimed
             original_identity, original_lease = leased._identity, leased._lease
@@ -354,15 +357,15 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
                                             control=binding.control)
             try:
                 with pytest.raises(ValueError, match="exact Product binding"):
-                    create(binding, candidate)
+                    publish(publication, binding, candidate, product_label=product_label)
                 assert not binding.execution_claimed
             finally:
                 leased._identity, leased._lease = original_identity, original_lease
                 leased._runtime, leased._binding = original_runtime, original_binding
             checked.append(binding)
-            return create(binding, leased)
+            return publish(publication, binding, leased, product_label=product_label)
 
-        monkeypatch.setattr(hosted_execution, "create_leased_coding_execution_session", inspect)
+        monkeypatch.setattr(_ForegroundExecutionPublication, "publish", inspect)
         view = None
         try:
             await runtime.client.create_mux(MuxCreateV1("dev"))
@@ -382,7 +385,9 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
 
 def test_managed_adapter_construction_failure_releases_claim_and_original_lease(tmp_path, monkeypatch):
     from loushang.apphost import AppHostRuntimeV1
-    from loushang.coding.hosted import execution as hosted_execution
+    from loushang.apphost.integrations.session_control import (
+        _ForegroundExecutionPublication,
+    )
     from loushang.coding.hosted.service_adapter import CodingHostedSessionV1
 
     async def scenario():
@@ -392,16 +397,16 @@ def test_managed_adapter_construction_failure_releases_claim_and_original_lease(
         runtime = await owner.open()
         service = runtime._application._service
         observed, events = [], []
-        create = hosted_execution.create_leased_coding_execution_session
+        publish = _ForegroundExecutionPublication.publish
         close_session = AppHostRuntimeV1.close_session
 
         def fail_adapter(self, *args, **kwargs):
             raise RuntimeError("injected adapter construction failure")
 
-        def inspect(binding, leased):
+        def inspect(publication, binding, leased, *, product_label):
             observed.append((binding, leased))
             try:
-                return create(binding, leased)
+                return publish(publication, binding, leased, product_label=product_label)
             finally:
                 assert not binding.execution_claimed
 
@@ -416,7 +421,7 @@ def test_managed_adapter_construction_failure_releases_claim_and_original_lease(
             scope = owner._request.foreground.sessions.scopes[0]
             with monkeypatch.context() as patch:
                 patch.setattr(CodingHostedSessionV1, "__init__", fail_adapter)
-                patch.setattr(hosted_execution, "create_leased_coding_execution_session", inspect)
+                patch.setattr(_ForegroundExecutionPublication, "publish", inspect)
                 patch.setattr(AppHostRuntimeV1, "close_session", close_original)
                 with pytest.raises(RuntimeError, match="injected adapter"):
                     await service._resolver.open_session(SessionOpenSpecV1(

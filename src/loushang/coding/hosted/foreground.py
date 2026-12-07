@@ -10,15 +10,15 @@ import argparse
 import asyncio
 from pathlib import Path
 
+from loushang.apphost.integrations._coding_launch import (
+    CodingManagedApplicationLaunchV1,
+    CodingManagedLocalLaunchV1,
+)
 from loushang.apphost.local_application import (
     ForegroundNamedMuxProvisioner,
     run_foreground_named_mux_application,
 )
-from loushang.coding.hosted.managed.bootstrap import CodingManagedApplicationLaunchV1
-from loushang.coding.hosted.managed.local import (
-    CodingManagedLocalCommandV1,
-    CodingManagedLocalLaunchV1,
-)
+from loushang.coding.hosted.managed.local import CodingManagedLocalCommandV1
 from loushang.foundation.platform_paths import resolve_platform_home
 
 

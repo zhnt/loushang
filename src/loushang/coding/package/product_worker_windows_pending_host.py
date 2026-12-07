@@ -27,9 +27,6 @@ _PENDING_INPUTS = bind_coding_pending_worker_session_inputs(
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     pending_launch_type=CodingWindowsProductWorkerPendingLaunchV1,
     error_type=CodingWindowsWorkerPendingHostError,
-    require_windows_activation_recovered=(
-        CodingWindowsWorkerProductReceiptOwner._require_worker_activation_recovered
-    ),
 )
 _PENDING_POLICY = _PENDING_INPUTS.policy
 _recovery_required = partial(_PENDING_POLICY.failure, "c5_owner_requires_recovery")

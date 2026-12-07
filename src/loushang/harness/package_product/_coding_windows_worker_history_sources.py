@@ -10,9 +10,13 @@ from collections.abc import Callable
 
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
+    _CodingWindowsWorkerHistories,
+)
+from loushang.harness.package_product._coding_windows_worker_retirement import (
+    _HISTORY_INVENTORY,
+    CodingWindowsWorkerGcHistoryAuthority,
 )
 from loushang.harness.package_product._windows_worker_history import (
-    ReadWindowsOfflineRecovery,
     WindowsHistorySettlement,
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
@@ -29,6 +33,9 @@ from loushang.harness.worker.history._windows_sources import (
     CodingWindowsWorkerHistorySettlementReviewV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
+from loushang.harness.worker.history._windows_sources import (
+    CodingWindowsWorkerHistorySourceFileV1 as CodingWindowsWorkerHistorySourceFileV1,
+)
 
 
 @history_record
@@ -42,25 +49,37 @@ class CodingWindowsWorkerHistorySemanticReadV1(_WindowsHistorySemanticReadMethod
     offline_recovery: CodingWindowsWorkerOfflineRecoverySnapshotV1
 
 
-def bind_windows_worker_history_sources(
-    *,
-    settlement_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsHistorySettlement],
-    recovery_reader: ReadWindowsOfflineRecovery,
-) -> WindowsProductWorkerHistorySources[
+_CodingWindowsHistorySources = WindowsProductWorkerHistorySources[
     CodingWindowsWorkerHistorySourceSnapshotV1,
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySettlementReviewV1,
-]:
+]
+
+
+def bind_windows_worker_history_sources(
+    *,
+    settlement_type: Callable[[WindowsLocalWheelProductSessionOwner], WindowsHistorySettlement],
+    inventory: _CodingWindowsWorkerHistories,
+) -> _CodingWindowsHistorySources:
     return WindowsProductWorkerHistorySources(
         product_id="coding",
         snapshot_type=CodingWindowsWorkerHistorySourceSnapshotV1,
         semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
         settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
         settlement_type=settlement_type,
-        recovery_reader=recovery_reader,
+        recovery_reader=inventory.inspect_offline_under_guard,
     )
 
 
 _restore_identity(
     CodingWindowsWorkerHistorySemanticReadV1, __name__, "loushang.coding.package_product_worker_windows_history_sources", set()
 )
+
+
+_HISTORY_SOURCES = bind_windows_worker_history_sources(
+    settlement_type=CodingWindowsWorkerGcHistoryAuthority,
+    inventory=_HISTORY_INVENTORY,
+)
+capture_coding_windows_worker_history_sources = _HISTORY_SOURCES.capture_sources
+review_coding_windows_worker_settled_history_sources = _HISTORY_SOURCES.review_settled_sources
+read_coding_windows_worker_history_semantics = _HISTORY_SOURCES.read_semantics

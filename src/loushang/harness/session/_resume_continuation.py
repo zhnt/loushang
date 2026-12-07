@@ -129,7 +129,6 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
         _ManagedBaseRuntime,
-        _ManagedCapabilitySelection,
     )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
@@ -1332,12 +1331,16 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     def construct_ordinary(
         cls,
         manager: _ResumeBootstrapWriter[IntentT],
-        *,
         acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
+        *,
+        supplied_factory: PackageProductRuntimeFactoryPort | None = None,
+        worker_plugin_id: str | None = None,
     ) -> _SessionT:
         """Keep Writer admission and borrowed factory cleanup around construction."""
-        with cls.guard_ordinary_factory(manager, acquire=acquire_factory) as factory:
+        with cls.guard_ordinary_factory(
+            manager, supplied_factory, acquire=acquire_factory, worker_plugin_id=worker_plugin_id,
+        ) as factory:
             return build(factory)
 
     @classmethod
@@ -1562,7 +1565,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _prepare_resource_refresh(self) -> None:
         self._session_plugin_restart.require_management_current(
-            cast("_ManagedCapabilitySelection | None", self._read_prepared_capabilities()),
+            self._read_prepared_capabilities(),
             self._read_prepared_legacy_base(),
             record=self._record_runtime_diagnostic,
         )
@@ -2170,7 +2173,7 @@ async def prepare_resume_continuation(
     worker_candidates: bool,
     worker_plugin_id: str | None,
     build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
-    prepare_plugin_state_root: Callable[[_WriterT], Path],
+    prepare_plugin_state_root: Callable[[_WriterT, str], Path],
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
     retained_cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -2233,7 +2236,7 @@ async def prepare_resume_continuation(
         if plugin_parents is not None:
             phase = "native_owner_enrollment"
             current()
-            plugin_state_root = prepare_plugin_state_root(writer)
+            plugin_state_root = prepare_plugin_state_root(writer, attempt.session_id)
             plugin_parents.enroll(
                 session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
             )

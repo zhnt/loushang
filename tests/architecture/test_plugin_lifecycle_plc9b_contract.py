@@ -832,10 +832,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 154
+    assert len(documented) == 153
     assert sum(documented.values()) == 173
     assert actual == documented
-    assert "154 effect/capability rows\nwith 173 occurrences" in inventory
+    assert "153 effect/capability rows\nwith 173 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2259,7 +2259,6 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             assert (
                 path.parent == Path("src/loushang/coding/package")
                 or path.name.startswith("package_")
-                or path == Path("src/loushang/coding/plugin_manager/lifecycle.py")
                 or path == Path("src/loushang/coding/composition/external_data.py")
                 or path == Path("src/loushang/coding/composition/product_capability_plugins.py")
                 or path.name in {

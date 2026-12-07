@@ -6,7 +6,8 @@ import asyncio
 import json
 import shlex
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass
 from hmac import compare_digest
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
@@ -21,6 +22,7 @@ from loushang.harnesswork.goal.tasks import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harnesswork.goal.controller import GoalController
 
 _OwnerT = TypeVar("_OwnerT")
@@ -110,9 +112,20 @@ def parse_foreground_goal_task(args: str, *, help_text: str) -> GoalTask:
     return GoalTask(" ".join(tokens[1:]), tuple(checks), method, calls)
 
 
+@dataclass(frozen=True, slots=True)
+class ForegroundGoalProgress:
+    """A read-only observation of the current Goal's original allowance and Work."""
+
+    model_calls: int
+    model_call_limit: int | None
+    work_count: int
+    execution_unresolved: bool
+
+
 class _ForegroundGoalOwner(Protocol):
     @property
     def controller(self) -> GoalController: ...
+    def observe_goal_status(self, goal_id: str) -> tuple[GoalState, ForegroundGoalProgress | None]: ...
     async def create_task(self, task: GoalTask) -> str: ...
     async def close(self) -> None: ...
     async def review_basis(self, goal_id: str) -> str: ...
@@ -130,7 +143,8 @@ class _ForegroundGoalCommands:
     _closed_message: str
     _rejected_message: str
 
-    def __init__(self) -> None:
+    def __init__(self, session: AgentProductSession) -> None:
+        self.session = session
         self.running = self.opening = False
         self.owner: _ForegroundGoalOwner | None = None
         self.goal_id: str | None = None
@@ -220,6 +234,23 @@ class _ForegroundGoalCommands:
         return self.owner, self.goal_id
 
     def status(self) -> str:
+        owner, goal_id = self.owner, self.goal_id
+        if owner is None:
+            from loushang.harnesswork.integrations.goal_store import read_task_history
+
+            history = read_task_history(self.session, missing_ok=True)
+            return self._help_text if history is None else self._render_goal_history(history.goals.values())
+        if goal_id is None:
+            return self._help_text
+        state, progress = owner.observe_goal_status(goal_id)
+        if progress is None:
+            return self._render_goal_history((state,))
+        return self._render_goal_progress(state, progress)
+
+    def _render_goal_history(self, goals: Iterable[GoalState]) -> str:
+        raise NotImplementedError
+
+    def _render_goal_progress(self, state: GoalState, progress: ForegroundGoalProgress) -> str:
         raise NotImplementedError
 
     def _render_cancellation(self, outcomes: object, control_error: str | None) -> str:

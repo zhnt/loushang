@@ -48,6 +48,9 @@ from loushang.apphost.integrations._coding_hosted_identity import (
 from loushang.apphost.integrations._coding_hosted_identity import (
     _scope_fingerprint as _scope_fingerprint,
 )
+from loushang.apphost.integrations.session_control import (
+    CodingHostedSessionBindingV1,
+)
 from loushang.appserver.protocol import (
     SessionIdentityV1 as SessionIdentityV1,
 )
@@ -59,7 +62,6 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.resume.history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHeaderPreview,
@@ -142,14 +144,6 @@ class CodingHostedResumeSourceV1(
     _history_read_limit = _MAX_TRANSCRIPT_BYTES
     _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
     _history_display_factory = staticmethod(_hosted_history_display_type)
-
-    @property
-    def history(self) -> CodingResumeHistoryPreview:
-        return self._read_display_history()
-
-    async def refresh_after_model_change(self, manager: SessionManager) -> None:
-        await self._replace_history_after_writer_update(manager)
-
 
 class CodingHostedHistoryCandidateBindingV1(
     _CanonicalHistoryCandidateBinding[

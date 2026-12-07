@@ -16,6 +16,8 @@ class _DeferredComponentImports:
         if not fullname.startswith("loushang.coding.") or fullname in {
             "loushang.coding._component_imports",
             "loushang.coding._compat",
+            "loushang.coding._compat.package_facades",
+            "loushang.coding._compat.plugin_facades",
             "loushang.coding._compat.root_names",
             "loushang.coding.cli",
             "loushang.coding.cli.__main__",

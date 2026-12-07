@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
+from loushang.harness.package_product._coding_backup_topology import (
+    observe_coding_worker_backup_references_under_gc_guard,
+)
 from loushang.harness.package_product._coding_windows_worker_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
 )
 from loushang.harness.package_product._coding_windows_worker_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
     _CodingWindowsWorkerHistories,
+    bind_coding_windows_worker_crash_recovery,
     bind_windows_worker_recovery_inventory,
 )
 from loushang.harness.package_product._windows_worker_history import (
     ObserveWindowsWorkerBackup,
 )
 from loushang.harness.package_product._windows_worker_recovery import (
+    WindowsCrashRecoveryCommand,
+    WindowsProductWorkerCleanupEvidence,
+    WindowsProductWorkerCrashRecovery,
+    WindowsProductWorkerGcHistoryAuthority,
     WindowsProductWorkerHistoryJournals,
     WindowsProductWorkerStageReviews,
     WindowsWorkerRetirementProofs,
@@ -140,6 +150,26 @@ class _StageRetirement:
         _WindowsReservedStageReviewMethods, CodingWindowsWorkerStageRetirementReceiptV1
     ]
 
+    def bind_crash_recovery(
+        self,
+        load_evidence_type: Callable[[], type[WindowsProductWorkerCleanupEvidence]],
+    ) -> tuple[Callable[[], WindowsProductWorkerCrashRecovery], WindowsCrashRecoveryCommand]:
+        """Reuse the crash stage and its history readers for the entire recovery."""
+
+        def open_program() -> WindowsProductWorkerCrashRecovery:
+            return bind_coding_windows_worker_crash_recovery(
+                evidence_type=load_evidence_type(), stage_retirement=self.crash,
+            )
+
+        product_id = self.complete.entry_product_id
+        assert product_id is not None
+        return open_program, partial(
+            WindowsProductWorkerCrashRecovery.open_and_recover,
+            product_id=product_id,
+            open_program=open_program,
+            unavailable="Windows Worker crash recovery requires its Coding Product",
+        )
+
     def proofs(self) -> WindowsWorkerRetirementProofs:
         return WindowsWorkerRetirementProofs(
             partial=self.partial, crash=self.crash,
@@ -200,6 +230,31 @@ def bind_windows_worker_stage_recovery(
     return histories, reviews, retirements
 
 
+_HISTORY_INVENTORY, _STAGE_REVIEWS, _retirements = bind_windows_worker_stage_recovery(
+    observe_backup=observe_coding_worker_backup_references_under_gc_guard,
+)
+_NORMAL_STAGE_RETIREMENT = _retirements.complete
+_PARTIAL_STAGE = _retirements.partial
+_CRASH_STAGE = _retirements.crash
+_UNLAUNCHED_STAGE = _retirements.unlaunched
+_retirement_proofs = _retirements.proofs
+
+inspect_coding_windows_product_worker_recovery_inventory = _HISTORY_INVENTORY.inspect_inventory
+inspect_coding_windows_product_worker_attempt_references = _HISTORY_INVENTORY.inspect_references
+inspect_coding_windows_product_worker_attempt_gc_observations = (
+    _HISTORY_INVENTORY.inspect_gc_observations
+)
+inspect_coding_windows_product_worker_offline_recovery = _HISTORY_INVENTORY.inspect_offline
+retire_coding_windows_product_worker_complete_stage = _NORMAL_STAGE_RETIREMENT.retire
+
+
+class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthority):
+    """Require settled Worker history before Package root GC."""
+
+    _journals = _HISTORY_INVENTORY
+    _invalid_product = "Coding Windows Worker GC requires its Product owner"
+
+
 # Restore the original SDK identities used by existing pickles.
 for _legacy_module, _records in (
     ("stage_review", (CodingWindowsWorkerStageReviewError, CodingWindowsWorkerStageReviewV1)),
@@ -230,3 +285,9 @@ for _legacy_module, _records in (
     _seen: set[int] = set()
     for _record in _records:
         _restore_identity(_record, __name__, _legacy, _seen)
+
+
+_restore_identity(
+    CodingWindowsWorkerGcHistoryAuthority, __name__,
+    "loushang.coding.package_product_worker_windows_gc_history", set(),
+)

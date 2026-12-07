@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
-from loushang.coding.lsp.model import LspServerDefinition
 from loushang.harness.environment import resolve_platform_home
+from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process.language_server_discovery import (
     ConfigPath as ConfigPath,
 )
@@ -16,36 +15,16 @@ from loushang.harness.workspace.process.language_server_discovery import (
     ExecutableResolver as ExecutableResolver,
 )
 from loushang.harness.workspace.process.language_server_discovery import (
-    LspAdmissionState as LspAdmissionState,
-)
-from loushang.harness.workspace.process.language_server_discovery import (
+    LspAdmissionRecord,
+    LspCatalogSnapshot,
     default_language_server_environment,
     discover_language_server_catalog,
     language_server_config_paths,
     reject_untrusted_project_server,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class LspAdmissionRecord:
-    definition_id: str
-    source: str
-    state: LspAdmissionState
-    detail: str
-    executable: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LspCatalogSnapshot:
-    """One immutable Product catalog snapshot plus bounded admission facts."""
-
-    generation: str
-    definitions: tuple[LspServerDefinition, ...]
-    records: tuple[LspAdmissionRecord, ...]
-
-    @property
-    def admitted_count(self) -> int:
-        return len(self.definitions)
+from loushang.harness.workspace.process.language_server_discovery import (
+    LspAdmissionState as LspAdmissionState,
+)
 
 
 def default_global_lsp_config_path() -> Path:

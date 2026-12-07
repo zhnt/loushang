@@ -394,34 +394,56 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         )
     }
     shared_work = {
-        "resume.py": ("session_control", {"_HostedDeferredSession"}),
-        "method.py": ("session_control", {"_HostedFixedMethodExecution"}),
-        "_goal_config.py": (
-            "_foreground_launch",
-            {
+        "hosted/resume.py": {
+            "session_control": {
+                "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
+            },
+            "_session_projection": {"CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"},
+        },
+        "hosted/execution_goal.py": {"session_control": {"_HostedInteractiveGoalExecution"}},
+        "hosted/goal_recovery.py": {
+            "session_control": {"read_interactive_goal_recovery", "unavailable_goal_recovery"},
+        },
+        "hosted/method.py": {
+            "session_control": {
+                "CodingHostedSessionBindingV1", "MethodInvocation", "MethodPrompt", "_HostedFixedMethodExecution",
+            },
+            "_foreground_application": {"_bind_hosted_execution_profile"},
+        },
+        "hosted/_goal_config.py": {
+            "_foreground_launch": {
                 "validate_foreground_goal_configuration",
                 "validate_foreground_goal_deadline",
                 "validate_foreground_goal_roots",
             },
-        ),
-        "_repository_config.py": ("_foreground_launch", {"validate_foreground_goal_deadline"}),
-        "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
-        "_goal_work.py": ("session_control", {"_HostedGoalCloseout"}),
-        "goal_review.py": ("_goal_commands", {"summarize_review"}),
-        "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
+        },
+        "hosted/_repository_config.py": {"_foreground_launch": {"validate_foreground_goal_deadline"}},
+        "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
+        "hosted/_goal_work.py": {"session_control": {"_HostedGoalCloseout"}},
+        "hosted/goal_review.py": {"_goal_commands": {"summarize_review"}},
+        "hosted/goal.py": {
+            "session_control": {"_HostedScopedGoalExecution", "project_private_goal_work"},
+            "_foreground_application": {"_bind_hosted_execution_profile"},
+        },
+        "resume/permission_confirmation.py": {"session_control": {
+            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
+            "require_current_coding_hosted_resume_subject",
+        }},
+        "resume/subject.py": {"session_control": {
+            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
+            "require_current_coding_hosted_resume_subject", "_require_current_coding_hosted_resume_subject",
+        }},
     }
     optional_work = {
         path
         for path in consumers
-        if path.parent == Path("src/loushang/coding/hosted")
-        and path.name in shared_work
+        if (relative := path.as_posix().removeprefix("src/loushang/coding/")) in shared_work
         and {
             name.removeprefix("loushang.apphost.integrations.")
             for name in _resolved_imports(path)
             if name == "loushang.apphost" or name.startswith("loushang.apphost.")
-        } <= {
-            shared_work[path.name][0],
-            *(f"{shared_work[path.name][0]}.{symbol}" for symbol in shared_work[path.name][1]),
+        } <= shared_work[relative].keys() | {
+            f"{module}.{symbol}" for module, symbols in shared_work[relative].items() for symbol in symbols
         }
     }
     assert consumers - optional_execution - optional_work == {
@@ -442,8 +464,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         Path('src/loushang/coding/hosted/catalog.py'),
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_session_commands.py'),
-        Path('src/loushang/coding/hosted/resource_tools.py'),
-        Path('src/loushang/coding/hosted/resources.py'),
         Path('src/loushang/coding/hosted/session_goal.py'),
         Path('src/loushang/coding/hosted/user_choice.py'),
         # Stage 1A: validate the original managed lease binding key.
