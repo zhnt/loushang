@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import shlex
 from collections.abc import Awaitable, Callable, Coroutine
+from functools import partial
 from secrets import token_hex
 from typing import Protocol, TypeVar
 
@@ -676,6 +677,14 @@ class _MuxShellConnection(Protocol):
     def execution_client(self) -> ExecutionPortV1 | None: ...
 
 
+class _ForegroundMuxScope(Protocol):
+    @property
+    def scope(self) -> SessionScopeV1: ...
+
+    @property
+    def fingerprint(self) -> str: ...
+
+
 def bind_mux_connection_shell(
     *, product_id: str,
 ) -> Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1]:
@@ -717,4 +726,24 @@ def bind_foreground_mux_shell(
     return build
 
 
-__all__ = ["HostedMuxShellV1", "bind_foreground_mux_shell", "bind_mux_connection_shell"]
+def bind_foreground_mux_presentation(
+    connection: _MuxShellConnection,
+    *,
+    product_id: str,
+    read_launch_scopes: Callable[[], tuple[_ForegroundMuxScope, ...]],
+) -> Callable[
+    [type[MuxSelectorV1]],
+    Callable[[AppServicePortV1, MuxSpaceV1, SessionDiscoveryPortV1], HostedMuxShellV1],
+]:
+    """Borrow live execution and discovery details after foreground startup."""
+    return partial(
+        bind_foreground_mux_shell, product_id=product_id,
+        read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in read_launch_scopes()),
+        read_execution=lambda: connection.execution_client,
+    )
+
+
+__all__ = [
+    "HostedMuxShellV1", "bind_foreground_mux_presentation",
+    "bind_foreground_mux_shell", "bind_mux_connection_shell",
+]

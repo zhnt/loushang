@@ -199,6 +199,10 @@ def test_G17_COMMAND_selects_one_authoritative_mux_id_without_creating_session(
         assert options["selector"].mux_space_id == ("created-id" if missing else "selected-id")
         assert options["selector"].name is None
         assert options["exit_ends_application"] is True
+        owner = _foreground_control(command)._owner
+        assert options["execution_client"] is owner.execution_client
+        assert options["discovery_client"] is owner.discovery_client
+        assert options["scopes"] == tuple((scope.scope, scope.fingerprint) for scope in _launch(tmp_path).scopes)
         assert calls.count("close") == 1 and calls.count("detach") == 1
         assert not command.cleanup_pending
 

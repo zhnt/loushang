@@ -6,7 +6,7 @@ import asyncio
 import math
 import sys
 from collections.abc import Awaitable, Callable
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 
 from loushang.tui.input import InputReader
 from loushang.tui.render_loop import RenderLoop
@@ -16,7 +16,12 @@ from loushang.tui.terminal_input import InputChunkReader, read_input_chunk
 from loushang.tui.terminal_session import TerminalSession
 
 from ..conversation.screen_runner import terminal_size
-from .shell import HostedMuxShellV1
+from .shell import HostedMuxShellV1, bind_mux_connection_shell
+
+if TYPE_CHECKING:
+    from loushang.appserver.protocol import MuxSelectorV1
+
+    from .shell import _MuxScopes, _MuxShellConnection
 
 
 async def run_hosted_mux_shell(
@@ -120,4 +125,12 @@ async def run_local_mux_terminal(shell: HostedMuxShellV1, output: TextIO) -> int
     return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
 
 
-__all__ = ["run_hosted_mux_shell", "run_local_mux_terminal"]
+def bind_local_mux_presentation(*, product_id: str) -> tuple[
+    Callable[[_MuxShellConnection, MuxSelectorV1, _MuxScopes], HostedMuxShellV1],
+    Callable[[HostedMuxShellV1, TextIO], Awaitable[int]],
+]:
+    """Pair the borrowed connection's shell with the matching terminal loop."""
+    return bind_mux_connection_shell(product_id=product_id), run_local_mux_terminal
+
+
+__all__ = ["bind_local_mux_presentation", "run_hosted_mux_shell", "run_local_mux_terminal"]

@@ -8,11 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.apphost.integrations._foreground_client_control import _MuxScopes
     from loushang.apphost.local_application import _LocalApplicationStartup
-    from loushang.apphost.managed.connection import ManagedConnectionLeaseV1
-    from loushang.appserver.local import LocalAppClientConnectionV1
-    from loushang.appserver.protocol import MuxSelectorV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 from loushang.apphost.integrations._foreground_client_control import (
@@ -27,20 +23,10 @@ from loushang.apphost.integrations._foreground_process import (
 from . import mux_service
 
 
-def _bind_coding_mux_shell() -> Callable[
-    [LocalAppClientConnectionV1 | ManagedConnectionLeaseV1, MuxSelectorV1, _MuxScopes],
-    HostedMuxShellV1,
-]:
-    from loushang.harnesstui.mux.shell import bind_mux_connection_shell
-
-    return bind_mux_connection_shell(product_id="coding")
-
-
 def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
-    bind = _bind_coding_mux_shell()
-    from loushang.harnesstui.mux.terminal import run_local_mux_terminal
+    from loushang.harnesstui.mux.terminal import bind_local_mux_presentation
 
-    return bind, run_local_mux_terminal
+    return bind_local_mux_presentation(product_id="coding")
 
 
 def _parser() -> argparse.ArgumentParser:
