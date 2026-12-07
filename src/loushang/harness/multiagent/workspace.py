@@ -6,11 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
+from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git_handoff import (
     GitWorkspaceManager,
     GitWorkspaceRecord,
+    _UuidFactory,
     require_git_workspace_directory,
 )
 
@@ -94,19 +96,6 @@ class GitWorktreeLeasePort(WorkspaceLeasePort):
         self._create_manager = create_manager
         self._manager_instance: GitWorkspaceManager | None = None
 
-    @staticmethod
-    def _defer_workspace_manager(
-        cwd: str | Path,
-        create_manager: Callable[[Path], GitWorkspaceManager],
-        *,
-        timeout_seconds: float,
-    ) -> Callable[[], GitWorkspaceManager]:
-        """Validate the lease inputs before deferring Git and storage discovery."""
-        directory = require_git_workspace_directory(cwd)
-        if timeout_seconds <= 0:
-            raise ValueError("worktree timeout_seconds must be positive")
-        return partial(create_manager, directory)
-
     @property
     def manager(self) -> GitWorkspaceManager:
         if self._manager_instance is None:
@@ -160,6 +149,36 @@ class GitWorktreeLeasePort(WorkspaceLeasePort):
                 f"workspace execution reference changed: {lease.workspace_ref}"
             )
         return record
+
+
+class _ConfiguredGitWorktreeLeasePort(GitWorktreeLeasePort):
+    """Admit the lease inputs now and open the persistent Git manager on use."""
+
+    _default_state_root: ClassVar[Callable[[], Path]]
+
+    def __init__(
+        self,
+        *,
+        cwd: str | Path,
+        exec_service: ExecService | None = None,
+        lease_root: str | Path | None = None,
+        state_root: str | Path | None = None,
+        uuid_factory: _UuidFactory | None = None,
+        timeout_seconds: float = 60.0,
+    ) -> None:
+        directory = require_git_workspace_directory(cwd)
+        if timeout_seconds <= 0:
+            raise ValueError("worktree timeout_seconds must be positive")
+        super().__init__(partial(
+            GitWorkspaceManager.for_workspace,
+            cwd=directory,
+            default_state_root=type(self)._default_state_root,
+            state_root=state_root,
+            managed_root=lease_root,
+            exec_service=exec_service,
+            uuid_factory=uuid_factory,
+            timeout_seconds=timeout_seconds,
+        ))
 
 
 __all__ = [
