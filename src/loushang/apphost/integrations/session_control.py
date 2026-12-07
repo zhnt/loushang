@@ -900,6 +900,7 @@ class _ExecutionSessionServiceAdapter(
     _legacy_turns = True
     _observe_work_run = staticmethod(observe_hosted_work_run)
     _observe_goal_details = staticmethod(observe_hosted_goal_details)
+    _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
 
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
@@ -939,6 +940,16 @@ class _ExecutionSessionServiceAdapter(
 
     def _allows_interactive_goal(self) -> bool:
         return False
+
+    def _live_goal_binding(self) -> _LiveHostedGoal | None:
+        # Live Goal operations borrow the same binding that claimed execution.
+        return cast("_LiveHostedGoal | None", self._live_binding)
+
+    def _detached_goal_binding(self) -> _DetachedHostedGoal | None:
+        binding, detached_type = self._product_binding, self._detached_goal_type
+        if detached_type is not None and isinstance(binding, detached_type):
+            return binding
+        return None
 
     def _idle_for_interactive_goal(self) -> bool:
         if not self._allows_interactive_goal() or self._closing or self._model_lock.locked():

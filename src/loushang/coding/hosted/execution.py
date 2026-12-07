@@ -74,6 +74,8 @@ class CodingHostedExecutionSessionV1(
     or direct input driver may run against that same AgentSession concurrently.
     """
 
+    _detached_goal_type = CodingDeferredHostedSessionV1
+
     def __init__(
         self,
         binding: CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1,
