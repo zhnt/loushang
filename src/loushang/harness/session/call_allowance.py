@@ -21,11 +21,16 @@ def conforming_default_stream(delegate: Callable) -> Callable:
     if delegate is not standard_stream:
         return delegate
 
-    @prepared_request_conformant
-    async def standard_delegate(model, context, options=None):
-        return await delegate(model, context, options)
+    return bind_conforming_stream(lambda: delegate)
 
-    return standard_delegate
+
+def bind_conforming_stream(read_stream: Callable[[], Callable]) -> Callable:
+    """Bind a lazy prepared-request transport at the Session boundary."""
+    @prepared_request_conformant
+    async def delegate(model, context, options=None):
+        return await read_stream()(model, context, options)
+
+    return delegate
 
 
 class CallAllowanceError(RuntimeError):
