@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
@@ -1185,6 +1186,18 @@ class AgentPlainConversationRenderer(
     ) -> None: ...
 
 
+class _PlainStartupAppFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        cwd: str,
+        event_renderer: object,
+        emit: StableEmit,
+        trace: TraceFn,
+        now: Callable[[], float],
+    ) -> PlainConversationApp: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AgentPlainConversationApplicationBinding:
     """Prepare shared Agent plain state around a Product renderer and app."""
@@ -1197,24 +1210,30 @@ class AgentPlainConversationApplicationBinding:
     trace: TraceFn
 
     @classmethod
-    async def prepare_startup(
+    async def run_startup(
         cls,
         *,
         session: object,
         renderer: AgentPlainConversationRenderer,
         load_startup: Callable[[], Awaitable[ConversationStartupView]],
-        build_app: Callable[[ConversationStartupView, object, StableEmit], PlainConversationApp],
+        build_app: _PlainStartupAppFactory,
         trace: TraceFn,
-    ) -> Self:
+        stdin: TextIO,
+        stdout: TextIO,
+    ) -> int:
         startup = await load_startup()
-        return cls(
+        binding = cls(
             session=session, renderer=renderer, startup=startup,
             interaction_context=session_interaction_log_context(
                 session_id=startup.session_observability_id, cwd=startup.cwd, mode="tui",
             ),
-            build_app=lambda renderer, emit: build_app(startup, renderer, emit),
+            build_app=lambda event_renderer, emit: build_app(
+                cwd=startup.cwd, event_renderer=event_renderer, emit=emit,
+                trace=trace, now=time.monotonic,
+            ),
             trace=trace,
         )
+        return await binding.run(stdin=stdin, stdout=stdout)
 
     async def run(self, *, stdin: TextIO, stdout: TextIO) -> int:
         return await run_prepared_plain_conversation(

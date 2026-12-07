@@ -37,8 +37,6 @@ from loushang.harnesstui.conversation.host import (
     run_action_host_conversation_screen,
 )
 from loushang.harnesstui.conversation.intents import PromptIntent
-from loushang.harnesstui.conversation.run_context import StableEmit
-from loushang.harnesstui.conversation.startup import ConversationStartupView
 from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
 
 log = get_log(__name__).bind(component="CodingUiMode")
@@ -200,30 +198,24 @@ async def _run_plain_tui(
     from loushang.coding.ui.plain_app import build_plain_coding_tui_app
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr, verbose=verbose)
-    def build_app(snapshot: ConversationStartupView, event_renderer: Any, emit: StableEmit):
-        return build_plain_coding_tui_app(
-            runtime=runtime,
-            session=session,
-            renderer=renderer,
-            event_renderer=event_renderer,
-            stderr=stderr,
-            verbose=verbose,
-            cwd=snapshot.cwd,
-            emit=emit,
-            trace=_trace,
-            now=time.monotonic,
-            enable_debug=observability_runtime.enable_session_debug,
-            disable_debug=observability_runtime.disable_session_debug,
-        )
-
-    binding = await AgentPlainConversationApplicationBinding.prepare_startup(
+    return await AgentPlainConversationApplicationBinding.run_startup(
         session=session,
         renderer=renderer,
         load_startup=partial(load_coding_tui_startup_view, runtime=runtime, session=session),
-        build_app=build_app,
+        build_app=partial(
+            build_plain_coding_tui_app,
+            runtime=runtime,
+            session=session,
+            renderer=renderer,
+            stderr=stderr,
+            verbose=verbose,
+            enable_debug=observability_runtime.enable_session_debug,
+            disable_debug=observability_runtime.disable_session_debug,
+        ),
         trace=_trace,
+        stdin=stdin,
+        stdout=stdout,
     )
-    return await binding.run(stdin=stdin, stdout=stdout)
 
 
 def _trace(name: str, **data: Any) -> None:
