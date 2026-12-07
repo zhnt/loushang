@@ -27,6 +27,10 @@ from loushang.appservice.continuity_file import JsonFileApplicationContinuitySto
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
 from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
+from loushang.hosting.service_launchd import (
+    LaunchdUserJob,
+    require_stopped_legacy_user_job,
+)
 
 from . import local
 from .application import HostedApplicationError
@@ -416,6 +420,32 @@ def _legacy_foreground_application_root(
     if continuity.exists() or continuity.is_symlink():
         raise ManagedStorageError("conflict")
     return legacy
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyForegroundApplicationCutover:
+    """Use one legacy deployment identity for start admission and continuity."""
+
+    state_directory: str
+    marker_name: str
+    job_label_prefix: str
+    application_id: str
+
+    def require_stopped(
+        self, home: Path, *, job_factory: Callable[[str], LaunchdUserJob],
+        failure: Callable[[str], Exception],
+    ) -> None:
+        require_stopped_legacy_user_job(
+            home / self.state_directory / self.marker_name,
+            make_label=lambda: self.job_label_prefix + _foreground_service_id(home)[:20],
+            job_factory=job_factory, failure=failure,
+        )
+
+    def application_root(self, home: Path, managed_root: Path) -> Path | None:
+        return _legacy_foreground_application_root(
+            home / self.state_directory, managed_root,
+            application_id=self.application_id, marker_name=self.marker_name,
+        )
 
 
 def _prepare_managed_local_child(

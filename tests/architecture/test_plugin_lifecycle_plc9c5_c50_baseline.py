@@ -1232,11 +1232,10 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         },
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
+            "service_launchd": {"LaunchdUserJob", "require_stopped_legacy_user_job"},
         },
         CODING_ROOT / "hosted/macos_service.py": {
-            "service_launchd": {
-                "LaunchdJobError", "LaunchdUserJob", "require_stopped_legacy_user_job",
-            },
+            "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
         },
         APPHOST_ROOT / "managed/systemd.py": {
             "foreground_service": {"notify_systemd_ready"},
