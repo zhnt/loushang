@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+from tests.architecture._source_imports import raw_import_facts
+
 CONTRACT_PATH = Path(
     "docs/internals/architecture/harness/session-model-call-closure-boundary.md"
 )
@@ -87,24 +89,12 @@ def test_direct_ai_model_entrypoint_imports_remain_inventoried() -> None:
     for root in MODEL_CALL_ROOTS:
         for path in root.rglob("*.py"):
             imported: set[str] = set()
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-            for node in ast.walk(tree):
-                if (
-                    isinstance(node, ast.ImportFrom)
-                    and node.level == 0
-                    and node.module in DIRECT_AI_ENTRYPOINT_MODULES
-                ):
-                    imported.update(
-                        alias.name
-                        for alias in node.names
-                        if alias.name in DIRECT_AI_ENTRYPOINTS
-                    )
-                elif isinstance(node, ast.Import):
-                    imported.update(
-                        "*"
-                        for alias in node.names
-                        if alias.name in DIRECT_AI_ENTRYPOINT_MODULES
-                    )
+            source = path.read_text(encoding="utf-8")
+            for level, module, names in raw_import_facts(path, source):
+                if level == 0 and module in DIRECT_AI_ENTRYPOINT_MODULES:
+                    imported.update(DIRECT_AI_ENTRYPOINTS.intersection(names))
+                elif level is None and DIRECT_AI_ENTRYPOINT_MODULES.intersection(names):
+                    imported.add("*")
             if imported:
                 actual[path] = frozenset(imported)
 
