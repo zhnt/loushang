@@ -699,6 +699,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
     assert {
         path.relative_to(apphost).as_posix() for path in apphost.rglob("*.py")
     } - {
+        "integrations/_canonical_transcript_identity.py",
         "integrations/_coding_explicit_canary.py",
         "integrations/_coding_explicit_composition.py",
         "integrations/_coding_explicit_product.py",

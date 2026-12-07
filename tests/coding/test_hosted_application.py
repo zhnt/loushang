@@ -31,7 +31,7 @@ from loushang.apphost.application import (
     HostedApplicationRuntimeV1,
 )
 from loushang.apphost.continuity import HostedApplicationContinuityActivationV1
-from loushang.apphost.integrations._canonical_transcript_catalog import (
+from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_session_identity_from_envelope,
 )
 from loushang.appserver.protocol import (

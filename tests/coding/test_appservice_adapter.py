@@ -10,7 +10,7 @@ import pytest
 from loushang.agent import Agent
 from loushang.ai.model import ModelSelection
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
-from loushang.apphost.integrations._canonical_transcript_catalog import (
+from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_session_identity_from_envelope,
 )
 from loushang.appserver.protocol import (

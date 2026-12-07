@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 
     from ..launcher import ProcessLaunchRequest
-    from ._canonical_transcript_catalog import CanonicalTranscriptScope
+    from ._canonical_transcript_identity import CanonicalTranscriptScope
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")

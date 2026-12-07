@@ -61,7 +61,7 @@ from loushang.apphost.contracts import (
     SessionIdentityProjectionV1,
     _session_binding_key,
 )
-from loushang.apphost.integrations._canonical_transcript_catalog import (
+from loushang.apphost.integrations._canonical_transcript_identity import (
     canonical_discovery_scope,
     session_identity_matches_open,
 )

@@ -50,7 +50,7 @@ if TYPE_CHECKING:
     from loushang.ai.model import Model, ModelSelection
 
     from ..local_application import _ManagedApplicationLaunch
-    from ._canonical_transcript_catalog import CanonicalTranscriptScope
+    from ._canonical_transcript_identity import CanonicalTranscriptScope
     from ._foreground_application import _LoadableForegroundWorkspaceCatalog
     from ._foreground_launch import _ForegroundLaunch
 

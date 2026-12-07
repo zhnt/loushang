@@ -115,7 +115,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "SessionCompatibilityV1",
             "SessionDiscoveryCandidateV1",
             "SessionIdentityV1",
-            "SessionOpenSpecV1",
             "SessionScopeV1",
             # Existing Workspace wire values now projected by the same catalog.
             "WorkspaceInfoV1",
@@ -127,6 +126,11 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "workspace_preview.WorkspacePreviewEntryV1",
             "workspace_preview.WorkspacePreviewRequestV1",
             "workspace_preview.WorkspacePreviewV1",
+        },
+        APPHOST / "integrations/_canonical_transcript_identity.py": {
+            "SessionIdentityV1",
+            "SessionOpenSpecV1",
+            "SessionScopeV1",
         },
         APPHOST / "integrations/_session_projection.py": {
             "SessionEventKindV1",

@@ -46,7 +46,7 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
-    from .integrations._canonical_transcript_catalog import CanonicalTranscriptScope
+    from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
         ManagedChildBootstrapV1,
