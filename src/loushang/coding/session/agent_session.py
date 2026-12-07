@@ -144,10 +144,7 @@ from loushang.harness.session.bootstrap_construction import (
     initialize_prepared_agent_session,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
-from loushang.harness.session.composition import (
-    ConfiguredSessionCompaction,
-    sleep_for_retry,
-)
+from loushang.harness.session.composition import sleep_for_retry
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
 from loushang.harness.session.footer import FooterDataProvider
@@ -373,7 +370,7 @@ class AgentSession(
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
-        worker, capability_plugin_assembly = plugins.worker, plugins.capabilities
+        capability_plugin_assembly = plugins.capabilities
         self._lsp_access = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
         tool_packs = select_prepared_capability_tool_packs(
@@ -388,13 +385,11 @@ class AgentSession(
         self._coding_composition_plan = coding_composition_plan
         owner_publication_hooks = self._bind_prepared_session_profile(
             session_manager,
-            base=plugins.base.compilation if plugins.base is not None else None,
+            plugins=plugins,
             selection=product_selection,
-            external=plugins.external,
             read_capabilities=lambda: self._coding_capability_plugin_assembly,
             read_legacy_base=lambda: self._coding_base_plugin_assembly,
             read_workspace_witness=lambda: self.coding_product_workspace_witness,
-            worker=worker,
             base_plugin_id="coding.base",
             product_label="Coding",
             publish_access=partial(
@@ -430,11 +425,8 @@ class AgentSession(
             ) if extension_runner is not None else None,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
             active=active_tool_names, activate_new=default_activate_new_tools,
-            make_compaction=lambda: ConfiguredSessionCompaction(
-                agent, settings_manager,
-                summarize=lambda **options: _execute_coding_compaction(**options),
-                probe=coding_single_call_capacity_pressure,
-            ),
+            summarize_compaction=lambda **options: _execute_coding_compaction(**options),
+            read_capacity_probe=lambda: coding_single_call_capacity_pressure,
             footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
             exec_service=exec_service, sandbox=sandbox_runtime,
             prepare_extensions=(

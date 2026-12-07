@@ -108,7 +108,6 @@ if TYPE_CHECKING:
         ProductCompositionCompilation,
     )
     from loushang.harness.package_product._selected_plugin_revisions import (
-        ProductBaseSelectionEvidence,
         ProductSessionSelection,
     )
     from loushang.harness.resources.loader import ResourceLoader
@@ -124,6 +123,9 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         SessionPluginRestartPolicy,
         _ManagedBaseRuntime,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        _PreparedBaseSession,
     )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
@@ -1373,6 +1375,17 @@ class _ExternalCompositionEvidence(Protocol):
     def product_composition(self) -> ProductCompositionCompilation: ...
 
 
+class _PreparedSessionReceiptSources(Protocol):
+    @property
+    def base(self) -> _PreparedBaseSession | None: ...
+
+    @property
+    def external(self) -> _ExternalCompositionEvidence | None: ...
+
+    @property
+    def worker(self) -> _WorkerCompositionEvidence | None: ...
+
+
 class _WorkerCompositionEvidence(Protocol):
     @property
     def activation_receipt(self) -> ProductWorkerActivationReceiptV1 | None: ...
@@ -1463,25 +1476,23 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self,
         transcript: ProductTranscriptSession,
         *,
-        base: ProductBaseSelectionEvidence | None,
+        plugins: _PreparedSessionReceiptSources,
         selection: ProductSessionSelection,
-        external: _ExternalCompositionEvidence | None,
         read_capabilities: Callable[[], _PublishedCapabilityComposition | None],
         read_legacy_base: Callable[[], _ManagedBaseRuntime | None],
         read_workspace_witness: Callable[[], _SelectionWitness | None],
-        worker: _WorkerCompositionEvidence | None,
         base_plugin_id: str,
         product_label: str,
         publish_access: Callable[[_PublishedCapabilityComposition], None] | None = None,
     ) -> tuple[_OwnerPublicationHooks, ...]:
         """Bind startup publication and Resume to the same original owners before graph IO."""
         self._product_session_selection = selection
-        self._receipt_base = base
-        self._receipt_external = external
+        self._receipt_base = plugins.base.compilation if plugins.base is not None else None
+        self._receipt_external = plugins.external
         self._read_prepared_capabilities = read_capabilities
         self._read_prepared_legacy_base = read_legacy_base
         self._read_workspace_witness = read_workspace_witness
-        self._receipt_worker = worker
+        self._receipt_worker = plugins.worker
         self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()

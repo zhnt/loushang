@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -184,6 +184,7 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
+    from loushang.agent import Agent
     from loushang.agent.types import ThinkingLevel
     from loushang.ai.model.registry import ModelRegistry
     from loushang.ai.prepared_request import PreparedRequestLimits
@@ -233,7 +234,6 @@ if TYPE_CHECKING:
         SessionCommandGenerationRegistry,
     )
     from loushang.harness.session.composition import (
-        ConfiguredSessionCompaction,
         ProductCompactionExecutor,
     )
     from loushang.harness.session.multiagent import SessionSubagentFactory
@@ -266,7 +266,7 @@ if TYPE_CHECKING:
         ProcessAuditSink,
         ProcessLauncherBinder,
     )
-    from loushang.harness.transcript import CompactionPreparation
+    from loushang.harness.transcript import CompactionPreparation, CompactionResult
     from loushang.harness.workspace.operations import ToolOperations
 
 
@@ -1334,11 +1334,14 @@ class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
     def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]: ...
 
 
+_CompactionCapacityProbe = Callable[["CompactionPreparation", object, "PreparedRequestLimits | None"], bool]
+
+
 class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
     execute_compaction: ProductCompactionExecutor
-    single_call_capacity_probe: Callable[[CompactionPreparation, object, PreparedRequestLimits | None], bool]
+    single_call_capacity_probe: _CompactionCapacityProbe
     footer_data_provider: FooterDataPort
     default_tool_profile: DefaultToolProfileSnapshot
     selected_plugin_packages: tuple[SelectedPluginPackageInput, ...]
@@ -1370,7 +1373,8 @@ def initialize_prepared_agent_session(
     defaults: DefaultToolProfileSnapshot,
     active: list[str] | None,
     activate_new: bool | None,
-    make_compaction: Callable[[], ConfiguredSessionCompaction],
+    summarize_compaction: Callable[..., Awaitable[CompactionResult]],
+    read_capacity_probe: Callable[[], _CompactionCapacityProbe],
     footer: FooterDataPort | None,
     get_cwd: Callable[[], str],
     exec_service: ExecService | None,
@@ -1384,6 +1388,7 @@ def initialize_prepared_agent_session(
 ) -> None:
     """Initialize the admitted graph and registrations under their startup guard."""
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.composition import ConfiguredSessionCompaction
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
     )
@@ -1429,7 +1434,12 @@ def initialize_prepared_agent_session(
             active=active, activate_new=activate_new,
         )
         bound_side_question = bind_side_question()
-        compaction = make_compaction()
+        compaction = ConfiguredSessionCompaction(
+            cast("Agent", construction_options["agent"]),
+            cast("SettingsManager | None", construction_options.get("settings_manager")),
+            summarize=summarize_compaction,
+            probe=read_capacity_probe(),
+        )
         initialize(
             capability_runtime=runtime,
             side_question_binding=bound_side_question,
