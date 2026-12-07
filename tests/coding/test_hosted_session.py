@@ -1289,6 +1289,11 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         ),
     )
 
+    def reject_binding(*args, **kwargs):
+        raise RuntimeError("binding construction failed")
+
+    monkeypatch.setattr(module, "CodingRealHostedSessionV1", reject_binding)
+
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
         phase("candidate-ready")
@@ -1304,11 +1309,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
             await original_dispose(session)
             phase("dispose-done")
 
-        def reject_binding(*args):
-            raise RuntimeError("binding construction failed")
-
         monkeypatch.setattr(AgentSession, "dispose", failing_dispose)
-        monkeypatch.setattr(module, "CodingRealHostedSessionV1", reject_binding)
         with pytest.raises(RuntimeError, match="temporary cleanup failure"):
             await factory.create_session(
                 binding_key=SessionBindingKeyV1(
