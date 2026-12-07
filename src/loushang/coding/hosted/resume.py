@@ -35,7 +35,6 @@ from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
 from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.resume_planning import (
     ResumePlanningConfiguration,
     ResumePlanningSlot,
@@ -44,7 +43,6 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.session.agent_product_runtime import DetachedResumePlanning
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
@@ -92,28 +90,16 @@ class CodingDeferredHostedSessionV1(
             read_goal_journals=read_interactive_goal_recovery,
             closed_message="coding_hosted_session_closed",
             invalid_activation=CodingHostedCatalogError,
-        )
-        self._planning = DetachedResumePlanning(
-            slot_factory=ResumePlanningSlot,
-            require_source=lambda: self._source.require_current_source(),
-            read_history=lambda: self._source.history,
-            read_policy=lambda: self._resume_policy(),
-            configuration=lambda policy: self._planning_configuration(policy),
+            planning_slot=ResumePlanningSlot,
+            planning_configuration=ResumePlanningConfiguration,
+            read_composition=partial(resolve_coding_composition_set, "coding-standard"),
+            planning_subject_namespace="coding.hosted.resume-plan/v1",
             recovery_error=CodingResumeRecoveryRequired,
         )
 
     @property
     def _active(self) -> CodingRealHostedSessionV1 | None:
         return self._control.resume_binding
-
-    def _planning_configuration(self, policy: NativeResumePolicy) -> ResumePlanningConfiguration:
-        return ResumePlanningConfiguration(
-            current_composition=resolve_coding_composition_set("coding-standard"),
-            workspace_root=self._workspace,
-            resource_loader=self._services.resource_loader,
-            subject_digest=partial(self._control.plan_subject_digest, "coding.hosted.resume-plan/v1"),
-            policy_digest=lambda: policy.configuration_fingerprint(),
-        )
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
         return self._source.history_binding

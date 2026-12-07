@@ -224,6 +224,10 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.agent_product_runtime import (
+        _SessionPlanningConfiguration,
+        _SessionPlanningSlot,
+    )
     from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
@@ -3423,8 +3427,17 @@ class _HostedDeferredSession(
         active_model: Callable[[_HostedBindingT], Model | None],
         read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
+        planning_slot: Callable[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]],
+        planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]],
+        read_composition: Callable[[], object],
+        planning_subject_namespace: str,
+        recovery_error: Callable[[str], RuntimeError],
     ) -> None:
-        """Bind presentation, approval and control to the same detached source."""
+        """Bind presentation, planning and control to the same detached source."""
+        from loushang.harness.session.agent_product_runtime import (
+            DetachedResumePlanning,
+        )
+
         self._source = source
         self.identity = source.record.identity
         self._services = services
@@ -3445,6 +3458,21 @@ class _HostedDeferredSession(
             initial_model=initial_model, active_model=active_model,
             read_plan=lambda: self._current_plan(),
             closed_message=closed_message, invalid_activation=invalid_activation,
+        )
+
+        self._planning = DetachedResumePlanning(
+            slot_factory=planning_slot,
+            require_source=lambda: self._source.require_current_source(),
+            read_history=lambda: self._source.history,
+            read_policy=self._resume_policy,
+            configuration=lambda policy: planning_configuration(
+                current_composition=read_composition(),
+                workspace_root=self._workspace,
+                resource_loader=self._services.resource_loader,
+                subject_digest=partial(self._control.plan_subject_digest, planning_subject_namespace),
+                policy_digest=lambda: policy.configuration_fingerprint(),
+            ),
+            recovery_error=recovery_error,
         )
 
     async def start_background_planning(self) -> None:
