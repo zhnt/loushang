@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -25,7 +25,6 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogWorkspaceStartup,
-    ManagedCapabilityStartupState,
     ManagedPluginStartup,
     ManagedPrimaryPreparation,
     prepare_managed_plugin_startup,
@@ -36,6 +35,7 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     build_coding_plugin_lifecycle,
 )
+from loushang.harness.session.product_composition_assembly import ProductPluginPlanSeed
 
 if TYPE_CHECKING:
     from loushang.coding.resources.catalog import CodingResourceCatalogSourcePolicy
@@ -71,28 +71,14 @@ def prepare_managed_plugins(
     ],
     clock: Callable[[], int],
 ) -> ManagedPluginPreparation | None:
-    def prepare_capability(
-        lifecycle: CodingPluginLifecycle,
-        materializer: CodingPackageMaterializer,
-        request: CodingCapabilityPluginCompositionRequest,
-        configurations: Mapping[str, CodingCapabilityPluginConfig],
-        state: ManagedCapabilityStartupState[CodingBasePluginAssembly],
+    def compile_capability(
+        request: CodingCapabilityPluginCompositionRequest, *,
+        base: CodingBasePluginAssembly | None, plan_seed: ProductPluginPlanSeed | None,
+        **inputs,
     ) -> CodingCapabilityPluginCompositionPreparation:
         return prepare_coding_capability_plugin_composition(
-            request,
-            session_id=startup.session_id,
-            configurations=configurations,
-            package_materializer=materializer,
-            lifecycle=lifecycle,
-            legacy_disabled_plugin_ids=startup.packages.legacy_disabled,
-            session_owner_id=state.session_owner_id,
-            management_state_cleanup=state.management_cleanup,
-            state_root=state.state_root,
-            clock=clock,
-            coding_base_plugin_assembly=state.primary,
-            coding_product_plan_seed=state.plan_seed,
-            state_cleanup=state.state_cleanup,
-            private_state_cleanup=state.private_cleanup,
+            request, clock=clock, coding_base_plugin_assembly=base,
+            coding_product_plan_seed=plan_seed, **inputs,
         )
 
     message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
@@ -111,7 +97,7 @@ def prepare_managed_plugins(
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
         read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
         failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,
-        prepare_capability=prepare_capability,
+        compile_capability=compile_capability,
         make_deferred_request=lambda plugin_ids: create_coding_capability_plugin_composition_request(
             clock=clock, plugin_ids=plugin_ids,
         ),

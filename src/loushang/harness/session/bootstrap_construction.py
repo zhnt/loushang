@@ -1654,26 +1654,6 @@ _ManagedPreparationT = TypeVar("_ManagedPreparationT")
 
 
 @dataclass(frozen=True, slots=True)
-class ManagedCapabilityStartupState(Generic[_PrimaryT]):
-    """The base, plan and cleanup custody available to one capability phase."""
-
-    state_root: Path
-    session_owner_id: str
-    primary: _PrimaryT | None = None
-    plan_seed: ProductPluginPlanSeed | None = None
-    management_cleanup: _Cleanup | None = None
-    state_cleanup: _Cleanup | None = None
-    private_cleanup: _Cleanup | None = None
-
-
-_PrepareManagedCapability = Callable[
-    [_LifecycleT, _MaterializerT, _ManagedRequestT, Mapping[str, _ManagedConfigT],
-     ManagedCapabilityStartupState[_PrimaryT]],
-    _ManagedPreparationT,
-]
-
-
-@dataclass(frozen=True, slots=True)
 class ManagedPluginStartup(
     Generic[_LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
             _ManagedConfigT, _ManagedPreparationT],
@@ -1685,12 +1665,30 @@ class ManagedPluginStartup(
     primary: _PrimaryT | None
     eager_cleanup: _Cleanup | None
     deferred_cleanup: _Cleanup | None
-    _prepare: _PrepareManagedCapability[
-        _LifecycleT, _MaterializerT, _ManagedRequestT, _ManagedConfigT, _PrimaryT,
-        _ManagedPreparationT,
-    ]
+    _compile: Callable[..., _ManagedPreparationT]
     _deferred_request: Callable[[frozenset[str]], _ManagedRequestT]
     _read_session_owner_id: Callable[[], str]
+
+    def _prepare(
+        self,
+        request: _ManagedRequestT,
+        configurations: Mapping[str, _ManagedConfigT],
+        state_root: Path,
+        state_cleanup: _Cleanup | None,
+        management_cleanup: _Cleanup | None,
+        *,
+        base: _PrimaryT | None = None,
+        plan_seed: ProductPluginPlanSeed | None = None,
+        private_cleanup: _Cleanup | None = None,
+    ) -> _ManagedPreparationT:
+        return self._compile(
+            request, configurations=configurations,
+            package_materializer=self.materializer, lifecycle=self.lifecycle,
+            session_owner_id=self._read_session_owner_id(),
+            management_state_cleanup=management_cleanup, state_root=state_root,
+            base=base, plan_seed=plan_seed, state_cleanup=state_cleanup,
+            private_state_cleanup=private_cleanup,
+        )
 
     def prepare_eager(
         self,
@@ -1702,12 +1700,8 @@ class ManagedPluginStartup(
         private_cleanup: _Cleanup | None,
     ) -> _ManagedPreparationT:
         return self._prepare(
-            self.lifecycle, self.materializer, request, configurations,
-            ManagedCapabilityStartupState(
-                state_root, self._read_session_owner_id(), primary=self.primary, plan_seed=plan_seed,
-                management_cleanup=self.eager_cleanup, state_cleanup=state_cleanup,
-                private_cleanup=private_cleanup,
-            ),
+            request, configurations, state_root, state_cleanup, self.eager_cleanup,
+            base=self.primary, plan_seed=plan_seed, private_cleanup=private_cleanup,
         )
 
     def prepare_deferred(
@@ -1718,12 +1712,7 @@ class ManagedPluginStartup(
     ) -> _ManagedPreparationT:
         request = self._deferred_request(frozenset(configurations))
         return self._prepare(
-            self.lifecycle, self.materializer, request, configurations,
-            ManagedCapabilityStartupState(
-                state_root, self._read_session_owner_id(),
-                management_cleanup=self.deferred_cleanup,
-                state_cleanup=state_cleanup,
-            ),
+            request, configurations, state_root, state_cleanup, self.deferred_cleanup,
         )
 
 
@@ -1765,10 +1754,7 @@ def prepare_managed_plugin_startup(
     authority_mismatch: Callable[[], Exception],
     read_failure_code: Callable[[BaseException], str | None],
     failure_check: str,
-    prepare_capability: _PrepareManagedCapability[
-        _LifecycleT, _MaterializerT, _ManagedRequestT, _ManagedConfigT, _PrimaryT,
-        _ManagedPreparationT,
-    ],
+    compile_capability: Callable[..., _ManagedPreparationT],
     make_deferred_request: Callable[[frozenset[str]], _ManagedRequestT],
 ) -> ManagedPluginStartup[
     _LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
@@ -1872,7 +1858,11 @@ def prepare_managed_plugin_startup(
         raise
     return ManagedPluginStartup(
         lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
-        prepare_capability, make_deferred_request, read_session_owner_id,
+        partial(
+            compile_capability, session_id=session_id,
+            legacy_disabled_plugin_ids=package_startup.legacy_disabled,
+        ),
+        make_deferred_request, read_session_owner_id,
     )
 
 
