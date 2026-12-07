@@ -8,24 +8,48 @@ enter through their existing bindings.
 from __future__ import annotations
 
 import re
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.journal import JournalCodecError, JournalFileError
+from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
+    ExactProductSourceFiles,
+    InstalledProductWheelInventory,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._windows_product_receipt import (
+    _receipt_io as _worker_receipt_io,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
 )
+from loushang.harness.resources.packages.product_legacy_source_wheel import (
+    LEGACY_SOURCE_WHEEL_FILENAME,
+    _LegacyLocalWheelFields,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
+)
 from loushang.harness.sdk_surface import _restore_identity
 
+from ._coding_legacy_installation_inventory import _BUILTINS as _BUILTIN_PLUGIN_IDS
+from ._coding_legacy_records import (
+    CodingLegacyLocalAcceptanceV1,
+)
+from ._legacy_local_migration import LegacyLocalBindingRecord
 from ._local_source_catalog import (
     _DataWheelBindingMethods,
     _DataWheelSourceCatalog,
     _DependencyWheelBindingMethods,
     _DependencyWheelSourceCatalog,
+    _LegacyLocalSourceCatalog,
     _PosixWorkerSourceCatalog,
     _WindowsWorkerSourceCatalog,
     _WorkerWheelBindingMethods,
 )
+
+if TYPE_CHECKING:
+    from ._application_runtime import FencedProductSourceCatalogs
+    from ._coding_package_layout import CodingPluginLifecycleStateLayout
 
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_WHEEL_FILENAME = 180
@@ -175,25 +199,154 @@ class _CodingWindowsWorkerWheelSource(
         return _MAX_WINDOWS_RECORD_BYTES
 
 
+CodingLegacyDataResourceKind = Literal["skill", "prompt", "theme"]
+
+_TRUST_CLASS_BY_RESOURCE_KIND: dict[CodingLegacyDataResourceKind, str] = {
+    "skill": "legacy-local-reacquired",
+    "prompt": "legacy-local-reacquired-prompt",
+    "theme": "legacy-local-reacquired-theme",
+}
+LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(_TRUST_CLASS_BY_RESOURCE_KIND.values())
+
+def trust_class_for_legacy_data_resource(
+    resource_kind: CodingLegacyDataResourceKind,
+) -> str:
+    return _TRUST_CLASS_BY_RESOURCE_KIND[resource_kind]
+
+
+@compatibility_record
+class CodingLegacyLocalWheelCandidateV1(_LegacyLocalWheelFields):
+    """Inert bytes; only a later Product policy can authorize publication."""
+
+
+_BINDINGS_JOURNAL = "legacy-local-bindings.jsonl"
+
+
+class CodingLegacyBindingError(RuntimeError):
+    """A durable migrated Source binding cannot be trusted or replayed."""
+
+
+@compatibility_record
+class CodingLegacyLocalBindingV1(LegacyLocalBindingRecord):
+    record_version: int = 1
+    resource_kind: Literal["skill", "prompt", "theme"] = "skill"
+
+    _reserved_plugin_ids = _BUILTIN_PLUGIN_IDS
+    _candidate_type = CodingLegacyLocalWheelCandidateV1
+    _trust_class_for = staticmethod(trust_class_for_legacy_data_resource)
+    _invalid_record = "Invalid Coding legacy binding record"
+    _invalid_code = "coding_legacy_binding_invalid"
+
+
+class CodingLegacyLocalBindingCatalog(
+    _LegacyLocalSourceCatalog[
+        CodingLegacyLocalBindingV1,
+        CodingLegacyLocalWheelCandidateV1,
+        CodingLegacyLocalAcceptanceV1,
+    ]
+):
+    """Original legacy authorization; shared Source storage mechanics."""
+
+    _label = "Legacy Product"
+    _product_id = "coding"
+    _product_journal_name = _BINDINGS_JOURNAL
+    _codec = CodingLegacyLocalBindingV1._record_codec()
+    _error_factory = staticmethod(CodingLegacyBindingError)
+    _candidate_type = CodingLegacyLocalWheelCandidateV1
+    _new_binding = staticmethod(CodingLegacyLocalBindingV1.create)
+    _max_wheel_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
+    _wheel_filename_pattern = LEGACY_SOURCE_WHEEL_FILENAME
+    _acceptance_type = CodingLegacyLocalAcceptanceV1
+
+
+# Exact v1 variants published by the provider declaration refactor in a06aec91e.
+# Fresh publication uses the original v1 files. Reopen retains the digest already
+# selected by the workspace's Product.
+_worker_source_files = ExactProductSourceFiles(
+    "Coding",
+    lambda: _MAX_WHEEL_BYTES,
+    retained_identities={
+        "coding_arch_default-1-py3-none-any.whl": (
+            5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"
+        ),
+        "coding_lsp_default-1-py3-none-any.whl": (
+            5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"
+        ),
+    },
+)
+
+
+class CodingWindowsExternalWorkerWheelCatalog(_CodingWindowsWorkerWheelSource):
+    """Bind the installed Product native file and receipt providers."""
+
+    _receipt_io = _worker_receipt_io
+    _source_files = _worker_source_files
+
+
+CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
+
+
+def bind_coding_fenced_source_catalogs(
+    installed_wheels: InstalledProductWheelInventory,
+) -> FencedProductSourceCatalogs[
+    CodingPluginLifecycleStateLayout,
+    CodingExternalWorkerWheelBindingV1,
+    CodingLegacyLocalAcceptanceV1,
+]:
+    """Use the same durable Source families for capture, replay and preview."""
+    from ._application_runtime import FencedProductSourceCatalogs
+    from ._coding_legacy_local_acceptance import (
+        reopen_coding_legacy_installed_local_acceptance,
+    )
+    from ._coding_package_layout import resolve_coding_package_epoch_layout
+
+    return FencedProductSourceCatalogs(
+        legacy=CodingLegacyLocalBindingCatalog,
+        data=CodingExternalDataWheelCatalog,
+        dependency=CodingExternalDependencyWheelCatalog,
+        posix_worker=CodingExternalWorkerWheelCatalog,
+        windows_worker=CodingWindowsExternalWorkerWheelCatalog,
+        data_trust_class="local-data-only",
+        legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
+        installed_wheels=installed_wheels,
+        policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+        quota_profile_revision="coding-product-package-quota:1",
+        authority_id="coding-product-local-source",
+        max_transport_bytes=2 * 1024 * 1024,
+        product_label="Coding",
+        identity_prefix="coding-product",
+        resolve_epoch=resolve_coding_package_epoch_layout,
+        read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
+    )
+
+
 for _legacy_name, _values in {
-    "data": (
+    "external_data_wheel": (
         CodingExternalDataWheelError,
         CodingExternalDataWheelBindingV1,
         CodingExternalDataWheelCatalog,
     ),
-    "dependency": (
+    "external_dependency_wheel": (
         CodingExternalDependencyWheelError,
         CodingExternalDependencyWheelBindingV1,
         CodingExternalDependencyWheelCatalog,
     ),
-    "worker": (
+    "external_worker_wheel": (
         CodingExternalWorkerWheelError,
         CodingExternalWorkerWheelBindingV1,
         _CodingWorkerWheelSource,
         CodingExternalWorkerWheelCatalog,
+        CodingWindowsExternalWorkerWheelCatalog,
+    ),
+    "legacy_data_trust": (trust_class_for_legacy_data_resource,),
+    "legacy_local_wheel": (CodingLegacyLocalWheelCandidateV1,),
+    "legacy_binding_catalog": (
+        CodingLegacyBindingError,
+        CodingLegacyLocalBindingV1,
+        CodingLegacyLocalBindingCatalog,
     ),
 }.items():
-    _legacy_module = f"loushang.coding.package_external_{_legacy_name}_wheel"
+    _legacy_module = f"loushang.coding.package_{_legacy_name}"
     _seen: set[int] = set()
     for _value in _values:
         _restore_identity(_value, __name__, _legacy_module, _seen)

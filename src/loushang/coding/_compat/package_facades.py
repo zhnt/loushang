@@ -8,6 +8,7 @@ _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
 _LINUX_WORKER_RECOVERY = _PACKAGE_PRODUCT + '_linux_worker_recovery'
 _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
+_WHEEL_SOURCES = _PACKAGE_PRODUCT + '_coding_wheel_sources'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
 
 def _from_owner(
@@ -21,6 +22,42 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'external_data_wheel': _from_owner(
+        'Compatibility imports for data Wheel Sources.',
+        _WHEEL_SOURCES, (
+            'CodingExternalDataWheelBindingV1', 'CodingExternalDataWheelCatalog', 'CodingExternalDataWheelError',
+        ),
+        compatibility_names=('_MAX_WHEEL_BYTES', '_MAX_WHEEL_FILENAME', 'ClassVar', 're'),
+        postponed_annotations=True,
+    ),
+    'external_worker_wheel': _from_owner(
+        'Compatibility imports for Worker Wheel Sources.',
+        _WHEEL_SOURCES, (
+            'CodingExternalWorkerWheelBindingV1', 'CodingExternalWorkerWheelCatalog',
+            'CodingWindowsExternalWorkerWheelCatalog', 'CodingExternalWorkerWheelError',
+        ),
+        compatibility_names=(
+            '_MAX_WHEEL_BYTES', '_MAX_WHEEL_FILENAME', '_MAX_WINDOWS_RECORD_BYTES',
+            '_CodingWorkerWheelSource', '_CodingWindowsWorkerWheelSource',
+            '_worker_receipt_io', '_worker_source_files', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
+        ),
+        postponed_annotations=True,
+    ),
+    'legacy_binding_catalog': _from_owner(
+        'Durable Source grants for reviewed legacy local Packages.',
+        _WHEEL_SOURCES, ('CodingLegacyBindingError', 'CodingLegacyLocalBindingCatalog', 'CodingLegacyLocalBindingV1'),
+        compatibility_names=(
+            'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
+            'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
+            '_BINDINGS_JOURNAL', '_BUILTIN_PLUGIN_IDS', '_MAX_WHEEL_BYTES',
+        ),
+        postponed_annotations=True,
+    ),
+    'legacy_local_wheel': _from_owner(
+        'Exact bytes reacquired from a legacy local Package.',
+        _WHEEL_SOURCES, ('CodingLegacyLocalWheelCandidateV1',),
+        postponed_annotations=True,
+    ),
     'product_worker_registered_recovery': SdkModuleFacade(
         'Review and recover a Linux Worker registered before effect start.',
         (

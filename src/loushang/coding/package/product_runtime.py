@@ -17,7 +17,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
-    FencedProductSourceCatalogs,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
@@ -68,9 +67,16 @@ from loushang.harness.package_product._coding_product_state import (
 )
 from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
+    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelBindingV1,
     CodingExternalDependencyWheelBindingV1,
     CodingExternalWorkerWheelBindingV1,
+    bind_coding_fenced_source_catalogs,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
@@ -80,6 +86,12 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
 )
 from loushang.harness.package_product._legacy_local_migration import (
     FreshProductInputs,
@@ -119,37 +131,10 @@ from ..control.settings_store import (
     default_project_settings_path,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
-from .external_worker_wheel import (
-    CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
-)
-from .legacy_binding_catalog import (
-    CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
-)
-from .legacy_data_trust import (
-    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
-)
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
-CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
 
-_SOURCE_CATALOGS = FencedProductSourceCatalogs(
-    legacy=CodingLegacyLocalBindingCatalog,
-    data=CodingExternalDataWheelCatalog,
-    dependency=CodingExternalDependencyWheelCatalog,
-    posix_worker=CodingExternalWorkerWheelCatalog,
-    windows_worker=CodingWindowsExternalWorkerWheelCatalog,
-    data_trust_class="local-data-only",
-    legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
-    installed_wheels=_INSTALLED_WHEELS,
-    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-    quota_profile_revision="coding-product-package-quota:1",
-    authority_id="coding-product-local-source",
-    max_transport_bytes=2 * 1024 * 1024,
-    product_label="Coding",
-    identity_prefix="coding-product",
-    resolve_epoch=resolve_coding_package_epoch_layout,
-    read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
-)
+_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
     product_id="coding",
@@ -310,7 +295,7 @@ def admit_coding_external_data_wheel(
     """Capture one local data Wheel under the current fenced Product Source root."""
 
     return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=CodingExternalDataWheelCatalog.for_roots,
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
     )
 
 
@@ -322,7 +307,7 @@ def admit_coding_external_dependency_wheel(
     """Pin inert dependency bytes; no Coding Plugin profile may use them yet."""
 
     return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=CodingExternalDependencyWheelCatalog.for_roots,
+        source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
     )
 
 

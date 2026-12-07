@@ -19,6 +19,11 @@ from loushang.harness.package_product._coding_legacy_source_evidence import (
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
+from loushang.harness.package_product._coding_wheel_sources import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES,
+    CodingLegacyLocalBindingCatalog,
+    trust_class_for_legacy_data_resource,
+)
 from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
     _LegacyLocalEnablementReceipt,
@@ -33,11 +38,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 )
 
 from ..control.settings_store import open_coding_workspace_settings
-from .legacy_binding_catalog import CodingLegacyLocalBindingCatalog
-from .legacy_data_trust import (
-    LEGACY_LOCAL_DATA_TRUST_CLASSES,
-    trust_class_for_legacy_data_resource,
-)
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     _SOURCE_CATALOGS,
