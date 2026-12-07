@@ -98,19 +98,5 @@ def install() -> SdkModuleImports:
                 exports=("MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1"),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted.resources": SdkModuleFacade(
-                "Compatibility imports for hosted Session resource access.",
-                (("loushang.apphost.integrations.resource_access", (
-                    "SUBMISSION_DIGEST", "SUBMISSION_ID", "HostedResourceAccess",
-                    "image_ids", "record_resource_ids",
-                )),),
-            ),
-            "loushang.coding.hosted.resource_tools": SdkModuleFacade(
-                "Compatibility imports for hosted Session resource tools.",
-                (("loushang.apphost.integrations.resource_tools", (
-                    "HOST_RESOURCE_TOOLS", "SESSION_FILES", "HostReferencePolicy",
-                    "hosted_resource_tools", "original_workspace_tool", "session_files_tool",
-                )),),
-            ),
         },
     )

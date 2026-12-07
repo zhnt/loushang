@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.appserver.execution.model import ResourceRefV1
 from loushang.appserver.execution.resources import SessionResourceQueryV1
 from loushang.appserver.protocol import AppServiceError
-from loushang.coding.hosted.resources import HostedResourceAccess
 
 
 def test_managed_text_is_readable_only_after_its_user_record_is_committed(tmp_path):
