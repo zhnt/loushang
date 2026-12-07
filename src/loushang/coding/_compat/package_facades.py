@@ -40,7 +40,7 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerAttemptReferenceV1', 'CodingWindowsWorkerRecoveryAttemptV1',
                 'CodingWindowsWorkerOfflineRecoverySnapshotV1', 'CodingWindowsWorkerLaunchIntentV1',
                 'CodingProductWorkerRetainedAttemptV1', 'CodingWorkerOptInDecisionV1',
-                'CodingWorkerReceiptRecordV1', 'Literal', '_RECOVERY_ADMISSION',
+                'CodingWorkerReceiptRecordV1', 'Literal',
                 'require_coding_windows_worker_current_attempt',
                 'require_coding_windows_worker_native_release_attempt',
                 'require_coding_windows_worker_terminal_cleanup_attempt',
@@ -52,15 +52,13 @@ PACKAGE_FACADES = {
                 'inspect_coding_windows_product_worker_recovery_inventory',
                 'retire_coding_windows_product_worker_complete_stage', '_HISTORY_INVENTORY',
                 '_NORMAL_STAGE_RETIREMENT', '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
-                '_UNLAUNCHED_STAGE', '_retirement_proofs', '_retirements',
+                '_UNLAUNCHED_STAGE', '_retirements',
             )),
             (_PACKAGE_PRODUCT + '_coding_backup_topology', (
                 'CodingWorkerBackupReferenceObservationV1',
                 'observe_coding_worker_backup_references_under_gc_guard',
             )),
-            ('loushang.coding.package.product_worker_windows_crash_recovery', (
-                '_load_cleanup_evidence_type', '_RECOVER_CRASH', '_open_crash_recovery',
-            )),
+            ('loushang.coding.package.product_worker_windows_crash_recovery', ('_RECOVER_CRASH',)),
         ),
         exports=(
             'CodingWindowsWorkerRecoveryAdmissionError', 'CodingWindowsWorkerAttemptGcObservationV1',
@@ -111,7 +109,7 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerLaunchIntentSemanticBaseV1', 'CodingWindowsWorkerOptInSemanticBaseV1',
             'CodingWindowsWorkerNativeProvisioningSemanticBaseV1', 'CodingWindowsWorkerReceiptSemanticBaseV1',
             'CodingWindowsWorkerSupervisorSemanticBaseV1', '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
-            '_persisted_cutover_codec', 'bind_windows_worker_persisted_history',
+            'bind_windows_worker_persisted_history',
         ),
         exports=('CodingWindowsWorkerPersistedBasesV1',),
     ),
@@ -141,7 +139,7 @@ PACKAGE_FACADES = {
             'CodingWorkerHistoryStreamSnapshotV1', 'CodingWorkerStartGateRecordV1',
             'WorkerAttemptRecordV1', 'PosixLocalWheelProductSessionOwner', 'HistoryProofBindings',
             'observe_coding_worker_backup_references_under_gc_guard', 'review_history',
-            'PluginPackageRevisionRefV1', ('GatedGroupStatus', '_GatedGroupStatus'),
+            'PluginPackageRevisionRefV1',
         ),
         exports=(
             'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
@@ -169,7 +167,6 @@ PACKAGE_FACADES = {
             'rollback_coding_product_worker_history_checkpoint_tail',
         ),
         compatibility_names=(
-            '_PRODUCT_CHECKPOINTS',
             'PosixProductWorkerCheckpoints', '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
             'CheckpointCommands', ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
             'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
@@ -196,7 +193,7 @@ PACKAGE_FACADES = {
         (
             (_PACKAGE_PRODUCT + '_coding_posix_private_archive', (
                 'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
-                'CodingArchPrivateDataBackupReceiptV1', '_archive_codec', '_ArchPrivateBackupStorage',
+                'CodingArchPrivateDataBackupReceiptV1', '_archive_codec',
                 '_private_io', 'PackageProductPosixFencedRuntimeOwner',
                 'CodingPluginLifecycleStateLayout', 'PosixLocalWheelProductSessionOwner',
                 'require_coding_arch_backup_writer',
@@ -360,7 +357,6 @@ PACKAGE_FACADES = {
             )),
             (_WORKER_HISTORY + '_no_effect', ('CodingWorkerNoEffectArchiveV2',)),
             (_WORKER_HISTORY + '_preparation', (
-                ('_CODING_PREPARATION_HISTORY', '_PREPARATION_HISTORY'),
                 'CodingWorkerV2PreparationError',
                 'CodingWorkerV2PreparationIntent',
             )),
@@ -557,7 +553,6 @@ PACKAGE_FACADES = {
                 'loushang.harness.package_product._coding_wheel_sources',
                 (
                     '_DIRECTORY',
-                    '_INSPECTION_BUDGET',
                     '_MAX_WHEEL_BYTES',
                     '_MAX_WHEEL_FILENAME',
                     'CodingExternalDependencyWheelBindingV1',
@@ -644,7 +639,7 @@ PACKAGE_FACADES = {
             )),
             (_WINDOWS_WORKER_RETIREMENT, (
                 '_STAGE_REVIEWS', '_retirements', '_PARTIAL_STAGE', '_CRASH_STAGE',
-                '_UNLAUNCHED_STAGE', '_retirement_proofs',
+                '_UNLAUNCHED_STAGE',
                 ('_NORMAL_STAGE_RETIREMENT', '_operations'),
                 'retire_coding_windows_product_worker_complete_stage',
             )),
@@ -711,7 +706,7 @@ PACKAGE_FACADES = {
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerOrphanRuntimeReviewV1',)),
             ('loushang.harness.package_product._worker_payload_records', ('CodingWorkerPayloadDebtPlanV1',)),
             ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
-            ('loushang.harness.worker.history._retention', (('GroupStatus', '_GatedGroupStatus'), ('GroupStatus', 'GatedGroupStatus'))),
+            ('loushang.harness.worker.history._retention', (('GroupStatus', 'GatedGroupStatus'),)),
             ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
             ('loushang.coding.package.product_worker_registered_recovery', ('_GATED_RECOVERY',)),
         ),

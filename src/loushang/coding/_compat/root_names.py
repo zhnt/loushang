@@ -22,8 +22,6 @@ NAMES = {
     'loushang.coding._resource_catalog_adapter': 'loushang.coding.resources.catalog',
     'loushang.coding._resume_cleanup': 'loushang.coding.resume._cleanup',
     'loushang.coding._tool_authority': 'loushang.coding.resources.tool_authority',
-    'loushang.coding._worker_preparation_inputs': 'loushang.coding.package.worker_preparation_inputs',
-    'loushang.coding._worker_tool_identity': 'loushang.coding.package.worker_tool_identity',
     'loushang.coding.agent_invocation': 'loushang.coding.adapters.agent_invocation',
     'loushang.coding.app_tunnel': 'loushang.coding.hosted.tunnel',
     'loushang.coding.apphost_canary': 'loushang.coding.hosted.canary',
