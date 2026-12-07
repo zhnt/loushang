@@ -60,27 +60,17 @@ async def run_coding_tui(
         stdin=stdin,
         stdout=stdout,
         stderr=stderr,
-        profile=TuiLaunchProfile(
+        profile=TuiLaunchProfile.bind(
             run_screen=partial(
                 _run_screen_interactive_tui,
-                runtime=runtime,
-                session=session,
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                verbose=verbose,
                 screen_run_profile=screen_run_profile,
                 startup_app=startup_app,
                 prepared_screen_runner=prepared_screen_runner,
             ),
-            run_plain=partial(
-                _run_plain_tui,
-                runtime=runtime,
-                session=session,
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                verbose=verbose,
+            run_plain=_run_plain_tui,
+            options=dict(
+                runtime=runtime, session=session, stdin=stdin, stdout=stdout,
+                stderr=stderr, verbose=verbose,
             ),
             error_prefix="■ Error: ",
         ),
@@ -241,11 +231,7 @@ def _trace(name: str, **data: Any) -> None:
 
 
 async def _load_screen_completion(session: object, cwd: str) -> object:
-    return await _load_completion_provider(session, base_path=Path(cwd))
-
-
-async def _load_completion_provider(session: Any, *, base_path: Path | None) -> Any:
     return await AgentScreenSessionBinding.load_completion(
-        session, base_path=base_path, load=coding_inline_completion_provider,
+        session, base_path=Path(cwd), load=coding_inline_completion_provider,
         report=partial(_report_rebind_problem, "completion_provider_failed"),
     )
