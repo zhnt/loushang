@@ -1167,6 +1167,20 @@ class SuiteSelectionTests(unittest.TestCase):
             "--ignore=tests/coding/test_screen_coding_tui_app.py", host_command
         )
 
+    def test_local_harness_reuses_the_full_check_only_when_selected(self):
+        original = runner.commands("unit_harness")
+        deduplicated = runner.commands("unit_harness", harness_already_checked=True)
+        self.assertEqual(deduplicated[:-1], original[:-1])
+        self.assertEqual(
+            [arg for arg in deduplicated[-1] if arg != "--deselect=tests/harness/"],
+            original[-1],
+        )
+        self.assertIn("--deselect=tests/harness/", deduplicated[-1])
+        self.assertEqual(
+            runner.commands("unit_coding", harness_already_checked=True),
+            runner.commands("unit_coding"),
+        )
+
     def test_coding_module_matrix_partitions_the_complete_offline_suite(self):
         self.assertFalse((ROOT / ".github/workflows/package-quality.yml").exists())
         self.assertEqual(selector.MODULE_SHARD_COUNTS["coding"], 4)
