@@ -12,7 +12,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
-    _HostedWritableSessionInputs,
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
@@ -34,7 +33,6 @@ from loushang.coding.composition.bootstrap import (
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
@@ -133,7 +131,8 @@ class CodingRealHostedSessionFactoryV1(
             history_type=CodingHostedHistoryCandidateBindingV1,
             acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
             construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
-            load_resume_binding=_load_resume_binding, build_writable=_build_writable,
+            load_resume_binding=_load_resume_binding,
+            build_writable=lambda opened: create_agent_session(**opened),
             project_writable=CodingRealHostedSessionV1,
             choice_tool=ASK_USER,
             active_tools=session_active_tools,
@@ -168,10 +167,6 @@ def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
     return CodingDeferredHostedSessionV1
-
-
-def _build_writable(opened: _HostedWritableSessionInputs[SessionManager]) -> AgentSession:
-    return create_agent_session(**opened, composition_set=resolve_coding_composition_set())
 
 
 __all__ = [
