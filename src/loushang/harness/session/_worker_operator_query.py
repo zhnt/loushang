@@ -47,6 +47,7 @@ from ._worker_provider import (
     WorkerSessionInputPreparation,
     _admit_worker_query_adapter,
     _selected_query_worker_binding,
+    _SelectedWorkerManifestOwner,
 )
 from .agent_product import (
     AgentProductSession,
@@ -68,6 +69,7 @@ class _OperatorLaunchSource(
     _ActivationInputs,
     _IssuingWorkerReceiptOwner,
     _PosixSource[_PayloadT],
+    _SelectedWorkerManifestOwner,
     Protocol[_PayloadT, _NativeT],
 ):
     def current_native_launch_material(
