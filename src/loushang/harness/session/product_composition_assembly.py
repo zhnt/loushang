@@ -3758,8 +3758,6 @@ class CapabilityWorkspacePlanPolicy(
         resume_parents: _PlanParentsT | None = None,
         policy_revision: str,
         revisions: ProductSelectedRevisions,
-        maximum_files: Callable[[], int],
-        maximum_bytes: Callable[[], int],
         base_plugin_id: str,
         resource_policy: ProductDataResourcePolicy,
         missing_trust: str,
@@ -3793,7 +3791,6 @@ class CapabilityWorkspacePlanPolicy(
                 include_base=base_compilation is not None, external_ids=external_ids,
             ),
             plugin_ids=ordered_ids if base_compilation is None else None,
-            maximum_files=maximum_files, maximum_bytes=maximum_bytes,
             label=f"{self.product_label} Product Capability",
         ) as (runtime, selected):
             seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(

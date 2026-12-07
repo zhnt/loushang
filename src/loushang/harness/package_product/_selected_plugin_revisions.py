@@ -75,6 +75,10 @@ if TYPE_CHECKING:
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 
 
+_COMPOSITION_MANIFEST_MAX_FILES = 64
+_COMPOSITION_MANIFEST_MAX_BYTES = 1024 * 1024
+
+
 class ProductBaseSelectionEvidence(Protocol):
     """Compiled base and exact selected Packages retained across Session startup."""
 
@@ -118,8 +122,6 @@ class ProductSelectedRevisionPolicy:
     matches_wheel_digest: Callable[[str, str], bool]
     distribution_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
     distribution_name: str
-    maximum_files: Callable[[], int]
-    maximum_bytes: Callable[[], int]
     handle_type: Callable[..., ProductSelectedRevisionHandle]
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
@@ -324,10 +326,8 @@ def open_selected_resolution(
     plugins: list[InstalledPlugin] = []
     try:
         for plugin_id in plugin_ids:
-            selected = runtime.capture_selected_plugin_manifest_for(
-                plugin_id,
-                max_files=policy.maximum_files(),
-                max_total_bytes=policy.maximum_bytes(),
+            selected = _capture_composition_manifest(
+                runtime.capture_selected_plugin_manifest_for, plugin_id,
             )
             if plugin_id in external_data_plugin_ids:
                 capture_external_data_declaration(
@@ -672,8 +672,6 @@ class SelectedProductPreparationScope:
     product_runtime: PackageProductRuntimeBindingV1
     open_runtime: Callable[[], PluginRuntimeResolution]
     plugin_ids: tuple[str, ...] | None
-    maximum_files: Callable[[], int]
-    maximum_bytes: Callable[[], int]
     label: str
     _runtime: PluginRuntimeResolution = field(init=False, repr=False)
 
@@ -689,13 +687,8 @@ class SelectedProductPreparationScope:
                 if self.plugin_ids is not None
                 else (item.manifest.name for item in self._runtime.packages)
             )
-            selected = tuple(
-                self.product_runtime.capture_selected_plugin_manifest_for(
-                    plugin_id,
-                    max_files=self.maximum_files(),
-                    max_total_bytes=self.maximum_bytes(),
-                )
-                for plugin_id in plugin_ids
+            selected = capture_selected_manifests(
+                self.product_runtime.capture_selected_plugin_manifest_for, plugin_ids,
             )
             validate_preparation_lineage(self._runtime, selected, label=self.label)
         except BaseException:
@@ -796,9 +789,7 @@ class ProductCatalogSelection:
             return self.capability_selections
         return (self.disabled_base, *self.capability_selections)
 
-    def capture_capabilities_without_base(
-        self, *, max_files: int, max_total_bytes: int
-    ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
+    def capture_capabilities_without_base(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
         if self.base is not None or self.runtime is None:
             return ()
         return capture_selected_manifests(
@@ -808,8 +799,6 @@ class ProductCatalogSelection:
                 for selection in self.capability_selections
                 if selection.desired_state == "installed_enabled"
             ),
-            max_files=max_files,
-            max_total_bytes=max_total_bytes,
         )
 
     def require_current(
@@ -965,34 +954,33 @@ class ProductSessionSelection:
             raise ValueError(f"{product_label} Product Session packages changed")
 
 
+def _capture_composition_manifest(
+    capture: Callable[..., PackageProductSelectedPluginManifestV1], plugin_id: str,
+) -> PackageProductSelectedPluginManifestV1:
+    return capture(
+        plugin_id, max_files=_COMPOSITION_MANIFEST_MAX_FILES,
+        max_total_bytes=_COMPOSITION_MANIFEST_MAX_BYTES,
+    )
+
+
 def capture_selected_manifests(
     capture: Callable[..., PackageProductSelectedPluginManifestV1],
     plugin_ids: Iterable[str],
-    *,
-    max_files: int,
-    max_total_bytes: int,
 ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-    return tuple(
-        capture(plugin_id, max_files=max_files, max_total_bytes=max_total_bytes)
-        for plugin_id in plugin_ids
-    )
+    return tuple(_capture_composition_manifest(capture, plugin_id) for plugin_id in plugin_ids)
 
 
 def capture_enabled_plugin_recheck(
     runtime: PackageProductRuntimeBindingV1,
     plugin_id: str,
     *,
-    max_files: int,
-    max_total_bytes: int,
     admission_failure: ProductAdmissionFailure,
 ) -> Callable[[], None]:
     """Retain the exact enabled selection and immutable manifest for rebinding."""
     selection = runtime.capture_plugin_desired_selection_for(plugin_id)
     if selection.desired_state != "installed_enabled":
         raise admission_failure(("product_requested_capability_not_installed",))
-    manifest = runtime.capture_selected_plugin_manifest_for(
-        plugin_id, max_files=max_files, max_total_bytes=max_total_bytes
-    )
+    manifest = _capture_composition_manifest(runtime.capture_selected_plugin_manifest_for, plugin_id)
 
     def require_current() -> None:
         runtime.assert_plugin_desired_selection_current(selection)

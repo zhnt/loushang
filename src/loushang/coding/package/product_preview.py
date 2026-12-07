@@ -84,8 +84,6 @@ CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 
-_RESOURCE_PREVIEW_MAX_FILES = 64
-_RESOURCE_PREVIEW_MAX_BYTES = 1024 * 1024
 _RESOURCE_PREVIEW_SESSION_ID = "plugin-preview-current"
 
 
@@ -131,8 +129,6 @@ class CodingFencedProductReadOnlyPreviewOwner(
             executable_trust_classes=frozenset(
                 {"host-equivalent-local", "legacy-local-reacquired"}
             ),
-            max_files=_RESOURCE_PREVIEW_MAX_FILES,
-            max_total_bytes=_RESOURCE_PREVIEW_MAX_BYTES,
             evaluation_clock=time.time,
             observe_clock=time.time_ns,
             read_host_environment=lambda: LocalHostEnvironmentProbe().detect(),

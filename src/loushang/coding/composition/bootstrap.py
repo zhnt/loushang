@@ -243,8 +243,6 @@ AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
 NoToolsMode = Literal["all", "builtin"]
 _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
-_CATALOG_MANIFEST_MAX_FILES = 64
-_CATALOG_MANIFEST_MAX_BYTES = 1024 * 1024
 
 
 ExtensionFlagValues = Mapping[str, bool | str]
@@ -484,8 +482,6 @@ def _create_agent_session(
 
     initial_catalog = SessionStartupCustody(
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-        max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
-        max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         admission_failure=CodingResourceCatalogAdmissionError,

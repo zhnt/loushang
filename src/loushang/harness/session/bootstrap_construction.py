@@ -2665,8 +2665,6 @@ class SessionStartupCustody(
     product_id: str
     product_label: str
     host_boot_id: str
-    max_manifest_files: int
-    max_manifest_bytes: int
     admission_failure: type[ResourceCatalogAdmissionError]
     workspace_startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT] = field(repr=False)
     exact_tool_names: frozenset[str]
@@ -2793,7 +2791,6 @@ class SessionStartupCustody(
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
         capture_manifests = partial(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
-            max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
         )
         preparation = self.fenced
         base = external = receipt = evaluated_at = None
@@ -3191,9 +3188,7 @@ class SessionStartupCustody(
                         primary=self.base_assembly, capabilities=capability, legacy=legacy,
                         base=base, worker=worker, worker_tool=worker_tool, external=self.external,
                         runtime=product_runtime,
-                        selected_capabilities=selection.capture_capabilities_without_base(
-                            max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
-                        ),
+                        selected_capabilities=selection.capture_capabilities_without_base(),
                         desired=selection.desired,
                         workspace_witness=self.workspace_startup.workspace_witness,
                         clock=self.clock,
@@ -3373,8 +3368,6 @@ class SessionStartupCustody(
                     capture_enabled_plugin_recheck(
                         runtime,
                         generation._plugin_id,
-                        max_files=self.max_manifest_files,
-                        max_total_bytes=self.max_manifest_bytes,
                         admission_failure=self.admission_failure,
                     )
                     if runtime is not None

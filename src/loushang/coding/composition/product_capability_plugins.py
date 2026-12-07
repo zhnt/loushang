@@ -24,8 +24,6 @@ from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
 )
 
-_MAX_FILES = 64
-_MAX_BYTES = 1024 * 1024
 _MISSING_SOURCE_TRUST = "Coding Product Capability trust is missing"
 
 
@@ -35,8 +33,6 @@ prepare_coding_fenced_capabilities = partial(
     prepare_state_root=prepare_coding_product_approval_state_root,
     policy_revision=_PRODUCT_POLICY_REVISION,
     revisions=_SELECTED_REVISIONS,
-    maximum_files=lambda: _MAX_FILES,
-    maximum_bytes=lambda: _MAX_BYTES,
     base_plugin_id="coding.base",
     resource_policy=_EXTERNAL_DATA_RESOURCES,
     missing_trust=_MISSING_SOURCE_TRUST,

@@ -189,8 +189,6 @@ def preview_fenced_product_resources(
     resolve_composition: Callable[[str], _PreviewCompositionT],
     disabled_skills: tuple[str, ...] | None,
     executable_trust_classes: frozenset[str],
-    max_files: int,
-    max_total_bytes: int,
     evaluation_clock: Callable[[], float],
     observe_clock: Callable[[], int],
     read_host_environment: Callable[[], HostEnvironment],
@@ -236,8 +234,6 @@ def preview_fenced_product_resources(
     capture = partial(
         capture_selected_manifests,
         manifests.capture_selected_manifest_for_plugin,
-        max_files=max_files,
-        max_total_bytes=max_total_bytes,
     )
 
     def project(
