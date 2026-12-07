@@ -7,7 +7,13 @@ from dataclasses import replace
 from typing import Literal, TypeVar
 
 from loushang.harness.environment import HostEnvironment
-from loushang.harness.tools.workspace.factory import WorkspaceToolProfile
+from loushang.harness.tools.contribution import ToolPackDefinition
+from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.workspace.factory import (
+    ToolsOptions,
+    WorkspaceToolProfile,
+    create_profiled_workspace_tool_definitions,
+)
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 _Name = TypeVar("_Name", bound=str)
@@ -47,6 +53,34 @@ def platform_tool_profile(
             windows_workspace_tool_name(name) for name in profile.builtin_tool_names
         ),
     )
+
+
+def workspace_profile_from_options(
+    profile: WorkspaceToolProfile, options: ToolsOptions | None,
+) -> WorkspaceToolProfile:
+    """Use explicit host facts when available and retain the original profile otherwise."""
+    environment = options.host_environment if options is not None else None
+    return platform_tool_profile(profile, environment) if environment is not None else profile
+
+
+def create_builtin_workspace_tool_definitions(
+    profile: WorkspaceToolProfile, *, options: ToolsOptions | None = None,
+) -> list[ToolDefinition]:
+    """Materialize the built-in pack selected for this execution host."""
+    selected = workspace_profile_from_options(profile, options)
+    return create_profiled_workspace_tool_definitions(
+        selected, options=options, tool_names=selected.builtin_tool_names,
+    )
+
+
+def workspace_tool_pack_identities(
+    pack: ToolPackDefinition, *, windows_pack_id: str,
+) -> dict[str, tuple[str, ...]]:
+    """Use the workspace name mapping for expected pack identities on either host."""
+    return {
+        pack.name: tuple(sorted(pack.tools)),
+        windows_pack_id: tuple(sorted(windows_workspace_tool_name(name) for name in pack.tools)),
+    }
 
 
 def default_tool_names(

@@ -21,7 +21,7 @@ from loushang.harness.session.tool_owner_binding import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import ToolsOptions
-from loushang.harness.tools.workspace.selection import windows_workspace_tool_name
+from loushang.harness.tools.workspace.selection import workspace_tool_pack_identities
 
 _PLUGIN_ID = "coding.base"
 _REGISTRATION_LABEL = "Coding base"
@@ -32,12 +32,9 @@ _TOOL_CATALOG_ID = "harness.workspace.core"
 _COMMAND_CONTRIBUTION_ID = "coding.standard"
 _COMMAND_OWNER_ID = "commands.session"
 _COMMAND_CATALOG_ID = "harness.session.standard"
-_TOOL_PACK_IDENTITIES = {
-    CODING_BUILTIN_TOOL_PACK.name: tuple(sorted(CODING_BUILTIN_TOOL_PACK.tools)),
-    _WINDOWS_BUILTIN_TOOL_PACK_ID: tuple(sorted(
-        windows_workspace_tool_name(name) for name in CODING_BUILTIN_TOOL_PACK.tools
-    )),
-}
+_TOOL_PACK_IDENTITIES = workspace_tool_pack_identities(
+    CODING_BUILTIN_TOOL_PACK, windows_pack_id=_WINDOWS_BUILTIN_TOOL_PACK_ID,
+)
 _COMMAND_NAMES = tuple(sorted(command.name for command in STANDARD_SESSION_COMMANDS))
 
 

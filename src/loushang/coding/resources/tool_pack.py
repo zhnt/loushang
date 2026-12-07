@@ -27,8 +27,10 @@ from loushang.harness.tools.workspace.factory import (
     create_profiled_workspace_tools,
 )
 from loushang.harness.tools.workspace.selection import (
+    create_builtin_workspace_tool_definitions,
     platform_tool_names,
     platform_tool_profile,
+    workspace_profile_from_options,
 )
 
 CODING_TOOL_NAMES: tuple[ToolName, ...] = CORE_WORKSPACE_TOOL_NAMES
@@ -130,15 +132,6 @@ def coding_platform_tool_names(
     return platform_tool_names(tool_names, environment)
 
 
-def _profile_from_options(options: ToolsOptions | None) -> WorkspaceToolProfile:
-    environment = options.host_environment if options is not None else None
-    return (
-        coding_workspace_tool_profile(environment)
-        if environment is not None
-        else CODING_WORKSPACE_TOOL_PROFILE
-    )
-
-
 def create_coding_tool_definition(
     tool_name: ToolName,
     *,
@@ -147,7 +140,7 @@ def create_coding_tool_definition(
     """Create a workspace definition with Coding's selected copy."""
 
     return create_profiled_workspace_tool_definition(
-        _profile_from_options(options),
+        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
         tool_name,
         options=options,
     )
@@ -157,7 +150,7 @@ def create_coding_tool_definitions(
     *, options: ToolsOptions | None = None
 ) -> list[ToolDefinition]:
     return create_profiled_workspace_tool_definitions(
-        _profile_from_options(options),
+        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
         options=options,
     )
 
@@ -168,12 +161,7 @@ def create_coding_builtin_tool_definitions(
 ) -> list[ToolDefinition]:
     """Create the complete admitted ``coding.builtin`` pack generation."""
 
-    profile = _profile_from_options(options)
-    return create_profiled_workspace_tool_definitions(
-        profile,
-        options=options,
-        tool_names=profile.builtin_tool_names,
-    )
+    return create_builtin_workspace_tool_definitions(CODING_WORKSPACE_TOOL_PROFILE, options=options)
 
 
 def create_coding_tools(
@@ -184,7 +172,7 @@ def create_coding_tools(
     model: object | None = None,
 ) -> list[AgentTool[Any]]:
     return create_profiled_workspace_tools(
-        _profile_from_options(options),
+        workspace_profile_from_options(CODING_WORKSPACE_TOOL_PROFILE, options),
         cwd=cwd,
         options=options,
         context_provider=context_provider,
