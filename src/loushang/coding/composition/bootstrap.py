@@ -605,7 +605,6 @@ def _create_agent_session(
                 resume_parents=resume.plugin_parents if resume is not None else None,
                 complete=lambda base, preparation: (base, preparation),
             ),
-            require_capabilities=resume is not None and resume.plugin_parents is not None,
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
@@ -665,7 +664,6 @@ def _create_agent_session(
         ),
         tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         load_worker_preparer=load_worker_preparer,
-        worker_resume_parent=resume.worker_parent if resume is not None else None,
         make_worker_tool=make_worker_tool,
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,

@@ -2069,9 +2069,24 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     session_id: str
     host: HostEnvironment
     kernel_prompt: str
+    resume: _ResumeStartupParticipation | None = field(repr=False)
+
+    @property
+    def require_fenced_capabilities(self) -> bool:
+        return self.resume is not None and self.resume.plugin_parents is not None
+
+    @property
+    def worker_resume_parent(self) -> ResumeEffectParentContextV1 | None:
+        return None if self.resume is None else self.resume.worker_parent
 
 
 class _ResumeStartupParticipation(Protocol):
+    @property
+    def plugin_parents(self) -> object | None: ...
+
+    @property
+    def worker_parent(self) -> ResumeEffectParentContextV1 | None: ...
+
     def require_startup_participation(
         self, *, plugins_selected: bool, worker_selected: bool,
         changed: Callable[[tuple[str, ...]], Exception],
@@ -2166,7 +2181,7 @@ class AdmittedWorkspaceStartup(
         materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
         return CatalogWorkspaceStartup(
             packages, capabilities, restore_history, configuration, startup_tools,
-            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt,
+            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt, resume,
         )
 
 
@@ -2447,7 +2462,6 @@ class FencedCatalogPreparation(
     prepare_capabilities: _FencedCapabilityCompiler[
         _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
     ]
-    require_capabilities: bool
 
 
 class _CatalogStartupSession(_ManagedStartupSession, _WorkerStartupTranscript, Protocol):
@@ -2485,7 +2499,6 @@ class CatalogWorkspaceSessionProfile(
     load_worker_preparer: Callable[
         [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
     ]
-    worker_resume_parent: ResumeEffectParentContextV1 | None
     make_worker_tool: Callable[[str], _CatalogWorkerToolT]
     session_type: Callable[..., _StartupSessionT]
 
@@ -2732,7 +2745,7 @@ class SessionStartupCustody(
                     )
                 raise
             self.attach_cleanup(self.preparation)
-        elif preparation.require_capabilities:
+        elif self.workspace_startup.require_fenced_capabilities:
             raise self.admission_failure(("resume_plugin_participation_changed",))
         elif base is not None:
             assert evaluated_at is not None
@@ -3093,7 +3106,6 @@ class SessionStartupCustody(
                 product_base=product_base,
                 tool_modes=workspace_profile.tool_modes,
                 load_worker_preparer=workspace_profile.load_worker_preparer,
-                worker_resume_parent=workspace_profile.worker_resume_parent,
                 make_worker_tool=workspace_profile.make_worker_tool, registry=registry,
                 construct=construct, finish=finish,
             )
@@ -3113,7 +3125,6 @@ class SessionStartupCustody(
         load_worker_preparer: Callable[
             [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
         ],
-        worker_resume_parent: ResumeEffectParentContextV1 | None,
         make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         registry: WorkspaceToolRegistry | None,
         construct: Callable[
@@ -3185,7 +3196,7 @@ class SessionStartupCustody(
                     plugin_id=worker_startup.plugin_id,
                     product_owner=worker_startup.factory.product_owner_for_worker(),
                     session_manager=self.session_manager, clock=self.clock,
-                    resume_parent_context=worker_resume_parent,
+                    resume_parent_context=self.workspace_startup.worker_resume_parent,
                 )
                 if worker is not None and worker_startup.query_tool:
                     from loushang.harness.session.agent_product import (
