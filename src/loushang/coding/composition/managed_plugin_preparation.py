@@ -30,7 +30,6 @@ from loushang.harness.session.bootstrap_construction import (
     ManagedPrimaryPreparation,
     prepare_managed_plugin_startup,
     resolve_session_plugin_lifecycle_layout,
-    session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
@@ -107,7 +106,8 @@ def prepare_managed_plugins(
         ephemeral_prefix="loushang-coding-plugin-",
         primary_plugin_id="coding.base",
         prepare_primary=prepare_primary,
-        read_session_owner_id=partial(_session_manager_plugin_owner_id, session_manager),
+        session_owner_attribute=_SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
+        invalid_session_owner="Coding SessionManager Plugin owner id is invalid",
         authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
         read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
         failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,
@@ -116,10 +116,3 @@ def prepare_managed_plugins(
             clock=clock, plugin_ids=plugin_ids,
         ),
     )
-
-
-_session_manager_plugin_owner_id = partial(
-    session_plugin_owner_id,
-    attribute=_SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
-    invalid="Coding SessionManager Plugin owner id is invalid",
-)

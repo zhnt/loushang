@@ -2173,7 +2173,7 @@ async def prepare_resume_continuation(
     worker_candidates: bool,
     worker_plugin_id: str | None,
     build_session: Callable[[_WriterT, _AdmittedResumeWriterInputs[_PluginParentsT]], Awaitable[_SessionT]],
-    prepare_plugin_state_root: Callable[[_WriterT], Path],
+    prepare_plugin_state_root: Callable[[_WriterT, str], Path],
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
     retained_cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -2236,7 +2236,7 @@ async def prepare_resume_continuation(
         if plugin_parents is not None:
             phase = "native_owner_enrollment"
             current()
-            plugin_state_root = prepare_plugin_state_root(writer)
+            plugin_state_root = prepare_plugin_state_root(writer, attempt.session_id)
             plugin_parents.enroll(
                 session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
             )

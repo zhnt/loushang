@@ -60,6 +60,31 @@ def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
     )
 
 
+class _SessionDirectory(Protocol):
+    def get_session_dir(self) -> Path: ...
+
+
+def _coding_capability_plugin_state_root(
+    session_manager: _SessionDirectory, *, session_id: str,
+) -> Path:
+    """Locate the original Session Plugin scope without opening its journals."""
+    relative_path = coding_session_plugin_state_relative_path(session_id)
+    return session_manager.get_session_dir() / relative_path
+
+
+def prepare_coding_session_plugin_state_root(
+    session_manager: _SessionDirectory, session_id: str,
+) -> Path:
+    """Prepare the native approval directory for the original Session."""
+    return prepare_coding_product_approval_state_root(
+        _coding_capability_plugin_state_root(session_manager, session_id=session_id)
+    )
+
+
+_restore_identity(
+    _coding_capability_plugin_state_root, __name__, "loushang.coding.composition.bootstrap", set(),
+)
+
 _legacy_layout_module = "loushang.coding._product_capability_plugin_composition"
 _legacy_layout_seen: set[int] = set()
 for _layout_function in (

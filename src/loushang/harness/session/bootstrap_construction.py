@@ -1748,7 +1748,8 @@ def prepare_managed_plugin_startup(
     ephemeral_prefix: str,
     primary_plugin_id: str,
     prepare_primary: ManagedPrimaryPreparation[_LifecycleT, _MaterializerT, _PrimaryT],
-    read_session_owner_id: Callable[[], str],
+    session_owner_attribute: str,
+    invalid_session_owner: str,
     authority_mismatch: Callable[[], Exception],
     read_failure_code: Callable[[BaseException], str | None],
     failure_check: str,
@@ -1771,6 +1772,10 @@ def prepare_managed_plugin_startup(
         or (not primary_selected and not capability_startup.enabled)
     ):
         return None
+    read_session_owner_id = partial(
+        session_plugin_owner_id, session_manager,
+        attribute=session_owner_attribute, invalid=invalid_session_owner,
+    )
     package_materializer = package_startup.supplied_materializer
     resolved_package_materializer = startup.materializer
     session_id = startup.session_id

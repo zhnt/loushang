@@ -141,7 +141,7 @@ from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval._plugin_resume_parents import (
-    coding_session_plugin_state_relative_path,
+    _coding_capability_plugin_state_root,
 )
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
@@ -1046,15 +1046,6 @@ def create_agent_session_result(
         read_audit=lambda session: session.cwd_bound_services_audit,
         build_result=build_standard_agent_session_result,
     )
-
-
-def _coding_capability_plugin_state_root(
-    session_manager: SessionManager,
-    *,
-    session_id: str,
-) -> Path:
-    relative_path = coding_session_plugin_state_relative_path(session_id)
-    return session_manager.get_session_dir() / relative_path
 
 
 _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
