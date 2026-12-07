@@ -212,10 +212,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_ordinary_error.py": {
         "loushang.harness.worker.contracts",
     },
-    CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py": {
-        "loushang.harness.worker._windows_provisioning_journal",
-        "loushang.harness.worker.history._activation",
-    },
 }
 BEHAVIOR = Path("tests/harness/worker/test_coding_product_worker_canary.py")
 DOCUMENT = Path(

@@ -747,10 +747,18 @@ def bind_coding_pending_worker_session_inputs(
     receipt_owner_type: type[_ReceiptOwnerT],
     pending_launch_type: type[_PendingLaunchT],
     error_type: type[RuntimeError],
-    require_windows_activation_recovered: Callable[..., None] | None = None,
 ) -> _PendingWorkerSessionInputs[_ReceiptOwnerT, _PendingLaunchT, _BasePolicyT, _ResumeSettlementT]:
     """Bind native preparation and release to one explicit Worker route."""
-    windows = require_windows_activation_recovered is not None
+    from loushang.harness.package_product._worker_product_authority import (
+        _WindowsWorkerProductReceiptAuthority,
+    )
+
+    windows_owner = (
+        receipt_owner_type
+        if issubclass(receipt_owner_type, _WindowsWorkerProductReceiptAuthority)
+        else None
+    )
+    windows = windows_owner is not None
     platform_tag = "windows-" if windows else ""
     label = "Windows Worker" if windows else "Coding Worker"
     policy = PendingWorkerSessionPolicy(
@@ -768,10 +776,10 @@ def bind_coding_pending_worker_session_inputs(
         policy=policy,
         require_recovered=(
             partial(
-                require_windows_activation_recovered,
+                windows_owner._require_worker_activation_recovered,
                 failure=partial(policy.failure, "c5_owner_requires_recovery"),
             )
-            if require_windows_activation_recovered is not None else None
+            if windows_owner is not None else None
         ),
         require_bound_receipt_owner=windows,
     )
