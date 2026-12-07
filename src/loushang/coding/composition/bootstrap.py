@@ -915,46 +915,41 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
-    with hold_ordinary_coding_session_factory(
+    # The public arguments also belong to the private constructor, with the
+    # Product composition, workspace mode and admitted factory supplied below.
+    options = dict(locals())
+    return _CodingResumeBootstrapAdmission.construct_ordinary(
         session_manager,
-        services=services,
-        package_product_runtime_factory=package_product_runtime_factory,
-        worker_candidate_plugin_id=worker_candidate_plugin_id,
-    ) as selected_factory:
-        return _create_agent_session(
-            session_manager=session_manager,
-            model=model,
-            stream_fn=stream_fn,
-            system_prompt=system_prompt,
-            thinking_level=thinking_level,
-            tools=tools,
-            tool_registry=tool_registry,
-            allowed_tool_names=allowed_tool_names,
-            active_tool_names=active_tool_names,
-            no_tools=no_tools,
-            composition_set=resolve_coding_composition_set(
-                "coding-standard" if composition_set is None else composition_set
-            ),
-            composition_set_explicit=composition_set is not None,
-            services=services,
-            output_capture_factory=output_capture_factory,
-            agent_factory=agent_factory,
-            session_start_event=session_start_event,
-            package_materializer=package_materializer,
-            package_product_runtime_factory=selected_factory,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            worker_query_turn_tool=worker_query_turn_tool,
-            resource_catalog_source_policy=resource_catalog_source_policy,
-            append_system_prompt=append_system_prompt,
-            extension_flag_values=extension_flag_values,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            enable_multiagent=enable_multiagent,
-            sandbox_workspace_writable=True,
-            lsp_definitions=lsp_definitions,
-            lsp_baseline_environment=lsp_baseline_environment,
-            lsp_read_text=lsp_read_text,
-        )
+        supplied_factory=package_product_runtime_factory,
+        worker_plugin_id=worker_candidate_plugin_id,
+        acquire_factory=partial(
+            _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
+        ),
+        build=lambda selected_factory: _create_agent_session(
+            **{
+                **options,
+                "composition_set": resolve_coding_composition_set(
+                    "coding-standard" if composition_set is None else composition_set
+                ),
+                "composition_set_explicit": composition_set is not None,
+                "package_product_runtime_factory": selected_factory,
+                "sandbox_workspace_writable": True,
+            }
+        ),
+    )
+
+
+def _acquire_ordinary_coding_session_factory(
+    session_manager: SessionManager,
+    services: BootstrapServices | None,
+    worker_candidate_plugin_id: str | None,
+) -> PackageProductRuntimeFactoryPort | None:
+    return CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
+        session_manager,
+        read_settings=lambda: None if services is None else services.settings_manager,
+        worker_candidates=worker_candidate_plugin_id is not None,
+        windows_candidate=sys.platform == "win32",
+    )
 
 
 def hold_ordinary_coding_session_factory(
@@ -967,11 +962,8 @@ def hold_ordinary_coding_session_factory(
     return _CodingResumeBootstrapAdmission.guard_ordinary_factory(
         session_manager, package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id,
-        acquire=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
-            session_manager,
-            read_settings=lambda: None if services is None else services.settings_manager,
-            worker_candidates=worker_candidate_plugin_id is not None,
-            windows_candidate=sys.platform == "win32",
+        acquire=partial(
+            _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
         ),
     )
 
@@ -1005,35 +997,13 @@ def create_agent_session_from_services(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
+    options = dict(locals())
+    del options["agent_services"]
     extension_flag_values = read_agent_session_extension_flags(
         agent_services, factory=package_product_runtime_factory,
     )
     return create_agent_session_result(
-        session_manager=session_manager,
-        model=model,
-        stream_fn=stream_fn,
-        system_prompt=system_prompt,
-        thinking_level=thinking_level,
-        tools=tools,
-        tool_registry=tool_registry,
-        allowed_tool_names=allowed_tool_names,
-        active_tool_names=active_tool_names,
-        no_tools=no_tools,
-        composition_set=composition_set,
-        services=agent_services.services,
-        agent_factory=agent_factory,
-        session_start_event=session_start_event,
-        package_materializer=package_materializer,
-        package_product_runtime_factory=package_product_runtime_factory,
-        resource_catalog_source_policy=resource_catalog_source_policy,
-        append_system_prompt=append_system_prompt,
-        extension_flag_values=extension_flag_values,
-        approval_resolver=approval_resolver,
-        tool_policy_evaluator=tool_policy_evaluator,
-        enable_multiagent=enable_multiagent,
-        lsp_definitions=lsp_definitions,
-        lsp_baseline_environment=lsp_baseline_environment,
-        lsp_read_text=lsp_read_text,
+        **options, services=agent_services.services, extension_flag_values=extension_flag_values,
     )
 
 
@@ -1070,43 +1040,16 @@ def create_agent_session_result(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
+    options = dict(locals())
     return construct_standard_agent_session_result(
         factory=package_product_runtime_factory,
         resolve_services=lambda: services or create_services(),
         construct=lambda resolved_services: create_agent_session(
-            session_manager=session_manager,
-            model=model,
-            stream_fn=stream_fn,
-            system_prompt=system_prompt,
-            thinking_level=thinking_level,
-            tools=tools,
-            tool_registry=tool_registry,
-            allowed_tool_names=allowed_tool_names,
-            active_tool_names=active_tool_names,
-            no_tools=no_tools,
-            composition_set=composition_set,
-            services=resolved_services,
-            output_capture_factory=output_capture_factory,
-            agent_factory=agent_factory,
-            session_start_event=session_start_event,
-            package_materializer=package_materializer,
-            package_product_runtime_factory=package_product_runtime_factory,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            worker_query_turn_tool=worker_query_turn_tool,
-            resource_catalog_source_policy=resource_catalog_source_policy,
-            append_system_prompt=append_system_prompt,
-            extension_flag_values=extension_flag_values,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            enable_multiagent=enable_multiagent,
-            lsp_definitions=lsp_definitions,
-            lsp_baseline_environment=lsp_baseline_environment,
-            lsp_read_text=lsp_read_text,
+            **{**options, "services": resolved_services}
         ),
         read_audit=lambda session: session.cwd_bound_services_audit,
         build_result=build_standard_agent_session_result,
     )
-
 
 
 def _coding_capability_plugin_state_root(

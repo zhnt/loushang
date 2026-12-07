@@ -1334,9 +1334,13 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         *,
         acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
+        supplied_factory: PackageProductRuntimeFactoryPort | None = None,
+        worker_plugin_id: str | None = None,
     ) -> _SessionT:
         """Keep Writer admission and borrowed factory cleanup around construction."""
-        with cls.guard_ordinary_factory(manager, acquire=acquire_factory) as factory:
+        with cls.guard_ordinary_factory(
+            manager, supplied_factory, acquire=acquire_factory, worker_plugin_id=worker_plugin_id,
+        ) as factory:
             return build(factory)
 
     @classmethod
