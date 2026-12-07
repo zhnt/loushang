@@ -36,8 +36,10 @@ def main() -> None:
             continue
         reason = "; ".join(plan["reasons"].get(scope, ["PR fast route"]))
         print(f"{scope}: {reason}", flush=True)
+        # The full Harness scope runs first and includes tests/harness.
+        harness_already_checked = scope == "unit_harness" and plan["checks"]["harness"]
         try:
-            planned = commands(scope)
+            planned = commands(scope, harness_already_checked=harness_already_checked)
         except ValueError:
             pending.append(scope)
             continue
@@ -45,7 +47,7 @@ def main() -> None:
             for command in planned:
                 print("  " + " ".join(command))
         else:
-            run(scope)
+            run(scope, harness_already_checked=harness_already_checked)
     if pending:
         print(
             "Platform/installation/real-LSP checks still required in Actions: "
