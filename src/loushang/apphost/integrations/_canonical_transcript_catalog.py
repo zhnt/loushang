@@ -913,54 +913,47 @@ class HostedCandidateConstruction(
 ):
     """Construct, publish and retire Hosted candidates through one factory."""
 
+    _error: ClassVar[type[RuntimeError]]
+    _make_runtime_selection: ClassVar[Callable[[], _HostedRuntimeSelection[ManagerT]]]
+    _writable_type: ClassVar[type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]]]
+    _history_type: ClassVar[type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]]]
+    _acquire_runtime_factory: ClassVar[Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None]]
+    _construct_ordinary: ClassVar[_ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT]]
+    _load_resume_binding: ClassVar[Callable[[], Callable[..., _BackgroundResumeBindingT]]]
+    _build_writable: ClassVar[Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT]]
+    _project_writable: ClassVar[_ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT]]
+    _choice_tool: ClassVar[str]
+
     def __init__(
         self,
-        error: type[RuntimeError],
-        make_runtime_selection: Callable[[], _HostedRuntimeSelection[ManagerT]],
         *,
-        writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
-        history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
-        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
-        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
-        load_resume_binding: Callable[[], Callable[..., _BackgroundResumeBindingT]],
-        build_writable: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
-        project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
-        choice_tool: str,
-        active_tools: list[str] | None,
-        allowed_tools: list[str] | None,
-        tool_policy: PolicyEvaluator | None,
-        tools: list[ToolDefinition] | None,
-        model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
-        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
-        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
-        stream_fn: StreamFn | None,
-        output_capture_factory: ExecCaptureFactory | None,
-        system_prompt: str | None,
+        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None = None,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        session_tool_policy: PolicyEvaluator | None = None,
+        session_active_tools: list[str] | None = None,
+        session_allowed_tools: list[str] | None = None,
+        session_system_prompt: str | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None = None,
     ) -> None:
         from .resource_tools import hosted_tool_selected
 
-        self._error = error
-        self._writable_type = writable_type
-        self._history_type = history_type
-        self._acquire_runtime_factory = acquire_runtime_factory
-        self._construct_ordinary = construct_ordinary
-        self._load_resume_binding = load_resume_binding
-        self._build_writable = build_writable
-        self._project_writable = project_writable
         self.tools = tools
         self.model = model
         self._writable_options = _HostedWritableSessionOptions(
-            active_tool_names=active_tools, stream_fn=stream_fn, system_prompt=system_prompt,
+            active_tool_names=session_active_tools, stream_fn=stream_fn, system_prompt=session_system_prompt,
             output_capture_factory=output_capture_factory,
         )
         self._workspace_environment = workspace_environment
-        self._runtime_factory = runtime_factory
-        self._allowed_tools = allowed_tools
-        self._tool_policy = tool_policy
+        self._runtime_factory = package_product_runtime_factory_for_session
+        self._allowed_tools = session_allowed_tools
+        self._tool_policy = session_tool_policy
         self._services_factory = services_factory
-        self._user_choice_enabled = hosted_tool_selected(choice_tool, active_tools, allowed_tools)
-        self.runtime_selection = make_runtime_selection()
+        self._user_choice_enabled = hosted_tool_selected(self._choice_tool, session_active_tools, session_allowed_tools)
+        self.runtime_selection = type(self)._make_runtime_selection()
         self._accepting = True
         self._closed = False
 
@@ -981,7 +974,7 @@ class HostedCandidateConstruction(
         open_services: Callable[[], BootstrapServices],
     ) -> _BackgroundResumeBindingT:
         """Construct a detached binding using this owner's admitted workspace and settings."""
-        binding = self._load_resume_binding()
+        binding = type(self)._load_resume_binding()
         return binding(
             source,
             services=open_services(),
@@ -1004,6 +997,7 @@ class HostedCandidateConstruction(
     ) -> _HostedPublicationT | DisplayT | _BackgroundResumeBindingT:
         """Choose the admitted construction route before taking a candidate owner."""
         self._require_accepting()
+        policy = type(self)
         candidate = require_hosted_construction_candidate(
             opaque_session_binding, binding_key,
             binding_types=(self._writable_type, self._history_type), error=self._error,
@@ -1029,7 +1023,7 @@ class HostedCandidateConstruction(
             resource_access: HostedResourceAccess, user_choice_enabled: bool,
         ) -> _HostedPublicationT:
             self._require_accepting()
-            return self._project_writable(
+            return policy._project_writable(
                 session, identity, approval, workspace=workspace,
                 resource_access=resource_access, user_choice_enabled=user_choice_enabled,
             )
@@ -1039,9 +1033,9 @@ class HostedCandidateConstruction(
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             open_services=open_services,
             runtime_factory=self._runtime_factory, runtime_selection=self.runtime_selection,
-            acquire_runtime_factory=self._acquire_runtime_factory,
-            construct_ordinary=self._construct_ordinary,
-            options=self._writable_options, build=self._build_writable, project=publish_writable,
+            acquire_runtime_factory=policy._acquire_runtime_factory,
+            construct_ordinary=policy._construct_ordinary,
+            options=self._writable_options, build=policy._build_writable, project=publish_writable,
         )
 
 
