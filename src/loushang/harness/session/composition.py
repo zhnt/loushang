@@ -18,6 +18,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from loushang.agent import Agent, PrepareModelCallFn
+from loushang.agent.types import AgentState
 from loushang.ai.api_registry import APIRegistry
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.prepared_request import PreparedRequestLimits
@@ -156,11 +157,16 @@ class ProductCompactionExecutor(Protocol):
     ) -> CompactionResult: ...
 
 
+class _CompactionAgent(Protocol):
+    @property
+    def state(self) -> AgentState: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ConfiguredSessionCompaction:
     """Bind live settings and Agent context to a Product's summary profiles."""
 
-    agent: Agent
+    agent: _CompactionAgent
     settings: SettingsManager | None
     summarize: Callable[..., Awaitable[CompactionResult]]
     probe: Callable[[CompactionPreparation, object, PreparedRequestLimits | None], bool]

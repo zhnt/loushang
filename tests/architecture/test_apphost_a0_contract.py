@@ -414,7 +414,9 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
                 "validate_foreground_goal_roots",
             },
         },
-        "hosted/_repository_config.py": {"_foreground_launch": {"validate_foreground_goal_deadline"}},
+        "hosted/_repository_config.py": {"_foreground_launch": {
+            "admit_foreground_repository_task", "validate_foreground_goal_deadline",
+        }},
         "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
         "hosted/_goal_work.py": {"session_control": {"_HostedGoalCloseout"}},
         "hosted/goal.py": {

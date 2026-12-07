@@ -3009,9 +3009,11 @@ def test_context_compaction_and_journal_mechanics_use_harness_owners() -> None:
             "loushang.harness.journal.journal_file_lock",
         },
         Path('src/loushang/coding/session/manager.py'): {
-            "loushang.harness.transcript.AgentTranscriptLifecycle",
             "loushang.harness.transcript.AgentTranscriptSessionFactory",
             "loushang.harness.transcript.ProductTranscriptSession",
+        },
+        Path("src/loushang/harness/transcript/runtime_profile.py"): {
+            "loushang.harness.transcript.lifecycle.AgentTranscriptLifecycle",
         },
         Path("src/loushang/harnesswork/event_log.py"): {
             "loushang.harness.journal.FunctionalJournalRecordCodec",
@@ -3158,13 +3160,17 @@ def test_harness_agent_transcript_lifecycle_is_documented_and_adopted() -> None:
         imported.startswith("loushang.coding") for imported in lifecycle_imports
     )
 
-    session_manager_imports = set(
-        _absolute_imports(Path('src/loushang/coding/session/manager.py'))
+    runtime_profile_imports = set(
+        _absolute_imports(Path("src/loushang/harness/transcript/runtime_profile.py"))
     )
     assert (
-        "loushang.harness.transcript.AgentTranscriptLifecycle"
-        in session_manager_imports
+        "loushang.harness.transcript.lifecycle.AgentTranscriptLifecycle"
+        in runtime_profile_imports
     )
+    session_manager_source = Path("src/loushang/coding/session/manager.py").read_text(
+        encoding="utf-8"
+    )
+    assert "CODING_TRANSCRIPT_RUNTIME.create_session_factory(" in session_manager_source
 
 
 def test_harness_agent_transcript_session_factory_is_documented_and_adopted() -> None:

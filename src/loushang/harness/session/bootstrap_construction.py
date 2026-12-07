@@ -187,7 +187,6 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
-    from loushang.agent import Agent
     from loushang.agent.types import ThinkingLevel
     from loushang.ai.model.registry import ModelRegistry
     from loushang.ai.prepared_request import PreparedRequestLimits
@@ -1392,7 +1391,10 @@ def initialize_prepared_agent_session(
 ) -> None:
     """Initialize the admitted graph and registrations under their startup guard."""
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.session.composition import ConfiguredSessionCompaction
+    from loushang.harness.session.composition import (
+        ConfiguredSessionCompaction,
+        _CompactionAgent,
+    )
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
     )
@@ -1439,7 +1441,7 @@ def initialize_prepared_agent_session(
         )
         bound_side_question = bind_side_question()
         compaction = ConfiguredSessionCompaction(
-            cast("Agent", construction_options["agent"]),
+            cast(_CompactionAgent, construction_options["agent"]),
             cast("SettingsManager | None", construction_options.get("settings_manager")),
             summarize=summarize_compaction,
             probe=read_capacity_probe(),
