@@ -136,6 +136,14 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         input_receipt,
         f"{input_receipt}.ResourceCatalogInputReceipt",
     }
+    # Older discovery pipelines produced a second receipt alongside the snapshot.
+    reviewed_catalog_imports[RESOURCE_ROOT / "_loader_pipeline.py"] = {
+        input_receipt,
+        f"{input_receipt}.CatalogPluginPackageInput",
+        f"{input_receipt}.LegacyPackageResourceCandidateFact",
+        f"{input_receipt}.ResourceCatalogInputReceipt",
+        f"{input_receipt}._package_resource_facts_for",
+    }
     records = "loushang.harness.resources._catalog_records"
     reviewed_catalog_imports[Path("src/loushang/harness/session/composition_evidence.py")] = {
         records,
@@ -172,7 +180,6 @@ def test_resource_catalog_internals_remain_confined_to_migration_modules() -> No
         Path('src/loushang/coding/resources/catalog.py'),
         # Product-selected Store bytes enter through this explicit Catalog source.
         Path("src/loushang/harness/resource_catalog/product_snapshot_source.py"),
-        RESOURCE_ROOT / "_loader_pipeline.py",
         RESOURCE_ROOT / "loader.py",
     }
     # A182 accepts the exact moved evidence owner, preserving the old source.
