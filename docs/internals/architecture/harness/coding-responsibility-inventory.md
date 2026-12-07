@@ -280,7 +280,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_installation_private_data.py](../../../../src/loushang/harness/package_product/_coding_private_installation.py) | C08 | 674 | M | C08 插件私有数据生命周期 | f741b1286b3d | 328 | aaa4b44f76a3 |
 | [package_legacy_binding_catalog.py](../../../../src/loushang/harness/package_product/_coding_wheel_sources.py) | C09 | 744 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 9ced8152a9dc | 391 | 90f0f002d54d |
 | [package_legacy_builtin_acceptance.py](../../../../src/loushang/harness/package_product/_coding_legacy_builtin_acceptance.py) | C09 | 317 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | b8bbad381113 | 179 | 670e0503c7a9 |
-| [package_legacy_builtin_adoption.py](../../../../src/loushang/coding/package/legacy_builtin_adoption.py) | C09 | 215 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 41bc0cee7ebc | 131 | ea03757601a1 |
+| [package_legacy_builtin_adoption.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 215 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 41bc0cee7ebc | 131 | ea03757601a1 |
 | [package_legacy_builtin_review.py](../../../../src/loushang/harness/package_product/_coding_legacy_builtin_review.py) | C09 | 434 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 979f76f01b5e | 436 | 1dc190bcf1cd |
 | [package_legacy_classification.py](../../../../src/loushang/harness/package_product/_coding_legacy_classification.py) | C09 | 203 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | efa857728df5 | 203 | efa857728df5 |
 | [package_legacy_configured_source.py](../../../../src/loushang/harness/package_product/_coding_legacy_configured_source.py) | C09 | 93 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | d21c5f7d69c7 | 93 | d21c5f7d69c7 |
@@ -300,7 +300,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_legacy_operation_evidence.py](../../../../src/loushang/harness/package_product/_coding_legacy_operation_evidence.py) | C09 | 271 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4e5551fa7c06 | 149 | 0642973de715 |
 | `package_legacy_reacquisition.py` | C09 | 90 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e7c83f8bf878 | 90 | e7c83f8bf878 |
 | [package_legacy_removed_acceptance.py](../../../../src/loushang/harness/package_product/_coding_legacy_removed_acceptance.py) | C09 | 239 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 0b5a3f8f3390 | 153 | b4731a67c951 |
-| [package_legacy_removed_adoption.py](../../../../src/loushang/coding/package/legacy_removed_adoption.py) | C09 | 157 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 15d2f1b31525 | 127 | 8eb8cb2adcfe |
+| [package_legacy_removed_adoption.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 157 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 15d2f1b31525 | 127 | 8eb8cb2adcfe |
 | [package_legacy_removed_review.py](../../../../src/loushang/harness/package_product/_coding_legacy_removed_review.py) | C09 | 800 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4a989c4b6081 | 788 | 1bd5ab770d13 |
 | [package_legacy_review.py](../../../../src/loushang/harness/package_product/_coding_legacy_review.py) | C09 | 460 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 14371b2b2cb2 | 409 | 546c8b961bc0 |
 | [package_legacy_skill_cutover_admission.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_evidence.py) | C09 | 594 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | bc855a8e6bb0 | 451 | cd6139b26bb7 |

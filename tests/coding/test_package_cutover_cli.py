@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from loushang.ai.model import Capabilities, Model
+from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.control.settings_store import (
@@ -28,9 +29,6 @@ from loushang.coding.package.epoch_layout import (
 from loushang.coding.package.legacy_binding_catalog import CodingLegacyBindingError
 from loushang.coding.package.legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
-)
-from loushang.coding.package.legacy_removed_adoption import (
-    adopt_coding_first_b_removed_local,
 )
 from loushang.coding.package.legacy_removed_review import (
     CodingLegacyRemovedReviewV1,
@@ -418,7 +416,9 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     changed["reviewId"] = "0" * 64
     with pytest.raises(ValueError, match="ID changed"):
         CodingLegacyRemovedReviewV1.from_dict(changed)
-    receipt = adopt_coding_first_b_removed_local(
+
+    adopt = _load_cutover_operations().review_routes["removed"].adopt
+    receipt = adopt(
         lifecycle,
         settings,
         workspace=workspace,
@@ -428,7 +428,7 @@ def test_removed_old_local_review_binds_install_and_remove_history(
     )
     assert receipt.review == review
     assert (
-        adopt_coding_first_b_removed_local(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,

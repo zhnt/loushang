@@ -45,6 +45,7 @@ from loushang.coding.arch.cache import (
     ImportFactCacheSnapshot,
     import_cache_root_id,
 )
+from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
@@ -80,9 +81,6 @@ from loushang.coding.package.legacy_builtin_acceptance import (
     CodingLegacyBuiltinOnlyAcceptanceError,
     accept_coding_first_b_builtin_only,
     read_coding_first_b_builtin_only_acceptance,
-)
-from loushang.coding.package.legacy_builtin_adoption import (
-    adopt_coding_first_b_builtin_only,
 )
 from loushang.coding.package.legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
@@ -7542,8 +7540,9 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         product.close()
 
+    adopt = _load_cutover_operations().review_routes["builtin"].adopt
     with pytest.raises(RuntimeError, match="not admitted"):
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -7589,7 +7588,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
         assert json.loads(capsys.readouterr().out) == adopted
     assert desired_path.read_bytes() != desired_before
     assert (
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -7679,7 +7678,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         owner.close()
     assert (
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,

@@ -10,7 +10,6 @@ from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock as Lock
-from typing import cast
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -26,18 +25,6 @@ from loushang.harness.package_product._application_runtime import (
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
-)
-from loushang.harness.package_product._coding_legacy_classification import (
-    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
-)
-from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
-    CodingLegacyDisabledOnlyAcceptanceV1,
-)
-from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
-    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
-)
-from loushang.harness.package_product._coding_legacy_local_acceptance import (
-    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
 )
 from loushang.harness.package_product._coding_legacy_snapshot_member import (
     bind_coding_fresh_product_bootstrap,
@@ -294,28 +281,6 @@ def bootstrap_coding_builtin_product_plugins(
     )
 
 
-def bootstrap_coding_accepted_disabled_only_product_plugins(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyDisabledOnlyAcceptanceV1:
-    """Install builtins from an explicitly accepted, fenced Source snapshot."""
-
-    from .legacy_local_adoption import _PRODUCT_REPLAY
-
-    return cast(
-        CodingLegacyDisabledOnlyAcceptanceV1,
-        _PRODUCT_REPLAY.disabled[1](
-            lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
-            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        ),
-    )
-
-
 _open_coding_product_runtime = partial(
     bind_fenced_product_session_owner,
     layout_type=CodingPluginLifecycleStateLayout,
@@ -379,7 +344,6 @@ __all__ = [
     "CodingPackageProductStateOwners",
     "CodingPosixLocalWheelProductRuntimeOwner",
     "bootstrap_coding_builtin_product_plugins",
-    "bootstrap_coding_accepted_disabled_only_product_plugins",
     "open_coding_fenced_product_application_owner",
     "open_coding_base_product_runtime_owner",
     "open_coding_builtin_product_runtime_owner",
