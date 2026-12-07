@@ -132,8 +132,13 @@ from loushang.harness.session.bootstrap_configuration import (
 from loushang.harness.session.bootstrap_services import (
     AgentSessionServices,
     BootstrapServices,
+    _apply_service_skill_discovery_depth,
+    _AttachedWorkspaceExecutionRoots,
     create_standard_agent_bootstrap_services,
     prepare_agent_session_services,
+)
+from loushang.harness.session.bootstrap_services import (
+    configure_session_skill_discovery as configure_session_skill_discovery,
 )
 from loushang.harness.session.bootstrap_utils import (
     NoToolsMode,
@@ -1435,51 +1440,6 @@ def prepare_services_catalog_preview(
 _RuntimeT = TypeVar("_RuntimeT", bound="ProcessLauncherBinder")
 
 
-class _AttachedWorkspaceExecutionRoots(Protocol):
-    @property
-    def roots(self) -> tuple[Path, ...]: ...
-
-    @property
-    def private_roots(self) -> tuple[Path, ...]: ...
-
-    @property
-    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
-
-
-def _apply_service_skill_discovery_depth(services: BootstrapServices) -> ResourceLoader:
-    loader: ResourceLoader = services.resource_loader
-    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
-    return loader
-
-
-def configure_session_skill_discovery(
-    services: BootstrapServices,
-    get_cwd: Callable[[], str],
-    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
-) -> None:
-    """Apply Skill discovery settings within the current Host workspace roots."""
-    loader = _apply_service_skill_discovery_depth(services)
-    if hosted_workspace is None:
-        loader.set_skill_workspace_boundary(None)
-        return
-
-    cwd = Path(get_cwd()).resolve()
-    denied = tuple(root.resolve() for root in hosted_workspace.private_roots)
-    allowed = [
-        root.resolve()
-        for root in hosted_workspace.current_roots()
-        if cwd.is_relative_to(root.resolve())
-    ]
-    private = any(cwd.is_relative_to(root) for root in denied)
-    if not allowed and not private:
-        raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
-    loader.set_skill_workspace_boundary(
-        max(allowed, key=lambda root: len(root.parts)) if allowed and not private else None,
-        project_enabled=bool(allowed) and not private,
-        denied_roots=denied,
-    )
-
-
 def require_delegated_startup_authority(
     profile: DelegatedExecutionProfile | None,
     allowed_tool_names: Sequence[str] | ToolSelection | None,
@@ -2096,6 +2056,13 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     session_id: str
 
 
+class _ResumeStartupParticipation(Protocol):
+    def require_startup_participation(
+        self, *, plugins_selected: bool, worker_selected: bool,
+        changed: Callable[[tuple[str, ...]], Exception],
+    ) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
     source_policy: _CatalogPolicyT
@@ -2128,7 +2095,8 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         modes: Mapping[str, CapabilityMountMode],
         excluded: Collection[str],
         may_defer: Collection[str],
-        admit_capabilities: Callable[[WorkspaceCapabilityStartup], None],
+        resume: _ResumeStartupParticipation | None,
+        changed_participation: Callable[[tuple[str, ...]], Exception],
         configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
         registry: WorkspaceToolRegistry | None,
         tools: list[ToolDefinition] | None,
@@ -2151,7 +2119,12 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
             legacy_disabled=self.legacy_disabled, has_history=restore_history,
             read_startup=lambda: read_startup(history),
         )
-        admit_capabilities(capabilities)
+        if resume is not None:
+            resume.require_startup_participation(
+                plugins_selected=bool(capabilities.eager),
+                worker_selected=self.worker is not None,
+                changed=changed_participation,
+            )
         configuration = configure_capabilities(capabilities)
         startup_tools = prepare_root_session_startup_tools(
             registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=no_tools,

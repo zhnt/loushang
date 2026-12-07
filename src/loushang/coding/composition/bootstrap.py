@@ -203,7 +203,6 @@ from loushang.harness.session.bootstrap_construction import (
     SessionStartupCustody,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
-    configure_session_skill_discovery,
     require_ordinary_worker_runtime_selection,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -479,14 +478,7 @@ def _create_agent_session(
         resolve=resolve_coding_composition_set,
         services=services,
         load_services=create_services,
-        configure_workspace=lambda current: configure_session_skill_discovery(
-            current, session_manager.get_cwd, session_manager._hosted_workspace,
-        ),
-        infer_current=(
-            lambda current: infer_coding_composition_set(
-                current.settings_manager.get_settings().capabilities
-            )
-        ) if composition_choice_from_cli else None,
+        infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
         settings_changed=(
             "Coding composition settings changed before Session startup; "
             "retry with the current settings"
@@ -561,12 +553,7 @@ def _create_agent_session(
         excluded=("coding.lsp.default",)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=("coding.lsp.default",),
-        admit_capabilities=lambda capability: _CodingResumeBootstrapAdmission.require_startup_participation(
-            plugin_parents=resume.plugin_parents if resume is not None else None,
-            effect_owner_ids=resume.effect_owner_ids if resume is not None else None,
-            plugins_selected=bool(capability.eager), worker_selected=worker_candidate_plugin_id is not None,
-            changed=CodingResourceCatalogAdmissionError,
-        ),
+        resume=resume, changed_participation=CodingResourceCatalogAdmissionError,
         configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
             CodingLspPluginConfigV1.from_runtime_inputs,
             read_definitions=lambda catalog: catalog.definitions,

@@ -54,6 +54,7 @@ if TYPE_CHECKING:
         PluginInstanceRevisionRef,
     )
     from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
+    from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
@@ -816,7 +817,7 @@ class _FingerprintedComposition(_CompositionChoice, Protocol):
 
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
 _FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedComposition)
-_ServicesT = TypeVar("_ServicesT")
+_ServicesT = TypeVar("_ServicesT", bound="BootstrapServices")
 
 
 @dataclass(frozen=True, slots=True)
@@ -907,15 +908,18 @@ class CompositionStartupEvidence:
         resolve: Callable[[str], _ChoiceT],
         services: _ServicesT | None,
         load_services: Callable[[], _ServicesT],
-        configure_workspace: Callable[[_ServicesT], None],
-        infer_current: Callable[[_ServicesT], str] | None,
+        infer_current: Callable[[Mapping[str, CapabilityMountMode]], str] | None,
         settings_changed: str,
         bind: Callable[[_ChoiceT], _ChoiceT],
         require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
     ) -> tuple[_ChoiceT, _ServicesT]:
         """Prepare workspace-bound services before admitting and pinning the choice."""
+        from loushang.harness.session.bootstrap_services import (
+            configure_session_skill_discovery,
+        )
+
         services = services or load_services()
-        configure_workspace(services)
+        configure_session_skill_discovery(services, transcript.get_cwd, transcript._hosted_workspace)
         requested = read_requested()
         identity = self.read_header(transcript.get_header().metadata)
         if identity is not None and not explicit:
@@ -925,7 +929,7 @@ class CompositionStartupEvidence:
         services = services or load_services()
         if (
             not explicit and infer_current is not None
-            and infer_current(services) != requested.set_id
+            and infer_current(services.settings_manager.get_settings().capabilities) != requested.set_id
         ):
             raise ValueError(settings_changed)
         resolved = bind(requested) if require_resume is None else require_resume(requested)

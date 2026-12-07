@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
+    from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session.agent_product import AgentProductSession
 
 
@@ -64,6 +65,51 @@ class BootstrapServices(
         default_factory=ResourceCatalogRefreshGate,
         repr=False,
         compare=False,
+    )
+
+
+class _AttachedWorkspaceExecutionRoots(Protocol):
+    @property
+    def roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def private_roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
+
+
+def _apply_service_skill_discovery_depth(services: BootstrapServices) -> ResourceLoader:
+    loader: ResourceLoader = services.resource_loader
+    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
+    return loader
+
+
+def configure_session_skill_discovery(
+    services: BootstrapServices,
+    get_cwd: Callable[[], str],
+    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+) -> None:
+    """Apply Skill discovery settings within the current Host workspace roots."""
+    loader = _apply_service_skill_discovery_depth(services)
+    if hosted_workspace is None:
+        loader.set_skill_workspace_boundary(None)
+        return
+
+    cwd = Path(get_cwd()).resolve()
+    denied = tuple(root.resolve() for root in hosted_workspace.private_roots)
+    allowed = [
+        root.resolve()
+        for root in hosted_workspace.current_roots()
+        if cwd.is_relative_to(root.resolve())
+    ]
+    private = any(cwd.is_relative_to(root) for root in denied)
+    if not allowed and not private:
+        raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
+    loader.set_skill_workspace_boundary(
+        max(allowed, key=lambda root: len(root.parts)) if allowed and not private else None,
+        project_enabled=bool(allowed) and not private,
+        denied_roots=denied,
     )
 
 

@@ -1289,23 +1289,20 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         ):
             raise TypeError(f"{label} effect owners require current Resume admission")
 
-    @classmethod
     def require_startup_participation(
-        cls,
+        self,
         *,
-        plugin_parents: object | None,
-        effect_owner_ids: frozenset[str] | None,
         plugins_selected: bool,
         worker_selected: bool,
         changed: Callable[[tuple[str, ...]], Exception],
     ) -> None:
         """Rejoin the admitted parents to the actual startup participants."""
-        if effect_owner_ids is not None and effect_owner_ids != native_resume_effect_owner_ids(
+        if self.effect_owner_ids is not None and self.effect_owner_ids != native_resume_effect_owner_ids(
             plugins=plugins_selected, worker=worker_selected,
         ):
             raise changed(("resume_plugin_participation_changed",))
-        if plugin_parents is not None and not plugins_selected:
-            raise ValueError(f"{cls._bootstrap_label} Plugin parents require selected capability Plugins")
+        if self.plugin_parents is not None and not plugins_selected:
+            raise ValueError(f"{self._bootstrap_label} Plugin parents require selected capability Plugins")
 
     @classmethod
     def guard_ordinary_factory(
