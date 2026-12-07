@@ -196,26 +196,6 @@ class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
     open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
 
 
-def bind_coding_posix_worker_preparation(
-    *,
-    evidence: Callable[..., _Evidence],
-    payload: _WorkerPayloadCustody,
-    start_gate: Callable[..., _Gate],
-) -> _PosixWorkerPreparationBindings:
-    from ._posix_worker_journals import CodingProductWorkerSupervisorJournal
-    from ._worker_history_access import (
-        open_coding_product_worker_activation_state_store,
-    )
-
-    return _PosixWorkerPreparationBindings(
-        open_state=open_coding_product_worker_activation_state_store,
-        open_supervisor=CodingProductWorkerSupervisorJournal.open_current,
-        evidence=evidence,
-        payload=payload,
-        start_gate=start_gate,
-    )
-
-
 def bind_coding_windows_worker_preparation(
     *,
     evidence: Callable[..., _Evidence],

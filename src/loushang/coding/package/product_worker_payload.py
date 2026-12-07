@@ -14,9 +14,8 @@ from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
 from loushang.harness.package_product._posix_worker_journals import (
-    CodingPosixPayloadProgram,
     CodingProductWorkerSupervisorJournal,
-    bind_coding_posix_payload,
+    bind_coding_posix_worker_custody,
 )
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE as _STORAGE,  # noqa: F401 (legacy import)
@@ -65,19 +64,17 @@ from loushang.harness.worker.payload._storage import (
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
+from .product_worker_start_gate import CodingProductWorkerStartGate
 
 open_coding_product_worker_supervisor_journal = (
     CodingProductWorkerSupervisorJournal.open_current
 )
 
 
-class _CodingPosixPayloadCustody(CodingPosixPayloadProgram):
-    __slots__ = ()
-    _entry_receipt_owner_type = CodingWorkerProductReceiptOwner
-    _entry_label = "Coding Worker"
-
-
-_PAYLOAD_CUSTODY = bind_coding_posix_payload(_CodingPosixPayloadCustody)
+_PAYLOAD_CUSTODY, _GATED_RECOVERY, _POSIX_PREPARATION = bind_coding_posix_worker_custody(
+    receipt_owner_type=CodingWorkerProductReceiptOwner,
+    start_gate=CodingProductWorkerStartGate,
+)
 
 materialize_coding_product_worker_payload = _PAYLOAD_CUSTODY.materialize
 plan_coding_product_worker_pending_launch = _PAYLOAD_CUSTODY.plan

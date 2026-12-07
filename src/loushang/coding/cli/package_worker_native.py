@@ -12,10 +12,7 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
-from loushang.coding.package.product_worker_registered_recovery import (
-    _GATED_RECOVERY,
-    _REGISTERED_RECOVERY,
-)
+from loushang.coding.package.product_worker_payload import _GATED_RECOVERY
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
@@ -24,6 +21,7 @@ from loushang.harness.cli.worker_candidate import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._linux_worker_recovery import _REGISTERED_RECOVERY
 from loushang.harness.package_product._worker_product_authority import (
     CodingWorkerProductOptInOwner,
 )

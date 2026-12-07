@@ -7,7 +7,6 @@ from functools import partial
 from loushang.coding.package.product_worker_capability import (
     CodingProductWorkerCapabilityAuthority,
 )
-from loushang.coding.package.product_worker_payload import _PAYLOAD_CUSTODY
 from loushang.coding.package.product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
 )
@@ -24,9 +23,6 @@ from loushang.coding.package.product_worker_session_composition import (
     _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
 )
-from loushang.coding.package.product_worker_start_gate import (
-    CodingProductWorkerStartGate,
-)
 from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
@@ -34,11 +30,7 @@ from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROG
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.harness.package_product._linux_worker_recovery import (
-    CodingPosixWorkerCleanupEvidenceAuthority,
-)
 from loushang.harness.package_product._worker_product_authority import (
-    bind_coding_posix_worker_preparation,
     bind_coding_windows_worker_preparation,
 )
 from loushang.harness.session._worker_provider import (
@@ -46,11 +38,6 @@ from loushang.harness.session._worker_provider import (
     _parent_failure,
 )
 
-_POSIX_PREPARATION = bind_coding_posix_worker_preparation(
-    evidence=CodingPosixWorkerCleanupEvidenceAuthority,
-    payload=_PAYLOAD_CUSTODY,
-    start_gate=CodingProductWorkerStartGate,
-)
 _WINDOWS_PREPARATION = bind_coding_windows_worker_preparation(
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
     payload=_PAYLOAD_PROGRAM,

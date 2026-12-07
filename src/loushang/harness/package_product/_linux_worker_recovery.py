@@ -1427,9 +1427,6 @@ class PosixProductWorkerPayloadCustody(
 ):
     """Fixed complete Product operations over original payload/storage owners."""
 
-    _entry_receipt_owner_type = cast(type[object] | None, None)
-    _entry_label = "Worker"
-
     storage: PayloadStorage
     supervisor: Callable[[PosixLocalWheelProductSessionOwner], WorkerSupervisorJournal]
     recovery_type: Callable[..., _PayloadReviewT]
@@ -1439,6 +1436,8 @@ class PosixProductWorkerPayloadCustody(
     error_prefix: str
     stale_message: str
     product_required_message: str
+    _entry_receipt_owner_type: type[object] | None = None
+    _entry_label: str = "Worker"
 
     def review_complete(
         self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
@@ -2044,38 +2043,44 @@ _restore_identity(
 )
 
 
-def bind_coding_posix_recovery(
-    *,
-    history: Callable[[], HistoryProofBindings[CodingWorkerHistoryRetentionReviewV1]],
+def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV1]:
+    return bind_coding_registered_recovery(history=_history_proof_bindings())
+
+
+_REGISTERED_RECOVERY: PosixRegisteredWorkerRecovery[
+    CodingWorkerRegisteredOrphanReviewV1,
+    CodingProductWorkerRetainedAttemptV1,
+    CodingWorkerRegisteredPayloadRepairIntentV1,
+] = PosixRegisteredWorkerRecovery(bindings=_recovery_bindings)
+
+
+review_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.review
+repair_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.repair_orphan
+recover_coding_product_worker_registered_no_effect = _REGISTERED_RECOVERY.recover_no_effect
+settle_coding_product_worker_crash_c5 = _REGISTERED_RECOVERY.settle_crash_c5
+settle_coding_product_worker_registered_c5 = _REGISTERED_RECOVERY.settle_registered_c5
+read_coding_product_worker_registered_payload_repair_intent = _REGISTERED_RECOVERY.read_payload_intent
+repair_coding_product_worker_registered_payload_debt = _REGISTERED_RECOVERY.repair_payload
+
+
+def bind_coding_posix_gated_recovery(
     custody: PosixProductWorkerPayloadCustody,
-) -> tuple[
-    PosixRegisteredWorkerRecovery[
-        CodingWorkerRegisteredOrphanReviewV1,
-        CodingProductWorkerRetainedAttemptV1,
-        CodingWorkerRegisteredPayloadRepairIntentV1,
-    ],
-    PosixWorkerGatedRecovery[
-        CodingWorkerHistoryRetentionReviewV1,
-        CodingWorkerGatedRecoveryReviewV1,
-        CodingWorkerOrphanRuntimeReviewV1,
-    ],
+) -> PosixWorkerGatedRecovery[
+    CodingWorkerHistoryRetentionReviewV1,
+    CodingWorkerGatedRecoveryReviewV1,
+    CodingWorkerOrphanRuntimeReviewV1,
 ]:
-    """Bind registered and gated recovery to one current history and payload authority."""
-    return (
-        PosixRegisteredWorkerRecovery(
-            bindings=lambda: bind_coding_registered_recovery(history=history()),
-        ),
-        PosixWorkerGatedRecovery(
-            history=history,
-            custody=custody,
-            gated_review_type=CodingWorkerGatedRecoveryReviewV1,
-            orphan_type=CodingWorkerOrphanRuntimeReviewV1,
-            payload_plan_type=CodingWorkerPayloadDebtPlanV1,
-            error_type=CodingWorkerGatedRecoveryError,
-            error_prefix="coding_worker",
-            abandoned_failure_code="coding_worker_host_lost",
-            receipt_invalid_message="Coding Worker receipt fingerprint is invalid",
-        ),
+    """Recover a gated attempt against the same payload authority used at launch."""
+    return PosixWorkerGatedRecovery(
+        history=_history_proof_bindings,
+        custody=custody,
+        gated_review_type=CodingWorkerGatedRecoveryReviewV1,
+        orphan_type=CodingWorkerOrphanRuntimeReviewV1,
+        payload_plan_type=CodingWorkerPayloadDebtPlanV1,
+        error_type=CodingWorkerGatedRecoveryError,
+        error_prefix="coding_worker",
+        abandoned_failure_code="coding_worker_host_lost",
+        receipt_invalid_message="Coding Worker receipt fingerprint is invalid",
     )
 
 

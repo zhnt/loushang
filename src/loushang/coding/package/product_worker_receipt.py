@@ -128,7 +128,7 @@ class CodingWorkerProductReceiptOwner(
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
 
     def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
-        from .worker_preparation_inputs import _POSIX_PREPARATION
+        from .product_worker_payload import _POSIX_PREPARATION
 
         return _POSIX_PREPARATION
 

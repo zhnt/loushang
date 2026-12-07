@@ -5,6 +5,7 @@ from loushang.harness.sdk_surface import SdkModuleFacade
 _WORKER_HISTORY = "loushang.harness.worker.history."
 _PACKAGE_PRODUCT = "loushang.harness.package_product."
 _LINUX_WORKER_HISTORY = _PACKAGE_PRODUCT + '_linux_worker_history'
+_LINUX_WORKER_RECOVERY = _PACKAGE_PRODUCT + '_linux_worker_recovery'
 _WINDOWS_WORKER_INVENTORY = _PACKAGE_PRODUCT + '_coding_windows_worker_recovery_inventory'
 _WINDOWS_WORKER_RETIREMENT = _PACKAGE_PRODUCT + '_coding_windows_worker_retirement'
 _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_records'
@@ -20,6 +21,56 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'product_worker_registered_recovery': SdkModuleFacade(
+        'Review and recover a Linux Worker registered before effect start.',
+        (
+            (_LINUX_WORKER_RECOVERY, (
+                '_REGISTERED_RECOVERY', '_recovery_bindings',
+                'review_coding_product_worker_registered_orphan',
+                'repair_coding_product_worker_registered_orphan',
+                'recover_coding_product_worker_registered_no_effect',
+                'settle_coding_product_worker_crash_c5', 'settle_coding_product_worker_registered_c5',
+                'read_coding_product_worker_registered_payload_repair_intent',
+                'repair_coding_product_worker_registered_payload_debt',
+            )),
+            (_PACKAGE_PRODUCT + '_worker_payload_records', (
+                'CodingWorkerRegisteredOrphanReviewV1', 'CodingWorkerRegisteredRecoveryError',
+                'CodingWorkerPayloadDebtPlanV1',
+            )),
+            (_WORKER_HISTORY + '_receipts', ('CodingWorkerReceiptRecordV1',)),
+            (_WORKER_HISTORY + '_start_gate', ('CodingWorkerStartGateRecordV1',)),
+            ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',)),
+            ('loushang.coding.package.product_worker_payload', ('_GATED_RECOVERY',)),
+        ),
+        exports=(
+            'CodingWorkerRegisteredOrphanReviewV1', 'CodingWorkerRegisteredRecoveryError',
+            'repair_coding_product_worker_registered_orphan',
+            'recover_coding_product_worker_registered_no_effect',
+            'review_coding_product_worker_registered_orphan',
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_history_stream_snapshot': SdkModuleFacade(
+        'Authenticated Linux Product Worker snapshots for retention checkpoints.',
+        (
+            (_WORKER_HISTORY + '_snapshot', (
+                'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1', '_stream_fingerprint',
+            )),
+            (_PACKAGE_PRODUCT + '_posix_worker_snapshots', (
+                ('_CODING_POSIX_WORKER_SNAPSHOTS', '_SNAPSHOT_HISTORY'),
+                'capture_coding_worker_history_streams_under_gc_guard',
+                'read_coding_worker_histories_under_gc_guard',
+                'verify_coding_worker_history_stream_extensions_under_gc_guard',
+            )),
+        ),
+        exports=(
+            'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
+            'capture_coding_worker_history_streams_under_gc_guard',
+            'read_coding_worker_histories_under_gc_guard',
+            'verify_coding_worker_history_stream_extensions_under_gc_guard',
+        ),
+        postponed_annotations=True,
+    ),
     'product_worker_windows_crash_recovery': _from_owner(
         'Recover a retained Windows Worker crash attempt.',
         _WINDOWS_WORKER_RETIREMENT, ('recover_coding_windows_product_worker_crash_attempt',),
@@ -738,7 +789,7 @@ PACKAGE_FACADES = {
         'Settle one Linux Worker C5 attempt after exact offline crash recovery.',
         (
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerCrashC5SettlementError',)),
-            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_crash_c5')),
+            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_crash_c5')),
         ),
         exports=('CodingWorkerCrashC5SettlementError', 'settle_coding_product_worker_crash_c5'),
         postponed_annotations=True,
@@ -747,7 +798,7 @@ PACKAGE_FACADES = {
         'Settle one registered Linux Worker only after its no-effect repair closes.',
         (
             ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerRegisteredC5SettlementError',)),
-            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_registered_c5')),
+            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'settle_coding_product_worker_registered_c5')),
         ),
         exports=('CodingWorkerRegisteredC5SettlementError', 'settle_coding_product_worker_registered_c5'),
         postponed_annotations=True,
@@ -761,8 +812,8 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
             ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',)),
             ('loushang.harness.worker.payload._storage', ('registered_payload_repair_names', ('registered_payload_repair_names', '_names'))),
-            ('loushang.coding.package.product_worker_payload', ('CodingWorkerPayloadDebtPlanV1',)),
-            ('loushang.coding.package.product_worker_registered_recovery', ('_REGISTERED_RECOVERY', 'read_coding_product_worker_registered_payload_repair_intent', 'repair_coding_product_worker_registered_payload_debt')),
+            (_PACKAGE_PRODUCT + '_worker_payload_records', ('CodingWorkerPayloadDebtPlanV1',)),
+            (_LINUX_WORKER_RECOVERY, ('_REGISTERED_RECOVERY', 'read_coding_product_worker_registered_payload_repair_intent', 'repair_coding_product_worker_registered_payload_debt')),
         ),
         exports=('CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1', 'read_coding_product_worker_registered_payload_repair_intent', 'registered_payload_repair_matches_no_effect_closure', 'repair_coding_product_worker_registered_payload_debt'),
         postponed_annotations=True,
@@ -777,7 +828,7 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
             ('loushang.harness.worker.history._retention', (('GroupStatus', 'GatedGroupStatus'),)),
             ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
-            ('loushang.coding.package.product_worker_registered_recovery', ('_GATED_RECOVERY',)),
+            ('loushang.coding.package.product_worker_payload', ('_GATED_RECOVERY',)),
         ),
         exports=('CodingWorkerGatedRecoveryError', 'CodingWorkerGatedRecoveryReviewV1', 'CodingWorkerOrphanRuntimeReviewV1'),
         postponed_annotations=True,
