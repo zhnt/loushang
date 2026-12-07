@@ -68,6 +68,10 @@ from loushang.harness.workspace.operations import (
     WriteOperations,
 )
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
+from loushang.harness.workspace.process._lsp_status import (
+    LspSessionStatus,
+    disabled_lsp_session_status,
+)
 
 from .capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
@@ -102,6 +106,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.product_composition_assembly import (
         ProductPluginCompositionAssembly,
     )
+    from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
     from .agent_product import AgentProductSession
 
@@ -799,6 +804,59 @@ def describe_dormant_plugin_tools(
         )
         for definition in definitions
     ]
+
+
+class _SessionLanguageServerAccess:
+    """Publish a borrowed language-server view while the capability graph owns its lifetime."""
+
+    _lsp_access: CodingLspSessionAccess | None
+    _coding_lsp_plugin_capture: CapabilityFacetSet | None
+    _capability_graph_runtime: RuntimeCapabilityGraphRuntime
+    _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None
+
+    def _publish_language_server_access(
+        self,
+        requirement: CapabilityRequirement,
+        read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
+    ) -> None:
+        if self._coding_lsp_plugin_capture is None:
+            capture = self._capability_graph_runtime.capture(requirement)
+            self._lsp_access = read_access(capture)
+            self._coding_lsp_plugin_capture = capture
+
+    def get_lsp_status(self) -> LspSessionStatus:
+        if self._lsp_access is not None:
+            return self._lsp_access.status()
+        if self._deferred_tool_slot is not None:
+            return LspSessionStatus(enabled=True)
+        return disabled_lsp_session_status()
+
+    async def stop_lsp_server(
+        self,
+        *,
+        definition_id: str,
+        workspace_root: str,
+    ) -> bool:
+        if self._lsp_access is None:
+            return False
+        return await self._lsp_access.stop(
+            definition_id=definition_id,
+            workspace_root=workspace_root,
+        )
+
+    def _language_server_command_access(self) -> CodingLspSessionAccess | None:
+        from loushang.harness.workspace.process._lsp_runtime import _DORMANT_LSP_ACCESS
+
+        return self._lsp_access or (
+            _DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None
+        )
+
+    def _clear_deferred_profile_access(self) -> None:
+        self._lsp_access = None
+
+    def _clear_retired_profile_access(self) -> None:
+        self._coding_lsp_plugin_capture = None
+        self._lsp_access = None
 
 
 @dataclass(slots=True)

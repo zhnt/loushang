@@ -167,6 +167,7 @@ from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
 from loushang.harness.session.tool_owner_binding import (
+    _SessionLanguageServerAccess,
     prepare_catalog_owner_bindings,
     select_prepared_capability_tool_owner,
 )
@@ -182,14 +183,6 @@ from loushang.harness.transcript._coding_resume_attempt import (
 from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
-from loushang.harness.workspace.process._lsp_status import (
-    LspSessionStatus,
-    disabled_lsp_session_status,
-)
-from loushang.harness.workspace.process.language_server_supervision import (
-    DormantLanguageServerAccess,
-)
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_query_consumer import (
@@ -222,16 +215,15 @@ def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     return CodingProductWorkerOrdinarySessionBinding
 
 
-_DORMANT_LSP_ACCESS = DormantLanguageServerAccess(LspSessionStatus)
-
-
 def _copy_to_clipboard(text: str) -> object:
     from loushang.tui.clipboard import copy_to_clipboard
 
     return copy_to_clipboard(text)
 
 
-class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
+class AgentSession(
+    _SessionLanguageServerAccess, _ResumeContinuationSession[CodingActivationAttemptV1]
+):
     """Coding content and policy bound to the shared Agent Product session."""
 
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
@@ -239,7 +231,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     _runtime_claim_prefix = "coding-session-runtime:"
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
-    _lsp_access: CodingLspSessionAccess | None
     _deferred_tool_names = CODING_LSP_EXACT_OWNER_TOOL_NAMES
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
@@ -505,41 +496,16 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _capture_lsp_access(
         self, assembly: _PublishedCapabilityComposition
     ) -> None:
-        if (
-            assembly.tool_owners.get("coding.lsp.default") is not None
-            and self._coding_lsp_plugin_capture is None
-        ):
-            capture = self._capability_graph_runtime.capture(
-                CODING_LSP_SESSION_REQUIREMENT
+        if assembly.tool_owners.get("coding.lsp.default") is not None:
+            self._publish_language_server_access(
+                CODING_LSP_SESSION_REQUIREMENT,
+                lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
             )
-            access = CodingLspSessionCapabilityConsumer(capture).access
-            self._lsp_access = access
-            self._coding_lsp_plugin_capture = capture
 
     def get_sandbox_status(self) -> SandboxStatus:
         if self._sandbox_runtime is None:
             return SandboxStatus(state="disabled")
         return self._sandbox_runtime.status()
-
-    def get_lsp_status(self) -> LspSessionStatus:
-        if self._lsp_access is None:
-            if self._deferred_tool_slot is not None:
-                return LspSessionStatus(enabled=True)
-            return disabled_lsp_session_status()
-        return self._lsp_access.status()
-
-    async def stop_lsp_server(
-        self,
-        *,
-        definition_id: str,
-        workspace_root: str,
-    ) -> bool:
-        if self._lsp_access is None:
-            return False
-        return await self._lsp_access.stop(
-            definition_id=definition_id,
-            workspace_root=workspace_root,
-        )
 
     def _product_session_commands(self) -> Mapping[
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
@@ -554,11 +520,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         return bind_coding_worker_query_consumer(self)
 
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
-        return await execute_lsp_session_command(
-            self._lsp_access
-            or (_DORMANT_LSP_ACCESS if self._deferred_tool_slot is not None else None),
-            args,
-        )
+        return await execute_lsp_session_command(self._language_server_command_access(), args)
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired
@@ -593,10 +555,3 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         info = super()._get_builtin_session_info()
         info["coding_composition"] = _COMPOSITION_STARTUP.describe(self.session_manager)
         return info
-
-    def _clear_deferred_profile_access(self) -> None:
-        self._lsp_access = None
-
-    def _clear_retired_profile_access(self) -> None:
-        self._coding_lsp_plugin_capture = None
-        self._lsp_access = None

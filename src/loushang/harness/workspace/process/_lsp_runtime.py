@@ -28,6 +28,7 @@ from loushang.harness.workspace.process.execution_scope import (
     ProcessLauncherBinder as _ProcessLauncherBinder,
 )
 from loushang.harness.workspace.process.language_server_supervision import (
+    DormantLanguageServerAccess,
     LanguageServerRuntimeControl,
 )
 
@@ -118,6 +119,9 @@ __all__ = [
     "ProcessLauncherBinder",
     "bind_coding_lsp_runtime",
 ]
+
+
+_DORMANT_LSP_ACCESS = DormantLanguageServerAccess(LspSessionStatus)
 
 
 _restore_module_identities(globals(), __name__, "loushang.coding.lsp.runtime")
