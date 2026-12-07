@@ -32,6 +32,7 @@ class CapabilitySeam:
     providers: tuple[SymbolRef, ...]
     consumers: tuple[ConsumerRole, ...]
     production_mounts: tuple[SymbolRef, ...] = ()
+    worker_query_profile: SymbolRef | None = None
 
     @property
     def mount_status(self) -> str:
@@ -123,6 +124,10 @@ SOURCE_BACKED_SEAMS = (
         production_mounts=(
             "loushang.coding.package.product_worker_operator_query:"
             "query_coding_product_worker",
+        ),
+        worker_query_profile=(
+            "loushang.coding.package.product_worker_query_consumer:"
+            "_CODING_WORKER_QUERY_PROFILE"
         ),
     ),
     CapabilitySeam(
@@ -416,7 +421,7 @@ def load_catalog_entries() -> tuple[tuple[CapabilitySeam, CapabilityDefinition],
                 f"{definition.capability_id}@{definition.contract_version}"
             )
         capability_versions.add(identity)
-        _validate_providers(seam)
+        _validate_providers(seam, definition)
         _validate_consumers(seam, definition)
         _validate_production_mounts(seam)
         loaded.append((seam, definition))
@@ -528,12 +533,13 @@ def _validate_production_mounts(seam: CapabilitySeam) -> None:
             )
 
 
-def _validate_providers(seam: CapabilitySeam) -> None:
+def _validate_providers(seam: CapabilitySeam, definition: CapabilityDefinition) -> None:
     if not seam.providers:
         raise RuntimeError(f"Capability has no Provider: {_label(seam.definition)}")
     definition_symbol = _parts(seam.definition)[1]
     for provider in seam.providers:
-        if not callable(_resolve(provider)):
+        factory = _resolve(provider)
+        if not callable(factory):
             raise TypeError(f"catalog Provider is not callable: {_label(provider)}")
         tree = _parse_source(provider)
         provider_call = any(
@@ -542,13 +548,24 @@ def _validate_providers(seam: CapabilitySeam) -> None:
             and _mentions(node, definition_symbol)
             for node in ast.walk(tree)
         )
-        if not provider_call and not _uses_definition_factory(
+        if provider_call or _uses_definition_factory(
             tree, _parts(provider)[1], definition_symbol
         ):
-            raise RuntimeError(
-                f"catalog Provider does not construct {definition_symbol}: "
-                f"{_label(provider)}"
-            )
+            continue
+        if seam.worker_query_profile is not None:
+            from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
+
+            profile = _resolve(seam.worker_query_profile)
+            # This factory declares inert metadata and takes only a Plugin ID.
+            if isinstance(profile, WorkerSymbolQueryProfile) and profile.definition is definition:
+                plugin_id = "catalog-proof"
+                actual = factory(plugin_id)
+                if actual == profile.provider(plugin_id, implementation_version=1):
+                    continue
+        raise RuntimeError(
+            f"catalog Provider does not construct {definition_symbol}: "
+            f"{_label(provider)}"
+        )
 
 
 def _uses_definition_factory(
