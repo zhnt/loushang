@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Protocol
 
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
@@ -152,6 +153,23 @@ def package(
         version=version,
         artifacts=tuple(artifacts),
     )
+
+
+class _ResourceFactory(Protocol):
+    def __call__(self, *, contribution_id: str, locator: str) -> ResourceItemSpec: ...
+
+
+def compile_resource_artifacts(
+    make_resource: _ResourceFactory,
+    plugin_id: str,
+    version: str,
+    contribution_id: str,
+    locator: str,
+) -> Iterable[tuple[str, bytes]]:
+    """Compile one Resource with the SDK's canonical package compiler."""
+    item = make_resource(contribution_id=contribution_id, locator=locator)
+    compiled = package(id=plugin_id, version=version, contributions=(item,))
+    return ((artifact.path, artifact.content) for artifact in compiled.artifacts)
 
 
 def _reservation(

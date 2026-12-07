@@ -232,6 +232,14 @@ class AuthoredResourceWheelProfile:
         )
         return wheel, artifact
 
+    def write(
+        self, directory: str | Path, plugin_id: str, version: str,
+        contribution_id: str, name: str, document: bytes,
+    ) -> Path:
+        """Publish a fresh Wheel for callers that only need its path."""
+        wheel, _ = self.publish(directory, plugin_id, version, contribution_id, name, document)
+        return wheel
+
 
 def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:
     return f"{plugin_id}-{version}-py3-none-any.whl"
