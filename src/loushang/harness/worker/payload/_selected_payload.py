@@ -222,8 +222,7 @@ def materialize_selected_payload(
         storage._require_private_visible_root(root, root_fd)
         with guard(True):
             assert_current()
-            payload = authority.current_selected_payload(receipt)
-            native_material = authority.current_native_launch_material(receipt)
+            payload, native_material, _ = authority.current_runtime_binding(receipt)
             if sha256(payload.body).hexdigest() != payload.digest:
                 raise storage.error_type(f"{error_prefix}_digest_changed")
             cleanup_entrypoint = payload.configuration.entrypoint
