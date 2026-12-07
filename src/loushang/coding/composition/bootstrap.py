@@ -62,9 +62,6 @@ from loushang.coding.composition.plan import (
 from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation as CodingBuiltinProductCompositionPreparation,
 )
-from loushang.coding.composition.product_capability_plugins import (
-    prepare_coding_product_capability_plugin_composition,
-)
 from loushang.coding.composition.provenance import (
     _COMPOSITION_STARTUP,
     composition_header_metadata,
@@ -730,12 +727,7 @@ def _create_agent_session(
             tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
             configure=deferred_lsp_configuration,
             state_directory="deferred-lsp",
-            prepare_fenced=lambda runtime, configurations, root: (
-                prepare_coding_product_capability_plugin_composition(
-                    runtime, session_id=session_id, configurations=configurations,
-                    state_root=root, clock=coding_plugin_clock,
-                )
-            ),
+            fenced=fenced_catalog,
             install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
                 slot, management_cleanup=cleanup,
             ),

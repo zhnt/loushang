@@ -2399,6 +2399,16 @@ class _FencedBaseDataExtender(Protocol[_CatalogBaseT]):
     ) -> _CatalogBaseT: ...
 
 
+class _FencedCapabilityCompiler(
+    Protocol[_CatalogBaseT, _StartupConfigurationContra, _StartupPreparationCo],
+):
+    def __call__(
+        self, runtime: PackageProductRuntimeBindingV1, base: _CatalogBaseT | None,
+        state_root: Path, configurations: Mapping[str, _StartupConfigurationContra],
+        external_ids: tuple[str, ...], /, *, resume_parents: None = None,
+    ) -> tuple[_CatalogBaseT | None, _StartupPreparationCo]: ...
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FencedCatalogPreparation(
     Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
@@ -2406,10 +2416,8 @@ class FencedCatalogPreparation(
     compile_base: _FencedBaseCompiler[_CatalogBaseT]
     compile_standalone_data: _FencedStandaloneDataCompiler[_CatalogDataT]
     extend_base_data: _FencedBaseDataExtender[_CatalogBaseT]
-    prepare_capabilities: Callable[
-        [PackageProductRuntimeBindingV1, _CatalogBaseT | None, Path,
-         Mapping[str, _StartupConfigurationT], tuple[str, ...]],
-        tuple[_CatalogBaseT | None, _CatalogPreparationT],
+    prepare_capabilities: _FencedCapabilityCompiler[
+        _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
     ]
     require_capabilities: bool
     private_cleanup_label: str
@@ -3160,9 +3168,8 @@ class SessionStartupCustody(
         tool_names: tuple[str, ...],
         state_directory: str,
         configure: Callable[[], _StartupConfigurationT],
-        prepare_fenced: Callable[
-            [PackageProductRuntimeBindingV1, Mapping[str, _StartupConfigurationT], Path],
-            _CatalogPreparationT,
+        fenced: FencedCatalogPreparation[
+            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
         ],
         install: Callable[
             [_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None],
@@ -3176,6 +3183,8 @@ class SessionStartupCustody(
         managed = self.managed
         management_cleanup = managed.deferred_cleanup if managed is not None else None
         roots = self.capability_roots
+        # Demand uses the selection compiler without its startup Resume parents.
+        prepare_fenced = partial(fenced.prepare_capabilities, resume_parents=None)
 
         def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
             custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
@@ -3199,7 +3208,7 @@ class SessionStartupCustody(
                 )
                 configurations = {generation._plugin_id: configuration}
                 if runtime is not None:
-                    custody.preparation = prepare_fenced(runtime, configurations, state_root)
+                    _, custody.preparation = prepare_fenced(runtime, None, state_root, configurations, ())
                     if custody.state_root is not None:
                         custody.preparation.state_cleanup = custody.state_cleanup
                 else:
