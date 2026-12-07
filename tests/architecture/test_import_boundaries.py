@@ -6084,12 +6084,12 @@ def _find_forbidden_imports(boundary: ImportBoundary) -> list[str]:
 
 
 def _absolute_imports(path: Path) -> list[str]:
-    source = path.read_text(encoding="utf-8")
-    return list(_absolute_import_facts(path.as_posix(), source))
+    imports, _ = _import_facts(path.as_posix(), path.read_text(encoding="utf-8"))
+    return list(imports)
 
 
 @lru_cache(maxsize=4096)
-def _absolute_import_facts(filename: str, source: str) -> tuple[str, ...]:
+def _import_facts(filename: str, source: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     path = Path(filename)
     tree = ast.parse(source, filename=filename)
     imports: list[str] = []
@@ -6098,7 +6098,7 @@ def _absolute_import_facts(filename: str, source: str) -> tuple[str, ...]:
             imports.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             imports.extend(_import_from_targets(path, node))
-    return tuple(imports)
+    return tuple(imports), _lazy_export_modules(tree)
 
 
 def _harness_internal_dependency_graph(root: Path) -> dict[str, set[str]]:
@@ -6109,11 +6109,8 @@ def _harness_internal_dependency_graph(root: Path) -> dict[str, set[str]]:
         if len(relative.parts) == 1:
             source = path.stem
         graph.setdefault(source, set())
-        imported_modules = [
-            *_absolute_imports(path),
-            *_lazy_export_modules(path),
-        ]
-        for imported in imported_modules:
+        imports, lazy_exports = _import_facts(path.as_posix(), path.read_text(encoding="utf-8"))
+        for imported in (*imports, *lazy_exports):
             prefix = "loushang.harness."
             if not imported.startswith(prefix):
                 continue
@@ -6143,8 +6140,7 @@ def _package_dependency_graph(
     return graph
 
 
-def _lazy_export_modules(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.as_posix())
+def _lazy_export_modules(tree: ast.Module) -> tuple[str, ...]:
     modules: list[str] = []
     for node in tree.body:
         value: ast.expr | None = None
@@ -6168,7 +6164,7 @@ def _lazy_export_modules(path: Path) -> list[str]:
             and isinstance(item.value, str)
             and item.value.startswith("loushang.harness.")
         )
-    return modules
+    return tuple(modules)
 
 
 def _strongly_connected_components(
