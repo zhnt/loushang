@@ -214,7 +214,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     coding_capability_plugin_failure_custodian,
 )
 from loushang.harness.session.product_composition_assembly import (
-    BasePluginContributionSelection,
     ProductCompositionAssemblyRequest,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -433,7 +432,7 @@ def _create_agent_session(
     )
     resolved_composition_set, workspace_services = admission.composition, admission.services
     resolved_invocation_profile = admission.invocation
-    session_host_environment, session_no_tools_mode = admission.host, admission.no_tools
+    session_host_environment = admission.host
     capability_mounts = WorkspaceCapabilityMounts.read(
         ((spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS),
         partial(coding_capability_mount_mode, workspace_services.settings_manager),
@@ -483,11 +482,6 @@ def _create_agent_session(
     def coding_plugin_clock() -> int:
         return time.time_ns() // 1_000_000
 
-    base_contributions = BasePluginContributionSelection.startup_options(
-        allow_base_tools=session_no_tools_mode is None,
-        profile=resolved_invocation_profile,
-    )
-
     initial_catalog = SessionStartupCustody(
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
@@ -502,11 +496,6 @@ def _create_agent_session(
         legacy_packages=_PACKAGE_COMPILER,
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
-        include_configured_override=(
-            resolved_invocation_profile.include_configured_resource_plugins
-            if resolved_invocation_profile is not None
-            else None
-        ),
         clock=coding_plugin_clock,
         legacy=LegacyCatalogPreparation(
             default_revision=_PRODUCT_POLICY_REVISION,
@@ -525,7 +514,6 @@ def _create_agent_session(
             compile_base=partial(
                 compile_coding_base_product_selection, composition_set=resolved_composition_set,
                 session_id=session_id, host_environment=session_host_environment,
-                **base_contributions,
             ),
             compile_standalone_data=partial(
                 compile_coding_external_data_product_selection,
@@ -542,7 +530,6 @@ def _create_agent_session(
             prepare_primary=partial(
                 prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
                 session_id=session_id, host_environment=session_host_environment,
-                **base_contributions,
             ),
             clock=coding_plugin_clock,
         ),

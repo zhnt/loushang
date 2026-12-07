@@ -145,6 +145,7 @@ from loushang.harness.session.bootstrap_services import (
 )
 from loushang.harness.session.bootstrap_utils import (
     NoToolsMode,
+    _BasePluginStartupProfile,
     _WorkspaceToolBase,
     initial_workspace_tool_names,
     normalize_no_tools,
@@ -243,6 +244,7 @@ if TYPE_CHECKING:
         ProductPluginPlanSeed,
         ProductPluginSelectionSeed,
         ProductWorkspaceBaseSession,
+        _BasePluginStartupOptions,
         _PreparedCapabilityComposition,
         _PreparedSessionInputs,
         _WorkerOrdinarySessionBindingMethods,
@@ -1771,6 +1773,7 @@ class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, 
     def __call__(
         self, *, lifecycle: _LifecycleContra, package_materializer: _MaterializerContra,
         state_cleanup: _Cleanup | None, session_owner_id: str, legacy_disabled: bool,
+        **contributions: Unpack[_BasePluginStartupOptions],
     ) -> _PrimaryCo | None: ...
 
 
@@ -1866,6 +1869,7 @@ def prepare_managed_plugin_startup(
                 lifecycle=lifecycle, package_materializer=materializer,
                 state_cleanup=primary_cleanup, session_owner_id=read_session_owner_id(),
                 legacy_disabled=primary_plugin_id in package_startup.legacy_disabled,
+                **startup.base_contributions,
             )
             if primary_selected
             else None
@@ -2020,7 +2024,7 @@ class _CatalogSourcePolicy(Protocol):
     def include_package_resources(self) -> bool: ...
 
 
-class _StartupInvocationProfile(Protocol):
+class _StartupInvocationProfile(_BasePluginStartupProfile, Protocol):
     @property
     def composition_set_id(self) -> str: ...
 
@@ -2029,6 +2033,9 @@ class _StartupInvocationProfile(Protocol):
 
     @property
     def sandbox_workspace_writable(self) -> bool: ...
+
+    @property
+    def include_configured_resource_plugins(self) -> bool: ...
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
@@ -2135,6 +2142,8 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     mounts: WorkspaceCapabilityMounts
     restore_history: bool
     configuration: _WorkspaceConfigurationCo
+    base_contributions: _BasePluginStartupOptions = field(repr=False)
+    configured_resource_override: bool | None
     tools: RootSessionStartupTools
     materializer: _MaterializerT | None
     session_id: str
@@ -2230,6 +2239,10 @@ class AdmittedWorkspaceStartup(
         workspace_witness_type: type[ProductWorkspaceWitness],
     ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT]:
         """Prepare the workspace from the same admission that selected its Package route."""
+        from loushang.harness.session.product_composition_assembly import (
+            BasePluginContributionSelection,
+        )
+
         packages = self.packages
         session, resume = self.session_manager, self.resume
         hosted_workspace = session._hosted_workspace
@@ -2261,7 +2274,12 @@ class AdmittedWorkspaceStartup(
             product_label=workspace_witness_type._product_label,
         )
         return CatalogWorkspaceStartup(
-            packages, capabilities, mounts, restore_history, configuration, startup_tools,
+            packages, capabilities, mounts, restore_history, configuration,
+            BasePluginContributionSelection.startup_options(
+                allow_base_tools=self.no_tools is None, profile=self.invocation,
+            ),
+            None if self.invocation is None else self.invocation.include_configured_resource_plugins,
+            startup_tools,
             materializer, session_id, self.host, self.kernel_prompt,
             resume, session, self.services, workspace_witness,
         )
@@ -2502,6 +2520,7 @@ class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
     def __call__(
         self, selected: PackageProductSelectedPluginManifestV1, /, *,
         installation_key: PluginInstallationKeyV1, evaluated_at: int,
+        **contributions: Unpack[_BasePluginStartupOptions],
     ) -> _FencedBaseCo: ...
 
 
@@ -2668,7 +2687,6 @@ class SessionStartupCustody(
     managed: _ManagedCatalogStartup[
         _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
     ] | None = field(default=None, init=False, repr=False)
-    include_configured_override: bool | None
     legacy_packages: CatalogPackageCompiler
     prepare_legacy_base: LegacyCatalogBasePreparer[_CatalogSeedSourceT, _LegacyCatalogBaseT]
     bind_catalog_adapter: Callable[..., InitialResourceCatalogProductAdapter] = field(repr=False)
@@ -2790,7 +2808,7 @@ class SessionStartupCustody(
             evaluated_at = self.clock()
             base = preparation.compile_base(
                 selected, installation_key=selected.snapshot.installation_key,
-                evaluated_at=evaluated_at,
+                evaluated_at=evaluated_at, **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
 
@@ -2874,6 +2892,7 @@ class SessionStartupCustody(
         """Compile the current Catalog and retain only the original workspace preparation."""
         base = self.base_assembly
         packages = self.legacy_packages
+        configured_override = self.workspace_startup.configured_resource_override
         seed = None
         if base is not None:
             seed = base.resource_plan_seed() if refresh else base.plan_seed
@@ -2882,7 +2901,7 @@ class SessionStartupCustody(
                 receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
                 plan_seed=seed, include_configured_resource_plugins=(
                     self.workspace_startup.packages.source_policy.include_package_resources
-                    if self.include_configured_override is None else self.include_configured_override
+                    if configured_override is None else configured_override
                 ),
             )
         if (

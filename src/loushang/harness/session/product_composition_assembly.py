@@ -128,6 +128,7 @@ from loushang.harness.resources.plugins.types import (
     PublishedPluginPackage,
 )
 from loushang.harness.session._cleanup import run_cleanup_steps
+from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityComponentRequest,
     SessionCapabilityCompositionInputs,
@@ -1555,20 +1556,6 @@ class _BasePluginStartupOptions(TypedDict):
     include_tool_claim_prompt: bool
     include_skill_contribution: bool
     include_command_contribution: bool
-
-
-class _BasePluginStartupProfile(Protocol):
-    @property
-    def include_base_tool_contribution(self) -> bool: ...
-
-    @property
-    def include_base_tool_claim_prompt(self) -> bool: ...
-
-    @property
-    def include_base_skill_contribution(self) -> bool: ...
-
-    @property
-    def include_base_command_contribution(self) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
