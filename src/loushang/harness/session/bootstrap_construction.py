@@ -197,6 +197,9 @@ if TYPE_CHECKING:
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.resource_catalog._loader_inputs import (
+        _CatalogSourcePolicy as _ResourceCatalogSourcePolicy,
+    )
     from loushang.harness.resource_catalog.bootstrap_projection import (
         ResourceCatalogBootstrapResult,
     )
@@ -798,11 +801,20 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
         system_prompt: str,
         resource_loader_options: Mapping[str, object] | None,
         extension_flag_values: ExtensionFlagValues | None,
-        resources_admitted: bool,
+        resources_admitted: bool = False,
         admission_failure: ProductAdmissionFailure,
         prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
+        source_policy: _ResourceCatalogSourcePolicy | None = None,
     ) -> AgentSessionServices:
         """Prepare cwd-bound services and preview the admitted Catalog for Extensions."""
+        if source_policy is not None:
+            resources_admitted = (
+                source_policy.include_native_resources
+                or source_policy.include_package_resources
+                or source_policy.include_embedded_resources
+            )
+            prepare_catalog = partial(prepare_catalog, source_policy=source_policy)
+
         def create(resolved_cwd: Path) -> BootstrapServices:
             created = create_standard_agent_bootstrap_services(
                 resource_loader_factory=resource_loader_factory,

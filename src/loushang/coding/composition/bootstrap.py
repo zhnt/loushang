@@ -283,14 +283,7 @@ def create_services(
     system_prompt: str = "",
 ) -> BootstrapServices:
     return create_standard_agent_bootstrap_services(
-        resource_loader_factory=DefaultResourceLoader,
-        ai_model_registry=ai_model_registry,
-        resource_loader=resource_loader,
-        settings_manager=settings_manager,
-        exec_service=exec_service,
-        default_model=default_model,
-        thinking_level=thinking_level,
-        system_prompt=system_prompt,
+        resource_loader_factory=DefaultResourceLoader, **locals(),
     )
 
 
@@ -335,13 +328,9 @@ def _create_agent_session_services(
         system_prompt=system_prompt,
         resource_loader_options=resource_loader_options,
         extension_flag_values=extension_flag_values,
-        resources_admitted=(
-            resolved_source_policy.include_native_resources
-            or resolved_source_policy.include_package_resources
-            or resolved_source_policy.include_embedded_resources
-        ),
+        source_policy=resolved_source_policy,
         admission_failure=CodingResourceCatalogAdmissionError,
-        prepare_catalog=partial(prepare_coding_catalog_projection, source_policy=resolved_source_policy),
+        prepare_catalog=prepare_coding_catalog_projection,
     )
 
 
@@ -364,20 +353,7 @@ def create_agent_session_services(
     """Prepare standard cwd-bound services through the stable Coding SDK."""
 
     return _create_agent_session_services(
-        cwd=cwd,
-        services=services,
-        ai_model_registry=ai_model_registry,
-        resource_loader=resource_loader,
-        settings_manager=settings_manager,
-        exec_service=exec_service,
-        default_model=default_model,
-        thinking_level=thinking_level,
-        system_prompt=system_prompt,
-        global_settings_path=global_settings_path,
-        project_settings_path=project_settings_path,
-        resource_loader_options=resource_loader_options,
-        extension_flag_values=extension_flag_values,
-        resource_catalog_source_policy=(CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY),
+        **locals(), resource_catalog_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     )
 
 
