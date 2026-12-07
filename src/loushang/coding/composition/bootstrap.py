@@ -687,10 +687,10 @@ async def _create_resume_agent_session(
         session_manager, attempt_id=attempt_id,
         resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
         current_admission=require_current_admission,
-        admit_factory=lambda: CodingFencedProductApplicationSelection.bind_resume_factory(
+        admit_factory=partial(
+            CodingFencedProductApplicationSelection.bind_resume_factory,
             session_manager, selection=product_owner_selection,
             worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
-            require_selected_plugin=resume_worker_parent is not None,
             read_settings=lambda: None if services is None else services.settings_manager,
             windows_candidate=lambda: sys.platform == "win32",
         ),
@@ -942,7 +942,7 @@ def _create_agent_session_runtime(
         diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
         persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,
         new_session_metadata=composition_header_metadata, session_cwd=lambda manager: manager.get_cwd(),
-        construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
+        construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary_with_options,
         settings_for=lambda session_services: session_services.settings_manager,
     )
 

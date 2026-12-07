@@ -26,7 +26,6 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.workspace.exec import ExecService
 
 if TYPE_CHECKING:
-    from loushang.harness.extensions.context import SessionStartEvent
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
@@ -291,8 +290,6 @@ def build_agent_product_session_runtime(
 _OrdinarySessionT = TypeVar("_OrdinarySessionT", bound="AgentProductSession")
 _BorrowingManagerT = TypeVar("_BorrowingManagerT", contravariant=True)
 _BorrowingSettingsT = TypeVar("_BorrowingSettingsT", contravariant=True)
-_SessionBuildServicesT = TypeVar("_SessionBuildServicesT", contravariant=True)
-_BuiltSessionT = TypeVar("_BuiltSessionT", bound="AgentProductSession", covariant=True)
 
 
 class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
@@ -300,14 +297,6 @@ class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT
         self, manager: _BorrowingManagerT, /, *,
         settings_manager: _BorrowingSettingsT, include_worker: bool,
     ) -> PackageProductRuntimeFactoryPort | None: ...
-
-
-class _BuildOrdinarySession(Protocol[_BorrowingManagerT, _SessionBuildServicesT, _BuiltSessionT]):
-    def __call__(
-        self, *, session_manager: _BorrowingManagerT, services: _SessionBuildServicesT,
-        session_start_event: SessionStartEvent | None,
-        package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> _BuiltSessionT: ...
 
 
 def _require_ordinary_worker_runtime_selection(
@@ -344,14 +333,7 @@ def build_ordinary_agent_product_session_runtime(
     use_owned_transcripts: Callable[[], bool],
     platform_home: Callable[[], Path],
     new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]],
-    construct_ordinary: Callable[
-        [
-            SessionManagerT,
-            Callable[[], PackageProductRuntimeFactoryPort | None],
-            Callable[[PackageProductRuntimeFactoryPort | None], _OrdinarySessionT],
-        ],
-        _OrdinarySessionT,
-    ],
+    construct_ordinary: Callable[..., _OrdinarySessionT],
     settings_for: Callable[[ServicesT], SettingsT],
 ) -> RuntimeT:
     """Build one runtime with the standard store and guarded construction of each Session."""
@@ -368,7 +350,7 @@ def build_ordinary_agent_product_session_runtime(
     session_dir = Path(session_dir)
     diagnostics_service = diagnostics_for(fixed_services)
     owned_transcripts = use_owned_transcripts()
-    build_session: _BuildOrdinarySession[SessionManagerT, ServicesT, _OrdinarySessionT] = partial(
+    build_session = partial(
         read_session_builder(),
         **{
             **session_options,
@@ -384,14 +366,11 @@ def build_ordinary_agent_product_session_runtime(
     ) -> _OrdinarySessionT:
         return construct_ordinary(
             manager,
-            lambda: product_selection.borrow_factory_for_session(
+            acquire_factory=lambda: product_selection.borrow_factory_for_session(
                 manager, settings_manager=settings_for(services), include_worker=include_worker,
             ),
-            lambda factory: build_session(
-                session_manager=manager, services=services,
-                session_start_event=cast("SessionStartEvent | None", start_event),
-                package_product_runtime_factory=factory,
-            ),
+            read_builder=lambda: build_session,
+            read_options=lambda: {"services": services, "session_start_event": start_event},
         )
 
     return build_agent_product_session_runtime(

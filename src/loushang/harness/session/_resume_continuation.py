@@ -1283,7 +1283,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         attempt_id: str,
         resolve_composition: Callable[[], _ResumeCompositionT],
         current_admission: Callable[[IntentT], None],
-        admit_factory: Callable[[], Callable[[], PackageProductRuntimeFactoryPort | None]],
+        admit_factory: Callable[..., Callable[[], PackageProductRuntimeFactoryPort | None]],
         build: Callable[..., _SessionT],
         startup_options: Mapping[str, object],
         cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -1292,7 +1292,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         effect_owner_ids: frozenset[str] | None,
     ) -> _SessionT:
         """Bind Resume selection, Writer admission and the undelivered Session."""
-        acquire_factory = admit_factory()
+        acquire_factory = admit_factory(require_selected_plugin=worker_parent is not None)
         composition = resolve_composition()
         admission = cls(
             manager, attempt_id, composition, current_admission,
