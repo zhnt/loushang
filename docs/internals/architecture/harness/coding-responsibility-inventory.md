@@ -529,7 +529,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [workspace_operations.py](../../../../src/loushang/coding/workspace/operations.py) | C06 | 118 | R/M | C06 其余根目录入口与策略 | 496522f74bb7 | 118 | 496522f74bb7 |
 | [worktree.py](../../../../src/loushang/coding/workspace/worktree.py) | C06 | 158 | R/M | C06 其余根目录入口与策略 | 52d96c306803 | 158 | 52d96c306803 |
 | `_worker_history_access.py` | C07 | — | M | Worker原存储访问绑定；共享机制已部分归位 | — | 54 | fd4112bace44 |
-| [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/worker_preparation_inputs.py) | C07 | — | M | Worker准备的Coding准入与配置；剩余须按场景复核 | — | 348 | 290a23d3566b |
+| [_worker_preparation_inputs.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | — | M | Worker准备的Coding准入与配置；剩余须按场景复核 | — | 348 | 290a23d3566b |
 | [managed_service.py](../../../../src/loushang/coding/hosted/managed/service.py) | C02 | — | B | A156完整准入/控制/清理归原AppHost；保身份、时限、延迟factory及公开错误薄适配 | — | 75 | f2c519480049 |
 
 | [app_tunnel.py](../../../../src/loushang/coding/hosted/tunnel.py) | C02 | — | M | 托管凭据产品政策；通用凭据存储复用AppHost | — | 64 | ecfdc75a5acc |

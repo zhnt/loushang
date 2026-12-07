@@ -9764,7 +9764,7 @@ The [Harness Package Product authority](../../../../src/loushang/harness/package
 now binds the existing query facet policy and the original Provider owner
 snapshot reader before constructing the current Product Worker authority.
 The [Linux operator query](../../../../src/loushang/coding/package/product_worker_operator_query.py)
-and the [two-platform deferred graph binding](../../../../src/loushang/coding/package/worker_preparation_inputs.py)
+and the [two-platform deferred graph binding](../../../../src/loushang/harness/session/_worker_provider.py)
 both call that owner. The original receipt, request, capability binding,
 and permission checks travel together. Coding supplies its existing query
 facet policy, decoder and Product error type. The former Coding authority

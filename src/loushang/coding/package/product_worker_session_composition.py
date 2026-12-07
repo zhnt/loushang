@@ -9,6 +9,7 @@ already exist; their exact facts are rejoined before a Session may prepare.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
@@ -19,6 +20,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     WorkerSessionInputPreparation,
+    bind_coding_pending_worker_session_inputs,
 )
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
@@ -37,6 +39,7 @@ from .product_worker_provider import (
     prepare_coding_selected_worker_provider_candidate,
 )
 from .product_worker_provider_host import (
+    CodingPreparedWorkerProvider,
     prepare_coding_worker_provider_binding,
 )
 from .product_worker_query_consumer import (
@@ -75,6 +78,12 @@ _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
     facet_id=CODING_WORKER_QUERY_FACET_ID,
 )
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
+_bind_pending_worker_session_inputs = partial(
+    bind_coding_pending_worker_session_inputs,
+    bind_session_inputs=CodingPreparedWorkerProvider._bind_pending_session_inputs,
+    session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
+    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
+)
 
 
 compose_coding_product_worker_with_ordinary_session = (

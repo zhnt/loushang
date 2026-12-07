@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-from loushang.coding.package.worker_preparation_inputs import (
-    bind_pending_session_inputs,
-)
 from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPendingLaunchV1,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
+from .product_worker_session_composition import _bind_pending_worker_session_inputs
 
 
 class CodingWorkerPendingHostError(WorkerOperationError):
     pass
 
 
-_PENDING_INPUTS = bind_pending_session_inputs(
+_PENDING_INPUTS = _bind_pending_worker_session_inputs(
     receipt_owner_type=CodingWorkerProductReceiptOwner,
     pending_launch_type=CodingProductWorkerPendingLaunchV1,
     error_type=CodingWorkerPendingHostError,
