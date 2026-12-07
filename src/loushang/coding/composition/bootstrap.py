@@ -27,11 +27,7 @@ from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection,
     extend_coding_base_product_data_resources,
 )
-from loushang.coding.composition.capabilities import (
-    CODING_ARCH_CAPABILITY,
-    CODING_LSP_CAPABILITY,
-    coding_capability_mount_mode,
-)
+from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
@@ -41,6 +37,7 @@ from loushang.coding.composition.capability_plugins import (
 from loushang.coding.composition.capability_plugins import (
     prepare_coding_capability_plugin_composition as prepare_coding_capability_plugin_composition,
 )
+from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     compile_coding_external_data_product_selection,
 )
@@ -207,6 +204,7 @@ from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
     construct_standard_agent_session_result,
 )
+from loushang.harness.session.composition_evidence import WorkspaceCapabilityMounts
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -437,13 +435,9 @@ def _create_agent_session(
     resolved_composition_set, workspace_services = admission.composition, admission.services
     resolved_invocation_profile = admission.invocation
     session_host_environment, session_no_tools_mode = admission.host, admission.no_tools
-    lsp_mode = coding_capability_mount_mode(
-        workspace_services.settings_manager,
-        CODING_LSP_CAPABILITY,
-    )
-    arch_mode = coding_capability_mount_mode(
-        workspace_services.settings_manager,
-        CODING_ARCH_CAPABILITY,
+    capability_mounts = WorkspaceCapabilityMounts.read(
+        ((spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS),
+        partial(coding_capability_mount_mode, workspace_services.settings_manager),
     )
     lsp_discovery = WorkspaceLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
@@ -467,7 +461,7 @@ def _create_agent_session(
 
     startup = admission.prepare_workspace(
         read_startup=historical_startup_composition_record,
-        modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
+        mounts=capability_mounts,
         excluded=("coding.lsp.default",)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=("coding.lsp.default",),
@@ -600,7 +594,6 @@ def _create_agent_session(
             provider_id="coding.workspace.standard", source_id=CODING_PRODUCT_ID,
             fingerprint_namespace="coding.workspace.standard.v1",
         ),
-        tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         load_worker_preparer=load_worker_preparer,
         make_worker_tool=make_worker_tool,
         session_type=partial(

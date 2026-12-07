@@ -153,6 +153,7 @@ from loushang.harness.session.bootstrap_utils import (
     workspace_default_tool_profile,
 )
 from loushang.harness.session.composition_evidence import (
+    WorkspaceCapabilityMounts,
     WorkspaceCapabilityStartup,
     _CompositionSetPlanRecord,
     select_workspace_capability_startup,
@@ -2121,6 +2122,7 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
 
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
     capabilities: WorkspaceCapabilityStartup
+    mounts: WorkspaceCapabilityMounts
     restore_history: bool
     configuration: _WorkspaceConfigurationCo
     tools: RootSessionStartupTools
@@ -2202,7 +2204,7 @@ class AdmittedWorkspaceStartup(
         self,
         *,
         read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
-        modes: Mapping[str, CapabilityMountMode],
+        mounts: WorkspaceCapabilityMounts,
         excluded: Collection[str],
         may_defer: Collection[str],
         changed_participation: Callable[[tuple[str, ...]], Exception],
@@ -2225,7 +2227,7 @@ class AdmittedWorkspaceStartup(
         history = session.get_entries()
         restore_history = bool(history)
         capabilities = select_workspace_capability_startup(
-            requested=packages.requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
+            requested=packages.requested_plugins, modes=mounts.plugin_modes(), excluded=excluded, may_defer=may_defer,
             allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
             legacy_disabled=packages.legacy_disabled, has_history=restore_history,
             read_startup=lambda: read_startup(history),
@@ -2249,7 +2251,7 @@ class AdmittedWorkspaceStartup(
             product_label=workspace_witness_type._product_label,
         )
         return CatalogWorkspaceStartup(
-            packages, capabilities, restore_history, configuration, startup_tools,
+            packages, capabilities, mounts, restore_history, configuration, startup_tools,
             materializer, session_id, self.host, self.kernel_prompt,
             resume, session, self.services, workspace_witness,
         )
@@ -2568,7 +2570,6 @@ class CatalogWorkspaceSessionProfile(
     product_base_type: type[_ProductBaseAssemblyT]
     defaults: DefaultToolProfileSnapshot
     bind_workspace: _CatalogWorkspaceBinder
-    tool_modes: Mapping[str, CapabilityMountMode]
     load_worker_preparer: Callable[
         [], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT]
     ]
@@ -3188,7 +3189,7 @@ class SessionStartupCustody(
                 ),
                 legacy_base=cast(_PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None, self.legacy_preparation),
                 product_base=product_base,
-                tool_modes=workspace_profile.tool_modes,
+                tool_modes=self.workspace_startup.mounts.tool_modes(),
                 load_worker_preparer=workspace_profile.load_worker_preparer,
                 make_worker_tool=workspace_profile.make_worker_tool, registry=registry,
                 construct=construct, finish=finish,

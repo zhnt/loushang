@@ -516,6 +516,30 @@ def should_defer_mount(
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceCapabilityMounts:
+    """Keep Plugin admission and Tool publication on the same mount observation."""
+
+    entries: tuple[tuple[str, str, CapabilityMountMode], ...]
+
+    @classmethod
+    def read(
+        cls,
+        bindings: Iterable[tuple[str, str]],
+        read_mode: Callable[[str], CapabilityMountMode],
+    ) -> WorkspaceCapabilityMounts:
+        return cls(tuple(
+            (plugin_id, capability_id, read_mode(capability_id))
+            for plugin_id, capability_id in bindings
+        ))
+
+    def plugin_modes(self) -> dict[str, CapabilityMountMode]:
+        return {plugin_id: mode for plugin_id, _, mode in self.entries}
+
+    def tool_modes(self) -> dict[str, CapabilityMountMode]:
+        return {capability_id: mode for _, capability_id, mode in self.entries}
+
+
+@dataclass(frozen=True, slots=True)
 class WorkspaceCapabilityStartup:
     """The admitted eager and deferred Plugin selection for one startup."""
 
