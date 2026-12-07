@@ -328,7 +328,10 @@ _open_coding_product_runtime = partial(
 )
 
 
-_APPLICATION_OPENING = FencedProductApplicationOpening(
+_APPLICATION_OPENING: FencedProductApplicationOpening[
+    CodingPluginLifecycleStateLayout, CodingPackageProductStateOwners,
+    CodingPosixLocalWheelProductRuntimeOwner, CodingFencedProductApplicationOwner,
+] = FencedProductApplicationOpening(
     resolve_layout=resolve_coding_package_epoch_layout,
     open_state=open_coding_package_product_state,
     bind_runtime=_open_coding_product_runtime,
