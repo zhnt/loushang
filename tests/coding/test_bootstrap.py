@@ -1118,12 +1118,12 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
 
-    def reject_plugin_resolution(**_kwargs):
+    def reject_plugin_resolution(*_args, **_kwargs):
         raise AssertionError("disabled LSP must not resolve or import its Plugin")
 
     monkeypatch.setattr(
         managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
     project = tmp_path / "project"
@@ -1186,7 +1186,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     )
     monkeypatch.setattr(
         managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_lsp,
     )
     manager = asyncio.run(

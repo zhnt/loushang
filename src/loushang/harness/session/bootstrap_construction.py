@@ -1668,8 +1668,15 @@ def resolve_session_plugin_lifecycle_layout(
     )
 
 _ManagedRequestT = TypeVar("_ManagedRequestT")
+_ManagedRequestCo = TypeVar("_ManagedRequestCo", covariant=True)
 _ManagedConfigT = TypeVar("_ManagedConfigT")
 _ManagedPreparationT = TypeVar("_ManagedPreparationT")
+
+
+class _ManagedRequestFactory(Protocol[_ManagedRequestCo]):
+    def __call__(
+        self, *, clock: Callable[[], int], plugin_ids: frozenset[str],
+    ) -> _ManagedRequestCo: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -1702,7 +1709,7 @@ class ManagedPluginStartup(
     ) -> _ManagedPreparationT:
         return self._compile(
             request, configurations=configurations,
-            package_materializer=self.materializer, lifecycle=self.lifecycle,
+            materializer=self.materializer, lifecycle=self.lifecycle,
             session_owner_id=self._read_session_owner_id(),
             management_state_cleanup=management_cleanup, state_root=state_root,
             base=base, plan_seed=plan_seed, state_cleanup=state_cleanup,
@@ -1757,12 +1764,13 @@ class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, 
 
 
 def prepare_managed_plugin_startup(
-    *,
     startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT],
+    *,
+    clock: Callable[[], int],
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
-    materializer_type: type[_MaterializerT],
+    read_materializer_type: Callable[[], type[_MaterializerT]],
     ephemeral_prefix: str,
     primary_plugin_id: str,
     prepare_primary: ManagedPrimaryPreparation[_LifecycleT, _MaterializerT, _PrimaryT],
@@ -1772,7 +1780,7 @@ def prepare_managed_plugin_startup(
     read_failure_code: Callable[[BaseException], str | None],
     failure_check: str,
     compile_capability: Callable[..., _ManagedPreparationT],
-    make_deferred_request: Callable[[frozenset[str]], _ManagedRequestT],
+    make_deferred_request: _ManagedRequestFactory[_ManagedRequestT],
 ) -> ManagedPluginStartup[
     _LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
     _ManagedConfigT, _ManagedPreparationT,
@@ -1829,7 +1837,7 @@ def prepare_managed_plugin_startup(
         ):
             raise authority_mismatch()
         lifecycle = build_lifecycle(layout)
-        materializer = package_materializer or layout.open_package_materializer(materializer_type)
+        materializer = package_materializer or layout.open_package_materializer(read_materializer_type())
         if materializer is not resolved_package_materializer:
             recorded_diagnostics = materializer.get_lockfile_diagnostics()
             record_diagnostics(recorded_diagnostics)
@@ -1877,10 +1885,11 @@ def prepare_managed_plugin_startup(
     return ManagedPluginStartup(
         lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
         partial(
-            compile_capability, session_id=session_id,
+            compile_capability, session_id=session_id, clock=clock,
             legacy_disabled_plugin_ids=package_startup.legacy_disabled,
         ),
-        make_deferred_request, read_session_owner_id,
+        lambda plugin_ids: make_deferred_request(clock=clock, plugin_ids=plugin_ids),
+        read_session_owner_id,
     )
 
 

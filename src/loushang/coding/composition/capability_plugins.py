@@ -351,19 +351,15 @@ def prepare_coding_capability_plugin_composition(
 ) -> CodingCapabilityPluginCompositionPreparation:
     """Resolve, approve and compile once without constructing host Providers."""
 
-    return _CAPABILITY_WORKSPACE.prepare_managed(
-        request, request_type=CodingCapabilityPluginCompositionRequest,
+    return _MANAGED_CAPABILITY_COMPILER(
+        request,
         session_id=session_id, configurations=configurations,
-        materializer=package_materializer, materializer_type=CodingPackageMaterializer,
-        lifecycle=lifecycle, lifecycle_type=CodingPluginLifecycle,
+        materializer=package_materializer,
+        lifecycle=lifecycle,
         session_owner_id=session_owner_id,
-        base=coding_base_plugin_assembly, base_type=CodingBasePluginAssembly,
-        base_plugin_id=_BASE_PLUGIN_ID, plan_seed=coding_product_plan_seed,
-        state_root=state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
-        source_trust_class=_SOURCE_TRUST_CLASS,
-        source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+        base=coding_base_plugin_assembly, plan_seed=coding_product_plan_seed,
+        state_root=state_root, clock=clock,
         legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
         management_state_cleanup=management_state_cleanup,
         state_cleanup=state_cleanup,
         private_state_cleanup=private_state_cleanup,
@@ -425,7 +421,18 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     allowed_authority_ceiling=("filesystem", "process"),
 )
 
-_tool_owner_authority = _CAPABILITY_WORKSPACE.make_tool_authority
+_MANAGED_CAPABILITY_COMPILER: Callable[..., CodingCapabilityPluginCompositionPreparation] = partial(
+    _CAPABILITY_WORKSPACE.prepare_managed,
+    request_type=CodingCapabilityPluginCompositionRequest,
+    materializer_type=CodingPackageMaterializer,
+    lifecycle_type=CodingPluginLifecycle,
+    base_type=CodingBasePluginAssembly,
+    base_plugin_id=_BASE_PLUGIN_ID,
+    policy_revision=_PRODUCT_POLICY_REVISION,
+    source_trust_class=_SOURCE_TRUST_CLASS,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
+)
 
 __all__ = [
     "CodingCapabilityPluginApprovalOwner",
