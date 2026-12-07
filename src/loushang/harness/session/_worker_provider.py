@@ -834,8 +834,12 @@ class WorkerSessionInputPreparation:
     receipt_owner_types: tuple[type[object], ...]
     capability_authority_type: type[object]
     bind_authority: Callable[..., _QueryAuthority]
-    facet_id: str
+    facet_id: str = field(init=False)
     invalid_inputs_message: str
+
+    def __post_init__(self) -> None:
+        (facet_id,) = self.worker_composition.worker_requirement.facets
+        object.__setattr__(self, "facet_id", facet_id)
 
     def bind_pending(
         self,

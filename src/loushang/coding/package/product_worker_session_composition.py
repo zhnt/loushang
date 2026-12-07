@@ -27,24 +27,17 @@ from .product_worker_provider import (
     prepare_coding_selected_worker_provider_candidate,
 )
 from .product_worker_provider_host import CodingPreparedWorkerProvider
-from .product_worker_query_consumer import (
-    CODING_WORKER_QUERY_DEFINITION,
-    CODING_WORKER_QUERY_FACET_ID,
-    CODING_WORKER_QUERY_REQUIREMENT,
-    coding_worker_query_owner_authority,
-)
+from .product_worker_query_consumer import _CODING_WORKER_QUERY_PROFILE
 
 
 class CodingWorkerSessionCompositionError(WorkerOperationError):
     pass
 
 
-_WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
+_WORKER_SESSION_COMPOSITION = _WorkerSessionComposition.for_symbol_query(
+    _CODING_WORKER_QUERY_PROFILE,
     product_id="coding",
-    worker_requirement=CODING_WORKER_QUERY_REQUIREMENT,
-    worker_definition=CODING_WORKER_QUERY_DEFINITION,
     make_provider=coding_worker_query_capability_provider,
-    make_provider_owner=coding_worker_query_owner_authority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
     error_type=CodingWorkerSessionCompositionError,
     error_prefix="coding_worker",
@@ -61,7 +54,6 @@ _WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
     receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
-    facet_id=CODING_WORKER_QUERY_FACET_ID,
 )
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
 

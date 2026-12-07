@@ -93,9 +93,7 @@ def bind_coding_worker_query_facet_owner(
 class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     """One generation-scoped Product view of the admitted query facet."""
 
-    _query_requirement = CODING_WORKER_QUERY_REQUIREMENT
-    _query_facet_id = CODING_WORKER_QUERY_FACET_ID
-    _query_label = "Coding Worker query"
+    _query_profile = _CODING_WORKER_QUERY_PROFILE
     _validate_symbol = staticmethod(lambda symbol: validate_coding_worker_query_symbol(symbol))
 
 

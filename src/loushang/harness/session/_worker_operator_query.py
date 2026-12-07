@@ -93,7 +93,6 @@ async def _query_selected_worker_once(
     transcript_type: type[_TranscriptT],
     open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]],
     symbol: str,
-    validate_symbol: Callable[[str], str],
     invalid_product: str,
     plugin_id: str,
     session_inputs: WorkerSessionInputPreparation,
@@ -115,7 +114,7 @@ async def _query_selected_worker_once(
     composition = session_inputs.worker_composition
     product_id = composition.product_id
     try:
-        symbol = validate_symbol(symbol)
+        symbol = consumer_type._validate_symbol(symbol)
     except ValueError as exc:
         raise failure(error_prefix + "_symbol_invalid") from exc
     if session_file.is_symlink() or not session_file.is_file():

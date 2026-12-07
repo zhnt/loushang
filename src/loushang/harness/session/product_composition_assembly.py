@@ -202,6 +202,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
+    from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
         _WorkerResumeSettlementMethods,
@@ -510,6 +511,29 @@ class _WorkerSessionComposition:
     read_candidate: Callable[..., CapabilityProviderCandidateEnvelope] = field(
         repr=False, compare=False
     )
+
+    @classmethod
+    def for_symbol_query(
+        cls,
+        profile: WorkerSymbolQueryProfile,
+        *,
+        product_id: str,
+        make_provider: Callable[[str], CapabilityBundleProvider],
+        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+        error_type: type[RuntimeError],
+        error_prefix: str,
+        invalid_composition_inputs: str,
+        invalid_session_inputs: str,
+    ) -> Self:
+        """Assemble the Provider and Consumer from the same admitted query contract."""
+        return cls(
+            product_id=product_id, worker_requirement=profile.requirement,
+            worker_definition=profile.definition, make_provider=make_provider,
+            make_provider_owner=profile.owner_authority, read_candidate=read_candidate,
+            error_type=error_type, error_prefix=error_prefix,
+            invalid_composition_inputs=invalid_composition_inputs,
+            invalid_session_inputs=invalid_session_inputs,
+        )
 
     def __getstate__(self) -> list[object]:
         # Saved compose/validate methods may have only the original slots.

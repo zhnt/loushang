@@ -396,11 +396,10 @@ def capture_worker_symbol_consumer(
     session: AgentProductSession, consumer_type: type[_WorkerSymbolConsumerT],
 ) -> _WorkerSymbolConsumerT:
     """Capture the selected Worker facet from the exact prepared Session graph."""
+    profile = consumer_type._query_profile
     if not isinstance(session, AgentProductSession):
-        raise TypeError(f"{consumer_type._query_label} requires a Product Session")
-    return consumer_type(
-        session.capture_host_product_consumer(consumer_type._query_requirement)
-    )
+        raise TypeError(f"{profile.label} requires a Product Session")
+    return consumer_type(session.capture_host_product_consumer(profile.requirement))
 
 
 def prepare_worker_symbol_query_tool(
