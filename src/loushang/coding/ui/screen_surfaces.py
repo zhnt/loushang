@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from functools import partial
+from typing import Any, cast
 
 from loushang.coding.presentation.tui.model_selection import select_available_model
 from loushang.coding.ui.screen_app import ScreenCodingTuiApp
 from loushang.coding.ui.screen_input import CODING_CONVERSATION_INPUT_POLICY
 from loushang.coding.ui.settings_page import build_coding_settings_page
 from loushang.harness.continuity import StableContinuityReference
+from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import SessionApprovalInteractionPort
 from loushang.harnesstui.conversation.agent_application import (
     current_agent_runtime_session,
@@ -22,6 +24,7 @@ from loushang.harnesstui.selection.binding import (
     bind_reasoning_selection,
 )
 from loushang.harnesstui.status.provider import StatusProvider
+from loushang.harnesstui.surface.view import ScreenSurfaceView
 from loushang.harnesstui.surface.workflow import (
     STANDARD_SCREEN_SURFACE_WORKFLOW_COPY,
     ScreenSurfaceCommandCatalog,
@@ -34,6 +37,24 @@ _CODING_MODEL_SELECTOR_PROFILE = SessionModelSelectorSurfaceProfile(
     ),
     presentation="bottom-exclusive",
 )
+
+
+def _matches_goal_control(text: str) -> bool:
+    from loushang.coding.interaction.goal import is_goal_control
+
+    return is_goal_control(text)
+
+
+def _build_goal_control_surface(
+    text: str, *,
+    command: Callable[[str], Awaitable[object]],
+    request_render: Callable[[], object],
+) -> ScreenSurfaceView:
+    from loushang.coding.interaction.goal import GoalControlSurface
+
+    return GoalControlSurface(
+        cast(Callable[[str], Awaitable[HostActionResult]], command), text, request_render,
+    ).view(footer="Esc to close · original execution remains owned by the Session")
 
 
 class ScreenSurfaceManager(ScreenSurfaceWorkflow):
@@ -56,7 +77,6 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
         goal_command: Callable[[str], Awaitable[object]] | None = None,
     ) -> None:
         self.session = session
-        self._goal_command = goal_command
         self.runtime = runtime
         self.status_provider = status_provider
         self._on_model_changed = on_model_changed
@@ -100,24 +120,15 @@ class ScreenSurfaceManager(ScreenSurfaceWorkflow):
             app=app,
             ports=ports,
             copy=STANDARD_SCREEN_SURFACE_WORKFLOW_COPY,
+            local_surface_route=(
+                (_matches_goal_control, partial(
+                    _build_goal_control_surface,
+                    command=goal_command,
+                    request_render=app.request_render,
+                ))
+                if goal_command is not None else None
+            ),
         )
-
-    def is_local_command(self, text: str) -> bool:
-        from loushang.coding.interaction.goal import is_goal_control
-        return (self._goal_command is not None and is_goal_control(text)) or super().is_local_command(text)
-
-    async def handle_text(self, text: str) -> int | None:
-        from loushang.coding.interaction.goal import is_goal_control
-        if self._goal_command is not None and is_goal_control(text):
-            from loushang.coding.interaction.goal import GoalControlSurface
-            from loushang.harnesstui.surface.view import ScreenSurfaceView
-            self.open(ScreenSurfaceView(
-                title="Goal", purpose="info", presentation="bottom",
-                footer="Esc to close · original execution remains owned by the Session",
-                content=GoalControlSurface(self._goal_command, text, self.app.request_render),
-            ))
-            return None
-        return await super().handle_text(text)
 
     @property
     def coding_app(self) -> ScreenCodingTuiApp:

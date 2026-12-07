@@ -6,6 +6,7 @@ import hashlib as hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from typing import cast
 
+from loushang.harnesstui.surface.factory import CommandResultSurface
 from loushang.harnesswork.goal import GoalState
 from loushang.harnesswork.integrations.goal_run import (
     FOREGROUND_GOAL_CONTROLS as CONTROLS,  # noqa: F401
@@ -96,36 +97,9 @@ async def execute_goal_command(session, text):
     return await execute_foreground_goal_command(session, text, create_commands=_SessionCommands)
 
 
-class GoalControlSurface:
-    """Use the existing surface starter task; no new background task owner."""
+class GoalControlSurface(CommandResultSurface):
+    """Coding's copy for the shared command result surface."""
 
-    def __init__(self, command, text, request_render):
-        from loushang.tui.ui_parts.text_pager import TextPager
-
-        self.command, self.text, self.request_render = command, text, request_render
-        self.pager = TextPager(
-            "Goal", "Reading Goal or waiting for original execution to settle…"
-        )
-        self.closed = False
-
-    async def start(self):
-        from loushang.tui.ui_parts.text_pager import TextPager
-
-        result = await self.command(self.text)
-        if not self.closed:
-            self.pager = TextPager(
-                "Goal",
-                result.error_message
-                or result.status_message
-                or "Goal command completed.",
-            )
-            self.request_render()
-
-    def render(self, constraints):
-        return self.pager.render(constraints)
-
-    def handle_input(self, event):
-        return self.pager.handle_input(event)
-
-    def close(self):
-        self.closed = True
+    title = "Goal"
+    pending = "Reading Goal or waiting for original execution to settle…"
+    completed = "Goal command completed."
