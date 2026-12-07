@@ -777,8 +777,8 @@ _ServiceSourcePolicyT = TypeVar("_ServiceSourcePolicyT", bound="_ResourceCatalog
 class _OpenWorkspaceSettings(Protocol):
     def __call__(
         self, workspace: Path, /, *,
-        global_settings_path: str | Path | None,
-        project_settings_path: str | Path | None,
+        global_settings_path: str | Path | None = None,
+        project_settings_path: str | Path | None = None,
     ) -> SettingsManager: ...
 
 
@@ -814,7 +814,7 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
         cwd: str | Path,
         services: BootstrapServices | None = None,
         resource_loader_factory: Callable[[], ResourceLoader],
-        open_workspace_settings: _OpenWorkspaceSettings,
+        open_workspace_settings: Callable[[Path], SettingsManager] | _OpenWorkspaceSettings,
         ai_model_registry: ModelRegistry | None = None,
         resource_loader: ResourceLoader | None = None,
         settings_manager: SettingsManager | None = None,
@@ -826,29 +826,38 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
         project_settings_path: str | Path | None = None,
         resource_loader_options: Mapping[str, object] | None = None,
         extension_flag_values: ExtensionFlagValues | None = None,
+        resources_admitted: bool = False,
         admission_failure: ProductAdmissionFailure,
         prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
-        resource_catalog_source_policy: _ServiceSourcePolicyT,
-        resolve_source_policy: Callable[[_ServiceSourcePolicyT], _ResourceCatalogSourcePolicy],
+        source_policy: _ResourceCatalogSourcePolicy | None = None,
+        resource_catalog_source_policy: _ServiceSourcePolicyT | None = None,
+        resolve_source_policy: Callable[[_ServiceSourcePolicyT | None], _ResourceCatalogSourcePolicy] | None = None,
     ) -> AgentSessionServices:
         """Prepare cwd-bound services and preview the admitted Catalog for Extensions."""
-        source_policy = resolve_source_policy(resource_catalog_source_policy)
-        resources_admitted = (
-            source_policy.include_native_resources
-            or source_policy.include_package_resources
-            or source_policy.include_embedded_resources
-        )
+        if resolve_source_policy is not None:
+            source_policy = resolve_source_policy(resource_catalog_source_policy)
+        if source_policy is not None:
+            resources_admitted = (
+                source_policy.include_native_resources
+                or source_policy.include_package_resources
+                or source_policy.include_embedded_resources
+            )
+            prepare_catalog = partial(prepare_catalog, source_policy=source_policy)
+
+        open_settings = open_workspace_settings
+        if global_settings_path is not None or project_settings_path is not None:
+            open_settings = partial(
+                cast("_OpenWorkspaceSettings", open_workspace_settings),
+                global_settings_path=global_settings_path,
+                project_settings_path=project_settings_path,
+            )
 
         def create(resolved_cwd: Path) -> BootstrapServices:
             created = create_standard_agent_bootstrap_services(
                 resource_loader_factory=resource_loader_factory,
                 ai_model_registry=ai_model_registry,
                 resource_loader=resource_loader,
-                settings_manager=settings_manager or open_workspace_settings(
-                    resolved_cwd,
-                    global_settings_path=global_settings_path,
-                    project_settings_path=project_settings_path,
-                ),
+                settings_manager=settings_manager or open_settings(resolved_cwd),
                 exec_service=exec_service,
                 default_model=default_model,
                 thinking_level=thinking_level,
@@ -876,8 +885,7 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
             configure_resource_loader=lambda loader, options: loader.set_runtime_options(**dict(options)),
             prepare_catalog_projection=partial(
                 prepare_services_catalog_preview, resources_admitted=resources_admitted,
-                admission_failure=admission_failure,
-                prepare_catalog=partial(prepare_catalog, source_policy=source_policy),
+                admission_failure=admission_failure, prepare_catalog=prepare_catalog,
             ),
             extension_flag_values=extension_flag_values,
         )
