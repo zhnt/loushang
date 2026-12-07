@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.continuity import ExperienceDescriptor
 from loushang.harness.continuity._binding_lifetime import (
     ContinuityBindingProfile,
@@ -17,6 +18,9 @@ from loushang.harness.continuity._binding_lifetime import (
 )
 from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
 from loushang.harness.continuity.provider import ContinuityProvider
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.session._coding_resume_history import (
     CodingResumeRecentPage,
@@ -194,6 +198,17 @@ class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     _temporary_error = "coding_continuity_temporary_permissions_failed"
 
 
+def resolve_coding_continuity_state_layout(
+    cwd: str | Path,
+    *,
+    platform_paths: PlatformPaths | None = None,
+) -> CodingContinuityStateLayout:
+    """Resolve the workspace's Continuity state from its Package lifecycle layout."""
+    paths = platform_paths or resolve_platform_paths()
+    lifecycle = resolve_coding_plugin_lifecycle_state_layout(cwd, platform_paths=paths)
+    return CodingContinuityStateLayout.from_lifecycle(lifecycle, paths)
+
+
 def _continuity_lifecycle_error(
     reason: str, *, retryable: bool = True
 ) -> CodingContinuityBootstrapError:
@@ -229,6 +244,7 @@ for _bootstrap_export in (
     CodingContinuityBootstrapStatus,
     CodingContinuityStateLayout,
     get_coding_continuity_bootstrap_status,
+    resolve_coding_continuity_state_layout,
 ):
     _restore_identity(
         _bootstrap_export, __name__, "loushang.coding.continuity_bootstrap", _seen_bootstrap_exports
