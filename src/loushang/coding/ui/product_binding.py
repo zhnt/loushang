@@ -56,7 +56,7 @@ from loushang.harnesstui.conversation.agent_binding import (
 from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     _build_session_conversation_ui_controller,
-    dispatch_current_session_command,
+    bind_local_session_command_dispatch,
 )
 from loushang.harnesstui.conversation.debug_action import bind_screen_debug_action
 from loushang.harnesstui.conversation.intents import ConversationIntent
@@ -110,24 +110,20 @@ def build_coding_ui_controller(
             ),
         )
 
-        async def dispatch_product_command(text: str, has_attachments: bool) -> HostActionResult | None:
+        def read_goal_command(text: str) -> Callable[[object, str], Awaitable[HostActionResult]] | None:
             from loushang.coding.interaction.goal import (
                 execute_goal_command,
                 is_goal_command,
             )
 
-            if is_goal_command(text):
-                return await dispatch_current_session_command(
-                    current_session, execute_goal_command, text,
-                    has_attachments=has_attachments,
-                    attachment_error="/goal does not accept image attachments.",
-                    stale_result_error="Goal result belongs to the previous Session.",
-                )
-            if text == "/plugins" or text.startswith("/plugins "):
-                return await dispatch_plugins(text, has_attachments)
-            return None
+            return execute_goal_command if is_goal_command(text) else None
 
-        return dispatch_product_command
+        return bind_local_session_command_dispatch(
+            current_session, read_session_command=read_goal_command,
+            attachment_error="/goal does not accept image attachments.",
+            stale_result_error="Goal result belongs to the previous Session.",
+            workspace_command="/plugins", dispatch_workspace=dispatch_plugins,
+        )
 
     async def cancel_product_command(current: object) -> None:
         from loushang.harnesswork.integrations.goal_run import (
