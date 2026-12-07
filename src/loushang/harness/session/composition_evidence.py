@@ -8,7 +8,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
-from pathlib import Path
 from re import fullmatch
 from typing import (
     TYPE_CHECKING,
@@ -629,23 +628,6 @@ class ResumeCapabilityStartup:
             and request.plugin_id not in self.historical_plugins
         )
         return bool(historical.eager) or any(mode != "disabled" for mode in current)
-
-
-_StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT")
-
-
-def select_resume_startup_effect_owners(
-    session_dir: Path,
-    session_id: str,
-    *,
-    requires_effects: Callable[[], bool],
-    relative_state_path: Callable[[str], Path],
-    bind_owners: Callable[[str, Path], tuple[_StartupEffectOwnerT, ...]],
-) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
-    """Select inert obligations for the original Session's Plugin state scope."""
-    enabled = requires_effects()
-    state_root = session_dir / relative_state_path(session_id)
-    return state_root, bind_owners(session_id, state_root) if enabled else ()
 
 
 def composition_manifest_revision_evidence(

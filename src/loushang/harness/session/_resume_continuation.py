@@ -114,6 +114,7 @@ if TYPE_CHECKING:
     from loushang.harness.session._worker_provider import (
         CodingWorkerResumeSettlementBinding,
     )
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
@@ -847,6 +848,46 @@ def require_first_resume_input_plan(
 ) -> None:
     if plan.status != "needs_final_validation" or plan.ancestry_digest is None:
         raise recovery_error("input.plan_unavailable")
+
+
+_StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT", covariant=True)
+_StartupHistoryT = TypeVar("_StartupHistoryT")
+_StartupHistoryContra = TypeVar("_StartupHistoryContra", contravariant=True)
+
+
+class _StartupEffectDecision(Protocol[_StartupHistoryContra]):
+    def __call__(
+        self, *, plan_set_id: str, settings_manager: object | None,
+        no_tools: NoToolsMode | bool | None, history: _StartupHistoryContra,
+    ) -> bool: ...
+
+
+class _BindStartupEffectOwners(Protocol[_StartupEffectOwnerT]):
+    def __call__(
+        self, *, session_id: str, state_root: Path,
+    ) -> tuple[_StartupEffectOwnerT, ...]: ...
+
+
+def select_resume_startup_effect_owners(
+    plan: _RecordedActivationPlan,
+    *,
+    history: _StartupHistoryT,
+    session_dir: Path,
+    settings_manager: object | None,
+    no_tools: NoToolsMode | bool | None = None,
+    requires_effects: _StartupEffectDecision[_StartupHistoryT],
+    relative_state_path: Callable[[str], Path],
+    bind_owners: _BindStartupEffectOwners[_StartupEffectOwnerT],
+) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
+    """Select inert obligations for the admitted Plan's original Plugin state scope."""
+    session_id = plan.session_id
+    enabled = requires_effects(
+        plan_set_id=plan.composition_comparison.candidate_set_id,
+        settings_manager=settings_manager, no_tools=no_tools, history=history,
+    )
+    state_root = session_dir / relative_state_path(session_id)
+    owners = bind_owners(session_id=session_id, state_root=state_root) if enabled else ()
+    return state_root, owners
 
 
 @dataclass(frozen=True, slots=True)
