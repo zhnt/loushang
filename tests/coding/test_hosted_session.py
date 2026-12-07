@@ -864,10 +864,10 @@ def test_hosted_factory_close_fences_unpublished_writable_candidate(
         else:
             target = type(claimed.opaque_binding)
             name = "prepare_session_publication"
-            selection = factory._construction.runtime_selection
+            selection = factory.runtime_selection
             monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
             monkeypatch.setattr(
-                "loushang.coding.hosted.session._CodingResumeBootstrapAdmission.construct_ordinary",
+                factory, "_construct_ordinary",
                 lambda manager, acquire_factory, build, **kwargs: build(None),
             )
 

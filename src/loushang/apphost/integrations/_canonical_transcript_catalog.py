@@ -905,14 +905,26 @@ class _HostedRuntimeSelection(Protocol[_HostedFactoryManagerT]):
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, ManagerT]):
-    """Fence new candidate construction before settling its runtime selection."""
+class HostedCandidateConstruction(
+    Generic[
+        _HostedScopeT, _HostedWorkspaceT, ManagerT, RecordT, DisplayT,
+        _ResumeConstructionSourceT, _BackgroundResumeBindingT, _HostedWritableSessionT, _HostedPublicationT,
+    ],
+):
+    """Construct, publish and retire Hosted candidates through one factory."""
 
     def __init__(
         self,
         error: type[RuntimeError],
         make_runtime_selection: Callable[[], _HostedRuntimeSelection[ManagerT]],
         *,
+        writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
+        history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
+        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
+        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
+        load_resume_binding: Callable[[], Callable[..., _BackgroundResumeBindingT]],
+        build_writable: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
+        project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
         choice_tool: str,
         active_tools: list[str] | None,
         allowed_tools: list[str] | None,
@@ -929,6 +941,13 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
         from .resource_tools import hosted_tool_selected
 
         self._error = error
+        self._writable_type = writable_type
+        self._history_type = history_type
+        self._acquire_runtime_factory = acquire_runtime_factory
+        self._construct_ordinary = construct_ordinary
+        self._load_resume_binding = load_resume_binding
+        self._build_writable = build_writable
+        self._project_writable = project_writable
         self.tools = tools
         self.model = model
         self._writable_options = _HostedWritableSessionOptions(
@@ -945,7 +964,7 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
         self._accepting = True
         self._closed = False
 
-    def close(self) -> None:
+    async def close(self) -> None:
         if not self._closed:
             self._accepting = False
             self.runtime_selection.close()
@@ -955,15 +974,14 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
         if not self._accepting:
             raise self._error()
 
-    def bind_resume(
+    def _bind_resume(
         self,
-        load_binding: Callable[[], Callable[..., _BackgroundResumeBindingT]],
-        source: _HostedResumeConstructionSource,
+        source: _ResumeConstructionSourceT,
         workspace: _HostedWorkspaceOpening[_HostedWorkspaceT],
         open_services: Callable[[], BootstrapServices],
     ) -> _BackgroundResumeBindingT:
         """Construct a detached binding using this owner's admitted workspace and settings."""
-        binding = load_binding()
+        binding = self._load_resume_binding()
         return binding(
             source,
             services=open_services(),
@@ -978,30 +996,19 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
             product_owner_selection=self.runtime_selection,
         )
 
-    async def open(
+    async def create_session(
         self,
-        opaque_binding: object,
-        binding_key: SessionBindingKeyV1,
         *,
-        writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
-        history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
-        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
-        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
-        build_resume: Callable[
-            [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT], Callable[[], BootstrapServices]],
-            _BackgroundResumeBindingT,
-        ],
-        build_writable: Callable[
-            [_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT,
-        ],
-        project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
-    ) -> DisplayT | _BackgroundResumeBindingT | _HostedPublicationT:
+        binding_key: SessionBindingKeyV1,
+        opaque_session_binding: object,
+    ) -> _HostedPublicationT | DisplayT | _BackgroundResumeBindingT:
         """Choose the admitted construction route before taking a candidate owner."""
         self._require_accepting()
         candidate = require_hosted_construction_candidate(
-            opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
+            opaque_session_binding, binding_key,
+            binding_types=(self._writable_type, self._history_type), error=self._error,
         )
-        if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
+        if isinstance(candidate, self._history_type) and not candidate.supports_writable_resume:
             return candidate.take_binding()
         workspace = await prepare_hosted_workspace_opening(
             cast(_HostedScopeT, candidate.record.scope), self._workspace_environment,
@@ -1010,10 +1017,10 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
         )
         self._require_accepting()
         open_services = partial(self._services_factory, workspace.settings_cwd)
-        if isinstance(candidate, history_type):
+        if isinstance(candidate, self._history_type):
             source = candidate.take_resume_source()
             return await source._construct_hosted_resume(
-                lambda current: build_resume(current, workspace, open_services),
+                lambda current: self._bind_resume(current, workspace, open_services),
                 require_accepting=self._require_accepting,
             )
         def publish_writable(
@@ -1022,7 +1029,7 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
             resource_access: HostedResourceAccess, user_choice_enabled: bool,
         ) -> _HostedPublicationT:
             self._require_accepting()
-            return project_writable(
+            return self._project_writable(
                 session, identity, approval, workspace=workspace,
                 resource_access=resource_access, user_choice_enabled=user_choice_enabled,
             )
@@ -1032,8 +1039,9 @@ class HostedCandidateConstruction(Generic[_HostedScopeT, _HostedWorkspaceT, Mana
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             open_services=open_services,
             runtime_factory=self._runtime_factory, runtime_selection=self.runtime_selection,
-            acquire_runtime_factory=acquire_runtime_factory, construct_ordinary=construct_ordinary,
-            options=self._writable_options, build=build_writable, project=publish_writable,
+            acquire_runtime_factory=self._acquire_runtime_factory,
+            construct_ordinary=self._construct_ordinary,
+            options=self._writable_options, build=self._build_writable, project=publish_writable,
         )
 
 

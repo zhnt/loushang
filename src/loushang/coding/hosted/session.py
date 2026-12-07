@@ -4,13 +4,11 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
-from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
     _HostedWritableSessionInputs,
@@ -40,7 +38,9 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
+    _Record,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
@@ -99,7 +99,13 @@ class CodingRealHostedSessionV1(
             resource_transcript=lambda current: current._coding_session_manager,
         )
 
-class CodingRealHostedSessionFactoryV1:
+class CodingRealHostedSessionFactoryV1(
+    HostedCandidateConstruction[
+        CodingHostedScopeV1, CodingHostedWorkspace, SessionManager, _Record,
+        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1,
+        "CodingDeferredHostedSessionV1", AgentSession, CodingRealHostedSessionV1,
+    ],
+):
     """Trusted outer configuration; no remote module, model or factory names."""
 
     def __init__(
@@ -119,9 +125,15 @@ class CodingRealHostedSessionFactoryV1:
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._construction = HostedCandidateConstruction(
+        super().__init__(
             CodingHostedCatalogError,
             lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
+            writable_type=CodingHostedCandidateBindingV1,
+            history_type=CodingHostedHistoryCandidateBindingV1,
+            acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
+            construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
+            load_resume_binding=_load_resume_binding, build_writable=_build_writable,
+            project_writable=CodingRealHostedSessionV1,
             choice_tool=ASK_USER,
             active_tools=session_active_tools,
             allowed_tools=session_allowed_tools,
@@ -135,41 +147,16 @@ class CodingRealHostedSessionFactoryV1:
             output_capture_factory=output_capture_factory,
             system_prompt=session_system_prompt,
         )
-        self._bind_resume = partial(self._construction.bind_resume, self._load_resume_binding)
 
-    async def close(self) -> None:
-        self._construction.close()
 
-    async def create_session(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        opaque_session_binding: object,
-    ) -> (
-        CodingRealHostedSessionV1
-        | CodingHostedHistoryBindingV1
-        | CodingDeferredHostedSessionV1
-    ):
-        return await self._construction.open(
-            opaque_session_binding, binding_key,
-            writable_type=CodingHostedCandidateBindingV1,
-            history_type=CodingHostedHistoryCandidateBindingV1,
-            acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
-            construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
-            build_resume=self._bind_resume, build_writable=self._build_writable,
-            project_writable=CodingRealHostedSessionV1,
-        )
+def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
+    from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
-    @staticmethod
-    def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
-        from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+    return CodingDeferredHostedSessionV1
 
-        return CodingDeferredHostedSessionV1
 
-    def _build_writable(
-        self, opened: _HostedWritableSessionInputs[SessionManager],
-    ) -> AgentSession:
-        return create_agent_session(**opened, composition_set=resolve_coding_composition_set())
+def _build_writable(opened: _HostedWritableSessionInputs[SessionManager]) -> AgentSession:
+    return create_agent_session(**opened, composition_set=resolve_coding_composition_set())
 
 
 __all__ = [
