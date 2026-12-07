@@ -2072,8 +2072,8 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     resume: _ResumeStartupParticipation | None = field(repr=False)
 
     @property
-    def require_fenced_capabilities(self) -> bool:
-        return self.resume is not None and self.resume.plugin_parents is not None
+    def plugin_resume_parents(self) -> object | None:
+        return None if self.resume is None else self.resume.plugin_parents
 
     @property
     def worker_resume_parent(self) -> ResumeEffectParentContextV1 | None:
@@ -2448,7 +2448,7 @@ class _FencedCapabilityCompiler(
     def __call__(
         self, runtime: PackageProductRuntimeBindingV1, base: _CatalogBaseT | None,
         state_root: Path, configurations: Mapping[str, _StartupConfigurationContra],
-        external_ids: tuple[str, ...], /, *, resume_parents: None = None,
+        external_ids: tuple[str, ...], /, *, resume_parents: object | None,
     ) -> tuple[_CatalogBaseT | None, _StartupPreparationCo]: ...
 
 
@@ -2717,6 +2717,7 @@ class SessionStartupCustody(
         enabled, selections = observe_requested_plugins(
             runtime, self.workspace_startup.capabilities.eager_requests, self.admission_failure
         )
+        plugin_resume_parents = self.workspace_startup.plugin_resume_parents
         if enabled:
             state_root = self._prepare_capability_roots(enabled, fenced=True)
             configuration = self._configure_startup_capabilities(enabled, state_root, runtime)
@@ -2726,6 +2727,7 @@ class SessionStartupCustody(
                 )
                 base, self.preparation = preparation.prepare_capabilities(
                     runtime, base, state_root, configuration, external_ids,
+                    resume_parents=plugin_resume_parents,
                 )
             except BaseException as error:
                 if base is None:
@@ -2745,7 +2747,7 @@ class SessionStartupCustody(
                     )
                 raise
             self.attach_cleanup(self.preparation)
-        elif self.workspace_startup.require_fenced_capabilities:
+        elif plugin_resume_parents is not None:
             raise self.admission_failure(("resume_plugin_participation_changed",))
         elif base is not None:
             assert evaluated_at is not None
@@ -3254,9 +3256,6 @@ class SessionStartupCustody(
         management_cleanup = managed.deferred_cleanup if managed is not None else None
         roots = self.capability_startup
         state_directory = deferred.state_directory
-        # Demand uses the selection compiler without its startup Resume parents.
-        prepare_fenced = partial(self.fenced.prepare_capabilities, resume_parents=None)
-
         def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
             custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
             state_root = custody.prepare_roots(
@@ -3279,7 +3278,9 @@ class SessionStartupCustody(
                 )
                 configurations = {generation._plugin_id: configuration}
                 if runtime is not None:
-                    _, custody.preparation = prepare_fenced(runtime, None, state_root, configurations, ())
+                    _, custody.preparation = self.fenced.prepare_capabilities(
+                        runtime, None, state_root, configurations, (), resume_parents=None,
+                    )
                     if custody.state_root is not None:
                         custody.preparation.state_cleanup = custody.state_cleanup
                 else:

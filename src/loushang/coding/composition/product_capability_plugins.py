@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeVar
+from typing import TypeVar, cast
 
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
@@ -151,7 +151,7 @@ def _prepare_fenced_capabilities(
     *,
     session_id: str,
     clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None,
+    resume_parents: object | None,
     complete: Callable[
         [CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation],
         _PreparedResultT,
@@ -162,7 +162,9 @@ def _prepare_fenced_capabilities(
         product_runtime, base_compilation, base_type=CodingBaseProductCompilation,
         prepare_state_root=prepare_coding_product_approval_state_root,
         external_ids=external_data_plugin_ids, configurations=configurations,
-        session_id=session_id, state_root=state_root, clock=clock, resume_parents=resume_parents,
+        session_id=session_id, state_root=state_root, clock=clock,
+        # The store policy checks the exact parent type before using it.
+        resume_parents=cast("CodingResumePluginParents | None", resume_parents),
         policy_revision=product_policy_revision,
         revisions=_SELECTED_REVISIONS,
         maximum_files=lambda: _MAX_FILES, maximum_bytes=lambda: _MAX_BYTES,

@@ -602,7 +602,6 @@ def _create_agent_session(
             prepare_capabilities=partial(
                 package_catalog._prepare_fenced_capabilities,
                 session_id=session_id, clock=coding_plugin_clock,
-                resume_parents=resume.plugin_parents if resume is not None else None,
                 complete=lambda base, preparation: (base, preparation),
             ),
         ),
