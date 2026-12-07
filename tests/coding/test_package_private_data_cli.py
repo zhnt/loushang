@@ -10,8 +10,6 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-
-from loushang.coding.cli.plugin_private_data import main as private_data_main
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.installation_private_data import (
     coding_arch_installation_private_data_root,
@@ -27,18 +25,20 @@ from loushang.coding.package.private_data_backup import (
 from loushang.coding.package.private_data_backup_expiry import (
     CodingArchPrivateDataBackupExpiryPlanV1,
 )
-from loushang.coding.package.private_data_backup_sdk import (
-    open_coding_arch_private_data_backup_client,
-)
 from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestorePlanV1,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
+
+from loushang.coding.cli.plugin_private_data import main as private_data_main
+from loushang.coding.package.private_data_backup_sdk import (
+    open_coding_arch_private_data_backup_client,
 )
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     bind_coding_plugin_management_rpc_query,
@@ -684,9 +684,6 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import loushang.coding.cli.plugin_private_data as private_cli_module
-    import loushang.coding.package.private_data_backup_sdk as backup_sdk_module
-
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
@@ -713,10 +710,10 @@ def test_private_data_reads_refuse_partial_epoch_without_product_recovery(
         raise AssertionError("read command opened writable Product")
 
     monkeypatch.setattr(
-        private_cli_module, "_open_installed_product", forbid_product
+        type(_FRESH_BOOTSTRAP), "open_installed_application", forbid_product
     )
     monkeypatch.setattr(
-        backup_sdk_module, "_open_installed_product", forbid_product
+        type(client), "_open_application", staticmethod(forbid_product)
     )
 
     def control_snapshot() -> tuple[tuple[str, int, bytes | None], ...]:
@@ -858,8 +855,6 @@ def test_private_data_preview_refuses_partial_state_without_repair(
 def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.package.private_data_backup_sdk as backup_sdk_module
-
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
@@ -895,7 +890,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     workspace.rmdir()
     original.rename(workspace)
-    open_product = backup_sdk_module._open_installed_product
+    open_product = client._open_application
 
     def replace_after_product_open(*args: object, **kwargs: object):
         application = open_product(*args, **kwargs)
@@ -907,9 +902,9 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
     before_backup = tuple(backup_root.rglob("*")) if backup_root.exists() else ()
     with monkeypatch.context() as patch:
         patch.setattr(
-            backup_sdk_module,
-            "_open_installed_product",
-            replace_after_product_open,
+            type(client),
+            "_open_application",
+            staticmethod(replace_after_product_open),
         )
         with pytest.raises(RuntimeError) as changed_during_open:
             client.retain()

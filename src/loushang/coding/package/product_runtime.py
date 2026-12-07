@@ -421,7 +421,6 @@ _FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
 )
 _SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
 _FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs
-_open_installed_product = _FRESH_BOOTSTRAP.open_installed_application
 bind_disposable_coding_product_bootstrap = partial(
     _FRESH_BOOTSTRAP.bind_disposable_workspace,
     layout_for=resolve_coding_plugin_lifecycle_state_layout,

@@ -14,7 +14,7 @@ from loushang.coding.package.private_data_backup_sdk import (
 from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
 )
-from loushang.coding.package.product_runtime import _open_installed_product
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_lifecycle import (
     PrivateDataOperatorProfile,
     private_data_operator_platform,
@@ -82,9 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_posix_action=partial(
             run_posix_private_data_action,
             product_label="Coding",
-            open_application=lambda layout, workspace: _open_installed_product(
-                layout, workspace=workspace,
-            ),
+            product_bootstrap=_FRESH_BOOTSTRAP,
             installation_key=lambda layout: coding_arch_workspace_installation_key(layout.scope_id),
             restore_owner=CodingArchPrivateDataRestoreOwner,
             expiry_owner=CodingArchPrivateDataBackupExpiryOwner,

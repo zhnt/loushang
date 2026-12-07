@@ -591,20 +591,20 @@ def run_private_data_operator(
 
 def run_posix_private_data_action(
     workspace: Path,
-    layout: _LayoutT,
+    layout: _CutoverLayoutT,
     args: Namespace,
     *,
     product_label: str,
-    open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
-    installation_key: Callable[[_LayoutT], PluginInstallationKeyV1],
+    product_bootstrap: FreshProductBootstrap[_CutoverLayoutT, Any, Any],
+    installation_key: Callable[[_CutoverLayoutT], PluginInstallationKeyV1],
     restore_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
     ],
     expiry_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
     ],
     deletion_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
         PluginPrivateDataDeletionOwnerPort,
     ],
     deletion_journal: Callable[[Path], _DeletionJournalT],
@@ -624,7 +624,8 @@ def run_posix_private_data_action(
 
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
-        open_application(layout, workspace), error=f"{label} Product owner is unsupported",
+        product_bootstrap.open_installed_application(layout, workspace=workspace),
+        error=f"{label} Product owner is unsupported",
     ) as product:
         if args.action == "restore":
             key = installation_key(layout)
@@ -1415,12 +1416,7 @@ def run_fenced_package_removals(
         return 1
 
 
-class _FencedPackageCliLayout(Protocol):
-    @property
-    def scope_id(self) -> str: ...
-
-
-_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound=_FencedPackageCliLayout)
+_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound="_FreshWorkspaceLayout")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1428,8 +1424,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     """Bind one-shot CLI operations to an existing fenced Product owner."""
 
     product_id: str
-    admit_source: Callable[[_FencedCliLayoutT, Path], _AdmittedPackageWheel]
-    open_application: Callable[[_FencedCliLayoutT, Path], FencedOrdinaryProductApplication]
+    product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
     removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
     operation_prefix: str
@@ -1477,11 +1472,12 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     ) -> int:
         if not accepts_fenced_package_cli_scope(action, scope, stderr):
             return 1
+        catalogs = self.product_bootstrap.source_catalogs
         return run_fenced_package_changes(
             sources,
             action=action,
-            admit_source=partial(self.admit_source, layout),
-            open_application=partial(self.open_application, layout, workspace),
+            admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
+            open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
             management=self.open_management(layout),
             product_id=self.product_id,
             operation_prefix=self.operation_prefix,
