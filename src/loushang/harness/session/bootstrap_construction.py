@@ -2067,6 +2067,8 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     tools: RootSessionStartupTools
     materializer: _MaterializerT | None
     session_id: str
+    host: HostEnvironment
+    kernel_prompt: str
 
 
 class _ResumeStartupParticipation(Protocol):
@@ -2100,56 +2102,6 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
             backend=GitPackageMaterializerBackend(),
         )
 
-    def prepare_workspace(
-        self,
-        session: _CatalogStartupSession,
-        *,
-        read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
-        modes: Mapping[str, CapabilityMountMode],
-        excluded: Collection[str],
-        may_defer: Collection[str],
-        resume: _ResumeStartupParticipation | None,
-        changed_participation: Callable[[tuple[str, ...]], Exception],
-        configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
-        registry: WorkspaceToolRegistry | None,
-        tools: list[ToolDefinition] | None,
-        allowed_tools: Sequence[str] | ToolSelection | None,
-        no_tools: NoToolsMode | None,
-        append_system_prompt: Sequence[str] | None,
-        load_subagents: Callable[
-            [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
-        ] | None,
-        materializer_type: type[_MaterializerT],
-    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT]:
-        """Admit capability effects before resolving Tool and Package inputs."""
-        hosted_workspace = session._hosted_workspace
-        has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
-        history = session.get_entries()
-        restore_history = bool(history)
-        capabilities = select_workspace_capability_startup(
-            requested=self.requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
-            allow_workspace_tools=has_workspace_tools and no_tools != "all",
-            legacy_disabled=self.legacy_disabled, has_history=restore_history,
-            read_startup=lambda: read_startup(history),
-        )
-        if resume is not None:
-            resume.require_startup_participation(
-                plugins_selected=bool(capabilities.eager),
-                worker_selected=self.worker is not None,
-                changed=changed_participation,
-            )
-        configuration = configure_capabilities(capabilities)
-        startup_tools = prepare_root_session_startup_tools(
-            registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=no_tools,
-            capability_plugins_enabled=bool(capabilities.enabled),
-            append_system_prompt=append_system_prompt, load_subagents=load_subagents,
-        )
-        materializer = self.resolve_materializer(session, materializer_type=materializer_type)
-        return CatalogWorkspaceStartup(
-            self, capabilities, restore_history, configuration, startup_tools,
-            materializer, session.get_header().conversation_id,
-        )
-
 
 _StartupCompositionT = TypeVar("_StartupCompositionT", bound=_CompositionSetPlanRecord[Any, Any])
 _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationProfile)
@@ -2166,6 +2118,56 @@ class AdmittedWorkspaceStartup(
     host: HostEnvironment
     no_tools: NoToolsMode | None
     kernel_prompt: str
+
+    def prepare_workspace(
+        self,
+        session: _CatalogStartupSession,
+        *,
+        read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
+        modes: Mapping[str, CapabilityMountMode],
+        excluded: Collection[str],
+        may_defer: Collection[str],
+        resume: _ResumeStartupParticipation | None,
+        changed_participation: Callable[[tuple[str, ...]], Exception],
+        configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
+        registry: WorkspaceToolRegistry | None,
+        tools: list[ToolDefinition] | None,
+        allowed_tools: Sequence[str] | ToolSelection | None,
+        append_system_prompt: Sequence[str] | None,
+        load_subagents: Callable[
+            [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
+        ] | None,
+        materializer_type: type[_MaterializerT],
+    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT]:
+        """Prepare the workspace from the same admission that selected its Package route."""
+        packages = self.packages
+        hosted_workspace = session._hosted_workspace
+        has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
+        history = session.get_entries()
+        restore_history = bool(history)
+        capabilities = select_workspace_capability_startup(
+            requested=packages.requested_plugins, modes=modes, excluded=excluded, may_defer=may_defer,
+            allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
+            legacy_disabled=packages.legacy_disabled, has_history=restore_history,
+            read_startup=lambda: read_startup(history),
+        )
+        if resume is not None:
+            resume.require_startup_participation(
+                plugins_selected=bool(capabilities.eager),
+                worker_selected=packages.worker is not None,
+                changed=changed_participation,
+            )
+        configuration = configure_capabilities(capabilities)
+        startup_tools = prepare_root_session_startup_tools(
+            registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=self.no_tools,
+            capability_plugins_enabled=bool(capabilities.enabled),
+            append_system_prompt=append_system_prompt, load_subagents=load_subagents,
+        )
+        materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
+        return CatalogWorkspaceStartup(
+            packages, capabilities, restore_history, configuration, startup_tools,
+            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -3344,7 +3346,6 @@ class SessionStartupCustody(
         self,
         construction: AgentProductConstructionBinding[AgentT, _StartupSessionT, StandardExtensionT],
         *,
-        kernel_prompt: str,
         session_options: Mapping[str, object],
         workspace: CatalogWorkspaceSessionProfile[
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
@@ -3353,7 +3354,6 @@ class SessionStartupCustody(
         read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
         exact_capability_tools: Mapping[str, tuple[str, ...]],
         approval_resolver: InteractiveApprovalResolver | None,
-        host_environment: HostEnvironment,
         runtime_builder: Callable[..., ChildSessionRuntime],
         load_subagents: Callable[
             [], tuple[Callable[..., SessionSubagentFactory], _InstallRootMultiagent[_StartupSessionT],
@@ -3372,8 +3372,8 @@ class SessionStartupCustody(
             workspace_profile=workspace, agent_inputs=agent_inputs,
             finish=partial(self.install_deferred_workspace_plugin, deferred=deferred),
         )
-        construct = replace(construction, default_system_prompt=kernel_prompt).construct
         startup = self.workspace_startup
+        construct = replace(construction, default_system_prompt=startup.kernel_prompt).construct
         self.managed = self.prepare_managed(startup, self.session_manager, self.services)
         try:
             prepare_capabilities = (
@@ -3420,7 +3420,7 @@ class SessionStartupCustody(
                 finish_startup=partial(
                     self.finish_root_session,
                     read_capability=read_capability, exact_capability_tools=exact_capability_tools,
-                    approval_resolver=approval_resolver, host_environment=host_environment,
+                    approval_resolver=approval_resolver, host_environment=startup.host,
                     runtime_builder=runtime_builder, load_subagents=load_subagents,
                 ),
                 convert_to_llm=lambda messages: context_items_to_model_messages(

@@ -520,7 +520,7 @@ def _create_agent_session(
             coding_multiagent_system_prompt, host_environment=session_host_environment,
         )
 
-    startup = admission.packages.prepare_workspace(
+    startup = admission.prepare_workspace(
         session_manager,
         read_startup=historical_startup_composition_record,
         modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
@@ -535,7 +535,7 @@ def _create_agent_session(
             reader_override=lsp_read_text, workspace_reader_error="Coding LSP reads only through harness.workspace",
         ),
         registry=tool_registry, tools=tools, allowed_tools=allowed_tool_names,
-        no_tools=session_no_tools_mode, append_system_prompt=append_system_prompt,
+        append_system_prompt=append_system_prompt,
         load_subagents=load_subagent_profile if enable_multiagent else None,
         materializer_type=PackageMaterializer,
     )
@@ -691,7 +691,6 @@ def _create_agent_session(
 
     result = initial_catalog.construct_startup(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        kernel_prompt=admission.kernel_prompt,
         session_options=session_options,
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
@@ -706,7 +705,7 @@ def _create_agent_session(
             "coding.lsp.default": CODING_LSP_EXACT_OWNER_TOOL_NAMES,
             "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
         },
-        approval_resolver=approval_resolver, host_environment=session_host_environment,
+        approval_resolver=approval_resolver,
         runtime_builder=partial(
             _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
             tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
