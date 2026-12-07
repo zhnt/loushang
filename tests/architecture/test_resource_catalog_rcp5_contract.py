@@ -51,7 +51,6 @@ LEGACY_SKILL_BODY_PATH = Path(
 METHOD_LOADER_PATH = Path("src/loushang/method/loader.py")
 CODING_CLI_PATH = Path("src/loushang/coding/cli/application.py")
 CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
-CODING_PACKAGE_CATALOG_PATH = Path("src/loushang/coding/composition/package_catalog.py")
 CODING_CATALOG_BINDING_PATH = Path("src/loushang/coding/resources/catalog.py")
 CATALOG_RECEIPT_PREPARATION_PATH = Path(
     "src/loushang/harness/session/bootstrap_construction.py"
@@ -320,7 +319,6 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     refresh_source = ast.unparse(refresh)
     runtime_source = RESOURCE_REFRESH_PATH.read_text(encoding="utf-8")
     coding_source = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    coding_catalog = CODING_PACKAGE_CATALOG_PATH.read_text(encoding="utf-8")
 
     assert "begin_owner_generation_replacement" in refresh_source
     assert (
@@ -340,9 +338,10 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
         or "prepare_resource_catalog_refresh" in preparation_source
     )
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
-    assert "_bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)" in coding_catalog
+    assert "initial_catalog: package_catalog.CatalogStartup = SessionStartupCustody(" in coding_source
+    assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in coding_source
     assert "build_coding_initial_resource_catalog_adapter" in binding_source
-    assert "return self._bind_catalog_adapter(" in preparation_source
+    assert "return self.bind_catalog_adapter(" in preparation_source
     assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
     assert "catalog_generation=catalog_generation" in preparation_source

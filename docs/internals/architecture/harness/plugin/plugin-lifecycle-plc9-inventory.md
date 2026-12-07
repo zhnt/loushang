@@ -982,7 +982,6 @@ src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingP
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins.prepare_capability::CodingPackageMaterializer = 1
 src/loushang/coding/composition/package_catalog.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/composition/package_catalog.py::InitialCatalogHandoff::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1

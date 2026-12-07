@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Generic,
     Protocol,
     TypedDict,
@@ -2498,6 +2497,7 @@ class SessionStartupCustody(
     legacy_packages: CatalogPackageCompiler
     legacy_base_refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None]
     prepare_legacy_base: LegacyCatalogBasePreparer[_CatalogSeedSourceT, _LegacyCatalogBaseT]
+    bind_catalog_adapter: Callable[..., InitialResourceCatalogProductAdapter] = field(repr=False)
     legacy_preparation: _LegacyCatalogBaseT | None = field(default=None, init=False)
     catalog_adapter: InitialResourceCatalogProductAdapter | None = field(
         default=None, init=False, repr=False
@@ -2510,8 +2510,6 @@ class SessionStartupCustody(
     _constructed_session: AgentProductSession | None = field(
         default=None, init=False, repr=False
     )
-
-    _bind_catalog_adapter: ClassVar[Callable[..., InitialResourceCatalogProductAdapter]]
 
     @property
     def session_id(self) -> str:
@@ -2804,7 +2802,7 @@ class SessionStartupCustody(
         )
         if evaluated_at is None:
             evaluated_at = clock() if clock is not None else int(time.time())
-        return self._bind_catalog_adapter(
+        return self.bind_catalog_adapter(
             receipt,
             product_scope_id=self.session_id,
             disabled_skills=disabled_skills,

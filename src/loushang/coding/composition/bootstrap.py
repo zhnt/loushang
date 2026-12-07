@@ -20,6 +20,8 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_plugin import (
+    prepare_coding_base_plugin_session,
+    prepare_coding_base_resource_plan_seed,
     prepare_managed_coding_base_plugin_assembly,
 )
 from loushang.coding.composition.base_product import (
@@ -53,7 +55,6 @@ from loushang.coding.composition.managed_plugin_preparation import (
     prepare_managed_plugins,
     session_plugin_lifecycle_layout,
 )
-from loushang.coding.composition.package_catalog import InitialCatalogHandoff
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_PRODUCT_ID,
@@ -108,10 +109,12 @@ from loushang.coding.prompt.defaults import (
     DEFAULT_CODING_SYSTEM_PROMPT,
 )
 from loushang.coding.resources.catalog import (
+    _PACKAGE_COMPILER,
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogAdmissionError,
     CodingResourceCatalogSourcePolicy,
+    build_coding_initial_resource_catalog_adapter,
     canonical_coding_resource_catalog_source_policy,
     prepare_coding_catalog_projection,
 )
@@ -203,6 +206,7 @@ from loushang.harness.session.bootstrap_construction import (
     FencedCatalogPreparation,
     LegacyCatalogPreparation,
     PackageStartupProfile,
+    SessionStartupCustody,
     _OrdinaryWorkerPreparer,
     bind_workspace_execution,
     configure_session_skill_discovery,
@@ -622,7 +626,7 @@ def _create_agent_session(
         profile=resolved_invocation_profile,
     )
 
-    initial_catalog = InitialCatalogHandoff(
+    initial_catalog: package_catalog.CatalogStartup = SessionStartupCustody(
         services=workspace_services, session_manager=session_manager,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
@@ -632,6 +636,12 @@ def _create_agent_session(
         admission_failure=CodingResourceCatalogAdmissionError,
         workspace_startup=startup,
         exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
+        disabled_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+        initial_data_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+        legacy_packages=_PACKAGE_COMPILER,
+        legacy_base_refresh_seed=prepare_coding_base_resource_plan_seed,
+        prepare_legacy_base=prepare_coding_base_plugin_session,
+        bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
