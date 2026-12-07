@@ -86,14 +86,6 @@ class _PayloadReceiptAuthority(Protocol[_NativeT]):
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> ActivationWitness: ...
 
-    def current_selected_payload(
-        self, receipt: ProductWorkerActivationReceiptV1
-    ) -> _PayloadContent: ...
-
-    def current_native_launch_material(
-        self, receipt: ProductWorkerActivationReceiptV1
-    ) -> _NativeT: ...
-
     def current_worker_owner_id(
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> str: ...
@@ -313,14 +305,12 @@ def plan_selected_payload_launch(
     with guard(False):
         if authority.current_witness(receipt) != receipt.authority_witness:
             raise storage.error_type(f"{error_prefix}_selection_stale")
-        selected = authority.current_selected_payload(receipt)
+        selected, _, owner_id = authority.current_runtime_binding(receipt)
         if (
             selected.configuration.fingerprint
             != receipt.policy.worker_configuration_fingerprint
         ):
             raise storage.error_type(f"{error_prefix}_selection_stale")
-        authority.current_native_launch_material(receipt)
-        owner_id = authority.current_worker_owner_id(receipt)
         identity = worker_identity_from_receipt(
             receipt=receipt,
             owner_id=owner_id,
@@ -355,14 +345,15 @@ def bind_selected_payload_request(
     error_prefix: str = "worker_payload",
 ) -> ManagedWorkerLaunchRequestV1:
     with guard(False):
+        # Reject a stale receipt before consulting native launch material.
         owner_id = authority.current_worker_owner_id(receipt)
-        selected = authority.current_selected_payload(receipt)
-        native = authority.current_native_launch_material(receipt)
+        selected, native, current_owner_id = authority.current_runtime_binding(receipt)
         if (
             selected.digest != payload_lease.runtime.executable_digest
             or selected.configuration.fingerprint
             != payload_lease.runtime.worker_configuration_fingerprint
             or native != payload_lease.native_material
+            or current_owner_id != owner_id
         ):
             raise storage.error_type(f"{error_prefix}_binding_mismatch")
         payload_lease.runtime.verify()
