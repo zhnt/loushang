@@ -41,8 +41,11 @@ from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.model_selection import (
+    current_session_builtin_sdk,
     get_session_model_identity,
     get_session_model_selection,
+    is_sdk_loaded,
+    load_sdk_symbols,
     model_identity_data,
 )
 from loushang.harness.transcript._resume_continuation import (
@@ -257,6 +260,36 @@ class AgentScreenControls(Generic[SurfaceT]):
     build_surface: Callable[[StatusProvider], SurfaceT]
     get_operations: SessionOperationResolver
     sdk_preparation: _ScreenSdkPreparation
+
+
+class _AgentScreenSdkPreparation(_ScreenSdkPreparation):
+    """Join the current Agent session to the screen's after-ready SDK waiter."""
+
+    _selection_failure_event = "sdk_warmup.selection_failed"
+    _load_failure_event = "sdk_warmup.failed"
+
+    def __init__(
+        self, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+    ) -> None:
+        super().__init__(app=app)
+        self.session_provider = session_provider
+
+    @classmethod
+    def attach(
+        cls, *, app: ScreenConversationApp, session_provider: Callable[[], object],
+    ) -> Self:
+        warmup = cls(app=app, session_provider=session_provider)
+        app.on_session_ready = warmup.after_ready
+        return warmup
+
+    def _select_sdk_preparation(self) -> tuple[str, str] | None:
+        return current_session_builtin_sdk(self.session_provider())
+
+    def _sdk_preparation_loaded(self, package: str) -> bool:
+        return is_sdk_loaded(package)
+
+    def _load_sdk_preparation(self, api: str) -> Awaitable[object]:
+        return load_sdk_symbols(api)
 
 
 class _ContinuityReferenceSource(Protocol):
