@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.harness.package_product._coding_legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
+    CodingLegacyLocalAcceptanceV1 as CodingLegacyLocalAcceptanceV1,
 )
 from loushang.harness.package_product._coding_legacy_source_consumption import (
-    CodingLegacyLocalEnablementReceiptV1,
-    CodingLegacyLocalInstallReceiptV1,
+    CodingLegacyLocalDataAdoptionV1,
+    CodingLegacyLocalSkillAdoptionV1,
     bind_coding_legacy_product_replay,
+)
+from loushang.harness.package_product._coding_legacy_source_consumption import (
+    CodingLegacyLocalEnablementReceiptV1 as CodingLegacyLocalEnablementReceiptV1,
+)
+from loushang.harness.package_product._coding_legacy_source_consumption import (
+    CodingLegacyLocalInstallReceiptV1 as CodingLegacyLocalInstallReceiptV1,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
@@ -23,16 +28,6 @@ from .product_runtime import (
     _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class CodingLegacyLocalSkillAdoptionV1:
-    acceptance: CodingLegacyLocalAcceptanceV1
-    installation: CodingLegacyLocalInstallReceiptV1
-    enablement: CodingLegacyLocalEnablementReceiptV1 | None
-
-
-CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
 
 
 def adopt_coding_legacy_local_data_review(
@@ -51,9 +46,6 @@ def adopt_coding_legacy_local_data_review(
         lifecycle, workspace=workspace, plugin_id=plugin_id,
         accepted_review_id=accepted_review_id, runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
-        install_receipt=CodingLegacyLocalInstallReceiptV1,
-        enablement_receipt=CodingLegacyLocalEnablementReceiptV1,
-        adoption_result=CodingLegacyLocalSkillAdoptionV1,
     )
 
 

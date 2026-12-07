@@ -41,17 +41,13 @@ def _load_cutover_operations() -> PackageCutoverOperations[
     CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, SessionManager
 ]:
     from loushang.coding.control.settings_store import open_coding_workspace_settings
-    from loushang.coding.package.legacy_local_adoption import (
-        _PRODUCT_REPLAY,
-        adopt_coding_legacy_local_data_review,
-    )
+    from loushang.coding.package.legacy_local_adoption import _PRODUCT_REPLAY
     from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 
     return bind_coding_package_cutover_operations(
         bootstrap=_FRESH_BOOTSTRAP,
         open_settings=open_coding_workspace_settings,
         replay=_PRODUCT_REPLAY,
-        adopt_local=adopt_coding_legacy_local_data_review,
     )
 
 

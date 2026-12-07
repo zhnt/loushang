@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,6 +26,7 @@ from loushang.harness.package_product._legacy_local_migration import (
     PosixLegacyLocalAdoptions,
     PosixLegacyProductReplay,
     _LegacyLocalEnablementReceipt,
+    _LegacyLocalInstallationResult,
     _LegacyLocalInstallPolicy,
     _LegacyLocalInstallReceipt,
     _SourceConsumptionProtocol,
@@ -107,6 +109,33 @@ for _value in (
     _restore_identity(_value, __name__, "loushang.coding.package_legacy_local_installation", set())
 
 
+@dataclass(frozen=True, slots=True)
+class CodingLegacyLocalSkillAdoptionV1:
+    acceptance: CodingLegacyLocalAcceptanceV1
+    installation: CodingLegacyLocalInstallReceiptV1
+    enablement: CodingLegacyLocalEnablementReceiptV1 | None
+
+
+CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
+_restore_identity(
+    CodingLegacyLocalSkillAdoptionV1, __name__,
+    "loushang.coding.package_legacy_local_adoption", set(),
+)
+
+
+def _project_local_adoption_receipt(
+    acceptance: CodingLegacyLocalAcceptanceV1,
+    installation: _LegacyLocalInstallationResult,
+    enablement: _LegacyLocalInstallationResult | None,
+    plugin_id: str,
+) -> CodingLegacyLocalSkillAdoptionV1:
+    return CodingLegacyLocalSkillAdoptionV1(
+        acceptance,
+        CodingLegacyLocalInstallReceiptV1._from_replay(installation, plugin_id),
+        None if enablement is None else CodingLegacyLocalEnablementReceiptV1._from_replay(enablement, plugin_id),
+    )
+
+
 def bind_coding_legacy_product_replay(
     *,
     open_settings: Callable[[Path], SettingsManager],
@@ -114,6 +143,7 @@ def bind_coding_legacy_product_replay(
     bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
 ) -> PosixLegacyProductReplay[
     CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
+    CodingLegacyLocalSkillAdoptionV1,
 ]:
     """Share current Package source custody between reviewed installation and replay."""
     from ._application_runtime import open_fenced_product_settlement_reader
@@ -156,6 +186,7 @@ def bind_coding_legacy_product_replay(
     )
     return PosixLegacyProductReplay(
         local_adoptions=local_adoptions,
+        project_local_receipt=_project_local_adoption_receipt,
         read_inventory=_read_legacy_inventory,
         disabled=(
             read_coding_first_b_disabled_only_acceptance,

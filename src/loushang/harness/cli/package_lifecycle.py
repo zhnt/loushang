@@ -143,8 +143,7 @@ def bind_coding_package_cutover_operations(
     *,
     bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
     open_settings: Callable[[Path], SettingsManager],
-    replay: PosixLegacyProductReplay,
-    adopt_local: Callable[..., _LocalAdoptionReceipt],
+    replay: PosixLegacyProductReplay[Any, Any, Any, _LocalAdoptionReceipt],
 ) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
     """Use the same accepted routes for explicit commands and interrupted replay."""
     from loushang.harness.package_product._coding_legacy_builtin_review import (
@@ -183,7 +182,7 @@ def bind_coding_package_cutover_operations(
         ),
         require_local=_DATA_ADMISSION.require_live_source,
         admit_local=admit_coding_single_legacy_skill_snapshot,
-        adopt_local=adopt_local,
+        adopt_local=replay.adopt_local,
         replay_posix=replay.replay,
     )
 
