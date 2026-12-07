@@ -30,13 +30,6 @@ from loushang.harness.resources.plugins.selection import (
 from loushang.harness.session.product_composition_assembly import (
     CatalogContributionOwnerPolicy,
     CatalogPackageCompiler,
-    ProductCompositionAssemblyRequest,  # noqa: F401 (historical module import)
-    ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
-    _complete_catalog_plugin_selection_seed,  # noqa: F401 (historical module import)
-    _finalize_catalog_plugin_plan_seed,  # noqa: F401 (historical module import)
-    _prepare_catalog_plugin_plan_seed,  # noqa: F401 (historical module import)
-    assemble_product_composition,  # noqa: F401 (historical module import)
 )
 
 _CATALOG_PRODUCT_ID = "coding"
@@ -182,39 +175,6 @@ prepare_coding_catalog_projection = partial(
     _CATALOG_RECEIPTS.project,
     product_id=_CATALOG_PRODUCT_ID, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )
-
-
-def prepare_coding_package_plugin_plan_seed(
-    receipt: ResourceCatalogInputReceipt,
-    *,
-    product_scope_id: str | None,
-    evaluated_at: int,
-    product_selection: PluginSelection | None = None,
-    plan_seed: ProductPluginPlanSeed | None = None,
-    include_configured_resource_plugins: bool = True,
-) -> ProductPluginPlanSeed | None:
-    """Merge package facts into an inert plan without finalizing selection."""
-    return _PACKAGE_COMPILER.prepare(
-        receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
-        product_selection=product_selection, plan_seed=plan_seed,
-        include_configured_resource_plugins=include_configured_resource_plugins,
-    )
-
-
-def finalize_coding_package_plugin_plan_seed(
-    seed: ProductPluginPlanSeed,
-    *,
-    resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
-) -> ProductPluginSelectionSeed:
-    """Finalize a complete package plan exactly once, then bind its owners."""
-    return _PACKAGE_COMPILER.finalize(seed, resolve=resolve)
-
-
-def complete_coding_package_plugin_selection_seed(
-    seed: ProductPluginPlanSeed, *, selection: PluginSelection
-) -> ProductPluginSelectionSeed:
-    """Attach exact contribution owners to one already-finalized selection."""
-    return _PACKAGE_COMPILER.complete(seed, selection=selection)
 
 
 __all__ = [

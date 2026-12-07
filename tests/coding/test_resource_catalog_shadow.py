@@ -24,18 +24,14 @@ from loushang.coding.composition.bootstrap import (
 )
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.control import SettingsManager
-from loushang.coding.plugin_manager.lifecycle import (
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.prompt import (
     CODING_KERNEL_SYSTEM_PROMPT,
     CODING_STANDARD_SYSTEM_PROMPT_FRAGMENT,
 )
 from loushang.coding.resources.catalog import (
+    _PACKAGE_COMPILER,
     CodingResourceCatalogAdmissionError,
     build_coding_initial_resource_catalog_adapter,
-    complete_coding_package_plugin_selection_seed,
 )
 from loushang.coding.resources.runtime import (
     CodingPackageMaterializer,
@@ -70,6 +66,9 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.cli import PackageLifecycleRequest, run_package_lifecycle
 from loushang.harness.host.rpc.commands import RpcPackageCommands
 from loushang.harness.host.rpc.output import RpcOutput
+from loushang.harness.package_product._coding_package_layout import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.plugin_authoring.host import PluginDeclarationHost
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
@@ -106,6 +105,9 @@ from loushang.harness.resources.plugins.types import PluginSource
 from loushang.harness.resources.skill_actions import (
     SkillActionDocument,
     SkillActionDocumentCodec,
+)
+from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+    build_coding_plugin_lifecycle,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
@@ -222,7 +224,7 @@ def test_supplied_product_owner_boundary_mismatch_fails_closed(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(
+            _PACKAGE_COMPILER.complete(
                 seed,
                 selection=selection,
             )
@@ -267,7 +269,7 @@ def test_duplicate_product_owner_pair_across_products_is_rejected(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(
+            _PACKAGE_COMPILER.complete(
                 seed,
                 selection=selection,
             )
@@ -318,7 +320,7 @@ def test_selection_completion_rejects_unused_unique_owner_binding(
         )
 
         with pytest.raises(CodingResourceCatalogAdmissionError) as captured:
-            complete_coding_package_plugin_selection_seed(seed, selection=selection)
+            _PACKAGE_COMPILER.complete(seed, selection=selection)
 
         assert captured.value.reasons == ("product_owner_binding_extra",)
     finally:
@@ -2252,9 +2254,6 @@ def test_coding_initial_catalog_admits_materialized_remote_plugin_resources(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_coding_plugin_lifecycle_state_layout,
-    )
     from loushang.coding.resources.runtime import CodingPackageMaterializer
     from loushang.harness.resources.packages.materializer import (
         GitPackageMaterializerBackend,
