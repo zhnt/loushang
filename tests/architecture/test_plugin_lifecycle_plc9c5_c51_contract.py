@@ -670,7 +670,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/coding/package/product_worker_capability.py"),
         Path("src/loushang/coding/package/product_worker_policy.py"),
         Path("src/loushang/coding/package/product_worker_provider.py"),
-        Path("src/loushang/coding/package/product_worker_session_composition.py"),
         Path("src/loushang/coding/package/product_worker_receipt.py"),
         Path("src/loushang/coding/package/product_worker_windows_launch_intent.py"),
         CODING_PRODUCT_START_GATE,
@@ -678,6 +677,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
     }
     original_entrypoints = {
+        Path("src/loushang/coding/package/product_worker_session_composition.py"),
         Path("src/loushang/coding/package/product_worker_operator_query.py"),
         Path("src/loushang/coding/package/product_worker_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
