@@ -563,9 +563,8 @@ def run_private_data_operator(
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
-        layout = resolve_layout(workspace)
         if selected == "windows":
-            windows = open_windows(workspace, layout)
+            windows = open_windows(workspace, resolve_layout(workspace))
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
             return run_windows_action(windows, args)
@@ -577,7 +576,7 @@ def run_private_data_operator(
                 args, target=args.backup_id, confirm=posix.confirm_restore,
                 verify=posix.verify_restore_confirmation,
             )
-        return run_posix_action(workspace, layout, args)
+        return run_posix_action(workspace, resolve_layout(workspace), args)
 
     return run_package_operator_command(
         args.workspace,
