@@ -10,7 +10,6 @@ from loushang.apphost.integrations._foreground_application import (
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
-    CodingHostedHistoryBindingV1,
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.apphost.integrations.session_control import (
@@ -54,7 +53,7 @@ from loushang.appservice.execution_service import (
 from ._session_commands import CodingHostedSessionCommands
 from .execution_goal import _HostedExecutionGoal
 from .resume import CodingDeferredHostedSessionV1
-from .session import CodingRealHostedSessionV1
+from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
 
 if TYPE_CHECKING:
     from .application import _LeasedCodingHostedBinding

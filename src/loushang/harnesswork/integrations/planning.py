@@ -10,7 +10,6 @@ from types import MappingProxyType, SimpleNamespace
 from typing import Any, TypeVar, cast
 from uuid import uuid4
 
-from loushang.agent.model_transport import prepared_request_conformant
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.events import RuntimeEvent
@@ -18,6 +17,7 @@ from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harness.session import response_proof as _proof
 from loushang.harness.session.call_allowance import (
     ModelCallAllowance,
+    bind_conforming_stream,
     conforming_default_stream,
 )
 from loushang.harness.session.response_proof import ResponseBoundary
@@ -79,13 +79,11 @@ class PlanningModelAllowance(ModelCallAllowance):
     _read_standard_stream: Callable[[], Callable]
 
     def __init__(self, *, total_limit: int | None = None, max_output_tokens: int | None = None) -> None:
-        read_stream = self._read_standard_stream
-
-        @prepared_request_conformant
-        async def delegate(model, context, options=None):
-            return await read_stream()(model, context, options)
-
-        self._initialize(delegate, total_limit=total_limit, max_output_tokens=max_output_tokens)
+        self._initialize(
+            bind_conforming_stream(self._read_standard_stream),
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+        )
 
     @classmethod
     def from_stream(cls, delegate, *, total_limit=None, max_output_tokens=None, checkpoint=None):
