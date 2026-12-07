@@ -114,7 +114,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_provider_host.py": {
-        "loushang.harness.worker.facet_proxy",
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_query_consumer.py": {
@@ -132,7 +131,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_session_composition.py": {
-        "loushang.harness.worker.product_activation",
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_windows_provisioning.py": {
