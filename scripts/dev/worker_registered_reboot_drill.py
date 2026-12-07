@@ -23,21 +23,19 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from loushang.coding.package.product_runtime import (  # noqa: E402
     open_coding_fenced_product_application_owner,
 )
-from loushang.coding.package.product_worker_payload import (  # noqa: E402
-    open_coding_product_worker_supervisor_journal,
+from loushang.harness.package_product._coding_package_layout import (  # noqa: E402
+    resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.package.product_worker_posix_gc_history import (  # noqa: E402
+from loushang.harness.package_product._linux_worker_history import (  # noqa: E402
     CodingPosixWorkerGcHistoryAuthority,
 )
-from loushang.coding.package.product_worker_registered_recovery import (  # noqa: E402
+from loushang.harness.package_product._linux_worker_recovery import (  # noqa: E402
     recover_coding_product_worker_registered_no_effect,
     review_coding_product_worker_registered_orphan,
 )
-from loushang.coding.package.product_worker_start_gate_journal import (  # noqa: E402
+from loushang.harness.package_product._posix_worker_journals import (  # noqa: E402
+    CodingProductWorkerSupervisorJournal,
     CodingWorkerStartGateJournal,
-)
-from loushang.coding.plugin_manager.lifecycle import (  # noqa: E402
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product.product_root_gc_runtime import (  # noqa: E402
     open_posix_local_wheel_product_root_gc,
@@ -155,7 +153,7 @@ def _prepare(root: Path, *, fixture_timeout: int) -> dict[str, object]:
                 or review.activation_attempt.phase != "registered"
                 or review.orphan_lease is None
                 or review.repair_candidate
-                or open_coding_product_worker_supervisor_journal(product).status(
+                or CodingProductWorkerSupervisorJournal.open_current(product).status(
                     gate.attempt_id
                 )
                 is not None
