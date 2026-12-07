@@ -10,6 +10,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import partial
+from inspect import Parameter, signature
 from operator import methodcaller
 from pathlib import Path
 from typing import (
@@ -1325,6 +1326,7 @@ def initialize_prepared_agent_session(
     session: AgentProductSession,
     initialize: _PreparedAgentSessionInitializer,
     *,
+    construction_options: Mapping[str, object],
     plugins: CatalogPreparedSessionPlugins[
         _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
@@ -1347,10 +1349,20 @@ def initialize_prepared_agent_session(
     product_label: str,
 ) -> None:
     """Initialize the admitted graph and registrations under their startup guard."""
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
     )
 
+    # Keep prepared values such as the footer under the startup guard.
+    shared_options = {
+        name: construction_options[name]
+        for name, parameter in signature(AgentProductSession.__init__).parameters.items()
+        if parameter.kind is Parameter.KEYWORD_ONLY
+        and name in construction_options
+        and name not in PreparedAgentSessionInitialization.__annotations__
+    }
+    initialize = partial(cast(Callable[..., None], initialize), **shared_options)
     base_preparation, capabilities = plugins.primary, plugins.capabilities
     legacy_base, product_base, worker = plugins.legacy, plugins.base, plugins.worker
     with hold_session_construction_resources(

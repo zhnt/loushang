@@ -342,6 +342,7 @@ class AgentSession(
             CodingExternalDataProductCompilation,
         ] | None = None,
     ) -> None:
+        construction_options = dict(locals())
         plugins, product_selection = admit_prepared_product_session(
             direct_plugins=CatalogPreparedSessionPlugins(
                     primary=coding_base_plugin_assembly, capabilities=coding_capability_plugin_assembly,
@@ -430,9 +431,6 @@ class AgentSession(
             self,
             partial(
                 super().__init__,
-                agent=agent,
-                session_manager=session_manager,
-                initial_model_override=initial_model_override,
                 execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
                     entries, **options
                 ),
@@ -440,36 +438,9 @@ class AgentSession(
                 copy_to_clipboard=_copy_to_clipboard,
                 retry_sleep=lambda delay, signal: sleep_for_retry(delay, signal),
                 package_summary_provider=summarize_coding_package_root,
-                settings_manager=settings_manager,
-                model_registry=model_registry,
-                resource_loader=resource_loader,
-                resource_bundle=resource_bundle,
-                extension_runner=extension_runner,
-                tool_registry=tool_registry,
-                allowed_tool_names=allowed_tool_names,
-                active_tool_names=active_tool_names,
-                default_activate_new_tools=default_activate_new_tools,
-                show_empty_tool_prompt=show_empty_tool_prompt,
-                base_prompt=base_prompt,
-                diagnostics_service=diagnostics_service,
-                package_materializer=package_materializer,
-                package_product_lifecycle=package_product_lifecycle,
-                package_product_inventory=package_product_inventory,
-                package_product_lifecycle_mode=package_product_lifecycle_mode,
-                session_start_event=session_start_event,
-                api_registry=api_registry,
-                exec_service=exec_service,
-                output_capture_factory=output_capture_factory,
-                approval_resolver=approval_resolver,
-                tool_policy_evaluator=tool_policy_evaluator,
-                workspace_capability_binding=workspace_capability_binding,
                 owner_publication_hooks=owner_publication_hooks,
-                initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
-                resource_catalog_refresh_bootstrap_factory=(
-                    resource_catalog_refresh_bootstrap_factory
-                ),
-                resource_catalog_refresh_lock=resource_catalog_refresh_lock,
             ),
+            construction_options=construction_options,
             plugins=plugins,
             profile=CODING_CAPABILITY_PROFILE,
             candidate=capability_runtime,
