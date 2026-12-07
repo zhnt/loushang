@@ -64,7 +64,7 @@ PACKAGE_FACADES = {
         _WHEEL_SOURCES, (
             'CodingExternalDataWheelBindingV1', 'CodingExternalDataWheelCatalog', 'CodingExternalDataWheelError',
         ),
-        compatibility_names=('_MAX_WHEEL_BYTES', 'ClassVar', 're'),
+        compatibility_names=('ClassVar', 're'),
         postponed_annotations=True,
     ),
     'external_worker_wheel': _from_owner(
@@ -74,8 +74,7 @@ PACKAGE_FACADES = {
             'CodingWindowsExternalWorkerWheelCatalog', 'CodingExternalWorkerWheelError',
         ),
         compatibility_names=(
-            '_MAX_WHEEL_BYTES', '_CodingWorkerWheelSource',
-            '_worker_source_files', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
+            '_CodingWorkerWheelSource', 'PackageProductLocalWorkerAdmissionV1', 'ClassVar', 're',
         ),
         postponed_annotations=True,
     ),
@@ -85,7 +84,7 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingLegacyLocalWheelCandidateV1', 'CodingLegacyLocalAcceptanceV1',
             'LEGACY_SOURCE_WHEEL_FILENAME', 'trust_class_for_legacy_data_resource',
-            '_MAX_WHEEL_BYTES', 'Literal',
+            'Literal',
         ),
         postponed_annotations=True,
     ),
@@ -180,7 +179,6 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerPartialStageReviewError', 'CodingWindowsWorkerPartialStageReviewV1',
             'review_coding_windows_product_worker_partial_stage',
         ),
-        compatibility_names=('_STAGE_REVIEWS',),
         postponed_annotations=True,
     ),
     'product_worker_windows_reserved_review': _from_owner(
@@ -192,7 +190,7 @@ PACKAGE_FACADES = {
         ),
         compatibility_names=(
             'CodingWindowsWorkerLaunchIntentV1', 'CodingWindowsWorkerRecoveryAttemptV1',
-            'CodingWindowsWorkerReservedSettlementError', '_STAGE_REVIEWS',
+            'CodingWindowsWorkerReservedSettlementError',
         ),
         postponed_annotations=True,
     ),
@@ -200,7 +198,7 @@ PACKAGE_FACADES = {
         'Pre-fence admission for old local Skills under the frozen B snapshot.',
         _PACKAGE_PRODUCT + '_coding_legacy_source_evidence',
         (
-            'Literal', '_MAX_REMOVAL_BINDINGS', '_source_evidence',
+            'Literal',
             'CodingPluginLifecycleStateLayout', 'LegacyDataSnapshotAdmission',
             'PackageEpochCutoverSnapshotReceiptV1', 'CodingPreBSnapshotPreparation',
             '_DATA_ADMISSION', 'admit_coding_single_legacy_skill_snapshot',
@@ -227,8 +225,6 @@ PACKAGE_FACADES = {
                 'inspect_coding_windows_product_worker_attempt_gc_observations',
                 'inspect_coding_windows_product_worker_recovery_inventory',
                 'retire_coding_windows_product_worker_complete_stage', '_HISTORY_INVENTORY',
-                '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
-                '_UNLAUNCHED_STAGE',
             )),
         ),
         exports=(
@@ -245,7 +241,6 @@ PACKAGE_FACADES = {
         'Coding-owned proof that retained Windows Worker history has no GC debt.',
         _WINDOWS_WORKER_RETIREMENT,
         ('CodingWindowsWorkerGcHistoryAuthority',),
-        compatibility_names=('_HISTORY_INVENTORY',),
         postponed_annotations=True,
     ),
     'product_worker_windows_history_sources': _from_owner(
@@ -260,7 +255,7 @@ PACKAGE_FACADES = {
         compatibility_names=(
             'CodingWindowsWorkerOfflineRecoverySnapshotV1',
             'CodingWindowsWorkerGcHistoryAuthority', 'WINDOWS_WORKER_BASE_STAGE_NAMES',
-            '_HISTORY_INVENTORY', '_HISTORY_SOURCES',
+            '_HISTORY_SOURCES',
         ),
     ),
     'product_worker_windows_checkpoint': _from_owner(
@@ -278,7 +273,7 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerHistorySemanticJoinV1', 'CodingWindowsWorkerLaunchIntentSemanticBaseV1',
             'CodingWindowsWorkerOptInSemanticBaseV1', 'CodingWindowsWorkerNativeProvisioningSemanticBaseV1',
             'CodingWindowsWorkerReceiptSemanticBaseV1', 'CodingWindowsWorkerSupervisorSemanticBaseV1',
-            '_PERSISTED_HISTORY', '_HISTORY_COMMANDS',
+            '_PERSISTED_HISTORY',
         ),
     ),
     'product_worker_cleanup_evidence': SdkModuleFacade.with_compatibility_imports(
@@ -318,7 +313,6 @@ PACKAGE_FACADES = {
         'Read-only Linux Worker history proof for Product Package GC.',
         _LINUX_WORKER_HISTORY,
         ('CodingPosixWorkerGcHistoryAuthority',),
-        compatibility_names=('_history_proof_bindings',),
         postponed_annotations=True,
     ),
     'product_worker_history_checkpoint': _from_owner(
@@ -336,7 +330,6 @@ PACKAGE_FACADES = {
             '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
             ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
             'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
-            '_history_proof_bindings',
         ),
         postponed_annotations=True,
     ),
@@ -361,7 +354,7 @@ PACKAGE_FACADES = {
                 'CodingArchPrivateDataBackupOwner', 'CodingArchPrivateDataBackupReadSource',
                 'CodingArchPrivateDataBackupReceiptV1',
             ), (
-                '_archive_codec', '_private_io', 'PackageProductPosixFencedRuntimeOwner',
+                '_private_io', 'PackageProductPosixFencedRuntimeOwner',
                 'CodingPluginLifecycleStateLayout', 'PosixLocalWheelProductSessionOwner',
                 'require_coding_arch_backup_writer',
             )),
@@ -381,7 +374,7 @@ PACKAGE_FACADES = {
             '_native_io', '_archive_io', 'CodingPluginLifecycleStateLayout',
             'WindowsLocalWheelProductSessionOwner', 'CodingArchPrivateDataTargetSnapshotV1',
             'CodingArchPrivateDataBackupReceiptV1', 'WindowsProductBackup',
-            'require_coding_arch_backup_writer', '_RETENTION',
+            'require_coding_arch_backup_writer',
             '_ARCH_TARGET_ACCESS',
         ),
         postponed_annotations=True,
@@ -681,8 +674,6 @@ PACKAGE_FACADES = {
             (
                 'loushang.harness.package_product._coding_wheel_sources',
                 (
-                    '_DIRECTORY',
-                    '_MAX_WHEEL_BYTES',
                     'CodingExternalDependencyWheelBindingV1',
                     'CodingExternalDependencyWheelCatalog',
                     'CodingExternalDependencyWheelError',
@@ -763,7 +754,7 @@ PACKAGE_FACADES = {
                 'CodingWindowsWorkerUnlaunchedRetirementError',
             )),
             (_WINDOWS_WORKER_RETIREMENT, (
-                '_STAGE_REVIEWS', '_PARTIAL_STAGE', '_CRASH_STAGE',
+                '_PARTIAL_STAGE', '_CRASH_STAGE',
                 '_UNLAUNCHED_STAGE',
                 ('_NORMAL_STAGE_RETIREMENT', '_operations'),
                 'retire_coding_windows_product_worker_complete_stage',
