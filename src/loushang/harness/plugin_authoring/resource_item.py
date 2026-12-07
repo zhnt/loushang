@@ -18,10 +18,10 @@ from loushang.harness.plugin_authoring.reservations import (
 from loushang.harness.resources.packages._wheel_archive import (
     _AUTHOR_PLUGIN_ID,
     _AUTHOR_VERSION,
+    AuthoredWheel,
     distribution_wheel_headers,
     pack_distribution_wheel,
     require_author_wheel_identity,
-    write_new_wheel,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
@@ -226,11 +226,9 @@ class AuthoredResourceWheelProfile:
         contribution_id: str, name: str, document: bytes,
     ) -> tuple[Path, bytes]:
         """Publish a fresh Wheel and return the exact bytes written."""
-        artifact = self.build(plugin_id, version, contribution_id, name, document)
-        wheel = write_new_wheel(
-            Path(directory), _authored_resource_wheel_filename(plugin_id, version), artifact,
-        )
-        return wheel, artifact
+        content = self.build(plugin_id, version, contribution_id, name, document)
+        artifact = AuthoredWheel(_authored_resource_wheel_filename(plugin_id, version), content)
+        return artifact.write(directory), artifact.content
 
     def write(
         self, directory: str | Path, plugin_id: str, version: str,

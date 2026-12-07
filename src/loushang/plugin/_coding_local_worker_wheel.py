@@ -15,7 +15,6 @@ from loushang.harness.plugin_authoring.worker_wheel import (
     build_local_worker_candidate_wheel,
     prepare_worker_candidate_wheel,
 )
-from loushang.harness.resources.packages._wheel_archive import write_new_wheel
 from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutablePlatform,
 )
@@ -71,12 +70,11 @@ def build_coding_local_worker_candidate_wheel(
 ) -> bytes:
     """Build one inert Capability Worker candidate with bounded exact pins."""
 
-    _, wheel = _prepare_coding_local_worker_candidate_wheel(
+    return _prepare_coding_local_worker_candidate_wheel(
         plugin_id=plugin_id, version=version, contribution_id=contribution_id,
         owner_id=owner_id, native_platform=native_platform, wheel_tag=wheel_tag,
         executable=executable, dependency=dependency, dependencies=dependencies,
-    )
-    return wheel
+    ).content
 
 
 def write_coding_local_worker_candidate_wheel(
@@ -94,12 +92,12 @@ def write_coding_local_worker_candidate_wheel(
 ) -> Path:
     """Write a new candidate Wheel without replacing an existing artifact."""
 
-    filename, wheel = _prepare_coding_local_worker_candidate_wheel(
+    artifact = _prepare_coding_local_worker_candidate_wheel(
         plugin_id=plugin_id, version=version, contribution_id=contribution_id,
         owner_id=owner_id, native_platform=native_platform, wheel_tag=wheel_tag,
         executable=executable, dependency=dependency, dependencies=dependencies,
     )
-    return write_new_wheel(Path(directory), filename, wheel)
+    return artifact.write(directory)
 
 
 __all__ = [

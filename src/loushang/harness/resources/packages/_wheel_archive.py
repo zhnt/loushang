@@ -11,6 +11,7 @@ from base64 import urlsafe_b64encode
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
+from typing import NamedTuple
 
 _AUTHOR_PLUGIN_ID = re.compile(r"[a-z][a-z0-9]*\Z")
 _AUTHOR_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
@@ -97,6 +98,16 @@ def pack_wheel_archive(
             member.compress_type = compression
             archive.writestr(member, body)
     return output.getvalue()
+
+
+class AuthoredWheel(NamedTuple):
+    """The exact filename and bytes selected by an authoring profile."""
+
+    filename: str
+    content: bytes
+
+    def write(self, directory: str | Path) -> Path:
+        return write_new_wheel(Path(directory), self.filename, self.content)
 
 
 def write_new_wheel(directory: Path, filename: str, wheel: bytes) -> Path:
