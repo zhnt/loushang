@@ -1348,7 +1348,8 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         resolve_composition: Callable[[], _ResumeCompositionT],
         current_admission: Callable[[IntentT], None],
         admit_factory: Callable[[], Callable[[], PackageProductRuntimeFactoryPort | None]],
-        build: Callable[[Self, PackageProductRuntimeFactoryPort | None], _SessionT],
+        build: Callable[..., _SessionT],
+        startup_options: Mapping[str, object],
         cleanup_error: type[ResumeContinuationCleanupFailure],
         plugin_parents: _PluginParentsT | None,
         worker_parent: ResumeEffectParentContextV1 | None,
@@ -1368,7 +1369,14 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
 
         with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
             admission.require(manager, composition)
-            candidate = build(admission, factory)
+            candidate = build(**{
+                **startup_options,
+                "session_manager": manager,
+                "composition_set": admission.composition,
+                "composition_set_explicit": True,
+                "package_product_runtime_factory": factory,
+                "_resume_bootstrap_admission": admission,
+            })
         async with cleanup_error.guard_candidate_handoff(
             candidate, cleanup_note=f"{cls._bootstrap_label} candidate cleanup also failed: "
         ):

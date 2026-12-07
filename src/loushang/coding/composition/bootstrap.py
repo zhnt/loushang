@@ -753,6 +753,7 @@ async def _create_resume_agent_session(
     for name in (
         "attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates",
         "resume_plugin_parents", "resume_worker_parent", "resume_effect_owner_ids",
+        "session_manager", "composition_set",
     ):
         del options[name]
 
@@ -767,15 +768,8 @@ async def _create_resume_agent_session(
             read_settings=lambda: None if services is None else services.settings_manager,
             windows_candidate=lambda: sys.platform == "win32",
         ),
-        build=lambda admission, selected_factory: _create_agent_session(
-            **{
-                **options,
-                "composition_set": admission.composition,
-                "composition_set_explicit": True,
-                "package_product_runtime_factory": selected_factory,
-                "_resume_bootstrap_admission": admission,
-            }
-        ),
+        build=_create_agent_session,
+        startup_options=options,
         cleanup_error=CodingResumeContinuationCleanupFailure,
         plugin_parents=resume_plugin_parents,
         worker_parent=resume_worker_parent,
