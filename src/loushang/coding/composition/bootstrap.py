@@ -170,7 +170,6 @@ from loushang.harness.session import (
     BootstrapServices,
     CreateAgentSessionResult,
     CwdBoundServicesAudit,
-    build_standard_agent_session_result,
     create_standard_agent_bootstrap_services,
     project_root_from_settings_base,
 )
@@ -859,10 +858,9 @@ def create_agent_session_from_services(
     options = dict(locals())
     del options["agent_services"]
     return construct_standard_agent_session_result(
-        factory=package_product_runtime_factory, create_services=create_services,
+        create_services=create_services,
         construct=create_agent_session, session_options=options,
         read_prepared_services=lambda: agent_services,
-        build_result=build_standard_agent_session_result,
     )
 
 
@@ -899,12 +897,9 @@ def create_agent_session_result(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> CreateAgentSessionResult:
-    options = dict(locals())
     return construct_standard_agent_session_result(
-        factory=package_product_runtime_factory,
-        create_services=create_services, services=services,
-        construct=create_agent_session, session_options=options,
-        build_result=build_standard_agent_session_result,
+        create_services=create_services,
+        construct=create_agent_session, session_options=locals(),
     )
 
 

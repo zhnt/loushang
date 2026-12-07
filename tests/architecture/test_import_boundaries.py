@@ -5980,7 +5980,7 @@ def test_coding_agent_product_construction_uses_shared_binding() -> None:
     imports = set(_absolute_imports(coding_path))
 
     assert "loushang.harness.session.AgentProductConstructionBinding" in imports
-    assert "loushang.harness.session.build_standard_agent_session_result" in imports
+    assert "loushang.harness.session.bootstrap_services.construct_standard_agent_session_result" in imports
     assert (
         "loushang.harness.session.create_standard_agent_bootstrap_services" in imports
     )

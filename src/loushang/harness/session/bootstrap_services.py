@@ -406,31 +406,31 @@ def build_standard_agent_session_result(
 
 def construct_standard_agent_session_result(
     *,
-    factory: PackageProductRuntimeFactoryPort | None,
     create_services: Callable[[], BootstrapServices],
     construct: Callable[..., _OrdinarySessionT],
     session_options: Mapping[str, object],
-    build_result: Callable[
-        ..., CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]
-    ],
-    services: BootstrapServices | None = None,
     read_prepared_services: Callable[[], AgentSessionServices] | None = None,
 ) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
     """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
 
-    if read_prepared_services is not None:
-        with guard_unbound_factory(factory):
+    factory = cast(
+        "PackageProductRuntimeFactoryPort | None",
+        session_options.get("package_product_runtime_factory"),
+    )
+    with guard_unbound_factory(factory):
+        if read_prepared_services is None:
+            services = cast("BootstrapServices | None", session_options.get("services"))
+        else:
             prepared = read_prepared_services()
             runner = prepared.extension_runner
             flags = runner.get_flag_values() if runner is not None else None
-        services = prepared.services
-        session_options = {**session_options, "extension_flag_values": flags}
-    with guard_unbound_factory(factory):
+            services = prepared.services
+            session_options = {**session_options, "extension_flag_values": flags}
         services = services or create_services()
     session = construct(**{**session_options, "services": services})
     with guard_session_construction_handoff(session):
-        return build_result(
+        return build_standard_agent_session_result(
             session,
             resource_bundle=session.resource_bundle,
             diagnostics_service=services.diagnostics_service,
