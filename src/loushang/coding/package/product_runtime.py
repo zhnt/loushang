@@ -348,10 +348,14 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
 ) -> CodingLegacyDisabledOnlyAcceptanceV1:
     """Install builtins from an explicitly accepted, fenced Source snapshot."""
 
-    return _FRESH_BOOTSTRAP.adopt_reviewed(
-        lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        accept_review=accept_coding_first_b_disabled_only,
+    from .legacy_local_adoption import _PRODUCT_REPLAY
+
+    return cast(
+        CodingLegacyDisabledOnlyAcceptanceV1,
+        _PRODUCT_REPLAY.disabled[1](
+            lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        ),
     )
 
 

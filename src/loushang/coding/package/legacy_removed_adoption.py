@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_removed_acceptance import (
@@ -15,14 +16,10 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 
-from .product_runtime import (
-    _FRESH_BOOTSTRAP,
-)
+from .legacy_local_adoption import _PRODUCT_REPLAY
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
-
-_REMOVAL_LABEL = "Coding removed local Product"
 
 
 def adopt_coding_first_b_removed_local(
@@ -36,11 +33,12 @@ def adopt_coding_first_b_removed_local(
 ) -> CodingLegacyRemovedAcceptanceV1:
     """Write the accepted absent choices and bootstrap current builtin choices."""
 
-    return _FRESH_BOOTSTRAP.adopt_reviewed(
-        lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        accept_review=accept_coding_first_b_removed_local,
-        removal_label=_REMOVAL_LABEL,
+    return cast(
+        CodingLegacyRemovedAcceptanceV1,
+        _PRODUCT_REPLAY.removed[1](
+            lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        ),
     )
 
 

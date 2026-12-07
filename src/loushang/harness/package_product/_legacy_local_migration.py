@@ -1601,7 +1601,7 @@ _EnablementReceiptT = TypeVar("_EnablementReceiptT", bound="_LegacyLocalEnableme
 
 
 _ReplayRoute = tuple[
-    Callable[..., _FirstAcceptanceRecord[Any] | None], Callable[..., object]
+    Callable[..., _FirstAcceptanceRecord[Any] | None], Callable[..., _FirstAcceptanceRecord[Any]]
 ]
 @dataclass(frozen=True, slots=True)
 class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):

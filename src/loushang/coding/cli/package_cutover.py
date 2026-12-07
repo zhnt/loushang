@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverOperations,
-    PackageCutoverReviewRoute,
+    bind_coding_package_cutover_operations,
     run_package_cutover_operator,
 )
 from loushang.harness.package_product._coding_cutover_backup import (
@@ -41,68 +41,17 @@ def _load_cutover_operations() -> PackageCutoverOperations[
     CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, SessionManager
 ]:
     from loushang.coding.control.settings_store import open_coding_workspace_settings
-    from loushang.coding.package.legacy_builtin_adoption import (
-        adopt_coding_first_b_builtin_only,
-    )
     from loushang.coding.package.legacy_local_adoption import (
+        _PRODUCT_REPLAY,
         adopt_coding_legacy_local_data_review,
-        replay_coding_posix_legacy_product_cutover,
     )
-    from loushang.coding.package.legacy_removed_adoption import (
-        adopt_coding_first_b_removed_local,
-    )
-    from loushang.coding.package.product_runtime import (
-        _FRESH_BOOTSTRAP,
-        CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        bootstrap_coding_accepted_disabled_only_product_plugins,
-    )
-    from loushang.harness.package_product._coding_legacy_builtin_review import (
-        admit_coding_builtin_only_snapshot,
-        review_coding_first_b_builtin_only,
-    )
-    from loushang.harness.package_product._coding_legacy_disabled_review import (
-        review_coding_first_b_disabled_only,
-    )
-    from loushang.harness.package_product._coding_legacy_removed_review import (
-        admit_coding_removed_local_snapshot,
-        review_coding_first_b_removed_local,
-    )
-    from loushang.harness.package_product._coding_legacy_review import (
-        review_coding_legacy_installed_local_source,
-    )
-    from loushang.harness.package_product._coding_legacy_source_evidence import (
-        _DATA_ADMISSION,
-        admit_coding_single_legacy_skill_snapshot,
-    )
+    from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 
-    return PackageCutoverOperations(
+    return bind_coding_package_cutover_operations(
         bootstrap=_FRESH_BOOTSTRAP,
         open_settings=open_coding_workspace_settings,
-        review_routes={
-            "disabled": PackageCutoverReviewRoute(
-                read=review_coding_first_b_disabled_only,
-                admit=None,
-                adopt=bootstrap_coding_accepted_disabled_only_product_plugins,
-            ),
-            "builtin": PackageCutoverReviewRoute(
-                read=review_coding_first_b_builtin_only,
-                admit=admit_coding_builtin_only_snapshot,
-                adopt=adopt_coding_first_b_builtin_only,
-            ),
-            "removed": PackageCutoverReviewRoute(
-                read=review_coding_first_b_removed_local,
-                admit=admit_coding_removed_local_snapshot,
-                adopt=adopt_coding_first_b_removed_local,
-            ),
-        },
-        read_local=partial(
-            review_coding_legacy_installed_local_source,
-            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        ),
-        require_local=_DATA_ADMISSION.require_live_source,
-        admit_local=admit_coding_single_legacy_skill_snapshot,
+        replay=_PRODUCT_REPLAY,
         adopt_local=adopt_coding_legacy_local_data_review,
-        replay_posix=replay_coding_posix_legacy_product_cutover,
     )
 
 

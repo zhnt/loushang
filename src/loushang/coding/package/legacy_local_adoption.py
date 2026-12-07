@@ -19,13 +19,8 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 
-from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
-from .legacy_removed_adoption import adopt_coding_first_b_removed_local
 from .product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY,
-    _SOURCE_CATALOGS,
-    bootstrap_coding_accepted_disabled_only_product_plugins,
-    bootstrap_coding_builtin_product_plugins,
+    _FRESH_BOOTSTRAP,
     open_coding_fenced_product_application_owner,
 )
 
@@ -65,12 +60,7 @@ def adopt_coding_legacy_local_data_review(
 _PRODUCT_REPLAY = bind_coding_legacy_product_replay(
     open_settings=open_coding_workspace_settings,
     open_application=open_coding_fenced_product_application_owner,
-    source_catalogs=_SOURCE_CATALOGS,
-    bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-    bootstrap=bootstrap_coding_builtin_product_plugins,
-    adopt_disabled=bootstrap_coding_accepted_disabled_only_product_plugins,
-    adopt_builtin=adopt_coding_first_b_builtin_only,
-    adopt_removed=adopt_coding_first_b_removed_local,
+    bootstrap=_FRESH_BOOTSTRAP,
 )
 _LOCAL_ADOPTIONS = _PRODUCT_REPLAY.local_adoptions
 replay_coding_posix_legacy_product_cutover = _PRODUCT_REPLAY.replay

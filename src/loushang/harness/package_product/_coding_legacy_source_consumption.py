@@ -11,6 +11,7 @@ from loushang.harness.package_product._coding_legacy_installation_inventory impo
     _read_legacy_inventory,
 )
 from loushang.harness.package_product._coding_legacy_local_acceptance import (
+    CodingLegacyLocalAcceptanceV1,
     reopen_coding_legacy_installed_local_acceptance,
 )
 from loushang.harness.package_product._coding_legacy_source_evidence import (
@@ -40,15 +41,14 @@ if TYPE_CHECKING:
 
     from ._application_runtime import (
         FencedOrdinaryProductApplication,
-        FencedProductSourceCatalogs,
+        _SessionManagerT,
     )
     from ._coding_legacy_records import (
-        CodingLegacyLocalAcceptanceV1,
         CodingLegacyLocalAdoptionReviewV1,
     )
+    from ._coding_legacy_snapshot_member import CodingPackagePreBCutover
     from ._coding_package_layout import CodingPluginLifecycleStateLayout
-    from ._coding_wheel_sources import CodingExternalWorkerWheelBindingV1
-    from ._plugin_bootstrap import _PluginBootstrapPolicy
+    from ._plugin_bootstrap import FreshProductBootstrap
 
 _MAX_RECEIPT_BYTES = 4096
 
@@ -99,7 +99,6 @@ class CodingLegacyLocalEnablementReceiptV1(_LegacyLocalEnablementReceipt):
     pass
 
 
-
 for _value in (
     CodingLegacyLocalInstallationError,
     CodingLegacyLocalInstallReceiptV1,
@@ -111,35 +110,30 @@ for _value in (
 def bind_coding_legacy_product_replay(
     *,
     open_settings: Callable[[Path], SettingsManager],
-    open_application: Callable[..., FencedOrdinaryProductApplication],
-    source_catalogs: FencedProductSourceCatalogs[
-        CodingPluginLifecycleStateLayout,
-        CodingExternalWorkerWheelBindingV1,
-        CodingLegacyLocalAcceptanceV1,
-    ],
-    bootstrap_policy: _PluginBootstrapPolicy,
-    bootstrap: Callable[..., object],
-    adopt_disabled: Callable[..., object],
-    adopt_builtin: Callable[..., object],
-    adopt_removed: Callable[..., object],
+    open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]],
+    bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT],
 ) -> PosixLegacyProductReplay[
     CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
 ]:
     """Share current Package source custody between reviewed installation and replay."""
     from ._application_runtime import open_fenced_product_settlement_reader
     from ._coding_legacy_builtin_acceptance import (
+        accept_coding_first_b_builtin_only,
         read_coding_first_b_builtin_only_acceptance,
     )
     from ._coding_legacy_disabled_acceptance import (
+        accept_coding_first_b_disabled_only,
         read_coding_first_b_disabled_only_acceptance,
     )
     from ._coding_legacy_local_acceptance import _acceptance
     from ._coding_legacy_removed_acceptance import (
+        accept_coding_first_b_removed_local,
         read_coding_first_b_removed_local_acceptance,
     )
     from ._coding_legacy_source_evidence import _DATA_ADMISSION
     from ._coding_package_layout import CodingPluginLifecycleStateLayout
 
+    source_catalogs = bootstrap.source_catalogs
     local_adoptions = PosixLegacyLocalAdoptions(
         acceptance=_acceptance,
         open_settings=open_settings,
@@ -148,7 +142,7 @@ def bind_coding_legacy_product_replay(
         source_admission=_DATA_ADMISSION,
         source_catalog=source_catalogs.legacy,
         install_policy=_INSTALL_POLICY,
-        bootstrap_policy=bootstrap_policy,
+        bootstrap_policy=bootstrap.policy,
         open_manifests=partial(
             open_fenced_product_settlement_reader,
             layout_type=CodingPluginLifecycleStateLayout,
@@ -163,10 +157,28 @@ def bind_coding_legacy_product_replay(
     return PosixLegacyProductReplay(
         local_adoptions=local_adoptions,
         read_inventory=_read_legacy_inventory,
-        disabled=(read_coding_first_b_disabled_only_acceptance, adopt_disabled),
-        builtin=(read_coding_first_b_builtin_only_acceptance, adopt_builtin),
-        removed=(read_coding_first_b_removed_local_acceptance, adopt_removed),
-        bootstrap=bootstrap,
+        disabled=(
+            read_coding_first_b_disabled_only_acceptance,
+            partial(bootstrap.adopt_reviewed, accept_review=accept_coding_first_b_disabled_only),
+        ),
+        builtin=(
+            read_coding_first_b_builtin_only_acceptance,
+            partial(
+                bootstrap.adopt_reviewed,
+                accept_review=accept_coding_first_b_builtin_only,
+                removal_label="Coding removed builtin Product",
+                native_candidate_label="Windows builtin migration candidate",
+            ),
+        ),
+        removed=(
+            read_coding_first_b_removed_local_acceptance,
+            partial(
+                bootstrap.adopt_reviewed,
+                accept_review=accept_coding_first_b_removed_local,
+                removal_label="Coding removed local Product",
+            ),
+        ),
+        bootstrap=bootstrap.install,
         default_local_kind="skill",
         removals_pending="Coding old local removals need explicit adoption or retry",
         pre_adoption_removals_pending=(

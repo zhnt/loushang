@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         _ProductSessionIdentity,
     )
     from loushang.harness.package_product._legacy_local_migration import (
+        PosixLegacyProductReplay,
         _FirstAcceptanceRecord,
     )
     from loushang.harness.package_product._legacy_runtime import (
@@ -136,6 +137,55 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
     admit_local: Callable[..., None]
     adopt_local: Callable[..., _LocalAdoptionReceipt]
     replay_posix: Callable[..., None]
+
+
+def bind_coding_package_cutover_operations(
+    *,
+    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
+    open_settings: Callable[[Path], SettingsManager],
+    replay: PosixLegacyProductReplay,
+    adopt_local: Callable[..., _LocalAdoptionReceipt],
+) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
+    """Use the same accepted routes for explicit commands and interrupted replay."""
+    from loushang.harness.package_product._coding_legacy_builtin_review import (
+        admit_coding_builtin_only_snapshot,
+        review_coding_first_b_builtin_only,
+    )
+    from loushang.harness.package_product._coding_legacy_disabled_review import (
+        review_coding_first_b_disabled_only,
+    )
+    from loushang.harness.package_product._coding_legacy_removed_review import (
+        admit_coding_removed_local_snapshot,
+        review_coding_first_b_removed_local,
+    )
+    from loushang.harness.package_product._coding_legacy_review import (
+        review_coding_legacy_installed_local_source,
+    )
+    from loushang.harness.package_product._coding_legacy_source_evidence import (
+        _DATA_ADMISSION,
+        admit_coding_single_legacy_skill_snapshot,
+    )
+
+    return PackageCutoverOperations(
+        bootstrap=bootstrap,
+        open_settings=open_settings,
+        review_routes={
+            "disabled": PackageCutoverReviewRoute(review_coding_first_b_disabled_only, None, replay.disabled[1]),
+            "builtin": PackageCutoverReviewRoute(
+                review_coding_first_b_builtin_only, admit_coding_builtin_only_snapshot, replay.builtin[1],
+            ),
+            "removed": PackageCutoverReviewRoute(
+                review_coding_first_b_removed_local, admit_coding_removed_local_snapshot, replay.removed[1],
+            ),
+        },
+        read_local=partial(
+            review_coding_legacy_installed_local_source, policy_revision=bootstrap.source_catalogs.policy_revision,
+        ),
+        require_local=_DATA_ADMISSION.require_live_source,
+        admit_local=admit_coding_single_legacy_skill_snapshot,
+        adopt_local=adopt_local,
+        replay_posix=replay.replay,
+    )
 
 
 _CUTOVER_REVIEW_HELP = {

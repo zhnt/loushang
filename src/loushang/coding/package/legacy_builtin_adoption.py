@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
@@ -15,14 +16,10 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 
-from .product_runtime import (
-    _FRESH_BOOTSTRAP,
-)
+from .legacy_local_adoption import _PRODUCT_REPLAY
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
-
-_REMOVAL_LABEL = "Coding removed builtin Product"
 
 
 def adopt_coding_first_b_builtin_only(
@@ -37,13 +34,13 @@ def adopt_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyAcceptanceV1:
     """Accept the old review once and seed only its builtin Product choices."""
 
-    return _FRESH_BOOTSTRAP.adopt_reviewed(
-        lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        windows_candidate=windows_candidate,
-        native_candidate_label="Windows builtin migration candidate",
-        accept_review=accept_coding_first_b_builtin_only,
-        removal_label=_REMOVAL_LABEL,
+    return cast(
+        CodingLegacyBuiltinOnlyAcceptanceV1,
+        _PRODUCT_REPLAY.builtin[1](
+            lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+            windows_candidate=windows_candidate,
+        ),
     )
 
 
