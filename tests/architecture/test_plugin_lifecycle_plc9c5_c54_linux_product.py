@@ -132,7 +132,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         'loushang.harness.worker.contracts',
     },
     CODING_ROOT / "package/product_worker_session_composition.py": {
-        "loushang.harness.worker.capability_query",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker.contracts",
     },
@@ -152,11 +151,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_windows_receipt_journal.py": {
-        "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.history._windows_record_journals",
     },
     CODING_ROOT / "package/product_worker_windows_opt_in_journal.py": {
-        "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._windows_record_journals",
     },
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
