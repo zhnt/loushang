@@ -151,6 +151,7 @@ def test_dependency_graph_has_only_the_accepted_product_owned_edges(
                 Path("src/loushang/apphost/launcher.py"): {"loushang.hosting.contracts"},
                 Path("src/loushang/apphost/local_application.py"): {
                     "loushang.hosting.foreground_service",
+                    "loushang.hosting.service_launchd",
                 },
                 Path("src/loushang/apphost/managed/systemd.py"): {
                     "loushang.hosting.foreground_service",
