@@ -578,6 +578,17 @@ class ConversationInputRouter:
             self.app.composer.set_text(text)
 
     def _submit(self) -> ConversationInputResult:
+        load_local_policy = self.policy.load_local_command_policy
+        if load_local_policy is not None:
+            local = load_local_policy()
+            text = self.app.composer.value.strip()
+            if local.matches(text):
+                if self.draft_store.select_for_text(text):
+                    self.app.state.set_status(local.attachment_error)
+                    return ConversationInputHandled()
+                if self.app.state.running and not local.allowed_while_running(text):
+                    self.app.state.set_status(local.running_error)
+                    return ConversationInputHandled()
         if self._submission_paused:
             text = self.app.composer.value
             self._submission_deferred = (
