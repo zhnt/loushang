@@ -455,12 +455,12 @@ def _create_agent_session(
 ) -> AgentSession:
     session_options = dict(locals())
     resume = _resume_bootstrap_admission
-    _CodingResumeBootstrapAdmission.require_startup_inputs(
-        session_manager, resume,
-        worker_selected=worker_candidate_plugin_id is not None,
-    )
     admission = _PACKAGE_STARTUP.select(
         session_manager,
+        verify_startup=lambda worker_selected: _CodingResumeBootstrapAdmission.require_startup_inputs(
+            session_manager, resume, worker_selected=worker_selected,
+        ),
+        resume=resume,
         choose_workspace=partial(
             _COMPOSITION_STARTUP.prepare_workspace_startup_choice,
             session_manager, lambda: _canonical_coding_composition_set(composition_set),
@@ -520,13 +520,12 @@ def _create_agent_session(
         )
 
     startup = admission.prepare_workspace(
-        session_manager,
         read_startup=historical_startup_composition_record,
         modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
         excluded=("coding.lsp.default",)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=("coding.lsp.default",),
-        resume=resume, changed_participation=CodingResourceCatalogAdmissionError,
+        changed_participation=CodingResourceCatalogAdmissionError,
         configure_capabilities=lambda capability: lsp_discovery.bind_configurations(
             CodingLspPluginConfigV1.from_runtime_inputs,
             read_definitions=lambda catalog: catalog.definitions,
@@ -553,7 +552,6 @@ def _create_agent_session(
     )
 
     initial_catalog: package_catalog.CatalogStartup = SessionStartupCustody(
-        services=workspace_services, session_manager=session_manager,
         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         max_manifest_files=_CATALOG_MANIFEST_MAX_FILES,
         max_manifest_bytes=_CATALOG_MANIFEST_MAX_BYTES,

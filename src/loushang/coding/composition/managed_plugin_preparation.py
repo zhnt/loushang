@@ -30,7 +30,6 @@ from loushang.harness.session.bootstrap_construction import (
     prepare_managed_plugin_startup,
     resolve_session_plugin_lifecycle_layout,
 )
-from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     build_coding_plugin_lifecycle,
@@ -62,9 +61,7 @@ session_plugin_lifecycle_layout = partial(
 
 
 def prepare_managed_plugins(
-    startup: CatalogWorkspaceStartup[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer, object],
-    session_manager: SessionManager,
-    services: BootstrapServices,
+    startup: CatalogWorkspaceStartup[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer, object, SessionManager],
     *,
     prepare_primary: ManagedPrimaryPreparation[
         CodingPluginLifecycle, CodingPackageMaterializer, CodingBasePluginAssembly,
@@ -83,7 +80,6 @@ def prepare_managed_plugins(
 
     message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
     return prepare_managed_plugin_startup(
-        session_manager=session_manager, services=services,
         startup=startup,
         resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
         resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,

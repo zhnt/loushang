@@ -1712,9 +1712,7 @@ class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, 
 
 def prepare_managed_plugin_startup(
     *,
-    session_manager: _ManagedStartupSession,
-    services: BootstrapServices,
-    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
+    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT],
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
     resolve_ephemeral_layout: Callable[..., _LayoutT],
     build_lifecycle: Callable[[_LayoutT], _LifecycleT],
@@ -1734,6 +1732,7 @@ def prepare_managed_plugin_startup(
     _ManagedConfigT, _ManagedPreparationT,
 ] | None:
     """Hand off the original startup lease and temporary root, or recover both."""
+    session_manager, services = startup.session_manager, startup.services
     package_startup = startup.packages
     capability_startup = startup.capabilities
     primary_selected = primary_plugin_id in package_startup.requested_plugins
@@ -2058,8 +2057,11 @@ class _OrdinaryWorkerStartup:
         return cls(plugin_id, cast(_WorkerProductRuntimeFactorySelection, factory), query_tool, failure)
 
 
+_CatalogTranscriptT = TypeVar("_CatalogTranscriptT", bound="_CatalogStartupSession")
+
+
 @dataclass(frozen=True, slots=True)
-class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo]):
+class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo, _CatalogTranscriptT]):
     """Inputs selected from one workspace and transcript observation."""
 
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
@@ -2072,6 +2074,8 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     host: HostEnvironment
     kernel_prompt: str
     resume: _ResumeStartupParticipation | None = field(repr=False)
+    session_manager: _CatalogTranscriptT = field(repr=False)
+    services: BootstrapServices = field(repr=False)
 
     @property
     def plugin_resume_parents(self) -> object | None:
@@ -2126,7 +2130,7 @@ _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationPro
 
 @dataclass(frozen=True, slots=True)
 class AdmittedWorkspaceStartup(
-    Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT],
+    Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT],
 ):
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
     composition: _StartupCompositionT
@@ -2135,16 +2139,16 @@ class AdmittedWorkspaceStartup(
     host: HostEnvironment
     no_tools: NoToolsMode | None
     kernel_prompt: str
+    session_manager: _CatalogTranscriptT = field(repr=False)
+    resume: _ResumeStartupParticipation | None = field(repr=False)
 
     def prepare_workspace(
         self,
-        session: _CatalogStartupSession,
         *,
         read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
         modes: Mapping[str, CapabilityMountMode],
         excluded: Collection[str],
         may_defer: Collection[str],
-        resume: _ResumeStartupParticipation | None,
         changed_participation: Callable[[tuple[str, ...]], Exception],
         configure_capabilities: Callable[[WorkspaceCapabilityStartup], _ConfigurationT],
         registry: WorkspaceToolRegistry | None,
@@ -2155,9 +2159,10 @@ class AdmittedWorkspaceStartup(
             [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
         materializer_type: type[_MaterializerT],
-    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT]:
+    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT]:
         """Prepare the workspace from the same admission that selected its Package route."""
         packages = self.packages
+        session, resume = self.session_manager, self.resume
         hosted_workspace = session._hosted_workspace
         has_workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
         history = session.get_entries()
@@ -2183,7 +2188,8 @@ class AdmittedWorkspaceStartup(
         materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
         return CatalogWorkspaceStartup(
             packages, capabilities, restore_history, configuration, startup_tools,
-            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt, resume,
+            materializer, session.get_header().conversation_id, self.host, self.kernel_prompt,
+            resume, session, self.services,
         )
 
 
@@ -2234,8 +2240,10 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
 
     def select(
         self,
-        transcript: _CatalogStartupSession,
+        transcript: _CatalogTranscriptT,
         *,
+        verify_startup: Callable[[bool], None],
+        resume: _ResumeStartupParticipation | None,
         choose_workspace: Callable[[], tuple[_StartupCompositionT, BootstrapServices]],
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
@@ -2256,9 +2264,10 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         allowed_tools: Sequence[str] | ToolSelection | None,
         approval: InteractiveApprovalResolver | None,
     ) -> AdmittedWorkspaceStartup[
-        _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT,
+        _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT, _CatalogTranscriptT,
     ]:
         """Resolve the workspace and admit the Package route before Plugin preparation."""
+        verify_startup(worker_plugin_id is not None)
         self._require_catalog_request_shape(custom_composition)
         policy = source_policy()
         tools_mode = normalize_no_tools(no_tools)
@@ -2303,6 +2312,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         )
         return AdmittedWorkspaceStartup(
             packages, composition, invocation, services, host, tools_mode, kernel_prompt,
+            transcript, resume,
         )
 
 
@@ -2477,9 +2487,6 @@ class _CatalogStartupSession(_ManagedStartupSession, _WorkerStartupTranscript, P
     def get_header(self) -> ConversationHeader: ...
 
 
-_CatalogTranscriptT = TypeVar("_CatalogTranscriptT", bound=_CatalogStartupSession)
-
-
 class _CatalogWorkspaceBinder(Protocol):
     def __call__(
         self, services: BootstrapServices, get_cwd: Callable[[], str], /, *,
@@ -2571,13 +2578,11 @@ class SessionStartupCustody(
 
     product_id: str
     product_label: str
-    services: BootstrapServices = field(repr=False)
-    session_manager: _CatalogTranscriptT = field(repr=False)
     host_boot_id: str
     max_manifest_files: int
     max_manifest_bytes: int
     admission_failure: type[ResourceCatalogAdmissionError]
-    workspace_startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object] = field(repr=False)
+    workspace_startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT] = field(repr=False)
     exact_tool_names: frozenset[str]
     disabled_source_policy: _CatalogPolicyT
     initial_data_source_policy: _CatalogPolicyT
@@ -2588,8 +2593,7 @@ class SessionStartupCustody(
     ]
     legacy: LegacyCatalogPreparation[_StartupRequestT]
     prepare_managed: Callable[
-        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
-         _CatalogTranscriptT, BootstrapServices],
+        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT]],
         _ManagedCatalogStartup[
             _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
         ] | None,
@@ -2617,6 +2621,14 @@ class SessionStartupCustody(
     @property
     def session_id(self) -> str:
         return self.workspace_startup.session_id
+
+    @property
+    def session_manager(self) -> _CatalogTranscriptT:
+        return self.workspace_startup.session_manager
+
+    @property
+    def services(self) -> BootstrapServices:
+        return self.workspace_startup.services
 
     @property
     def base_assembly(self) -> _CatalogSeedSourceT | None:
@@ -3387,7 +3399,7 @@ class SessionStartupCustody(
         )
         startup = self.workspace_startup
         construct = replace(construction, default_system_prompt=startup.kernel_prompt).construct
-        self.managed = self.prepare_managed(startup, self.session_manager, self.services)
+        self.managed = self.prepare_managed(startup)
         try:
             prepare_capabilities = (
                 self.prepare_managed_startup_capabilities
