@@ -31,17 +31,10 @@ if TYPE_CHECKING:
     from loushang.harness.session._coding_resume_history import (
         CodingResumeHistoryPreview,
     )
-    from loushang.harness.session._resume_continuation import FirstResumeInput
     from loushang.harness.session.bootstrap_utils import NoToolsMode
-    from loushang.harness.transcript._coding_resume_attempt import (
-        CodingActivationAttemptV1,
-    )
     from loushang.harness.transcript._coding_resume_attempt_v2 import (
         CodingResumeEffectOwnerV1,
     )
-
-    CodingFirstResumeInput = FirstResumeInput[CodingActivationAttemptV1, CodingActivationAttemptV2]
-
 
 prepare_first_input = partial(
     prepare_first_resume_input,

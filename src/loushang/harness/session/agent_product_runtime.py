@@ -75,6 +75,7 @@ if TYPE_CHECKING:
         _ActivationSourcePlan,
         _DisplayedResumeHistory,
         _PublishedResumeInput,
+        _RecordedActivationPlan,
         _ResumeCleanupSession,
         _ResumeContinuationSession,
     )
@@ -119,7 +120,7 @@ _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
 _PlanningPolicyT = TypeVar("_PlanningPolicyT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
-_EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_ResumePlanRead")
+_EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_RecordedActivationPlan")
 _DetachedPlanT = TypeVar("_DetachedPlanT", bound="_ResumePlanRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
@@ -1290,7 +1291,8 @@ class AgentProductSessionRuntime(
         clock: Callable[[], int],
         now: Callable[[], datetime],
         prepare_first_input: Callable[..., Awaitable[_ContinuationT]],
-        continue_input: Callable[..., Awaitable[_ContinuationT]],
+        read_images: Callable[[], Sequence[object] | None],
+        prepare_continuation: Callable[..., Awaitable[_ContinuationT]],
     ) -> _ContinuationT:
         """Prepare the displayed plan using the original Root and Approval owner."""
         from loushang.harness.session._resume_continuation import (
@@ -1309,6 +1311,15 @@ class AgentProductSessionRuntime(
                 raise TypeError("Embedded Resume clock must be timezone-aware")
             return created_at
 
+        async def continue_input(**prepared: object) -> _ContinuationT:
+            return await prepare_continuation(
+                plan=plan,
+                current_owner_inputs=plan.owner_inputs,
+                images=list(read_images() or ()) or None,
+                approval_resolver=approval_owner,
+                **prepared,
+            )
+
         return await prepare_first_input(
             plan,
             prepare_epoch=lambda: self.prepare_embedded_resume_epoch(
@@ -1324,7 +1335,7 @@ class AgentProductSessionRuntime(
             ),
             created_at=capture_time,
             identify_record=lambda _: f"resume-record:{id_factory()}",
-            continue_input=partial(continue_input, plan, approval_owner),
+            continue_input=continue_input,
         )
 
     def _bind_embedded_resume_admission(

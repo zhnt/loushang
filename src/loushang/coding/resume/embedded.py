@@ -6,8 +6,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Unpack
 from uuid import uuid4
 
 from loushang.agent import ThinkingLevel
@@ -45,10 +45,6 @@ from .plugin_effects import (
 from .plugin_effects import (
     resume_capability_plugins_required as _resume_capability_plugins_required,  # noqa: F401
 )
-
-if TYPE_CHECKING:
-    from .activation_plan import SessionActivationPlanV1
-    from .first_input import CodingFirstResumeInput
 
 
 @dataclass(slots=True)
@@ -101,37 +97,6 @@ class EmbeddedResumeInputCoordinator:
         action: ConversationTextAction,
         observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None],
     ) -> CodingRuntimePreparedResume:
-        async def continue_input(
-            plan: SessionActivationPlanV1,
-            approval_owner: InteractiveApprovalResolver,
-            **prepared: Unpack[CodingFirstResumeInput],
-        ) -> CodingRuntimePreparedResume:
-            return await self.runtime.prepare_resume_continuation(
-                session_file=session_file,
-                plan=plan,
-                current_owner_inputs=plan.owner_inputs,
-                text=action.text,
-                images=(
-                    list(
-                        agent_image_parts_from_prompt_attachments(
-                            action.attachments
-                        )
-                        or ()
-                    )
-                    or None
-                ),
-                services=self.services,
-                model=self.model,
-                thinking_level=self.thinking_level,
-                no_tools=self.no_tools,
-                approval_resolver=approval_owner,
-                tool_policy_evaluator=self.policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                worker_candidates=self.worker_candidate_plugin_id is not None,
-                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
-                **prepared,
-            )
-
         return await self.runtime._prepare_embedded_first_input(
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
             settings_manager=lambda: self.services.settings_manager,
@@ -145,7 +110,20 @@ class EmbeddedResumeInputCoordinator:
             clock=self.clock_ms,
             now=self.now,
             prepare_first_input=prepare_first_input,
-            continue_input=continue_input,
+            read_images=partial(agent_image_parts_from_prompt_attachments, action.attachments),
+            prepare_continuation=partial(
+                self.runtime.prepare_resume_continuation,
+                session_file=session_file,
+                text=action.text,
+                services=self.services,
+                model=self.model,
+                thinking_level=self.thinking_level,
+                no_tools=self.no_tools,
+                tool_policy_evaluator=self.policy_evaluator,
+                observe_input_identity=observe_input_identity,
+                worker_candidates=self.worker_candidate_plugin_id is not None,
+                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
+            ),
         )
 
 
