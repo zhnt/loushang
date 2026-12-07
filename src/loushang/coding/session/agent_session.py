@@ -129,7 +129,7 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
 from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
-from loushang.harness.sandbox import SandboxExecutionRuntime, SandboxStatus
+from loushang.harness.sandbox import SandboxExecutionRuntime
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
@@ -371,7 +371,6 @@ class AgentSession(
             product_label="Coding",
         )
         worker, capability_plugin_assembly = plugins.worker, plugins.capabilities
-        self._sandbox_runtime = sandbox_runtime
         self._lsp_access = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
         lsp_tool_owner = select_prepared_capability_tool_owner(
@@ -472,11 +471,6 @@ class AgentSession(
                 CODING_LSP_SESSION_REQUIREMENT,
                 lambda capture: CodingLspSessionCapabilityConsumer(capture).access,
             )
-
-    def get_sandbox_status(self) -> SandboxStatus:
-        if self._sandbox_runtime is None:
-            return SandboxStatus(state="disabled")
-        return self._sandbox_runtime.status()
 
     def _product_session_commands(self) -> Mapping[
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]

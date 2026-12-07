@@ -1357,6 +1357,7 @@ def initialize_prepared_agent_session(
         select_prepared_session_inputs,
     )
 
+    session._sandbox_runtime = sandbox
     # Keep prepared values such as the footer under the startup guard.
     shared_options = {
         name: construction_options[name]

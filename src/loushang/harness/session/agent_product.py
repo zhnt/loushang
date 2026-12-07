@@ -161,6 +161,7 @@ from loushang.harness.runtime.registration import (
     RegistrationLease,
     RegistrationOwner,
 )
+from loushang.harness.sandbox.types import SandboxStatus
 from loushang.harness.session._cleanup import run_cleanup_steps
 from loushang.harness.session.agent_adapter import (
     AgentSessionAdapterMixin,
@@ -495,11 +496,17 @@ class AgentProductSession(AgentSessionAdapterMixin):
     _read_profile_base: Callable[[], _SessionBasePluginEvidence | None] = staticmethod(lambda: None)
     _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None] = staticmethod(lambda: None)
     _publish_profile_access: Callable[[_PublishedCapabilityComposition], None] | None = None
-    _sandbox_runtime: SandboxExecutionRuntime | None
+    _sandbox_runtime: SandboxExecutionRuntime | None = None
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
     _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
     _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
+
+    def get_sandbox_status(self) -> SandboxStatus:
+        if self._sandbox_runtime is None:
+            return SandboxStatus(state="disabled")
+        return self._sandbox_runtime.status()
+
     @staticmethod
     def _describe_deferred_tools() -> Iterable[dict[str, object]]:
         return ()
