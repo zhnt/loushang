@@ -15,7 +15,9 @@ from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
 
-from .pre_b_snapshot import _FRESH_BOOTSTRAP
+from .product_runtime import (
+    _FRESH_BOOTSTRAP,
+)
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._coding_legacy_installation_inventory import (
     _read_legacy_inventory,
@@ -18,9 +21,34 @@ from loushang.harness.package_product._coding_source_snapshot import (
     _source_projection,
 )
 from loushang.harness.package_product._legacy_local_migration import (
+    PosixLegacyLocalAdoptions,
+    PosixLegacyProductReplay,
+    _LegacyLocalEnablementReceipt,
+    _LegacyLocalInstallPolicy,
+    _LegacyLocalInstallReceipt,
     _SourceConsumptionProtocol,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.sdk_surface import _restore_identity
+
+from ._coding_wheel_sources import trust_class_for_legacy_data_resource
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
+
+    from ._application_runtime import (
+        FencedOrdinaryProductApplication,
+        FencedProductSourceCatalogs,
+    )
+    from ._coding_legacy_records import (
+        CodingLegacyLocalAcceptanceV1,
+        CodingLegacyLocalAdoptionReviewV1,
+    )
+    from ._coding_package_layout import CodingPluginLifecycleStateLayout
+    from ._coding_wheel_sources import CodingExternalWorkerWheelBindingV1
+    from ._plugin_bootstrap import _PluginBootstrapPolicy
 
 _MAX_RECEIPT_BYTES = 4096
 
@@ -45,3 +73,104 @@ __all__ = ["CodingLegacySourceConsumptionError"]
 
 
 _restore_identity(CodingLegacySourceConsumptionError, __name__, "loushang.coding.package_legacy_source_consumption", set())
+
+
+class CodingLegacyLocalInstallationError(RuntimeError):
+    """A reviewed local Plugin cannot be installed by this Product operation."""
+
+
+_INSTALL_POLICY = _LegacyLocalInstallPolicy(
+    product_id="coding",
+    install_prefix="coding-legacy-local-install:",
+    enable_prefix="coding-legacy-local-enable:",
+    session_prefix="coding-legacy-local:",
+    source_trust=trust_class_for_legacy_data_resource,
+    error_type=CodingLegacyLocalInstallationError,
+)
+
+
+@compatibility_record
+class CodingLegacyLocalInstallReceiptV1(_LegacyLocalInstallReceipt):
+    pass
+
+
+@compatibility_record
+class CodingLegacyLocalEnablementReceiptV1(_LegacyLocalEnablementReceipt):
+    pass
+
+
+
+for _value in (
+    CodingLegacyLocalInstallationError,
+    CodingLegacyLocalInstallReceiptV1,
+    CodingLegacyLocalEnablementReceiptV1,
+):
+    _restore_identity(_value, __name__, "loushang.coding.package_legacy_local_installation", set())
+
+
+def bind_coding_legacy_product_replay(
+    *,
+    open_settings: Callable[[Path], SettingsManager],
+    open_application: Callable[..., FencedOrdinaryProductApplication],
+    source_catalogs: FencedProductSourceCatalogs[
+        CodingPluginLifecycleStateLayout,
+        CodingExternalWorkerWheelBindingV1,
+        CodingLegacyLocalAcceptanceV1,
+    ],
+    bootstrap_policy: _PluginBootstrapPolicy,
+    bootstrap: Callable[..., object],
+    adopt_disabled: Callable[..., object],
+    adopt_builtin: Callable[..., object],
+    adopt_removed: Callable[..., object],
+) -> PosixLegacyProductReplay[
+    CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1,
+]:
+    """Share current Package source custody between reviewed installation and replay."""
+    from ._application_runtime import open_fenced_product_settlement_reader
+    from ._coding_legacy_builtin_acceptance import (
+        read_coding_first_b_builtin_only_acceptance,
+    )
+    from ._coding_legacy_disabled_acceptance import (
+        read_coding_first_b_disabled_only_acceptance,
+    )
+    from ._coding_legacy_local_acceptance import _acceptance
+    from ._coding_legacy_removed_acceptance import (
+        read_coding_first_b_removed_local_acceptance,
+    )
+    from ._coding_legacy_source_evidence import _DATA_ADMISSION
+    from ._coding_package_layout import CodingPluginLifecycleStateLayout
+
+    local_adoptions = PosixLegacyLocalAdoptions(
+        acceptance=_acceptance,
+        open_settings=open_settings,
+        open_application=open_application,
+        consume_source=_consumption_protocol,
+        source_admission=_DATA_ADMISSION,
+        source_catalog=source_catalogs.legacy,
+        install_policy=_INSTALL_POLICY,
+        bootstrap_policy=bootstrap_policy,
+        open_manifests=partial(
+            open_fenced_product_settlement_reader,
+            layout_type=CodingPluginLifecycleStateLayout,
+            source_catalogs=source_catalogs,
+        ),
+        policy_revision=source_catalogs.policy_revision,
+        trust_classes=source_catalogs.legacy_trust_classes,
+        product_label="Coding",
+        removal_label="Coding removed builtin Product",
+        handoff_error="Coding legacy adoption handoff changed",
+    )
+    return PosixLegacyProductReplay(
+        local_adoptions=local_adoptions,
+        read_inventory=_read_legacy_inventory,
+        disabled=(read_coding_first_b_disabled_only_acceptance, adopt_disabled),
+        builtin=(read_coding_first_b_builtin_only_acceptance, adopt_builtin),
+        removed=(read_coding_first_b_removed_local_acceptance, adopt_removed),
+        bootstrap=bootstrap,
+        default_local_kind="skill",
+        removals_pending="Coding old local removals need explicit adoption or retry",
+        pre_adoption_removals_pending=(
+            "Coding old local removals need explicit adoption before active locals"
+        ),
+        sources_pending="Coding old local Skills need explicit adoption or retry",
+    )

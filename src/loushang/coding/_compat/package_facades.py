@@ -22,6 +22,44 @@ def _from_owner(
 
 
 PACKAGE_FACADES = {
+    'pre_b_snapshot': SdkModuleFacade(
+        'Compatibility imports for Package snapshot and first-fence setup.',
+        (
+            (_PACKAGE_PRODUCT + '_coding_legacy_snapshot_member', (
+                'CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation', 'Path',
+                'PackageProductPosixCutoverAttemptV1', 'PackageProductPreBSnapshotOwner',
+                'PackageProductWindowsCutoverAttemptV1', 'PackageProductWindowsPreBSnapshotOwner',
+            )),
+            (_PACKAGE_PRODUCT + '_coding_legacy_classification', (
+                'CodingLegacyWorkspaceClassificationV1', 'classify_coding_legacy_workspace',
+            )),
+            (_PACKAGE_PRODUCT + '_coding_package_layout', (
+                'resolve_coding_lifecycle_pre_b_members', 'resolve_coding_package_pre_b_store_members',
+                'resolve_coding_package_epoch_layout', 'resolve_coding_plugin_lifecycle_state_layout',
+            )),
+            ('loushang.coding.package.product_runtime', (
+                '_SNAPSHOT_CUTOVER', '_FRESH_BOOTSTRAP', 'bind_disposable_coding_product_bootstrap',
+            )),
+        ),
+        exports=('CodingPackagePreBCutover', 'CodingPreBSnapshotPreparation'),
+        postponed_annotations=True,
+    ),
+    'legacy_local_installation': SdkModuleFacade(
+        'Compatibility imports for reviewed legacy Package installation.',
+        (
+            (_PACKAGE_PRODUCT + '_coding_legacy_source_consumption', (
+                'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
+                'CodingLegacyLocalEnablementReceiptV1', '_INSTALL_POLICY',
+            )),
+            ('loushang.harness.plugin_management.records', ('PluginPackageRevisionRefV1',)),
+            ('loushang.coding.package.legacy_local_adoption', ('_LOCAL_ADOPTIONS',)),
+        ),
+        exports=(
+            'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
+            'CodingLegacyLocalEnablementReceiptV1',
+        ),
+        postponed_annotations=True,
+    ),
     'external_data_wheel': _from_owner(
         'Compatibility imports for data Wheel Sources.',
         _WHEEL_SOURCES, (

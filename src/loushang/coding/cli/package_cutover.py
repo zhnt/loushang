@@ -51,8 +51,8 @@ def _load_cutover_operations() -> PackageCutoverOperations[
     from loushang.coding.package.legacy_removed_adoption import (
         adopt_coding_first_b_removed_local,
     )
-    from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
     from loushang.coding.package.product_runtime import (
+        _FRESH_BOOTSTRAP,
         CODING_PACKAGE_PRODUCT_POLICY_REVISION,
         bootstrap_coding_accepted_disabled_only_product_plugins,
     )

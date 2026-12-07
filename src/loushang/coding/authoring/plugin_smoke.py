@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.cli.application import run_cli
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package.pre_b_snapshot import (
+from loushang.coding.package.product_runtime import (
     bind_disposable_coding_product_bootstrap as _bind_authoring_product,
 )
 from loushang.coding.session.manager import SessionManager

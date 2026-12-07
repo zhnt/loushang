@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package.pre_b_snapshot import (
+from loushang.coding.package.product_runtime import (
     bind_disposable_coding_product_bootstrap,
 )
 from loushang.coding.resources.runtime import CodingResourceLoader

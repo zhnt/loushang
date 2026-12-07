@@ -40,12 +40,10 @@ from loushang.harness.package_product._coding_legacy_local_acceptance import (
     reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
 )
 from loushang.harness.package_product._coding_legacy_snapshot_member import (
-    _snapshot_reader,
+    bind_coding_fresh_product_bootstrap,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_pre_b_store_members,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -65,7 +63,6 @@ from loushang.harness.package_product._coding_product_state import (
 from loushang.harness.package_product._coding_product_state import (
     open_coding_package_product_state as open_coding_package_product_state,
 )
-from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
 )
@@ -92,9 +89,6 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
-)
-from loushang.harness.package_product._legacy_local_migration import (
-    FreshProductInputs,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
@@ -129,6 +123,7 @@ from loushang.harness.worker.history._opt_in_store import (
 from ..control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
+    open_coding_workspace_settings,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
 
@@ -207,8 +202,6 @@ class CodingFencedProductApplicationSelection(
         return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
     def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
-        from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
         return partial(
             _FRESH_BOOTSTRAP.select_session_workspace,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
@@ -279,8 +272,6 @@ def _open_installed_product(
     require_current_admission: Callable[[], None] | None = None,
 ) -> CodingFencedProductApplicationOwner:
     """Open the current Coding distribution with its deployed runtime protocol."""
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
     return cast(CodingFencedProductApplicationOwner, _FRESH_BOOTSTRAP.open_installed_application(
         lifecycle, workspace=workspace, worker_candidates=worker_candidates,
         windows_candidate=windows_candidate, require_current_admission=require_current_admission,
@@ -339,8 +330,6 @@ def bootstrap_coding_builtin_product_plugins(
     never converted back into a default install.
     """
 
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
     return _FRESH_BOOTSTRAP.install(
         lifecycle, settings_manager, workspace=workspace, runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
@@ -359,26 +348,11 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
 ) -> CodingLegacyDisabledOnlyAcceptanceV1:
     """Install builtins from an explicitly accepted, fenced Source snapshot."""
 
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
     return _FRESH_BOOTSTRAP.adopt_reviewed(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         accept_review=accept_coding_first_b_disabled_only,
     )
-
-
-_FRESH_INPUTS = FreshProductInputs(
-    projection=_source_projection,
-    layout_type=CodingPluginLifecycleStateLayout,
-    settings_paths=lambda workspace: (
-        default_global_settings_path(), default_project_settings_path(workspace)
-    ),
-    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
-    observe_store=resolve_coding_package_pre_b_store_members,
-    snapshot_reader=partial(_snapshot_reader, fresh=True),
-    namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
-)
 
 
 def open_coding_base_product_runtime_owner(
@@ -441,6 +415,29 @@ _open_coding_product_runtime = partial(
     source_catalogs=_SOURCE_CATALOGS,
     actor_id="product:coding",
     desired_policy_revision="coding-product-desired-policy:1",
+)
+
+
+_FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
+    settings_paths=lambda workspace: (
+        default_global_settings_path(), default_project_settings_path(workspace)
+    ),
+    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    source_catalogs=_SOURCE_CATALOGS,
+    read_installed_version=lambda: version("loushang"),
+    open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(
+        *args, **kwargs,
+    ),
+)
+_SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
+_FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs
+bind_disposable_coding_product_bootstrap = partial(
+    _FRESH_BOOTSTRAP.bind_disposable_workspace,
+    layout_for=resolve_coding_plugin_lifecycle_state_layout,
+    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
+        workspace, global_settings_path=global_path,
+    ),
 )
 
 

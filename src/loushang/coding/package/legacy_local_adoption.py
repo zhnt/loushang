@@ -6,38 +6,27 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.harness.package_product._coding_legacy_builtin_acceptance import (
-    read_coding_first_b_builtin_only_acceptance,
-)
-from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
-    read_coding_first_b_disabled_only_acceptance,
-)
-from loushang.harness.package_product._coding_legacy_installation_inventory import (
-    _read_legacy_inventory,
-)
+from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.harness.package_product._coding_legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
 )
-from loushang.harness.package_product._coding_legacy_removed_acceptance import (
-    read_coding_first_b_removed_local_acceptance,
+from loushang.harness.package_product._coding_legacy_source_consumption import (
+    CodingLegacyLocalEnablementReceiptV1,
+    CodingLegacyLocalInstallReceiptV1,
+    bind_coding_legacy_product_replay,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
 )
-from loushang.harness.package_product._legacy_local_migration import (
-    PosixLegacyProductReplay,
-)
 
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
-from .legacy_local_installation import (
-    _LOCAL_ADOPTIONS,
-    CodingLegacyLocalEnablementReceiptV1,
-    CodingLegacyLocalInstallReceiptV1,
-)
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
 from .product_runtime import (
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    _SOURCE_CATALOGS,
     bootstrap_coding_accepted_disabled_only_product_plugins,
     bootstrap_coding_builtin_product_plugins,
+    open_coding_fenced_product_application_owner,
 )
 
 
@@ -73,29 +62,17 @@ def adopt_coding_legacy_local_data_review(
     )
 
 
-_PRODUCT_REPLAY = PosixLegacyProductReplay(
-    local_adoptions=_LOCAL_ADOPTIONS,
-    read_inventory=_read_legacy_inventory,
-    disabled=(
-        read_coding_first_b_disabled_only_acceptance,
-        bootstrap_coding_accepted_disabled_only_product_plugins,
-    ),
-    builtin=(
-        read_coding_first_b_builtin_only_acceptance,
-        adopt_coding_first_b_builtin_only,
-    ),
-    removed=(
-        read_coding_first_b_removed_local_acceptance,
-        adopt_coding_first_b_removed_local,
-    ),
+_PRODUCT_REPLAY = bind_coding_legacy_product_replay(
+    open_settings=open_coding_workspace_settings,
+    open_application=open_coding_fenced_product_application_owner,
+    source_catalogs=_SOURCE_CATALOGS,
+    bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     bootstrap=bootstrap_coding_builtin_product_plugins,
-    default_local_kind="skill",
-    removals_pending="Coding old local removals need explicit adoption or retry",
-    pre_adoption_removals_pending=(
-        "Coding old local removals need explicit adoption before active locals"
-    ),
-    sources_pending="Coding old local Skills need explicit adoption or retry",
+    adopt_disabled=bootstrap_coding_accepted_disabled_only_product_plugins,
+    adopt_builtin=adopt_coding_first_b_builtin_only,
+    adopt_removed=adopt_coding_first_b_removed_local,
 )
+_LOCAL_ADOPTIONS = _PRODUCT_REPLAY.local_adoptions
 replay_coding_posix_legacy_product_cutover = _PRODUCT_REPLAY.replay
 
 
