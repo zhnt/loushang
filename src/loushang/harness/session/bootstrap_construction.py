@@ -2529,9 +2529,13 @@ class CatalogPreparedSessionPlugins(
 _FencedBaseCo = TypeVar("_FencedBaseCo", bound=_CatalogBaseCompilation, covariant=True)
 
 
-class _FencedBaseCompiler(Protocol[_FencedBaseCo]):
+_FencedCompositionContra = TypeVar("_FencedCompositionContra", contravariant=True)
+
+
+class _FencedBaseCompiler(Protocol[_FencedCompositionContra, _FencedBaseCo]):
     def __call__(
-        self, selected: PackageProductSelectedPluginManifestV1, /, *,
+        self, selected: PackageProductSelectedPluginManifestV1,
+        composition: _FencedCompositionContra, /, *,
         installation_key: PluginInstallationKeyV1, evaluated_at: int,
         session_id: str, host_environment: HostEnvironment,
         **contributions: Unpack[_BasePluginStartupOptions],
@@ -2551,10 +2555,11 @@ class _FencedCapabilityCompiler(
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FencedCatalogPreparation(
-    Generic[_CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
+    Generic[_StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
-    compile_base: _FencedBaseCompiler[_CatalogBaseT]
-    compile_standalone_data: CatalogStandaloneDataCompiler[_CatalogDataT]
+    composition: _StartupCompositionT
+    compile_base: _FencedBaseCompiler[_StartupCompositionT, _CatalogBaseT]
+    compile_standalone_data: CatalogStandaloneDataCompiler[_StartupCompositionT, _CatalogDataT]
     extend_base_data: CatalogBaseDataExtender[_CatalogBaseT]
     prepare_capabilities: _FencedCapabilityCompiler[
         _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
@@ -2655,7 +2660,7 @@ class SessionStartupCustody(
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
         _CatalogSeedSourceT, _LegacyCatalogBaseT,
         _StartupRequestT, _StartupConfigurationT, _MaterializerT,
-        _CatalogTranscriptT,
+        _CatalogTranscriptT, _StartupCompositionT,
     ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
@@ -2671,7 +2676,7 @@ class SessionStartupCustody(
     clock: Callable[[], int]
     capability_startup: CatalogCapabilityStartup[_StartupConfigurationT]
     fenced: FencedCatalogPreparation[
-        _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+        _StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
     ]
     legacy: LegacyCatalogPreparation[_StartupRequestT]
     prepare_managed: Callable[
@@ -2801,13 +2806,15 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = inputs.compile_standalone(
-                    external_ids, compile_data=preparation.compile_standalone_data,
+                    external_ids, composition=preparation.composition,
+                    compile_data=preparation.compile_standalone_data,
                 )
         else:
             selected, arguments = inputs.base_arguments(base_plugin_id)
             evaluated_at = arguments["evaluated_at"]
             base = preparation.compile_base(
-                selected, **arguments, **self.workspace_startup.base_contributions,
+                selected, preparation.composition, **arguments,
+                **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
 

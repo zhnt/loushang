@@ -980,15 +980,17 @@ class _SelectedCatalogBaseArguments(TypedDict):
     host_environment: HostEnvironment
 
 
+_CatalogCompositionContra = TypeVar("_CatalogCompositionContra", contravariant=True)
+_CatalogCompositionT = TypeVar("_CatalogCompositionT")
 _CatalogDataCo = TypeVar("_CatalogDataCo", covariant=True)
 _CatalogDataT = TypeVar("_CatalogDataT")
 _CatalogBaseT = TypeVar("_CatalogBaseT")
 
 
-class CatalogStandaloneDataCompiler(Protocol[_CatalogDataCo]):
+class CatalogStandaloneDataCompiler(Protocol[_CatalogCompositionContra, _CatalogDataCo]):
     def __call__(
         self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        evaluated_at: int, session_id: str,
+        composition_set: _CatalogCompositionContra, evaluated_at: int, session_id: str,
     ) -> _CatalogDataCo: ...
 
 
@@ -1021,11 +1023,12 @@ class FencedSelectedResourceInputs:
         }
 
     def compile_standalone(
-        self, plugin_ids: tuple[str, ...], *, compile_data: CatalogStandaloneDataCompiler[_CatalogDataT],
+        self, plugin_ids: tuple[str, ...], *, composition: _CatalogCompositionT,
+        compile_data: CatalogStandaloneDataCompiler[_CatalogCompositionT, _CatalogDataT],
     ) -> _CatalogDataT:
         return compile_data(
             capture_selected_manifests(self.capture_manifest, plugin_ids),
-            evaluated_at=self.read_time(), session_id=self.read_session_id(),
+            composition_set=composition, evaluated_at=self.read_time(), session_id=self.read_session_id(),
         )
 
     def extend_base(

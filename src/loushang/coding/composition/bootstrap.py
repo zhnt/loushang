@@ -506,13 +506,9 @@ def _create_agent_session(
             ),
         ),
         fenced=FencedCatalogPreparation(
-            compile_base=partial(
-                compile_coding_base_product_selection, composition_set=resolved_composition_set,
-            ),
-            compile_standalone_data=partial(
-                compile_coding_external_data_product_selection,
-                composition_set=resolved_composition_set,
-            ),
+            composition=resolved_composition_set,
+            compile_base=compile_coding_base_product_selection,
+            compile_standalone_data=compile_coding_external_data_product_selection,
             extend_base_data=extend_coding_base_product_data_resources,
             prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
         ),

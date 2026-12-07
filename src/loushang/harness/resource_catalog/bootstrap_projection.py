@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 
@@ -71,6 +70,7 @@ if TYPE_CHECKING:
     from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product._selected_plugin_revisions import (
         CatalogBaseDataExtender,
+        CatalogStandaloneDataCompiler,
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
@@ -161,13 +161,6 @@ class _PreviewBaseCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseCo]
     ) -> _InstalledBaseCo: ...
 
 
-class _PreviewStandaloneDataCompiler(Protocol[_PreviewCompositionContra]):
-    def __call__(
-        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        evaluated_at: int, composition_set: _PreviewCompositionContra, session_id: str,
-    ) -> _InstalledResourceCompilation: ...
-
-
 class _PreviewResourceLoader(Protocol):
     def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
 
@@ -189,7 +182,7 @@ def preview_fenced_product_resources(
     observe_clock: Callable[[], int],
     read_host_environment: Callable[[], HostEnvironment],
     compile_base: _PreviewBaseCompiler[_PreviewCompositionT, _InstalledBaseT],
-    compile_standalone_data: _PreviewStandaloneDataCompiler[_PreviewCompositionT],
+    compile_standalone_data: CatalogStandaloneDataCompiler[_PreviewCompositionT, _InstalledResourceCompilation],
     extend_base_data: CatalogBaseDataExtender[_InstalledBaseT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
@@ -326,7 +319,7 @@ def preview_fenced_product_resources(
             if external_ids:
                 plugin_ids = external_ids
                 compiled = selected.compile_standalone(
-                    external_ids, compile_data=partial(compile_standalone_data, composition_set=composition),
+                    external_ids, composition=composition, compile_data=compile_standalone_data,
                 )
         else:
             base, arguments = selected.base_arguments(base_plugin_id)
