@@ -11,26 +11,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
     WorkerSessionInputPreparation,
     bind_coding_pending_worker_session_inputs,
-)
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
     _WorkerSessionComposition,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
@@ -100,11 +90,6 @@ validate_coding_product_worker_ordinary_session_inputs = (
 class CodingProductWorkerOrdinarySessionBinding(_WorkerOrdinarySessionBindingMethods):
     """Exact ordinary and Worker graph facts accepted by one Coding Session."""
 
-    ordinary: SessionCapabilityCompositionInputs
-    combined: SessionCapabilityCompositionInputs
-    workspace_binding: CapabilityBundleProviderBinding
-    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None = None
-    activation_receipt: ProductWorkerActivationReceiptV1 | None = None
     resume_settlement: CodingWorkerResumeSettlementBinding | None = None
 
     _composition = _WORKER_SESSION_COMPOSITION

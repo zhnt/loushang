@@ -1053,18 +1053,18 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
         )
 
 
+@dataclass(frozen=True, slots=True)
 class _WorkerOrdinarySessionBindingMethods:
     """Readmit a Product's existing ordinary graph with its selected Worker."""
 
-    __slots__ = ()
     _composition: ClassVar[_WorkerSessionComposition]
     _worker_session_label: ClassVar[str]
     ordinary: SessionCapabilityCompositionInputs
     combined: SessionCapabilityCompositionInputs
     workspace_binding: CapabilityBundleProviderBinding
-    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None
-    activation_receipt: ProductWorkerActivationReceiptV1 | None
-    resume_settlement: _WorkerResumeSettlementMethods | None
+    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None = None
+    activation_receipt: ProductWorkerActivationReceiptV1 | None = None
+    resume_settlement: _WorkerResumeSettlementMethods | None = None
 
     def __post_init__(self) -> None:
         """Check that the graph and its selected Worker evidence agree."""

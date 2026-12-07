@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
 from loushang.harness.session._worker_provider import (
     _PreparedWorkerProviderMethods,
     _read_worker_provider_inputs,
@@ -17,7 +13,6 @@ from loushang.harness.session._worker_provider import (
     _WorkerAttemptRelease as _WorkerAttemptRelease,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
@@ -51,13 +46,6 @@ class CodingPreparedWorkerProvider(
         CodingWorkerBaseCompositionPolicyBinding,
     ]
 ):
-    binding: CapabilityBundleProviderBinding
-    facet: CapabilityWorkerReadOnlyFacetProxy
-    receipt_fingerprint: str
-    worker_admission_fingerprint: str
-    _release: _WorkerAttemptRelease = field(repr=False, compare=False)
-    _commit: Callable[[], None] | None = field(default=None, repr=False, compare=False)
-
     _provider_error_type = CodingWorkerProviderHostError
     _provider_error_prefix = "coding_worker_provider"
     _provider_fingerprint_namespace = b"loushang.coding-worker-provider-binding/v1\x00"

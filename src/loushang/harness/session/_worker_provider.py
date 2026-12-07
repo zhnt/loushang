@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -330,18 +330,18 @@ class _PendingProviderInputs(Generic[_ReceiptOwnerCo, _BasePolicyCo]):
     resume_settlement: _ResumeBinding | None = None
 
 
+@dataclass(frozen=True, slots=True)
 class _PreparedWorkerProviderMethods(
     Generic[_ReceiptOwnerT, _QueryAuthorityT, _BasePolicyT]
 ):
-    """Operations on the caller's existing prepared value, without extra state."""
+    """Hold an admitted Worker Provider until graph publication or release."""
 
-    __slots__ = ()
     binding: CapabilityBundleProviderBinding
     facet: CapabilityWorkerReadOnlyFacetProxy
     receipt_fingerprint: str
     worker_admission_fingerprint: str
-    _release: _WorkerAttemptRelease
-    _commit: Callable[[], None] | None
+    _release: _WorkerAttemptRelease = field(repr=False, compare=False)
+    _commit: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     _provider_error_type: ClassVar[type[RuntimeError]]
     _provider_error_prefix: ClassVar[str]
     _provider_fingerprint_namespace: ClassVar[bytes]
