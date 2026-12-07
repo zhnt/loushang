@@ -2002,6 +2002,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
 _ContinuationT = TypeVar("_ContinuationT")
+_ResumeProductSelectionT = TypeVar("_ResumeProductSelectionT")
 _ResumeCleanupSession = _ResumeContinuationSession[Any]
 _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
 _ResumeCleanupOwner = _ResumeCleanupSession | _ResumeCleanupWriter
@@ -2011,12 +2012,13 @@ _CandidateWriterContra = TypeVar("_CandidateWriterContra", contravariant=True)
 _CandidatePlanContra = TypeVar("_CandidatePlanContra", contravariant=True)
 _CandidateIntentCo = TypeVar("_CandidateIntentCo", bound=_ResumeIntentRead, covariant=True)
 _CandidateParentsContra = TypeVar("_CandidateParentsContra", contravariant=True)
+_CandidateSelectionContra = TypeVar("_CandidateSelectionContra", contravariant=True)
 _CandidateSessionCo = TypeVar("_CandidateSessionCo", covariant=True)
 
 
 class _ResumeCandidateBuilder(Protocol[
     _CandidateWriterContra, _CandidatePlanContra, _CandidateIntentCo,
-    _CandidateParentsContra, _CandidateSessionCo,
+    _CandidateParentsContra, _CandidateSelectionContra, _CandidateSessionCo,
 ]):
     def __call__(
         self, *, session_manager: _CandidateWriterContra, composition_set: _CandidatePlanContra,
@@ -2024,6 +2026,8 @@ class _ResumeCandidateBuilder(Protocol[
         resume_plugin_parents: _CandidateParentsContra | None,
         resume_worker_parent: ResumeEffectParentContextV1 | None,
         resume_effect_owner_ids: frozenset[str] | None,
+        product_owner_selection: _CandidateSelectionContra | None,
+        worker_candidates: bool, worker_candidate_plugin_id: str | None,
     ) -> Awaitable[_CandidateSessionCo]: ...
 
 
@@ -2154,11 +2158,14 @@ async def prepare_resume_continuation(
     current_owner_inputs: Sequence[_ActivationOwnerRef],
     writer_factory: object,
     hosted_workspace: object | None,
-    require_selection: Callable[[], object],
+    product_owner_selection: _ResumeProductSelectionT | None,
+    require_selection: Callable[[_ResumeProductSelectionT | None, bool, str | None], object],
     worker_candidates: bool,
     worker_plugin_id: str | None,
     resolve_composition: Callable[[str], _ResumeCompositionT],
-    build_session: _ResumeCandidateBuilder[_WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _SessionT],
+    build_session: _ResumeCandidateBuilder[
+        _WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _ResumeProductSelectionT, _SessionT,
+    ],
     prepare_plugin_state_root: Callable[[_WriterT, str], Path],
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
@@ -2170,7 +2177,8 @@ async def prepare_resume_continuation(
 
     composition_comparison = plan.composition_comparison
     admitted = writer_admission.prepare(
-        manager_type, plan, attempt, require_selection=require_selection,
+        manager_type, plan, attempt,
+        require_selection=partial(require_selection, product_owner_selection, worker_candidates, worker_plugin_id),
         worker_candidates=worker_candidates, worker_plugin_id=worker_plugin_id,
     )
     plugin_parents = admitted.plugin_parents
@@ -2237,6 +2245,9 @@ async def prepare_resume_continuation(
             resume_plugin_parents=plugin_parents,
             resume_worker_parent=admitted.worker_parent,
             resume_effect_owner_ids=admitted.effect_owner_ids,
+            product_owner_selection=product_owner_selection,
+            worker_candidates=worker_candidates,
+            worker_candidate_plugin_id=worker_plugin_id,
         )
         receipt = await prepared._prepare_resume_runtime_graph(
             attempt_id=attempt.attempt_id,
