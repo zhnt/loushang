@@ -269,8 +269,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             or consumer in {
                 Path('src/loushang/coding/hosted/execution_goal.py'),
                 Path('src/loushang/coding/hosted/goal_commands.py'),
-                Path('src/loushang/coding/hosted/goal_recovery.py'),
-                Path('src/loushang/coding/hosted/goal_review.py'),
                 Path('src/loushang/coding/hosted/session_goal.py'),
             }
             or consumer == Path("src/loushang/coding/cli/hosted.py")

@@ -795,6 +795,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "local_auth.py",
         "local.py",
         "_local_peer.py",
+        "app_tunnel_record.py",
         "local_record.py",
         "_local_record_files.py",
         "_local_record_values.py",
