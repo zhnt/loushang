@@ -38,7 +38,6 @@ from .conversation_binding import (
     ExecutionSubmissionKey,
     submit_hosted_conversation_action,
 )
-from .launch import bind_foreground_mux_shell, bind_mux_connection_shell
 from .model import HarnessWindowState, HostedMuxState
 from .projection import project_capabilities
 from .reducer import select_next, select_previous, select_window, set_active_draft
@@ -660,5 +659,8 @@ class HostedMuxShellV1:
         self.screen.bind_editor(Composer(max_undo_depth=16))
         self._settled = True
 
+
+# The launch bindings resolve HostedMuxShellV1 when imported.
+from .launch import bind_foreground_mux_shell, bind_mux_connection_shell  # noqa: E402
 
 __all__ = ["HostedMuxShellV1", "bind_foreground_mux_shell", "bind_mux_connection_shell"]
