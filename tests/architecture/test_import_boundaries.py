@@ -753,6 +753,15 @@ def test_coding_session_uses_harness_runtime_events_as_the_only_internal_stream(
     assert "project_runtime_event_to_session_event" in session_source
 
 
+def _coding_session_inherits_resume_session(coding_source: str) -> bool:
+    return any(
+        "_ResumeContinuationSession[CodingActivationAttemptV1]"
+        in {ast.unparse(base) for base in node.bases}
+        for node in ast.parse(coding_source).body
+        if isinstance(node, ast.ClassDef) and node.name == "AgentSession"
+    )
+
+
 def test_coding_agent_session_delegates_shared_turn_runtime_to_harness() -> None:
     coding_source = Path("src/loushang/coding/session/agent_session.py").read_text(
         encoding="utf-8"
@@ -764,8 +773,7 @@ def test_coding_agent_session_delegates_shared_turn_runtime_to_harness() -> None
     assert "compose_session_runtime" in shared_source
     assert "initialize_composed_session" in shared_source
     assert (
-        "class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):"
-        in coding_source
+        _coding_session_inherits_resume_session(coding_source)
         and "class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):"
         in Path("src/loushang/harness/session/_resume_continuation.py").read_text(
             encoding="utf-8"
@@ -1046,8 +1054,7 @@ def test_session_facade_is_neutral_and_adopted() -> None:
     assert "class AgentSessionAdapterMixin(SessionFacade" in adapter_source
     assert "class AgentProductSession(AgentSessionAdapterMixin):" in product_source
     assert (
-        "class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):"
-        in coding_source
+        _coding_session_inherits_resume_session(coding_source)
         and "class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):"
         in Path("src/loushang/harness/session/_resume_continuation.py").read_text(
             encoding="utf-8"
