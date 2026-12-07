@@ -2566,6 +2566,17 @@ class SessionStartupCustody(
     initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int]
     capability_startup: CatalogCapabilityStartup[_StartupConfigurationT]
+    fenced: FencedCatalogPreparation[
+        _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
+    ]
+    legacy: LegacyCatalogPreparation[_StartupRequestT]
+    prepare_managed: Callable[
+        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
+         _CatalogTranscriptT, BootstrapServices],
+        _ManagedCatalogStartup[
+            _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
+        ] | None,
+    ] = field(repr=False)
     managed: _ManagedCatalogStartup[
         _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
     ] | None = field(default=None, init=False, repr=False)
@@ -2633,11 +2644,10 @@ class SessionStartupCustody(
     def prepare_managed_startup_capabilities(
         self,
         plan_seed: ProductPluginPlanSeed | None,
-        *,
-        legacy: LegacyCatalogPreparation[_StartupRequestT],
     ) -> _CatalogPreparationT | None:
         """Prepare the managed selection with the roots retained by startup custody."""
         self.begin_once(f"{self.product_label} Capability Plugins were already prepared")
+        legacy = self.legacy
         plugin_ids = self.workspace_startup.capabilities.eager
         state_root = self._prepare_capability_roots(plugin_ids, fenced=False)
         revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
@@ -2660,9 +2670,6 @@ class SessionStartupCustody(
         runtime: PackageProductRuntimeBindingV1,
         *,
         base_plugin_id: str,
-        preparation: FencedCatalogPreparation[
-            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-        ],
     ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         if self.base is not None:
@@ -2675,6 +2682,7 @@ class SessionStartupCustody(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
             max_files=self.max_manifest_files, max_total_bytes=self.max_manifest_bytes,
         )
+        preparation = self.fenced
         base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
@@ -3223,9 +3231,6 @@ class SessionStartupCustody(
         workspace_binding: CapabilityBundleProviderBinding,
         *,
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupConfigurationT, _StartupSessionT],
-        fenced: FencedCatalogPreparation[
-            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-        ],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
         generation = deferred.generation
@@ -3237,7 +3242,7 @@ class SessionStartupCustody(
         roots = self.capability_startup
         state_directory = deferred.state_directory
         # Demand uses the selection compiler without its startup Resume parents.
-        prepare_fenced = partial(fenced.prepare_capabilities, resume_parents=None)
+        prepare_fenced = partial(self.fenced.prepare_capabilities, resume_parents=None)
 
         def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
             custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
@@ -3345,13 +3350,6 @@ class SessionStartupCustody(
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupConfigurationT, _StartupSessionT],
-        prepare_managed: Callable[
-            [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object],
-             _CatalogTranscriptT, BootstrapServices],
-            _ManagedCatalogStartup[
-                _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
-            ] | None,
-        ],
         read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
         exact_capability_tools: Mapping[str, tuple[str, ...]],
         approval_resolver: InteractiveApprovalResolver | None,
@@ -3362,10 +3360,6 @@ class SessionStartupCustody(
                       Callable[[str], WorkspaceLeasePort]],
         ],
         blocked_image_placeholder: str,
-        legacy: LegacyCatalogPreparation[_StartupRequestT],
-        fenced: FencedCatalogPreparation[
-            _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
-        ],
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
     ) -> AgentProductConstructionResult[_StartupSessionT, StandardExtensionT]:
         """Construct and publish through this Catalog's original rollback custody."""
@@ -3376,24 +3370,19 @@ class SessionStartupCustody(
         } | {"explicit_system_prompt": session_options["system_prompt"]})
         session_factory = self.bind_catalog_workspace_session(
             workspace_profile=workspace, agent_inputs=agent_inputs,
-            finish=partial(self.install_deferred_workspace_plugin, deferred=deferred, fenced=fenced),
+            finish=partial(self.install_deferred_workspace_plugin, deferred=deferred),
         )
         construct = replace(construction, default_system_prompt=kernel_prompt).construct
         startup = self.workspace_startup
-        self.managed = prepare_managed(startup, self.session_manager, self.services)
+        self.managed = self.prepare_managed(startup, self.session_manager, self.services)
         try:
             prepare_capabilities = (
-                partial(
-                    self.prepare_managed_startup_capabilities, legacy=legacy,
-                )
+                self.prepare_managed_startup_capabilities
                 if self.workspace_startup.capabilities.eager else None
             )
             base_plugin_id = startup.packages.base_plugin_id
             prepare_fenced = (
-                partial(
-                    self.prepare_fenced_catalog, base_plugin_id=base_plugin_id,
-                    preparation=fenced,
-                )
+                partial(self.prepare_fenced_catalog, base_plugin_id=base_plugin_id)
                 if base_plugin_id is not None else None
             )
             selected_plugin_packages = self.selected_base_packages()
@@ -3411,7 +3400,7 @@ class SessionStartupCustody(
                 catalog_authoritative=True,
                 prepare_catalog_bootstrap_projection=partial(
                     self.prepare_legacy_catalog, prepare_capabilities=prepare_capabilities,
-                    open_compatibility=legacy.open_compatibility,
+                    open_compatibility=self.legacy.open_compatibility,
                 ),
                 prepare_package_product_catalog_bootstrap_projection=prepare_fenced,
                 package_product_catalog_failure=(

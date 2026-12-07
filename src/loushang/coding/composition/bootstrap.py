@@ -241,9 +241,6 @@ from loushang.harness.workspace.process.language_server_discovery import (
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.composition.capability_plugins import (
-        CodingCapabilityPluginCompositionRequest,
-    )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
@@ -578,6 +575,47 @@ def _create_agent_session(
             else None
         ),
         clock=coding_plugin_clock,
+        legacy=LegacyCatalogPreparation(
+            default_revision=_PRODUCT_POLICY_REVISION,
+            make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
+                clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
+            ),
+            management_disabled=lambda error: (
+                isinstance(error, CodingCapabilityPluginCompositionError)
+                and error.code == "coding_capability_plugins_management_disabled"
+            ),
+            open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
+                session_plugin_lifecycle_layout(session_manager), workspace_services.settings_manager,
+            ),
+        ),
+        fenced=FencedCatalogPreparation(
+            compile_base=partial(
+                compile_coding_base_product_selection, composition_set=resolved_composition_set,
+                session_id=session_id, host_environment=session_host_environment,
+                **base_contributions,
+            ),
+            compile_standalone_data=partial(
+                compile_coding_external_data_product_selection,
+                composition_set=resolved_composition_set, session_id=session_id,
+            ),
+            extend_base_data=extend_coding_base_product_data_resources,
+            prepare_capabilities=partial(
+                package_catalog._prepare_fenced_capabilities,
+                session_id=session_id, clock=coding_plugin_clock,
+                resume_parents=resume.plugin_parents if resume is not None else None,
+                complete=lambda base, preparation: (base, preparation),
+            ),
+            require_capabilities=resume is not None and resume.plugin_parents is not None,
+        ),
+        prepare_managed=partial(
+            prepare_managed_plugins,
+            prepare_primary=partial(
+                prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
+                session_id=session_id, host_environment=session_host_environment,
+                **base_contributions,
+            ),
+            clock=coding_plugin_clock,
+        ),
         capability_startup=CatalogCapabilityStartup(
             persistent_root=partial(
                 _coding_capability_plugin_state_root, session_manager, session_id=session_id,
@@ -595,40 +633,6 @@ def _create_agent_session(
                 session_plugin_lifecycle_layout(session_manager), runtime, session_id=session_id,
             ),
         ),
-    )
-
-    legacy_catalog: LegacyCatalogPreparation[CodingCapabilityPluginCompositionRequest] = LegacyCatalogPreparation(
-        default_revision=_PRODUCT_POLICY_REVISION,
-        make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
-            clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
-        ),
-        management_disabled=lambda error: (
-            isinstance(error, CodingCapabilityPluginCompositionError)
-            and error.code == "coding_capability_plugins_management_disabled"
-        ),
-        open_compatibility=lambda: bind_coding_plugin_enablement_compatibility(
-            session_plugin_lifecycle_layout(session_manager), workspace_services.settings_manager,
-        ),
-    )
-
-    fenced_catalog = FencedCatalogPreparation(
-        compile_base=partial(
-            compile_coding_base_product_selection, composition_set=resolved_composition_set,
-            session_id=session_id, host_environment=session_host_environment,
-            **base_contributions,
-        ),
-        compile_standalone_data=partial(
-            compile_coding_external_data_product_selection,
-            composition_set=resolved_composition_set, session_id=session_id,
-        ),
-        extend_base_data=extend_coding_base_product_data_resources,
-        prepare_capabilities=partial(
-            package_catalog._prepare_fenced_capabilities,
-            session_id=session_id, clock=coding_plugin_clock,
-            resume_parents=resume.plugin_parents if resume is not None else None,
-            complete=lambda base, preparation: (base, preparation),
-        ),
-        require_capabilities=resume is not None and resume.plugin_parents is not None,
     )
 
     def load_worker_preparer() -> _OrdinaryWorkerPreparer[
@@ -708,18 +712,7 @@ def _create_agent_session(
             tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
         ),
         load_subagents=load_subagent_bindings,
-        prepare_managed=partial(
-            prepare_managed_plugins,
-            prepare_primary=partial(
-                prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
-                session_id=session_id, host_environment=session_host_environment,
-                **base_contributions,
-            ),
-            clock=coding_plugin_clock,
-        ),
         blocked_image_placeholder="Image reading is disabled.",
-        legacy=legacy_catalog,
-        fenced=fenced_catalog,
         read_failure_custodian=coding_capability_plugin_failure_custodian,
     )
     return result.session
