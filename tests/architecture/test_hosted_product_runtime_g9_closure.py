@@ -751,6 +751,10 @@ def test_g9_2_evidence_manifest_and_platform_gates_are_exact() -> None:
 
 def test_g9_guard_is_part_of_the_apphost_quality_gate() -> None:
     makefile = _read(Path("Makefile"))
+    check_apphost = makefile.split("\ncheck-apphost: ", 1)[1].split("\n\n", 1)[0]
     assert "tests/architecture/test_hosted_product_runtime_g9_closure.py" in makefile
-    assert "check-apphost: lint-apphost typecheck-apphost test-apphost" in makefile
+    assert check_apphost.startswith("lint-apphost typecheck-apphost")
+    assert "$(PYTEST_RUNNER)" in check_apphost
+    assert "$(APPHOST_TARGETED_TEST_PATHS)" in check_apphost
+    assert "HOSTED-PRODUCT-G9-LINUX" in check_apphost
     assert "test-hosted-product-g9-linux-evidence" in makefile

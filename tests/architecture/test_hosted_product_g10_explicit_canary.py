@@ -226,4 +226,8 @@ def test_g10_implementation_status_and_gate_are_reconciled() -> None:
         assert "tests/coding/test_apphost_canary.py" in source
         assert "tests/coding/test_cli_apphost.py" in source
         assert "test_hosted_product_g10_explicit_canary.py" in source
-        assert "hosted-product-g10-evidence-manifest.json" in source
+    check_apphost = makefile.split("\ncheck-apphost: ", 1)[1].split("\n\n", 1)[0]
+    assert "$(verify_hosted_product_g10)" in check_apphost
+    assert "apphost/$(2)-evidence-manifest.json" in makefile
+    assert "$(call verify_hosted_product_report,hosted-product-g10-linux,hosted-product-g10,HOSTED-PRODUCT-G10-LINUX)" in makefile
+    assert "hosted-product-g10-evidence-manifest.json" in workflow
