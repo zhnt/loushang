@@ -152,6 +152,7 @@ from loushang.harness.session.bootstrap_utils import (
 )
 from loushang.harness.session.composition_evidence import (
     WorkspaceCapabilityStartup,
+    _CompositionSetPlanRecord,
     select_workspace_capability_startup,
 )
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
@@ -2150,6 +2151,23 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         )
 
 
+_StartupCompositionT = TypeVar("_StartupCompositionT", bound=_CompositionSetPlanRecord[Any, Any])
+_StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationProfile)
+
+
+@dataclass(frozen=True, slots=True)
+class AdmittedWorkspaceStartup(
+    Generic[_CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT],
+):
+    packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
+    composition: _StartupCompositionT
+    invocation: _StartupInvocationT | None
+    services: BootstrapServices
+    host: HostEnvironment
+    no_tools: NoToolsMode | None
+    kernel_prompt: str
+
+
 @dataclass(frozen=True, slots=True)
 class PackageStartupProfile(Generic[_CatalogPolicyT]):
     """Admit the Package route and its authority before reading Plugin inputs."""
@@ -2162,7 +2180,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
     legacy_conflict: Callable[[], Exception]
 
     @staticmethod
-    def require_catalog_request_shape(request: object) -> None:
+    def _require_catalog_request_shape(request: object) -> None:
         """Refuse peer assembly objects before reading any startup inputs."""
         if request is None:
             return
@@ -2173,7 +2191,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         if not isinstance(request, ProductCompositionAssemblyRequest):
             raise TypeError("initial Resource Catalog Product composition assembly is invalid")
 
-    def require_catalog_request_policy(
+    def _require_catalog_request_policy(
         self,
         request: ProductCompositionAssemblyRequest | None,
         *,
@@ -2196,38 +2214,56 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
             raise ValueError("Custom Product composition requires the standard Resource policy")
 
     def select(
-        self, *,
+        self,
+        transcript: _CatalogStartupSession,
+        *,
+        choose_workspace: Callable[[], tuple[_StartupCompositionT, BootstrapServices]],
+        source_policy: Callable[[], _CatalogPolicyT],
+        invocation_profile: Callable[[], _StartupInvocationT | None],
+        resolve_kernel_prompt: Callable[[_StartupCompositionT], str],
+        detect_host: Callable[[], HostEnvironment],
+        product_label: str,
+        empty_set_id: str,
+        standard_set_id: str,
+        workspace_writable: bool,
         factory: PackageProductRuntimeFactoryPort | None,
-        source_policy: _CatalogPolicyT,
-        empty_composition: bool,
-        standard_composition: bool,
-        requested_plugins: Collection[str],
         worker_plugin_id: str | None,
         worker_query_tool: bool,
         platform: str,
-        architecture: str,
-        no_tools: NoToolsMode | None,
-        transcript: _WorkerStartupTranscript,
+        no_tools: NoToolsMode | bool | None,
         legacy_materializer: _MaterializerT | None,
         custom_composition: ProductCompositionAssemblyRequest | None,
         delegated_profile: DelegatedExecutionProfile | None,
         allowed_tools: Sequence[str] | ToolSelection | None,
         approval: InteractiveApprovalResolver | None,
-        read_settings: Callable[[], SettingsManager],
-    ) -> PackageStartupSelection[_CatalogPolicyT, _MaterializerT]:
-        requested_plugins = frozenset(requested_plugins)
-        if factory is not None and empty_composition and source_policy == self.standard_catalog:
-            source_policy = self.empty_product_catalog
+    ) -> AdmittedWorkspaceStartup[
+        _CatalogPolicyT, _MaterializerT, _StartupCompositionT, _StartupInvocationT,
+    ]:
+        """Resolve the workspace and admit the Package route before Plugin preparation."""
+        self._require_catalog_request_shape(custom_composition)
+        policy = source_policy()
+        tools_mode = normalize_no_tools(no_tools)
+        composition, services = choose_workspace()
+        invocation = invocation_profile()
+        self._require_catalog_request_policy(
+            custom_composition, source_policy=policy, composition_set_id=composition.set_id,
+            workspace_writable=workspace_writable, invocation=invocation, product_label=product_label,
+        )
+        kernel_prompt = resolve_kernel_prompt(composition)
+        host = detect_host()
+        requested_plugins = frozenset(request.plugin_id for request in composition.plugin_requests)
+        if factory is not None and composition.set_id == empty_set_id and policy == self.standard_catalog:
+            policy = self.empty_product_catalog
         with_base = factory is not None and self.base_plugin_id in requested_plugins
         worker = _OrdinaryWorkerStartup.admit(
             plugin_id=worker_plugin_id, query_tool=worker_query_tool,
-            platform=platform, architecture=architecture, standard_composition=standard_composition,
-            no_tools=no_tools, product_base_requested=with_base, factory=factory,
+            platform=platform, architecture=host.architecture,
+            standard_composition=composition.set_id == standard_set_id, no_tools=tools_mode, product_base_requested=with_base, factory=factory,
             allowed_factory_types=self.worker_factories, transcript=transcript,
             failure=self.worker_failure,
         )
-        use_standard_catalog = source_policy == self.standard_catalog
-        include_package_resources = source_policy.include_package_resources
+        use_standard_catalog = policy == self.standard_catalog
+        include_package_resources = policy.include_package_resources
         if factory is not None and (
             custom_composition is not None
             or legacy_materializer is not None
@@ -2236,15 +2272,18 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         ):
             raise self.legacy_conflict()
         require_delegated_startup_authority(delegated_profile, allowed_tools, approval)
-        settings = read_settings().get_settings()
+        settings = services.settings_manager.get_settings()
         legacy_disabled: frozenset[str] = frozenset()
         if factory is None:
             legacy_disabled = frozenset(getattr(settings, "disabled_plugins", ()))
         elif settings.package_roots or settings.plugin_sources:
             raise self.legacy_conflict()
-        return PackageStartupSelection(
-            source_policy, requested_plugins, self.base_plugin_id if with_base else None,
+        packages = PackageStartupSelection(
+            policy, requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
+        )
+        return AdmittedWorkspaceStartup(
+            packages, composition, invocation, services, host, tools_mode, kernel_prompt,
         )
 
 
@@ -2408,7 +2447,7 @@ class FencedCatalogPreparation(
     private_cleanup_label: str
 
 
-class _CatalogStartupSession(_ManagedStartupSession, Protocol):
+class _CatalogStartupSession(_ManagedStartupSession, _WorkerStartupTranscript, Protocol):
     @property
     def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
 

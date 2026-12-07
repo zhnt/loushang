@@ -176,7 +176,6 @@ from loushang.harness.session import (
     CwdBoundServicesAudit,
     build_standard_agent_session_result,
     create_standard_agent_bootstrap_services,
-    normalize_no_tools,
     project_root_from_settings_base,
 )
 from loushang.harness.session import (
@@ -467,59 +466,38 @@ def _create_agent_session(
         session_manager, resume,
         worker_selected=worker_candidate_plugin_id is not None,
     )
-    _PACKAGE_STARTUP.require_catalog_request_shape(
-        initial_resource_catalog_product_composition_assembly,
-    )
-    resource_catalog_source_policy = canonical_coding_resource_catalog_source_policy(
-        resource_catalog_source_policy
-    )
-    session_no_tools_mode = normalize_no_tools(no_tools)
-    resolved_composition_set, workspace_services = _COMPOSITION_STARTUP.prepare_workspace_startup_choice(
-        session_manager, lambda: _canonical_coding_composition_set(composition_set),
-        explicit=composition_set_explicit,
-        resolve=resolve_coding_composition_set,
-        services=services,
-        load_services=create_services,
-        infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
-        settings_changed=(
-            "Coding composition settings changed before Session startup; "
-            "retry with the current settings"
+    admission = _PACKAGE_STARTUP.select(
+        session_manager,
+        choose_workspace=partial(
+            _COMPOSITION_STARTUP.prepare_workspace_startup_choice,
+            session_manager, lambda: _canonical_coding_composition_set(composition_set),
+            explicit=composition_set_explicit, resolve=resolve_coding_composition_set,
+            services=services, load_services=create_services,
+            infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
+            settings_changed=(
+                "Coding composition settings changed before Session startup; "
+                "retry with the current settings"
+            ),
+            bind=lambda plan: session_manager.bind_new_composition_plan(plan),
+            require_resume=None if resume is None else partial(resume.require, session_manager),
         ),
-        bind=lambda plan: session_manager.bind_new_composition_plan(plan),
-        require_resume=(
-            partial(_resume_bootstrap_admission.require, session_manager)
-            if _resume_bootstrap_admission is not None else None
+        source_policy=lambda: canonical_coding_resource_catalog_source_policy(resource_catalog_source_policy),
+        invocation_profile=(
+            lambda: canonical_coding_agent_invocation_product_profile(invocation_product_profile)
+            if invocation_product_profile is not None else None
         ),
-    )
-    resolved_invocation_profile = (
-        canonical_coding_agent_invocation_product_profile(invocation_product_profile)
-        if invocation_product_profile is not None
-        else None
-    )
-    _PACKAGE_STARTUP.require_catalog_request_policy(
-        initial_resource_catalog_product_composition_assembly,
-        source_policy=resource_catalog_source_policy,
-        composition_set_id=resolved_composition_set.set_id,
-        workspace_writable=sandbox_workspace_writable,
-        invocation=resolved_invocation_profile,
-        product_label="Coding",
-    )
-    coding_kernel_prompt = _resolve_coding_kernel_prompt(resolved_composition_set)
-    session_host_environment = LocalHostEnvironmentProbe().detect()
-    package_startup = _PACKAGE_STARTUP.select(
-        factory=package_product_runtime_factory, source_policy=resource_catalog_source_policy,
-        empty_composition=resolved_composition_set.set_id == "coding-minimal",
-        requested_plugins=tuple(item.plugin_id for item in resolved_composition_set.plugin_requests),
+        resolve_kernel_prompt=_resolve_coding_kernel_prompt,
+        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
+        product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
+        workspace_writable=sandbox_workspace_writable, factory=package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
-        platform=sys.platform, architecture=session_host_environment.architecture,
-        standard_composition=resolved_composition_set.set_id == "coding-standard",
-        no_tools=session_no_tools_mode, transcript=session_manager,
-        legacy_materializer=package_materializer,
+        platform=sys.platform, no_tools=no_tools, legacy_materializer=package_materializer,
         custom_composition=initial_resource_catalog_product_composition_assembly,
-        delegated_profile=delegated_execution_profile,
-        allowed_tools=allowed_tool_names, approval=approval_resolver,
-        read_settings=lambda: workspace_services.settings_manager,
+        delegated_profile=delegated_execution_profile, allowed_tools=allowed_tool_names, approval=approval_resolver,
     )
+    resolved_composition_set, workspace_services = admission.composition, admission.services
+    resolved_invocation_profile = admission.invocation
+    session_host_environment, session_no_tools_mode = admission.host, admission.no_tools
     lsp_mode = coding_capability_mount_mode(
         workspace_services.settings_manager,
         CODING_LSP_CAPABILITY,
@@ -548,7 +526,7 @@ def _create_agent_session(
             coding_multiagent_system_prompt, host_environment=session_host_environment,
         )
 
-    startup = package_startup.prepare_workspace(
+    startup = admission.packages.prepare_workspace(
         session_manager,
         read_startup=historical_startup_composition_record,
         modes={"coding.lsp.default": lsp_mode, "coding.arch.default": arch_mode},
@@ -600,7 +578,7 @@ def _create_agent_session(
         include_configured=(
             resolved_invocation_profile.include_configured_resource_plugins
             if resolved_invocation_profile is not None
-            else package_startup.source_policy.include_package_resources
+            else admission.packages.source_policy.include_package_resources
         ),
         clock=coding_plugin_clock,
         capability_roots=CapabilityStartupRoots(
@@ -722,7 +700,7 @@ def _create_agent_session(
 
     result = initial_catalog.construct_startup(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
-        kernel_prompt=coding_kernel_prompt,
+        kernel_prompt=admission.kernel_prompt,
         session_options=session_options,
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
