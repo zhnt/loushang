@@ -91,6 +91,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PackageRepairActionV1,
+    PackageRepairResultV1,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -104,6 +105,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.resume_effects import _NativeOwnerT
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -1663,13 +1665,20 @@ class FencedPackageRepairClient(
     _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
+    _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
+    _runtime_protocol_epoch: ClassVar[int]
 
     @property
     def _result_type(self) -> type[_RepairResultT]:
         raise NotImplementedError
 
     def _open_repair_application(self) -> FencedOrdinaryProductApplication[Any]:
-        raise NotImplementedError
+        return self._open_application(
+            self.layout,
+            workspace=self.workspace,
+            runtime_version=self.runtime_version,
+            runtime_protocol_epoch=self._runtime_protocol_epoch,
+        )
 
     @classmethod
     def _workspace_change_error(cls) -> RuntimeError:
@@ -1702,6 +1711,23 @@ class FencedPackageRepairClient(
                 product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,
                 result_factory=self._result_type,
             )
+
+
+class CodingPackageRepairError(RuntimeError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class CodingPackageRepairResultV1(PackageRepairResultV1):
+    """Package repair evidence exposed by the Coding management SDK."""
+
+
+for _repair_sdk_record in (CodingPackageRepairError, CodingPackageRepairResultV1):
+    _restore_identity(
+        _repair_sdk_record, __name__, "loushang.coding.package_product_repair", set(),
+    )
 
 
 def repair_ordinary_product_runtime_leases(
