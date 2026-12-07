@@ -122,7 +122,7 @@ from loushang.coding.package.product_worker_opt_in_owner import (
     CodingWorkerProductOptInOwner,
 )
 from loushang.coding.package.product_worker_ordinary_bootstrap import (
-    prepare_coding_product_worker_ordinary_binding,
+    _ORDINARY_WORKER,
 )
 from loushang.coding.package.product_worker_payload import (
     CodingWorkerPayloadDebtPlanV1,
@@ -3807,7 +3807,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     assert ordinary_transcript is not None
                     ordinary_worker_now = [150]
                     selected_ordinary_binding = (
-                        prepare_coding_product_worker_ordinary_binding(
+                        _ORDINARY_WORKER.prepare(
                             product_owner=product,
                             runtime=runtime,
                             session_manager=ordinary_session_manager,
