@@ -289,6 +289,19 @@ class SdkModuleFacade:
     postponed_annotations: bool = False
 
     @classmethod
+    def from_owner(
+        cls, docstring: str, owner: str, names: _FacadeNames,
+        *, compatibility_names: _FacadeNames = (),
+        exports: tuple[str, ...] | None = None, postponed_annotations: bool = False,
+    ) -> SdkModuleFacade:
+        if compatibility_names and exports is None:
+            return cls.with_compatibility_imports(
+                docstring, ((owner, names, compatibility_names),),
+                postponed_annotations=postponed_annotations,
+            )
+        return cls(docstring, ((owner, names + compatibility_names),), exports, postponed_annotations)
+
+    @classmethod
     def with_compatibility_imports(
         cls,
         docstring: str | None,
@@ -412,19 +425,27 @@ def install_sdk_module_imports(
     package: str,
     *,
     aliases: Mapping[str, str],
-    legacy_identities: Mapping[str, str],
+    legacy_identities: Mapping[str, str] | None = None,
+    source_aliases: Mapping[str, str] | None = None,
     bootstrap_marker: str,
     facades: Mapping[str, SdkModuleFacade] | None = None,
 ) -> SdkModuleImports:
-    """Install the compatibility finder in front of the implementation finders."""
+    """Install the finder, deriving legacy identities before applying source aliases.
+
+    A source alias is a supported import spelling that must not change the
+    canonical object's legacy module identity.
+    """
 
     for finder in sys.meta_path:
         if isinstance(finder, SdkModuleImports) and finder.package == package:
             return finder
     finder = SdkModuleImports(
         package,
-        aliases=aliases,
-        legacy_identities=legacy_identities,
+        aliases=aliases if source_aliases is None else {**aliases, **source_aliases},
+        legacy_identities=(
+            {canonical: legacy for legacy, canonical in aliases.items()}
+            if legacy_identities is None else legacy_identities
+        ),
         bootstrap_marker=bootstrap_marker,
         facades=facades,
     )

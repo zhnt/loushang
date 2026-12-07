@@ -26,17 +26,15 @@ _ROUTES = {
         f"loushang.coding.{old}": f"loushang.coding.plugin_manager.{new}"
         for old, new in _MANAGER_NAMES.items()
     },
+    **_CURRENT_OWNERS,
 }
-_ROUTES.update(_CURRENT_OWNERS)
-_LEGACY = {canonical: legacy for legacy, canonical in _ROUTES.items()}
-_ROUTES.update(_SOURCE_ALIASES)
 
 
 def install() -> SdkModuleImports:
     return install_sdk_module_imports(
         "loushang.coding",
         aliases=_ROUTES,
-        legacy_identities=_LEGACY,
+        source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
