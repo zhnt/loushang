@@ -14,11 +14,11 @@ from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast
 
+from loushang.appserver.app_tunnel_record import read_app_tunnel_record
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
-    read_app_tunnel_record,
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
