@@ -11,9 +11,12 @@ _PRIVATE_DATA_RECORDS = 'loushang.harness.plugin_management._arch_private_data_r
 
 def _from_owner(
     docstring: str, owner: str, names: tuple[str | tuple[str, str], ...],
-    *, exports: tuple[str, ...] | None = None, postponed_annotations: bool = False,
+    *, compatibility_names: tuple[str | tuple[str, str], ...] = (),
+    exports: tuple[str, ...] | None = None, postponed_annotations: bool = False,
 ) -> SdkModuleFacade:
-    return SdkModuleFacade(docstring, ((owner, names),), exports, postponed_annotations)
+    if compatibility_names and exports is None:
+        exports = tuple(name if isinstance(name, str) else name[1] for name in names)
+    return SdkModuleFacade(docstring, ((owner, names + compatibility_names),), exports, postponed_annotations)
 
 
 PACKAGE_FACADES = {
@@ -83,15 +86,12 @@ PACKAGE_FACADES = {
             'CodingWindowsWorkerHistorySourceFileV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
             'CodingWindowsWorkerHistorySettlementReviewV1', 'CodingWindowsWorkerHistorySemanticReadV1',
             'capture_coding_windows_worker_history_sources', 'read_coding_windows_worker_history_semantics',
-            'review_coding_windows_worker_settled_history_sources', 'CodingWindowsWorkerOfflineRecoverySnapshotV1',
+            'review_coding_windows_worker_settled_history_sources',
+        ),
+        compatibility_names=(
+            'CodingWindowsWorkerOfflineRecoverySnapshotV1',
             'CodingWindowsWorkerGcHistoryAuthority', 'WINDOWS_WORKER_BASE_STAGE_NAMES',
             '_HISTORY_INVENTORY', '_HISTORY_SOURCES', 'bind_windows_worker_history_sources',
-        ),
-        exports=(
-            'CodingWindowsWorkerHistorySourceFileV1', 'CodingWindowsWorkerHistorySourceSnapshotV1',
-            'CodingWindowsWorkerHistorySettlementReviewV1', 'CodingWindowsWorkerHistorySemanticReadV1',
-            'capture_coding_windows_worker_history_sources', 'read_coding_windows_worker_history_semantics',
-            'review_coding_windows_worker_settled_history_sources',
         ),
     ),
     'product_worker_windows_checkpoint': _from_owner(
@@ -166,19 +166,14 @@ PACKAGE_FACADES = {
             'read_coding_product_worker_history_checkpoints_under_gc_guard',
             'read_coding_worker_checkpoint_writer_fence',
             'repair_coding_product_worker_history_checkpoint_append',
-            'rollback_coding_product_worker_history_checkpoint_tail', '_PRODUCT_CHECKPOINTS',
+            'rollback_coding_product_worker_history_checkpoint_tail',
+        ),
+        compatibility_names=(
+            '_PRODUCT_CHECKPOINTS',
             'PosixProductWorkerCheckpoints', '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
             'CheckpointCommands', ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
             'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
             '_history_proof_bindings',
-        ),
-        exports=(
-            'CodingWorkerHistoryCheckpointError', 'CodingWorkerHistoryCheckpointV1',
-            'publish_coding_product_worker_history_checkpoint',
-            'read_coding_product_worker_history_checkpoints_under_gc_guard',
-            'read_coding_worker_checkpoint_writer_fence',
-            'repair_coding_product_worker_history_checkpoint_append',
-            'rollback_coding_product_worker_history_checkpoint_tail',
         ),
         postponed_annotations=True,
     ),
@@ -237,14 +232,10 @@ PACKAGE_FACADES = {
             'CodingArchPrivateDataBackupExpiryEventV1',
             'CodingArchPrivateDataBackupExpiryJournal',
             'CodingArchPrivateDataBackupExpiryReceiptV1',
+        ),
+        compatibility_names=(
             'CodingArchPrivateDataBackupExpiryPlanV1',
             'CodingArchPrivateDataTargetSnapshotV1',
-        ),
-        exports=(
-            'CodingArchPrivateDataBackupExpiryConfirmationV1',
-            'CodingArchPrivateDataBackupExpiryEventV1',
-            'CodingArchPrivateDataBackupExpiryJournal',
-            'CodingArchPrivateDataBackupExpiryReceiptV1',
         ),
         postponed_annotations=True,
     ),
