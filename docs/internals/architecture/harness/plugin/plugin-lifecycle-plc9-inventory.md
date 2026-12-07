@@ -794,8 +794,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 172 occurrences and 153 effect/capability rows
-with 173 occurrences. The executable
+119 ingress/declaration rows with 172 occurrences and 148 effect/capability rows
+with 168 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -965,7 +965,6 @@ Worker primitives, without enabling a new execution path.
 <!-- plc9b-effect-inventory:start -->
 ```text
 src/loushang/coding/composition/base_plugin.py::<module>::CodingPackageMaterializer = 2
-src/loushang/coding/composition/base_plugin.py::prepare_coding_base_plugin_assembly::CodingPackageMaterializer = 1
 src/loushang/coding/composition/base_plugin.py::prepare_managed_coding_base_plugin_assembly::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/composition/bootstrap.py::_create_agent_session::CodingPackageMaterializer = 2
@@ -980,8 +979,6 @@ src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
 src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 2
 src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins::CodingPackageMaterializer = 3
-src/loushang/coding/composition/managed_plugin_preparation.py::prepare_managed_plugins.prepare_capability::CodingPackageMaterializer = 1
-src/loushang/coding/composition/package_catalog.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
@@ -1115,7 +1112,6 @@ src/loushang/harness/session/product_composition_assembly.py::<module>::PackageM
 src/loushang/harness/session/product_composition_assembly.py::CapabilityWorkspacePlanPolicy.prepare_managed::PackageMaterializer = 1
 src/loushang/harness/session/product_composition_assembly.py::ProductBasePluginPolicy::PackageMaterializer = 1
 src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_managed_base::PackageMaterializer = 1
-src/loushang/harness/session/product_composition_assembly.py::_PreparedBasePluginComposition.prepare_published_base::PackageMaterializer = 1
 ```
 <!-- plc9b-effect-inventory:end -->
 

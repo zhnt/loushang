@@ -430,7 +430,8 @@ def test_plc9a23_activates_one_product_aggregate_before_standard_bootstrap() -> 
         in (coding)
     )
     assert "product_id=CODING_PRODUCT_ID" in coding
-    assert "package_product_runtime_factory=package_product_runtime_factory" in coding
+    startup = _function_source(CONSTRUCTION, "SessionStartupCustody.construct_startup")
+    assert "package_product_runtime_factory=startup.packages.factory" in startup
 
 
 def test_plc9a2_does_not_widen_the_public_author_sdk() -> None:

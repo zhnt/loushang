@@ -380,11 +380,8 @@ def bind_posix_candidate_actions(
     Callable[[CodingPluginLifecycleStateLayout, str], dict[str, object]],
 ]:
     """Use one operator for offline recovery, native release and read-only status."""
-    from loushang.harness.package_product._application_runtime import (
-        open_fenced_product_worker_reader,
-    )
-    from loushang.harness.package_product._coding_package_layout import (
-        CodingPluginLifecycleStateLayout,
+    from loushang.harness.package_product._coding_product_state import (
+        open_coding_product_worker_status_reader,
     )
     from loushang.harness.package_product._coding_worker_installed_native import (
         _PRODUCT_NATIVE_RELEASE,
@@ -392,7 +389,6 @@ def bind_posix_candidate_actions(
     from loushang.harness.package_product._coding_worker_native_approval import (
         CodingWorkerNativeApprovalJournal,
     )
-    from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
     execute = operator.bind_product_actions(
         opt_in_owner=opt_in_owner,
@@ -410,8 +406,7 @@ def bind_posix_candidate_actions(
     observe_status = partial(
         operator.observe_candidate_status,
         open_read=partial(
-            open_fenced_product_worker_reader, layout_type=CodingPluginLifecycleStateLayout,
-            source_catalogs=source_catalogs, journal=CodingWorkerOptInJournal,
+            open_coding_product_worker_status_reader, source_catalogs=source_catalogs,
         ),
     )
     return execute, observe_status
