@@ -13,11 +13,11 @@ from loushang.coding.resume.activation_attempt import (
     prepare_coding_activation_attempt_record,
 )
 from loushang.coding.resume.binding import project_coding_runtime_binding_path
-from loushang.coding.session.manager import (
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")
 
@@ -31,8 +31,8 @@ def test_resume_runtime_prepares_only_for_a_definite_owned_intent(tmp_path, monk
 
     async def scenario():
         (tmp_path / "sessions").mkdir(mode=0o700)
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = await manager_type.new_with_composition(
             session_dir=tmp_path / "sessions", cwd=str(tmp_path),
             composition_set="coding-minimal", defer_materialization=False,

@@ -2,14 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from threading import Event
 from typing import Self
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE,
     CODING_CAPABILITY_PROFILE_METADATA_KEY,
-    CODING_PRODUCT_ID,
     CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import (
@@ -65,7 +63,6 @@ from loushang.harness.transcript._coding_resume_projection import _RESUME_RECORD
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
 )
-from loushang.harness.transcript.session_factory import SessionFileFactory
 
 _RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
 
@@ -224,40 +221,8 @@ class SessionManager(
         _COMPOSITION_STARTUP.mark_prepared(self)
 
 
-def _create_owned_session_factory(
-    *,
-    store_state_root: Path | None = None,
-    enroll_legacy_shared_store: bool = False,
-    store_root_observed: Event | None = None,
-    session_file_factory: SessionFileFactory | None = None,
-) -> AgentTranscriptSessionFactory[
-    ResolvedRuntimeProfile,
-    RuntimeProfileBinding,
-]:
-    """Create an application-owned factory; never replace the legacy singleton."""
-    return _FACTORY._for_layout(
-        owned_product_id=CODING_PRODUCT_ID,
-        session_file_factory=session_file_factory,
-        store_state_root=store_state_root,
-        store_root_observed=store_root_observed,
-        enroll_legacy_shared_store=enroll_legacy_shared_store,
-    )
-
-
-def _bind_owned_session_manager(
-    factory: AgentTranscriptSessionFactory[
-        ResolvedRuntimeProfile, RuntimeProfileBinding
-    ],
-) -> type[SessionManager]:
-    """Reference the runtime's factory, with non-mutating disk preview loaders."""
-    return SessionManager._bind_application_session_type(factory, template=_FACTORY)
-
-
 __all__ = ["SessionManager"]
 
 
-# Component entry names borrow the existing operations and retain old identities.
-CODING_SESSION_TRANSCRIPT_LIFECYCLE = _LIFECYCLE
+# Hosted catalogs reuse the original transcript template.
 CODING_SESSION_TRANSCRIPT_FACTORY = _FACTORY
-coding_session_header_metadata = _coding_header_metadata
-bind_owned_coding_session_manager = _bind_owned_session_manager

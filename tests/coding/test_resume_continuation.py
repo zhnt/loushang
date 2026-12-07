@@ -28,17 +28,17 @@ from loushang.coding.resume.permission_confirmation import (
     coding_resume_permission_request,
 )
 from loushang.coding.session.agent_session import AgentSession
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.session.prompt_controller import PromptController
 from loushang.harness.session.request_evidence import RESOURCE_EVIDENCE_METADATA_KEY
 from loushang.harness.transcript import user_message_text
 from loushang.harness.transcript.jsonl_file import load_agent_transcript_file
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Resume Writer")
 
@@ -64,8 +64,8 @@ def test_canonical_resume_continuation_uses_original_owners_in_order(tmp_path, m
             original_leaf_id=plan.selected_leaf_id, ancestry_digest=plan.ancestry_digest,
             plan_fingerprint=plan.plan_id, epoch_fingerprint="a" * 64, subject_digest="b" * 64,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         application_selection = CodingFencedProductApplicationSelection() if mode in {
             "published_application_owner", "application_owner_revoked",
         } else None

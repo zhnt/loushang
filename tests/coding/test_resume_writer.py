@@ -24,13 +24,13 @@ from loushang.coding.resume.binding import (
     validate_coding_runtime_binding_record,
 )
 from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.transcript.jsonl_file import write_agent_transcript_export
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 
 def test_resume_writer_uses_the_verified_selected_branch_without_rewriting_history(tmp_path):
@@ -50,8 +50,8 @@ def test_resume_writer_uses_the_verified_selected_branch_without_rewriting_histo
         plan = build_session_activation_plan(
             history, resolve_coding_composition_set("coding-standard"), workspace_root=tmp_path,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         try:
             manager = await manager_type._load_resume_writer(path, plan=plan, current_owner_inputs=())
@@ -119,8 +119,8 @@ def test_resume_writer_retains_legacy_id_header_and_original_exclusive_owner(tmp
             history, resolve_coding_composition_set("coding-standard"), workspace_root=tmp_path,
         )
         assert plan.composition_comparison.status == "legacy_unknown"
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         resumed = None
         try:
             resumed = await manager_type._load_resume_writer(path, plan=plan, current_owner_inputs=())
@@ -197,8 +197,8 @@ def test_resume_writer_discards_changed_source_and_releases_original_preparation
         history = read_coding_resume_snapshot(path, max_bytes=1024 * 1024)
         current = resolve_coding_composition_set("coding-standard")
         plan = build_session_activation_plan(history, current, workspace_root=tmp_path)
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         construct = factory._construct_owned
 
         async def change_before_acquisition(*args, **kwargs):
