@@ -604,7 +604,7 @@ async def _read_cold_goal_work_sources(
     session_id: str,
     goal_id: str,
     reader: TranscriptSourceReader,
-    supported_headers: Callable[[], Sequence[GoalHeader]],
+    supported_policy_ids: Callable[[], Sequence[str]],
     selection_decoder: Callable[[], Callable[..., object]],
     binding_namespace: str,
 ) -> tuple[GoalWorkSourceView, ...]:
@@ -616,6 +616,10 @@ async def _read_cold_goal_work_sources(
         new_read_only_store=lambda directory, header: GoalJournal(directory, header, read_only=True),
         session_directory=data_root.resolve() / "sessions",
     )
+
+    def supported_headers() -> tuple[GoalHeader, ...]:
+        return tuple(GoalHeader(session_id, session_id, policy) for policy in supported_policy_ids())
+
     with _read_cold_goal_history(
         store, supported_headers=supported_headers, cleanup_error_factory=GoalWorkSourceCleanupError,
     ) as history:
