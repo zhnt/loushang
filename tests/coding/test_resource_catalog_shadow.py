@@ -16,7 +16,6 @@ from loushang.agent import synthetic_model_transport
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, Usage
-from loushang.coding.composition.base_plugin import prepare_coding_base_plugin_assembly
 from loushang.coding.composition.bootstrap import (
     _create_agent_session,
     create_agent_session,
@@ -34,7 +33,6 @@ from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
 from loushang.coding.resources.runtime import (
-    CodingPackageMaterializer,
     CodingResourceLoader,
 )
 from loushang.coding.session.manager import SessionManager
@@ -115,6 +113,7 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.tools.skill_actions import ManagedSkillActionBinding
 from loushang.plugin import skill_action
+from tests.coding.test_default_base_plugin_package import prepare_base_package
 
 _CODING_BASE_SHADOW_ROOT = (
     Path(__file__).parent.parent
@@ -188,13 +187,10 @@ def test_supplied_product_owner_boundary_mismatch_fails_closed(
     policy_change: dict[str, object],
     reason: str,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="owner-boundary",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -231,19 +227,16 @@ def test_supplied_product_owner_boundary_mismatch_fails_closed(
 
         assert captured.value.reasons == (reason,)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def test_duplicate_product_owner_pair_across_products_is_rejected(
     tmp_path: Path,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="duplicate-owner",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -276,19 +269,16 @@ def test_duplicate_product_owner_pair_across_products_is_rejected(
 
         assert captured.value.reasons == ("duplicate_product_owner_binding",)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def test_selection_completion_rejects_unused_unique_owner_binding(
     tmp_path: Path,
 ) -> None:
-    assembly = prepare_coding_base_plugin_assembly(
+    assembly = prepare_base_package(
         resolve_coding_composition_set(),
         session_id="extra-owner",
-        package_materializer=CodingPackageMaterializer(
-            install_root=tmp_path / "installed",
-            plugin_revision_root=tmp_path / "revisions",
-        ),
+        tmp_path=tmp_path,
     )
     try:
         selection = PluginDeclarationHost().resolve(
@@ -324,7 +314,7 @@ def test_selection_completion_rejects_unused_unique_owner_binding(
 
         assert captured.value.reasons == ("product_owner_binding_extra",)
     finally:
-        assembly.runtime.close()
+        assembly.close()
 
 
 def _copy_resource_only_plugin(target: Path) -> None:

@@ -45,7 +45,6 @@ from loushang.harness.session.product_composition_assembly import (
     PreparedBasePluginSession,
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
-    ProductPluginPlanSeed,
     _PreparedBasePluginComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -172,30 +171,6 @@ def coding_base_plugin_root() -> Path:
     )
 
 
-def prepare_coding_base_plugin_assembly(
-    composition_set: CodingCompositionSetPlan,
-    *,
-    session_id: str,
-    package_materializer: CodingPackageMaterializer,
-    host_environment: HostEnvironment | None = None,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-) -> CodingBasePluginAssembly:
-    """Publish and plan the checked-in data-only package without live owners."""
-
-    return CodingBasePluginAssembly.prepare_published_base(
-        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        host_environment=host_environment,
-        selected=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        composition=composition_set,
-    )
-
-
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
     facts={
         "management_selection_incomplete": (
@@ -272,16 +247,6 @@ def prepare_managed_coding_base_plugin_assembly(
 
 
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
-
-
-def prepare_coding_base_resource_plan_seed(
-    assembly: CodingBasePluginAssembly,
-) -> ProductPluginPlanSeed | None:
-    """Project the pinned base package into a Resource-owner refresh plan."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base Resource plan requires base assembly")
-    return assembly.resource_plan_seed(plugin_id=_PLUGIN_ID)
 
 
 def build_coding_base_plugin_owners(
@@ -373,9 +338,7 @@ __all__ = [
     "CodingBasePluginSessionPreparation",
     "build_coding_base_plugin_owners",
     "coding_base_plugin_root",
-    "prepare_coding_base_plugin_assembly",
     "prepare_coding_base_product_plan",
     "prepare_managed_coding_base_plugin_assembly",
-    "prepare_coding_base_resource_plan_seed",
     "prepare_coding_base_plugin_session",
 ]

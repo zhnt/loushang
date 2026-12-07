@@ -96,7 +96,6 @@ from loushang.harness.resources._catalog_input_receipt import (
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import (
-    PluginResolutionAuthority,
     PluginRuntimeResolution,
 )
 from loushang.harness.resources.plugins.contribution_types import (
@@ -125,7 +124,6 @@ from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan as build_product_plugin_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
-    PluginSource,
     PluginSourceBinding,
     PublishedPluginPackage,
 )
@@ -1657,9 +1655,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     def from_published(
         cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
         session_id: str, host_environment: HostEnvironment,
-        revision: PluginInstanceRevisionRef | None,
+        revision: PluginInstanceRevisionRef,
         selected: BasePluginContributionSelection, composition: _CompositionSetPlanRecord,
-        management_lease: _BaseSessionLease[_BaseChangeT] | None,
+        management_lease: _BaseSessionLease[_BaseChangeT],
         state_cleanup: Callable[[], None] | None,
     ) -> Self:
         """Pin the exact compiled package, binding and cleanup owners together."""
@@ -1676,41 +1674,6 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=composition.fingerprint,
             host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
             management_lease=management_lease, state_cleanup=state_cleanup,
-        )
-
-    @classmethod
-    def prepare_published_base(
-        cls,
-        *,
-        policy: ProductBasePluginPolicy,
-        session_id: str,
-        package_materializer: PackageMaterializer,
-        host_environment: HostEnvironment | None,
-        selected: BasePluginContributionSelection,
-        composition: object,
-    ) -> Self:
-        """Publish the checked-in base and transfer its revision to the compiled selection."""
-        label = f"{policy.product_label} base"
-        plan = policy.require_composition(composition, f"{label} assembly requires a composition-set plan")
-        if not isinstance(package_materializer, policy.legacy_materializer_type):
-            raise TypeError(f"{label} assembly requires {policy.legacy_materializer_type.__name__}")
-        if host_environment is not None and not isinstance(host_environment, HostEnvironment):
-            raise TypeError(f"{label} host environment is invalid")
-        policy.require_boolean_flags(
-            ("Tool selection", selected.tools), ("Tool-claim Prompt", selected.tool_claim_prompt),
-            ("Skill selection", selected.skills), ("Command selection", selected.commands),
-        )
-        normalized = policy.require_session_id(session_id)
-        environment = host_environment or policy.detect_legacy_host()
-        policy.require_requested_base(plan)
-        return PluginResolutionAuthority().prepare_from_sources(
-            (PluginSource(path=policy.legacy_source_root()),), binding_store=package_materializer,
-            adopt=partial(
-                cls.from_published, policy=policy, session_id=normalized,
-                host_environment=environment, revision=None, selected=selected,
-                composition=plan,
-                management_lease=None, state_cleanup=None,
-            ),
         )
 
     @classmethod
@@ -1794,10 +1757,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             evaluated_at=evaluated_at,
         )
 
-    def resource_plan_seed(self, *, plugin_id: str | None = None) -> ProductPluginPlanSeed | None:
+    def resource_plan_seed(self) -> ProductPluginPlanSeed | None:
         """Use the pinned package again when refreshing its Resource Catalog."""
-        selected_id = self.package.manifest.name if plugin_id is None else plugin_id
-        return self.plan_seed.select_resources(self.package, plugin_id=selected_id)
+        return self.plan_seed.select_resources(self.package, plugin_id=self.package.manifest.name)
 
     def evaluate_management_change(self) -> _BaseChangeT | None:
         if self.management_lease is None:
@@ -2063,13 +2025,13 @@ class ProductBasePluginPolicy:
         runtime: PluginRuntimeResolution,
         *,
         scope_id: str,
-        revision: PluginInstanceRevisionRef | None,
+        revision: PluginInstanceRevisionRef,
         select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
         select_tools: Callable[[], tuple[str, ...] | None],
         policy_revision: Callable[[], str],
         specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
-        """Use the exact published pair and managed revision, or the scope's initial one."""
+        """Use the exact published pair and managed revision."""
         [package] = runtime.packages
         [binding] = runtime.bindings
         owners = select_owners()
@@ -2078,7 +2040,7 @@ class ProductBasePluginPolicy:
             PluginSourceTrustSnapshotV1.trusted_binding(
                 self.plugin_id, binding, trust_class=self.trust_class, policy_revision=self.trust_revision,
             ),
-            revision or PluginInstanceRevisionRef.initial_for_scope(self.plugin_id, scope_id),
+            revision,
             scope_id=scope_id, selected_owners=owners,
             select_tools=select_tools,
             # Capture the base revision after trust admission and before Tool discovery.
