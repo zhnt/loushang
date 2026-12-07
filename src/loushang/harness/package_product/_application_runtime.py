@@ -1852,6 +1852,24 @@ class _HostedResumeWorkspace(Protocol):
     def legacy_plugin_origin(self) -> Path | None: ...
 
 
+_WorkspaceSettingsContra = TypeVar("_WorkspaceSettingsContra", contravariant=True)
+
+
+class _ProductWorkspaceOpening(Protocol[_SessionManagerT, _WorkspaceSettingsContra]):
+    def __call__(
+        self,
+        workspace: Path,
+        owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
+        /,
+        *,
+        historical_origin: Path | None,
+        settings_manager: _WorkspaceSettingsContra | None,
+        windows_candidate: bool,
+        worker_candidates: bool,
+        require_current_admission: Callable[[], None] | None,
+    ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace: ...
+
+
 class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], ABC):
     """Own workspace selection, Resume observation and retained epoch lifetimes."""
 
@@ -1928,6 +1946,10 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         )
 
     @abstractmethod
+    def _workspace_opening(self) -> _ProductWorkspaceOpening[_SessionManagerT, _SettingsT]:
+        """Load the Product's configured bootstrap and workspace layout."""
+        raise NotImplementedError
+
     def _open_workspace_selection(
         self,
         workspace: Path,
@@ -1938,7 +1960,12 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         historical_origin: Path | None = None,
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Apply Product compatibility and opening policy under the selection lock."""
-        raise NotImplementedError
+        return self._workspace_opening()(
+            workspace, owner, historical_origin=historical_origin,
+            settings_manager=settings_manager, windows_candidate=self._windows_candidate,
+            worker_candidates=self._worker_candidates,
+            require_current_admission=require_current_admission,
+        )
 
     def _select_workspace(
         self,

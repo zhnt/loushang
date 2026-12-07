@@ -18,9 +18,9 @@ from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     FencedProductSourceCatalogs,
-    LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
+    _ProductWorkspaceOpening,
     bind_fenced_product_session_owner,
     bind_product_workspace_witness,
     open_fenced_product_application,
@@ -221,24 +221,12 @@ class CodingFencedProductApplicationSelection(
 
         return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
-    def _open_workspace_selection(
-        self,
-        workspace: Path,
-        owner: FencedOrdinaryProductApplication[SessionManager] | None,
-        *,
-        settings_manager: SettingsManager | None,
-        require_current_admission: Callable[[], None] | None,
-        historical_origin: Path | None = None,
-    ) -> FencedOrdinaryProductApplication[SessionManager] | LegacyProductWorkspace:
+    def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
         from .pre_b_snapshot import _FRESH_BOOTSTRAP
 
-        return _FRESH_BOOTSTRAP.select_session_workspace(
-            workspace, owner, historical_origin=historical_origin,
+        return partial(
+            _FRESH_BOOTSTRAP.select_session_workspace,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-            settings_manager=settings_manager,
-            windows_candidate=self._windows_candidate,
-            worker_candidates=self._worker_candidates,
-            require_current_admission=require_current_admission,
         )
 
 

@@ -1186,7 +1186,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_receipt_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_base_v2.py",
         CODING_ROOT / "package/product_worker_ordinary_error.py",
-        CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
     }
     hosting_consumers = {
         path
