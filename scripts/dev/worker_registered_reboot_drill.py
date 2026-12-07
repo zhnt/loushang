@@ -30,8 +30,7 @@ from loushang.harness.package_product._linux_worker_history import (  # noqa: E4
     CodingPosixWorkerGcHistoryAuthority,
 )
 from loushang.harness.package_product._linux_worker_recovery import (  # noqa: E402
-    recover_coding_product_worker_registered_no_effect,
-    review_coding_product_worker_registered_orphan,
+    _REGISTERED_RECOVERY,
 )
 from loushang.harness.package_product._posix_worker_journals import (  # noqa: E402
     CodingProductWorkerSupervisorJournal,
@@ -143,7 +142,7 @@ def _prepare(root: Path, *, fixture_timeout: int) -> dict[str, object]:
             if len(gates) != 1:
                 raise RuntimeError("expected one newly registered Worker start gate")
             (gate,) = gates
-            review = review_coding_product_worker_registered_orphan(
+            review = _REGISTERED_RECOVERY.review(
                 product, attempt_id=gate.attempt_id
             )
             if (
@@ -195,12 +194,12 @@ def _recover(root: Path) -> dict[str, object]:
             or str(product.state_root) != manifest.get("stateRoot")
         ):
             raise RuntimeError("registered Worker Product state changed across reboot")
-        review = review_coding_product_worker_registered_orphan(
+        review = _REGISTERED_RECOVERY.review(
             product, attempt_id=attempt_id
         )
         if not review.repair_candidate or review.orphan_lease is None:
             raise RuntimeError("registered Worker orphan is not repairable after reboot")
-        settled = recover_coding_product_worker_registered_no_effect(
+        settled = _REGISTERED_RECOVERY.recover_no_effect(
             product, attempt_id=attempt_id
         )
         if settled.phase != "settled" or not settled.no_effect:
@@ -213,7 +212,7 @@ def _recover(root: Path) -> dict[str, object]:
         owner.close()
     owner = _open_product(workspace)
     try:
-        reopened = recover_coding_product_worker_registered_no_effect(
+        reopened = _REGISTERED_RECOVERY.recover_no_effect(
             owner.runtime_owner.product_owner, attempt_id=attempt_id
         )
         if reopened != settled:

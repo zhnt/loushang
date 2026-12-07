@@ -2054,13 +2054,64 @@ _REGISTERED_RECOVERY: PosixRegisteredWorkerRecovery[
 ] = PosixRegisteredWorkerRecovery(bindings=_recovery_bindings)
 
 
-review_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.review
-repair_coding_product_worker_registered_orphan = _REGISTERED_RECOVERY.repair_orphan
-recover_coding_product_worker_registered_no_effect = _REGISTERED_RECOVERY.recover_no_effect
-settle_coding_product_worker_crash_c5 = _REGISTERED_RECOVERY.settle_crash_c5
-settle_coding_product_worker_registered_c5 = _REGISTERED_RECOVERY.settle_registered_c5
-read_coding_product_worker_registered_payload_repair_intent = _REGISTERED_RECOVERY.read_payload_intent
-repair_coding_product_worker_registered_payload_debt = _REGISTERED_RECOVERY.repair_payload
+def review_coding_product_worker_registered_orphan(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingWorkerRegisteredOrphanReviewV1:
+    return _REGISTERED_RECOVERY.review(product, attempt_id=attempt_id)
+
+
+def repair_coding_product_worker_registered_orphan(
+    product: PosixLocalWheelProductSessionOwner, *,
+    expected_review: CodingWorkerRegisteredOrphanReviewV1,
+) -> PackageEpochRuntimeLeaseV1:
+    return _REGISTERED_RECOVERY.repair_orphan(product, expected_review=expected_review)
+
+
+def recover_coding_product_worker_registered_no_effect(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.recover_no_effect(product, attempt_id=attempt_id)
+
+
+def settle_coding_product_worker_crash_c5(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.settle_crash_c5(product, attempt_id=attempt_id)
+
+
+def settle_coding_product_worker_registered_c5(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingProductWorkerRetainedAttemptV1:
+    return _REGISTERED_RECOVERY.settle_registered_c5(product, attempt_id=attempt_id)
+
+
+def read_coding_product_worker_registered_payload_repair_intent(
+    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str,
+) -> CodingWorkerRegisteredPayloadRepairIntentV1 | None:
+    return _REGISTERED_RECOVERY.read_payload_intent(product, attempt_id=attempt_id)
+
+
+def repair_coding_product_worker_registered_payload_debt(
+    product: PosixLocalWheelProductSessionOwner, *,
+    expected_review: CodingWorkerRegisteredOrphanReviewV1,
+) -> CodingWorkerRegisteredPayloadRepairIntentV1:
+    return _REGISTERED_RECOVERY.repair_payload(product, expected_review=expected_review)
+
+
+# Compatibility exports have concrete signatures and can be pickled at the
+# original SDK paths. New callers invoke the recovery owner directly.
+for _operation, _legacy_name in (
+    (review_coding_product_worker_registered_orphan, "registered_recovery"),
+    (repair_coding_product_worker_registered_orphan, "registered_recovery"),
+    (recover_coding_product_worker_registered_no_effect, "registered_recovery"),
+    (settle_coding_product_worker_crash_c5, "crash_c5_settlement"),
+    (settle_coding_product_worker_registered_c5, "registered_c5_settlement"),
+    (read_coding_product_worker_registered_payload_repair_intent, "registered_payload_repair"),
+    (repair_coding_product_worker_registered_payload_debt, "registered_payload_repair"),
+):
+    _restore_identity(
+        _operation, __name__, f"loushang.coding.package_product_worker_{_legacy_name}", set(),
+    )
 
 
 def bind_coding_posix_gated_recovery(
