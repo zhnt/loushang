@@ -178,7 +178,9 @@ def bind_coding_legacy_product_replay(
                 removal_label="Coding removed local Product",
             ),
         ),
-        bootstrap=bootstrap.install,
+        bootstrap=partial(
+            bootstrap.install, windows_candidate=False, require_current_admission=None,
+        ),
         default_local_kind="skill",
         removals_pending="Coding old local removals need explicit adoption or retry",
         pre_adoption_removals_pending=(
