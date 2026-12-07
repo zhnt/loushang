@@ -28,6 +28,9 @@ from loushang.harness.continuity import (
     StableContinuityReference,
 )
 from loushang.harness.conversation import ConversationHeader, ConversationRecord
+from loushang.harness.session._coding_continuity_lifetime import (
+    _CodingIndexedSessionContinuity,
+)
 from loushang.harness.transcript import (
     AGENT_MESSAGE_KIND,
     AgentTranscriptDirectoryRuntime,
@@ -1205,8 +1208,6 @@ def test_coding_prepare_revalidates_bounded_catalog_file_identity(
 def test_coding_preview_rejects_a_snapshot_from_another_source_revision(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.session import continuity as continuity_module
-
     runtime = _Runtime(tmp_path)
     write_agent_transcript_export(
         tmp_path / "session-1.jsonl",
@@ -1214,7 +1215,7 @@ def test_coding_preview_rejects_a_snapshot_from_another_source_revision(
         [_record("record-1", "Current history")],
     )
     composition = bind_coding_continuity(runtime)
-    original = continuity_module.read_coding_resume_snapshot
+    original = _CodingIndexedSessionContinuity._read_preview_snapshot
 
     def stale_snapshot(*args, **kwargs):
         return replace(
@@ -1223,7 +1224,7 @@ def test_coding_preview_rejects_a_snapshot_from_another_source_revision(
         )
 
     monkeypatch.setattr(
-        continuity_module, "read_coding_resume_snapshot", stale_snapshot,
+        _CodingIndexedSessionContinuity, "_read_preview_snapshot", staticmethod(stale_snapshot),
     )
 
     async def scenario() -> None:
@@ -1238,12 +1239,12 @@ def test_coding_preview_rejects_a_snapshot_from_another_source_revision(
 
 
 @pytest.mark.parametrize("reader_name", [
-    "read_coding_resume_header", "read_coding_resume_snapshot",
+    pytest.param("_read_preview_header", id="read_coding_resume_header"),
+    pytest.param("_read_preview_snapshot", id="read_coding_resume_snapshot"),
 ])
 def test_coding_preview_cancellation_keeps_native_read_owned_until_shutdown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader_name: str,
 ) -> None:
-    from loushang.coding.session import continuity as continuity_module
     from loushang.harness.continuity import StaleContinuityReferenceError
 
     runtime = _Runtime(tmp_path)
@@ -1257,7 +1258,7 @@ def test_coding_preview_cancellation_keeps_native_read_owned_until_shutdown(
     release = threading.Event()
     finished = threading.Event()
     calls = 0
-    original = getattr(continuity_module, reader_name)
+    original = getattr(_CodingIndexedSessionContinuity, reader_name)
 
     def blocked_read(*args, **kwargs):
         nonlocal calls
@@ -1270,7 +1271,7 @@ def test_coding_preview_cancellation_keeps_native_read_owned_until_shutdown(
         finally:
             finished.set()
 
-    monkeypatch.setattr(continuity_module, reader_name, blocked_read)
+    monkeypatch.setattr(_CodingIndexedSessionContinuity, reader_name, staticmethod(blocked_read))
 
     async def scenario() -> None:
         reference = composition.hub.reference()
