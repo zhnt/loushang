@@ -20,7 +20,6 @@ from loushang.coding.composition.base_plugin import (
 )
 from loushang.coding.composition.base_plugin import (
     prepare_coding_base_plugin_session,
-    prepare_coding_base_resource_plan_seed,
     prepare_managed_coding_base_plugin_assembly,
 )
 from loushang.coding.composition.base_product import (
@@ -566,7 +565,6 @@ def _create_agent_session(
         disabled_source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
         initial_data_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
         legacy_packages=_PACKAGE_COMPILER,
-        legacy_base_refresh_seed=prepare_coding_base_resource_plan_seed,
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
         include_configured_override=(

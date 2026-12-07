@@ -1794,6 +1794,11 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             evaluated_at=evaluated_at,
         )
 
+    def resource_plan_seed(self, *, plugin_id: str | None = None) -> ProductPluginPlanSeed | None:
+        """Use the pinned package again when refreshing its Resource Catalog."""
+        selected_id = self.package.manifest.name if plugin_id is None else plugin_id
+        return self.plan_seed.select_resources(self.package, plugin_id=selected_id)
+
     def evaluate_management_change(self) -> _BaseChangeT | None:
         if self.management_lease is None:
             return None
@@ -1804,6 +1809,40 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             self.management_lease.close()
         state: _CleanupFlags = self
         state._management_released = True
+
+
+@dataclass(frozen=True, slots=True)
+class BoundBasePluginSession:
+    """One compiled base Plugin with its Session workspace Provider bound."""
+
+    plugin_assembly: ProductPluginCompositionAssembly
+    session_inputs: SessionCapabilityCompositionInputs
+
+
+_PreparedBaseT = TypeVar("_PreparedBaseT", bound=_PreparedBasePluginComposition[Any])
+_BoundBaseSessionT = TypeVar("_BoundBaseSessionT", bound=BoundBasePluginSession)
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedBasePluginSession(Generic[_PreparedBaseT, _BoundBaseSessionT]):
+    """Keep a compiled base and its source together until the workspace is bound."""
+
+    base: _PreparedBaseT = field(repr=False, compare=False)
+    product: ProductPluginCompositionPreparation
+    _workspace_label: ClassVar[str]
+    _bound_type: ClassVar[type[_BoundBaseSessionT]]
+
+    @property
+    def product_composition(self) -> ProductCompositionCompilation:
+        return self.product.product_composition
+
+    def bind_workspace(
+        self, workspace_binding: CapabilityBundleProviderBinding,
+    ) -> _BoundBaseSessionT:
+        plugin_assembly, session_inputs = self.product.bind_workspace_session(
+            workspace_binding, label=self._workspace_label,
+        )
+        return self._bound_type(plugin_assembly=plugin_assembly, session_inputs=session_inputs)
 
 
 @dataclass(frozen=True, slots=True)

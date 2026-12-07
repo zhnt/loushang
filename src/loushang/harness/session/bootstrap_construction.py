@@ -1918,6 +1918,8 @@ class _CatalogSeedSource(_DirectSessionBasePreparation, _WorkspaceToolBase, Prot
     @property
     def plan_seed(self) -> ProductPluginPlanSeed: ...
 
+    def resource_plan_seed(self) -> ProductPluginPlanSeed | None: ...
+
 
 
 class _StartupEnablementCompatibility(Protocol):
@@ -2597,7 +2599,6 @@ class SessionStartupCustody(
     ] | None = field(default=None, init=False, repr=False)
     include_configured_override: bool | None
     legacy_packages: CatalogPackageCompiler
-    legacy_base_refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None]
     prepare_legacy_base: LegacyCatalogBasePreparer[_CatalogSeedSourceT, _LegacyCatalogBaseT]
     bind_catalog_adapter: Callable[..., InitialResourceCatalogProductAdapter] = field(repr=False)
     legacy_preparation: _LegacyCatalogBaseT | None = field(default=None, init=False)
@@ -2796,7 +2797,7 @@ class SessionStartupCustody(
         packages = self.legacy_packages
         seed = None
         if base is not None:
-            seed = self.legacy_base_refresh_seed(base) if refresh else base.plan_seed
+            seed = base.resource_plan_seed() if refresh else base.plan_seed
         if seed is not None or not refresh:
             seed = packages.prepare(
                 receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,

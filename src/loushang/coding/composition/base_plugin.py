@@ -26,9 +26,6 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
@@ -37,9 +34,6 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
 )
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
-)
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
@@ -47,9 +41,10 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,
+    BoundBasePluginSession,
+    PreparedBasePluginSession,
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
     _PreparedBasePluginComposition,
@@ -147,35 +142,19 @@ CodingBasePluginAssembly.__annotations__ = {
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBasePluginSessionPreparation:
-    """One base Product compilation awaiting the host workspace Provider."""
-
-    base: CodingBasePluginAssembly = field(repr=False, compare=False)
-    product: ProductPluginCompositionPreparation
-
-    @property
-    def product_composition(self):
-        return self.product.product_composition
-
-    def bind_workspace(
-        self,
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> CodingBasePluginSessionAssembly:
-        plugin_assembly, session_inputs = self.product.bind_workspace_session(
-            workspace_binding, label="Coding base Session",
-        )
-        return CodingBasePluginSessionAssembly(
-            plugin_assembly=plugin_assembly,
-            session_inputs=session_inputs,
-        )
+class CodingBasePluginSessionAssembly(BoundBasePluginSession):
+    """Base-only Product closure bound to one Session's host Providers."""
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBasePluginSessionAssembly:
-    """Base-only Product closure bound to one Session's host Providers."""
+class CodingBasePluginSessionPreparation(
+    PreparedBasePluginSession[CodingBasePluginAssembly, CodingBasePluginSessionAssembly]
+):
+    """One base Product compilation awaiting the host workspace Provider."""
 
-    plugin_assembly: ProductPluginCompositionAssembly
-    session_inputs: SessionCapabilityCompositionInputs
+    base: CodingBasePluginAssembly = field(repr=False, compare=False)
+    _workspace_label = "Coding base Session"
+    _bound_type = CodingBasePluginSessionAssembly
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,7 +295,7 @@ def prepare_coding_base_resource_plan_seed(
 
     if not isinstance(assembly, CodingBasePluginAssembly):
         raise TypeError("Coding base Resource plan requires base assembly")
-    return assembly.plan_seed.select_resources(assembly.package, plugin_id=_PLUGIN_ID)
+    return assembly.resource_plan_seed(plugin_id=_PLUGIN_ID)
 
 
 def build_coding_base_plugin_owners(
