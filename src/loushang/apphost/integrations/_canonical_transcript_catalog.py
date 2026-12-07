@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import AbstractContextManager, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
@@ -617,14 +617,21 @@ class _SelectHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-class _HoldHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
-    def __call__(
-        self, manager: _HostedFactoryManagerT, /, *, services: BootstrapServices,
-        package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]: ...
-
-
 _HostedWritableSessionT = TypeVar("_HostedWritableSessionT", bound="AgentProductSession")
+
+
+class _ConstructHostedRuntimeSession(Protocol[_HostedFactoryManagerT, _HostedWritableSessionT]):
+    def __call__(
+        self,
+        manager: _HostedFactoryManagerT,
+        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+        build: Callable[[PackageProductRuntimeFactoryPort | None], _HostedWritableSessionT],
+        /,
+        *,
+        supplied_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> _HostedWritableSessionT: ...
+
+
 _HostedPublicationT = TypeVar("_HostedPublicationT")
 
 
@@ -686,7 +693,8 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         services_factory: Callable[[Path | None], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
-        hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
+        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
+        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
         build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
         project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> _HostedPublicationT:
@@ -722,15 +730,17 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 policy, workspace.policy,
                 runtime_factory=selected_factory,
             )
-            with hold_runtime_factory(
-                manager, services=services, package_product_runtime_factory=selected_factory,
-            ) as runtime:
-                session = build(_HostedWritableSessionInputs(
+            session = construct_ordinary(
+                manager,
+                lambda: acquire_runtime_factory(manager, services),
+                lambda runtime: build(_HostedWritableSessionInputs(
                     session_manager=manager, services=services, approval_resolver=approval,
                     tools=selected_tools, no_tools=no_tools, allowed_tool_names=allowed_names,
                     model=selected_model, use_default_model=created,
                     tool_policy_evaluator=tool_policy, package_product_runtime_factory=runtime,
-                ))
+                )),
+                supplied_factory=selected_factory,
+            )
             await self.prepare_session_publication(session, created=created)
             return project(
                 session, identity, approval, workspace=workspace.cwd,
@@ -939,7 +949,8 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
         workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
-        hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
+        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
+        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
         build_resume: Callable[
             [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT], Callable[[], BootstrapServices]],
             _BackgroundResumeBindingT,
@@ -986,7 +997,8 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT]):
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             services_factory=self._services_factory,
             runtime_factory=runtime_factory, default_runtime_factory=default_runtime_factory,
-            hold_runtime_factory=hold_runtime_factory, build=build_writable, project=publish_writable,
+            acquire_runtime_factory=acquire_runtime_factory, construct_ordinary=construct_ordinary,
+            build=build_writable, project=publish_writable,
         )
 
 

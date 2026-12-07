@@ -4,7 +4,6 @@ import secrets
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
-from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -942,29 +941,13 @@ def create_agent_session(
 def _acquire_ordinary_coding_session_factory(
     session_manager: SessionManager,
     services: BootstrapServices | None,
-    worker_candidate_plugin_id: str | None,
+    worker_candidate_plugin_id: str | None = None,
 ) -> PackageProductRuntimeFactoryPort | None:
     return CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
         session_manager,
         read_settings=lambda: None if services is None else services.settings_manager,
         worker_candidates=worker_candidate_plugin_id is not None,
         windows_candidate=sys.platform == "win32",
-    )
-
-
-def hold_ordinary_coding_session_factory(
-    session_manager: SessionManager,
-    *,
-    services: BootstrapServices | None,
-    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
-    worker_candidate_plugin_id: str | None = None,
-) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]:
-    return _CodingResumeBootstrapAdmission.guard_ordinary_factory(
-        session_manager, package_product_runtime_factory,
-        worker_plugin_id=worker_candidate_plugin_id,
-        acquire=partial(
-            _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
-        ),
     )
 
 

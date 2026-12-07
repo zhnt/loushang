@@ -26,7 +26,8 @@ from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
-    hold_ordinary_coding_session_factory,
+    _acquire_ordinary_coding_session_factory,
+    _CodingResumeBootstrapAdmission,
 )
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
@@ -186,7 +187,8 @@ class CodingRealHostedSessionFactoryV1:
             workspace_environment=self._workspace_environment,
             runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._construction.runtime_selection.factory_for_session,
-            hold_runtime_factory=hold_ordinary_coding_session_factory,
+            acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
+            construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
             build_resume=self._bind_resume, build_writable=self._build_writable,
             project_writable=CodingRealHostedSessionV1,
         )
