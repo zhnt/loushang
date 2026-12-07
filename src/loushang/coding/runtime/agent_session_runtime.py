@@ -193,6 +193,9 @@ class AgentSessionRuntime(
         This entry neither dispatches a model nor resubmits the committed input.
         """
 
+        options = dict(locals())
+        del options["self"]
+
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
@@ -205,27 +208,12 @@ class AgentSessionRuntime(
             recovery_required=CodingResumeRecoveryRequired,
             transition_type=SessionLifecycleTransition,
             prepare=lambda manager_type, selection, admit: prepare_coding_resume_continuation(
-                manager_type=manager_type,
-                session_file=session_file,
-                plan=plan,
-                current_owner_inputs=current_owner_inputs,
-                attempt=attempt,
-                input_record_id=input_record_id,
-                text=text,
-                created_at=created_at,
-                require_current_admission=admit,
-                require_current_epoch_settlement=require_current_epoch_settlement,
-                images=images,
-                services=services,
-                model=model,
-                no_tools=no_tools,
-                thinking_level=thinking_level,
-                approval_resolver=approval_resolver,
-                tool_policy_evaluator=tool_policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                product_owner_selection=cast(CodingFencedProductApplicationSelection, selection),
-                worker_candidates=worker_candidates,
-                worker_candidate_plugin_id=worker_candidate_plugin_id,
+                **{
+                    **options,
+                    "manager_type": manager_type,
+                    "product_owner_selection": cast(CodingFencedProductApplicationSelection, selection),
+                    "require_current_admission": admit,
+                }
             ),
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,

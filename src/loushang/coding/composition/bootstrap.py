@@ -851,6 +851,15 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
+    # Retain the admitted Product options apart from the Writer and selection
+    # inputs that are consumed by this handoff.
+    options = dict(locals())
+    for name in ("attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates"):
+        del options[name]
+    options["_resume_plugin_parents"] = options.pop("resume_plugin_parents")
+    options["_resume_worker_parent"] = options.pop("resume_worker_parent")
+    options["_resume_effect_owner_ids"] = options.pop("resume_effect_owner_ids")
+
     return await _CodingResumeBootstrapAdmission.construct_candidate(
         session_manager, attempt_id=attempt_id,
         resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
@@ -863,19 +872,13 @@ async def _create_resume_agent_session(
             windows_candidate=lambda: sys.platform == "win32",
         ),
         build=lambda admission, selected_factory: _create_agent_session(
-            session_manager=session_manager, composition_set=admission.composition,
-            composition_set_explicit=True, services=services, model=model,
-            stream_fn=stream_fn, thinking_level=thinking_level, tools=tools,
-            output_capture_factory=output_capture_factory,
-            no_tools=no_tools, agent_factory=agent_factory,
-            allowed_tool_names=allowed_tool_names,
-            approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-            package_product_runtime_factory=selected_factory,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            _resume_bootstrap_admission=admission,
-            _resume_plugin_parents=resume_plugin_parents,
-            _resume_worker_parent=resume_worker_parent,
-            _resume_effect_owner_ids=resume_effect_owner_ids,
+            **{
+                **options,
+                "composition_set": admission.composition,
+                "composition_set_explicit": True,
+                "package_product_runtime_factory": selected_factory,
+                "_resume_bootstrap_admission": admission,
+            }
         ),
         cleanup_error=CodingResumeContinuationCleanupFailure,
     )
