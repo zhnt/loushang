@@ -1285,7 +1285,8 @@ class AgentProductSessionRuntime(
         *,
         read_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
         settings_manager: Callable[[], SettingsManager],
-        select_plugins: Callable[[_EmbeddedPlanT, Path], tuple[Path, tuple[object, ...]]],
+        history: object,
+        no_tools: object,
         select_worker: Callable[[Path], object] | None,
         id_factory: Callable[[], str],
         clock: Callable[[], int],
@@ -1296,6 +1297,7 @@ class AgentProductSessionRuntime(
     ) -> _ContinuationT:
         """Prepare the displayed plan using the original Root and Approval owner."""
         from loushang.harness.session._resume_continuation import (
+            ResumePluginEffectInputs,
             require_first_resume_input_plan,
         )
 
@@ -1325,7 +1327,10 @@ class AgentProductSessionRuntime(
             prepare_epoch=lambda: self.prepare_embedded_resume_epoch(
                 workspace, settings_manager=settings_manager(),
             ),
-            select_plugins=lambda: select_plugins(plan, Path(self.session_dir)),
+            read_plugin_inputs=lambda: ResumePluginEffectInputs(
+                history=history, session_dir=Path(self.session_dir),
+                settings_manager=settings_manager(), no_tools=no_tools,
+            ),
             select_worker=partial(select_worker, workspace) if select_worker is not None else None,
             identify=lambda: (f"resume-attempt:{id_factory()}", f"resume-input:{id_factory()}", None),
             subject_digest=subject_digest,

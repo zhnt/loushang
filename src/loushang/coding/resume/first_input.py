@@ -36,23 +36,6 @@ if TYPE_CHECKING:
         CodingResumeEffectOwnerV1,
     )
 
-prepare_first_input = partial(
-    prepare_first_resume_input,
-    attempt_type=CodingActivationAttemptV2,
-    recovery_error=CodingResumeRecoveryRequired,
-    with_plugins=lambda attempt, receipt, *, state_root, clock, allowed_external_owner_ids: (
-        capability_plugins.require_coding_resume_plugin_effect_settlement(
-            attempt, receipt, state_root=state_root, clock=clock,
-            allowed_external_owner_ids=allowed_external_owner_ids,
-        )
-    ),
-    prepare_plugin_state_root=prepare_coding_product_approval_state_root,
-    without_plugins=lambda attempt, receipt, set_id, external: require_no_capability_plugin_effects(
-        attempt, receipt, expected_set_id=set_id, allowed_owner_ids=external,
-    ),
-)
-
-
 def select_first_input_plugins(
     plan: SessionActivationPlanV1,
     *,
@@ -74,3 +57,21 @@ def select_first_input_plugins(
             session_id=session_id, state_root=state_root,
         ),
     )
+
+
+prepare_first_input = partial(
+    prepare_first_resume_input,
+    select_plugins=select_first_input_plugins,
+    attempt_type=CodingActivationAttemptV2,
+    recovery_error=CodingResumeRecoveryRequired,
+    with_plugins=lambda attempt, receipt, *, state_root, clock, allowed_external_owner_ids: (
+        capability_plugins.require_coding_resume_plugin_effect_settlement(
+            attempt, receipt, state_root=state_root, clock=clock,
+            allowed_external_owner_ids=allowed_external_owner_ids,
+        )
+    ),
+    prepare_plugin_state_root=prepare_coding_product_approval_state_root,
+    without_plugins=lambda attempt, receipt, set_id, external: require_no_capability_plugin_effects(
+        attempt, receipt, expected_set_id=set_id, allowed_owner_ids=external,
+    ),
+)

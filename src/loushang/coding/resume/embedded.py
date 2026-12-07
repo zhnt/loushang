@@ -15,7 +15,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.resume.first_input import (
     prepare_first_input,
-    select_first_input_plugins,
 )
 from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.agent_session_runtime import (
@@ -100,10 +99,8 @@ class EmbeddedResumeInputCoordinator:
         return await self.runtime._prepare_embedded_first_input(
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
             settings_manager=lambda: self.services.settings_manager,
-            select_plugins=lambda plan, session_dir: select_first_input_plugins(
-                plan, history=history, session_dir=session_dir,
-                settings_manager=self.services.settings_manager, no_tools=self.no_tools,
-            ),
+            history=history,
+            no_tools=self.no_tools,
             select_worker=self.runtime.embedded_resume_worker_effect_owner
             if self.worker_candidate_plugin_id is not None else None,
             id_factory=self.id_factory,

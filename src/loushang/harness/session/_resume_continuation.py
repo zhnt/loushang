@@ -847,10 +847,21 @@ def require_first_resume_input_plan(
         raise recovery_error("input.plan_unavailable")
 
 
+@dataclass(frozen=True, slots=True)
+class ResumePluginEffectInputs:
+    """Inputs read during the first-input admission, after the epoch is prepared."""
+
+    history: object
+    session_dir: Path
+    settings_manager: object | None
+    no_tools: object
+
+
 async def prepare_first_resume_input(
     plan: _RecordedActivationPlan, *,
     prepare_epoch: Callable[[], str],
-    select_plugins: Callable[[], tuple[Path, tuple[_InputOwnerT, ...]]],
+    select_plugins: Callable[..., tuple[Path, tuple[_InputOwnerT, ...]]],
+    read_plugin_inputs: Callable[[], ResumePluginEffectInputs],
     select_worker: Callable[[], _InputOwnerT] | None = None,
     identify: Callable[[], tuple[str, str, _InputReferenceT]],
     subject_digest: str, clock: Callable[[], int],
@@ -866,7 +877,11 @@ async def prepare_first_resume_input(
 ) -> _FirstResumeResultT:
     """Prepare the first input and continue under the same effect and admission checks."""
     epoch_fingerprint = prepare_epoch()
-    state_root, plugin_owners = select_plugins()
+    plugin_inputs = read_plugin_inputs()
+    state_root, plugin_owners = select_plugins(
+        plan, history=plugin_inputs.history, session_dir=plugin_inputs.session_dir,
+        settings_manager=plugin_inputs.settings_manager, no_tools=plugin_inputs.no_tools,
+    )
     worker_owner = select_worker() if select_worker is not None else None
     attempt_id, request_id, reference = identify()
     owners = plugin_owners + (() if worker_owner is None else (worker_owner,))

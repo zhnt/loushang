@@ -129,12 +129,10 @@ class CodingDeferredHostedSessionV1(
         )
         from loushang.coding.resume.first_input import (
             prepare_first_input,
-            select_first_input_plugins,
         )
 
         return _HostedResumeActivation(
             prepare_first_input=prepare_first_input,
-            select_plugins=select_first_input_plugins,
             prepare_continuation=prepare_coding_resume_continuation,
             project=CodingRealHostedSessionV1,
             build_result=_ActivatedHostedResumeV1,

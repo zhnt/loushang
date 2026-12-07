@@ -3094,7 +3094,6 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
         prepare_first_input: Callable[..., Awaitable[_HostedCommittedResumeT]],
         prepare_epoch: Callable[[Path, Callable[[], None]], str],
-        select_plugins: Callable[..., tuple[Path, tuple[object, ...]]],
         read_no_tools: Callable[[], object],
         read_settings: Callable[[], object],
         bind_continuation: Callable[
@@ -3104,6 +3103,10 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
     ) -> _HostedCommittedResumeT:
         """Fence preparation and delivery of the original first-input Session."""
+        from loushang.harness.session._resume_continuation import (
+            ResumePluginEffectInputs,
+        )
+
         async with self.hold_resume_activation():
             self._source.require_current_source()
             policy = read_policy()
@@ -3130,13 +3133,6 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
                 )
                 return f"resume-attempt:{token_hex(16)}", request_id, record_id
 
-            def select_effect_owners() -> tuple[Path, tuple[object, ...]]:
-                return select_plugins(
-                    plan, no_tools=read_no_tools(), history=self._source.history,
-                    session_dir=self._source.record.scope.session_dir,
-                    settings_manager=read_settings(),
-                )
-
             async def continue_input(**prepared: object) -> _HostedCommittedResumeT:
                 manager_type = self._source.manager_type
                 session_file = self._source.record.path
@@ -3152,7 +3148,11 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
             continuation = await prepare_first_input(
                 plan,
                 prepare_epoch=partial(prepare_epoch, workspace, require_subject),
-                select_plugins=select_effect_owners,
+                read_plugin_inputs=lambda: ResumePluginEffectInputs(
+                    no_tools=read_no_tools(), history=self._source.history,
+                    session_dir=self._source.record.scope.session_dir,
+                    settings_manager=read_settings(),
+                ),
                 identify=identify_attempt,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
@@ -3407,7 +3407,6 @@ class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _H
     """Product hooks used by the original AppHost first-input transaction."""
 
     prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
-    select_plugins: Callable[..., tuple[Path, tuple[object, ...]]]
     prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
     project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT]
     build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT]
@@ -3555,7 +3554,7 @@ class _HostedDeferredSession(
             subject_digest=subject_digest, submission_id=submission_id,
             read_policy=self._resume_policy, read_plan=self._current_plan,
             prepare_first_input=activation.prepare_first_input,
-            prepare_epoch=prepare_epoch, select_plugins=activation.select_plugins,
+            prepare_epoch=prepare_epoch,
             read_no_tools=lambda: self._no_tools, read_settings=read_settings,
             bind_continuation=bind_continuation,
             bind=lambda committed: activation.project(
