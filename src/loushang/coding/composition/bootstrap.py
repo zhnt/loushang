@@ -794,27 +794,23 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
-    # The public arguments also belong to the private constructor, with the
-    # Product composition, workspace mode and admitted factory supplied below.
     options = dict(locals())
-    return _CodingResumeBootstrapAdmission.construct_ordinary(
+    return _CodingResumeBootstrapAdmission.construct_ordinary_with_options(
         session_manager,
         supplied_factory=package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id,
         acquire_factory=partial(
             _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
         ),
-        build=lambda selected_factory: _create_agent_session(
-            **{
-                **options,
-                "composition_set": resolve_coding_composition_set(
-                    "coding-standard" if composition_set is None else composition_set
-                ),
-                "composition_set_explicit": composition_set is not None,
-                "package_product_runtime_factory": selected_factory,
-                "sandbox_workspace_writable": True,
-            }
-        ),
+        read_builder=lambda: _create_agent_session,
+        read_options=lambda: {
+            **options,
+            "composition_set": resolve_coding_composition_set(
+                "coding-standard" if composition_set is None else composition_set
+            ),
+            "composition_set_explicit": composition_set is not None,
+            "sandbox_workspace_writable": True,
+        },
     )
 
 

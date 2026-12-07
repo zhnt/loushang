@@ -1222,6 +1222,41 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
         ) as factory:
             return build(factory)
 
+    @staticmethod
+    def _build_with_factory(
+        build: Callable[..., _SessionT],
+        manager: _ResumeBootstrapWriter[IntentT],
+        factory: PackageProductRuntimeFactoryPort | None,
+        options: Mapping[str, object],
+    ) -> _SessionT:
+        return build(**{
+            **options,
+            "session_manager": manager,
+            "package_product_runtime_factory": factory,
+        })
+
+    @classmethod
+    def construct_ordinary_with_options(
+        cls,
+        manager: _ResumeBootstrapWriter[IntentT],
+        *,
+        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+        read_builder: Callable[[], Callable[..., _SessionT]],
+        read_options: Callable[[], Mapping[str, object]],
+        supplied_factory: PackageProductRuntimeFactoryPort | None = None,
+        worker_plugin_id: str | None = None,
+    ) -> _SessionT:
+        """Resolve Product options under the admitted Writer and factory lifetime."""
+        return cls.construct_ordinary(
+            manager,
+            acquire_factory,
+            lambda factory: cls._build_with_factory(
+                read_builder(), manager, factory, read_options(),
+            ),
+            supplied_factory=supplied_factory,
+            worker_plugin_id=worker_plugin_id,
+        )
+
     @classmethod
     async def construct_candidate(
         cls,
@@ -1252,12 +1287,10 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
 
         with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
             admission.require(manager, composition)
-            candidate = build(**{
+            candidate = cls._build_with_factory(build, manager, factory, {
                 **startup_options,
-                "session_manager": manager,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,
-                "package_product_runtime_factory": factory,
                 "_resume_bootstrap_admission": admission,
             })
         async with cleanup_error.guard_candidate_handoff(
