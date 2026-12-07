@@ -25,6 +25,9 @@ from ..managed.paths import _overlaps, _overlaps_session_storage
 
 if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+    from loushang.harnesswork.integrations.repository_task import (
+        FrozenRepositoryTaskInputs,
+    )
 
     from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_identity import CanonicalTranscriptScope
@@ -470,6 +473,32 @@ def validate_foreground_goal_roots(
              *(scope.session_dir for scope in launch.scopes))
     if any(_overlaps(left, right) for left, right in combinations(roots, 2)):
         raise ValueError("Goal workspace and record roots must not overlap")
+
+
+_ForegroundRepositoryTaskT = TypeVar("_ForegroundRepositoryTaskT", bound="FrozenRepositoryTaskInputs")
+
+
+def admit_foreground_repository_task(
+    launch: _ForegroundGoalLaunch,
+    *,
+    workspace: Path,
+    data_root: Path,
+    validate_roots: Callable[[], None],
+    open_task: Callable[[], _ForegroundRepositoryTaskT],
+    prepare_repair_turn: Callable[[Path, Path, Callable[[], str]], object | None],
+) -> _ForegroundRepositoryTaskT:
+    """Confirm frozen task data and its repair turn before opening the application."""
+    validate_roots()
+    task = open_task()
+    task.require_hosted_environment(
+        workspace=workspace, data_root=data_root,
+        application_root=launch.application_root,
+        session_roots=tuple(scope.session_dir for scope in launch.scopes),
+        interpreter=sys.executable,
+    )
+    if prepare_repair_turn(task.path, task.root, lambda: "Validate protected Method") is None:
+        raise ValueError("hosted repository requires the single repair Method")
+    return task
 
 
 def validate_managed_application_launch(

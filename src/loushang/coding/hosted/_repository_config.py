@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import inspect
-import sys
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.apphost.integrations._foreground_launch import (
+    admit_foreground_repository_task,
     validate_foreground_goal_deadline,
 )
 from loushang.coding.adapters._goal_repository import (
@@ -52,17 +52,10 @@ class CodingHostedRepositoryGoalV1(CodingHostedGoalV1):
             raise ValueError("explicit manifest required")
 
     def prepare(self, launch):
-        self.validate_roots(launch)
-        task = HostedRepositoryTask(self.manifest, self.expected_sha256)
-        task.require_hosted_environment(
-            workspace=self.workspace, data_root=self.data_root,
-            application_root=launch.application_root,
-            session_roots=tuple(scope.session_dir for scope in launch.scopes),
-            interpreter=sys.executable,
+        task = admit_foreground_repository_task(
+            launch, workspace=self.workspace, data_root=self.data_root,
+            validate_roots=lambda: self.validate_roots(launch),
+            open_task=lambda: HostedRepositoryTask(self.manifest, self.expected_sha256),
+            prepare_repair_turn=RepositoryDomain.prepare_repair_turn,
         )
-        repair_turn = RepositoryDomain.prepare_repair_turn(
-            task.path, task.root, lambda: "Validate protected Method"
-        )
-        if repair_turn is None:
-            raise ValueError("hosted repository requires the single repair Method")
         return RepositoryProfile(task)
