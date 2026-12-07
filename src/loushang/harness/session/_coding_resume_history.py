@@ -9,7 +9,7 @@ from typing import Literal
 
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.sdk_surface import _restore_identity
-from loushang.harness.session._resume_continuation import (
+from loushang.harness.session._resume_history import (
     _ResumeHistoryPreviewRecord,
     _ResumeRecentPageRecord,
     read_resume_history_header,
