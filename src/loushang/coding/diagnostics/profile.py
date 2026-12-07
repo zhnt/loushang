@@ -5,19 +5,16 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from loushang.foundation.observability.identity import (
-    RuntimeIdentityProfile,
-    collect_profiled_runtime_identity,
-)
+from loushang.foundation.observability.identity import RuntimeIdentityProfile
 from loushang.foundation.observability.records import ProblemRecord
 from loushang.harness.diagnostics.observability_bridge import (
     diagnostic_source_for_problem,
 )
 from loushang.harness.diagnostics.runtime_provenance import (
+    BundledRuntimeModule,
     RuntimeProvenanceContributor,
     RuntimeProvenanceScope,
-    StaticRuntimeProvenanceContributor,
-    compose_runtime_provenance,
+    collect_profiled_runtime_provenance,
     format_profiled_runtime_provenance_text,
 )
 from loushang.harness.diagnostics.runtime_provenance import (
@@ -50,33 +47,26 @@ def coding_runtime_identity(
     import loushang
     import loushang.coding as loushang_coding
     import loushang.tui as loushang_tui
-    from loushang.foundation.observability.identity import module_file_path
     from loushang.tui.renderer_contract import (
         TUI_RENDERER_CONTRACT_VERSION,
         TUI_RENDERER_ID,
     )
 
-    host_identity = collect_profiled_runtime_identity(
+    return collect_profiled_runtime_provenance(
         profile=CODING_RUNTIME_IDENTITY_PROFILE,
         package_module=loushang,
         related_modules={"coding": loushang_coding},
+        bundled_module=BundledRuntimeModule(
+            component_id=TUI_RENDERER_ID,
+            kind="renderer",
+            module=loushang_tui,
+            contract_version=TUI_RENDERER_CONTRACT_VERSION,
+        ),
         cwd=cwd,
         argv0=argv0,
         env=env,
-    )
-    bundled_tui = StaticRuntimeProvenanceContributor(
-        component_id=TUI_RENDERER_ID,
-        kind="renderer",
-        installation_details={
-            "availability": "bundled",
-            "contract_version": TUI_RENDERER_CONTRACT_VERSION,
-            "module_file": module_file_path(loushang_tui),
-        },
-    )
-    return compose_runtime_provenance(
-        host_identity,
-        contributors=(bundled_tui, *contributors),
         scope=provenance_scope,
+        contributors=contributors,
     )
 
 
