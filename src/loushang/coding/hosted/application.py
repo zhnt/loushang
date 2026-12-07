@@ -296,7 +296,7 @@ async def _create_coding_scoped_work_application(
 
 
 
-_FOREGROUND_BINDING = _ForegroundApplicationBinding(
+_FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplicationRequestV1] = _ForegroundApplicationBinding(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
     load_sessions=_MANAGED_CATALOG.load,
