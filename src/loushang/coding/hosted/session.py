@@ -114,9 +114,9 @@ class CodingRealHostedSessionFactoryV1(
     _writable_type = CodingHostedCandidateBindingV1
     _history_type = CodingHostedHistoryCandidateBindingV1
     _acquire_runtime_factory = staticmethod(_acquire_ordinary_coding_session_factory)
-    _construct_ordinary = staticmethod(_CodingResumeBootstrapAdmission.construct_ordinary)
+    _construct_ordinary = staticmethod(_CodingResumeBootstrapAdmission.construct_ordinary_with_options)
     _load_resume_binding = staticmethod(_load_resume_binding)
-    _build_writable = staticmethod(lambda opened: create_agent_session(**opened))
+    _build_writable = staticmethod(lambda **opened: create_agent_session(**opened))
     _project_writable = CodingRealHostedSessionV1
     _choice_tool = ASK_USER
 

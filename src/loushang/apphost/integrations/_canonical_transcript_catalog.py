@@ -374,8 +374,7 @@ class _HostedWritableSessionOptions(TypedDict):
     output_capture_factory: ExecCaptureFactory | None
 
 
-class _HostedWritableSessionInputs(_HostedWritableSessionOptions, Generic[ManagerT]):
-    session_manager: ManagerT
+class _HostedWritableSessionInputs(_HostedWritableSessionOptions):
     services: BootstrapServices
     approval_resolver: InteractiveApprovalResolver
     tools: list[ToolDefinition] | None
@@ -384,7 +383,6 @@ class _HostedWritableSessionInputs(_HostedWritableSessionOptions, Generic[Manage
     model: Model | ModelSelection | None
     use_default_model: bool
     tool_policy_evaluator: PolicyEvaluator | None
-    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None
 
 
 _HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
@@ -397,10 +395,11 @@ class _ConstructHostedRuntimeSession(Protocol[_HostedFactoryManagerT, _HostedWri
     def __call__(
         self,
         manager: _HostedFactoryManagerT,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        build: Callable[[PackageProductRuntimeFactoryPort | None], _HostedWritableSessionT],
         /,
         *,
+        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+        read_builder: Callable[[], Callable[..., _HostedWritableSessionT]],
+        read_options: Callable[[], Mapping[str, object]],
         supplied_factory: PackageProductRuntimeFactoryPort | None,
     ) -> _HostedWritableSessionT: ...
 
@@ -469,7 +468,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
         construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
         options: _HostedWritableSessionOptions,
-        build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
+        build: Callable[..., _HostedWritableSessionT],
         project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> _HostedPublicationT:
         """Keep the Writer through configuration, construction and publication."""
@@ -506,14 +505,15 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             )
             session = construct_ordinary(
                 manager,
-                lambda: acquire_runtime_factory(manager, services),
-                lambda runtime: build(_HostedWritableSessionInputs(
-                    session_manager=manager, services=services, approval_resolver=approval,
+                acquire_factory=lambda: acquire_runtime_factory(manager, services),
+                read_builder=lambda: build,
+                read_options=lambda: _HostedWritableSessionInputs(
+                    services=services, approval_resolver=approval,
                     tools=selected_tools, no_tools=no_tools, allowed_tool_names=allowed_names,
                     model=selected_model, use_default_model=created,
-                    tool_policy_evaluator=tool_policy, package_product_runtime_factory=runtime,
+                    tool_policy_evaluator=tool_policy,
                     **options,
-                )),
+                ),
                 supplied_factory=selected_factory,
             )
             await self.prepare_session_publication(session, created=created)
@@ -692,9 +692,7 @@ class HostedCandidateConstruction(
     ]
     _construct_ordinary: ClassVar[_ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT]]
     _load_resume_binding: ClassVar[staticmethod[[], Callable[..., _BackgroundResumeBindingT]]]
-    _build_writable: ClassVar[
-        staticmethod[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT]
-    ]
+    _build_writable: ClassVar[Callable[..., _HostedWritableSessionT]]
     _project_writable: ClassVar[_ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT]]
     _choice_tool: ClassVar[str]
 
