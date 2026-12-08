@@ -166,11 +166,15 @@ class WorkerSymbolQueryProfile:
             raise ValueError(f"{self.label} Provider Plugin ID is invalid")
         return f"plugin:{plugin_id}"
 
-    def provider(self, plugin_id: str) -> CapabilityBundleProvider:
+    def provider(
+        self, plugin_id: str, *, implementation_version: int | None = None
+    ) -> CapabilityBundleProvider:
         """Describe the Provider governed by this same query-owner policy."""
         return CapabilityBundleProvider.for_definition(
             self.definition, provider_id=self.provider_id,
-            implementation_version=self.implementation_version,
+            implementation_version=(
+                self.implementation_version if implementation_version is None else implementation_version
+            ),
             source_id=self.provider_source_id(plugin_id), selection_rule=self.selection_rule,
         )
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from loushang.coding.composition.base_product import CodingBaseProductCompilation
+from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerBaseCompositionPolicyMethods,
 )
@@ -59,7 +60,10 @@ class CodingWorkerBaseCompositionPolicyBinding(
     )
 
 
-coding_worker_query_capability_provider = _CODING_WORKER_QUERY_PROFILE.provider
+def coding_worker_query_capability_provider(plugin_id: str) -> CapabilityBundleProvider:
+    return _CODING_WORKER_QUERY_PROFILE.provider(plugin_id)
+
+
 prepare_coding_selected_worker_provider_candidate = (
     CodingWorkerBaseCompositionPolicyBinding._prepare_candidate
 )
