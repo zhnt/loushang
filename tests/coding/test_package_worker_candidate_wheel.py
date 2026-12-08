@@ -600,9 +600,6 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                     sys.executable,
                     "-c",
                     (
-                        "import faulthandler; "
-                        f"faulthandler.dump_traceback_later({_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS // 3}, "
-                        "repeat=True); "
                         "from tests.coding.worker_crash_support "
                         "import _run_independent_ordinary_worker_turn_crash; "
                         "import sys; "
