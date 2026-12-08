@@ -4,9 +4,11 @@ from __future__ import annotations
 import time
 from functools import partial
 
-from loushang.apphost.integrations.session_control import _HostedGoalCloseout
+from loushang.apphost.integrations.session_control import (
+    _HostedGoalCloseout,
+    _HostedGoalInvocation,
+)
 from loushang.coding.adapters.goal import CodingGoal
-from loushang.coding.hosted.execution import _HostedGoalInvocation
 
 
 class GoalInvocation(_HostedGoalInvocation[CodingGoal]):
