@@ -15,9 +15,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
-from loushang.coding.resume._cleanup import (
-    retain_resume_cleanup_failure as retain_resume_cleanup_failure,
-)
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue

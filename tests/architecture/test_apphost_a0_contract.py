@@ -427,10 +427,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             "HostedResumeSubjectControl", "HostedResumeSubjectScope",
             "require_current_coding_hosted_resume_subject",
         }},
-        "resume/subject.py": {"session_control": {
-            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
-            "require_current_coding_hosted_resume_subject", "_require_current_coding_hosted_resume_subject",
-        }},
     }
     optional_work = {
         path
