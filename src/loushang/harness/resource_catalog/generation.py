@@ -30,7 +30,6 @@ from loushang.harness.resource_catalog._owner_authority import (
     _freeze_resource_owner_resolution_fact,
     _is_resource_owner_factory_recorded,
     _recorded_resource_owner_factory_record,
-    _resource_owner_action_snapshot,
     _resource_owner_factory_record,
     _ResourceOwnerFactoryIdentity,
     _ResourceOwnerFactoryRecord,
@@ -276,13 +275,13 @@ class PreparedResourceOwnerGeneration:
             raise RuntimeError("Resource owner generation is not root-owned")
         if self._skill_action_owner_lifecycle is not None:
             raise RuntimeError("Resource owner generation is already attached")
-        self._require_factory_provenance()
+        record = self._require_factory_provenance()
         if type(receipt) is not _OwnerGenerationAttachmentReceipt:
             raise TypeError("Resource owner attachment receipt is invalid")
         self._skill_action_owner_lifecycle = _consume_catalog_action_owner_attachment(
             receipt,
             owner=self,
-            snapshot=_resource_owner_action_snapshot(self),
+            snapshot=record.action_snapshot,
         )
 
     def _commit_candidate_attachment(
@@ -388,8 +387,8 @@ class PreparedResourceOwnerGeneration:
 
         self._require_graph_owned()
         self._require_factory_provenance()
-        snapshot = self.catalog_snapshot
-        projection = self.catalog_projection
+        snapshot = self._shadow.catalog_snapshot
+        projection = self._shadow.catalog_projection
         if not isinstance(projection, ResourceCatalogProjection):
             raise TypeError("Resource owner has no Skill Catalog projection")
         effective = build_effective_skill_catalog_projection(
@@ -399,7 +398,7 @@ class PreparedResourceOwnerGeneration:
             if allow_discovery
             else None,
         )
-        status = self._skill_status_projection if include_status else None
+        status = self._shadow.skill_status_projection if include_status else None
         view = _PreparedSkillCatalogOwnerView(
             _generation=self,
             snapshot=snapshot,
@@ -434,27 +433,23 @@ class PreparedResourceOwnerGeneration:
     def _begin_graph_construction(self) -> None:
         if self._ownership != "root_owned":
             raise RuntimeError("Resource owner generation is not available for claim")
-        self._require_factory_provenance()
+        record = self._require_factory_provenance()
         _begin_catalog_action_owner_generation(
             self._require_skill_action_owner_lifecycle(),
             owner=self,
         )
         self._ownership = "graph_constructing"
-        record = _resource_owner_factory_record(self)
-        assert record is not None
         record.lifecycle.ownership = "graph_constructing"
 
     def _commit_graph_ownership(self) -> None:
         if self._ownership != "graph_constructing":
             raise RuntimeError("Resource owner generation claim was not started")
-        self._require_factory_provenance()
+        record = self._require_factory_provenance()
         _commit_catalog_action_owner_generation(
             self._require_skill_action_owner_lifecycle(),
             owner=self,
         )
         self._ownership = "graph_owned"
-        record = _resource_owner_factory_record(self)
-        assert record is not None
         record.lifecycle.ownership = "graph_owned"
 
     def _restore_root_ownership(self) -> None:
@@ -479,7 +474,7 @@ class PreparedResourceOwnerGeneration:
         if self._ownership != "graph_owned":
             raise RuntimeError("Resource owner generation is not graph-owned")
 
-    def _require_factory_provenance(self) -> None:
+    def _require_factory_provenance(self) -> _ResourceOwnerFactoryRecord:
         if not (
             _is_owner_generation_factory_recorded(self)
             and _is_resource_owner_factory_recorded(self)
@@ -488,6 +483,9 @@ class PreparedResourceOwnerGeneration:
                 "Resource owner operation requires an unchanged factory-recorded "
                 "generation"
             )
+        record = _resource_owner_factory_record(self)
+        assert record is not None
+        return record
 
     def _require_skill_action_owner_lifecycle(
         self,
