@@ -22,15 +22,6 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
-from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
-from loushang.coding.package import product_worker_crash_c5_settlement as crash
-from loushang.coding.package import (
-    product_worker_registered_c5_settlement as registered_c5,
-)
-from loushang.coding.package import product_worker_registered_payload_repair as repair
-from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_backup_types import _topology_bytes
 from loushang.coding.package.product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
@@ -41,18 +32,27 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
+from loushang.coding.package.product_worker_start_gate_journal import (
+    CodingWorkerStartGateJournal,
+)
+from loushang.coding.package.product_worker_supervisor_journal import (
+    CodingProductWorkerSupervisorJournal,
+)
+
+from loushang.coding.package import product_worker_activation_state as activation
+from loushang.coding.package import product_worker_cleanup_evidence as cleanup
+from loushang.coding.package import product_worker_crash_c5_settlement as crash
+from loushang.coding.package import (
+    product_worker_registered_c5_settlement as registered_c5,
+)
+from loushang.coding.package import product_worker_registered_payload_repair as repair
+from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_worker_payload import (
     _STORAGE,
     CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
-)
-from loushang.coding.package.product_worker_start_gate_journal import (
-    CodingWorkerStartGateJournal,
-)
-from loushang.coding.package.product_worker_supervisor_journal import (
-    CodingProductWorkerSupervisorJournal,
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
@@ -743,17 +743,18 @@ def observe(name, base, patch):
             CodingWorkerV2DeletionLedger,
         )
         from loushang.coding.package.product_worker_history_preflight_v2 import (
-            _PRODUCT_HISTORY_CUTOVER,
             CodingWorkerCutoverPreflightError,
         )
         from loushang.coding.package.product_worker_history_prepared_v2 import (
             CodingWorkerPreparedProductCutoverV2,
         )
-        from loushang.coding.package.product_worker_history_retention import (
-            _history_proof_bindings,
-        )
         from loushang.coding.package.product_worker_opt_in import (
             CodingWorkerOptInJournal,
+        )
+
+        from loushang.harness.package_product._linux_worker_history import (
+            _PRODUCT_HISTORY_CUTOVER,
+            _history_proof_bindings,
         )
         from loushang.harness.worker._segmented_history import (
             CodingWorkerSegmentManifestV1,

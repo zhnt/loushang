@@ -9,11 +9,13 @@ import stat
 import sys
 from pathlib import Path
 
+import loushang.coding.package.product_worker_registered_payload_repair as registered
 import pytest
 
 import loushang.coding.package.product_worker_payload as payload
-import loushang.coding.package.product_worker_registered_payload_repair as registered
-from loushang.coding.package.product_worker_history_retention import _history_proof_bindings
+from loushang.harness.package_product._linux_worker_history import (
+    _history_proof_bindings,
+)
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Linux Worker repair profiles"

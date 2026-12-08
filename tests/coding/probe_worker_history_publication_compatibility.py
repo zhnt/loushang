@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.product_worker_history_preflight_v2 import (
+from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
 )
-from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.worker._segmented_history import _head_name
 from loushang.harness.worker.history._v2_names import (
     DELETION_LEDGER_NAME,

@@ -112,7 +112,7 @@ PACKAGE_FACADES = {
         (
             (_WORKER_HISTORY + '_snapshot', (
                 'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
-            ), ('_stream_fingerprint',)),
+            ), ()),
             (_PACKAGE_PRODUCT + '_posix_worker_snapshots', (
                 'capture_coding_worker_history_streams_under_gc_guard',
                 'read_coding_worker_histories_under_gc_guard',
@@ -280,7 +280,7 @@ PACKAGE_FACADES = {
         _LINUX_WORKER_HISTORY,
         (
             'CodingWorkerAttemptReferenceV1', 'CodingWorkerHistoryRetentionReviewV1',
-            'review_coding_product_worker_history_retention', '_history_proof_bindings',
+            'review_coding_product_worker_history_retention',
             'CodingWorkerBackupReferenceObservationV1', 'CodingProductWorkerRetainedAttemptV1',
             'CodingWorkerOptInDecisionV1', 'CodingWorkerReceiptRecordV1', 'GatedGroupStatus',
             'CodingWorkerHistoryStreamSnapshotV1', 'CodingWorkerStartGateRecordV1',
@@ -311,8 +311,7 @@ PACKAGE_FACADES = {
             'rollback_coding_product_worker_history_checkpoint_tail',
         ),
         compatibility_names=(
-            '_checkpoint_commands', 'CodingWorkerCheckpointAnchorV1',
-            ('_CODING_CHECKPOINT_HISTORY', '_CHECKPOINT_HISTORY'),
+            'CodingWorkerCheckpointAnchorV1',
             'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
         ),
         postponed_annotations=True,
@@ -324,10 +323,9 @@ PACKAGE_FACADES = {
             'PosixProductHistoryCommands', 'WorkerOperationError',
             'CodingWorkerProductCutoverIndexV2', 'CodingWorkerV2PreparationIntent',
             'CodingWorkerPreparedProductCutoverV2', 'HistoryPublication',
-            ('_CODING_HISTORY_READER', '_HISTORY_READER'),
-            'CodingWorkerHistoryRetentionReviewV1', '_history_proof_bindings',
+            'CodingWorkerHistoryRetentionReviewV1',
             'CodingWorkerCutoverPreflightError', 'CodingWorkerV2OwnerCommitError',
-            'CodingWorkerV2RetirementError', 'CodingWorkerV2SealError', '_PRODUCT_HISTORY_CUTOVER',
+            'CodingWorkerV2RetirementError', 'CodingWorkerV2SealError',
         ),
         postponed_annotations=True,
     ),
@@ -510,7 +508,6 @@ PACKAGE_FACADES = {
         (
             (_WORKER_HISTORY + '_prepared', ('CodingWorkerPreparedProductCutoverV2',)),
             (_WORKER_HISTORY + '_read_v2', (
-                ('_CODING_HISTORY_READER', '_HISTORY_READER'),
                 'CodingWorkerV2ReadError',
                 'CodingWorkerV2Replay',
                 'CodingWorkerV2RetainedHistory',

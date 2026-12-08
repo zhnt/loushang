@@ -55,9 +55,6 @@ from loushang.coding.package.product_worker_history_checkpoint import (
     repair_coding_product_worker_history_checkpoint_append,
     rollback_coding_product_worker_history_checkpoint_tail,
 )
-from loushang.coding.package.product_worker_history_preflight_v2 import (
-    _PRODUCT_HISTORY_CUTOVER,
-)
 from loushang.coding.package.product_worker_history_retention import (
     review_coding_product_worker_history_retention,
 )
@@ -270,6 +267,10 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import ExtensionRuntimeBindings
 from loushang.harness.journal import JournalFileError
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+    _history_proof_bindings,
+)
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -6149,7 +6150,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
             with product.gc_gate.guard(require_write=True):
                 writer_review = (
                     history_proof_module.review_history_under_guard(
-                        history_retention_module._history_proof_bindings(),
+                        _history_proof_bindings(),
                         product,
                         attempt_id=attempt_id,
                         active_runtime_lease_ids=(

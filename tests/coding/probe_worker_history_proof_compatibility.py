@@ -26,26 +26,18 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
+from loushang.coding.package.product_backup_types import _topology_bytes
+from loushang.coding.package.product_worker_activation_state_journal import (
+    CodingProductWorkerActivationStateJournal,
+)
 from loushang.coding.package.product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
 )
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-
-from loushang.coding.package import product_worker_history_retention as code
-from loushang.coding.package import product_worker_posix_gc_history as gc_code
-from loushang.coding.package import product_worker_start_gate_recovery as gated_code
-from loushang.coding.package.product_backup_types import _topology_bytes
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
-)
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInJournal,
-)
-from loushang.coding.package.product_worker_payload import _STORAGE
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
 )
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
@@ -53,8 +45,17 @@ from loushang.coding.package.product_worker_start_gate_journal import (
 from loushang.coding.package.product_worker_supervisor_journal import (
     CodingProductWorkerSupervisorJournal,
 )
+
+from loushang.coding.package import product_worker_history_retention as code
+from loushang.coding.package import product_worker_posix_gc_history as gc_code
+from loushang.coding.package import product_worker_start_gate_recovery as gated_code
+from loushang.coding.package.product_worker_payload import _STORAGE
+from loushang.coding.package.product_worker_receipt import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product._linux_worker_history import (
+    _history_proof_bindings,
     prepare_history_cutover_under_guard,
     require_committed_v2_history,
 )
@@ -409,6 +410,7 @@ def observe(name, base, patch):
             from loushang.coding.package.product_worker_opt_in import (
                 CodingWorkerOptInDecisionV1,
             )
+
             from loushang.harness.worker._segmented_history import (
                 _head_bytes,
                 _head_name,
@@ -547,6 +549,7 @@ def observe(name, base, patch):
         from loushang.coding.package.product_worker_history_deletion_v2 import (
             CodingWorkerV2DeletionLedger,
         )
+
         from loushang.harness.worker._segmented_history import (
             _head_name,
             _segment_name,
@@ -785,11 +788,12 @@ def observe(name, base, patch):
             "repair-registered-mismatch",
             "repair-registered-duplicate",
         }:
-            from loushang.coding.package.product_worker_payload import (
-                CodingWorkerPayloadDebtPlanV1,
-            )
             from loushang.coding.package.product_worker_registered_payload_repair import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
+            )
+
+            from loushang.coding.package.product_worker_payload import (
+                CodingWorkerPayloadDebtPlanV1,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -809,7 +813,7 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                code._history_proof_bindings().registered.publish(fd, ATTEMPT, intent)
+                _history_proof_bindings().registered.publish(fd, ATTEMPT, intent)
             finally:
                 os.close(fd)
         if case == "repair-stage":
@@ -927,11 +931,14 @@ def observe(name, base, patch):
                 CodingWorkerV2DeletionLedger,
             )
             from loushang.coding.package.product_worker_history_preflight_v2 import (
-                _PRODUCT_HISTORY_CUTOVER,
                 CodingWorkerCutoverPreflightError,
             )
             from loushang.coding.package.product_worker_history_prepared_v2 import (
                 CodingWorkerPreparedProductCutoverV2,
+            )
+
+            from loushang.harness.package_product._linux_worker_history import (
+                _PRODUCT_HISTORY_CUTOVER,
             )
             from loushang.harness.resources.packages.plugin_lifecycle.records import (
                 canonical_json_bytes,
@@ -993,7 +1000,7 @@ def observe(name, base, patch):
             )
             with gate.guard(require_write=True):
                 prepared = prepare_history_cutover_under_guard(
-                    code._history_proof_bindings(),
+                    _history_proof_bindings(),
                     product,
                     prepared_type=CodingWorkerPreparedProductCutoverV2,
                     error_type=CodingWorkerCutoverPreflightError,
@@ -1149,7 +1156,7 @@ def observe(name, base, patch):
                 try:
                     value = normalize(
                         require_committed_v2_history(
-                            code._history_proof_bindings(), state_root=root, root_fd=fd
+                            _history_proof_bindings(), state_root=root, root_fd=fd
                         )
                     )
                 finally:

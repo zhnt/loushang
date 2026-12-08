@@ -9,14 +9,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from loushang.coding.package.product_worker_history_preflight_v2 import (
+    CodingWorkerV2SealError,
+)
 
 import loushang.harness.package_product._linux_worker_history as history_owner
 import loushang.harness.worker.history._publication as publication
-from loushang.coding.package.product_worker_history_preflight_v2 import (
-    _PRODUCT_HISTORY_CUTOVER,
-    CodingWorkerV2SealError,
-)
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as STEMS,
 )

@@ -9,27 +9,25 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
 from loushang.coding.package.product_worker_history_preflight_v2 import (
-    _PRODUCT_HISTORY_CUTOVER,
     CodingWorkerV2RetirementError,
 )
 from loushang.coding.package.product_worker_history_read_v2 import (
     CodingWorkerV2ReadError,
     read_coding_worker_v2_retained_history,
 )
-from loushang.coding.package.product_worker_history_retention import (
-    _history_proof_bindings,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     capture_coding_worker_history_streams_under_gc_guard,
 )
+
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+    _history_proof_bindings,
     require_committed_v2_history,
 )
 from loushang.harness.worker._segmented_history import (
