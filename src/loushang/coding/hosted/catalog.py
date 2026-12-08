@@ -171,6 +171,12 @@ class CodingHostedHistoryCandidateBindingV1(
             manager_type=manager_type, writer_factory=writer_factory,
         )
 
+    def take_binding(self) -> CodingHostedHistoryBindingV1:
+        return super().take_binding()
+
+    def take_resume_source(self) -> CodingHostedResumeSourceV1:
+        return super().take_resume_source()
+
 
 _CodingHostedCandidateBinding = (
     CodingHostedCandidateBindingV1 | CodingHostedHistoryCandidateBindingV1
