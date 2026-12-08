@@ -122,7 +122,7 @@ SOURCE_BACKED_SEAMS = (
             ),
         ),
         production_mounts=(
-            "loushang.coding.package.product_worker_operator_query:"
+            "loushang.coding.package.product_worker_session_composition:"
             "query_coding_product_worker",
         ),
         worker_query_profile=(
