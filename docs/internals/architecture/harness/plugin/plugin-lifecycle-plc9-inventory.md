@@ -981,7 +981,6 @@ src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingP
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
-src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::PackageMaterializer = 1
 src/loushang/coding/session/agent_session.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/session/agent_session.py::AgentSession.__init__::CodingPackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::<module>::PackageMaterializer = 2
@@ -1044,6 +1043,7 @@ src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.upd
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source_sync::_run_backend_for_record_sync = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.update_remote_source_sync::update_remote_source_sync = 1
 src/loushang/harness/resources/packages/materializer.py::PackageMaterializer.uses_storage_authority::_plugin_revision_store = 1
+src/loushang/harness/resources/packages/materializer.py::ProfiledPackageMaterializer::PackageMaterializer = 1
 src/loushang/harness/resources/packages/materializer.py::PythonPackageInstallerBackend::PythonPackageInstallerBackend = 1
 src/loushang/harness/resources/packages/materializer.py::_record_with_local_git_state::GitPackageMaterializerBackend = 1
 src/loushang/harness/resources/packages/operations.py::<module>::PackageOperationsRuntime = 1
