@@ -19,6 +19,7 @@ from typing import (
     Literal,
     ParamSpec,
     Protocol,
+    Self,
     TypeGuard,
     TypeVar,
     cast,
@@ -529,6 +530,21 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     _product_id: ClassVar[str]
     _product_label: ClassVar[str]
 
+    if TYPE_CHECKING:
+        def __init__(
+            self, workspace: Path, layout: _WorkspaceScopeT, workspace_identity: tuple[int, int],
+        ) -> None: ...
+
+    @classmethod
+    def _open_workspace(
+        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None,
+    ) -> Self:
+        """Bind the read projection to the observed workspace before resolving its layout."""
+        return cls._management_cli.open_read_client(
+            workspace, expected_workspace_identity=expected_workspace_identity,
+            make_client=cls, changed=cls._workspace_change_error,
+        )
+
     def __post_init__(self) -> None:
         if not self._workspace_matches_layout() or not is_workspace_directory_identity(
             self.workspace_identity
@@ -644,6 +660,20 @@ class WorkspacePluginManagementCommandClient(
     owner_profile: str
     _installation_scope = "workspace"
     _actor_profiles: ClassVar[Mapping[str, tuple[str, str]]]
+
+    if TYPE_CHECKING:
+        def __init__(
+            self, workspace: Path, layout: _WorkspaceScopeT, workspace_identity: tuple[int, int],
+            *, owner_profile: str,
+        ) -> None: ...
+
+    @classmethod
+    def _open_workspace(cls, workspace: str | Path, *, owner_profile: str) -> Self:
+        """Bind one admitted actor profile to the fenced Product command owner."""
+        return cls._management_cli.open_command_client(
+            workspace, require_fenced=cls._require_fenced,
+            make_client=partial(cls, owner_profile=owner_profile),
+        )
 
     @classmethod
     def _unfenced_error(cls) -> Exception:

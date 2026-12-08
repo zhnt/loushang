@@ -8,7 +8,6 @@ replayable operation id for each command.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -62,7 +61,7 @@ class CodingPluginManagementCommandClientV1(
 def open_coding_plugin_management_command_client(
     workspace: str | Path,
 ) -> CodingPluginManagementCommandClientV1:
-    return _open_command_client(workspace, owner_profile="sdk")
+    return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="sdk")
 
 
 def open_coding_plugin_management_tui_command_client(
@@ -70,19 +69,7 @@ def open_coding_plugin_management_tui_command_client(
 ) -> CodingPluginManagementCommandClientV1:
     """Bind the local TUI actor to the same fenced Product command owner."""
 
-    return _open_command_client(workspace, owner_profile="tui")
-
-
-def _open_command_client(
-    workspace: str | Path,
-    *,
-    owner_profile: Literal["sdk", "tui"],
-) -> CodingPluginManagementCommandClientV1:
-    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.open_command_client(
-        workspace,
-        require_fenced=CodingPluginManagementCommandClientV1._require_fenced,
-        make_client=partial(CodingPluginManagementCommandClientV1, owner_profile=owner_profile),
-    )
+    return CodingPluginManagementCommandClientV1._open_workspace(workspace, owner_profile="tui")
 
 
 __all__ = [

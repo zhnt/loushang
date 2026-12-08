@@ -39,12 +39,6 @@ class CodingPluginManagementReadSdkError(RuntimeError):
         self.code = code
 
 
-def _workspace_changed() -> CodingPluginManagementReadSdkError:
-    return CodingPluginManagementReadSdkError(
-        "Coding management workspace changed", code="coding_management_workspace_changed"
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[CodingPluginLifecycleStateLayout]):
     layout: CodingPluginLifecycleStateLayout
@@ -85,7 +79,11 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
             project=project_coding_plugin_support_status,
         )
 
-    _workspace_change_error = staticmethod(_workspace_changed)
+    @staticmethod
+    def _workspace_change_error() -> CodingPluginManagementReadSdkError:
+        return CodingPluginManagementReadSdkError(
+            "Coding management workspace changed", code="coding_management_workspace_changed"
+        )
 
 
 def open_coding_plugin_management_read_client(
@@ -93,9 +91,8 @@ def open_coding_plugin_management_read_client(
     *,
     expected_workspace_identity: tuple[int, int] | None = None,
 ) -> CodingPluginManagementReadClientV1:
-    return CODING_WORKSPACE_PLUGIN_MANAGEMENT.open_read_client(
+    return CodingPluginManagementReadClientV1._open_workspace(
         workspace, expected_workspace_identity=expected_workspace_identity,
-        make_client=CodingPluginManagementReadClientV1, changed=_workspace_changed,
     )
 
 
