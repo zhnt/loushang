@@ -942,6 +942,8 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.history._start_gate_store.StartGateHistory",
         },
         HARNESS_ROOT / "session/agent_product.py": {
+            f"{worker}.facet_owner",
+            f"{worker}.facet_owner.WorkerSymbolQueryProfile",
             f"{worker}.facet_proxy",
             f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
         },
