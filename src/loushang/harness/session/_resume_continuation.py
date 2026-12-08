@@ -48,6 +48,7 @@ from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     execution_profile_expansion_codes,
 )
+from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
 )
@@ -105,6 +106,8 @@ from .composition_evidence import (
 from .plugin_lifecycle._session_lease import claim_prepared_session_owners
 
 if TYPE_CHECKING:
+    from loushang.agent.types import StreamFn, ThinkingLevel
+    from loushang.ai.model import Model, ModelSelection
     from loushang.harness.approval import (
         ApprovalConfirmation,
         InteractiveApprovalResolver,
@@ -115,10 +118,12 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
     )
+    from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session._worker_provider import (
         CodingWorkerResumeSettlementBinding,
     )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
     from loushang.harness.session.bootstrap_utils import NoToolsMode
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
@@ -133,12 +138,14 @@ if TYPE_CHECKING:
     from loushang.harness.session.product_composition_assembly import (
         _PreparedBaseSession,
     )
+    from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
     )
+    from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
     from loushang.harness.workspace.hosted import HostedWorkspace
 
 
@@ -1988,6 +1995,11 @@ class _ResumeCandidateBuilder(Protocol[
         resume_effect_owner_ids: frozenset[str] | None,
         product_owner_selection: _CandidateSelectionContra | None,
         worker_candidates: bool, worker_candidate_plugin_id: str | None,
+        services: BootstrapServices | None, model: Model | ModelSelection | None,
+        thinking_level: ThinkingLevel | None, stream_fn: StreamFn | None,
+        tools: list[ToolDefinition] | None, output_capture_factory: ExecCaptureFactory | None,
+        no_tools: NoToolsMode | bool | None, allowed_tool_names: list[str] | ToolSelection | None,
+        approval_resolver: InteractiveApprovalResolver | None, tool_policy_evaluator: PolicyEvaluator | None,
     ) -> Awaitable[_CandidateSessionCo]: ...
 
 
@@ -2101,217 +2113,248 @@ class ResumeContinuationCleanupFailure(RuntimeError):
             raise
 
 
-async def prepare_resume_continuation(
-    *,
-    product_label: str,
-    attempt: IntentT,
-    input_record_id: str,
-    text: str,
-    images: list[ImagePart] | None,
-    created_at: datetime,
-    require_current_admission: Callable[[IntentT], None],
-    require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
-    writer_admission: ResumeWriterAdmission[_PluginParentsT],
-    manager_type: type[_WriterT],
-    session_file: str | Path,
-    plan: _RecordedActivationPlan,
-    current_owner_inputs: Sequence[_ActivationOwnerRef],
-    writer_factory: object,
-    hosted_workspace: object | None,
-    product_owner_selection: _ResumeProductSelectionT | None,
-    require_selection: Callable[[_ResumeProductSelectionT | None, bool, str | None], object],
-    worker_candidates: bool,
-    worker_plugin_id: str | None,
-    resolve_composition: Callable[[str], _ResumeCompositionT],
+@dataclass(frozen=True, slots=True)
+class ResumeContinuationBinding(
+    Generic[
+        _WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _ResumeProductSelectionT,
+        _SessionT, _QueryT, _ContinuationT,
+    ]
+):
+    """Product inputs to the original Writer and Session continuation transaction."""
+
+    product_label: str
+    writer_admission: ResumeWriterAdmission[_PluginParentsT]
+    require_selection: Callable[[_ResumeProductSelectionT | None, bool, str | None], object]
+    resolve_composition: Callable[[str], _ResumeCompositionT]
     build_session: _ResumeCandidateBuilder[
         _WriterT, _ResumeCompositionT, IntentT, _PluginParentsT, _ResumeProductSelectionT, _SessionT,
-    ],
-    prepare_plugin_state_root: Callable[[_WriterT, str], Path],
-    input_query: Callable[[str, str], _QueryT],
-    observe_input_identity: Callable[[_QueryT], None] | None,
-    retained_cleanup_error: type[ResumeContinuationCleanupFailure],
-    deliver: Callable[[_SessionT, str, str, _QueryT], _ContinuationT],
-    input_metadata: Mapping[str, JSONValue] | None = None,
-) -> _ContinuationT:
-    """Commit initial input on the original Writer and publish its prepared Session."""
+    ]
+    prepare_plugin_state_root: Callable[[_WriterT, str], Path]
+    input_query: Callable[[str, str], _QueryT]
+    retained_cleanup_error: type[ResumeContinuationCleanupFailure]
+    deliver: Callable[[_SessionT, str, str, _QueryT], _ContinuationT]
 
-    composition_comparison = plan.composition_comparison
-    admitted = writer_admission.prepare(
-        manager_type, plan, attempt,
-        require_selection=partial(require_selection, product_owner_selection, worker_candidates, worker_plugin_id),
-        worker_candidates=worker_candidates, worker_plugin_id=worker_plugin_id,
-    )
-    plugin_parents = admitted.plugin_parents
-    if not is_resume_identifier(input_record_id):
-        raise ValueError(f"{product_label} input record identity is invalid")
-    if input_record_id == attempt.attempt_id:
-        raise ValueError(f"{product_label} intent and input require distinct record identities")
-    if not isinstance(text, str) or (not text.strip() and not images):
-        raise ValueError(f"{product_label} requires nonempty user input")
-    if not isinstance(created_at, datetime) or created_at.tzinfo is None:
-        raise ValueError(f"{product_label} timestamp must be timezone-aware")
-    if any(
-        not callable(check) or inspect.iscoroutinefunction(check)
-        for check in (require_current_admission, require_current_epoch_settlement)
-    ):
-        raise TypeError(f"{product_label} requires synchronous current owner checks")
+    async def prepare(
+        self,
+        *,
+        manager_type: type[_WriterT],
+        session_file: str | Path,
+        plan: _RecordedActivationPlan,
+        current_owner_inputs: Sequence[_ActivationOwnerRef],
+        attempt: IntentT,
+        input_record_id: str,
+        text: str,
+        created_at: datetime,
+        require_current_admission: Callable[[IntentT], None],
+        require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
+        images: list[ImagePart] | None = None,
+        input_metadata: Mapping[str, JSONValue] | None = None,
+        services: BootstrapServices | None = None,
+        model: Model | ModelSelection | None = None,
+        thinking_level: ThinkingLevel | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        no_tools: NoToolsMode | bool | None = None,
+        allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
+        approval_resolver: InteractiveApprovalResolver | None = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
+        observe_input_identity: Callable[[_QueryT], None] | None = None,
+        product_owner_selection: _ResumeProductSelectionT | None = None,
+        resume_writer_factory: AgentTranscriptSessionFactory[Any, Any] | None = None,
+        _hosted_workspace: HostedWorkspace | None = None,
+        worker_candidates: bool = False,
+        worker_candidate_plugin_id: str | None = None,
+    ) -> _ContinuationT:
+        """Commit initial input on the original Writer and publish its prepared Session."""
 
-    invalid_check_return = f"{product_label} owner check must return None"
-
-    def checked(check: Callable[[], None]) -> None:
-        invoke_current_admission(check, invalid_return=invalid_check_return)
-
-    def current() -> None:
-        checked(lambda: require_current_admission(attempt))
-
-    manager: _WriterT | None = None
-    session: _SessionT | None = None
-    observed_input = False
-    phase = "writer_preparation"
-    current()
-    try:
-        writer = manager = await _open_resume_writer(
-            manager_type, session_file, plan=plan, current_owner_inputs=current_owner_inputs,
-            writer_factory=writer_factory, required_capabilities=admitted.required_capabilities,
-            hosted_workspace=hosted_workspace,
+        composition_comparison = plan.composition_comparison
+        admitted = self.writer_admission.prepare(
+            manager_type, plan, attempt,
+            require_selection=partial(self.require_selection, product_owner_selection, worker_candidates, worker_candidate_plugin_id),
+            worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
         )
-        with writer._lifecycle_session.sync_operation_scope():
-            current()
-            writer._require_fresh_resume_input(attempt, input_record_id)
-        phase = "intent_commit"
-        await writer._commit_resume_activation_intent(
-            writer._resume_records.prepare_attempt(attempt, created_at=created_at)
-        )
-        plugin_state_root = None
+        plugin_parents = admitted.plugin_parents
+        if not is_resume_identifier(input_record_id):
+            raise ValueError(f"{self.product_label} input record identity is invalid")
+        if input_record_id == attempt.attempt_id:
+            raise ValueError(f"{self.product_label} intent and input require distinct record identities")
+        if not isinstance(text, str) or (not text.strip() and not images):
+            raise ValueError(f"{self.product_label} requires nonempty user input")
+        if not isinstance(created_at, datetime) or created_at.tzinfo is None:
+            raise ValueError(f"{self.product_label} timestamp must be timezone-aware")
+        if any(
+            not callable(check) or inspect.iscoroutinefunction(check)
+            for check in (require_current_admission, require_current_epoch_settlement)
+        ):
+            raise TypeError(f"{self.product_label} requires synchronous current owner checks")
 
-        def plugin_clock() -> int:
-            return int(created_at.timestamp() * 1000)
+        invalid_check_return = f"{self.product_label} owner check must return None"
 
-        if plugin_parents is not None:
-            phase = "native_owner_enrollment"
-            current()
-            plugin_state_root = prepare_plugin_state_root(writer, attempt.session_id)
-            plugin_parents.enroll(
-                session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
+        def checked(check: Callable[[], None]) -> None:
+            invoke_current_admission(check, invalid_return=invalid_check_return)
+
+        def current() -> None:
+            checked(lambda: require_current_admission(attempt))
+
+        manager: _WriterT | None = None
+        session: _SessionT | None = None
+        observed_input = False
+        phase = "writer_preparation"
+        current()
+        try:
+            writer = manager = await _open_resume_writer(
+                manager_type, session_file, plan=plan, current_owner_inputs=current_owner_inputs,
+                writer_factory=resume_writer_factory, required_capabilities=admitted.required_capabilities,
+                hosted_workspace=_hosted_workspace,
             )
-            current()
-
-        phase = "runtime_preparation"
-        prepared = session = await build_session(
-            session_manager=writer,
-            composition_set=resolve_composition(composition_comparison.candidate_set_id),
-            attempt_id=attempt.attempt_id,
-            require_current_admission=require_current_admission,
-            resume_plugin_parents=plugin_parents,
-            resume_worker_parent=admitted.worker_parent,
-            resume_effect_owner_ids=admitted.effect_owner_ids,
-            product_owner_selection=product_owner_selection,
-            worker_candidates=worker_candidates,
-            worker_candidate_plugin_id=worker_plugin_id,
-        )
-        receipt = await prepared._prepare_resume_runtime_graph(
-            attempt_id=attempt.attempt_id,
-            require_current_admission=require_current_admission,
-        )
-        if plugin_parents is not None:
-            phase = "native_owner_seal"
-            current()
-            assert plugin_state_root is not None
-            plugin_parents.seal(
-                session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
-            )
-            current()
-
-        def settled() -> None:
             with writer._lifecycle_session.sync_operation_scope():
                 current()
-                candidate = prepared._resume_candidate
-                if candidate is None:
-                    raise RuntimeError(f"{product_label} candidate was not delivered")
-                prepared._require_resume_candidate(candidate)
+                writer._require_fresh_resume_input(attempt, input_record_id)
+            phase = "intent_commit"
+            await writer._commit_resume_activation_intent(
+                writer._resume_records.prepare_attempt(attempt, created_at=created_at)
+            )
+            plugin_state_root = None
+
+            def plugin_clock() -> int:
+                return int(created_at.timestamp() * 1000)
+
+            if plugin_parents is not None:
+                phase = "native_owner_enrollment"
                 current()
-                prepared._require_resume_worker_effect_settlement(attempt)
-                current()
-                checked(lambda: require_current_epoch_settlement(attempt, receipt))
-                current()
-                prepared._require_resume_candidate(candidate)
+                plugin_state_root = self.prepare_plugin_state_root(writer, attempt.session_id)
+                plugin_parents.enroll(
+                    session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
+                )
                 current()
 
-        settled()
-        phase = "input_preparation"
-        message = await prepared._prepare_resume_first_user_input(
-            text,
-            images=images,
-            attempt_id=attempt.attempt_id,
-            require_current_admission=require_current_admission,
-        )
-        settled()
-        writer._stage_resume_first_user_input(
-            message,
-            prepare_binding=partial(
-                writer._resume_records.bind_first_input,
-                attempt,
-                record_id=input_record_id,
-                comparison=composition_comparison,
-            ),
-            created_at=created_at,
-            original_leaf_id=attempt.original_leaf_id,
-            ancestry_digest=attempt.ancestry_digest,
-            attempt_id=attempt.attempt_id,
-        )
-        phase = "input_commit"
-        router = prepared._composition.session_runtime.agent_event_router
-        with router.bind_user_input_metadata(input_metadata, message=message):
-            record_id = await prepared._commit_resume_first_user_input(
-                message,
+            phase = "runtime_preparation"
+            prepared = session = await self.build_session(
+                session_manager=writer,
+                composition_set=self.resolve_composition(composition_comparison.candidate_set_id),
+                attempt_id=attempt.attempt_id,
+                require_current_admission=require_current_admission,
+                resume_plugin_parents=plugin_parents,
+                resume_worker_parent=admitted.worker_parent,
+                resume_effect_owner_ids=admitted.effect_owner_ids,
+                product_owner_selection=product_owner_selection,
+                worker_candidates=worker_candidates,
+                worker_candidate_plugin_id=worker_candidate_plugin_id,
+                services=services,
+                model=model,
+                thinking_level=thinking_level,
+                stream_fn=stream_fn,
+                tools=tools,
+                output_capture_factory=output_capture_factory,
+                no_tools=no_tools,
+                allowed_tool_names=allowed_tool_names,
+                approval_resolver=approval_resolver,
+                tool_policy_evaluator=tool_policy_evaluator,
+            )
+            receipt = await prepared._prepare_resume_runtime_graph(
                 attempt_id=attempt.attempt_id,
                 require_current_admission=require_current_admission,
             )
-        _, committed = writer._require_committed_resume_input(attempt.attempt_id, record_id)
-        query = input_query(attempt.request_id, writer._resume_messages.record_digest(committed))
-        observed_input = True
-        if observe_input_identity is not None:
-            checked(lambda: observe_input_identity(query))
-        phase = "runtime_publication"
-        await prepared._publish_resume_runtime(
-            attempt_id=attempt.attempt_id,
-            input_record_id=record_id,
-            require_current_admission=require_current_admission,
-            require_current_epoch_settlement=require_current_epoch_settlement,
-        )
-        return deliver(prepared, attempt.attempt_id, record_id, query)
-    except BaseException as error:
-        error.add_note(
-            f"{product_label} continuation failed during {phase}; "
-            "no model was dispatched by this entry."
-        )
-        if isinstance(error, retained_cleanup_error):
-            # The failed bootstrap already retains the complete candidate and Writer.
-            raise
-        if phase in {"input_commit", "runtime_publication"}:
-            error.add_note(
-                "Input may already be committed; use original input lookup before any explicit recovery."
-            )
-            if manager is not None and not observed_input and observe_input_identity is not None:
-                proof = manager._resume_committed_input
-                pending = manager._resume_first_input
-                record = proof[1] if proof is not None else (
-                    pending.prepared_record if pending is not None else None
+            if plugin_parents is not None:
+                phase = "native_owner_seal"
+                current()
+                assert plugin_state_root is not None
+                plugin_parents.seal(
+                    session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
                 )
-                if record is not None:
-                    try:
-                        recovery_query = input_query(
-                            attempt.request_id, manager._resume_messages.record_digest(record)
-                        )
-                        checked(lambda: observe_input_identity(recovery_query))
-                    except BaseException as observation_error:
-                        error.add_note(
-                            f"Resume input identity delivery also failed: {observation_error!r}"
-                        )
-        await retained_cleanup_error.discard_candidate(
-            session,
-            error,
-            manager=manager,
-            cleanup_note=f"Original {product_label} owner cleanup also failed: ",
-        )
-        raise
+                current()
+
+            def settled() -> None:
+                with writer._lifecycle_session.sync_operation_scope():
+                    current()
+                    candidate = prepared._resume_candidate
+                    if candidate is None:
+                        raise RuntimeError(f"{self.product_label} candidate was not delivered")
+                    prepared._require_resume_candidate(candidate)
+                    current()
+                    prepared._require_resume_worker_effect_settlement(attempt)
+                    current()
+                    checked(lambda: require_current_epoch_settlement(attempt, receipt))
+                    current()
+                    prepared._require_resume_candidate(candidate)
+                    current()
+
+            settled()
+            phase = "input_preparation"
+            message = await prepared._prepare_resume_first_user_input(
+                text,
+                images=images,
+                attempt_id=attempt.attempt_id,
+                require_current_admission=require_current_admission,
+            )
+            settled()
+            writer._stage_resume_first_user_input(
+                message,
+                prepare_binding=partial(
+                    writer._resume_records.bind_first_input,
+                    attempt,
+                    record_id=input_record_id,
+                    comparison=composition_comparison,
+                ),
+                created_at=created_at,
+                original_leaf_id=attempt.original_leaf_id,
+                ancestry_digest=attempt.ancestry_digest,
+                attempt_id=attempt.attempt_id,
+            )
+            phase = "input_commit"
+            router = prepared._composition.session_runtime.agent_event_router
+            with router.bind_user_input_metadata(input_metadata, message=message):
+                record_id = await prepared._commit_resume_first_user_input(
+                    message,
+                    attempt_id=attempt.attempt_id,
+                    require_current_admission=require_current_admission,
+                )
+            _, committed = writer._require_committed_resume_input(attempt.attempt_id, record_id)
+            query = self.input_query(attempt.request_id, writer._resume_messages.record_digest(committed))
+            observed_input = True
+            if observe_input_identity is not None:
+                checked(lambda: observe_input_identity(query))
+            phase = "runtime_publication"
+            await prepared._publish_resume_runtime(
+                attempt_id=attempt.attempt_id,
+                input_record_id=record_id,
+                require_current_admission=require_current_admission,
+                require_current_epoch_settlement=require_current_epoch_settlement,
+            )
+            return self.deliver(prepared, attempt.attempt_id, record_id, query)
+        except BaseException as error:
+            error.add_note(
+                f"{self.product_label} continuation failed during {phase}; "
+                "no model was dispatched by this entry."
+            )
+            if isinstance(error, self.retained_cleanup_error):
+                # The failed bootstrap already retains the complete candidate and Writer.
+                raise
+            if phase in {"input_commit", "runtime_publication"}:
+                error.add_note(
+                    "Input may already be committed; use original input lookup before any explicit recovery."
+                )
+                if manager is not None and not observed_input and observe_input_identity is not None:
+                    proof = manager._resume_committed_input
+                    pending = manager._resume_first_input
+                    record = proof[1] if proof is not None else (
+                        pending.prepared_record if pending is not None else None
+                    )
+                    if record is not None:
+                        try:
+                            recovery_query = self.input_query(
+                                attempt.request_id, manager._resume_messages.record_digest(record)
+                            )
+                            checked(lambda: observe_input_identity(recovery_query))
+                        except BaseException as observation_error:
+                            error.add_note(
+                                f"Resume input identity delivery also failed: {observation_error!r}"
+                            )
+            await self.retained_cleanup_error.discard_candidate(
+                session,
+                error,
+                manager=manager,
+                cleanup_note=f"Original {self.product_label} owner cleanup also failed: ",
+            )
+            raise

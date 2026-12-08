@@ -217,25 +217,6 @@ class AgentSessionRuntime(
 
         return CodingResumeRecoveryRequired(reason_code)
 
-    async def preview_resume_history(
-        self, session_id: str | Path, *,
-        max_bytes: int = MAX_CODING_RESUME_HISTORY_BYTES,
-        selected_leaf_id: str | None = None,
-    ) -> CodingResumeHistoryPreview:
-        return await super().preview_resume_history(
-            session_id, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-        )
-
-    async def preview_resume_startup(
-        self, session_id: str | Path,
-    ) -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-        return await super().preview_resume_startup(session_id)
-
-    async def preview_resume_recent_page(
-        self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
-    ) -> CodingResumeRecentPage:
-        return await super().preview_resume_recent_page(session_id, segment_bytes=segment_bytes)
-
     async def dispose_session_runtime(
         self,
         *,
