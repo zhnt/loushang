@@ -12,13 +12,12 @@ from dataclasses import dataclass
 
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
+    CodingWorkerSessionCompositionError,
     WorkerSessionInputPreparation,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
-    _WorkerSessionComposition,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
@@ -28,31 +27,16 @@ from .product_worker_provider import (
 from .product_worker_provider_host import CodingPreparedWorkerProvider
 from .product_worker_query_consumer import _CODING_WORKER_QUERY_PROFILE
 
-
-class CodingWorkerSessionCompositionError(WorkerOperationError):
-    pass
-
-
-_WORKER_SESSION_COMPOSITION = _WorkerSessionComposition.for_symbol_query(
+_WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation.for_coding_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
-    product_id="coding",
     read_candidate=prepare_coding_selected_worker_provider_candidate,
-    error_type=CodingWorkerSessionCompositionError,
-    error_prefix="coding_worker",
-    invalid_composition_inputs="Coding Worker ordinary composition inputs are invalid",
-    invalid_session_inputs="Coding Worker ordinary Session inputs are invalid",
-)
-
-
-_WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
-    worker_composition=_WORKER_SESSION_COMPOSITION,
     provider_type=CodingPreparedWorkerProvider,
     base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
-    invalid_inputs_message="Coding Worker Session composition inputs are invalid",
     receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
 )
+_WORKER_SESSION_COMPOSITION = _WORKER_SESSION_INPUT_PREPARATION.worker_composition
 prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
 
 
