@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import secrets
 import sys
-import time
+import time as time
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
@@ -184,6 +183,9 @@ from loushang.harness.session._resume_continuation import (
     ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
+    _SESSION_PLUGIN_HOST_BOOT_ID as _CODING_PLUGIN_HOST_BOOT_ID,  # noqa: F401 (legacy identity)
+)
+from loushang.harness.session.bootstrap_construction import (
     CatalogCapabilityStartup,
     CatalogWorkspaceSessionProfile,
     DeferredCatalogPlugin,
@@ -245,7 +247,6 @@ _RESERVED_CODING_EXACT_TOOL_NAMES = frozenset(CODING_EXACT_OWNER_TOOL_NAMES)
 
 ExtensionFlagValues = Mapping[str, bool | str]
 CwdBoundServicesAuditIssue = _CwdBoundServicesAuditIssue
-_CODING_PLUGIN_HOST_BOOT_ID = secrets.token_hex(16)
 
 
 def create_services(
@@ -473,14 +474,9 @@ def _create_agent_session(
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
-    initial_lsp_configuration, deferred_lsp_configuration = startup.configuration
     session_id = startup.session_id
 
-    def coding_plugin_clock() -> int:
-        return time.time_ns() // 1_000_000
-
     initial_catalog = SessionStartupCustody(
-        host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         admission_failure=CodingResourceCatalogAdmissionError,
@@ -491,7 +487,6 @@ def _create_agent_session(
         legacy_packages=_PACKAGE_COMPILER,
         prepare_legacy_base=prepare_coding_base_plugin_session,
         bind_catalog_adapter=build_coding_initial_resource_catalog_adapter,
-        clock=coding_plugin_clock,
         legacy=LegacyCatalogPreparation(
             default_revision=_PRODUCT_POLICY_REVISION,
             make_request=create_coding_capability_plugin_composition_request,
@@ -519,7 +514,6 @@ def _create_agent_session(
                 _coding_capability_plugin_state_root, session_manager, session_id=session_id,
             ),
             temporary_prefix="loushang-coding-",
-            common={lsp_plugin_id: initial_lsp_configuration},
             private_plugin_id="coding.arch.default",
             private_directory="arch-private",
             private_capability_label="Arch",
@@ -590,7 +584,7 @@ def _create_agent_session(
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
             generation=CodingDeferredLspGeneration, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            configure=deferred_lsp_configuration, state_directory="deferred-lsp", capability_label="LSP",
+            state_directory="deferred-lsp", capability_label="LSP",
             install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
                 slot, management_cleanup=cleanup,
             ),

@@ -1664,6 +1664,7 @@ _LifecycleContra = TypeVar("_LifecycleContra", bound=_ManagedStartupLifecycle, c
 _MaterializerContra = TypeVar("_MaterializerContra", bound=PackageMaterializer, contravariant=True)
 _Cleanup = Callable[[], None]
 _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
+_SESSION_PLUGIN_HOST_BOOT_ID = secrets.token_hex(16)
 
 
 class _ResolvePersistentPluginLayout(Protocol[_LayoutCo]):
@@ -2146,7 +2147,9 @@ class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _Workspac
     capabilities: WorkspaceCapabilityStartup
     mounts: WorkspaceCapabilityMounts
     restore_history: bool
-    configuration: _WorkspaceConfigurationCo
+    configuration_plugin_id: str
+    configure_initial: Callable[[], _WorkspaceConfigurationCo]
+    configure_deferred: Callable[[], _WorkspaceConfigurationCo]
     base_contributions: _BasePluginStartupOptions = field(repr=False)
     configured_resource_override: bool | None
     tools: RootSessionStartupTools
@@ -2211,7 +2214,9 @@ _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationPro
 
 
 class _ConfigureStartupCapability(Protocol[_WorkspaceConfigurationCo]):
-    def __call__(self, *, eager: bool, enabled: bool) -> _WorkspaceConfigurationCo: ...
+    def __call__(
+        self, *, eager: bool, enabled: bool,
+    ) -> tuple[Callable[[], _WorkspaceConfigurationCo], Callable[[], _WorkspaceConfigurationCo]]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -2271,7 +2276,7 @@ class AdmittedWorkspaceStartup(
                 worker_selected=packages.worker is not None,
                 changed=changed_participation,
             )
-        configuration = configure_capability(
+        configure_initial, configure_deferred = configure_capability(
             eager=configuration_plugin_id in capabilities.eager,
             enabled=configuration_plugin_id in capabilities.enabled,
         )
@@ -2287,7 +2292,8 @@ class AdmittedWorkspaceStartup(
             product_label=workspace_witness_type._product_label,
         )
         return CatalogWorkspaceStartup(
-            packages, capabilities, mounts, restore_history, configuration,
+            packages, capabilities, mounts, restore_history,
+            configuration_plugin_id, configure_initial, configure_deferred,
             BasePluginContributionSelection.startup_options(
                 allow_base_tools=self.no_tools is None, profile=self.invocation,
             ),
@@ -2491,7 +2497,6 @@ class CatalogCapabilityStartup(Generic[_StartupConfigurationT]):
 
     persistent_root: Callable[[], Path]
     temporary_prefix: str
-    common: Mapping[str, Callable[[], _StartupConfigurationT]]
     private_plugin_id: str
     private_directory: str
     private_capability_label: str
@@ -2584,10 +2589,9 @@ class CatalogWorkspaceSessionProfile(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class DeferredCatalogPlugin(Generic[_DeferredGenerationT, _StartupConfigurationT, _StartupSessionT]):
+class DeferredCatalogPlugin(Generic[_DeferredGenerationT, _StartupSessionT]):
     generation: type[_DeferredGenerationT]
     tool_names: tuple[str, ...]
-    configure: Callable[[], _StartupConfigurationT]
     state_directory: str
     capability_label: str
     install: Callable[[_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None], None]
@@ -2649,13 +2653,15 @@ class SessionStartupCustody(
 
     product_id: str
     product_label: str
-    host_boot_id: str
+    host_boot_id: str = _SESSION_PLUGIN_HOST_BOOT_ID
     admission_failure: type[ResourceCatalogAdmissionError]
-    workspace_startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT] = field(repr=False)
+    workspace_startup: CatalogWorkspaceStartup[
+        _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT,
+    ] = field(repr=False)
     exact_tool_names: frozenset[str]
     disabled_source_policy: _CatalogPolicyT
     initial_data_source_policy: _CatalogPolicyT
-    clock: Callable[[], int]
+    clock: Callable[[], int] = lambda: time.time_ns() // 1_000_000
     capability_startup: CatalogCapabilityStartup[_StartupConfigurationT]
     fenced: FencedCatalogPreparation[
         _StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT,
@@ -2724,7 +2730,11 @@ class SessionStartupCustody(
     ) -> dict[str, _StartupConfigurationT]:
         """Configure the selected Plugins against the roots this startup retains."""
         profile = self.capability_startup
-        configurations = {key: build() for key, build in profile.common.items() if key in plugin_ids}
+        startup = self.workspace_startup
+        configuration_id = startup.configuration_plugin_id
+        configurations: dict[str, _StartupConfigurationT] = {}
+        if configuration_id in plugin_ids:
+            configurations[configuration_id] = startup.configure_initial()
         private_id = profile.private_plugin_id
         if private_id in plugin_ids:
             cwd = self.session_manager.get_cwd()
@@ -3334,12 +3344,15 @@ class SessionStartupCustody(
         session: _StartupSessionT,
         workspace_binding: CapabilityBundleProviderBinding,
         *,
-        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupConfigurationT, _StartupSessionT],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
     ) -> None:
         """Connect the admitted Catalog to one dormant workspace capability."""
         generation = deferred.generation
-        if generation._plugin_id not in self.workspace_startup.capabilities.deferred:
+        startup = self.workspace_startup
+        if generation._plugin_id not in startup.capabilities.deferred:
             return
+        if generation._plugin_id != startup.configuration_plugin_id:
+            raise RuntimeError("Deferred Plugin differs from the admitted workspace configuration")
         runtime = self.catalog_selection.runtime
         managed = self.managed
         management_cleanup = managed.deferred_cleanup if managed is not None else None
@@ -3353,7 +3366,7 @@ class SessionStartupCustody(
                 persistent_root=lambda: roots.persistent_root() / state_directory,
             )
             try:
-                configuration = deferred.configure()
+                configuration = startup.configure_deferred()
                 require_current = (
                     capture_enabled_plugin_recheck(
                         runtime,
@@ -3450,7 +3463,7 @@ class SessionStartupCustody(
         workspace: CatalogWorkspaceSessionProfile[
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
         ],
-        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupConfigurationT, _StartupSessionT],
+        deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
         exact_capability_tools: Mapping[str, tuple[str, ...]],
         approval_resolver: InteractiveApprovalResolver | None,
