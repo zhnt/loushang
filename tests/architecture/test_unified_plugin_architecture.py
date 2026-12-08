@@ -2336,7 +2336,8 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "CODING_LSP_CAPABILITY_DEFINITION" in specs
     assert "CODING_ARCH_CAPABILITY_DEFINITION" in specs
     assert "ordered_coding_capability_plugin_specs" in composer
-    assert "prepare_coding_capability_plugin_composition" in bootstrap
+    assert "_CAPABILITY_WORKSPACE.prepare_managed" in composer
+    assert "prepare_managed_plugins" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap
     assert not any(
         isinstance(node, ast.Call)

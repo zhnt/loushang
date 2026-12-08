@@ -6,14 +6,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from loushang.coding.composition.plan import CODING_CAPABILITY_PLAN
-from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.types import LoadedExtension
 from loushang.harness.runtime import SIDE_QUESTION_PROVIDER_SLOT
 from loushang.harness.session.extension_profiles import (
     SessionExtensionDeclarationPreflight,
     SessionExtensionProfileResolution,
 )
-from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 
 SIDE_QUESTION_RUNTIME_PERMISSION = SIDE_QUESTION_PROVIDER_SLOT.key
 _EXTENSION_SLOT_PERMISSIONS = {
@@ -44,20 +42,9 @@ class CodingExtensionDeclarationPreflight(SessionExtensionDeclarationPreflight):
     _factory_error = "Extension side-question replacement must create a Provider factory"
 
 
-def bind_coding_side_question(
-    extension_runtime: ExtensionRunner,
-) -> LegacySideQuestionBinding:
-    """Bind the final Extension-selected side-question factory for one Session."""
-
-    return resolve_coding_capability_profile(
-        extension_runtime.active_extensions
-    ).bind_side_question()
-
-
 __all__ = [
     "CodingExtensionDeclarationPreflight",
     "CodingCapabilityProfileResolution",
     "SIDE_QUESTION_RUNTIME_PERMISSION",
-    "bind_coding_side_question",
     "resolve_coding_capability_profile",
 ]

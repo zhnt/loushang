@@ -1215,8 +1215,8 @@ constructor and scoped-model failure are separate obligations; see
 
 ## Partial acquisition during managed Capability Plugin startup
 
-Coding's `prepare_coding_capability_plugin_composition` enters the Session
-custodian's `prepare_managed_group`. If managed resolution fails after acquiring
+Coding binds `CapabilityWorkspacePlanPolicy.prepare_managed` to the Session
+custodian's managed Plugin startup. If resolution fails after acquiring
 part of the requested group, Plugin Management reports the acquired runtime and
 leases. Session now constructs the retry custodian and attaches it to the original
 exception through `_PreparationFailureCleanup.retain_acquired`. Its dataclass

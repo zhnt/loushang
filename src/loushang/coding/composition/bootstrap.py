@@ -31,9 +31,6 @@ from loushang.coding.composition.capability_plugins import (
     CodingResumePluginParents,
     create_coding_capability_plugin_composition_request,
 )
-from loushang.coding.composition.capability_plugins import (
-    prepare_coding_capability_plugin_composition as prepare_coding_capability_plugin_composition,
-)
 from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
     _FENCED_RESOURCE_COMPILERS,
