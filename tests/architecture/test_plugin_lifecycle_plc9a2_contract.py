@@ -32,6 +32,7 @@ STARTUP = Path("src/loushang/harness/resources/packages/source_resolver.py")
 BOOTSTRAP = Path("src/loushang/harness/session/bootstrap_configuration.py")
 CONSTRUCTION = Path("src/loushang/harness/session/bootstrap_construction.py")
 PRODUCT_SESSION = Path("src/loushang/harness/session/agent_product.py")
+RESUME_SESSION = Path("src/loushang/harness/session/_resume_continuation.py")
 CODING_SESSION = Path("src/loushang/coding/session/agent_session.py")
 CODING_BOOTSTRAP = Path('src/loushang/coding/composition/bootstrap.py')
 AUTHOR_SDK = Path("src/loushang/plugin/__init__.py")
@@ -270,12 +271,16 @@ def test_plc9a2_transports_depend_on_the_product_contract_not_owner_internals() 
         BOOTSTRAP,
         CONSTRUCTION,
         PRODUCT_SESSION,
-        CODING_SESSION,
     )
 
+    product_contract = "loushang.harness.resources.packages.product_contract"
     for path in consumers:
+        assert product_contract in _imports(path), path
+    assert product_contract not in _imports(CODING_SESSION)
+    assert "loushang.harness.session._resume_continuation" in _imports(CODING_SESSION)
+    assert "class _ResumeContinuationSession(AgentProductSession," in _source(RESUME_SESSION)
+    for path in (*consumers, CODING_SESSION, RESUME_SESSION):
         imports = _imports(path)
-        assert "loushang.harness.resources.packages.product_contract" in imports
         assert not any(
             module.startswith(
                 (
