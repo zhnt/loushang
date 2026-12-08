@@ -246,6 +246,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
+    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
         SessionWorkProfile,
@@ -1992,9 +1993,9 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
     def __init__(
         self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
         *, clock: Callable[[], float], cancel_requested: Callable[[], bool],
-        goal_id: str, profile_id: str, limits: _HostedGoalRunLimits, allowance: _HostedGoalAllowance,
-        initialize: Callable[[], Awaitable[None]], create: Callable[..., object],
-        query: Callable[[str], Awaitable[_GoalCloseoutView]], provider_attempts: int,
+        goal_id: str, profile_id: str, limits: _HostedGoalRunLimits, allowance: PlanningModelAllowance,
+        tool_policy: PolicyEvaluator, query: Callable[[str], Awaitable[_GoalCloseoutView]],
+        provider_attempts: int,
         closeout: _HostedGoalCloseout | None,
     ) -> None:
         super().__init__(
@@ -2008,8 +2009,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self._profile_id = profile_id
         self._limits = limits
         self._allowance = allowance
-        self._initialize_product_goal = initialize
-        self._create_product_goal = create
+        self._tool_policy = tool_policy
         self._query_goal = query
         self._provider_attempts = provider_attempts
         self._closeout = closeout
@@ -2066,9 +2066,9 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
             if closeout is not None:
                 closeout.read_initial_material()
                 self.checkpoint()
-            await self._initialize_product_goal()
+            await self.owner._initialize_borrowed(self.session, self._allowance, self._tool_policy)
             self.checkpoint()
-            self._create_product_goal(self._goal_id, command_id=f"{self.execution_id}:create")
+            self.owner.create(self._goal_id, command_id=f"{self.execution_id}:create")
             self.initialized = True
         finally:
             self.initializing = False

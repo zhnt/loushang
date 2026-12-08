@@ -280,11 +280,10 @@ async def _create_coding_scoped_work_application(
     from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
 
     return await _open_scoped_foreground_application(
+        application_id=launch.application_id,
         make_catalog=lambda: CodingHostedSessionCatalogV1(launch.scopes),
-        prepare_request=lambda catalog, generation: _coding_foreground_request(
-            application_id=launch.application_id, catalog=catalog, generation=generation,
-            model=model, stream_fn=stream_fn, tools=tools,
-            session_discovery=False, owned_transcripts=False,
+        prepare_request=partial(
+            _coding_foreground_request, model=model, stream_fn=stream_fn, tools=tools,
             profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
             session_tool_policy=tool_policy, session_active_tools=active_tools,
             session_allowed_tools=allowed_tools, session_system_prompt=system_prompt,

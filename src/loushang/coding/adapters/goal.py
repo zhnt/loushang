@@ -280,9 +280,6 @@ class CodingGoal(_SessionGoalLifetime):
             additional_tool_policy,
         )
 
-    def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
-        return self._create_profile_goal(goal_id, command_id=command_id, limit=limit)
-
     async def query(self, goal_id: str) -> CodingGoalView:
         return await self._observe_goal(
             goal_id,

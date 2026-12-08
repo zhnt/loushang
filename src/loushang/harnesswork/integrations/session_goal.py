@@ -48,7 +48,6 @@ from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
 from loushang.harnesswork.goal import (
-    CommandReceipt,
     GoalError,
     GoalHeader,
     GoalState,
@@ -1827,13 +1826,7 @@ class _SessionGoalLifetime:
             GoalBasis(core.header, state, core.history.sequence), facts,
         )
 
-    def _create_profile_goal(
-        self,
-        goal_id: str,
-        *,
-        command_id: str,
-        limit: int | None,
-    ) -> CommandReceipt:
+    def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
         """Validate and publish a Goal using the original durable create request on replay."""
         self._open_for_commands()
         profile, assembly = self._profile, self._goal_assembly

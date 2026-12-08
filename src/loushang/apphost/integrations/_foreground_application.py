@@ -512,18 +512,31 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
 
 
 _ScopedCatalogT = TypeVar("_ScopedCatalogT", bound=_InstalledForegroundCatalog)
+_ScopedCatalogContra = TypeVar("_ScopedCatalogContra", bound=_InstalledForegroundCatalog, contravariant=True)
+_ScopedRequestCo = TypeVar("_ScopedRequestCo", bound=_ForegroundApplicationInput, covariant=True)
+
+
+class _ScopedRequestFactory(Protocol[_ScopedCatalogContra, _ScopedRequestCo]):
+    def __call__(
+        self, *, catalog: _ScopedCatalogContra, owned_transcripts: bool,
+        generation: str, application_id: str, session_discovery: bool,
+    ) -> _ScopedRequestCo: ...
 
 
 async def _open_scoped_foreground_application(
     *,
+    application_id: str,
     make_catalog: Callable[[], _ScopedCatalogT],
-    prepare_request: Callable[[_ScopedCatalogT, str], _InstalledRequestT],
+    prepare_request: _ScopedRequestFactory[_ScopedCatalogT, _InstalledRequestT],
     open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]],
     prepare_session_roots: Callable[[], None],
 ) -> HostedApplicationRuntimeV1:
     """Publish the original application only after its scoped clients are ready."""
     catalog = make_catalog()
-    request = prepare_request(catalog, token_hex(16))
+    request = prepare_request(
+        catalog=catalog, owned_transcripts=False, generation=token_hex(16),
+        application_id=application_id, session_discovery=False,
+    )
     application = await open_foreground(request)
     await application._publish_client_scopes(prepare_session_roots)
     return application

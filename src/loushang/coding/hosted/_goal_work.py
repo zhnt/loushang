@@ -15,9 +15,7 @@ class GoalInvocation(_HostedGoalInvocation[CodingGoal]):
             owner, session, execution_id,
             clock=lambda: time.monotonic(), cancel_requested=cancel_requested,
             goal_id=setup.goal_id, profile_id=setup.profile_id, limits=setup.config,
-            allowance=setup.allowance, provider_attempts=1,
-            initialize=lambda: self.owner._initialize_borrowed(session, setup.allowance, setup.policy),
-            create=lambda goal_id, **fields: self.owner.create(goal_id, **fields),
+            allowance=setup.allowance, tool_policy=setup.policy, provider_attempts=1,
             query=lambda goal_id: self.owner.query(goal_id),
             closeout=_HostedGoalCloseout(
                 read_initial_material=self._read_initial_repository,
