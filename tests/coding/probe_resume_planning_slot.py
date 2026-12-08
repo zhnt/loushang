@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import gc
 import json
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from weakref import ref
@@ -230,10 +231,20 @@ async def _exercise(name):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(product, "asyncio", TaskApi(), raising=False)
         patch.setattr(core, "asyncio", TaskApi())
-        patch.setattr(product, "build_session_activation_plan", baseline)
-        patch.setattr(product, "plan_coding_resume_async", plan)
-        patch.setattr(product, "require_current_resume_plan_source", check_source)
-        patch.setattr(product, "require_current_resume_plan_inputs", check_owner)
+        planner = product.ResumePlanningSlot._planner
+        original_checks = SimpleNamespace(
+            require_current_source=check_source,
+            require_current_inputs=check_owner,
+        )
+        patch.setattr(
+            slot, "_planner",
+            SimpleNamespace(
+                build=baseline,
+                plan_async=plan,
+                domain_inputs=planner.domain_inputs,
+                require_current_plan=partial(type(planner).require_current_plan, original_checks),
+            ),
+        )
         try:
             if name == "close-first":
                 await slot.close()
@@ -439,7 +450,9 @@ def test_actual_hosted_background_slot_retains_plan_and_closes_waiter(
                 product_owner_selection=None,
             )
             await binding.start_background_planning()
-            slot = binding._planning
+            planning = binding._planning
+            assert planning is not None
+            slot = planning._slot
             assert slot is not None
             task = slot._task
             assert task is not None
@@ -455,7 +468,8 @@ def test_actual_hosted_background_slot_retains_plan_and_closes_waiter(
                 is plan
             )
             await binding.start_background_planning()
-            assert binding._planning is slot
+            assert binding._planning is planning
+            assert planning._slot is slot
             assert slot._plan is plan and slot._task is None
             assert binding._active is None
             assert path.read_bytes() == before

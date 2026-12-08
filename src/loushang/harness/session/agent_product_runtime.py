@@ -164,6 +164,10 @@ class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningComposit
     max_work_units: int
     time_budget_seconds: float
 
+    @property
+    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
+        raise NotImplementedError
+
     def plan(
         self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
     ) -> _PlanningResultT:
@@ -178,7 +182,7 @@ class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningComposit
         )
 
     async def foreground(self, history: _PlanningHistoryT) -> PlanningT:
-        raise NotImplementedError
+        return await self.plan(partial(self._resource_plan, priority="foreground"), history)
 
 
 def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str | None:
@@ -189,6 +193,26 @@ def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str |
     return None
 
 
+_PlanningSlotHistory = TypeVar("_PlanningSlotHistory", contravariant=True)
+_PlanningSlotResult = TypeVar("_PlanningSlotResult")
+_PlanningSlotInput = TypeVar("_PlanningSlotInput")
+
+
+class _PlanningSlotOwner(Protocol[_PlanningSlotHistory, _PlanningSlotResult, _PlanningSlotInput]):
+    @property
+    def build(self) -> Callable[..., _ResumePlanRead]: ...
+
+    @property
+    def plan_async(self) -> Callable[..., Coroutine[Any, Any, _PlanningSlotResult]]: ...
+
+    def domain_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[_PlanningSlotInput, ...]: ...
+
+    def require_current_plan(
+        self, plan: _PlanningSlotResult, history: _PlanningSlotHistory,
+        current: Sequence[_PlanningSlotInput], /,
+    ) -> None: ...
+
+
 class _SessionPlanningSlot(
     Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
 ):
@@ -197,22 +221,7 @@ class _SessionPlanningSlot(
     _error_prefix: ClassVar[str]
     _stale_plan: ClassVar[type[Exception]]
 
-    @property
-    def _baseline_plan(self) -> Callable[..., _ResumePlanRead]:
-        raise NotImplementedError
-
-    @property
-    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
-        raise NotImplementedError
-
-    def _domain_plan_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[object, ...]:
-        raise NotImplementedError
-
-    def _require_current_plan(
-        self, plan: PlanningT, history: _PlanningHistoryT,
-        owner_inputs: Sequence[_PlanningInputT],
-    ) -> None:
-        raise NotImplementedError
+    _planner: _PlanningSlotOwner[_PlanningHistoryT, PlanningT, _PlanningInputT]
 
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -245,11 +254,11 @@ class _SessionPlanningSlot(
         self._on_loop()
         if self._closed:
             raise RuntimeError(f"{self._error_prefix}_closed")
-        baseline = self._baseline_plan(
+        baseline = self._planner.build(
             history,
             current_composition,
             workspace_root=workspace_root,
-            owner_inputs=self._domain_plan_inputs(
+            owner_inputs=self._planner.domain_inputs(
                 policy_digest=policy_digest, subject_digest=subject_digest
             ),
         )
@@ -262,7 +271,7 @@ class _SessionPlanningSlot(
             raise TypeError("Resume planning requires the original ResourceLoader")
         await self._start_work(
             (baseline.plan_id, ref(resource_loader), max_work_units, time_budget_seconds),
-            lambda: self._resource_plan(
+            lambda: self._planner.plan_async(
                 history,
                 current_composition,
                 workspace_root=workspace_root,
@@ -287,7 +296,7 @@ class _SessionPlanningSlot(
         if plan is None:
             return None
         try:
-            self._require_current_plan(plan, history, current_owner_inputs)
+            self._planner.require_current_plan(plan, history, current_owner_inputs)
         except self._stale_plan:
             self._plan = None
             self._key = None

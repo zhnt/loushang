@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from weakref import ref as ref
 
@@ -53,10 +52,7 @@ class ResumePlanningConfiguration(
     max_work_units: int = 200
     time_budget_seconds: float = 5.0
 
-    async def foreground(self, history: CodingResumeHistoryPreview) -> SessionActivationPlanV1:
-        from loushang.coding.resume.activation_plan import plan_coding_resume_async
-
-        return await self.plan(partial(plan_coding_resume_async, priority="foreground"), history)
+    _resource_plan = staticmethod(_activation_planner.plan_async)
 
 
 class ResumePlanningSlot(
@@ -75,14 +71,4 @@ class ResumePlanningSlot(
     _error_prefix = "coding_resume_planning"
     _stale_plan = ResumePlanStaleError
 
-    _baseline_plan = property(lambda self: build_session_activation_plan)
-    _resource_plan = property(lambda self: plan_coding_resume_async)
-    _domain_plan_inputs = staticmethod(_activation_planner.domain_inputs)
-
-    def _require_current_plan(
-        self,
-        plan: SessionActivationPlanV1,
-        history: CodingResumeHistoryPreview,
-        owner_inputs: Sequence[ActivationOwnerInputRefV1],
-    ) -> None:
-        _activation_planner.require_current_plan(plan, history, owner_inputs)
+    _planner = _activation_planner
