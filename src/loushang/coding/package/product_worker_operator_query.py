@@ -7,19 +7,16 @@ creates a transcript, invokes a model, or changes ordinary Session routing.
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.session._worker_operator_query import _query_selected_worker_once
+from loushang.harness.session._worker_operator_query import SelectedWorkerOperatorQuery
 from loushang.harness.worker.contracts import (
     WorkerOperationError,
 )
 
 from .product_worker_query_consumer import CodingWorkerQueryCapabilityConsumer
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
+from .product_worker_session_composition import _WORKER_SESSION_INPUT_PREPARATION
 
 _QUERY_ERROR_PREFIX = "coding_worker_query"
 _QUERY_CORRELATION_ID = "coding-product-worker-query"
@@ -30,39 +27,22 @@ class CodingWorkerOperatorQueryError(WorkerOperationError):
     pass
 
 
-async def query_coding_product_worker(
-    *,
-    product: PosixLocalWheelProductSessionOwner,
-    workspace: Path,
-    plugin_id: str,
-    session_file: Path,
-    symbol: str,
-) -> str:
-    """Consume one bounded query from an installed Worker in a real Product Session."""
+_OPERATOR_QUERY = SelectedWorkerOperatorQuery(
+    transcript_type=SessionManager,
+    open_receipt_owner=lambda **inputs: CodingWorkerProductReceiptOwner._open_product_selected(**inputs),
+    session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
+    consumer_type=CodingWorkerQueryCapabilityConsumer,
+    clock=lambda: int(time.time()),
+    eligibility_duration=300,
+    admission_duration=180,
+    failure=CodingWorkerOperatorQueryError,
+    error_prefix=_QUERY_ERROR_PREFIX,
+    invalid_product="Coding Worker query requires a POSIX Product owner",
+    correlation_id=_QUERY_CORRELATION_ID,
+    cleanup_note=_QUERY_CLEANUP_NOTE,
+)
 
-    from .product_worker_session_composition import (
-        _WORKER_SESSION_INPUT_PREPARATION,
-    )
-
-    return await _query_selected_worker_once(
-        product=product,
-        workspace=workspace,
-        session_file=session_file,
-        transcript_type=SessionManager,
-        open_receipt_owner=CodingWorkerProductReceiptOwner._open_product_selected,
-        symbol=symbol,
-        invalid_product="Coding Worker query requires a POSIX Product owner",
-        plugin_id=plugin_id,
-        session_inputs=_WORKER_SESSION_INPUT_PREPARATION,
-        consumer_type=CodingWorkerQueryCapabilityConsumer,
-        clock=lambda: int(time.time()),
-        eligibility_duration=300,
-        admission_duration=180,
-        failure=CodingWorkerOperatorQueryError,
-        error_prefix=_QUERY_ERROR_PREFIX,
-        correlation_id=_QUERY_CORRELATION_ID,
-        cleanup_note=_QUERY_CLEANUP_NOTE,
-    )
+query_coding_product_worker = _OPERATOR_QUERY.query
 
 
 __all__ = ["CodingWorkerOperatorQueryError", "query_coding_product_worker"]

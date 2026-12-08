@@ -282,6 +282,7 @@ from loushang.harness.transcript import (
     CompactionResult,
     ProductTranscriptSession,
 )
+from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
 from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.workspace.exec import ExecCaptureFactory, ExecService
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
@@ -343,9 +344,7 @@ class WorkerSymbolQueryToolExecution:
     _name: ClassVar[str]
     _description: ClassVar[str]
 
-    @staticmethod
-    def _validate_symbol(symbol: str) -> str:
-        raise NotImplementedError
+    _query_profile: ClassVar[WorkerSymbolQueryProfile]
 
     def bind_session(self, session: _WorkerQuerySession) -> None:
         if self._session is not None:
@@ -377,7 +376,7 @@ class WorkerSymbolQueryToolExecution:
     ) -> AgentToolResult[Any]:
         if set(call.arguments) != {"symbol"}:
             raise ValueError(f"{self._product_label} Worker query requires exactly one symbol")
-        symbol = self._validate_symbol(call.arguments["symbol"])
+        symbol = self._query_profile.validate_symbol(call.arguments["symbol"])
         session = self._session
         if session is None:
             raise RuntimeError(f"{self._product_label} Worker turn Tool has no Session owner")

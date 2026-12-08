@@ -10,7 +10,7 @@ from loushang.harness.session.agent_product import (
     _WorkerQuerySession,
 )
 
-from .product_worker_query_consumer import validate_coding_worker_query_symbol
+from .product_worker_query_consumer import _CODING_WORKER_QUERY_PROFILE
 
 
 @dataclass(slots=True)
@@ -27,8 +27,6 @@ class CodingWorkerTurnToolBinding(WorkerSymbolQueryToolExecution):
         "Coding Worker Provider."
     )
 
-    @staticmethod
-    def _validate_symbol(symbol: str) -> str:
-        return validate_coding_worker_query_symbol(symbol)
+    _query_profile = _CODING_WORKER_QUERY_PROFILE
 
 __all__ = ["CODING_WORKER_QUERY_TOOL_NAME", "CodingWorkerTurnToolBinding"]

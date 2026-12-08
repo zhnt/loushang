@@ -984,7 +984,8 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_operator_query.py")
     )
-    assert "async def query_coding_product_worker(" in explicit_query
+    assert "_OPERATOR_QUERY = SelectedWorkerOperatorQuery(" in explicit_query
+    assert "query_coding_product_worker = _OPERATOR_QUERY.query" in explicit_query
     assert "WorkerSessionOwnerRouter" not in explicit_query
 
     selection = _read(WORKER_SOURCE / "owner_selection.py")

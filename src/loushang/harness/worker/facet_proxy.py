@@ -197,13 +197,9 @@ class _WorkerSymbolFacetConsumer:
         ):
             raise TypeError(f"{profile.label} requires a Worker facet proxy")
 
-    @staticmethod
-    def _validate_symbol(symbol: str) -> str:
-        raise NotImplementedError
-
     async def query(self, *, symbol: str) -> str:
-        symbol = self._validate_symbol(symbol)
         profile = self._query_profile
+        symbol = profile.validate_symbol(symbol)
         facet = self.facets.require(profile.facet_id)
         assert isinstance(facet, CapabilityWorkerReadOnlyFacetProxy)
         result = await facet.invoke({"symbol": symbol})
