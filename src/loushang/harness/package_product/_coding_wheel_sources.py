@@ -12,6 +12,11 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.journal import JournalCodecError, JournalFileError
+from loushang.harness.resources.packages._wheel_archive import (
+    AUTHORED_DATA_WHEEL_FILENAME,
+    AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+    AUTHORED_DATA_WHEEL_MAX_BYTES,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
     InstalledProductWheelInventory,
@@ -65,11 +70,6 @@ _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_WHEEL_FILENAME = 180
 
 
-_DATA_WHEEL_NAME = re.compile(
-    r"(?P<plugin>[a-z][a-z0-9]*)-(?P<version>[0-9]+(?:\.[0-9]+){0,2})-py3-none-any\.whl\Z"
-)
-
-
 class CodingExternalDataWheelError(RuntimeError):
     """External data Wheel Source was not safely admitted."""
 
@@ -78,8 +78,8 @@ class CodingExternalDataWheelError(RuntimeError):
 class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
     _binding_label = "External data Wheel"
 
-    _wheel_name: ClassVar[re.Pattern[str]] = _DATA_WHEEL_NAME
-    _max_wheel_filename: ClassVar[int] = _MAX_WHEEL_FILENAME
+    _wheel_name: ClassVar[re.Pattern[str]] = AUTHORED_DATA_WHEEL_FILENAME
+    _max_wheel_filename: ClassVar[int] = AUTHORED_DATA_WHEEL_FILENAME_LIMIT
     _data_trust_class = LOCAL_DATA_WHEEL_TRUST_CLASS
 
 
@@ -96,7 +96,7 @@ class CodingExternalDataWheelCatalog(
     _source_label = "External data Wheel"
 
     _record_type = CodingExternalDataWheelBindingV1
-    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
+    _max_source_bytes = staticmethod(lambda: AUTHORED_DATA_WHEEL_MAX_BYTES)
 
 
 _DIRECTORY = "dependencies"

@@ -18,6 +18,9 @@ from loushang.harness.plugin_authoring.reservations import (
 from loushang.harness.resources.packages._wheel_archive import (
     _AUTHOR_PLUGIN_ID,
     _AUTHOR_VERSION,
+    AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+    AUTHORED_DATA_WHEEL_MAX_BYTES,
+    AUTHORED_DATA_WHEEL_TAG,
     AuthoredWheel,
     distribution_wheel_headers,
     pack_distribution_wheel,
@@ -193,9 +196,9 @@ class AuthoredResourceWheelProfile:
     body_suffix: str = ""
     name_limit_reason: str = "wheel path component budget"
     validate_document: Callable[[bytes], object] | None = None
-    filename_limit: int = 180
+    filename_limit: int = AUTHORED_DATA_WHEEL_FILENAME_LIMIT
     tree_limit: tuple[int, str] = (1024 * 1024, "1 MiB")
-    artifact_limit: tuple[int, str] = (2 * 1024 * 1024, "2 MiB")
+    artifact_limit: tuple[int, str] = (AUTHORED_DATA_WHEEL_MAX_BYTES, "2 MiB")
 
     def build(
         self, plugin_id: str, version: str, contribution_id: str,
@@ -240,7 +243,7 @@ class AuthoredResourceWheelProfile:
 
 
 def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:
-    return f"{plugin_id}-{version}-py3-none-any.whl"
+    return f"{plugin_id}-{version}-{AUTHORED_DATA_WHEEL_TAG}.whl"
 
 
 @dataclass(frozen=True, slots=True)
