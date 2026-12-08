@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
@@ -210,8 +210,19 @@ def bind_sandbox_execution_runtime(
     )
 
 
+class _WorkspaceSandboxScopeFactory(Protocol):
+    def __call__(
+        self,
+        *,
+        workspace_root: Path,
+        writable_workspace: bool,
+        execution_profile: EffectiveExecutionProfile | None,
+        execution_profile_provider: ExecutionProfileProvider | None,
+    ) -> WorkspaceSandboxScopePolicy: ...
+
+
 def bind_workspace_sandbox_runtime(
-    scope_policy: type[WorkspaceSandboxScopePolicy],
+    scope_policy: _WorkspaceSandboxScopeFactory,
     *,
     workspace_root: str | Path,
     writable_workspace: bool,
