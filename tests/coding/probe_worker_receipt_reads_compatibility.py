@@ -19,6 +19,12 @@ import pytest
 import loushang.coding.package.product_worker_receipt as p
 import loushang.coding.package.product_worker_windows_receipt as w
 import loushang.harness.package_product.product_worker_candidate as c
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeActivationError,
+)
+from loushang.harness.plugin_management.package_product import (
+    PackageProductRuntimeReadError,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.tree_transfer import (
     PackagePhysicalStagingError,
 )
@@ -222,10 +228,10 @@ def test_flow(monkeypatch, flow, scenario):
             "capture-physical": lambda: PackagePhysicalStagingError(
                 "physical failure", code="package_artifact_identity_changed"
             ),
-            "capture-activation": lambda: p.PackageProductRuntimeActivationError(
+            "capture-activation": lambda: PackageProductRuntimeActivationError(
                 "activation failure", code="controlled"
             ),
-            "capture-read": lambda: p.PackageProductRuntimeReadError(
+            "capture-read": lambda: PackageProductRuntimeReadError(
                 "read failure", code="controlled"
             ),
             "capture-unexpected": lambda: RuntimeError("capture failure"),
