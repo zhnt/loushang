@@ -535,6 +535,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "integrations/_coding_explicit_canary.py",
         "integrations/_coding_explicit_composition.py",
         "integrations/_coding_explicit_product.py",
+        "integrations/_coding_hosted_history.py",
         "integrations/_coding_hosted_identity.py",
         "integrations/_explicit_canary_state.py",
         "integrations/_resource_client_reference.py",
