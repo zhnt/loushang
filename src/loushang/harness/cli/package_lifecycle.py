@@ -58,6 +58,9 @@ if TYPE_CHECKING:
         PackageRemovalFailureEvidence,
         _ProductSessionIdentity,
     )
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
     from loushang.harness.package_product._legacy_local_migration import (
         PosixLegacyProductReplay,
         _FirstAcceptanceRecord,
@@ -71,8 +74,10 @@ if TYPE_CHECKING:
         _FreshCutover,
         _FreshWorkspaceLayout,
     )
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PosixLocalWheelProductSessionOwner,
+    from loushang.harness.plugin_management._arch_private_data_records import (
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataRestorePlanV1,
     )
     from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
     from loushang.harness.plugin_management._private_data_records import (
@@ -83,12 +88,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.plugin_management.desired_command import (
         PluginDesiredCommandAuthorityV1,
-    )
-    from loushang.harness.plugin_management.private_data_confirmation import (
-        PluginPrivateDataConfirmationJournal,
-    )
-    from loushang.harness.plugin_management.private_data_deletion import (
-        PluginPrivateDataDeletionOwnerPort,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
@@ -446,28 +445,6 @@ class _PrivateDataRestoreOutcome(Protocol):
 
 _RestoreWireT = TypeVar("_RestoreWireT", bound="PrivateDataRestorePlanWire")
 _ExpiryWireT = TypeVar("_ExpiryWireT", bound="ExpiryPlan")
-_DeletionJournalT = TypeVar("_DeletionJournalT")
-
-
-class _PosixPrivateDataRestoreCommands(Protocol[_RestorePlanContra]):
-    def _restore(
-        self,
-        key: PluginInstallationKeyV1,
-        backup_id: str,
-        *,
-        expected_plan: _RestorePlanContra,
-        operator_submission: bool,
-    ) -> _PrivateDataRestoreOutcome: ...
-
-
-class _PosixPrivateDataExpiryCommands(Protocol[_ExpiryPlanContra, _ExpiryConfirmationContra]):
-    def confirm(
-        self, plan: _ExpiryPlanContra, /, *, actor_id: str, policy_revision: str,
-    ) -> _PrivateDataRecord: ...
-
-    def expire(
-        self, plan: _ExpiryPlanContra, confirmation: _ExpiryConfirmationContra, /,
-    ) -> _PrivateDataRecord: ...
 
 
 class _PrivateDataAccess(Protocol):
@@ -587,29 +564,29 @@ def run_private_data_operator(
     )
 
 
-def run_posix_private_data_action(
+def run_posix_arch_private_data_action(
     workspace: Path,
-    layout: _CutoverLayoutT,
+    layout: CodingPluginLifecycleStateLayout,
     args: Namespace,
     *,
     product_label: str,
-    product_bootstrap: FreshProductBootstrap[_CutoverLayoutT, Any, Any],
-    installation_key: Callable[[_CutoverLayoutT], PluginInstallationKeyV1],
-    restore_owner: Callable[
-        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
+    product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
+    records: PrivateDataOperatorProfile[
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
     ],
-    expiry_owner: Callable[
-        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
-    ],
-    deletion_owner: Callable[
-        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
-        PluginPrivateDataDeletionOwnerPort,
-    ],
-    deletion_journal: Callable[[Path], _DeletionJournalT],
-    records: PrivateDataOperatorProfile[_RestoreWireT, _ExpiryWireT, _RecordT],
-    actor_id: Callable[[], str],
 ) -> dict[str, object]:
-    """Execute a submitted mutation under its original POSIX Product fence."""
+    """Use the POSIX SDK's Installation, restore and expiry owners for CLI writes."""
+    from loushang.harness.package_product._coding_posix_private_deletion import (
+        CodingArchPrivateDataDeletionOwner,
+    )
+    from loushang.harness.package_product._coding_posix_private_deletion_journal import (
+        CodingArchPrivateDataDeletionJournal,
+    )
+    from loushang.harness.package_product._coding_posix_private_sdk import (
+        PosixArchPrivateDataSdkOperations,
+    )
     from loushang.harness.package_product._private_data_custody import (
         hold_posix_private_data_product,
     )
@@ -620,14 +597,15 @@ def run_posix_private_data_action(
         bind_private_data_journals,
     )
 
+    sdk = PosixArchPrivateDataSdkOperations
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
         product_bootstrap.open_installed_application(layout, workspace=workspace),
         error=f"{label} Product owner is unsupported",
     ) as product:
         if args.action == "restore":
-            key = installation_key(layout)
-            owner = restore_owner(layout, product)
+            key = sdk._installation_key_for_scope(layout.scope_id)
+            owner = sdk._restore_owner(layout, product)
             plan = records.read_restore(args.plan_file, installation=key)
             return run_private_data_restore(
                 args, plan,
@@ -637,26 +615,29 @@ def run_posix_private_data_action(
                 refused=records.restore_refused,
             )
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
-            key = installation_key(layout)
+            key = sdk._installation_key_for_scope(layout.scope_id)
             expiry_plan = records.read_expiry(args.plan_file, installation=key)
-            expiry = expiry_owner(layout, product)
+            expiry = sdk._expiry_owner(layout, product)
             return run_private_data_expiry(
                 args, expiry_plan, confirm=expiry.confirm, expire=expiry.expire,
-                read_confirmation=records.read_expiry_confirmation, actor_id=actor_id,
+                read_confirmation=records.read_expiry_confirmation, actor_id=sdk._expiry_actor,
                 policy_revision=records.expiry_policy_revision, refused=records.expiry_refused,
             )
 
         product.assert_root_gc_authority_current()
-        confirmations, deletion = bind_private_data_journals(product.state_root, deletion_journal)
-        coordinator = PluginPrivateDataDeletionCoordinator(
-            deletion_owner(layout, product, confirmations, deletion), confirmation_authority=confirmations,
+        confirmations, deletion = bind_private_data_journals(
+            product.state_root, CodingArchPrivateDataDeletionJournal,
         )
-        key = installation_key(layout)
+        coordinator = PluginPrivateDataDeletionCoordinator(
+            CodingArchPrivateDataDeletionOwner(layout, product, confirmations, deletion),
+            confirmation_authority=confirmations,
+        )
+        key = sdk._installation_key_for_scope(layout.scope_id)
         return run_private_data_deletion(
             args, records,
             preview=lambda: coordinator.preview(key),
             record=lambda plan, confirmation: confirmations.record_confirmation(
-                plan, confirmation, actor_id=actor_id(), policy_revision=records.deletion_policy_revision,
+                plan, confirmation, actor_id=sdk._expiry_actor(), policy_revision=records.deletion_policy_revision,
             ),
             delete=coordinator.delete,
             confirmation_prefix=records.deletion_confirmation_prefix,

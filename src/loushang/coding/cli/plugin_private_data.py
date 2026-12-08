@@ -18,35 +18,20 @@ from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_lifecycle import (
     PrivateDataOperatorProfile,
     private_data_operator_platform,
-    run_posix_private_data_action,
+    run_posix_arch_private_data_action,
     run_private_data_operator,
     run_windows_private_data_action,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._coding_posix_private_deletion import (
-    CodingArchPrivateDataDeletionOwner,
-)
-from loushang.harness.package_product._coding_posix_private_deletion_journal import (
-    CodingArchPrivateDataDeletionJournal,
-)
-from loushang.harness.package_product._coding_posix_private_expiry import (
-    CodingArchPrivateDataBackupExpiryOwner,
-    CodingArchPrivateDataBackupExpiryPlanV1,
-)
-from loushang.harness.package_product._coding_posix_private_restore import (
-    CodingArchPrivateDataRestoreOwner,
-    CodingArchPrivateDataRestorePlanV1,
-)
 from loushang.harness.package_product._coding_private_installation import (
     _ARCH_PLUGIN_ID as _PLUGIN_ID,
 )
-from loushang.harness.package_product._coding_private_installation import (
-    coding_arch_workspace_installation_key,
-)
 from loushang.harness.plugin_management._arch_private_data_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryPlanV1,
+    CodingArchPrivateDataRestorePlanV1,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"
@@ -80,16 +65,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             workspace, layout=layout, runtime_version=version("loushang")
         ),
         run_posix_action=partial(
-            run_posix_private_data_action,
-            product_label="Coding",
-            product_bootstrap=_FRESH_BOOTSTRAP,
-            installation_key=lambda layout: coding_arch_workspace_installation_key(layout.scope_id),
-            restore_owner=CodingArchPrivateDataRestoreOwner,
-            expiry_owner=CodingArchPrivateDataBackupExpiryOwner,
-            deletion_owner=CodingArchPrivateDataDeletionOwner,
-            deletion_journal=CodingArchPrivateDataDeletionJournal,
-            records=_RECORD_INPUT,
-            actor_id=lambda: f"local-uid:{os.geteuid()}",
+            run_posix_arch_private_data_action, product_label="Coding",
+            product_bootstrap=_FRESH_BOOTSTRAP, records=_RECORD_INPUT,
         ),
         run_windows_action=partial(
             run_windows_private_data_action,
