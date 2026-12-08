@@ -297,8 +297,8 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         "await inputs.bind_generation("
     ) < startup.index("record_ready(")
     assert "_close_runtime_after_failure(runtime, error, inputs.cleanup_note)" in startup
-    assert continuity.count("bind_coding_plugin_enablement_compatibility(") == 1
-    assert "legacy_startup=_MANAGEMENT_STARTUP" in continuity
+    assert "startup=_MANAGEMENT_STARTUP" in installed
+    assert installed.count("bind_coding_plugin_enablement_compatibility(") == 1
     assert installed.count("writer.reconcile()") == 1
     assert "writer.reconcile if writer is not None else None" in startup
     assert installed.count("reconcile_compatibility()") == 2

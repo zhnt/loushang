@@ -29,15 +29,10 @@ from loushang.harness.worker.history._start_gate import (
 )
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 
-from ._linux_worker_history import (
-    CodingWorkerGatedRecoveryReviewV1,
-    CodingWorkerHistoryRetentionReviewV1,
-)
 from ._linux_worker_recovery import (
     CodingPosixWorkerCleanupEvidenceAuthority,
-    CodingWorkerOrphanRuntimeReviewV1,
     PosixProductWorkerPayloadCustody,
-    PosixWorkerGatedRecovery,
+    PosixProductWorkerPayloadRecovery,
     bind_coding_posix_gated_recovery,
 )
 from ._worker_history_access import (
@@ -167,41 +162,51 @@ _restore_identity(
 
 
 CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody[
+    CodingProductWorkerPayloadLeaseV1, CodingProductWorkerPendingLaunchV1,
+]
+
+_CODING_PAYLOAD_RECOVERY: PosixProductWorkerPayloadRecovery[
     CodingWorkerPayloadDebtPlanV1,
     CodingWorkerEmptyPayloadDebtPlanV1,
     CodingWorkerUnmarkedPayloadDebtReviewV1,
     CodingWorkerPayloadRecoveryReviewV1,
-    CodingProductWorkerPayloadLeaseV1,
-    CodingProductWorkerPendingLaunchV1,
-]
+] = PosixProductWorkerPayloadRecovery(
+    storage=_CODING_PAYLOAD_STORAGE,
+    supervisor=CodingProductWorkerSupervisorJournal.open_current,
+    recovery_type=CodingWorkerPayloadRecoveryReviewV1,
+    error_prefix="coding_worker_payload",
+    product_required_message="Coding Worker Product owner is required",
+    _entry_label="Coding Worker",
+)
+_CODING_GATED_RECOVERY = bind_coding_posix_gated_recovery(_CODING_PAYLOAD_RECOVERY)
+
+open_coding_product_worker_supervisor_journal = CodingProductWorkerSupervisorJournal.open_current
+repair_coding_product_worker_unmarked_payload_debt = _CODING_PAYLOAD_RECOVERY.repair_unmarked
+repair_coding_product_worker_payload_debt = _CODING_PAYLOAD_RECOVERY.repair_complete
+repair_coding_product_worker_empty_payload_debt = _CODING_PAYLOAD_RECOVERY.repair_empty
+review_coding_product_worker_payload_recovery = _CODING_PAYLOAD_RECOVERY.review_complete
+preview_coding_product_worker_payload_debt = _CODING_PAYLOAD_RECOVERY.preview_complete
+preview_coding_product_worker_empty_payload_debt = _CODING_PAYLOAD_RECOVERY.preview_empty
+review_coding_product_worker_unmarked_payload_debt = _CODING_PAYLOAD_RECOVERY.review_unmarked
+reopen_coding_product_worker_unmarked_payload_repair = _CODING_PAYLOAD_RECOVERY.reopen_unmarked
+reopen_coding_product_worker_empty_payload_repair = _CODING_PAYLOAD_RECOVERY.reopen_empty
+list_coding_product_worker_payload_debts = _CODING_PAYLOAD_RECOVERY.list_complete
+reopen_coding_product_worker_payload_repair = _CODING_PAYLOAD_RECOVERY.reopen_complete
 
 
-def bind_coding_posix_worker_custody(
+def bind_coding_posix_worker_preparation(
     *, receipt_owner_type: type[object], start_gate: Callable[..., _Gate],
-) -> tuple[
-    CodingPosixPayloadProgram,
-    PosixWorkerGatedRecovery[
-        CodingWorkerHistoryRetentionReviewV1,
-        CodingWorkerGatedRecoveryReviewV1,
-        CodingWorkerOrphanRuntimeReviewV1,
-    ],
-    _PosixWorkerPreparationBindings,
-]:
-    """Share the selected payload and Supervisor between preparation and recovery."""
+) -> tuple[CodingPosixPayloadProgram, _PosixWorkerPreparationBindings]:
+    """Bind the live receipt to the same storage and journal used by offline recovery."""
     payload: CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody(
-        storage=_CODING_PAYLOAD_STORAGE,
-        supervisor=CodingProductWorkerSupervisorJournal.open_current,
-        recovery_type=CodingWorkerPayloadRecoveryReviewV1,
+        recovery=_CODING_PAYLOAD_RECOVERY,
         lease_type=CodingProductWorkerPayloadLeaseV1,
         pending_type=CodingProductWorkerPendingLaunchV1,
         receipt_error_type=CodingWorkerReceiptError,
-        error_prefix="coding_worker_payload",
         stale_message="Coding Product Worker selection changed",
-        product_required_message="Coding Worker Product owner is required",
         _entry_receipt_owner_type=receipt_owner_type,
-        _entry_label="Coding Worker",
     )
-    return payload, bind_coding_posix_gated_recovery(payload), _PosixWorkerPreparationBindings(
+    return payload, _PosixWorkerPreparationBindings(
         open_state=open_coding_product_worker_activation_state_store,
         open_supervisor=CodingProductWorkerSupervisorJournal.open_current,
         evidence=CodingPosixWorkerCleanupEvidenceAuthority,

@@ -69,21 +69,11 @@ if TYPE_CHECKING:
         _LinuxWorkerNativeReleaseCustody,
         _ProductRootedNativeApprovalRecords,
     )
-    from loushang.harness.package_product._linux_worker_recovery import (
-        PosixRegisteredWorkerRecovery,
-        PosixWorkerGatedRecovery,
-    )
     from loushang.harness.package_product._plugin_bootstrap import (
         FreshProductBootstrap,
     )
     from loushang.harness.package_product._windows_worker_backend_release import (
         _WindowsBackendInstalledMethods,
-    )
-    from loushang.harness.package_product._windows_worker_recovery import (
-        WindowsCrashRecoveryCommand,
-    )
-    from loushang.harness.package_product._windows_worker_retirement import (
-        WindowsProductWorkerCompleteStageRetirement,
     )
 
 
@@ -378,8 +368,6 @@ def bind_posix_candidate_actions(
     opt_in_owner: Callable[[PosixLocalWheelProductSessionOwner], _OptInAuthority],
     source_catalogs: FencedProductSourceCatalogs,
     release_input: NativeWorkerReleaseInput,
-    gated_recovery: PosixWorkerGatedRecovery,
-    registered_recovery: PosixRegisteredWorkerRecovery,
     query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
 ) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
     """Use one operator for offline recovery, native release and read-only status."""
@@ -392,12 +380,18 @@ def bind_posix_candidate_actions(
     from loushang.harness.package_product._coding_worker_native_approval import (
         CodingWorkerNativeApprovalJournal,
     )
+    from loushang.harness.package_product._linux_worker_recovery import (
+        _REGISTERED_RECOVERY,
+    )
+    from loushang.harness.package_product._posix_worker_journals import (
+        _CODING_GATED_RECOVERY,
+    )
 
     execute = operator.bind_product_actions(
         opt_in_owner=opt_in_owner,
         recover=partial(
             execute_posix_worker_recovery_action,
-            gated_recovery=gated_recovery, registered_recovery=registered_recovery,
+            gated_recovery=_CODING_GATED_RECOVERY, registered_recovery=_REGISTERED_RECOVERY,
         ),
         release=partial(
             execute_linux_worker_release_action,
@@ -420,19 +414,26 @@ def bind_windows_candidate_actions(
     *,
     opt_in_owner: Callable[[WindowsLocalWheelProductSessionOwner], _OptInAuthority],
     release_input: NativeWorkerReleaseInput,
-    recover_crash: WindowsCrashRecoveryCommand,
-    retirement: WindowsProductWorkerCompleteStageRetirement,
 ) -> _NativeWorkerCandidateActions[WindowsLocalWheelProductSessionOwner]:
     """Join the original Windows release, recovery and candidate authorities."""
+    from loushang.harness.package_product._coding_windows_worker_retirement import (
+        _NORMAL_STAGE_RETIREMENT,
+        _RECOVER_CRASH,
+    )
     from loushang.harness.package_product._coding_worker_windows_installed_backend import (
         CodingWindowsWorkerInstalledBackendV1,
     )
     from loushang.harness.package_product._coding_worker_windows_native_approval_owner import (
         CodingWindowsWorkerNativeApprovalOwner,
     )
+
     execute = operator.bind_product_actions(
         opt_in_owner=opt_in_owner,
-        recover=partial(execute_windows_worker_recovery_action, recover_crash=recover_crash, retirement=retirement),
+        recover=partial(
+            execute_windows_worker_recovery_action,
+            recover_crash=_RECOVER_CRASH,
+            retirement=_NORMAL_STAGE_RETIREMENT,
+        ),
         release=partial(
             execute_windows_worker_release_action,
             release_input=release_input,

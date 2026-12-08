@@ -748,6 +748,77 @@ PACKAGE_FACADES = {
         exports=('CodingWorkerRegisteredPayloadRepairError', 'CodingWorkerRegisteredPayloadRepairIntentV1', 'read_coding_product_worker_registered_payload_repair_intent', 'registered_payload_repair_matches_no_effect_closure', 'repair_coding_product_worker_registered_payload_debt'),
         postponed_annotations=True,
     ),
+    'product_worker_payload': SdkModuleFacade.with_compatibility_imports(
+        'Linux Product Worker payload preparation and offline recovery.',
+        (
+            (_PACKAGE_PRODUCT + '_posix_worker_journals', (
+                'open_coding_product_worker_supervisor_journal',
+                'repair_coding_product_worker_unmarked_payload_debt',
+                'repair_coding_product_worker_payload_debt',
+                'repair_coding_product_worker_empty_payload_debt',
+                'review_coding_product_worker_payload_recovery',
+                'preview_coding_product_worker_payload_debt',
+                'preview_coding_product_worker_empty_payload_debt',
+                'review_coding_product_worker_unmarked_payload_debt',
+                'reopen_coding_product_worker_unmarked_payload_repair',
+                'reopen_coding_product_worker_empty_payload_repair',
+                'list_coding_product_worker_payload_debts',
+                'reopen_coding_product_worker_payload_repair',
+            ), ('CodingProductWorkerSupervisorJournal', ('_CODING_GATED_RECOVERY', '_GATED_RECOVERY'))),
+            (_PACKAGE_PRODUCT + '_worker_payload_records', (
+                'CodingProductWorkerPayloadLeaseV1', 'CodingProductWorkerPendingLaunchV1',
+                'CodingWorkerEmptyPayloadDebtPlanV1', 'CodingWorkerPayloadDebtPlanV1',
+                'CodingWorkerPayloadMaterializationError', 'CodingWorkerPayloadRecoveryReviewV1',
+                'CodingWorkerUnmarkedPayloadDebtReviewV1', 'CodingWorkerUnmarkedPayloadMemberV1',
+            ), ()),
+            (_PACKAGE_PRODUCT + '_coding_worker_installed_native', ('CodingWorkerNativeLaunchMaterialV1',), ()),
+            ('loushang.harness.worker.contracts', ('WorkerLaunchIdentityV1', 'WorkerRuntimeBindingV1'), ()),
+            ('loushang.harness.worker.journal', ('WorkerAttemptRecordV1',), ()),
+            ('loushang.coding.package.product_worker_receipt', ('CodingWorkerProductReceiptOwner',), ()),
+            ('loushang.coding.package.product_worker_start_gate', ('CodingProductWorkerStartGate',), (
+                '_PAYLOAD_CUSTODY', '_POSIX_PREPARATION',
+            )),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_operator_query': SdkModuleFacade.with_compatibility_imports(
+        'Explicit Linux Product query through one installed, selected Worker.',
+        (
+            ('loushang.harness.session._worker_operator_query', ('CodingWorkerOperatorQueryError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'query_coding_product_worker',
+            ), ('_OPERATOR_QUERY',)),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_ordinary_bootstrap': SdkModuleFacade.with_compatibility_imports(
+        'Explicit Product selection of one Worker for an ordinary Coding Session.',
+        (
+            ('loushang.coding.package.product_worker_ordinary_error', ('CodingWorkerOrdinaryBootstrapError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (), ('_ORDINARY_WORKER',)),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_pending_host': SdkModuleFacade.with_compatibility_imports(
+        'Start a selected Linux Worker only during async graph preparation.',
+        (
+            ('loushang.harness.session._worker_provider', ('CodingWorkerPendingHostError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'prepare_coding_product_worker_pending_session_inputs',
+            ), (('_POSIX_PENDING', '_PENDING_INPUTS'),)),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_pending_host': SdkModuleFacade.with_compatibility_imports(
+        'Start a selected Windows Worker during async graph preparation.',
+        (
+            ('loushang.harness.session._worker_provider', ('CodingWindowsWorkerPendingHostError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'prepare_coding_windows_product_worker_pending_session_inputs',
+            ), (('_WINDOWS_PENDING', '_PENDING_INPUTS'), ('_windows_recovery_required', '_recovery_required'))),
+        ),
+        postponed_annotations=True,
+    ),
     'product_worker_start_gate_recovery': SdkModuleFacade(
         'Read-only Product recovery review for one gated Linux Worker attempt.\n\nThe review correlates durable Product and Supervisor histories with the exact\ninstalled native closure and a fresh Hosting group observation. It never\nchanges attempt state or grants payload-deletion authority.\n',
         (
@@ -757,7 +828,7 @@ PACKAGE_FACADES = {
             ('loushang.harness.worker.history._receipts', ('CodingWorkerReceiptRecordV1',)),
             ('loushang.harness.worker.history._retention', (('GroupStatus', 'GatedGroupStatus'),)),
             ('loushang.harness.worker.history._start_gate', ('CodingWorkerStartGateRecordV1',)),
-            ('loushang.coding.package.product_worker_payload', ('_GATED_RECOVERY',)),
+            (_PACKAGE_PRODUCT + '_posix_worker_journals', (('_CODING_GATED_RECOVERY', '_GATED_RECOVERY'),)),
         ),
         exports=('CodingWorkerGatedRecoveryError', 'CodingWorkerGatedRecoveryReviewV1', 'CodingWorkerOrphanRuntimeReviewV1'),
         postponed_annotations=True,

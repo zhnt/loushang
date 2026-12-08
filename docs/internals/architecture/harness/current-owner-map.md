@@ -3114,7 +3114,7 @@ delegations and the Coding admission and capability profiles they carry.
 ### Package attribution after tracing ordinary startup and history V2
 
 At `1a5930338`, ordinary Session bootstrap enters
-[the Coding Worker binding](../../../../src/loushang/coding/package/product_worker_ordinary_bootstrap.py),
+[the Coding Worker binding](../../../../src/loushang/coding/package/product_worker_session_composition.py),
 which calls Harness Session's existing `_WorkerSessionComposition.prepare_ordinary`.
 For POSIX retention the Coding entry supplies `HistoryProofBindings`; the
 [Harness Package Product review](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
@@ -9763,7 +9763,7 @@ and native Windows acceptance remain open.
 The [Harness Package Product authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 now binds the existing query facet policy and the original Provider owner
 snapshot reader before constructing the current Product Worker authority.
-The [Linux operator query](../../../../src/loushang/coding/package/product_worker_operator_query.py)
+The [Linux operator query](../../../../src/loushang/coding/package/product_worker_session_composition.py)
 and the [two-platform deferred graph binding](../../../../src/loushang/harness/session/_worker_provider.py)
 both call that owner. The original receipt, request, capability binding,
 and permission checks travel together. Coding supplies its existing query
@@ -12685,7 +12685,7 @@ function and nominal receipt, Launch and Resume inputs. The two Coding
 pending host classes and the unused ordinary bootstrap re-exports have
 exited. The ordinary bootstrap entry and native journal formats remain.
 [Harness graph input owner](../../../../src/loushang/harness/session/_worker_provider.py)
-[Coding Worker startup](../../../../src/loushang/coding/package/product_worker_ordinary_bootstrap.py)
+[Coding Worker startup](../../../../src/loushang/coding/package/product_worker_session_composition.py)
 
 The same nine test cases pass before and after. They cover Worker graph
 handoff, cancellation, native failure cleanup, an actual selected Wheel

@@ -382,7 +382,7 @@ Design status: accepted focused R2；三独立设计视角核具体实物无阻�
 
 先拒绝R1整段迁移：十二恢复程序转移使Code减200、Core增299、系统增99行；两个所谓语义回调还会反向执行Code的Supervisor读取/GC/currentness与记录指纹，不能将没有直接Code import说成没有Code IO。原三处删除故障注入也不再命中。R1保留树外供分析，未进产品，不以A11接受为它背书。
 
-R2直接复用原[PayloadStorage](../../../../../src/loushang/harness/worker/payload/_storage.py)，仅增open_root及内部普通scope；[Code payload](../../../../../src/loushang/coding/package/product_worker_payload.py)十三处预览、恢复review、完整/空/未标记修复、重开、intent查询及完整inventory共用该程序。Code原类型、quiescence/GC guard、claim/settled判据与三种partial程序原样保留；没有Supervisor回调、新_debt模块、第二文件系统、记录或恢复引擎。
+R2直接复用原[PayloadStorage](../../../../../src/loushang/harness/worker/payload/_storage.py)，仅增open_root及内部普通scope；[POSIX payload recovery](../../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)十三处预览、恢复review、完整/空/未标记修复、重开、intent查询及完整inventory共用该程序。Code原类型、quiescence/GC guard、claim/settled判据与三种partial程序原样保留；没有Supervisor回调、新_debt模块、第二文件系统、记录或恢复引擎。
 
 原_offline先进入，scope随后在open实参位置取一次Path，在原可见根核验位置再次取Path；getter只为`lambda: product.state_root`，不提前缓存字段或执行Code物理IO。scope暂持原单个FD，不选择路径或签发权限。body/stage清理之后先close root，才由原_offline执行正常退出currentness；open失败不关闭未取得FD，可见检查失败仍关闭一次，body返回/失败/取消仍关闭一次，close失败保持原finally覆盖。普通__enter__/__exit__不抑制异常，也避免生成器将StopIteration转换成RuntimeError。每次调用新scope，不承诺该私有对象重入/并发使用。
 
@@ -624,7 +624,7 @@ A17落实：两个Code公开函数已薄转调原Session私有配置；原Core18
 | stack关闭失败 | `finally`仍尝试原retire/terminal/V1 settlement；后者可能覆盖前错 | 成功关闭stack后才retire/terminal/V2 settlement；异常时按原条件记V2 debt | 不把任一平台行为伪称两平台共同保证；若要改须另作行为设计 |
 | native结清凭据 | 原tree witness与构造时取到的host/boot identity | 原tree witness、native containment witness和原读取时点 | history可读、facet retired、进程退出都不能互相代替凭据 |
 
-源码依据：[POSIX pending](../../../../../src/loushang/coding/package/product_worker_pending_host.py)、[Windows pending](../../../../../src/loushang/coding/package/product_worker_windows_pending_host.py)、上述provider host及原Session发布段。本表为静态事实核对，不是并发/取消或原生Windows运行证明。
+源码依据：[POSIX pending](../../../../../src/loushang/harness/session/_worker_provider.py)、[Windows pending](../../../../../src/loushang/harness/session/_worker_provider.py)、上述provider host及原Session发布段。本表为静态事实核对，不是并发/取消或原生Windows运行证明。
 
 ### 11.3 接口选择与删旧合同还须落实什么
 

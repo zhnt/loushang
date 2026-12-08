@@ -109,9 +109,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.facet_owner",
         "loushang.harness.worker.facet_proxy",
     },
-    CODING_ROOT / "package/product_worker_operator_query.py": {
-        "loushang.harness.worker.contracts",
-    },
     CODING_ROOT / "package/product_worker_windows_provisioning.py": {
         "loushang.harness.worker._native_profile_bridge",
         "loushang.harness.worker.contracts",

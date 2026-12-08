@@ -977,14 +977,14 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
     required_consumers = {Path("src/loushang/harness/session/_worker_operator_query.py")}
     assert required_consumers <= consumers <= {
         *required_consumers,
-        Path("src/loushang/coding/package/product_worker_operator_query.py"),
+        Path("src/loushang/coding/package/product_worker_session_composition.py"),
         Path("src/loushang/coding/package/product_worker_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
     }
     explicit_query = _read(
-        Path("src/loushang/coding/package/product_worker_operator_query.py")
+        Path("src/loushang/coding/package/product_worker_session_composition.py")
     )
-    assert "_OPERATOR_QUERY = SelectedWorkerOperatorQuery(" in explicit_query
+    assert "_OPERATOR_QUERY = bind_coding_worker_operator_query(" in explicit_query
     assert "query_coding_product_worker = _OPERATOR_QUERY.query" in explicit_query
     assert "WorkerSessionOwnerRouter" not in explicit_query
 

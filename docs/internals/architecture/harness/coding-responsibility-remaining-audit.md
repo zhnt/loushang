@@ -935,8 +935,8 @@ Session 切换滚动位置两项均触发原 5 秒时限。保留现有配置并
 Linux 载荷继续用同一个存储合同，登记修复继续复用原无效果结清匹配逻辑。
 Coding 保留平台和产品选择、现有公开入口与仍使用的持久化身份。
 [Package Product 记录](../../../../src/loushang/harness/package_product/_worker_payload_records.py)
-[Linux 待处理入口](../../../../src/loushang/coding/package/product_worker_pending_host.py)
-[Windows 待处理入口](../../../../src/loushang/coding/package/product_worker_windows_pending_host.py)
+[Linux 待处理入口](../../../../src/loushang/harness/session/_worker_provider.py)
+[Windows 待处理入口](../../../../src/loushang/harness/session/_worker_provider.py)
 [启动门控恢复](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 
 相对 `a6be1f58d`，`6b75681ea` 中 Coding 净减 128 行，Harness 增 243 行，

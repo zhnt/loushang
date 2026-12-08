@@ -8,7 +8,6 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 from time import time_ns
 from typing import Protocol
@@ -21,9 +20,6 @@ from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.package_product._coding_package_layout import (
-    CodingPluginLifecycleStateLayout,
-)
 from loushang.harness.package_product._coding_plugin_enablement import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
 )
@@ -39,7 +35,6 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingContinuityStateLayout,
     _continuity_lifecycle_error,
     get_coding_continuity_bootstrap_status,
-    get_coding_continuity_composition,
     resolve_coding_continuity_state_layout,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
@@ -49,17 +44,13 @@ from loushang.harness.session._coding_continuity_lifetime import (
     bind_coding_plugin_continuity as bind_coding_plugin_continuity,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
+    get_coding_configured_continuity_composition as get_coding_configured_continuity_composition,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
-)
-from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
-    build_coding_plugin_lifecycle,
-)
-from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
-    _MANAGEMENT_STARTUP,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityApprovalPolicy,
-    InstalledContinuityLifecycle,
     bind_configured_continuity,
 )
 
@@ -70,8 +61,6 @@ _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
-_CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
-_REVISION_CLEANUP_NOTE = "Coding Continuity revision cleanup failed: "
 
 
 class CodingContinuitySettingsPort(Protocol):
@@ -82,17 +71,6 @@ class CodingContinuitySettingsPort(Protocol):
     def project_base_dir(self) -> Path | None: ...
 
     def get_settings(self) -> object: ...
-
-
-def get_coding_configured_continuity_composition(
-    runtime: object,
-) -> CodingContinuityComposition | None:
-    """Return only a composition sealed by the configured Product bootstrap."""
-
-    composition = get_coding_continuity_composition(runtime)
-    if composition is None or composition.configured_request_fingerprint is None:
-        return None
-    return composition
 
 
 async def bind_coding_configured_continuity(
@@ -122,42 +100,20 @@ async def bind_coding_configured_continuity(
     )
 
     return await bind_configured_continuity(
-        runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
-        all_sessions=all_sessions,
+        runtime,
         settings_manager=settings_manager,
+        cwd=cwd,
+        all_sessions=all_sessions,
+        diagnostics_service=diagnostics_service,
+        materializer=materializer,
+        state_layout=state_layout,
+        clock=clock,
+        runtime_id=runtime_id,
         approval=_INSTALLED_CONTINUITY_APPROVAL,
         request_digest_domain=_REQUEST_DIGEST_DOMAIN,
-        resolve_workspace=lambda: state_layout or resolve_coding_continuity_state_layout(cwd),
-        plugin_layout_type=CodingPluginLifecycleStateLayout,
-        legacy_startup=_MANAGEMENT_STARTUP,
-        bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
-            layout, settings_manager,
-        ),
         fenced_selection_type=CodingFencedProductApplicationSelection,
-        legacy_configuration_error=partial(
-            CodingContinuityBootstrapError,
-            code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
-        ),
-        current_composition=lambda: get_coding_continuity_composition(runtime),
-        bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
-        open_installation=partial(
-            InstalledContinuityLifecycle.prepare_configured_installation,
-            materializer=materializer,
-            materializer_type=CodingPackageMaterializer,
-            build_lifecycle=build_coding_plugin_lifecycle,
-            runtime_id=runtime_id,
-            clock=clock,
-            distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
-            error_code_prefix="coding_continuity",
-            definition_error=lambda _message, code: CodingContinuityBootstrapError(
-                code=code, retryable=False
-            ),
-            activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
-            direct_host_reference_prefix="coding-continuity-host",
-            supports_secure_staging=supports_coding_continuity_secure_staging,
-            cleanup_note=_REVISION_CLEANUP_NOTE,
-            bind_generation=partial(bind_coding_plugin_continuity, runtime),
-        ),
+        materializer_type=CodingPackageMaterializer,
+        distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
     )
 
 

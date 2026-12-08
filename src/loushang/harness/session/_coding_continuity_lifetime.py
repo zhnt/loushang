@@ -389,6 +389,17 @@ def get_coding_continuity_bootstrap_status(
     return status if status is not None else CodingContinuityBootstrapStatus()
 
 
+def get_coding_configured_continuity_composition(
+    runtime: object,
+) -> CodingContinuityComposition | None:
+    """Return only a composition sealed by the configured Product bootstrap."""
+
+    composition = get_coding_continuity_composition(runtime)
+    if composition is None or composition.configured_request_fingerprint is None:
+        return None
+    return composition
+
+
 _seen: set[int] = set()
 for _value in (
     StaleContinuityTargetError,
@@ -420,3 +431,7 @@ for _bootstrap_export in (
     _restore_identity(
         _bootstrap_export, __name__, "loushang.coding.continuity_bootstrap", _seen_bootstrap_exports
     )
+
+_restore_identity(
+    get_coding_configured_continuity_composition, __name__, "loushang.coding.composition.continuity", set()
+)

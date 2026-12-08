@@ -30,6 +30,9 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 from loushang.coding.package import product_worker_payload as code
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
 from loushang.harness.package_product import _posix_worker_journals
+from loushang.harness.package_product._posix_worker_journals import (
+    _CODING_PAYLOAD_RECOVERY,
+)
 from loushang.harness.package_product._worker_payload_records import (
     _CODING_PAYLOAD_STORAGE,
 )
@@ -611,9 +614,9 @@ def observe(name, base, patch):
         outputs = {"repair": capture("repair", invoke)}
         if kind != "empty":
             read_intent = (
-                code._PAYLOAD_CUSTODY.read_complete_intent
+                _CODING_PAYLOAD_RECOVERY.read_complete_intent
                 if kind == "complete"
-                else code._PAYLOAD_CUSTODY.read_unmarked_intent
+                else _CODING_PAYLOAD_RECOVERY.read_unmarked_intent
             )
             outputs["read"] = capture(
                 "followup", lambda: read_intent(product, attempt_id=ATTEMPT)
