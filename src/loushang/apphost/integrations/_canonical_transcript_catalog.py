@@ -450,7 +450,6 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         open_services: Callable[[], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         runtime_selection: _HostedRuntimeSelection[ManagerT],
-        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
         require_writer: Callable[[ManagerT], None],
         options: _HostedWritableSessionOptions,
         build: Callable[..., _HostedWritableSessionT],
@@ -491,7 +490,9 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             session = construct_ordinary_agent_session(
                 manager,
                 require_writer=lambda: require_writer(manager),
-                acquire_factory=lambda: acquire_runtime_factory(manager, services),
+                acquire_factory=lambda: runtime_selection.acquire_independent_factory_for_session(
+                    manager, read_settings=lambda: services.settings_manager,
+                ),
                 read_builder=lambda: build,
                 read_options=lambda: _HostedWritableSessionInputs(
                     services=services, approval_resolver=approval,
@@ -663,6 +664,11 @@ class _HostedRuntimeSelection(Protocol[_HostedFactoryManagerT]):
         self, manager: _HostedFactoryManagerT, /, *, settings_manager: SettingsManager,
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
+    def acquire_independent_factory_for_session(
+        self, manager: _HostedFactoryManagerT, /, *,
+        read_settings: Callable[[], SettingsManager | None],
+    ) -> PackageProductRuntimeFactoryPort | None: ...
+
 
 class HostedCandidateConstruction(
     Generic[
@@ -676,9 +682,6 @@ class HostedCandidateConstruction(
     _make_runtime_selection: ClassVar[staticmethod[[], _HostedRuntimeSelection[ManagerT]]]
     _writable_type: ClassVar[type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]]]
     _history_type: ClassVar[type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]]]
-    _acquire_runtime_factory: ClassVar[
-        staticmethod[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None]
-    ]
     _require_writer: ClassVar[staticmethod[[ManagerT], None]]
     _load_resume_binding: ClassVar[staticmethod[[], Callable[..., _BackgroundResumeBindingT]]]
     _build_writable: ClassVar[Callable[..., _HostedWritableSessionT]]
@@ -794,7 +797,6 @@ class HostedCandidateConstruction(
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
             open_services=open_services,
             runtime_factory=self._runtime_factory, runtime_selection=self.runtime_selection,
-            acquire_runtime_factory=policy._acquire_runtime_factory,
             require_writer=policy._require_writer,
             options=self._writable_options, build=policy._build_writable, project=publish_writable,
         )

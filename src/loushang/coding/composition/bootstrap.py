@@ -695,8 +695,11 @@ def create_agent_session(
             worker_candidate_plugin_id,
             partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
         ) if worker_candidate_plugin_id is not None else None,
-        acquire_factory=partial(
-            _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
+        acquire_factory=lambda: CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
+            session_manager,
+            read_settings=lambda: None if services is None else services.settings_manager,
+            worker_candidates=worker_candidate_plugin_id is not None,
+            windows_candidate=sys.platform == "win32",
         ),
         read_builder=lambda: _create_agent_session,
         read_options=lambda: {
@@ -707,19 +710,6 @@ def create_agent_session(
             "composition_set_explicit": composition_set is not None,
             "sandbox_workspace_writable": True,
         },
-    )
-
-
-def _acquire_ordinary_coding_session_factory(
-    session_manager: SessionManager,
-    services: BootstrapServices | None,
-    worker_candidate_plugin_id: str | None = None,
-) -> PackageProductRuntimeFactoryPort | None:
-    return CodingFencedProductApplicationSelection.acquire_direct_factory_for_session(
-        session_manager,
-        read_settings=lambda: None if services is None else services.settings_manager,
-        worker_candidates=worker_candidate_plugin_id is not None,
-        windows_candidate=sys.platform == "win32",
     )
 
 

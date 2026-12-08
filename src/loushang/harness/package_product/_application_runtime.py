@@ -2099,6 +2099,17 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         selection.close()
         return None
 
+    def acquire_independent_factory_for_session(
+        self,
+        manager: _SessionManagerT,
+        *,
+        read_settings: Callable[[], _SettingsT | None],
+    ) -> PackageProductRuntimeFactoryPort | None:
+        """Recheck ordinary storage under the same platform policy with a Session-owned lease."""
+        return self.acquire_direct_factory_for_session(
+            manager, read_settings=read_settings, windows_candidate=self._windows_candidate,
+        )
+
     def borrow_factory_for_session(
         self,
         manager: _SessionManagerT,
