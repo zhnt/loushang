@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
+from typing import ClassVar, TypeVar
 
 from loushang.harness.capabilities.composition_runtime import (
     RESOURCE_CAPABILITY_SLOT_KEYS,
@@ -63,6 +64,38 @@ class SessionExtensionProfileResolution:
         return bind_legacy_side_question(
             self.profile,
             additional_implementations=self.implementations,
+        )
+
+
+_ResolutionT = TypeVar("_ResolutionT", bound=SessionExtensionProfileResolution)
+
+
+@dataclass(frozen=True)
+class SessionExtensionDeclarationPreflight:
+    """Apply one product admission policy at construction and graph refresh."""
+
+    baseline_profile: ResolvedRuntimeProfile
+
+    _plan: ClassVar[ProductRuntimePlan]
+    _slot_permissions: ClassVar[Mapping[str, frozenset[str]]]
+    _product_label: ClassVar[str]
+    _factory_error: ClassVar[str]
+
+    @classmethod
+    def resolve(
+        cls, extensions: Iterable[LoadedExtension], resolution_type: type[_ResolutionT],
+    ) -> _ResolutionT:
+        profile, implementations = prepare_extension_profile(
+            extensions, cls._plan, cls._slot_permissions, factory_error=cls._factory_error,
+        )
+        return resolution_type(profile=profile, implementations=implementations)
+
+    def __post_init__(self) -> None:
+        require_supported_resource_baseline(self.baseline_profile, product_label=self._product_label)
+
+    def __call__(self, candidate: ExtensionCapabilityDeclarationSnapshot) -> None:
+        require_compatible_declaration_change(
+            self.baseline_profile, candidate, self._plan, self._slot_permissions,
         )
 
 

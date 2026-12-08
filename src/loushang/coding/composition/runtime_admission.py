@@ -7,19 +7,11 @@ from dataclasses import dataclass
 
 from loushang.coding.composition.plan import CODING_CAPABILITY_PLAN
 from loushang.harness.extensions.agent import ExtensionRunner
-from loushang.harness.extensions.declarations import (
-    ExtensionCapabilityDeclarationSnapshot,
-)
 from loushang.harness.extensions.types import LoadedExtension
-from loushang.harness.runtime import (
-    SIDE_QUESTION_PROVIDER_SLOT,
-    ResolvedRuntimeProfile,
-)
+from loushang.harness.runtime import SIDE_QUESTION_PROVIDER_SLOT
 from loushang.harness.session.extension_profiles import (
+    SessionExtensionDeclarationPreflight,
     SessionExtensionProfileResolution,
-    prepare_extension_profile,
-    require_compatible_declaration_change,
-    require_supported_resource_baseline,
 )
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 
@@ -39,35 +31,17 @@ def resolve_coding_capability_profile(
 ) -> CodingCapabilityProfileResolution:
     """Admit active Coding Extension replacements and resolve one final profile."""
 
-    profile, implementations = prepare_extension_profile(
-        extensions,
-        CODING_CAPABILITY_PLAN,
-        _EXTENSION_SLOT_PERMISSIONS,
-        factory_error="Extension side-question replacement must create a Provider factory",
-    )
-    return CodingCapabilityProfileResolution(
-        profile=profile, implementations=implementations
-    )
+    return CodingExtensionDeclarationPreflight.resolve(extensions, CodingCapabilityProfileResolution)
 
 
 @dataclass(frozen=True)
-class CodingExtensionDeclarationPreflight:
-    """Re-run Coding's pure admission before a live Extension generation swap."""
+class CodingExtensionDeclarationPreflight(SessionExtensionDeclarationPreflight):
+    """Product policy shared by Session startup and Extension refresh."""
 
-    baseline_profile: ResolvedRuntimeProfile
-
-    def __post_init__(self) -> None:
-        require_supported_resource_baseline(
-            self.baseline_profile, product_label="Coding"
-        )
-
-    def __call__(self, candidate: ExtensionCapabilityDeclarationSnapshot) -> None:
-        require_compatible_declaration_change(
-            self.baseline_profile,
-            candidate,
-            CODING_CAPABILITY_PLAN,
-            _EXTENSION_SLOT_PERMISSIONS,
-        )
+    _plan = CODING_CAPABILITY_PLAN
+    _slot_permissions = _EXTENSION_SLOT_PERMISSIONS
+    _product_label = "Coding"
+    _factory_error = "Extension side-question replacement must create a Provider factory"
 
 
 def bind_coding_side_question(

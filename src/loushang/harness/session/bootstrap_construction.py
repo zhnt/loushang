@@ -1260,6 +1260,8 @@ __all__ = [
 
 
 if TYPE_CHECKING:
+    from loushang.harness.extensions.agent import ExtensionRunner
+    from loushang.harness.extensions.types import LoadedExtension
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PreparationFailureCleanup,
     )
@@ -1359,6 +1361,7 @@ class _PreparedAgentSessionOptions(TypedDict):
     package_materializer: PackageMaterializer | None
     initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap | None
     capability_runtime: StagedResourceCompositionCandidate | None
+    extension_runner: ExtensionRunner | None
     side_question_binding: LegacySideQuestionBinding | None
     active_tool_names: list[str] | None
     default_activate_new_tools: bool | None
@@ -1397,11 +1400,11 @@ def initialize_prepared_agent_session(
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
     ],
     profile: ResolvedRuntimeProfile,
-    resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
+    resolve_extensions: Callable[[Iterable[LoadedExtension]], SessionExtensionProfileResolution],
     defaults: DefaultToolProfileSnapshot,
     summarize_compaction: Callable[..., Awaitable[CompactionResult]],
     read_capacity_probe: Callable[[], _CompactionCapacityProbe],
-    prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
+    prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
     build_legacy_base: _BuildLegacyBasePacks[_CatalogSeedSourceT],
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: PreparedCapabilityToolPacks,
@@ -1423,6 +1426,7 @@ def initialize_prepared_agent_session(
 
     # Both catalog and direct construction arrive through the original Session constructor.
     options = cast(_PreparedAgentSessionOptions, construction_options)
+    extension_runner = options["extension_runner"]
     sandbox = options["sandbox_runtime"]
     session._sandbox_runtime = sandbox
     # Keep prepared values such as the footer under the startup guard.
@@ -1451,7 +1455,9 @@ def initialize_prepared_agent_session(
         ),
         candidate=options["capability_runtime"],
         side_question=options["side_question_binding"],
-        resolve_profile=resolve_profile,
+        resolve_profile=(
+            lambda: resolve_extensions(extension_runner.active_extensions)
+        ) if extension_runner is not None else None,
         worker_tool_lease=lambda: session._worker_turn_tool_lease,
         capability=capabilities,
         base=base_preparation,
@@ -1491,7 +1497,7 @@ def initialize_prepared_agent_session(
             ),
             capability_component_host=capabilities.component_host if capabilities is not None else None,
             extension_declaration_preflight=(
-                prepare_extensions(runtime.profile) if prepare_extensions is not None else None
+                prepare_extensions(runtime.profile) if extension_runner is not None else None
             ),
             capability_owner_generation_bindings=registrations.generations,
             command_generation_registry=registrations.command_registry,

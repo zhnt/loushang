@@ -413,15 +413,11 @@ class AgentSession(
             construction_options=construction_options,
             plugins=plugins,
             profile=CODING_CAPABILITY_PROFILE,
-            resolve_profile=(
-                lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
-            ) if extension_runner is not None else None,
+            resolve_extensions=resolve_coding_capability_profile,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
             read_capacity_probe=lambda: coding_single_call_capacity_pressure,
-            prepare_extensions=(
-                lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
-            ) if extension_runner is not None else None,
+            prepare_extensions=CodingExtensionDeclarationPreflight,
             build_legacy_base=build_coding_base_plugin_owners,
             base_slot=CodingBaseToolRegistrationSlot,
             capability_packs=tool_packs,
