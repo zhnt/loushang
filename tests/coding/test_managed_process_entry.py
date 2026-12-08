@@ -156,7 +156,10 @@ def test_production_module_starts_real_service_reconnects_and_stops(
             ) == created
             before = await client.client.list_muxes()
             assert before.mux_spaces and before.mux_spaces[0].mux_space_id == created.mux_space_id
-            assert journal.read().handoff.phase.value == "committed"
+            observed_state = await _same_control_operation(
+                lambda: journal.read(deadline=deadline), deadline=deadline,
+            )
+            assert observed_state is not None and observed_state.handoff.phase.value == "committed"
             # Close only parent launch/client handles. Real child remains alive
             # and a fresh protocol connection recovers the same Mux metadata.
             starter.close()
