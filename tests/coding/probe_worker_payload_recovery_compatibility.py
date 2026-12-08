@@ -607,14 +607,13 @@ def observe(name, base, patch):
 
         outputs = {"repair": capture("repair", invoke)}
         if kind != "empty":
+            read_intent = (
+                code._PAYLOAD_CUSTODY.read_complete_intent
+                if kind == "complete"
+                else code._PAYLOAD_CUSTODY.read_unmarked_intent
+            )
             outputs["read"] = capture(
-                "followup",
-                lambda: getattr(
-                    code,
-                    "read_coding_product_worker_"
-                    + ("payload" if kind == "complete" else "unmarked_payload")
-                    + "_repair_intent",
-                )(product, attempt_id=ATTEMPT),
+                "followup", lambda: read_intent(product, attempt_id=ATTEMPT)
             )
         outputs["reopen"] = capture(
             "followup",
