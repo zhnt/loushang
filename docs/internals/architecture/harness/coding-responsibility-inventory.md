@@ -377,7 +377,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_product_worker_native_release.py](../../../../src/loushang/harness/package_product/_coding_worker_native_release.py) | C07 | 201 | M | C07 插件 Worker 执行/持久化/恢复 | 6de1cf22207c | 77 | 4952bf70b4b7 |
 | [package_product_worker_no_effect_archive_v2.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 262 | M | C07 插件 Worker 执行/持久化/恢复 | b3710a5bd2ef | 74 | c8b82cab8cd8 |
 | `package_product_worker_no_effect_closure.py`（已删除） | C07 | 49 | M | C07 插件 Worker 执行/持久化/恢复 | b7b1f104aa6c | 31 | bd9fbeede423 |
-| [package_product_worker_operator_query.py](../../../../src/loushang/coding/package/product_worker_operator_query.py) | C07 | 513 | M | C07 插件 Worker 执行/持久化/恢复 | f36fa09c6341 | 342 | f136e4552a6e |
+| [package_product_worker_operator_query.py](../../../../src/loushang/coding/package/product_worker_session_composition.py) | C07 | 513 | M | C07 插件 Worker 执行/持久化/恢复 | f36fa09c6341 | 342 | f136e4552a6e |
 | [package_product_worker_opt_in.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 910 | M | C07 插件 Worker 执行/持久化/恢复 | 5851cc8774a0 | 182 | 599ae795546c |
 | [package_product_worker_opt_in_base_v2.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 247 | M | C07 插件 Worker 执行/持久化/恢复 | dbfc16fd08d8 | 49 | 5c95fcd66653 |
 | [package_product_worker_opt_in_owner.py](../../../../src/loushang/coding/_compat/package_facades.py) | C07 | 223 | M | C07 插件 Worker 执行/持久化/恢复 | 3869f1eeacad | 72 | 13ebaa70cdf1 |

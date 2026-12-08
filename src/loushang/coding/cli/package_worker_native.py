@@ -8,7 +8,7 @@ from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
 )
-from loushang.coding.package.product_worker_operator_query import (
+from loushang.coding.package.product_worker_session_composition import (
     query_coding_product_worker,
 )
 from loushang.harness.cli.worker_candidate import (

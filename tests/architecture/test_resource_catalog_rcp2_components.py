@@ -347,6 +347,7 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         Path("src/loushang/coding/session/agent_session.py"),
         # Resume types its staged base Session using the same prepared input.
         Path("src/loushang/harness/session/_resume_continuation.py"),
+        Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
         Path("src/loushang/harness/session/agent_product.py"),
         Path("src/loushang/harness/session/bootstrap_construction.py"),

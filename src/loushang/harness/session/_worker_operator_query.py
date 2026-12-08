@@ -8,6 +8,7 @@ it adds no controller, registry, journal, retry task or phase dispatcher.
 from __future__ import annotations
 
 import secrets
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,7 @@ from loushang.harness.package_product._worker_product_authority import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harness.worker._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
@@ -35,15 +37,14 @@ from loushang.harness.worker._ordinary_prepare import (
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
 )
 from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.worker.gated_start import bind_worker_gated_start_release
-from loushang.harness.worker.hosting_adapter import HostingManagedWorkerSessionAdapter
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 from loushang.harness.worker.supervisor import WorkerSupervisor
-from loushang.hosting.runtime import create_child_session_host
 
 from ._worker_provider import (
     WorkerSessionInputPreparation,
@@ -51,20 +52,28 @@ from ._worker_provider import (
     _selected_query_worker_binding,
     _SelectedWorkerManifestOwner,
 )
-from .agent_product import (
-    AgentProductSession,
-    _create_query_only_session,
-    capture_worker_symbol_consumer,
-)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PosixLocalWheelProductSessionOwner,
     )
 
+    from .agent_product import AgentProductSession
+    from .product_composition_assembly import OrdinaryWorkerSessionPreparation
+
 _PayloadT = TypeVar("_PayloadT")
 _NativeT = TypeVar("_NativeT")
 _TranscriptT = TypeVar("_TranscriptT", bound=ProductTranscriptSession[Any, Any])
+
+
+class CodingWorkerOperatorQueryError(WorkerOperationError):
+    pass
+
+
+_restore_identity(
+    CodingWorkerOperatorQueryError, __name__,
+    "loushang.coding.package_product_worker_operator_query", set(),
+)
 
 
 class _OperatorLaunchSource(
@@ -94,14 +103,14 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
     open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]]
     session_inputs: WorkerSessionInputPreparation
     consumer_type: type[_WorkerSymbolFacetConsumer]
-    clock: Callable[[], int]
-    eligibility_duration: int
-    admission_duration: int
-    failure: Callable[[str], RuntimeError]
-    error_prefix: str
-    invalid_product: str
-    correlation_id: str
-    cleanup_note: str
+    clock: Callable[[], int] = lambda: int(time.time())
+    eligibility_duration: int = 300
+    admission_duration: int = 180
+    failure: Callable[[str], RuntimeError] = CodingWorkerOperatorQueryError
+    error_prefix: str = "coding_worker_query"
+    invalid_product: str = "Coding Worker query requires a POSIX Product owner"
+    correlation_id: str = "coding-product-worker-query"
+    cleanup_note: str = "Coding Worker query C5 cleanup also failed: "
 
     async def query(
         self,
@@ -116,6 +125,15 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
 
         from loushang.harness.package_product.product_local_wheel_runtime import (
             PosixLocalWheelProductSessionOwner,
+        )
+        from loushang.harness.worker.hosting_adapter import (
+            HostingManagedWorkerSessionAdapter,
+        )
+        from loushang.hosting.runtime import create_child_session_host
+
+        from .agent_product import (
+            _create_query_only_session,
+            capture_worker_symbol_consumer,
         )
 
         if not isinstance(product, PosixLocalWheelProductSessionOwner):
@@ -295,3 +313,19 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
                     query_error.add_note(self.cleanup_note + type(cleanup_error).__name__)
             finally:
                 runtime.dispose_runtime()
+
+
+def bind_coding_worker_operator_query(
+    *,
+    ordinary: OrdinaryWorkerSessionPreparation[Any],
+    session_inputs: WorkerSessionInputPreparation,
+    consumer_type: type[_WorkerSymbolFacetConsumer],
+) -> SelectedWorkerOperatorQuery[ProductTranscriptSession[Any, Any], Any, Any]:
+    """Use the ordinary Session's exact POSIX receipt owner for detached queries."""
+    receipt_owner_type = ordinary.posix.receipt_owner_type
+    return SelectedWorkerOperatorQuery(
+        transcript_type=ordinary.transcript_type,
+        open_receipt_owner=lambda **inputs: receipt_owner_type._open_product_selected(**inputs),
+        session_inputs=session_inputs,
+        consumer_type=consumer_type,
+    )

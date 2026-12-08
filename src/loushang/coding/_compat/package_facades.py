@@ -781,6 +781,16 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
+    'product_worker_operator_query': SdkModuleFacade.with_compatibility_imports(
+        'Explicit Linux Product query through one installed, selected Worker.',
+        (
+            ('loushang.harness.session._worker_operator_query', ('CodingWorkerOperatorQueryError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'query_coding_product_worker',
+            ), ('_OPERATOR_QUERY',)),
+        ),
+        postponed_annotations=True,
+    ),
     'product_worker_ordinary_bootstrap': SdkModuleFacade.with_compatibility_imports(
         'Explicit Product selection of one Worker for an ordinary Coding Session.',
         (

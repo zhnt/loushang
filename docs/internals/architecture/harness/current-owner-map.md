@@ -9763,7 +9763,7 @@ and native Windows acceptance remain open.
 The [Harness Package Product authority](../../../../src/loushang/harness/package_product/_worker_product_authority.py)
 now binds the existing query facet policy and the original Provider owner
 snapshot reader before constructing the current Product Worker authority.
-The [Linux operator query](../../../../src/loushang/coding/package/product_worker_operator_query.py)
+The [Linux operator query](../../../../src/loushang/coding/package/product_worker_session_composition.py)
 and the [two-platform deferred graph binding](../../../../src/loushang/harness/session/_worker_provider.py)
 both call that owner. The original receipt, request, capability binding,
 and permission checks travel together. Coding supplies its existing query

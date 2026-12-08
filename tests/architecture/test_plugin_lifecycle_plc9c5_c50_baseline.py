@@ -1157,7 +1157,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_policy.py",
         CODING_ROOT / "package/product_worker_provider.py",
         CODING_ROOT / "package/product_worker_query_consumer.py",
-        CODING_ROOT / "package/product_worker_operator_query.py",
         CODING_ROOT / "package/product_worker_receipt.py",
         CODING_ROOT / "package/product_worker_start_gate.py",
         CODING_ROOT / "package/product_worker_start_gate_journal.py",
