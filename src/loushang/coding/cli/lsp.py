@@ -10,11 +10,7 @@ from loushang.coding.composition.capabilities import (
     CODING_LSP_CAPABILITY,
     coding_capability_mount_mode,
 )
-from loushang.coding.lsp.discovery import (
-    coding_lsp_config_paths,
-    default_lsp_environment,
-    discover_lsp_catalog,
-)
+from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.harness.cli.language_server import run_language_server_report
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
@@ -52,9 +48,7 @@ async def run_coding_lsp_command(
         argv, stdout=stdout, stderr=stderr, cwd=cwd, services=services,
         build_services=build_services,
         read_mount_mode=coding_capability_mount_mode,
-        config_paths=lambda settings, root: coding_lsp_config_paths(settings, workspace_root=root),
-        discover=discover_lsp_catalog,
-        default_environment=default_lsp_environment,
+        bind_discovery=bind_coding_lsp_discovery,
         parser=_NoExitParser(
             prog="loushang lsp", add_help=False,
             description="Inspect Coding LSP configuration without starting a server.",
