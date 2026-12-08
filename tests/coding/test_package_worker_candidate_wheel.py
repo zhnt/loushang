@@ -3079,16 +3079,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                             **session_kwargs,
                                             "extension_runner": extension_runner,
                                             "resource_bundle": catalog_bundle,
-                                            "coding_base_product_session_assembly": (
-                                                full_base_session
-                                            ),
-                                            "coding_base_product_runtime_binding": runtime,
-                                            "coding_plugin_clock": lambda: 150,
                                             "initial_resource_catalog_bootstrap": (
                                                 catalog_bootstrap
                                             ),
-                                            "coding_product_worker_ordinary_binding": (
-                                                ordinary_worker_binding
+                                            "_catalog_plugin_inputs": CatalogPreparedSessionPlugins(
+                                                base=full_base_session,
+                                                runtime=runtime,
+                                                clock=lambda: 150,
+                                                worker=ordinary_worker_binding,
                                             ),
                                         }
                                         with pytest.raises(
