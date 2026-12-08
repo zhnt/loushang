@@ -187,7 +187,6 @@ from loushang.coding.package.product_worker_windows_crash_native_settlement impo
     settle_coding_windows_product_worker_crash_native,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
-    _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
 from loushang.coding.package.product_worker_windows_gc_history import (
@@ -258,6 +257,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_windows_worker_retirement import _recovery_program
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -3872,9 +3872,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_c5_base import (
         CodingWindowsWorkerC5SemanticBaseV1,
     )
-    from loushang.coding.package.product_worker_windows_checkpoint import (
-        _HISTORY_COMMANDS,
-    )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
     )
@@ -3903,6 +3900,9 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_supervisor_base import (
         CodingWindowsWorkerSupervisorSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+        _HISTORY_COMMANDS,
     )
 
     workspace = tmp_path / "workspace"

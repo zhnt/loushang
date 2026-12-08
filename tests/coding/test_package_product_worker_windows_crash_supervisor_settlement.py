@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import loushang.coding.package.product_worker_windows_stage_retirement as retirement
 import pytest
-
-import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
 )
-from loushang.coding.package.product_worker_windows_crash_recovery import (
+
+import loushang.harness.package_product._windows_worker_recovery as recovery
+from loushang.harness.package_product._coding_windows_worker_retirement import (
     _recovery_program,
 )
 from loushang.harness.worker import WorkerLaunchIdentityV1
