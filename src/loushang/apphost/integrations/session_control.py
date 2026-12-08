@@ -668,6 +668,8 @@ class _HostedExecutionBinding(Protocol):
 
     async def wait_for_title(self) -> None: ...
 
+    def _command_session(self) -> AgentProductSession | None: ...
+
     def create_resource_access(self) -> HostedResourceAccess: ...
 
     def create_execution_work(
@@ -901,11 +903,10 @@ class _ExecutionSessionServiceAdapter(
     _observe_work_run = staticmethod(observe_hosted_work_run)
     _observe_goal_details = staticmethod(observe_hosted_goal_details)
     _detached_goal_type: ClassVar[type[_DetachedHostedGoal] | None] = None
+    _session_commands_type: ClassVar[type[HostedSessionCommands[AgentProductSession]] | None] = None
 
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
-
-        def _session_commands(self) -> HostedSessionCommands[AgentProductSession] | None: ...
 
     def __init__(
         self,
@@ -1001,32 +1002,35 @@ class _ExecutionSessionServiceAdapter(
         self._require_open()
         return self._resources().exchange(query)
 
-    async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
+    def _require_session_commands(self) -> HostedSessionCommands[AgentProductSession]:
         self._require_open()
-        commands = self._session_commands()
-        if commands is None:
+        make_commands = self._session_commands_type
+        session = self._product_binding._command_session() if make_commands is not None else None
+        if make_commands is None or session is None:
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return await commands.catalog(prefix)
+        return make_commands(session)
+
+    async def session_command_catalog(self, prefix: str) -> SessionCommandCatalogV1:
+        return await self._require_session_commands().catalog(prefix)
 
     async def read_session_command(self, invocation: SessionCommandInvocationV1) -> SessionCommandResultV1:
-        self._require_open()
-        commands = self._session_commands()
-        if commands is None:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return await commands.read(invocation)
+        return await self._require_session_commands().read(invocation)
 
-    def require_command_ready(self, invocation: SessionCommandInvocationV1) -> None:
-        self._require_open()
-        commands = self._session_commands()
-        if commands is None or not self._product_binding.execution_available or self._model_lock.locked():
+    def _admit_session_command(
+        self, invocation: SessionCommandInvocationV1,
+    ) -> HostedSessionCommands[AgentProductSession]:
+        commands = self._require_session_commands()
+        if not self._product_binding.execution_available or self._model_lock.locked():
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
         commands.require_ready(invocation)
+        return commands
+
+    def require_command_ready(self, invocation: SessionCommandInvocationV1) -> None:
+        self._admit_session_command(invocation)
 
     def start_execution(self, request: ExecutionRequestV1) -> None:
         if request.command is not None:
-            self.require_command_ready(request.command)
-            commands = self._session_commands()
-            assert commands is not None
+            commands = self._admit_session_command(request.command)
             self._guard.start(request, commands.create_work(request.command, self._product_binding.wait_for_title))
             return
         self.require_submission_ready()

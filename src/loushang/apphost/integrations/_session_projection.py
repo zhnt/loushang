@@ -831,6 +831,9 @@ class _HostedLivePresentation(
     def control(self) -> SessionControlPort:
         return self._session
 
+    def _command_session(self) -> _LiveSessionT:
+        return self._session
+
     @property
     def current_model(self) -> Model:
         return self._session.agent.model
@@ -1008,6 +1011,10 @@ class _HostedDeferredPresentation(
     @property
     def _active(self) -> _HostedLivePresentation[Any, _SnapshotT, _LiveEventT] | None:
         raise NotImplementedError
+
+    def _command_session(self) -> AgentProductSession | None:
+        active = self._active
+        return active._command_session() if active is not None else None
 
     def _history_presentation(self) -> _HostedHistoryDisplay[Any, _SnapshotT]:
         raise NotImplementedError

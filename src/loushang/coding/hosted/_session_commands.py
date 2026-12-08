@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from loushang.apphost.integrations._session_commands import HostedLanguageServerCommands
 from loushang.coding.lsp.commands import _LSP_DISABLED_MESSAGE, LSP_SESSION_COMMAND_NAME
-from loushang.coding.session.agent_session import AgentSession
+from loushang.harness.session.agent_product import AgentProductSession
 
 
-class CodingHostedSessionCommands(HostedLanguageServerCommands[AgentSession]):
+class CodingHostedSessionCommands(HostedLanguageServerCommands[AgentProductSession]):
     _language_server_command = LSP_SESSION_COMMAND_NAME
     _language_server_disabled_message = _LSP_DISABLED_MESSAGE

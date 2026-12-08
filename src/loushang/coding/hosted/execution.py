@@ -75,6 +75,7 @@ class CodingHostedExecutionSessionV1(
     """
 
     _detached_goal_type = CodingDeferredHostedSessionV1
+    _session_commands_type = CodingHostedSessionCommands
 
     def __init__(
         self,
@@ -96,10 +97,6 @@ class CodingHostedExecutionSessionV1(
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
 
-    def _session_commands(self) -> CodingHostedSessionCommands | None:
-        binding = self._product_binding
-        active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
-        return CodingHostedSessionCommands(active._session) if active is not None else None
 
 _select_coding_execution_port = _execution_port_selector(CodingHostedExecutionSessionV1)
 
