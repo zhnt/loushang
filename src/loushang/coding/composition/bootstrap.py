@@ -137,7 +137,7 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.runtime_provenance import (
     observe_startup_runtime_identity,
 )
-from loushang.harness.environment import LocalHostEnvironmentProbe
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
@@ -203,7 +203,6 @@ from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
     construct_standard_agent_session_result,
 )
-from loushang.harness.session.composition_evidence import WorkspaceCapabilityMounts
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -419,7 +418,10 @@ def _create_agent_session(
             if invocation_product_profile is not None else None
         ),
         resolve_kernel_prompt=_resolve_coding_kernel_prompt,
-        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
+        capability_bindings=(
+            (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
+        ),
+        read_mount=coding_capability_mount_mode,
         product_label="Coding", empty_set_id="coding-minimal", standard_set_id="coding-standard",
         workspace_writable=sandbox_workspace_writable, factory=package_product_runtime_factory,
         worker_plugin_id=worker_candidate_plugin_id, worker_query_tool=worker_query_turn_tool,
@@ -429,11 +431,6 @@ def _create_agent_session(
     )
     resolved_composition_set, workspace_services = admission.composition, admission.services
     resolved_invocation_profile = admission.invocation
-    session_host_environment = admission.host
-    capability_mounts = WorkspaceCapabilityMounts.read(
-        ((spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS),
-        partial(coding_capability_mount_mode, workspace_services.settings_manager),
-    )
     lsp_discovery = WorkspaceLanguageServerDiscovery(
         workspace=session_manager.get_cwd,
         config_paths=lambda: coding_lsp_config_paths(
@@ -444,20 +441,19 @@ def _create_agent_session(
         explicit_definitions=lsp_definitions,
         default_environment=default_lsp_environment,
     )
-    def load_subagent_profile():
+    def load_subagent_profile(host: HostEnvironment):
         from loushang.coding.session.multiagent import (
             coding_agent_types,
             coding_multiagent_system_prompt,
         )
 
         return coding_agent_types(), partial(
-            coding_multiagent_system_prompt, host_environment=session_host_environment,
+            coding_multiagent_system_prompt, host_environment=host,
         )
 
     lsp_plugin_id = "coding.lsp.default"
     startup = admission.prepare_workspace(
         read_startup=historical_startup_composition_record,
-        mounts=capability_mounts,
         excluded=(lsp_plugin_id,)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=(lsp_plugin_id,),

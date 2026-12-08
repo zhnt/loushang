@@ -277,7 +277,7 @@ class CodingSubagentFactory(AgentSessionSubagentFactory):
             cwd=cwd, session_dir=session_dir, registry=tool_registry, runtime_builder=runtime_builder,
             default_model=default_model, default_model_provider=default_model_provider,
             services=services, host_environment=host_environment,
-            detect_host=lambda: LocalHostEnvironmentProbe().detect(), product_label="Coding",
+            product_label="Coding",
             exact_owner_tools=CODING_EXACT_OWNER_TOOL_NAMES, selected_exact_tools=selected_exact_tool_names,
             writable_roles=frozenset(
                 {"implementation_worker", "shared_implementation_worker", "test_runner"}

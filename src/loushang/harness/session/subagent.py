@@ -20,7 +20,7 @@ from loushang.foundation._owned_tasks import (
 from loushang.harness.approval import ActorBoundApprovalResolver, DenyApprovalResolver
 from loushang.harness.approval.ports import ApprovalResolver
 from loushang.harness.authorization import EffectiveExecutionProfile
-from loushang.harness.environment import HostEnvironment
+from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.multiagent import (
     AgentInputMessage,
     AgentTypeRegistry,
@@ -218,7 +218,7 @@ class AgentSessionSubagentFactory:
         approval_resolver: ApprovalResolver | None,
         workspace_leases: WorkspaceLeasePort | None,
         host_environment: HostEnvironment | None,
-        detect_host: Callable[[], HostEnvironment],
+        detect_host: Callable[[], HostEnvironment] | None = None,
         product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
         writable_roles: frozenset[str],
         workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
@@ -247,7 +247,7 @@ class AgentSessionSubagentFactory:
         default_model_provider: Callable[[], Model | ModelSelection | None] | None,
         services: BootstrapServices | None,
         host_environment: HostEnvironment | None,
-        detect_host: Callable[[], HostEnvironment],
+        detect_host: Callable[[], HostEnvironment] | None = None,
         product_label: str, exact_owner_tools: tuple[str, ...], selected_exact_tools: tuple[str, ...],
         writable_roles: frozenset[str],
         workspace_ceiling: Callable[[Path, bool], EffectiveExecutionProfile],
@@ -258,7 +258,7 @@ class AgentSessionSubagentFactory:
             raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
         session_directory = Path(session_dir)
         model_provider = default_model_provider or (lambda: default_model)
-        environment = host_environment or detect_host()
+        environment = host_environment or (detect_host or LocalHostEnvironmentProbe().detect)()
         construction = SubagentConstruction(
             product_label=product_label, session_dir=session_directory,
             registry=registry, runtime_builder=runtime_builder, default_model=model_provider,

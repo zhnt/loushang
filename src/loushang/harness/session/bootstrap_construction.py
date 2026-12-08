@@ -6,7 +6,15 @@ import hashlib
 import secrets
 import threading
 import time
-from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -58,6 +66,7 @@ from loushang.harness.capabilities.workspace_provider import (
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
+from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.package_product._application_runtime import (
     ProductWorkspaceWitness,
     bind_product_workspace_witness,
@@ -2248,6 +2257,7 @@ class AdmittedWorkspaceStartup(
     host: HostEnvironment
     no_tools: NoToolsMode | None
     kernel_prompt: str
+    mounts: WorkspaceCapabilityMounts
     session_manager: _CatalogTranscriptT = field(repr=False)
     resume: _ResumeStartupParticipation | None = field(repr=False)
 
@@ -2255,7 +2265,6 @@ class AdmittedWorkspaceStartup(
         self,
         *,
         read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
-        mounts: WorkspaceCapabilityMounts,
         excluded: Collection[str],
         may_defer: Collection[str],
         changed_participation: Callable[[tuple[str, ...]], Exception],
@@ -2266,7 +2275,7 @@ class AdmittedWorkspaceStartup(
         allowed_tools: Sequence[str] | ToolSelection | None,
         append_system_prompt: Sequence[str] | None,
         load_subagents: Callable[
-            [], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
+            [HostEnvironment], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
         ] | None,
         materializer_type: type[_MaterializerT],
         workspace_witness_type: type[ProductWorkspaceWitness],
@@ -2283,7 +2292,7 @@ class AdmittedWorkspaceStartup(
         history = session.get_entries()
         restore_history = bool(history)
         capabilities = select_workspace_capability_startup(
-            requested=packages.requested_plugins, modes=mounts.plugin_modes(), excluded=excluded, may_defer=may_defer,
+            requested=packages.requested_plugins, modes=self.mounts.plugin_modes(), excluded=excluded, may_defer=may_defer,
             allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
             legacy_disabled=packages.legacy_disabled, has_history=restore_history,
             read_startup=lambda: read_startup(history),
@@ -2301,7 +2310,8 @@ class AdmittedWorkspaceStartup(
         startup_tools = prepare_root_session_startup_tools(
             registry=registry, tools=tools, allowed_tools=allowed_tools, no_tools=self.no_tools,
             capability_plugins_enabled=bool(capabilities.enabled),
-            append_system_prompt=append_system_prompt, load_subagents=load_subagents,
+            append_system_prompt=append_system_prompt,
+            load_subagents=partial(load_subagents, self.host) if load_subagents is not None else None,
         )
         materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
         session_id = session.get_header().conversation_id
@@ -2310,7 +2320,7 @@ class AdmittedWorkspaceStartup(
             product_label=workspace_witness_type._product_label,
         )
         return CatalogWorkspaceStartup(
-            packages, capabilities, mounts, restore_history,
+            packages, capabilities, self.mounts, restore_history,
             configuration_plugin_id, configure_initial, configure_deferred,
             BasePluginContributionSelection.startup_options(
                 allow_base_tools=self.no_tools is None, profile=self.invocation,
@@ -2377,7 +2387,8 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
         resolve_kernel_prompt: Callable[[_StartupCompositionT], str],
-        detect_host: Callable[[], HostEnvironment],
+        capability_bindings: Iterable[tuple[str, str]],
+        read_mount: Callable[[SettingsManager, str], CapabilityMountMode],
         product_label: str,
         empty_set_id: str,
         standard_set_id: str,
@@ -2407,7 +2418,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
             workspace_writable=workspace_writable, invocation=invocation, product_label=product_label,
         )
         kernel_prompt = resolve_kernel_prompt(composition)
-        host = detect_host()
+        host = LocalHostEnvironmentProbe().detect()
         requested_plugins = frozenset(request.plugin_id for request in composition.plugin_requests)
         if factory is not None and composition.set_id == empty_set_id and policy == self.standard_catalog:
             policy = self.empty_product_catalog
@@ -2439,8 +2450,11 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
             policy, requested_plugins, self.base_plugin_id if with_base else None,
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
+        mounts = WorkspaceCapabilityMounts.read(
+            capability_bindings, partial(read_mount, services.settings_manager),
+        )
         return AdmittedWorkspaceStartup(
-            packages, composition, invocation, services, host, tools_mode, kernel_prompt,
+            packages, composition, invocation, services, host, tools_mode, kernel_prompt, mounts,
             transcript, resume,
         )
 
