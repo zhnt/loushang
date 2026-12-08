@@ -34,6 +34,7 @@ from loushang.harness.artifacts import (
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.multiagent import MultiAgentError
 from loushang.harness.policy import PolicyEvaluatorChain
+from loushang.harness.session.call_allowance import read_standard_stream
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -119,7 +120,6 @@ from loushang.harnesswork.types import (
 )
 
 if TYPE_CHECKING:
-    from loushang.ai.model import Model, ModelSelection
     from loushang.harness.extensions.runner import ExtensionRunner
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session.agent_product import AgentProductSession
@@ -1342,7 +1342,7 @@ class _GoalSessionAssembly:
     default_planning_limit: int
     fixed_policy_id: str
     allowance_type: Callable[[], type[PlanningModelAllowance]]
-    runtime_factory: Callable[[Model | ModelSelection | None, Any], _GoalSessionRuntimeFactory]
+    runtime_factory: Callable[[Any, Any], _GoalSessionRuntimeFactory]
     system_prompt: Callable[[bool], str | None]
     construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
 
@@ -1429,31 +1429,9 @@ class _SessionGoalLifetime:
         return factory(self.workspace)
 
     @classmethod
-    async def open(
-        cls,
-        *,
-        workspace: Path,
-        data_root: Path,
-        model: Model | ModelSelection | None = None,
-        session_id: str | None = None,
-        stream_fn: StreamFn | None = None,
-        approval_resolver: object = None,
-        tool_policy_evaluator: PolicyEvaluator | None = None,
-        model_planning: bool = False,
-        transcript_retained_until: datetime | None = None,
-    ) -> Self:
-        """Open the writable owner for a fresh or retained Goal Session."""
-        return await cls._open(
-            workspace=workspace, data_root=data_root, model=model, session_id=session_id,
-            stream_fn=stream_fn, approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator, model_planning=model_planning,
-            transcript_retained_until=transcript_retained_until,
-        )
-
-    @classmethod
     async def _open(
         cls, *, workspace: Path, data_root: Path,
-        model: Model | ModelSelection | None = None, session_id: str | None = None,
+        model: Any = None, session_id: str | None = None,
         stream_fn: StreamFn | None = None, approval_resolver: object = None,
         tool_policy_evaluator: PolicyEvaluator | None = None,
         model_planning: bool = False, profile: Any = None,
@@ -1533,9 +1511,9 @@ class _SessionGoalLifetime:
 
     @classmethod
     def _read_ordinary_goal_transport(cls, session: AgentProductSession) -> StreamFn:
-        from loushang.ai.api import stream
-
-        return cls._goal_execution_profile.ordinary_transport(session, standard_stream=stream)
+        return cls._goal_execution_profile.ordinary_transport(
+            session, standard_stream=read_standard_stream(),
+        )
 
     @classmethod
     async def _attach(

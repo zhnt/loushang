@@ -194,7 +194,6 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
-    from loushang.agent import Agent
     from loushang.agent.types import ThinkingLevel
     from loushang.ai.api_registry import APIRegistry
     from loushang.ai.model.registry import ModelRegistry
@@ -247,6 +246,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.composition import (
         ProductCompactionExecutor,
+        _CompactionAgent,
     )
     from loushang.harness.session.multiagent import SessionSubagentFactory
     from loushang.harness.session.product_composition_assembly import (
@@ -1419,7 +1419,7 @@ def initialize_prepared_agent_session(
     session: AgentProductSession,
     initialize: _PreparedAgentSessionInitializer,
     *,
-    agent: Agent,
+    agent: _CompactionAgent,
     session_manager: _PreparedSessionManager,
     construction_options: PreparedAgentSessionOptions,
     plugins: CatalogPreparedSessionPlugins[

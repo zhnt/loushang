@@ -8,6 +8,7 @@ writer-last resource scope without another execution queue.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -184,6 +185,21 @@ class CodingGoal(_SessionGoalLifetime):
         system_prompt=_standalone_goal_system_prompt,
         construction_error=GoalConstructionError,
     )
+
+    @classmethod
+    async def open(
+        cls, *, workspace: Path, data_root: Path,
+        model=None, session_id: str | None = None, stream_fn=None,
+        approval_resolver=None, tool_policy_evaluator=None, model_planning: bool = False,
+        transcript_retained_until: datetime | None = None,
+    ) -> CodingGoal:
+        """Open the writable owner for a fresh or retained Goal Session."""
+        return await cls._open(
+            workspace=workspace, data_root=data_root, model=model, session_id=session_id,
+            stream_fn=stream_fn, approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator, model_planning=model_planning,
+            transcript_retained_until=transcript_retained_until,
+        )
 
     def __init__(self, workspace: Path, data_root: Path):
         super().__init__(workspace, data_root)

@@ -492,7 +492,7 @@ def test_coding_runtime_plans_are_declarative_over_shared_bindings() -> None:
         Path("src/loushang/coding/session/agent_session.py"): {
             "loushang.coding.composition.runtime_admission.resolve_coding_capability_profile",
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
-            "loushang.harness.capabilities.StagedResourceCompositionCandidate",
+            "loushang.harness.session.bootstrap_construction.PreparedAgentSessionOptions",
             "loushang.harness.session.bootstrap_construction.initialize_prepared_agent_session",
         },
         Path('src/loushang/coding/session/manager.py'): {

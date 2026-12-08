@@ -5274,7 +5274,7 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
 
 @pytest.mark.usefixtures("legacy_coding_route")
 @pytest.mark.parametrize(
-    "failure", [None, "selected_packages", "evidence", "constructor", "mixed_evidence"],
+    "failure", [None, "selected_packages", "evidence", "constructor", "retired_input"],
 )
 def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
     tmp_path, monkeypatch, failure
@@ -5318,7 +5318,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
         trace.append("session constructor")
         if failure == "constructor":
             raise RuntimeError("injected session constructor failure")
-        if failure == "mixed_evidence":
+        if failure == "retired_input":
             kwargs["coding_product_desired_selections"] = (object(),)
         return init_session(self, **kwargs)
 
@@ -5344,8 +5344,8 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
             await session.dispose()
         else:
             error_type, message = (
-                (ValueError, "cannot mix prepared Plugin sources")
-                if failure == "mixed_evidence"
+                (TypeError, "unexpected keyword argument.*coding_product_desired_selections")
+                if failure == "retired_input"
                 else (RuntimeError, "injected .* failure")
             )
             with pytest.raises(error_type, match=message):
