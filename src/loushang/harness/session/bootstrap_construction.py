@@ -163,6 +163,7 @@ from loushang.harness.session.bootstrap_utils import (
     workspace_default_tool_profile,
 )
 from loushang.harness.session.composition_evidence import (
+    CompositionStartupEvidence,
     WorkspaceCapabilityMounts,
     WorkspaceCapabilityStartup,
     _CompositionSetPlanRecord,
@@ -2290,11 +2291,11 @@ class AdmittedWorkspaceStartup(
     mounts: WorkspaceCapabilityMounts
     session_manager: _CatalogTranscriptT = field(repr=False)
     resume: _ResumeStartupParticipation | None = field(repr=False)
+    composition_evidence: CompositionStartupEvidence
 
     def prepare_workspace(
         self,
         *,
-        read_startup: Callable[[Sequence[object]], Mapping[str, object] | None],
         excluded: Collection[str],
         may_defer: Collection[str],
         changed_participation: Callable[[tuple[str, ...]], Exception],
@@ -2325,7 +2326,7 @@ class AdmittedWorkspaceStartup(
             requested=packages.requested_plugins, modes=self.mounts.plugin_modes(), excluded=excluded, may_defer=may_defer,
             allow_workspace_tools=has_workspace_tools and self.no_tools != "all",
             legacy_disabled=packages.legacy_disabled, has_history=restore_history,
-            read_startup=lambda: read_startup(history),
+            read_startup=lambda: self.composition_evidence.read_receipt(history),
         )
         if resume is not None:
             resume.require_startup_participation(
@@ -2372,6 +2373,8 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
     worker_factories: tuple[type[_WorkerProductRuntimeFactorySelection], ...]
     worker_failure: Callable[[str], Exception]
     legacy_conflict: Callable[[], Exception]
+    composition_evidence: CompositionStartupEvidence
+    settings_changed: str
 
     @staticmethod
     def _require_catalog_request_shape(request: object) -> None:
@@ -2413,7 +2416,14 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         *,
         verify_startup: Callable[[bool], None],
         resume: _ResumeStartupParticipation | None,
-        choose_workspace: Callable[[], tuple[_StartupCompositionT, BootstrapServices]],
+        read_composition: Callable[[], _StartupCompositionT],
+        composition_explicit: bool,
+        resolve_composition: Callable[[str], _StartupCompositionT],
+        services: BootstrapServices | None,
+        load_services: Callable[[], BootstrapServices],
+        infer_current: Callable[[Mapping[str, CapabilityMountMode]], str] | None,
+        bind_composition: Callable[[_StartupCompositionT], _StartupCompositionT],
+        require_resume: Callable[[_StartupCompositionT], _StartupCompositionT] | None,
         source_policy: Callable[[], _CatalogPolicyT],
         invocation_profile: Callable[[], _StartupInvocationT | None],
         resolve_kernel_prompt: Callable[[_StartupCompositionT], str],
@@ -2441,7 +2451,11 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         self._require_catalog_request_shape(custom_composition)
         policy = source_policy()
         tools_mode = normalize_no_tools(no_tools)
-        composition, services = choose_workspace()
+        composition, workspace_services = self.composition_evidence.prepare_workspace_startup_choice(
+            transcript, read_composition, explicit=composition_explicit, resolve=resolve_composition,
+            services=services, load_services=load_services, infer_current=infer_current,
+            settings_changed=self.settings_changed, bind=bind_composition, require_resume=require_resume,
+        )
         invocation = invocation_profile()
         self._require_catalog_request_policy(
             custom_composition, source_policy=policy, composition_set_id=composition.set_id,
@@ -2470,7 +2484,7 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
         ):
             raise self.legacy_conflict()
         require_delegated_startup_authority(delegated_profile, allowed_tools, approval)
-        settings = services.settings_manager.get_settings()
+        settings = workspace_services.settings_manager.get_settings()
         legacy_disabled: frozenset[str] = frozenset()
         if factory is None:
             legacy_disabled = frozenset(getattr(settings, "disabled_plugins", ()))
@@ -2481,11 +2495,11 @@ class PackageStartupProfile(Generic[_CatalogPolicyT]):
             worker, legacy_disabled, factory, legacy_materializer, custom_composition,
         )
         mounts = WorkspaceCapabilityMounts.read(
-            capability_bindings, partial(read_mount, services.settings_manager),
+            capability_bindings, partial(read_mount, workspace_services.settings_manager),
         )
         return AdmittedWorkspaceStartup(
-            packages, composition, invocation, services, host, tools_mode, kernel_prompt, mounts,
-            transcript, resume,
+            packages, composition, invocation, workspace_services, host, tools_mode, kernel_prompt, mounts,
+            transcript, resume, self.composition_evidence,
         )
 
 

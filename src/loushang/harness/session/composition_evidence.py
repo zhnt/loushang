@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.conversation.types import ConversationHeader
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
@@ -53,7 +54,10 @@ if TYPE_CHECKING:
         PluginInstanceRevisionRef,
     )
     from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
-    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.session.bootstrap_services import (
+        BootstrapServices,
+        _AttachedWorkspaceExecutionRoots,
+    )
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
@@ -826,6 +830,15 @@ _FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedCom
 _ServicesT = TypeVar("_ServicesT", bound="BootstrapServices")
 
 
+class _WorkspaceStartupTranscript(Protocol):
+    @property
+    def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
+
+    def get_cwd(self) -> str: ...
+
+    def get_header(self) -> ConversationHeader: ...
+
+
 @dataclass(frozen=True, slots=True)
 class CompositionStartupEvidence:
     """Correlate the pinned header, startup receipt and original Writer's gate."""
@@ -907,7 +920,7 @@ class CompositionStartupEvidence:
 
     def prepare_workspace_startup_choice(
         self,
-        transcript: ProductTranscriptSession,
+        transcript: _WorkspaceStartupTranscript,
         read_requested: Callable[[], _ChoiceT],
         *,
         explicit: bool,

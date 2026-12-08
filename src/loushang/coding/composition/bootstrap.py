@@ -51,7 +51,6 @@ from loushang.coding.composition.plan import (
 from loushang.coding.composition.provenance import (
     _COMPOSITION_STARTUP,
     composition_header_metadata,
-    historical_startup_composition_record,
 )
 from loushang.coding.composition.runtime_admission import (
     resolve_coding_capability_profile,
@@ -322,6 +321,10 @@ _PACKAGE_STARTUP = PackageStartupProfile(
     worker_factories=(CodingSessionOwnedProductRuntimeFactory, CodingApplicationWorkerProductRuntimeFactory),
     worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
     legacy_conflict=_package_product_legacy_conflict,
+    composition_evidence=_COMPOSITION_STARTUP,
+    settings_changed=(
+        "Coding composition settings changed before Session startup; retry with the current settings"
+    ),
 )
 
 
@@ -386,19 +389,13 @@ def _create_agent_session(
             session_manager, resume, worker_selected=worker_selected,
         ),
         resume=resume,
-        choose_workspace=partial(
-            _COMPOSITION_STARTUP.prepare_workspace_startup_choice,
-            session_manager, lambda: _canonical_coding_composition_set(composition_set),
-            explicit=composition_set_explicit, resolve=resolve_coding_composition_set,
-            services=services, load_services=create_services,
-            infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
-            settings_changed=(
-                "Coding composition settings changed before Session startup; "
-                "retry with the current settings"
-            ),
-            bind=lambda plan: session_manager.bind_new_composition_plan(plan),
-            require_resume=None if resume is None else partial(resume.require, session_manager),
-        ),
+        read_composition=lambda: _canonical_coding_composition_set(composition_set),
+        composition_explicit=composition_set_explicit,
+        resolve_composition=resolve_coding_composition_set,
+        services=services, load_services=create_services,
+        infer_current=infer_coding_composition_set if composition_choice_from_cli else None,
+        bind_composition=session_manager.bind_new_composition_plan,
+        require_resume=None if resume is None else partial(resume.require, session_manager),
         source_policy=lambda: canonical_coding_resource_catalog_source_policy(resource_catalog_source_policy),
         invocation_profile=(
             lambda: canonical_coding_agent_invocation_product_profile(invocation_product_profile)
@@ -434,7 +431,6 @@ def _create_agent_session(
 
     lsp_plugin_id = "coding.lsp.default"
     startup = admission.prepare_workspace(
-        read_startup=historical_startup_composition_record,
         excluded=(lsp_plugin_id,)
         if resolved_invocation_profile is not None and not resolved_invocation_profile.include_lsp_provider else (),
         may_defer=(lsp_plugin_id,),
