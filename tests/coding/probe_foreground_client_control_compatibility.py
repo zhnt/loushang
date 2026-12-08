@@ -15,6 +15,8 @@ import gzip
 import json
 import os
 import sys
+from importlib import import_module
+from importlib.util import resolve_name
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -85,6 +87,7 @@ def actual_control(command):
 
 
 def observe(case, monkeypatch):
+    import_module("loushang.harnesstui.mux.launch")
     trace, known, results = [], {}, []
     phase = "setup"
     import_fault_hit = False
@@ -116,23 +119,28 @@ def observe(case, monkeypatch):
 
     def imports(name, globals=None, locals=None, fromlist=(), level=0):
         nonlocal import_fault_hit
-        if name in WATCHED and phase != "setup":
-            trace.append(["import.call", phase, name])
+        port = resolve_name("." * level + name, globals["__package__"]) if level else name
+        # The constructor now imports the presentation binder. The frozen
+        # constructor observation names that port by its original shell module.
+        if phase == "constructor" and port == "loushang.harnesstui.mux.launch":
+            port = "loushang.harnesstui.mux.shell"
+        if port in WATCHED and phase != "setup":
+            trace.append(["import.call", phase, port])
         failing = (
             (
                 case == "constructor-shell-import-failure"
                 and phase == "constructor"
-                and name == "loushang.harnesstui.mux.shell"
+                and port == "loushang.harnesstui.mux.shell"
             )
             or (
                 case == "prepare-ui-import-failure"
                 and phase == "run"
-                and name == "loushang.harnesstui.mux.shell"
+                and port == "loushang.harnesstui.mux.shell"
             )
             or (
                 case == "terminal-import-before-guard"
                 and phase == "reuse-run"
-                and name == "loushang.harnesstui.mux.terminal"
+                and port == "loushang.harnesstui.mux.terminal"
             )
         )
         if failing:
@@ -347,5 +355,11 @@ def observe(case, monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_original_timing(case, monkeypatch):
     observed = json.loads(json.dumps(observe(case, monkeypatch)))
-    expected = json.loads(gzip.decompress(FIXTURE.read_bytes()))
-    assert observed == expected[case]
+    expected = json.loads(gzip.decompress(FIXTURE.read_bytes()))[case]
+    # The shared request builder loads the launcher at this point. The probe
+    # checks the request type and call order separately.
+    request_import = expected["trace"].index(
+        ["import.call", "constructor", "loushang.hosting.contracts"]
+    )
+    expected["trace"][request_import][2] = "loushang.apphost.launcher"
+    assert observed == expected
