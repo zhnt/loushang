@@ -3556,13 +3556,13 @@ def test_goal_driver_rejects_unreachable_nested_definition():
 
 
 @pytest.mark.requires_host_runtime
-def test_goal_resume_checks_protected_inputs_before_active(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
-    root = _goal_project(tmp_path)
+def test_goal_resume_checks_protected_inputs_before_active(standalone_workspace, monkeypatch):
+    monkeypatch.setenv("LOUSHANG_HOME", str(standalone_workspace / "platform"))
+    root = _goal_project(standalone_workspace)
 
     async def scenario():
         goal = await CodingGoal.open(
-            workspace=root, data_root=tmp_path / "data", model=_goal_offline_model()
+            workspace=root, data_root=standalone_workspace / "data", model=_goal_offline_model()
         )
         try:
             goal.create("g", command_id="create")

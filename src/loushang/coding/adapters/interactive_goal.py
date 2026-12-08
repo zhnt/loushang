@@ -39,7 +39,7 @@ from ._verification_work import (
     inspect_verification,
     prepare_coding_verification_command,
 )
-from .goal import CodingGoal, _ordinary_goal_transport, _validate_goal_session
+from .goal import CodingGoal, _validate_goal_session
 from .harnesswork import _create_coding_turn_executor
 
 
@@ -106,9 +106,9 @@ class InteractiveGoal(_InteractiveGoalLifetime, CodingGoal):
         )
         return policy.selected_method if policy.mode != "off" else None
 
-    @staticmethod
-    def require_session_tools(session, workspace: Path) -> None:
-        _ordinary_goal_transport(session)
+    @classmethod
+    def require_session_tools(cls, session, workspace: Path) -> None:
+        cls._read_ordinary_goal_transport(session)
         _validate_goal_session(session, workspace, True, ordinary=True)
 
     @classmethod
