@@ -23,13 +23,6 @@ from loushang.coding.composition.base_plugin import (
     prepare_coding_base_product_plan as prepare_coding_base_product_plan,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
-from loushang.coding.package.legacy_data_trust import EXTERNAL_DATA_RESOURCE_OWNERS
-from loushang.coding.package.legacy_data_trust import (
-    EXTERNAL_DATA_TRUST_CLASSES_ORDERED as EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
-)
-from loushang.coding.package.legacy_data_trust import (
-    permits_external_data_owner as permits_external_data_owner,
-)
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -44,6 +37,15 @@ from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_RESOURCE_OWNERS,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES_ORDERED as EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    permits_external_data_owner as permits_external_data_owner,
 )
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,

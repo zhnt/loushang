@@ -21,13 +21,12 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
-
-from .legacy_data_trust import (
+from loushang.harness.resources.packages.product_local_wheel_policy import (
     EXTERNAL_DATA_RESOURCE_OWNERS,
     EXTERNAL_DATA_TRUST_CLASSES,
     permits_external_data_owner,
 )
+from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 
 _DEFINITION_ENTRYPOINT = "definition.py:declare"
 

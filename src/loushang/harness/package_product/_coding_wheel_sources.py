@@ -27,6 +27,16 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
+    LOCAL_DATA_WHEEL_TRUST_CLASS,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LegacyDataResourceKind as CodingLegacyDataResourceKind,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
 )
 from loushang.harness.sdk_surface import _restore_identity
@@ -70,7 +80,7 @@ class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
 
     _wheel_name: ClassVar[re.Pattern[str]] = _DATA_WHEEL_NAME
     _max_wheel_filename: ClassVar[int] = _MAX_WHEEL_FILENAME
-    _data_trust_class = "local-data-only"
+    _data_trust_class = LOCAL_DATA_WHEEL_TRUST_CLASS
 
 
 class CodingExternalDataWheelCatalog(
@@ -199,19 +209,10 @@ class _CodingWindowsWorkerWheelSource(
         return _MAX_WINDOWS_RECORD_BYTES
 
 
-CodingLegacyDataResourceKind = Literal["skill", "prompt", "theme"]
-
-_TRUST_CLASS_BY_RESOURCE_KIND: dict[CodingLegacyDataResourceKind, str] = {
-    "skill": "legacy-local-reacquired",
-    "prompt": "legacy-local-reacquired-prompt",
-    "theme": "legacy-local-reacquired-theme",
-}
-LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(_TRUST_CLASS_BY_RESOURCE_KIND.values())
-
 def trust_class_for_legacy_data_resource(
     resource_kind: CodingLegacyDataResourceKind,
 ) -> str:
-    return _TRUST_CLASS_BY_RESOURCE_KIND[resource_kind]
+    return LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND[resource_kind]
 
 
 @compatibility_record
@@ -306,7 +307,7 @@ def bind_coding_fenced_source_catalogs(
         dependency=CodingExternalDependencyWheelCatalog,
         posix_worker=CodingExternalWorkerWheelCatalog,
         windows_worker=CodingWindowsExternalWorkerWheelCatalog,
-        data_trust_class="local-data-only",
+        data_trust_class=LOCAL_DATA_WHEEL_TRUST_CLASS,
         legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
         installed_wheels=installed_wheels,
         policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,

@@ -213,6 +213,9 @@ from loushang.harness.resources.packages.product_lifecycle import (
     PackageProductTransactionRoute,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES,
+    LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+    LOCAL_DATA_WHEEL_TRUST_CLASS,
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
@@ -365,15 +368,7 @@ def _admit_external_data_only_candidate(
 
     source = request.ingress.source_locator
     bindings = tuple(item for item in policy.bindings if item.source_identity == source)
-    legacy_kinds = {
-        "legacy-local-reacquired": "skill",
-        "legacy-local-reacquired-prompt": "prompt",
-        "legacy-local-reacquired-theme": "theme",
-    }
-    if len(bindings) != 1 or bindings[0].source_trust_class not in {
-        "local-data-only",
-        *legacy_kinds,
-    }:
+    if len(bindings) != 1 or bindings[0].source_trust_class not in EXTERNAL_DATA_TRUST_CLASSES:
         return
     binding = bindings[0]
 
@@ -386,7 +381,8 @@ def _admit_external_data_only_candidate(
         reject()
     wheel = closure.candidates[0]
     tree = wheel.transfer_manifest
-    legacy = binding.source_trust_class in legacy_kinds
+    legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
+    legacy = legacy_kind is not None
     root = (
         binding.plugin_manifest_path.removesuffix("/plugin.json")
         if legacy
@@ -458,9 +454,7 @@ def _admit_external_data_only_candidate(
         )
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
-        if legacy and payload.resource_kind != legacy_kinds.get(
-            binding.source_trust_class or ""
-        ):
+        if legacy and payload.resource_kind != legacy_kind:
             reject()
         expected_body = payload.require_data_wheel_body(
             root, files.keys() - fixed_paths - metadata_paths, reject=reject,
@@ -568,12 +562,7 @@ class _LocalWheelSelectedManifestReader:
                 and any(
                     binding.plugin_id == item.installation_key.plugin_id
                     and binding.source_trust_class
-                    in {
-                        "local-data-only",
-                        "legacy-local-reacquired",
-                        "legacy-local-reacquired-prompt",
-                        "legacy-local-reacquired-theme",
-                    }
+                    in EXTERNAL_DATA_TRUST_CLASSES
                     and binding.source_identity
                     == item.selection.package_revision.package_source_identity
                     and binding.artifact_digest
@@ -1239,7 +1228,7 @@ def _compose_local_wheel_product(
             if binding.source_identity == request.ingress.source_locator
         )
         return len(bindings) == 1 and bindings[0].source_trust_class in {
-            "local-data-only",
+            LOCAL_DATA_WHEEL_TRUST_CLASS,
             "local-worker-candidate",
         }
 

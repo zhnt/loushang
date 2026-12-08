@@ -39,6 +39,9 @@ from loushang.harness.plugin_management.current_preview import (
 from loushang.harness.plugin_management.records import (
     PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
 )
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+)
 from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel as validate_coding_data_wheel,
 )
@@ -47,13 +50,6 @@ _MAX_ROWS = 500
 
 
 _PRODUCT_ID = "coding"
-_LEGACY_RESOURCE_KINDS = {
-    "legacy-local-reacquired": "skill",
-    "legacy-local-reacquired-prompt": "prompt",
-    "legacy-local-reacquired-theme": "theme",
-}
-
-
 class _NativeFallbackAuthorityError(RuntimeError):
     """A declared root changed identity or crossed its path boundary."""
 
@@ -74,7 +70,7 @@ def discover_coding_local_plugins(
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         fenced_product_exists=coding_fenced_product_exists,
         open_preview_owner=CodingFencedProductReadOnlyPreviewOwner.open,
-        legacy_kinds=_LEGACY_RESOURCE_KINDS,
+        legacy_kinds=LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,
