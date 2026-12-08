@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -17,6 +17,7 @@ from pathlib import Path
 from secrets import token_hex
 from typing import (
     Any,
+    ClassVar,
     Generic,
     Literal,
     NoReturn,
@@ -874,7 +875,7 @@ def _bind_product_worker_attempt(
     activation_state_store: object | None,
     restart_budget: int,
     supervisor: WorkerSupervisor | None,
-    request: ManagedWorkerLaunchRequestV1 | None,
+    worker_request: ManagedWorkerLaunchRequestV1 | None,
     current_owner: ManagedWorkerSessionLaunchPort | None,
     hosting: object | None,
     containment_launcher_path: str | None,
@@ -892,6 +893,8 @@ def _bind_product_worker_attempt(
     boot_identity: str | None,
 ) -> _AttemptT:
     """Classify, verify and bind one attempt to its original lifecycle owner."""
+
+    request = worker_request
 
     def binding_failure(message: str, reason: str) -> RuntimeError:
         return failure(message, error_code_prefix + reason)
@@ -1187,6 +1190,10 @@ _RECOVERY_STEPS = (
 
 class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
     _status_type: type[_StatusT]
+    _entrypoints: ClassVar[tuple[str, ...]]
+    _lifecycle_code_prefix: ClassVar[str]
+    _lifecycle_messages: ClassVar[Mapping[str, str]]
+    _make_lifecycle_error: ClassVar[Callable[..., RuntimeError]]
 
     def __init__(
         self,
@@ -1265,6 +1272,17 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
     @property
     def status(self) -> _StatusT:
         return self._status
+
+    def receipt_for_entrypoint(
+        self, entrypoint: str
+    ) -> ProductWorkerActivationReceiptV1 | None:
+        """Return the attempt's immutable receipt to an admitted entrypoint."""
+        if entrypoint not in self._entrypoints:
+            raise self._lifecycle_error(
+                "entrypoint_unsupported",
+                code=self._lifecycle_code("worker_entrypoint_unsupported"),
+            )
+        return self._receipt
 
     async def start(self, *, correlation_id: str) -> _StatusT:
         """Start, handshake, admit, and publish exactly one Hosting attempt."""
@@ -1657,14 +1675,18 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
                 code=self._lifecycle_code("worker_composition_incomplete"),
             )
 
-    def _lifecycle_code(self, reason: str) -> str:
-        raise NotImplementedError
+    @classmethod
+    def _lifecycle_code(cls, reason: str) -> str:
+        return cls._lifecycle_code_prefix + reason
 
-    def _lifecycle_reason(self, value: object) -> str:
-        raise NotImplementedError
+    @classmethod
+    def _lifecycle_reason(cls, value: object) -> str:
+        reason = f"worker_{value}" if isinstance(value, str) and value else "worker_activation_rejected"
+        return cls._lifecycle_code(reason)
 
-    def _lifecycle_error(self, message: str, *, code: str) -> RuntimeError:
-        raise NotImplementedError
+    @classmethod
+    def _lifecycle_error(cls, message: str, *, code: str) -> RuntimeError:
+        return cls._make_lifecycle_error(cls._lifecycle_messages[message], code=code)
 
     def _attempt_status(
         self,

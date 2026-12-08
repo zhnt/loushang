@@ -91,38 +91,21 @@ class CodingProductWorkerCanary(
 
     _status_type = CodingProductWorkerCanaryStatusV1
 
-    def receipt_for_entrypoint(
-        self, entrypoint: str
-    ) -> ProductWorkerActivationReceiptV1 | None:
-        """Return the one immutable receipt; early-dispatch routes stay dark."""
-        if entrypoint not in CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS:
-            raise CodingProductWorkerCanaryError(
-                "Coding entrypoint cannot activate the Worker canary",
-                code="coding_worker_entrypoint_unsupported",
-            )
-        return self._receipt
+    _entrypoints = CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS
+    _lifecycle_code_prefix = "coding_"
+    _make_lifecycle_error = staticmethod(CodingProductWorkerCanaryError)
+    _lifecycle_messages = {
+        "entrypoint_unsupported": "Coding entrypoint cannot activate the Worker canary",
+        "closed": "Coding Worker canary is closed",
+        "gate_consumed": "Coding Worker gated attempt is no longer available",
+        "required_start": "Required Coding Worker canary is unavailable",
+        "cleanup_contract": "Coding Worker cleanup contract is unsupported",
+        "native_settlement": "Coding Worker native containment is unsettled",
+        "required_rejected": "Required Coding Worker canary was rejected",
+        "composition": "Coding Worker canary composition is incomplete",
+        "recovery_incomplete": "Coding Worker recovery evidence is incomplete",
+    }
 
-    @staticmethod
-    def _lifecycle_code(reason: str) -> str:
-        return "coding_" + reason
-
-    @staticmethod
-    def _lifecycle_reason(value: object) -> str:
-        return _stable_reason(value)
-
-    @staticmethod
-    def _lifecycle_error(message: str, *, code: str) -> CodingProductWorkerCanaryError:
-        messages = {
-            "closed": "Coding Worker canary is closed",
-            "gate_consumed": "Coding Worker gated attempt is no longer available",
-            "required_start": "Required Coding Worker canary is unavailable",
-            "cleanup_contract": "Coding Worker cleanup contract is unsupported",
-            "native_settlement": "Coding Worker native containment is unsettled",
-            "required_rejected": "Required Coding Worker canary was rejected",
-            "composition": "Coding Worker canary composition is incomplete",
-            "recovery_incomplete": "Coding Worker recovery evidence is incomplete",
-        }
-        return CodingProductWorkerCanaryError(messages[message], code=code)
 
 def bind_coding_product_worker_canary(
     *,
@@ -159,43 +142,16 @@ def bind_coding_product_worker_canary(
     """Bind the sole explicit Coding Product canary; omission remains Current."""
 
     return _bind_product_worker_attempt(
+        **locals(),
         attempt_type=CodingProductWorkerCanary,
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
-        policy=policy,
-        session_discovery=session_discovery,
-        validate_product_session=validate_product_session,
         session_fingerprint=coding_product_worker_session_fingerprint,
         posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
         windows_profile_id=CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
         failure=_canary_native_failure,
         error_code_prefix="coding_",
-        receipt=receipt,
-        start_gate=start_gate,
         start_gate_types=_coding_start_gate_types,
-        authority=authority,
-        evidence_authority=evidence_authority,
-        trusted_evidence_authority_id=trusted_evidence_authority_id,
-        trusted_evidence_authority_fingerprint=(trusted_evidence_authority_fingerprint),
-        activation_state_store=activation_state_store,
-        restart_budget=restart_budget,
-        supervisor=supervisor,
-        request=worker_request,
-        current_owner=current_owner,
-        hosting=hosting,
-        containment_launcher_path=containment_launcher_path,
-        containment_launcher_sha256=containment_launcher_sha256,
-        containment_profile_sha256=containment_profile_sha256,
-        windows_lpac_plan=windows_lpac_plan,
-        windows_platform_imports=windows_platform_imports,
-        native_provisioning_state_store=native_provisioning_state_store,
-        capability_binding=capability_binding,
-        capability_authority_reader=capability_authority_reader,
-        domain=domain,
-        cleanup=cleanup,
-        recovery=recovery,
-        host_identity=host_identity,
-        boot_identity=boot_identity,
     )
 
 
@@ -206,12 +162,6 @@ def _coding_start_gate_types() -> tuple[type[CodingProductWorkerStartGate], type
     )
 
     return CodingProductWorkerStartGate, CodingWorkerStartGateError
-
-
-def _stable_reason(value: object) -> str:
-    if not isinstance(value, str) or not value:
-        return "coding_worker_activation_rejected"
-    return f"coding_worker_{value}"
 
 
 def _canary_native_failure(message: str, code: str) -> CodingProductWorkerCanaryError:
