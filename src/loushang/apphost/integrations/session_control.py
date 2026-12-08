@@ -69,6 +69,8 @@ from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
     _HostedDeferredPresentation,
+    _HostedHistoryDisplay,
+    _HostedLivePresentation,
     _HostedResumeInputReader,
     observe_hosted_goal_batches,
     observe_hosted_work_run,
@@ -236,7 +238,6 @@ if TYPE_CHECKING:
         _ResumePlanRead,
     )
     from loushang.harness.transcript.types import (
-        AgentTranscriptContext,
         AgentTranscriptRecord,
     )
     from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -2921,12 +2922,7 @@ _HostedResumeResultT = TypeVar(
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 
 
-class _HostedDetachedDisplay(Protocol):
-    @property
-    def context(self) -> AgentTranscriptContext: ...
-
-
-class _HostedDetachedSource(Protocol[_HostedWriterT]):
+class _HostedDetachedSource(Protocol[_HostedWriterT, SnapshotT]):
     @property
     def record(self) -> CanonicalTranscriptRecord: ...
 
@@ -2934,7 +2930,7 @@ class _HostedDetachedSource(Protocol[_HostedWriterT]):
     def history(self) -> _SourcedResumeHistory: ...
 
     @property
-    def history_binding(self) -> _HostedDetachedDisplay: ...
+    def history_binding(self) -> _HostedHistoryDisplay[Any, SnapshotT]: ...
 
     @property
     def manager_type(self) -> type[_HostedWriterT]: ...
@@ -2947,17 +2943,19 @@ class _HostedDetachedSource(Protocol[_HostedWriterT]):
     async def close(self) -> None: ...
 
 
-class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
+_HostedLiveBindingT = TypeVar("_HostedLiveBindingT", bound=_HostedLivePresentation[Any, Any, Any])
+
+
+class _DeferredSessionControl(Generic[_HostedLiveBindingT, _HostedWriterT]):
     """Keep one control identity across deferred subscription and activation."""
 
     def __init__(
         self,
         *,
-        source: _HostedDetachedSource[_HostedWriterT],
+        source: _HostedDetachedSource[_HostedWriterT, Any],
         settings_manager: SettingsManager,
         model_catalog: ModelCatalog,
         initial_model: Model | ModelSelection | None,
-        active_model: Callable[[_HostedBindingT], Model | None],
         read_plan: Callable[[], Awaitable[_RecordedActivationPlan]],
         closed_message: str,
         invalid_activation: type[RuntimeError],
@@ -2967,7 +2965,6 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self._settings_manager = settings_manager
         self._model_catalog = model_catalog
         self._initial_model = initial_model
-        self._active_model = active_model
         self._read_plan = read_plan
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
@@ -2979,13 +2976,13 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         self._resume_handoff_cleanup: SessionConstructionCleanup | None = None
         self.transition_lock = asyncio.Lock()
         self._session_close_task: asyncio.Task[None] | None = None
-        self.resume_binding: _HostedBindingT | None = None
+        self.resume_binding: _HostedLiveBindingT | None = None
         self._retained_resume_input: _ResumeInputQuery | None = None
 
     def current_model(self) -> Model | None:
         binding = self.resume_binding
         if binding is not None:
-            return self._active_model(binding)
+            return binding.current_model
         self._source.require_current_source()
         return resolve_recorded_session_model(
             self._source.history_binding.context.model, self._initial_model,
@@ -3104,7 +3101,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
             [Model, _HostedResumePolicyT],
             Callable[..., Awaitable[_HostedCommittedResumeT]],
         ],
-        bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
+        bind: Callable[[_HostedCommittedResumeT], _HostedLiveBindingT],
     ) -> _HostedCommittedResumeT:
         """Fence preparation and delivery of the original first-input Session."""
         from loushang.harness.session._resume_continuation import (
@@ -3236,7 +3233,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
         session: AgentProductSession,
         *,
         close_history: Callable[[], Awaitable[None]],
-        bind: Callable[[], _HostedBindingT],
+        bind: Callable[[], _HostedLiveBindingT],
         text: str,
     ) -> None:
         """Deliver one prepared Session through the original deferred control."""
@@ -3398,14 +3395,6 @@ class _HostedResumeProductSelection(Protocol):
     ) -> str: ...
 
 
-class _HostedActiveExecution(Protocol):
-    def create_execution_work(
-        self, text: str, cancel_requested: Callable[[], bool],
-        images: list[ImagePart] | None,
-        input_metadata: Mapping[str, JSONValue] | None,
-    ) -> ExecutionWorkV1: ...
-
-
 @dataclass(frozen=True, slots=True)
 class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT]):
     """Product hooks used by the original AppHost first-input transaction."""
@@ -3419,27 +3408,24 @@ class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _H
 class _HostedDeferredSession(
     _HostedDeferredPresentation[SnapshotT, EventT],
     Generic[
-        SnapshotT, EventT, _HostedBindingT, _HostedWriterT, _HostedResumePlanT,
+        SnapshotT, EventT, _HostedLiveBindingT, _HostedWriterT, _HostedResumePlanT,
         _HostedResumeSessionT, _HostedResumeResultT,
     ],
 ):
     """Keep detached presentation, planning and the live control in one binding."""
 
-    _source: _HostedDetachedSource[_HostedWriterT]
-    _control: _DeferredSessionControl[_HostedBindingT, _HostedWriterT]
+    _source: _HostedDetachedSource[_HostedWriterT, SnapshotT]
+    _control: _DeferredSessionControl[_HostedLiveBindingT, _HostedWriterT]
     _planning: _HostedDetachedPlanning[_HostedResumePlanT]
-    _read_detached_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1]
 
     def _start_detached_session(
-        self, *, source: _HostedDetachedSource[_HostedWriterT],
+        self, *, source: _HostedDetachedSource[_HostedWriterT, SnapshotT],
         services: BootstrapServices, workspace: HostedWorkspace | None,
         tools: list[ToolDefinition] | None, resource_tools: bool,
         user_choice_enabled: bool, workspace_policy: PolicyEvaluator | None,
         stream_fn: StreamFn | None, output_capture_factory: ExecCaptureFactory | None,
         product_owner_selection: _HostedResumeProductSelection,
         initial_model: Model | ModelSelection | None,
-        active_model: Callable[[_HostedBindingT], Model | None],
-        read_goal_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
         closed_message: str, invalid_activation: type[RuntimeError],
         planning_slot: Callable[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]],
         planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]],
@@ -3466,10 +3452,9 @@ class _HostedDeferredSession(
             self.identity, source.record.scope.session_dir, workspace=workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
-        self._read_detached_goal_journals = read_goal_journals
         self._control = _DeferredSessionControl(
             source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
-            initial_model=initial_model, active_model=active_model,
+            initial_model=initial_model,
             read_plan=lambda: self._current_plan(),
             closed_message=closed_message, invalid_activation=invalid_activation,
         )
@@ -3501,7 +3486,7 @@ class _HostedDeferredSession(
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[
-        _HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT,
+        _HostedResumeSessionT, _HostedLiveBindingT, _HostedResumeResultT,
     ]:
         raise NotImplementedError
 
@@ -3512,6 +3497,13 @@ class _HostedDeferredSession(
         if policy is None:
             raise self._control._invalid_activation()
         return cast("NativeResumePolicy", policy)
+
+    @property
+    def _active(self) -> _HostedLiveBindingT | None:
+        return self._control.resume_binding
+
+    def _history_presentation(self) -> _HostedHistoryDisplay[Any, SnapshotT]:
+        return self._source.history_binding
 
     async def activate(
         self,
@@ -3587,9 +3579,7 @@ class _HostedDeferredSession(
         return self._active is None and self.execution_available
 
     async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
-        return await self._control.observe_goal_recovery(
-            read_journals=self._read_detached_goal_journals,
-        )
+        return await self._control.observe_goal_recovery(read_journals=read_interactive_goal_recovery)
 
     @property
     def current_model(self) -> Model | None:
@@ -3620,7 +3610,7 @@ class _HostedDeferredSession(
     ) -> ExecutionWorkV1:
         active = self._active
         if active is not None:
-            return cast(_HostedActiveExecution, active).create_execution_work(
+            return active.create_execution_work(
                 text, cancel_requested, images, input_metadata,
             )
         return _HostedResumeInputExecutionWork.from_current_subject(
