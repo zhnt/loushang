@@ -124,6 +124,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/integrations/_continuity_preparation.py"),
         # The existing installed foreground factory binds AppService options.
         Path("src/loushang/apphost/integrations/_foreground_application.py"),
+        # AppHost now provides the inherited Hosted Resume activation entry.
+        Path("src/loushang/coding/hosted/resume.py"),
     }
     assert consumers - optional_shared == {
         Path("src/loushang/apphost/application.py"),
@@ -138,7 +140,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
-        Path('src/loushang/coding/hosted/resume.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
         Path('src/loushang/coding/hosted/method.py'),
