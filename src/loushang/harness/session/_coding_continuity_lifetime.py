@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.continuity import ExperienceDescriptor
@@ -124,7 +124,7 @@ class CodingContinuityComposition(_ContinuityCompositionLifetime):
 @dataclass
 class _CodingContinuityBindingReservation(_ContinuityBindingReservationLifetime):
     __annotations__ = _ContinuityBindingReservationLifetime.__annotations__.copy()
-    _base_cleanup_code = "coding_continuity_base_cleanup_retryable"
+    _base_cleanup_code: ClassVar[str] = "coding_continuity_base_cleanup_retryable"
 
 
 def make_coding_continuity_binding(
