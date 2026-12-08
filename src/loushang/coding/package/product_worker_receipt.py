@@ -15,6 +15,9 @@ from loushang.harness.package_product._coding_worker_installed_native import (
 from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
+from loushang.harness.package_product._worker_history_access import (
+    _CodingReceiptHistory as _CodingReceiptHistory,
+)
 from loushang.harness.package_product._worker_product_authority import (
     CodingWorkerSelectedPayloadV1 as CodingWorkerSelectedPayloadV1,
 )
