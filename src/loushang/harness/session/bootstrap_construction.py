@@ -1338,6 +1338,16 @@ class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
 _CompactionCapacityProbe = Callable[["CompactionPreparation", object, "PreparedRequestLimits | None"], bool]
 
 
+class _PreparedAgentSessionOptions(TypedDict):
+    capability_runtime: StagedResourceCompositionCandidate | None
+    side_question_binding: LegacySideQuestionBinding | None
+    active_tool_names: list[str] | None
+    default_activate_new_tools: bool | None
+    footer_data_provider: FooterDataPort | None
+    exec_service: ExecService | None
+    sandbox_runtime: SandboxExecutionRuntime | None
+
+
 class PreparedAgentSessionInitialization(TypedDict):
     capability_runtime: StagedResourceCompositionCandidate
     side_question_binding: LegacySideQuestionBinding
@@ -1368,18 +1378,11 @@ def initialize_prepared_agent_session(
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
     ],
     profile: ResolvedRuntimeProfile,
-    candidate: StagedResourceCompositionCandidate | None,
-    side_question: LegacySideQuestionBinding | None,
     resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
     defaults: DefaultToolProfileSnapshot,
-    active: list[str] | None,
-    activate_new: bool | None,
     summarize_compaction: Callable[..., Awaitable[CompactionResult]],
     read_capacity_probe: Callable[[], _CompactionCapacityProbe],
-    footer: FooterDataPort | None,
     get_cwd: Callable[[], str],
-    exec_service: ExecService | None,
-    sandbox: SandboxExecutionRuntime | None,
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
     build_legacy_base: _BuildLegacyBasePacks[_CatalogSeedSourceT],
     base_slot: type[DeferredToolRegistrationSlot],
@@ -1400,6 +1403,9 @@ def initialize_prepared_agent_session(
         prepare_catalog_owner_bindings,
     )
 
+    # Both catalog and direct construction arrive through the original Session constructor.
+    options = cast(_PreparedAgentSessionOptions, construction_options)
+    sandbox = options["sandbox_runtime"]
     session._sandbox_runtime = sandbox
     # Keep prepared values such as the footer under the startup guard.
     shared_options = {
@@ -1425,8 +1431,8 @@ def initialize_prepared_agent_session(
             diagnostics=cast("DiagnosticsService | None", construction_options.get("diagnostics_service")),
             product_label=product_label,
         ),
-        candidate=candidate,
-        side_question=side_question,
+        candidate=options["capability_runtime"],
+        side_question=options["side_question_binding"],
         resolve_profile=resolve_profile,
         worker_tool_lease=lambda: session._worker_turn_tool_lease,
         capability=capabilities,
@@ -1435,7 +1441,7 @@ def initialize_prepared_agent_session(
     ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
             defaults, product_base.compilation if product_base is not None else base_preparation,
-            active=active, activate_new=activate_new,
+            active=options["active_tool_names"], activate_new=options["default_activate_new_tools"],
         )
         bound_side_question = bind_side_question()
         compaction = ConfiguredSessionCompaction(
@@ -1449,13 +1455,13 @@ def initialize_prepared_agent_session(
             side_question_binding=bound_side_question,
             execute_compaction=compaction.execute,
             single_call_capacity_probe=compaction.single_call_capacity,
-            footer_data_provider=footer or FooterDataProvider(get_cwd()),
+            footer_data_provider=options["footer_data_provider"] or FooterDataProvider(get_cwd()),
             default_tool_profile=tool_profile,
             selected_plugin_packages=(
                 base_preparation.selected_package_inputs() if base_preparation is not None else ()
             ),
             tool_exec_service=select_startup_tool_exec_service(
-                exec_service,
+                options["exec_service"],
                 has_bound_base_session=legacy_base is not None or product_base is not None,
                 sandbox_active=lambda: sandbox is not None and sandbox.status().state != "disabled",
             ),

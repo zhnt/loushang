@@ -418,17 +418,13 @@ class AgentSession(
             construction_options=construction_options,
             plugins=plugins,
             profile=CODING_CAPABILITY_PROFILE,
-            candidate=capability_runtime,
-            side_question=side_question_binding,
             resolve_profile=(
                 lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
             ) if extension_runner is not None else None,
             defaults=CODING_SESSION_TOOL_DEFAULTS,
-            active=active_tool_names, activate_new=default_activate_new_tools,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
             read_capacity_probe=lambda: coding_single_call_capacity_pressure,
-            footer=footer_data_provider, get_cwd=lambda: session_manager.get_cwd(),
-            exec_service=exec_service, sandbox=sandbox_runtime,
+            get_cwd=lambda: session_manager.get_cwd(),
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,

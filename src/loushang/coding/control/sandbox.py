@@ -18,7 +18,6 @@ from loushang.harness.sandbox import (
     SandboxBackendRegistry,
     SandboxExecutionRuntime,
     SandboxSettings,
-    bind_sandbox_execution_runtime,
 )
 from loushang.harness.sandbox.authorization import WorkspaceSandboxScopePolicy
 from loushang.harness.sandbox.authorization import (
@@ -27,6 +26,7 @@ from loushang.harness.sandbox.authorization import (
 from loushang.harness.sandbox.authorization import (
     workspace_execution_profile as coding_workspace_execution_profile,
 )
+from loushang.harness.sandbox.runtime import bind_workspace_sandbox_runtime
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git import git_workspace_access_roots
 
@@ -59,22 +59,7 @@ def bind_coding_sandbox_runtime(
 ) -> SandboxExecutionRuntime:
     """Bind Coding's workspace policy to the Product-neutral sandbox runtime."""
 
-    return bind_sandbox_execution_runtime(
-        base_exec_service=base_exec_service,
-        settings=settings,
-        registry=registry,
-        environment_probe=environment_probe,
-        diagnostics_service=diagnostics_service,
-        session_id=session_id,
-        execution_profile=execution_profile,
-        prepare_workspace_scope=lambda: CodingSandboxScopePolicy(
-            workspace_root=Path(workspace_root),
-            writable_workspace=writable_workspace,
-            execution_profile=execution_profile,
-            execution_profile_provider=execution_profile_provider,
-        ),
-        execution_profile_provider=execution_profile_provider,
-    )
+    return bind_workspace_sandbox_runtime(CodingSandboxScopePolicy, **locals())
 
 
 __all__ = [

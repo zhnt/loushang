@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.harness.authorization import (
@@ -206,6 +207,40 @@ def bind_sandbox_execution_runtime(
         ),
         _process_host=ProcessHost(),
         _process_containment=process_containment,
+    )
+
+
+def bind_workspace_sandbox_runtime(
+    scope_policy: type[WorkspaceSandboxScopePolicy],
+    *,
+    workspace_root: str | Path,
+    writable_workspace: bool,
+    settings: SandboxSettings,
+    base_exec_service: ExecService,
+    diagnostics_service: DiagnosticsService | None = None,
+    session_id: str | None = None,
+    registry: SandboxBackendRegistry | None = None,
+    environment_probe: HostEnvironmentProbe | None = None,
+    execution_profile: EffectiveExecutionProfile | None = None,
+    execution_profile_provider: ExecutionProfileProvider | None = None,
+) -> SandboxExecutionRuntime:
+    """Bind one runtime and resolve its workspace scope only when enabled."""
+
+    return bind_sandbox_execution_runtime(
+        base_exec_service=base_exec_service,
+        settings=settings,
+        registry=registry,
+        environment_probe=environment_probe,
+        diagnostics_service=diagnostics_service,
+        session_id=session_id,
+        execution_profile=execution_profile,
+        execution_profile_provider=execution_profile_provider,
+        prepare_workspace_scope=lambda: scope_policy(
+            workspace_root=Path(workspace_root),
+            writable_workspace=writable_workspace,
+            execution_profile=execution_profile,
+            execution_profile_provider=execution_profile_provider,
+        ),
     )
 
 
