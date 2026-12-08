@@ -12,12 +12,13 @@ from loushang.harness.package_product._coding_worker_native_release import (
     CodingWorkerNativeClosureReadError as CodingWorkerNativeClosureReadError,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerPolicySelectionError,
     _derive_product_selected_worker_policy,
     coding_worker_session_scope_id,
-    worker_session_discovery_fingerprint,
 )
-from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
-from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.package_product._worker_product_authority import (
+    coding_product_worker_session_fingerprint as coding_product_worker_session_fingerprint,
+)
 from loushang.harness.worker.product_activation import (
     _POSIX_QUERY_CONTAINED_PROFILE_ID,
     _WINDOWS_LPAC_PROFILE_ID,
@@ -31,26 +32,6 @@ from loushang.harness.worker.product_facts import (
 
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = _POSIX_QUERY_CONTAINED_PROFILE_ID
 CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
-
-
-class CodingWorkerPolicySelectionError(WorkerOperationError):
-    pass
-
-
-def coding_product_worker_session_fingerprint(
-    discovery: SessionDiscoveryMetadata,
-) -> str:
-    """Hash exact locator provenance without exposing a machine-local path."""
-
-    return worker_session_discovery_fingerprint(
-        discovery, domain="loushang.coding-product-worker-session/v1", label="Coding",
-    )
-
-
-# Keep the original pickle path, which still exports this same callable.
-coding_product_worker_session_fingerprint.__module__ = (
-    "loushang.coding._product_worker_canary"
-)
 
 
 _DERIVE_SELECTED_WORKER_POLICY = partial(

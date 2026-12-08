@@ -27,12 +27,7 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._opt_in",
         "loushang.harness.worker.history._opt_in_store",
     },
-    CODING_ROOT / "package/product_worker_windows_receipt.py": {
-        "loushang.harness.worker.history._receipts",
-        "loushang.harness.worker.history._windows_record_journals",
-    },
     CODING_ROOT / "package/product_worker_policy.py": {
-        "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker.product_facts",
     },
@@ -40,7 +35,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._receipts",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker.product_facts",
-        "loushang.harness.worker.history._opt_in_store",
     },
     CODING_ROOT / 'resume/continuation.py': {
         "loushang.harness.worker.activation_state_journal"
@@ -541,7 +535,7 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
         "_require_session_locator",
     )
     fingerprint = _function_source(
-        CODING_ROOT / "package/product_worker_policy.py",
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
         "coding_product_worker_session_fingerprint",
     )
     entrypoint = _class_method_source(
