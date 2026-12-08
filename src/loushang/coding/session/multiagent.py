@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import Message
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.resources.tool_pack import coding_platform_tool_names
@@ -17,8 +16,6 @@ from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentPr
 from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,
-    ForkedHistory,
-    SubagentContextPlan,
     WorkspaceLeasePort,
 )
 from loushang.harness.sandbox.authorization import workspace_execution_profile
@@ -258,25 +255,6 @@ def coding_multiagent_system_prompt(
     )
 
 
-def coding_recipe_context_plan(
-    *,
-    agent_type: str,
-    model: str | None,
-    agent_types: AgentTypeRegistry,
-) -> SubagentContextPlan[Message]:
-    """Build a fresh, read-only Coding context for one recipe role."""
-
-    spec = agent_types.resolve(agent_type)
-    if spec is None:
-        raise ValueError(f"Coding recipe agent type is not admitted: {agent_type}")
-    return SubagentContextPlan(
-        system_prompt=coding_agent_type_system_prompt(agent_type),
-        model=model,
-        history=ForkedHistory.empty(),
-        allowed_tools=spec.allowed_tools,
-    )
-
-
 class CodingSubagentFactory(AgentSessionSubagentFactory):
     """Create non-persistent Coding child sessions behind the shared driver seam."""
 
@@ -350,7 +328,6 @@ __all__ = [
     "CodingSubagentFactory",
     "coding_agent_type_system_prompt",
     "coding_multiagent_system_prompt",
-    "coding_recipe_context_plan",
     "coding_read_only_agent_types",
     "install_coding_multiagent_session",
 ]
