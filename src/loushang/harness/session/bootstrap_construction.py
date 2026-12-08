@@ -2623,7 +2623,6 @@ class CatalogWorkspaceSessionProfile(
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DeferredCatalogPlugin(Generic[_DeferredGenerationT, _StartupSessionT]):
     generation: type[_DeferredGenerationT]
-    tool_names: tuple[str, ...]
     state_directory: str
     capability_label: str
     install: Callable[[_StartupSessionT, DeferredCapabilitySlot[_DeferredGenerationT], _Cleanup | None], None]
@@ -3435,7 +3434,6 @@ class SessionStartupCustody(
             session,
             session_id=self.session_id,
             workspace_binding=workspace_binding,
-            tool_names=deferred.tool_names,
             assemble=assemble,
             runtime=runtime,
             management_cleanup=management_cleanup,
@@ -3448,8 +3446,6 @@ class SessionStartupCustody(
         session: _StartupSessionT,
         audit: CwdBoundServicesAudit,
         *,
-        read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
-        exact_capability_tools: Mapping[str, tuple[str, ...]],
         approval_resolver: InteractiveApprovalResolver | None,
         host_environment: HostEnvironment,
         runtime_builder: Callable[..., ChildSessionRuntime],
@@ -3465,10 +3461,7 @@ class SessionStartupCustody(
             return
 
         create_factory, install, workspace_leases = load_subagents()
-        capability = read_capability(session)
-        base = self.base
-        selected_capabilities = frozenset(capability.tool_owners if capability is not None else ())
-        selected_base = base if base is not None else self.base_assembly
+        selected_base = self.base if self.base is not None else self.base_assembly
         manager = self.session_manager
         child_factory = create_factory(
             session_dir=manager.get_session_dir(), cwd=manager.get_cwd(),
@@ -3477,8 +3470,7 @@ class SessionStartupCustody(
             approval_resolver=approval_resolver, host_environment=host_environment,
             selected_exact_tool_names=(
                 *(selected_base.tool_names if selected_base is not None else ()),
-                *(name for plugin, names in exact_capability_tools.items()
-                  if plugin in selected_capabilities for name in names),
+                *session._selected_capability_tool_names(),
             ),
             workspace_leases=workspace_leases(manager.get_cwd()), runtime_builder=runtime_builder,
         )
@@ -3496,8 +3488,6 @@ class SessionStartupCustody(
             _ProductBaseAssemblyT, _CatalogTranscriptT, _CatalogWorkerT, _CatalogWorkerToolT, _StartupSessionT,
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
-        read_capability: Callable[[_StartupSessionT], _PublishedCapabilityComposition | None],
-        exact_capability_tools: Mapping[str, tuple[str, ...]],
         approval_resolver: InteractiveApprovalResolver | None,
         runtime_builder: Callable[..., ChildSessionRuntime],
         load_subagents: Callable[
@@ -3564,7 +3554,6 @@ class SessionStartupCustody(
                 set_scoped_models=lambda session, scoped_models: session.set_scoped_models(scoped_models),
                 finish_startup=partial(
                     self.finish_root_session,
-                    read_capability=read_capability, exact_capability_tools=exact_capability_tools,
                     approval_resolver=approval_resolver, host_environment=startup.host,
                     runtime_builder=runtime_builder, load_subagents=load_subagents,
                 ),

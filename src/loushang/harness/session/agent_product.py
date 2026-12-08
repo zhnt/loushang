@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
+    from loushang.harness.session.tool_owner_binding import SessionCapabilityToolPack
 
 from loushang.agent import Agent, ModelCallPreparation
 from loushang.agent.types import AgentToolResult
@@ -489,6 +490,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
+    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack]] = {}
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None
@@ -1752,6 +1754,18 @@ class AgentProductSession(AgentSessionAdapterMixin):
         if lease is not None and lease.state == "staged":
             lease.activate()
             self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
+
+    def _selected_capability_tool_names(self) -> tuple[str, ...]:
+        """Read exact Tool identities in the Session's registration order."""
+        capabilities = self._read_profile_capabilities()
+        if capabilities is None:
+            return ()
+        return tuple(
+            name
+            for plugin_id in self._capability_tool_packs
+            if (owner := capabilities.tool_owners.get(plugin_id)) is not None
+            for name in owner.admission.admitted_identities
+        )
 
     def _bind_profile_owner_publications(
         self,

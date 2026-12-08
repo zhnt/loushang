@@ -72,7 +72,6 @@ from loushang.coding.resources.runtime import (
     CodingPackageMaterializer as PackageMaterializer,
 )
 from loushang.coding.resources.runtime import summarize_coding_package_root
-from loushang.coding.resources.tool_authority import CODING_LSP_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
 )
@@ -201,11 +200,6 @@ _PLUGIN_RESTART = SessionPluginRestartPolicy(
     capability_error=CodingCapabilityPluginCompositionError,
 )
 
-_CAPABILITY_TOOL_PACKS = {
-    "coding.lsp.default": SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
-    "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
-}
-
 def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
@@ -225,13 +219,17 @@ class AgentSession(
 ):
     """Coding content and policy bound to the shared Agent Product session."""
 
+    _capability_tool_packs = {
+        "coding.lsp.default": SessionCapabilityToolPack(CodingLspToolOwner, CodingLspToolRegistrationSlot, "Coding LSP"),
+        "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
+    }
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _session_plugin_restart = _PLUGIN_RESTART
     _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
-    _deferred_tool_names = CODING_LSP_EXACT_OWNER_TOOL_NAMES
+    _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
@@ -371,7 +369,7 @@ class AgentSession(
         self._lsp_access = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
         tool_packs = select_prepared_capability_tool_packs(
-            capability_plugin_assembly, _CAPABILITY_TOOL_PACKS,
+            capability_plugin_assembly, self._capability_tool_packs,
         )
         self._coding_lsp_plugin_assembly = (
             capability_plugin_assembly if "coding.lsp.default" in tool_packs else None

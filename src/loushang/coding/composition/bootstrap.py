@@ -111,9 +111,7 @@ from loushang.coding.resources.runtime import (
     CodingResourceLoader as DefaultResourceLoader,
 )
 from loushang.coding.resources.tool_authority import (
-    CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
     CODING_EXACT_OWNER_TOOL_NAMES,
-    CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resources.tool_pack import (
@@ -579,17 +577,12 @@ def _create_agent_session(
         session_options=session_options,
         workspace=workspace_profile,
         deferred=DeferredCatalogPlugin(
-            generation=CodingDeferredLspGeneration, tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            generation=CodingDeferredLspGeneration,
             state_directory="deferred-lsp", capability_label="LSP",
             install=lambda session, slot, cleanup: session.install_deferred_lsp_slot(
                 slot, management_cleanup=cleanup,
             ),
         ),
-        read_capability=lambda session: session._coding_capability_plugin_assembly,
-        exact_capability_tools={
-            lsp_plugin_id: CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-            "coding.arch.default": CODING_ARCH_EXACT_OWNER_TOOL_NAMES,
-        },
         approval_resolver=approval_resolver,
         runtime_builder=partial(
             _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,

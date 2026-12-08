@@ -948,14 +948,13 @@ class _DeferredSessionCapabilityGeneration(
         *,
         session_id: str,
         workspace_binding: CapabilityBundleProviderBinding,
-        tool_names: tuple[str, ...],
         assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
     ) -> DeferredCapabilitySlot[Self]:
         return DeferredCapabilitySlot(
             DeferredCapabilityDeclaration(
                 capability_id=cls._capability.capability_id,
                 facet_ids=cls._capability.facets,
-                tool_names=tool_names,
+                tool_names=cls._tool_owner_type._tool_names,
             ),
             lambda: cls(
                 session_id=session_id,
@@ -973,7 +972,6 @@ class _DeferredSessionCapabilityGeneration(
         *,
         session_id: str,
         workspace_binding: CapabilityBundleProviderBinding,
-        tool_names: tuple[str, ...],
         assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
         runtime: PackageProductRuntimeBindingV1 | None,
         management_cleanup: Callable[[], None] | None,
@@ -993,7 +991,6 @@ class _DeferredSessionCapabilityGeneration(
             session,
             session_id=session_id,
             workspace_binding=workspace_binding,
-            tool_names=tool_names,
             assemble=assemble,
         ))
 
