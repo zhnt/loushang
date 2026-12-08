@@ -1,7 +1,6 @@
 """Frozen original root routes; persistent identities remain unchanged."""
 
 NAMES = {
-    'loushang.coding._apphost_canary_child': 'loushang.coding.hosted._canary_child',
     'loushang.coding._apphost_canary_control': 'loushang.coding.hosted._canary_control',
     'loushang.coding._base_plugin': 'loushang.coding.composition.base_plugin',
     'loushang.coding._base_plugin_owners': 'loushang.coding.composition.base_owners',

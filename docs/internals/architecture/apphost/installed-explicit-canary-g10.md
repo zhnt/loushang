@@ -221,8 +221,6 @@ The child emits one versioned nonce response and exits. The Harness Worker
 attempt checks the response through the original Hosting probe, which also
 checks the zero exit status and observes the backend and process lifecycle.
 Coding consumes the settled report and applies its Product selection policy.
-The historical `loushang.coding.hosted._canary_child` module forwards to the
-same executable entry point.
 
 The owner sequence is:
 

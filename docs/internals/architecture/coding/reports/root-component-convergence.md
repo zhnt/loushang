@@ -400,7 +400,7 @@ not additional root migrations or duplicate implementations.
 
 | Original root file | Canonical path | Baseline lines |
 | --- | --- | ---: |
-| `_apphost_canary_child.py` | `hosted/_canary_child.py` | 26 |
+| `_apphost_canary_child.py` | `loushang.harness._worker_probe_child`（旧转发已退出） | 26 |
 | `_apphost_canary_control.py` | `hosted/_canary_control.py` | 419 |
 | `_hosted_execution_work.py` | `hosted/_execution_work.py` | 159 |
 | `_hosted_goal_config.py` | `hosted/_goal_config.py` | 58 |
