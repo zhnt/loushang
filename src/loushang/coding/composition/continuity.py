@@ -53,9 +53,6 @@ from loushang.harness.session._coding_continuity_lifetime import (
     get_coding_continuity_bootstrap_status,
     resolve_coding_continuity_state_layout,
 )
-from loushang.harness.session._coding_continuity_lifetime import (
-    CodingContinuityBootstrapState as CodingContinuityBootstrapState,
-)
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,
 )
