@@ -602,6 +602,36 @@ class _LocalWheelSelectedManifestReader:
         max_files: int,
         max_total_bytes: int,
     ) -> PackageProductSelectedPluginManifestV1:
+        return self._capture_selected_manifest(
+            installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+        )
+
+    def capture_pinned_manifest(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedPluginManifestV1:
+        if self.read_only:
+            raise PermissionError(
+                "Read-only Product manifest reader has no live recheck"
+            )
+        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
+            raise TypeError("Product selected Plugin manifest is required")
+        return self._capture_selected_manifest(
+            selected.snapshot.installation_key, max_files=max_files,
+            max_total_bytes=max_total_bytes, pinned=selected.snapshot,
+        )
+
+    def _capture_selected_manifest(
+        self,
+        installation_key: PluginInstallationKeyV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+        pinned: PackageProductSelectedRootSnapshotV1 | None = None,
+    ) -> PackageProductSelectedPluginManifestV1:
         if (
             not isinstance(installation_key, PluginInstallationKeyV1)
             or installation_key.product_id != self.policy.product_id
@@ -611,19 +641,18 @@ class _LocalWheelSelectedManifestReader:
                 "Product Plugin manifest scope changed",
                 code="package_product_root_scope_changed",
             )
-        snapshot = (
-            self.root_reader.capture_selected_root_read_only(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        if pinned is not None:
+            snapshot = self.root_reader.capture_pinned_root(
+                pinned, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-            if self.read_only
-            else self.root_reader.capture_selected_root(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        elif self.read_only:
+            snapshot = self.root_reader.capture_selected_root_read_only(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-        )
+        else:
+            snapshot = self.root_reader.capture_selected_root(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+            )
         matches = tuple(
             binding
             for binding in self.policy.bindings

@@ -1125,9 +1125,8 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
                     *self.base.selected_external_data_manifests,
                 )
                 for selected in selections:
-                    runtime.assert_selected_plugin_manifest_current(selected)
-                    current = runtime.capture_selected_plugin_manifest_for(
-                        selected.manifest.name,
+                    current = runtime.capture_pinned_plugin_manifest(
+                        selected,
                         max_files=64,
                         max_total_bytes=1024 * 1024,
                     )

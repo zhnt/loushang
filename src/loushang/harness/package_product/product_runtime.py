@@ -1420,6 +1420,39 @@ class PackageProductRuntimeBindingV1:
                 )
             self._selected_manifest_reader.assert_selected_manifest_current(selected)
 
+    def capture_pinned_plugin_manifest(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedPluginManifestV1:
+        """Recapture the pinned selection through the active manifest reader."""
+
+        with self._dispose_lock:
+            if self._disposed or not self.lifecycle.active:
+                raise PackageProductRuntimeActivationError(
+                    "Package Product runtime is inactive",
+                    code="package_product_runtime_inactive",
+                )
+            reader = self._selected_manifest_reader
+            if reader is None:
+                raise PackageProductRuntimeActivationError(
+                    "Package Product selected-manifest reader is unavailable",
+                    code="package_product_manifest_reader_unavailable",
+                )
+            capture_pinned: Callable[..., PackageProductSelectedPluginManifestV1] | None = (
+                getattr(reader, "capture_pinned_manifest", None)
+            )
+            if capture_pinned is not None:
+                return capture_pinned(
+                    selected, max_files=max_files, max_total_bytes=max_total_bytes,
+                )
+            reader.assert_selected_manifest_current(selected)
+            return reader.capture_selected_manifest_for_plugin(
+                selected.manifest.name, max_files=max_files, max_total_bytes=max_total_bytes,
+            )
+
     def dispose_runtime(self) -> None:
         """Release the Product-owned runtime authority at most once."""
 
