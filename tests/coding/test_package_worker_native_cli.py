@@ -43,6 +43,7 @@ from loushang.coding.package.product_worker_payload import (
     repair_coding_product_worker_unmarked_payload_debt,
     review_coding_product_worker_unmarked_payload_debt,
 )
+from loushang.coding.package.product_worker_receipt import CodingWorkerProductReceiptOwner
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -103,8 +104,8 @@ def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
         lambda *_args, **_kwargs: SimpleNamespace(create=lambda _request: runtime),
     )
     monkeypatch.setattr(
-        operator_query, "open_coding_product_selected_worker_receipt_owner",
-        open_receipt_owner,
+        CodingWorkerProductReceiptOwner, "_open_product_selected",
+        staticmethod(open_receipt_owner),
     )
     with pytest.raises(operator_query.CodingWorkerOperatorQueryError) as error:
         asyncio.run(query_coding_product_worker(

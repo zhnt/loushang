@@ -133,30 +133,10 @@ class CodingWorkerProductReceiptOwner(
         return _POSIX_PREPARATION
 
 
-read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt
-
-
-read_coding_product_worker_receipt_records = CodingWorkerProductReceiptOwner._read_receipt_records
-
-
-open_coding_selected_worker_receipt_owner = (
-    CodingWorkerProductReceiptOwner._open_selected
-)
-
-
-open_coding_product_selected_worker_receipt_owner = (
-    CodingWorkerProductReceiptOwner._open_product_selected
-)
-
-
 __all__ = [
     "CodingWorkerNativeClosureReadPort",
     "CodingWorkerProductReceiptOwner",
     "CodingWorkerReceiptError",
     "CodingWorkerReceiptRecordV1",
     "CodingWorkerSessionDiscoveryReadPort",
-    "open_coding_product_selected_worker_receipt_owner",
-    "open_coding_selected_worker_receipt_owner",
-    "read_coding_product_worker_receipt_record",
-    "read_coding_product_worker_receipt_records",
 ]

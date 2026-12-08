@@ -194,7 +194,7 @@ def observe_receipt(case, root, patch):
     error = None
     try:
         if case in {"v2-full", "v2-retained", "changed-scope"}:
-            records = module.read_coding_product_worker_receipt_records(
+            records = module.CodingWorkerProductReceiptOwner._read_receipt_records(
                 product,
                 retained_only=case != "v2-full",
             )

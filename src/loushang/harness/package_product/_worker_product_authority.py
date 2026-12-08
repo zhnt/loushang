@@ -2344,20 +2344,23 @@ class _StartGateReceiptAuthority(Protocol):
     ) -> ProductWorkerNativeLaunchMaterialFacts: ...
 
 
-class PosixProductWorkerStartGate:
+_GateReceiptAuthorityT = TypeVar("_GateReceiptAuthorityT", bound=_StartGateReceiptAuthority)
+
+
+class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
     """Original pipe/Journal/release transaction; no additional custody state."""
 
     _error_type: type[RuntimeError]
     _error_prefix: str
     _journal_type: Callable[[PosixLocalWheelProductSessionOwner], _GateJournalAppender]
-    _receipt_owner: _StartGateReceiptAuthority
-    _receipt_owner_type: type[_StartGateReceiptAuthority]
+    _receipt_owner: _GateReceiptAuthorityT
+    _receipt_owner_type: type[_GateReceiptAuthorityT]
     _receipt_owner_required: str
 
-    def _initialize(
+    def __init__(
         self,
         *,
-        receipt_owner: _StartGateReceiptAuthority,
+        receipt_owner: _GateReceiptAuthorityT,
         receipt: ProductWorkerActivationReceiptV1,
         worker_request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
@@ -2403,9 +2406,7 @@ class PosixProductWorkerStartGate:
         return self._read_fd
 
     @property
-    def receipt_owner(
-        self,
-    ) -> _StartGateReceiptAuthority:
+    def receipt_owner(self) -> _GateReceiptAuthorityT:
         return self._receipt_owner
 
     @property

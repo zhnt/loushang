@@ -68,18 +68,6 @@ class CodingWindowsWorkerProductReceiptOwner(
         return _WINDOWS_PREPARATION
 
 
-open_coding_windows_product_selected_worker_receipt_owner = (
-    CodingWindowsWorkerProductReceiptOwner._open_selected
-)
-
-
-read_coding_windows_product_worker_receipt_record = (
-    CodingWindowsWorkerProductReceiptOwner._read_retained_receipt
-)
-
-
 __all__ = [
     "CodingWindowsWorkerProductReceiptOwner",
-    "open_coding_windows_product_selected_worker_receipt_owner",
-    "read_coding_windows_product_worker_receipt_record",
 ]

@@ -227,8 +227,7 @@ from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
-    open_coding_windows_product_selected_worker_receipt_owner,
-    read_coding_windows_product_worker_receipt_record,
+    CodingWindowsWorkerProductReceiptOwner,
 )
 from loushang.coding.package.product_worker_windows_receipt_journal import (
     CodingWindowsWorkerReceiptJournal,
@@ -5619,7 +5618,7 @@ finally:
                         )
                     )
                     with pytest.raises(ValueError, match="Session owner changed"):
-                        open_coding_windows_product_selected_worker_receipt_owner(
+                        CodingWindowsWorkerProductReceiptOwner._open_selected(
                             product_owner=worker_product,
                             runtime=runtime,
                             plugin_id="workerprobe",
@@ -5638,7 +5637,7 @@ finally:
                     )
                     assert worker_session.is_persisted()
                     receipt_owner = (
-                        open_coding_windows_product_selected_worker_receipt_owner(
+                        CodingWindowsWorkerProductReceiptOwner._open_selected(
                             product_owner=worker_product,
                             runtime=runtime,
                             plugin_id="workerprobe",
@@ -5676,7 +5675,7 @@ finally:
                         worker_product.state_root / "worker-activation-receipts.jsonl"
                     )
                     assert (
-                        read_coding_windows_product_worker_receipt_record(
+                        CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                             worker_product, receipt_fingerprint="a" * 64
                         )
                         is None
@@ -6277,7 +6276,7 @@ finally:
                         )
                     with pytest.raises(WorkerBindingError, match="selection changed"):
                         request.validate_current()
-                    receipt_record = read_coding_windows_product_worker_receipt_record(
+                    receipt_record = CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                         worker_product, receipt_fingerprint=receipt.fingerprint
                     )
                     assert receipt_record is not None
@@ -6286,7 +6285,7 @@ finally:
                     receipt_path.replace(held_receipt)
                     try:
                         with pytest.raises(CodingWorkerReceiptError) as missing_history:
-                            read_coding_windows_product_worker_receipt_record(
+                            CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                                 worker_product,
                                 receipt_fingerprint=receipt.fingerprint,
                             )
@@ -6513,7 +6512,7 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
-from loushang.coding.package.product_worker_windows_receipt import read_coding_windows_product_worker_receipt_record
+from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
 from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
@@ -6614,7 +6613,7 @@ try:
         owner.runtime_owner.product_owner
     ).current()
     receipt = (
-        read_coding_windows_product_worker_receipt_record(
+        CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
             owner.runtime_owner.product_owner, receipt_fingerprint=sys.argv[3]
         )
         if sys.argv[3] else None

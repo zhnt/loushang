@@ -19,7 +19,7 @@ from loushang.harness.worker.contracts import (
 )
 
 from .product_worker_query_consumer import CodingWorkerQueryCapabilityConsumer
-from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
+from .product_worker_receipt import CodingWorkerProductReceiptOwner
 
 _QUERY_ERROR_PREFIX = "coding_worker_query"
 _QUERY_CORRELATION_ID = "coding-product-worker-query"
@@ -49,7 +49,7 @@ async def query_coding_product_worker(
         workspace=workspace,
         session_file=session_file,
         transcript_type=SessionManager,
-        open_receipt_owner=open_coding_product_selected_worker_receipt_owner,
+        open_receipt_owner=CodingWorkerProductReceiptOwner._open_product_selected,
         symbol=symbol,
         invalid_product="Coding Worker query requires a POSIX Product owner",
         plugin_id=plugin_id,

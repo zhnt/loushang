@@ -178,9 +178,6 @@ from loushang.coding.package.product_worker_query_consumer import (
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
-    open_coding_product_selected_worker_receipt_owner,
-    open_coding_selected_worker_receipt_owner,
-    read_coding_product_worker_receipt_record,
 )
 from loushang.coding.package.product_worker_registered_c5_settlement import (
     settle_coding_product_worker_registered_c5,
@@ -466,7 +463,7 @@ def _run_independent_product_worker_crash(
     runtime.activate()
     transcript_file = Path(transcript_path)
     session_manager = asyncio.run(SessionManager.load(transcript_file))
-    receipt_owner = open_coding_product_selected_worker_receipt_owner(
+    receipt_owner = CodingWorkerProductReceiptOwner._open_product_selected(
         product_owner=product,
         runtime=runtime,
         plugin_id=_PLUGIN,
@@ -1682,7 +1679,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 session_dir=transcript_root
             )
             with pytest.raises(ValueError, match="selected Session owner changed"):
-                open_coding_selected_worker_receipt_owner(
+                CodingWorkerProductReceiptOwner._open_selected(
                     product_owner=product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -1699,7 +1696,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             assert selected_transcript is not None
             assert session_manager.is_persisted()
             with pytest.raises(ValueError, match="runtime owners changed"):
-                open_coding_selected_worker_receipt_owner(
+                CodingWorkerProductReceiptOwner._open_selected(
                     product_owner=ordinary_product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -1708,7 +1705,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     session_manager=session_manager,
                 )
             with pytest.raises(PackageProductRuntimeReadError):
-                open_coding_selected_worker_receipt_owner(
+                CodingWorkerProductReceiptOwner._open_selected(
                     product_owner=product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -1752,7 +1749,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             )
             if not installed_native:
                 with pytest.raises(CodingWorkerNativeReleaseError):
-                    open_coding_product_selected_worker_receipt_owner(
+                    CodingWorkerProductReceiptOwner._open_product_selected(
                         product_owner=product,
                         runtime=runtime,
                         plugin_id=_PLUGIN,
@@ -1768,7 +1765,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     )
                 assert opt_in_journal.current(_PLUGIN) is None
             if installed_native:
-                receipt_owner = open_coding_product_selected_worker_receipt_owner(
+                receipt_owner = CodingWorkerProductReceiptOwner._open_product_selected(
                     product_owner=product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -1776,7 +1773,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     session_manager=session_manager,
                 )
             else:
-                receipt_owner = open_coding_selected_worker_receipt_owner(
+                receipt_owner = CodingWorkerProductReceiptOwner._open_selected(
                     product_owner=product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -1894,7 +1891,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             different_transcript = transcript_root / "different.jsonl"
             different_transcript.write_bytes(selected_transcript.read_bytes())
             different_manager = asyncio.run(SessionManager.load(different_transcript))
-            wrong_file_owner = open_coding_selected_worker_receipt_owner(
+            wrong_file_owner = CodingWorkerProductReceiptOwner._open_selected(
                 product_owner=product,
                 runtime=runtime,
                 plugin_id=_PLUGIN,
@@ -5273,7 +5270,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     receipt_owner.current_native_launch_material(receipt)
                 assert disabled_launch.value.code == "coding_worker_receipt_stale"
             with pytest.raises(PackageProductRuntimeReadError):
-                open_coding_selected_worker_receipt_owner(
+                CodingWorkerProductReceiptOwner._open_selected(
                     product_owner=product,
                     runtime=runtime,
                     plugin_id=_PLUGIN,
@@ -5801,7 +5798,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert independent_gate is not None
                 assert independent_gate.phase == "bound"
                 assert independent_gate.identity is not None
-                historical_receipt = read_coding_product_worker_receipt_record(
+                historical_receipt = CodingWorkerProductReceiptOwner._read_retained_receipt(
                     recovered_product,
                     receipt_fingerprint=independent_gate.receipt_fingerprint,
                 )
@@ -5814,7 +5811,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     == "worker-independent-crash"
                 )
                 assert (
-                    read_coding_product_worker_receipt_record(
+                    CodingWorkerProductReceiptOwner._read_retained_receipt(
                         recovered_product, receipt_fingerprint="0" * 64
                     )
                     is None
@@ -6355,7 +6352,7 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
                 globally_unbound.missing_proofs
             )
             assert not globally_unbound.receipt_references_verified
-        retained_receipts = receipt_journal_module.read_coding_product_worker_receipt_records(
+        retained_receipts = CodingWorkerProductReceiptOwner._read_receipt_records(
             product
         )
         orphan_receipt = replace(
@@ -8831,7 +8828,7 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                     assert (
                         product.state_root / "worker-opt-in.segments.json"
                     ).is_file()
-                historical_receipt = read_coding_product_worker_receipt_record(
+                historical_receipt = CodingWorkerProductReceiptOwner._read_retained_receipt(
                     worker_product, receipt_fingerprint=receipt.fingerprint
                 )
                 assert historical_receipt is not None
