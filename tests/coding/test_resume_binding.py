@@ -6,10 +6,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-
-from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
-from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -31,6 +27,10 @@ from loushang.coding.resume.input_lookup import (
     CodingResumeInputLookupQueryV1,
     coding_resume_input_record_digest,
 )
+
+from loushang.ai.types import AssistantMessage, ImagePart, TextPart, Usage, UserMessage
+from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
+from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.conversation.repository import ConversationRepository
@@ -435,6 +435,9 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
     tmp_path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.coding.composition import bootstrap
+    from loushang.harness.session.bootstrap_services import (
+        construct_ordinary_agent_session,
+    )
 
     def forbidden_factory(*args, **kwargs):
         pytest.fail("unresolved Resume reached Product runtime factory selection")
@@ -455,10 +458,12 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
             with pytest.raises(CodingResumeRecoveryRequired):
                 bootstrap.create_agent_session(session_manager=manager)
             with pytest.raises(CodingResumeRecoveryRequired):
-                bootstrap._CodingResumeBootstrapAdmission.construct_ordinary(
+                construct_ordinary_agent_session(
                     manager,
+                    require_writer=manager.require_no_unsettled_resume_activation,
                     acquire_factory=forbidden_factory,
-                    build=forbidden_factory,
+                    read_builder=forbidden_factory,
+                    read_options=forbidden_factory,
                 )
             assert len(manager.get_entries()) == 1
         finally:

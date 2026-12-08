@@ -292,11 +292,62 @@ _BorrowingManagerT = TypeVar("_BorrowingManagerT", contravariant=True)
 _BorrowingSettingsT = TypeVar("_BorrowingSettingsT", contravariant=True)
 
 
+class _SessionPersistence(Protocol):
+    def is_persisted(self) -> bool: ...
+
+
+class _OrdinarySessionWriter(_SessionPersistence, Protocol):
+    def require_no_unsettled_resume_activation(self) -> None: ...
+
+
+_OrdinaryManagerT = TypeVar("_OrdinaryManagerT", bound=_OrdinarySessionWriter)
+
+
 class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
     def borrow_factory_for_session(
         self, manager: _BorrowingManagerT, /, *,
         settings_manager: _BorrowingSettingsT, include_worker: bool,
     ) -> PackageProductRuntimeFactoryPort | None: ...
+
+
+def build_session_with_factory(
+    build: Callable[..., SessionT],
+    manager: object,
+    factory: PackageProductRuntimeFactoryPort | None,
+    options: Mapping[str, object],
+) -> SessionT:
+    return build(**{
+        **options,
+        "session_manager": manager,
+        "package_product_runtime_factory": factory,
+    })
+
+
+def construct_ordinary_agent_session(
+    manager: _SessionPersistence,
+    *,
+    require_writer: Callable[[], None],
+    acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    read_options: Callable[[], Mapping[str, object]],
+    supplied_factory: PackageProductRuntimeFactoryPort | None = None,
+    worker: tuple[str, Callable[[], Exception]] | None = None,
+) -> _OrdinarySessionT:
+    """Admit the Writer and protect its Package factory through construction."""
+    from loushang.harness.package_product._application_runtime import (
+        is_explicit_worker_plugin_id,
+    )
+    from loushang.harness.package_product.product_runtime import guard_unbound_factory
+
+    def admit() -> None:
+        require_writer()
+        if worker is not None:
+            plugin_id, failure = worker
+            if not is_explicit_worker_plugin_id(plugin_id) or not manager.is_persisted():
+                raise failure()
+
+    with guard_unbound_factory(supplied_factory, admit=admit, acquire=acquire_factory) as factory:
+        return build_session_with_factory(read_builder(), manager, factory, read_options())
 
 
 def _require_ordinary_worker_runtime_selection(
@@ -317,7 +368,7 @@ def build_ordinary_agent_product_session_runtime(
     runtime_factory: Callable[..., RuntimeT],
     worker_plugin_id: str | None,
     worker_selection_failure: Callable[[], Exception],
-    make_product_selection: Callable[[bool], _OrdinaryProductSelection[SessionManagerT, SettingsT]],
+    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsT]],
     services: ServicesT | None,
     create_services: Callable[[], ServicesT],
     read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]],
@@ -326,14 +377,13 @@ def build_ordinary_agent_product_session_runtime(
     resolve_composition: Callable[[], _CompositionT],
     lsp_definitions: Iterable[object],
     lsp_baseline_environment: Mapping[str, str] | None,
-    session_cwd: Callable[[SessionManagerT], str],
+    session_cwd: Callable[[_OrdinaryManagerT], str],
     services_factory: Callable[[str], ServicesT] | None,
     diagnostics_for: Callable[[ServicesT], object],
     persist: bool,
     use_owned_transcripts: Callable[[], bool],
     platform_home: Callable[[], Path],
     new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]],
-    construct_ordinary: Callable[..., _OrdinarySessionT],
     settings_for: Callable[[ServicesT], SettingsT],
 ) -> RuntimeT:
     """Build one runtime with the standard store and guarded construction of each Session."""
@@ -362,10 +412,11 @@ def build_ordinary_agent_product_session_runtime(
     )
 
     def construct(
-        manager: SessionManagerT, services: ServicesT, start_event: object | None,
+        manager: _OrdinaryManagerT, services: ServicesT, start_event: object | None,
     ) -> _OrdinarySessionT:
-        return construct_ordinary(
+        return construct_ordinary_agent_session(
             manager,
+            require_writer=manager.require_no_unsettled_resume_activation,
             acquire_factory=lambda: product_selection.borrow_factory_for_session(
                 manager, settings_manager=settings_for(services), include_worker=include_worker,
             ),

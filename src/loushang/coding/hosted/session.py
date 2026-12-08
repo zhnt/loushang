@@ -24,7 +24,6 @@ from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
 from loushang.appserver.protocol import SessionIdentityV1
 from loushang.coding.composition.bootstrap import (
     _acquire_ordinary_coding_session_factory,
-    _CodingResumeBootstrapAdmission,
 )
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
@@ -114,7 +113,7 @@ class CodingRealHostedSessionFactoryV1(
     _writable_type = CodingHostedCandidateBindingV1
     _history_type = CodingHostedHistoryCandidateBindingV1
     _acquire_runtime_factory = staticmethod(_acquire_ordinary_coding_session_factory)
-    _construct_ordinary = staticmethod(_CodingResumeBootstrapAdmission.construct_ordinary_with_options)
+    _require_writer = staticmethod(SessionManager.require_no_unsettled_resume_activation)
     _load_resume_binding = staticmethod(_load_resume_binding)
     _build_writable = staticmethod(lambda **opened: create_agent_session(**opened))
     _project_writable = CodingRealHostedSessionV1

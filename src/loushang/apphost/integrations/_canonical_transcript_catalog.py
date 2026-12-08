@@ -90,6 +90,7 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.package_product.product_runtime import guard_unbound_factory
 from loushang.harness.session._cleanup import get_session_construction_cleanup
+from loushang.harness.session.bootstrap_services import construct_ordinary_agent_session
 from loushang.harness.session.inspection import inspect_session_changes
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
@@ -385,23 +386,7 @@ class _HostedWritableSessionInputs(_HostedWritableSessionOptions):
     tool_policy_evaluator: PolicyEvaluator | None
 
 
-_HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
-
-
 _HostedWritableSessionT = TypeVar("_HostedWritableSessionT", bound="AgentProductSession")
-
-
-class _ConstructHostedRuntimeSession(Protocol[_HostedFactoryManagerT, _HostedWritableSessionT]):
-    def __call__(
-        self,
-        manager: _HostedFactoryManagerT,
-        /,
-        *,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        read_builder: Callable[[], Callable[..., _HostedWritableSessionT]],
-        read_options: Callable[[], Mapping[str, object]],
-        supplied_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> _HostedWritableSessionT: ...
 
 
 _HostedPublicationT = TypeVar("_HostedPublicationT")
@@ -466,7 +451,7 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
         runtime_selection: _HostedRuntimeSelection[ManagerT],
         acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
-        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
+        require_writer: Callable[[ManagerT], None],
         options: _HostedWritableSessionOptions,
         build: Callable[..., _HostedWritableSessionT],
         project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
@@ -503,8 +488,9 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 policy, workspace.policy,
                 runtime_factory=selected_factory,
             )
-            session = construct_ordinary(
+            session = construct_ordinary_agent_session(
                 manager,
+                require_writer=lambda: require_writer(manager),
                 acquire_factory=lambda: acquire_runtime_factory(manager, services),
                 read_builder=lambda: build,
                 read_options=lambda: _HostedWritableSessionInputs(
@@ -667,6 +653,9 @@ class _HostedHistoryCandidate(
     def take_resume_source(self) -> _ResumeConstructionSourceCo: ...
 
 
+_HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
+
+
 class _HostedRuntimeSelection(Protocol[_HostedFactoryManagerT]):
     def close(self) -> None: ...
 
@@ -690,7 +679,7 @@ class HostedCandidateConstruction(
     _acquire_runtime_factory: ClassVar[
         staticmethod[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None]
     ]
-    _construct_ordinary: ClassVar[_ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT]]
+    _require_writer: ClassVar[staticmethod[[ManagerT], None]]
     _load_resume_binding: ClassVar[staticmethod[[], Callable[..., _BackgroundResumeBindingT]]]
     _build_writable: ClassVar[Callable[..., _HostedWritableSessionT]]
     _project_writable: ClassVar[_ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT]]
@@ -806,7 +795,7 @@ class HostedCandidateConstruction(
             open_services=open_services,
             runtime_factory=self._runtime_factory, runtime_selection=self.runtime_selection,
             acquire_runtime_factory=policy._acquire_runtime_factory,
-            construct_ordinary=policy._construct_ordinary,
+            require_writer=policy._require_writer,
             options=self._writable_options, build=policy._build_writable, project=publish_writable,
         )
 

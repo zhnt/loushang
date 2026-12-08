@@ -47,7 +47,6 @@ from loushang.harness.authorization import (
 )
 from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
-    is_explicit_worker_plugin_id,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
@@ -92,6 +91,7 @@ from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
+from .bootstrap_services import build_session_with_factory
 from .composition_evidence import (
     CompositionStartupEvidence,
     _FingerprintedComposition,
@@ -1199,8 +1199,6 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
     _composition_type: ClassVar[type[_FingerprintedComposition]]
     _resolve_composition: ClassVar[Callable[[str], _FingerprintedComposition]]
     _plugin_parents_type: ClassVar[type[object]]
-    _ordinary_worker_error: ClassVar[type[Exception]]
-    _unmaterialized_worker_code: ClassVar[str]
 
     @classmethod
     def require_startup_inputs(
@@ -1249,76 +1247,6 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
             raise ValueError(f"{self._bootstrap_label} Plugin parents require selected capability Plugins")
 
     @classmethod
-    def guard_ordinary_factory(
-        cls,
-        manager: _ResumeBootstrapWriter[IntentT],
-        factory: PackageProductRuntimeFactoryPort | None = None,
-        *,
-        acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
-        worker_plugin_id: str | None = None,
-    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]:
-        """Check the original Writer before borrowing any ordinary factory."""
-        def admit() -> None:
-            manager.require_no_unsettled_resume_activation()
-            if worker_plugin_id is not None and (
-                not is_explicit_worker_plugin_id(worker_plugin_id) or not manager.is_persisted()
-            ):
-                raise cls._ordinary_worker_error(cls._unmaterialized_worker_code)
-
-        return guard_unbound_factory(factory, admit=admit, acquire=acquire)
-
-    @classmethod
-    def construct_ordinary(
-        cls,
-        manager: _ResumeBootstrapWriter[IntentT],
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
-        *,
-        supplied_factory: PackageProductRuntimeFactoryPort | None = None,
-        worker_plugin_id: str | None = None,
-    ) -> _SessionT:
-        """Keep Writer admission and borrowed factory cleanup around construction."""
-        with cls.guard_ordinary_factory(
-            manager, supplied_factory, acquire=acquire_factory, worker_plugin_id=worker_plugin_id,
-        ) as factory:
-            return build(factory)
-
-    @staticmethod
-    def _build_with_factory(
-        build: Callable[..., _SessionT],
-        manager: _ResumeBootstrapWriter[IntentT],
-        factory: PackageProductRuntimeFactoryPort | None,
-        options: Mapping[str, object],
-    ) -> _SessionT:
-        return build(**{
-            **options,
-            "session_manager": manager,
-            "package_product_runtime_factory": factory,
-        })
-
-    @classmethod
-    def construct_ordinary_with_options(
-        cls,
-        manager: _ResumeBootstrapWriter[IntentT],
-        *,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        read_builder: Callable[[], Callable[..., _SessionT]],
-        read_options: Callable[[], Mapping[str, object]],
-        supplied_factory: PackageProductRuntimeFactoryPort | None = None,
-        worker_plugin_id: str | None = None,
-    ) -> _SessionT:
-        """Resolve Product options under the admitted Writer and factory lifetime."""
-        return cls.construct_ordinary(
-            manager,
-            acquire_factory,
-            lambda factory: cls._build_with_factory(
-                read_builder(), manager, factory, read_options(),
-            ),
-            supplied_factory=supplied_factory,
-            worker_plugin_id=worker_plugin_id,
-        )
-
-    @classmethod
     async def construct_candidate(
         cls,
         manager: _ResumeBootstrapWriter[IntentT],
@@ -1348,7 +1276,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
 
         with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
             admission.require(manager, composition)
-            candidate = cls._build_with_factory(build, manager, factory, {
+            candidate = build_session_with_factory(build, manager, factory, {
                 **startup_options,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,

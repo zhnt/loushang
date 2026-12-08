@@ -199,6 +199,7 @@ from loushang.harness.session.bootstrap_construction import (
 )
 from loushang.harness.session.bootstrap_services import (
     build_ordinary_agent_product_session_runtime,
+    construct_ordinary_agent_session,
     construct_standard_agent_session_result,
 )
 from loushang.harness.session.extension_profiles import (
@@ -342,8 +343,6 @@ class _CodingResumeBootstrapAdmission(
     _composition_type = CodingCompositionSetPlan
     _resolve_composition = staticmethod(resolve_coding_composition_set)
     _plugin_parents_type = CodingResumePluginParents
-    _ordinary_worker_error = CodingWorkerOrdinaryBootstrapError
-    _unmaterialized_worker_code = "coding_worker_ordinary_transcript_not_materialized"
 
 
 def _create_agent_session(
@@ -688,10 +687,14 @@ def create_agent_session(
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
     options = dict(locals())
-    return _CodingResumeBootstrapAdmission.construct_ordinary_with_options(
+    return construct_ordinary_agent_session(
         session_manager,
+        require_writer=session_manager.require_no_unsettled_resume_activation,
         supplied_factory=package_product_runtime_factory,
-        worker_plugin_id=worker_candidate_plugin_id,
+        worker=(
+            worker_candidate_plugin_id,
+            partial(CodingWorkerOrdinaryBootstrapError, "coding_worker_ordinary_transcript_not_materialized"),
+        ) if worker_candidate_plugin_id is not None else None,
         acquire_factory=partial(
             _acquire_ordinary_coding_session_factory, session_manager, services, worker_candidate_plugin_id,
         ),
@@ -893,7 +896,6 @@ def _create_agent_session_runtime(
         diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,
         persist=persist, use_owned_transcripts=lambda: sys.platform == "linux", platform_home=resolve_platform_home,
         new_session_metadata=composition_header_metadata, session_cwd=lambda manager: manager.get_cwd(),
-        construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary_with_options,
         settings_for=lambda session_services: session_services.settings_manager,
     )
 
