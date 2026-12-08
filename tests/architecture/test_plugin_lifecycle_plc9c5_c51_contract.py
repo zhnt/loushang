@@ -639,6 +639,8 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
     }
     relocated_consumers = {
         Path("src/loushang/apphost/integrations/session_product.py"),
+        # The historical start-gate facade re-exports the nominal receipt type.
+        Path("src/loushang/coding/_compat/package_facades.py"),
         Path("src/loushang/harness/package_product/_application_runtime.py"),
         Path("src/loushang/harness/package_product/_coding_windows_worker_receipt_base.py"),
         Path("src/loushang/harness/package_product/_worker_windows_attempt.py"),
