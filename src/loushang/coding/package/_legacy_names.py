@@ -10,7 +10,6 @@ NAMES = frozenset(
         "private_data_windows_backup_client",
         "product_preview",
         "product_repair",
-        "product_repair_rpc",
         "product_revisions",
         "product_runtime",
         "product_worker_capability",

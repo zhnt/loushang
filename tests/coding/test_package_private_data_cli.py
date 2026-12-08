@@ -41,7 +41,7 @@ from loushang.coding.package.product_runtime import (
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.read_sdk import (
-    bind_coding_plugin_management_rpc_query,
+    open_coding_plugin_management_read_client,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -137,7 +137,7 @@ def test_cli_preview_confirm_delete_uses_fenced_product_and_replays(
         output = StringIO()
         RpcPluginManagementSnapshotCommands(
             get_cwd=lambda: str(workspace),
-            bind_query=bind_coding_plugin_management_rpc_query,
+            bind_query=open_coding_plugin_management_read_client,
             output=RpcOutput(output),
         ).snapshot(
             "rpc:backup-status",

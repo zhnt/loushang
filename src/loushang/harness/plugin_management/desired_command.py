@@ -299,20 +299,16 @@ class _LocalDesiredCommandOwner(Protocol):
 _LocalDesiredOwnerT = TypeVar("_LocalDesiredOwnerT", bound=_LocalDesiredCommandOwner)
 
 
+@dataclass(frozen=True, slots=True)
 class WorkspacePluginDesiredRpcClient(
     _PluginDesiredCommandRoute, Generic[_LocalDesiredOwnerT],
 ):
     """Use the same fenced workspace owner with a distinct RPC authority."""
 
-    __slots__ = ()
     local: _LocalDesiredOwnerT
-    _product_id: ClassVar[str]
-    _actor_id: ClassVar[str]
-    _policy_revision: ClassVar[str]
-
-    @property
-    def product_id(self) -> str:
-        return self._product_id
+    product_id: str
+    actor_id: str
+    policy_revision: str
 
     @property
     def installation_scope(self) -> Literal["workspace"]:
@@ -335,11 +331,11 @@ class WorkspacePluginDesiredRpcClient(
 
     def _authority(self) -> PluginDesiredCommandAuthorityV1:
         return PluginDesiredCommandAuthorityV1(
-            product_id=self._product_id,
+            product_id=self.product_id,
             installation_scope="workspace",
             scope_id=self.scope_id,
-            actor_id=self._actor_id,
-            policy_revision=self._policy_revision,
+            actor_id=self.actor_id,
+            policy_revision=self.policy_revision,
         )
 
 

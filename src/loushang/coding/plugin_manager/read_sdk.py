@@ -96,15 +96,8 @@ def open_coding_plugin_management_read_client(
     )
 
 
-def bind_coding_plugin_management_rpc_query(
-    workspace: str | Path,
-) -> CodingPluginManagementReadClientV1:
-    return open_coding_plugin_management_read_client(workspace)
-
-
 __all__ = [
     "CodingPluginManagementReadClientV1",
     "CodingPluginManagementReadSdkError",
-    "bind_coding_plugin_management_rpc_query",
     "open_coding_plugin_management_read_client",
 ]

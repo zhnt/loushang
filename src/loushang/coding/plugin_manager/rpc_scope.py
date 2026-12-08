@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 
-from loushang.coding.package.product_repair_rpc import (
-    CodingPackageRepairRpcClientV1,
-    bind_coding_package_repair_rpc_client,
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding.package.product_repair import (
+    CodingPackageRepairResultV1,
+    open_coding_package_repair_client,
 )
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
-from loushang.coding.plugin_manager.command_rpc import (
-    CodingPluginDesiredRpcClientV1,
-    bind_coding_plugin_desired_rpc_client,
+from loushang.coding.plugin_manager.command_sdk import (
+    CodingPluginManagementCommandClientV1,
+    open_coding_plugin_management_command_client,
 )
 from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadClientV1,
@@ -20,19 +22,46 @@ from loushang.coding.plugin_manager.read_sdk import (
 from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client as open_coding_plugin_management_read_client,
 )
+from loushang.harness.host.rpc.commands.package_repair import (
+    PackageRepairRpcClientBinding,
+)
 from loushang.harness.host.rpc.routing import RpcWorkspaceManagementScope
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewQueryPort,
+)
+from loushang.harness.plugin_management.desired_command import (
+    WorkspacePluginDesiredRpcClient,
 )
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationQueryPort,
 )
 
 
+def _open_desired_rpc_client(
+    workspace: Path,
+) -> WorkspacePluginDesiredRpcClient[CodingPluginManagementCommandClientV1]:
+    return WorkspacePluginDesiredRpcClient(
+        local=open_coding_plugin_management_command_client(workspace),
+        product_id=CODING_PRODUCT_ID,
+        actor_id="coding:rpc",
+        policy_revision="coding-plugin-management-rpc-v1",
+    )
+
+
+def _open_repair_rpc_client(
+    workspace: Path,
+) -> PackageRepairRpcClientBinding[CodingPackageRepairResultV1]:
+    return PackageRepairRpcClientBinding(
+        local=open_coding_package_repair_client(workspace), product_id=CODING_PRODUCT_ID,
+    )
+
+
 class CodingPluginRpcSessionScope(
     RpcWorkspaceManagementScope[
-        CodingPluginManagementReadClientV1, CodingPluginDesiredRpcClientV1,
-        CodingPackageRepairRpcClientV1, PluginCurrentPreviewQueryPort,
+        CodingPluginManagementReadClientV1,
+        WorkspacePluginDesiredRpcClient[CodingPluginManagementCommandClientV1],
+        PackageRepairRpcClientBinding[CodingPackageRepairResultV1],
+        PluginCurrentPreviewQueryPort,
         PluginOperationExplanationQueryPort,
     ],
 ):
@@ -47,8 +76,8 @@ class CodingPluginRpcSessionScope(
                 code="coding_management_workspace_changed",
             ),
             open_management=open_coding_plugin_management_read_client,
-            open_desired=bind_coding_plugin_desired_rpc_client,
-            open_package_repair=bind_coding_package_repair_rpc_client,
+            open_desired=_open_desired_rpc_client,
+            open_package_repair=_open_repair_rpc_client,
             open_preview=CodingPluginManagementReadClientV1.bind_preview,
             open_explanation=CodingPluginManagementReadClientV1.bind_explanation,
         )
