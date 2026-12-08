@@ -171,11 +171,11 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [arch/_provider_api.py](../../../../src/loushang/coding/arch/_provider_api.py) | C14 | 614 | K/M | C14 Arch Capability | 894181936fa4 | 599 | be32b58bb2f6 |
 | [arch/cache.py](../../../../src/loushang/coding/arch/cache.py) | C14 | 454 | K/M | C14 Arch Capability | e0fa8e9c4abc | 434 | a6469e39b041 |
 | [arch/cli.py](../../../../src/loushang/coding/arch/cli.py) | C14 | 193 | K/M | C14 Arch Capability | a2b034e7e325 | 193 | a2b034e7e325 |
-| [arch/import_graph.py](../../../../src/loushang/coding/arch/import_graph.py) | C14 | 672 | K/M | C14 Arch Capability | d48e06875474 | 672 | d48e06875474 |
-| [arch/model.py](../../../../src/loushang/coding/arch/model.py) | C14 | 148 | K/M | C14 Arch Capability | 06b684585ff3 | 148 | 06b684585ff3 |
-| [arch/providers/__init__.py](../../../../src/loushang/coding/arch/providers/__init__.py) | C14 | 13 | K/M | C14 Arch Capability | eba65e0ae1cd | 13 | eba65e0ae1cd |
-| [arch/providers/base.py](../../../../src/loushang/coding/arch/providers/base.py) | C14 | 31 | K/M | C14 Arch Capability | 6e8becb3b60b | 31 | 6e8becb3b60b |
-| [arch/providers/python.py](../../../../src/loushang/coding/arch/providers/python.py) | C14 | 876 | K/M | C14 Arch Capability | d9bcabaa1b18 | 876 | d9bcabaa1b18 |
+| [arch/import_graph.py](../../../../src/loushang/harness/tools/workspace/import_graph/analysis.py) | C14 | 672 | K/M | C14 Arch Capability | d48e06875474 | 672 | d48e06875474 |
+| [arch/model.py](../../../../src/loushang/harness/tools/workspace/import_graph/model.py) | C14 | 148 | K/M | C14 Arch Capability | 06b684585ff3 | 148 | 06b684585ff3 |
+| [arch/providers/__init__.py](../../../../src/loushang/harness/tools/workspace/import_graph/providers/__init__.py) | C14 | 13 | K/M | C14 Arch Capability | eba65e0ae1cd | 13 | eba65e0ae1cd |
+| [arch/providers/base.py](../../../../src/loushang/harness/tools/workspace/import_graph/providers/base.py) | C14 | 31 | K/M | C14 Arch Capability | 6e8becb3b60b | 31 | 6e8becb3b60b |
+| [arch/providers/python.py](../../../../src/loushang/harness/tools/workspace/import_graph/providers/python.py) | C14 | 876 | K/M | C14 Arch Capability | d9bcabaa1b18 | 876 | d9bcabaa1b18 |
 | [arch/tool.py](../../../../src/loushang/coding/arch/tool.py) | C14 | 367 | K/M | C14 Arch Capability | 0bf68940fd9a | 367 | 0bf68940fd9a |
 | [arch/tool_pack.py](../../../../src/loushang/coding/arch/tool_pack.py) | C14 | 38 | K/M | C14 Arch Capability | 502440220923 | 38 | 502440220923 |
 | [bootstrap.py](../../../../src/loushang/coding/composition/bootstrap.py) | C01 | 3,531 | M | A214三路线全部root/preparation进度及outer消费归原Construction，保领域配置/工厂/选择 | ec4749c8f2f0 | 3,540 | a44dad412907 |
