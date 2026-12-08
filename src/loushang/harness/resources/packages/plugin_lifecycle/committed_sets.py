@@ -504,28 +504,24 @@ def _validate_records(records: tuple[PackageCommittedSetRecordV1, ...]) -> None:
 
 def _validate_events(events: tuple[CommittedSetJournalEvent, ...]) -> None:
     records: list[PackageCommittedSetRecordV1] = []
+    unique_sets_by_root: dict[str, str | None] = {}
     retired_refs: set[str] = set()
     for journal_revision, event in enumerate(events, start=1):
         if isinstance(event, PackageCommittedSetRecordV1):
-            if event.committed_set.root_ref.ref_id in retired_refs:
+            committed = event.committed_set
+            root_ref_id = committed.root_ref.ref_id
+            if root_ref_id in retired_refs:
                 raise ValueError("Committed Package root ref was republished after GC")
+            # A second set for the same root makes its GC proof ambiguous.
+            unique_sets_by_root[root_ref_id] = (
+                None if root_ref_id in unique_sets_by_root else committed.set_id
+            )
             records.append(event)
             continue
-        matching = [
-            item
-            for item in records
-            if item.committed_set.set_id == event.set_id
-            and item.committed_set.root_ref.ref_id == event.root_ref_id
-        ]
         if (
             event.journal_revision != journal_revision
-            or len(matching) != 1
+            or unique_sets_by_root.get(event.root_ref_id) != event.set_id
             or event.root_ref_id in retired_refs
-            or sum(
-                item.committed_set.root_ref.ref_id == event.root_ref_id
-                for item in records
-            )
-            != 1
         ):
             raise ValueError("Committed-set GC tombstone lacks one exact root")
         retired_refs.add(event.root_ref_id)
