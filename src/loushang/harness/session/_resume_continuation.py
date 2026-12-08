@@ -35,7 +35,10 @@ from loushang.ai.options import CallOptions, RetryOptions
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
 from loushang.foundation.json import JSONValue
-from loushang.harness.approval._plugin_resume_parents import _PluginResumeParentMethods
+from loushang.harness.approval._plugin_resume_parents import (
+    _PluginResumeParentMethods,
+    require_absent_plugin_resume_effects,
+)
 from loushang.harness.approval.requests import (
     ApprovalGrantProposal,
     ApprovalRequest,
@@ -92,8 +95,10 @@ from loushang.harness.transcript.types import AgentTranscriptRecord
 from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
 from .bootstrap_services import build_session_with_factory
+from .bootstrap_utils import normalize_no_tools
 from .composition_evidence import (
     CompositionStartupEvidence,
+    ResumeCapabilityStartup,
     _FingerprintedComposition,
     observe_session_composition_evidence,
 )
@@ -851,43 +856,17 @@ def require_first_resume_input_plan(
 
 
 _StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT", covariant=True)
-_StartupHistoryT = TypeVar("_StartupHistoryT")
-_StartupHistoryContra = TypeVar("_StartupHistoryContra", contravariant=True)
 
 
-class _StartupEffectDecision(Protocol[_StartupHistoryContra]):
-    def __call__(
-        self, *, plan_set_id: str, settings_manager: object | None,
-        no_tools: NoToolsMode | bool | None, history: _StartupHistoryContra,
-    ) -> bool: ...
+class _ResumeStartupHistory(Protocol):
+    @property
+    def startup(self) -> Mapping[str, object] | None: ...
 
 
 class _BindStartupEffectOwners(Protocol[_StartupEffectOwnerT]):
     def __call__(
         self, *, session_id: str, state_root: Path,
     ) -> tuple[_StartupEffectOwnerT, ...]: ...
-
-
-def select_resume_startup_effect_owners(
-    plan: _RecordedActivationPlan,
-    *,
-    history: _StartupHistoryT,
-    session_dir: Path,
-    settings_manager: object | None,
-    no_tools: NoToolsMode | bool | None = None,
-    requires_effects: _StartupEffectDecision[_StartupHistoryT],
-    relative_state_path: Callable[[str], Path],
-    bind_owners: _BindStartupEffectOwners[_StartupEffectOwnerT],
-) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
-    """Select inert obligations for the admitted Plan's original Plugin state scope."""
-    session_id = plan.session_id
-    enabled = requires_effects(
-        plan_set_id=plan.composition_comparison.candidate_set_id,
-        settings_manager=settings_manager, no_tools=no_tools, history=history,
-    )
-    state_root = session_dir / relative_state_path(session_id)
-    owners = bind_owners(session_id=session_id, state_root=state_root) if enabled else ()
-    return state_root, owners
 
 
 @dataclass(frozen=True, slots=True)
@@ -903,14 +882,16 @@ class ResumePluginEffectInputs:
 async def prepare_first_resume_input(
     plan: _RecordedActivationPlan, *,
     prepare_epoch: Callable[[], str],
-    select_plugins: Callable[..., tuple[Path, tuple[_InputOwnerT, ...]]],
+    startup_policy: ResumeCapabilityStartup,
+    relative_plugin_state_path: Callable[[str], Path],
+    bind_plugin_owners: _BindStartupEffectOwners[_InputOwnerT],
+    capability_plugin_ids: frozenset[str],
     read_plugin_inputs: Callable[[], ResumePluginEffectInputs],
     select_worker: Callable[[], _InputOwnerT] | None = None,
     identify: Callable[[], tuple[str, str, _InputReferenceT]],
     subject_digest: str, clock: Callable[[], int],
     attempt_type: type[_InputAttemptT],
     recovery_error: Callable[[str], RuntimeError],
-    without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
     with_plugins: _FirstResumePluginSettlement[_InputAttemptT],
     prepare_plugin_state_root: Callable[[Path], Path],
     require_current: Callable[[_InputAttemptT], None],
@@ -921,10 +902,14 @@ async def prepare_first_resume_input(
     """Prepare the first input and continue under the same effect and admission checks."""
     epoch_fingerprint = prepare_epoch()
     plugin_inputs = read_plugin_inputs()
-    state_root, plugin_owners = select_plugins(
-        plan, history=plugin_inputs.history, session_dir=plugin_inputs.session_dir,
-        settings_manager=plugin_inputs.settings_manager, no_tools=plugin_inputs.no_tools,
+    set_id = plan.composition_comparison.candidate_set_id
+    enabled = startup_policy.requires_effects(
+        set_id, plugin_inputs.settings_manager,
+        tools_disabled=normalize_no_tools(cast("NoToolsMode | bool | None", plugin_inputs.no_tools)) == "all",
+        read_startup=lambda: cast(_ResumeStartupHistory, plugin_inputs.history).startup,
     )
+    state_root = plugin_inputs.session_dir / relative_plugin_state_path(plan.session_id)
+    plugin_owners = bind_plugin_owners(session_id=plan.session_id, state_root=state_root) if enabled else ()
     worker_owner = select_worker() if select_worker is not None else None
     attempt_id, request_id, reference = identify()
     owners = plugin_owners + (() if worker_owner is None else (worker_owner,))
@@ -953,7 +938,13 @@ async def prepare_first_resume_input(
                 allowed_external_owner_ids=external,
             )
         else:
-            without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
+            require_absent_plugin_resume_effects(
+                cast(NativeResumeIntentEffects[_ResumeEffectOwnerFields], current), receipt,
+                expected_set_id=set_id, capability_plugin_ids=capability_plugin_ids,
+                allowed_owner_ids=external,
+                unsupported=lambda: recovery_error("input.effect_owner_set_unsupported"),
+                unsettled=lambda: recovery_error("input.effect_settlement_unknown"),
+            )
 
     def admit(observed: IntentT) -> None:
         require_current(require_attempt(observed))

@@ -38,13 +38,6 @@ from loushang.harnesstui.conversation.agent_binding import (
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
 
-from .plugin_effects import (
-    require_no_capability_plugin_effects as _require_no_capability_plugin_effects,  # noqa: F401
-)
-from .plugin_effects import (
-    resume_capability_plugins_required as _resume_capability_plugins_required,  # noqa: F401
-)
-
 
 @dataclass(slots=True)
 class EmbeddedResumeStartup:
