@@ -158,7 +158,6 @@ from loushang.harness.session.tool_owner_binding import (
     _SessionLanguageServerAccess,
     select_prepared_capability_tool_packs,
 )
-from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
@@ -217,6 +216,8 @@ class AgentSession(
         "coding.arch.default": SessionCapabilityToolPack(CodingArchToolOwner, CodingArchToolRegistrationSlot, "Coding Arch"),
     }
     _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
+    _worker_query_peer_denied = "Coding Worker query Tool is reserved for the Product owner"
+
     _session_plugin_restart = _PLUGIN_RESTART
     _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
@@ -227,17 +228,12 @@ class AgentSession(
     _describe_deferred_tools = staticmethod(dormant_lsp_tool_infos)
 
     @staticmethod
-    def _reject_peer_worker_tool(tool: object) -> None:
-        if (
-            isinstance(tool, ToolDefinition)
-            and tool.name == CODING_WORKER_QUERY_TOOL_NAME
-        ):
-            raise ValueError(
-                "Coding Worker query Tool is reserved for the Product owner"
-            )
+    def _load_worker_query_consumer() -> type[CodingWorkerQueryCapabilityConsumer]:
+        from loushang.coding.package.product_worker_query_consumer import (
+            CodingWorkerQueryCapabilityConsumer,
+        )
 
-    def _peer_runtime_tool_admission(self) -> Callable[[object], None]:
-        return self._reject_peer_worker_tool
+        return CodingWorkerQueryCapabilityConsumer
 
     def _bind_deferred_tool_access(self, generation: PreparedDeferredCapability) -> None:
         self._lsp_access = cast(CodingDeferredLspGeneration, generation).access
@@ -379,13 +375,6 @@ class AgentSession(
         str, tuple[Callable[[], SessionCommandDescriptor], Callable[[str], Awaitable[object | None]]]
     ]:
         return {LSP_SESSION_COMMAND_NAME: (lsp_session_command_descriptor, self.execute_lsp_command)}
-
-    def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
-        from loushang.coding.package.product_worker_query_consumer import (
-            bind_coding_worker_query_consumer,
-        )
-
-        return bind_coding_worker_query_consumer(self)
 
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(self._language_server_command_access(), args)

@@ -23,7 +23,6 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
-    coding_worker_query_capability_provider,
     prepare_coding_selected_worker_provider_candidate,
 )
 from .product_worker_provider_host import CodingPreparedWorkerProvider
@@ -37,7 +36,6 @@ class CodingWorkerSessionCompositionError(WorkerOperationError):
 _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition.for_symbol_query(
     _CODING_WORKER_QUERY_PROFILE,
     product_id="coding",
-    make_provider=coding_worker_query_capability_provider,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
     error_type=CodingWorkerSessionCompositionError,
     error_prefix="coding_worker",

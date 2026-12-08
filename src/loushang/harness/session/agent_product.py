@@ -489,6 +489,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
+    _worker_query_peer_denied: ClassVar[str | None] = None
     _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack]] = {}
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
@@ -1717,6 +1718,17 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 f"{owner} task; request disposal from the Session host"
             )
 
+    def _peer_runtime_tool_admission(self) -> Callable[[object], None] | None:
+        denial = self._worker_query_peer_denied
+        if denial is None:
+            return super()._peer_runtime_tool_admission()
+
+        def admit(tool: object) -> None:
+            if isinstance(tool, ToolDefinition) and tool.name == self._worker_query_tool_name:
+                raise ValueError(denial)
+
+        return admit
+
     def _stage_worker_query_tool(
         self,
         tool: _WorkerQueryTool | None,
@@ -1745,8 +1757,15 @@ class AgentProductSession(AgentSessionAdapterMixin):
         await self.prepare_model_call_runtime()
         return await self._bind_worker_symbol_consumer().query(symbol=symbol)
 
+    @staticmethod
+    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer] | None:
+        return None
+
     def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
-        raise NotImplementedError("Session does not provide a Worker query consumer")
+        consumer_type = self._load_worker_query_consumer()
+        if consumer_type is None:
+            raise NotImplementedError("Session does not provide a Worker query consumer")
+        return capture_worker_symbol_consumer(self, consumer_type)
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease

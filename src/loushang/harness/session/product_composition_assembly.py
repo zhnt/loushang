@@ -501,7 +501,6 @@ class _WorkerSessionComposition:
         profile: WorkerSymbolQueryProfile,
         *,
         product_id: str,
-        make_provider: Callable[[str], CapabilityBundleProvider],
         read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
         error_type: type[RuntimeError],
         error_prefix: str,
@@ -511,7 +510,7 @@ class _WorkerSessionComposition:
         """Assemble the Provider and Consumer from the same admitted query contract."""
         return cls(
             product_id=product_id, worker_requirement=profile.requirement,
-            worker_definition=profile.definition, make_provider=make_provider,
+            worker_definition=profile.definition, make_provider=profile.provider,
             make_provider_owner=profile.owner_authority, read_candidate=read_candidate,
             error_type=error_type, error_prefix=error_prefix,
             invalid_composition_inputs=invalid_composition_inputs,
