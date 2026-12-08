@@ -96,6 +96,12 @@ class _DiscoverWorkspaceCatalog(Protocol[_DefinitionContra, _CatalogCo]):
     ) -> _CatalogCo: ...
 
 
+class _LanguageServerConfigPaths(Protocol):
+    def __call__(
+        self, settings_manager: object | None, /, *, workspace_root: str | Path,
+    ) -> tuple[ConfigPath, ConfigPath]: ...
+
+
 def language_server_config_paths(
     settings_manager: object | None,
     *,
@@ -172,18 +178,26 @@ class WorkspaceLanguageServerDiscovery(Generic[_DefinitionT, _CatalogT]):
         self,
         *,
         workspace: Callable[[], str | Path],
-        config_paths: Callable[[], tuple[ConfigPath, ConfigPath]],
+        settings_manager: object | None,
+        read_config_paths: _LanguageServerConfigPaths,
         discover: _DiscoverWorkspaceCatalog[_DefinitionT, _CatalogT],
-        baseline_environment: Mapping[str, str] | None,
-        explicit_definitions: Iterable[_DefinitionT],
         default_environment: Callable[[], dict[str, str]],
+        baseline_environment: Mapping[str, str] | None = None,
+        explicit_definitions: Iterable[_DefinitionT] = (),
+        snapshot_config_paths: bool = False,
     ) -> None:
+        def read_paths() -> tuple[ConfigPath, ConfigPath]:
+            return read_config_paths(settings_manager, workspace_root=workspace())
+
+        # Offline reports take one path snapshot. Deferred Session generations
+        # reread paths under the same settings authority.
+        snapshot = read_paths() if snapshot_config_paths else None
+        self._config_paths = read_paths if snapshot is None else lambda: snapshot
         self.baseline_environment = (
             dict(baseline_environment) if baseline_environment is not None else default_environment()
         )
         self._explicit_definitions = tuple(explicit_definitions)
         self._workspace = workspace
-        self._config_paths = config_paths
         self._discover = discover
 
     def current(self) -> _CatalogT:

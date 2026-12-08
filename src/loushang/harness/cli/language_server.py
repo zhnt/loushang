@@ -6,27 +6,16 @@ import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar, cast
+from typing import TYPE_CHECKING, Protocol, TextIO, cast
 
 from loushang.harness.cli.parser import RaisingArgumentParser
-from loushang.harness.workspace.process.language_server_discovery import (
-    WorkspaceLanguageServerDiscovery,
-)
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
-    from loushang.harness.workspace.process.language_server_config import (
-        LanguageServerDefinition,
-    )
     from loushang.harness.workspace.process.language_server_discovery import (
-        ConfigPath,
         _AdmissionRecord,
-        _DiscoverWorkspaceCatalog,
     )
-
-
-_DefinitionT = TypeVar("_DefinitionT", bound="LanguageServerDefinition")
 
 
 class _CatalogSnapshot(Protocol):
@@ -38,6 +27,17 @@ class _CatalogSnapshot(Protocol):
     def records(self) -> tuple[_AdmissionRecord, ...]: ...
 
 
+class _LanguageServerReportDiscovery(Protocol):
+    def current(self) -> _CatalogSnapshot: ...
+
+
+class _BindReportDiscovery(Protocol):
+    def __call__(
+        self, *, workspace: Callable[[], str | Path], settings_manager: object | None,
+        snapshot_config_paths: bool,
+    ) -> _LanguageServerReportDiscovery: ...
+
+
 def run_language_server_report(
     argv: Sequence[str],
     *,
@@ -47,9 +47,7 @@ def run_language_server_report(
     services: object | None,
     build_services: Callable[[Path], object],
     read_mount_mode: Callable[[object | None, str], str],
-    config_paths: Callable[[object | None, Path], tuple[ConfigPath, ConfigPath]],
-    discover: _DiscoverWorkspaceCatalog[_DefinitionT, _CatalogSnapshot],
-    default_environment: Callable[[], dict[str, str]],
+    bind_discovery: _BindReportDiscovery,
     parser: RaisingArgumentParser,
     capability: str,
     missing_message: str,
@@ -71,14 +69,9 @@ def run_language_server_report(
         resolved_services = services or build_services(project_root)
         settings_manager = getattr(resolved_services, "settings_manager", None)
         mode = read_mount_mode(settings_manager, capability)
-        paths = config_paths(settings_manager, project_root)
-        snapshot = WorkspaceLanguageServerDiscovery(
-            workspace=lambda: project_root,
-            config_paths=lambda: paths,
-            discover=discover,
-            baseline_environment=None,
-            explicit_definitions=(),
-            default_environment=default_environment,
+        snapshot = bind_discovery(
+            workspace=lambda: project_root, settings_manager=settings_manager,
+            snapshot_config_paths=True,
         ).current()
     except (OSError, UnicodeError, TypeError, ValueError) as error:
         stderr.write(f"Error: {error}\n")

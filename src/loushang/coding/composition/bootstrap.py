@@ -73,11 +73,7 @@ from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
-from loushang.coding.lsp.discovery import (
-    coding_lsp_config_paths,
-    default_lsp_environment,
-    discover_lsp_catalog,
-)
+from loushang.coding.lsp.discovery import bind_coding_lsp_discovery
 from loushang.coding.package.product_runtime import (
     CodingApplicationWorkerProductRuntimeFactory,
     CodingFencedProductApplicationSelection,
@@ -221,9 +217,6 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 from loushang.harness.workspace.process._lsp_model import LspServerDefinition
 from loushang.harness.workspace.process._lsp_ports import WorkspaceTextReader
-from loushang.harness.workspace.process.language_server_discovery import (
-    WorkspaceLanguageServerDiscovery,
-)
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_session_composition import (
@@ -425,15 +418,9 @@ def _create_agent_session(
     )
     resolved_composition_set, workspace_services = admission.composition, admission.services
     resolved_invocation_profile = admission.invocation
-    lsp_discovery = WorkspaceLanguageServerDiscovery(
-        workspace=session_manager.get_cwd,
-        config_paths=lambda: coding_lsp_config_paths(
-            workspace_services.settings_manager, workspace_root=session_manager.get_cwd(),
-        ),
-        discover=discover_lsp_catalog,
-        baseline_environment=lsp_baseline_environment,
-        explicit_definitions=lsp_definitions,
-        default_environment=default_lsp_environment,
+    lsp_discovery = bind_coding_lsp_discovery(
+        workspace=session_manager.get_cwd, settings_manager=workspace_services.settings_manager,
+        baseline_environment=lsp_baseline_environment, explicit_definitions=lsp_definitions,
     )
     def load_subagent_profile(host: HostEnvironment):
         from loushang.coding.session.multiagent import (
