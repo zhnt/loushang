@@ -56,6 +56,7 @@ from loushang.harness.package_product.product_worker_wheel_admission import (
 )
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    data_wheel_required_files,
     read_data_wheel_resource_declaration,
 )
 from loushang.harness.plugin_management.assembly import (
@@ -391,16 +392,7 @@ def _admit_external_data_only_candidate(
     distribution = root.replace("_", "-") if legacy else binding.plugin_id
     if legacy and not re.fullmatch(r"loushang_legacy_[0-9a-f]{24}", root):
         reject()
-    dist_info = f"{root}-{tree.version}.dist-info"
-    metadata_paths = {
-        f"{dist_info}/WHEEL",
-        f"{dist_info}/METADATA",
-        f"{dist_info}/RECORD",
-    }
-    fixed_paths = {
-        f"{root}/plugin.json",
-        f"{root}/declarations/resources.json",
-    }
+    fixed_paths = data_wheel_required_files(root, tree.version)
     if (
         tree.node_id != "root"
         or tree.distribution != distribution
@@ -433,7 +425,7 @@ def _admit_external_data_only_candidate(
                 and path.endswith(".json")
             )
         )
-        if path not in metadata_paths | fixed_paths and not resource_path:
+        if path not in fixed_paths and not resource_path:
             reject()
         if entry.byte_count > 1024 * 1024:
             reject()
@@ -445,7 +437,7 @@ def _admit_external_data_only_candidate(
         ):
             reject()
         files[path] = body
-    if not fixed_paths | metadata_paths <= files.keys():
+    if not fixed_paths <= files.keys():
         reject()
     try:
         _, document = read_data_wheel_resource_declaration(
@@ -457,7 +449,7 @@ def _admit_external_data_only_candidate(
         if legacy and payload.resource_kind != legacy_kind:
             reject()
         expected_body = payload.require_data_wheel_body(
-            root, files.keys() - fixed_paths - metadata_paths, reject=reject,
+            root, files.keys() - fixed_paths, reject=reject,
         )
         if payload.resource_kind == "theme":
             parse_theme_document_v1(files[expected_body])

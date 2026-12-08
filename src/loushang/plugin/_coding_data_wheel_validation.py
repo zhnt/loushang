@@ -8,8 +8,8 @@ from loushang.harness.plugin_authoring.data_wheel_validation import (
     validate_author_data_wheel,
 )
 from loushang.harness.resources.packages._wheel_archive import (
-    AUTHORED_DATA_WHEEL_FILENAME,
     AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+    AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
     AUTHORED_DATA_WHEEL_MAX_BYTES,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
@@ -30,7 +30,7 @@ def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
     """Check the authored Skill or Prompt against Coding's inert profile."""
     return validate_author_data_wheel(
         path,
-        wheel_name=AUTHORED_DATA_WHEEL_FILENAME,
+        wheel_name=AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
         filename_limit=AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
         maximum_bytes=AUTHORED_DATA_WHEEL_MAX_BYTES,
         supported_kinds=frozenset({"skill", "prompt"}),

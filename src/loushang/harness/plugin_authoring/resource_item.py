@@ -686,6 +686,18 @@ def pack_authored_resource_wheel(
     )
 
 
+def data_wheel_required_files(root: str, version: str) -> set[str]:
+    """Return the manifest, declarations, and distribution metadata paths."""
+    dist_info = f"{root}-{version}.dist-info"
+    return {
+        f"{root}/plugin.json",
+        f"{root}/declarations/resources.json",
+        f"{dist_info}/WHEEL",
+        f"{dist_info}/METADATA",
+        f"{dist_info}/RECORD",
+    }
+
+
 def read_data_wheel_resource_declaration(
     files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
     reject: Callable[[], NoReturn],
@@ -742,14 +754,7 @@ def _inspect_legacy_local_data_wheel(
         or wheel.requested_package != f"{root.replace('_', '-')}==1"
     ):
         raise ValueError("Legacy Skill Wheel identity is unsupported")
-    dist_info = f"{root}-1.dist-info"
-    fixed = {
-        f"{root}/plugin.json",
-        f"{root}/declarations/resources.json",
-        f"{dist_info}/WHEEL",
-        f"{dist_info}/METADATA",
-        f"{dist_info}/RECORD",
-    }
+    fixed = data_wheel_required_files(root, "1")
     with zipfile.ZipFile(BytesIO(wheel.wheel_bytes)) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)) or len(names) != len(fixed) + 1:

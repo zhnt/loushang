@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 from loushang.foundation.dataclass_records import compatibility_record
 from loushang.harness.journal import JournalCodecError, JournalFileError
 from loushang.harness.resources.packages._wheel_archive import (
-    AUTHORED_DATA_WHEEL_FILENAME,
     AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+    AUTHORED_DATA_WHEEL_FILENAME_PATTERN,
     AUTHORED_DATA_WHEEL_MAX_BYTES,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
@@ -78,7 +78,7 @@ class CodingExternalDataWheelError(RuntimeError):
 class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
     _binding_label = "External data Wheel"
 
-    _wheel_name: ClassVar[re.Pattern[str]] = AUTHORED_DATA_WHEEL_FILENAME
+    _wheel_name: ClassVar[re.Pattern[str]] = AUTHORED_DATA_WHEEL_FILENAME_PATTERN
     _max_wheel_filename: ClassVar[int] = AUTHORED_DATA_WHEEL_FILENAME_LIMIT
     _data_trust_class = LOCAL_DATA_WHEEL_TRUST_CLASS
 
