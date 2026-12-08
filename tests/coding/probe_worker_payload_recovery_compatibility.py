@@ -30,12 +30,15 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 from loushang.coding.package import product_worker_payload as code
 from loushang.harness.package_product import _linux_worker_recovery as payload_custody
 from loushang.harness.package_product import _posix_worker_journals
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+)
 from loushang.harness.worker.history._read_v2 import (
     _CODING_HISTORY_READER as _HISTORY_READER,
 )
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.payload._repair import RepairJournal
-from loushang.harness.worker.payload._storage import PayloadStorage
+from loushang.harness.worker.payload._storage import _DIR_FLAGS, PayloadStorage
 from tests.coding.probe_native_release_readers_compatibility import error_graph
 from tests.harness.worker.test_journal import _identity, _settle
 
@@ -297,9 +300,9 @@ def observe(name, base, patch):
         journal.status = status
 
     patch.setattr(CodingProductWorkerSupervisorJournal, "__init__", init_supervisor)
-    storage = getattr(code, "_STORAGE", code)
-    fd = os.open(root, code._DIR_FLAGS)
-    stage_fd = os.open(stage, code._DIR_FLAGS)
+    storage = _CODING_PAYLOAD_STORAGE
+    fd = os.open(root, _DIR_FLAGS)
+    stage_fd = os.open(stage, _DIR_FLAGS)
     try:
         if kind == "empty":
             expected = storage._verify_empty_debt(fd, ATTEMPT)
@@ -345,7 +348,7 @@ def observe(name, base, patch):
                 if kind == "complete"
                 else (expected,)
             )
-            repair_journal = getattr(code._STORAGE, kind)
+            repair_journal = getattr(_CODING_PAYLOAD_STORAGE, kind)
             repair_journal.publish(
                 fd, expected.attempt_id, args if kind == "complete" else expected
             )
@@ -358,9 +361,9 @@ def observe(name, base, patch):
         if case == "stale-stage":
             stage.chmod(0o755)
         if case == "intent-mode":
-            (root / getattr(code._STORAGE, kind).names(ATTEMPT)[0]).chmod(0o644)
+            (root / getattr(_CODING_PAYLOAD_STORAGE, kind).names(ATTEMPT)[0]).chmod(0o644)
         if case == "intent-body":
-            (root / getattr(code._STORAGE, kind).names(ATTEMPT)[0]).write_bytes(
+            (root / getattr(_CODING_PAYLOAD_STORAGE, kind).names(ATTEMPT)[0]).write_bytes(
                 b"{}\n"
             )
         if case == "list-bad-name":

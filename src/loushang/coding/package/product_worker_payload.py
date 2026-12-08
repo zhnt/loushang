@@ -18,9 +18,6 @@ from loushang.harness.package_product._posix_worker_journals import (
     bind_coding_posix_worker_custody,
 )
 from loushang.harness.package_product._worker_payload_records import (
-    _CODING_PAYLOAD_STORAGE as _STORAGE,  # noqa: F401 (legacy import)
-)
-from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPayloadLeaseV1 as CodingProductWorkerPayloadLeaseV1,
 )
 from loushang.harness.package_product._worker_payload_records import (
@@ -53,13 +50,6 @@ from loushang.harness.worker.contracts import (
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
-from loushang.harness.worker.payload._storage import _DIR_FLAGS as _DIR_FLAGS
-from loushang.harness.worker.payload._storage import (
-    _MAX_UNMARKED_DEPTH as _MAX_UNMARKED_DEPTH,
-)
-from loushang.harness.worker.payload._storage import (
-    _MAX_UNMARKED_PATH_BYTES as _MAX_UNMARKED_PATH_BYTES,
-)
 
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
@@ -79,10 +69,6 @@ _PAYLOAD_CUSTODY, _GATED_RECOVERY, _POSIX_PREPARATION = bind_coding_posix_worker
 repair_coding_product_worker_unmarked_payload_debt = _PAYLOAD_CUSTODY.repair_unmarked
 repair_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.repair_complete
 repair_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.repair_empty
-
-
-_offline = _PAYLOAD_CUSTODY.offline
-
 
 review_coding_product_worker_payload_recovery = _PAYLOAD_CUSTODY.review_complete
 preview_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.preview_complete

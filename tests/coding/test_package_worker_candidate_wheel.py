@@ -271,6 +271,9 @@ from loushang.harness.package_product._linux_worker_history import (
     _PRODUCT_HISTORY_CUTOVER,
     _history_proof_bindings,
 )
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+)
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -4606,13 +4609,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
                     )
                     try:
-                        worker_payload_module._STORAGE._write_payload(
+                        _CODING_PAYLOAD_STORAGE._write_payload(
                             stage_fd,
                             selected_payload.configuration.entrypoint,
                             selected_payload.body,
                         )
                         stage_stat = os.fstat(stage_fd)
-                        worker_payload_module._STORAGE._write_marker(
+                        _CODING_PAYLOAD_STORAGE._write_marker(
                             stage_fd,
                             worker_payload_module.CodingWorkerPayloadDebtPlanV1(
                                 attempt_id=attempt_id,
@@ -4646,7 +4649,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
 
                     with monkeypatch.context() as patch:
                         patch.setattr(
-                            type(worker_payload_module._STORAGE),
+                            type(_CODING_PAYLOAD_STORAGE),
                             "_write_marker",
                             staticmethod(fail_marker_write),
                         )
@@ -6905,7 +6908,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
 
         with patch.object(service_group_module, "_read_file", changed_boot_read):
             with patch.object(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_verified_stage",
                 staticmethod(crash_after_first_payload_unlink),
             ):
@@ -9647,7 +9650,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         crash_plan = preview_coding_product_worker_empty_payload_debt(
             product, attempt_id=crash_attempt
         )
-        remove_empty_stage = worker_payload_module._STORAGE._remove_empty_stage
+        remove_empty_stage = _CODING_PAYLOAD_STORAGE._remove_empty_stage
 
         def crash_after_removal(_storage, root_fd: int, stage_name: str) -> None:
             remove_empty_stage(root_fd, stage_name)
@@ -9656,7 +9659,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
 
         with monkeypatch.context() as patch:
             patch.setattr(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_empty_stage",
                 crash_after_removal,
             )
@@ -9776,7 +9779,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         body = b"settled Worker payload fixture"
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._STORAGE._write_payload(stage_fd, "bin/worker", body)
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", body)
             stage_stat = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=attempt_id,
@@ -9787,7 +9790,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
                 stage_device=stage_stat.st_dev,
                 stage_inode=stage_stat.st_ino,
             )
-            worker_payload_module._STORAGE._write_marker(stage_fd, plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)
@@ -9870,7 +9873,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
 
         with monkeypatch.context() as patch:
             patch.setattr(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_verified_stage",
                 interrupted_removal,
             )
@@ -10242,7 +10245,7 @@ def test_unmarked_worker_payload_repair_resumes_exact_partial_deletion(
 
         with monkeypatch.context() as patch:
             patch.setattr(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_unmarked_repair_remainder",
                 interrupted_removal,
             )
