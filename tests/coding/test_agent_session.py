@@ -107,6 +107,9 @@ def test_worker_session_binding_still_rejects_unselected_inputs(tmp_path) -> Non
     from loushang.agent import Agent
     from loushang.coding.session import AgentSession
     from loushang.coding.session.manager import SessionManager
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
@@ -118,7 +121,7 @@ def test_worker_session_binding_still_rejects_unselected_inputs(tmp_path) -> Non
             AgentSession(
                 agent=Agent(),
                 session_manager=manager,
-                coding_product_worker_ordinary_binding=cast(Any, object()),
+                _catalog_plugin_inputs=CatalogPreparedSessionPlugins(worker=cast(Any, object())),
             )
     finally:
         asyncio.run(manager.dispose_runtime_profile())
@@ -135,6 +138,9 @@ def test_product_capability_route_rejects_unselected_runtime_package(tmp_path) -
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.resources.plugins import PluginRuntimeResolution
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
 
     manager = asyncio.run(
         SessionManager.new(session_dir=tmp_path, cwd=str(tmp_path), persist=False)
@@ -163,8 +169,9 @@ def test_product_capability_route_rejects_unselected_runtime_package(tmp_path) -
             AgentSession(
                 agent=Agent(),
                 session_manager=manager,
-                coding_capability_plugin_assembly=assembly,
-                coding_base_product_runtime_binding=runtime_binding,
+                _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
+                    capabilities=assembly, runtime=runtime_binding,
+                ),
             )
     finally:
         asyncio.run(manager.dispose_runtime_profile())

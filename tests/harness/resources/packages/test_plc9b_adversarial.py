@@ -4316,6 +4316,9 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.harness.session.bootstrap_configuration import (
         PackageProductStartupSourceError,
     )
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
+    )
     from loushang.harness.session.product_composition_assembly import (
         ProductCompositionAssemblyError,
         _assemble_product_contribution_candidates,
@@ -6608,29 +6611,28 @@ def _exercise_posix_local_wheel_product_composition(
                         base_resource_bundle=coding_bundle,
                         construct=lambda value: value,
                     )
+                    prepared_plugins = CatalogPreparedSessionPlugins(
+                        base=product_session, runtime=runtime, clock=lambda: 1,
+                    )
                     with pytest.raises(ValueError, match="requires Catalog bootstrap"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
+                            _catalog_plugin_inputs=prepared_plugins,
                             workspace_capability_binding=workspace_binding,
-                            coding_plugin_clock=lambda: 1,
                         )
                     with pytest.raises(ValueError, match="workspace binding changed"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
-                            coding_plugin_clock=lambda: 1,
+                            _catalog_plugin_inputs=prepared_plugins,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
                     with pytest.raises(ValueError, match="requires runtime binding"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
+                            _catalog_plugin_inputs=replace(prepared_plugins, runtime=None, clock=None),
                             workspace_capability_binding=workspace_binding,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
@@ -6643,8 +6645,7 @@ def _exercise_posix_local_wheel_product_composition(
                         AgentSession(
                             agent=Agent(),
                             session_manager=foreign_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
+                            _catalog_plugin_inputs=replace(prepared_plugins, clock=None),
                             workspace_capability_binding=workspace_binding,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
@@ -6653,10 +6654,8 @@ def _exercise_posix_local_wheel_product_composition(
                         session_manager=product_manager,
                         resource_bundle=coding_bundle,
                         extension_runner=extension_runner,
-                        coding_base_product_session_assembly=product_session,
-                        coding_base_product_runtime_binding=runtime,
+                        _catalog_plugin_inputs=prepared_plugins,
                         workspace_capability_binding=workspace_binding,
-                        coding_plugin_clock=lambda: 1,
                         initial_resource_catalog_bootstrap=coding_bootstrap,
                     )
                     try:

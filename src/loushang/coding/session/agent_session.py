@@ -112,13 +112,6 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     translate_selection_failure as translate_selection_failure,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
-from loushang.harness.package_product.product_runtime import (
-    PackageProductPluginDesiredSelectionV1,
-    PackageProductRuntimeBindingV1,
-)
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.product_contract import (
@@ -296,39 +289,8 @@ class AgentSession(
         capability_runtime: StagedResourceCompositionCandidate | None = None,
         side_question_binding: LegacySideQuestionBinding | None = None,
         sandbox_runtime: SandboxExecutionRuntime | None = None,
-        coding_capability_plugin_assembly: (
-            CodingCapabilityPluginCompositionAssembly | None
-        ) = None,
-        coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None = None,
-        coding_base_plugin_assembly: CodingBasePluginAssembly | None = None,
-        coding_base_plugin_session_assembly: (
-            CodingBasePluginSessionAssembly | None
-        ) = None,
-        coding_base_product_session_assembly: (
-            CodingBaseProductSessionAssembly | None
-        ) = None,
-        coding_external_data_product_compilation: (
-            CodingExternalDataProductCompilation | None
-        ) = None,
-        coding_selected_capability_manifests: tuple[
-            PackageProductSelectedPluginManifestV1, ...
-        ] = (),
-        coding_base_product_runtime_binding: (
-            PackageProductRuntimeBindingV1 | None
-        ) = None,
-        coding_product_desired_selections: tuple[
-            PackageProductPluginDesiredSelectionV1, ...
-        ] = (),
-        coding_product_workspace_witness: (
-            CodingProductWorkspaceWitnessV1 | None
-        ) = None,
-        coding_plugin_clock: Callable[[], int] | None = None,
         delegated_execution_profile: DelegatedExecutionProfile | None = None,
         workspace_capability_binding: CapabilityBundleProviderBinding | None = None,
-        coding_product_worker_ordinary_binding: (
-            CodingProductWorkerOrdinarySessionBinding | None
-        ) = None,
-        coding_worker_turn_tool: CodingWorkerTurnToolBinding | None = None,
         coding_composition_plan: CodingCompositionSetPlan | None = None,
         initial_resource_catalog_bootstrap: Any | None = None,
         resource_catalog_refresh_bootstrap_factory: Any | None = None,
@@ -341,20 +303,9 @@ class AgentSession(
         ] | None = None,
     ) -> None:
         construction_options = dict(locals())
-        plugins, product_selection = admit_prepared_product_session(
-            direct_plugins=CatalogPreparedSessionPlugins(
-                    primary=coding_base_plugin_assembly, capabilities=coding_capability_plugin_assembly,
-                    legacy=coding_base_plugin_session_assembly, base=coding_base_product_session_assembly,
-                    worker=coding_product_worker_ordinary_binding, worker_tool=coding_worker_turn_tool,
-                    external=coding_external_data_product_compilation,
-                    runtime=coding_base_product_runtime_binding,
-                    selected_capabilities=coding_selected_capability_manifests,
-                    desired=coding_product_desired_selections,
-                    workspace_witness=coding_product_workspace_witness,
-                    clock=coding_plugin_clock,
-                ),
-            prepared_plugins=_catalog_plugin_inputs,
-            legacy_capabilities=coding_lsp_plugin_assembly,
+        plugins = _catalog_plugin_inputs if _catalog_plugin_inputs is not None else CatalogPreparedSessionPlugins()
+        product_selection = admit_prepared_product_session(
+            plugins=plugins,
             capability_type=CodingCapabilityPluginCompositionAssembly,
             legacy_base_type=CodingBasePluginAssembly,
             legacy_session_type=CodingBasePluginSessionAssembly,

@@ -266,9 +266,7 @@ _CatalogPluginsT = TypeVar("_CatalogPluginsT", bound="CatalogPreparedSessionPlug
 
 def admit_prepared_product_session(
     *,
-    direct_plugins: _CatalogPluginsT,
-    prepared_plugins: _CatalogPluginsT | None,
-    legacy_capabilities: _PreparedCapabilityT | None,
+    plugins: _CatalogPluginsT,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
     legacy_session_type: type[object],
@@ -278,19 +276,8 @@ def admit_prepared_product_session(
     workspace_witness_type: type[_SessionWorkspaceWitness],
     product_id: str,
     product_label: str,
-) -> tuple[_CatalogPluginsT, ProductSessionSelection]:
-    """Admit one prepared Session graph and pin its exact Package Product evidence."""
-    plugins = direct_plugins
-    if prepared_plugins is not None:
-        if any(value is not None for value in (
-            direct_plugins.primary, direct_plugins.capabilities, legacy_capabilities,
-            direct_plugins.legacy, direct_plugins.base, direct_plugins.worker,
-            direct_plugins.worker_tool, direct_plugins.external, direct_plugins.runtime,
-            direct_plugins.workspace_witness, direct_plugins.clock,
-        )) or direct_plugins.selected_capabilities or direct_plugins.desired:
-            raise ValueError(f"{product_label} Catalog Session cannot mix prepared Plugin sources")
-        plugins = prepared_plugins
-
+) -> ProductSessionSelection:
+    """Admit the Catalog's prepared graph and pin its exact Package Product evidence."""
     options = cast("_PreparedAgentSessionOptions", construction_options)
     workspace_binding = options["workspace_capability_binding"]
     session_manager = options["session_manager"]
@@ -298,9 +285,6 @@ def admit_prepared_product_session(
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
     runtime, selected_capabilities = plugins.runtime, plugins.selected_capabilities
-    if capabilities is not None and legacy_capabilities is not None:
-        raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
-    capabilities = capabilities or legacy_capabilities
     for value, expected, label in (
         (capabilities, capability_type, "Capability Plugin assembly"),
         (legacy_base, legacy_base_type, "base Plugin assembly"),
@@ -399,9 +383,7 @@ def admit_prepared_product_session(
         raise ValueError(f"{product_label} base Plugin requires one Session composition")
     if plugins.clock is not None and not callable(plugins.clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
-    if capabilities is not plugins.capabilities:
-        plugins = replace(plugins, capabilities=capabilities)
-    return plugins, pinned
+    return pinned
 
 
 def select_prepared_session_inputs(

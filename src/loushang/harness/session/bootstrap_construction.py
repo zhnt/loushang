@@ -2555,16 +2555,16 @@ class CatalogPreparedSessionPlugins(
 ):
     """Plugin ownership and Package evidence from one Catalog handoff."""
 
-    primary: _CatalogSeedSourceT | None
-    capabilities: _CatalogPluginCapabilityT | None
-    legacy: _LegacyBaseAssemblyT | None
-    base: _ProductBaseAssemblyT | None
-    worker: _CatalogWorkerT | None
-    worker_tool: _CatalogWorkerToolT | None
-    external: _CatalogDataT | None
-    runtime: PackageProductRuntimeBindingV1 | None
-    selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...]
-    desired: tuple[PackageProductPluginDesiredSelectionV1, ...]
+    primary: _CatalogSeedSourceT | None = None
+    capabilities: _CatalogPluginCapabilityT | None = None
+    legacy: _LegacyBaseAssemblyT | None = None
+    base: _ProductBaseAssemblyT | None = None
+    worker: _CatalogWorkerT | None = None
+    worker_tool: _CatalogWorkerToolT | None = None
+    external: _CatalogDataT | None = None
+    runtime: PackageProductRuntimeBindingV1 | None = None
+    selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...] = ()
+    desired: tuple[PackageProductPluginDesiredSelectionV1, ...] = ()
     workspace_witness: ProductWorkspaceWitness | None = field(default=None, repr=False)
     clock: Callable[[], int] | None = field(default=None, repr=False)
 
