@@ -810,22 +810,6 @@ def _create_agent_session_runtime(
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
     **session_options: object,
 ) -> AgentSessionRuntime:
-    def read_product_options() -> dict[str, object]:
-        profile = (
-            canonical_coding_agent_invocation_product_profile(invocation_product_profile)
-            if invocation_product_profile is not None else None
-        )
-        return {
-            "invocation_product_profile": profile,
-            "worker_candidate_plugin_id": worker_candidate_plugin_id,
-            "resource_catalog_source_policy": (
-                resource_catalog_source_policy if profile is None else profile.resource_catalog_source_policy
-            ),
-            "sandbox_workspace_writable": (
-                sandbox_workspace_writable if profile is None else profile.sandbox_workspace_writable
-            ),
-        }
-
     return build_ordinary_agent_product_session_runtime(
         session_dir=session_dir, runtime_factory=AgentSessionRuntime,
         worker_plugin_id=worker_candidate_plugin_id,
@@ -837,7 +821,10 @@ def _create_agent_session_runtime(
         ),
         services=services, create_services=create_services, services_factory=services_factory,
         read_session_builder=lambda: _create_agent_session, session_options=session_options,
-        read_product_options=read_product_options,
+        invocation_profile=invocation_product_profile,
+        require_invocation_profile=canonical_coding_agent_invocation_product_profile,
+        resource_catalog_source_policy=resource_catalog_source_policy,
+        sandbox_workspace_writable=sandbox_workspace_writable,
         resolve_composition=lambda: _canonical_coding_composition_set(composition_set),
         lsp_definitions=lsp_definitions, lsp_baseline_environment=lsp_baseline_environment,
         diagnostics_for=lambda fixed_services: fixed_services.diagnostics_service,

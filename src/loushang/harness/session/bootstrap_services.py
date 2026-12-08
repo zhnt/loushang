@@ -362,6 +362,17 @@ def _require_ordinary_worker_runtime_selection(
         raise failure()
 
 
+class _InvocationRuntimeProfile(Protocol):
+    @property
+    def resource_catalog_source_policy(self) -> object: ...
+
+    @property
+    def sandbox_workspace_writable(self) -> bool: ...
+
+
+_InvocationRuntimeProfileT = TypeVar("_InvocationRuntimeProfileT", bound=_InvocationRuntimeProfile)
+
+
 def build_ordinary_agent_product_session_runtime(
     *,
     session_dir: Path,
@@ -373,7 +384,10 @@ def build_ordinary_agent_product_session_runtime(
     create_services: Callable[[], ServicesT],
     read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]],
     session_options: Mapping[str, object],
-    read_product_options: Callable[[], Mapping[str, object]],
+    invocation_profile: _InvocationRuntimeProfileT | None,
+    require_invocation_profile: Callable[[_InvocationRuntimeProfileT], _InvocationRuntimeProfileT],
+    resource_catalog_source_policy: object,
+    sandbox_workspace_writable: bool,
     resolve_composition: Callable[[], _CompositionT],
     lsp_definitions: Iterable[object],
     lsp_baseline_environment: Mapping[str, str] | None,
@@ -390,7 +404,10 @@ def build_ordinary_agent_product_session_runtime(
     _require_ordinary_worker_runtime_selection(
         worker_plugin_id, persistent=persist, failure=worker_selection_failure,
     )
-    product_options = read_product_options()
+    if invocation_profile is not None:
+        invocation_profile = require_invocation_profile(invocation_profile)
+        resource_catalog_source_policy = invocation_profile.resource_catalog_source_policy
+        sandbox_workspace_writable = invocation_profile.sandbox_workspace_writable
     fixed_services = services if services is not None else create_services()
     definitions = tuple(lsp_definitions)
     environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
@@ -404,7 +421,10 @@ def build_ordinary_agent_product_session_runtime(
         read_session_builder(),
         **{
             **session_options,
-            **product_options,
+            "invocation_product_profile": invocation_profile,
+            "worker_candidate_plugin_id": worker_plugin_id,
+            "resource_catalog_source_policy": resource_catalog_source_policy,
+            "sandbox_workspace_writable": sandbox_workspace_writable,
             "composition_set": composition,
             "lsp_definitions": definitions,
             "lsp_baseline_environment": environment,
