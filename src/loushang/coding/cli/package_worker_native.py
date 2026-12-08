@@ -24,9 +24,6 @@ from loushang.harness.package_product._linux_worker_recovery import _REGISTERED_
 from loushang.harness.package_product._worker_product_authority import (
     CodingWorkerProductOptInOwner,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
 )
@@ -61,15 +58,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
-        product_type=PosixLocalWheelProductSessionOwner,
-        execute=_execute,
+        actions=_ACTIONS,
         platform_unavailable="platform_unsupported",
         product_unavailable="Coding Worker native Product owner is unsupported",
-        observe_status=_observe_candidate_status,
     )
 
 
-_execute, _observe_candidate_status = bind_posix_candidate_actions(
+_ACTIONS = bind_posix_candidate_actions(
     _CANDIDATE_OPERATOR,
     opt_in_owner=lambda product: CodingWorkerProductOptInOwner(product),
     source_catalogs=_SOURCE_CATALOGS,
@@ -78,6 +73,7 @@ _execute, _observe_candidate_status = bind_posix_candidate_actions(
     registered_recovery=_REGISTERED_RECOVERY,
     query=query_coding_product_worker,
 )
+_execute = _ACTIONS.execute
 
 
 if __name__ == "__main__":
