@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
@@ -22,7 +22,6 @@ from loushang.coding.cli.apphost import (
 )
 from loushang.coding.cli.args import (
     CliArgs,
-    ExtensionFlag,
     help_text,
     parse_args,
     plugin_management_option_requested,
@@ -114,17 +113,14 @@ from loushang.harness.cli import (
     AgentCliApplicationState,
     AgentCliHostRunners,
     AgentCliStatePreparationPorts,
-    CliParseResult,
     CliPhaseResult,
     CliSessionContext,
     PreparedAgentCliHostInput,
-    capture_cli_parse,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
     format_agent_cli_help,
     run_machine_resource_command,
-    run_resource_toggle_operation,
 )
 from loushang.harness.cli import (
     agent_tool_selection as agent_tool_selection,
@@ -149,11 +145,10 @@ from loushang.harness.cli.agent_host import (
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
     agent_cli_startup_observability,
+    bind_cli_argument_preflight,
     build_agent_cli_runtime,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
-    prepare_agent_cli_interactive_approval,
-    prepare_agent_cli_registry,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
     run_plugin_current_preview,
@@ -164,8 +159,6 @@ from loushang.harness.cli.host_operations import (
     run_agent_cli_session_operations,
 )
 from loushang.harness.cli.package_lifecycle import (
-    package_source_denial_reason,
-    record_cli_package_source_denial,
     require_fenced_or_fresh_package_workspace,
 )
 from loushang.harness.cli.parser import (
@@ -185,7 +178,6 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.policy_engine import PolicyEngine
-from loushang.harness.resources.plugins import is_remote_plugin_source
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,
@@ -469,62 +461,28 @@ def _load_screen_runner():
     return run_screen_first_cli
 
 
-def _parse_application_args(
-    argv: Sequence[str],
-    stderr: TextIO,
-    extension_flags: Mapping[str, object] | None,
-    allow_unknown: bool,
-) -> CliParseResult[CliArgs]:
-    if _reject_removed_legacy_resource_input(tuple(argv), stderr):
-        return CliParseResult(args=None, exit_code=2)
-    return capture_cli_parse(
-        parse_args,
-        argv,
-        stderr,
-        cast(
-            Mapping[str, ExtensionFlag] | None,
-            extension_flags,
-        ),
-        allow_unknown,
-    )
-
-
-def _reject_removed_legacy_resource_input(
-    argv: tuple[str, ...],
-    stderr: TextIO,
-) -> bool:
-    removed_option = removed_legacy_resource_option(argv)
-    if removed_option is None:
-        return False
-    stderr.write(
+_reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argument_preflight(
+    parse_args,
+    removed_option=removed_legacy_resource_option,
+    describe_removal=lambda option: (
         "Error: coding_legacy_resource_input_removed: "
-        f"{removed_option} is no longer supported; use native "
+        f"{option} is no longer supported; use native "
         ".loushang/resources roots or a verified Plugin with exact "
         "contribution declarations.\n"
-    )
-    return True
+    ),
+)
 
 
 def _coding_state_preparation_ports(
     workflow_runner: Any,
 ) -> AgentCliStatePreparationPorts[CliArgs]:
-    return AgentCliStatePreparationPorts(
+    return AgentCliStatePreparationPorts.standard(
         build_services=build_default_services,
         product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
-        build_empty_tool_registry=WorkspaceToolRegistry,
-        build_tool_registry=partial(
-            prepare_agent_cli_registry, build_registry=build_builtin_tool_registry,
-        ),
-        policy_factory=PolicyEngine,
-        build_interactive_approval_resolver=prepare_agent_cli_interactive_approval,
-        run_resource_toggle=run_resource_toggle_operation,
+        build_registry=build_builtin_tool_registry,
         build_plugin_management=build_coding_plugin_management_cli_binding,
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
-        evaluate_plugin_source=package_source_denial_reason,
-        is_remote_plugin_source=is_remote_plugin_source,
-        on_policy_denied=record_cli_package_source_denial,
-        format_error=_format_cli_error,
     )
 
 

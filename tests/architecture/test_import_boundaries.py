@@ -215,6 +215,13 @@ def test_foundation_does_not_own_harness_resource_policy() -> None:
 
 def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None:
     harness_root = Path("src/loushang/harness")
+    sdk_import_owner = harness_root / "session" / "model_selection.py"
+    sdk_import_contract = {
+        "loushang.ai.sdk_import",
+        "loushang.ai.sdk_import.builtin_sdk_for_model",
+        "loushang.ai.sdk_import.is_sdk_loaded",
+        "loushang.ai.sdk_import.load_sdk_symbols",
+    }
     profile_allowlists = {
         harness_root / "plugin_authoring" / "_offline_smoke.py": (
             "loushang.ai.model",
@@ -301,6 +308,8 @@ def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None
             (),
         )
         for imported in _absolute_imports(path):
+            if path == sdk_import_owner and imported in sdk_import_contract:
+                continue
             is_ai_import = _matches_any(imported, ("loushang.ai",))
             is_profile_agent_import = bool(allowed_prefixes) and _matches_any(
                 imported, ("loushang.agent",)
@@ -483,7 +492,7 @@ def test_coding_runtime_plans_are_declarative_over_shared_bindings() -> None:
         Path("src/loushang/coding/session/agent_session.py"): {
             "loushang.coding.composition.runtime_admission.resolve_coding_capability_profile",
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
-            "loushang.harness.capabilities.StagedResourceCompositionCandidate",
+            "loushang.harness.session.bootstrap_construction.PreparedAgentSessionOptions",
             "loushang.harness.session.bootstrap_construction.initialize_prepared_agent_session",
         },
         Path('src/loushang/coding/session/manager.py'): {
@@ -916,7 +925,7 @@ def test_transcript_compaction_capability_is_neutral_and_adopted() -> None:
     assert "execute_transcript_compaction" in summary_executor_source
     assert "execute_branch_summary" in summary_executor_source
     assert "ConversationCompactionPlanner" not in coding_adapter_source
-    assert "execute_transcript_compaction" in coding_adapter_source
+    assert "TranscriptSummaryRuntime" in coding_adapter_source
     assert "CodingCompactionRuntime" not in runtime_profile_source
     assert "CodingCompactionRuntime" not in session_source
     assert "Harness owns the mechanism" in binding
@@ -1464,7 +1473,7 @@ def test_reusable_product_bindings_use_existing_shared_owners() -> None:
     assert "bind_agent_screen_approval_presenter" not in coding_ui
     assert "build_agent_screen_surface_workflow_ports" in agent_application
     assert "build_agent_screen_surface_workflow_ports" in agent_surfaces
-    assert "build_standard_agent_screen_surface_workflow_ports" in coding_surfaces
+    assert "class ScreenSurfaceManager(AgentScreenSurfaceWorkflow)" in coding_surfaces
     for duplicate in (
         "snapshot_conversation_command_catalog",
         "format_available_session_models",
@@ -1649,7 +1658,9 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
     assert "runtime_settings=runtime_settings" in coding_source
     assert "record_package_source_policy_denial" in package_diagnostics_source
     assert "record_package_source_policy_denial" in package_lifecycle_source
-    assert "record_cli_package_source_denial" in coding_source
+    assert "AgentCliStatePreparationPorts.standard(" in coding_source
+    assert "on_policy_denied=record_cli_package_source_denial" in application_source
+    assert "record_cli_package_source_denial" not in coding_source
     assert "_record_package_policy_diagnostic" not in coding_source
     assert "run_keyword_cli_turns" in agent_host_source
     assert "CliOperationSequence" not in coding_source
@@ -3009,9 +3020,11 @@ def test_context_compaction_and_journal_mechanics_use_harness_owners() -> None:
             "loushang.harness.journal.journal_file_lock",
         },
         Path('src/loushang/coding/session/manager.py'): {
-            "loushang.harness.transcript.AgentTranscriptLifecycle",
             "loushang.harness.transcript.AgentTranscriptSessionFactory",
             "loushang.harness.transcript.ProductTranscriptSession",
+        },
+        Path("src/loushang/harness/transcript/runtime_profile.py"): {
+            "loushang.harness.transcript.lifecycle.AgentTranscriptLifecycle",
         },
         Path("src/loushang/harnesswork/event_log.py"): {
             "loushang.harness.journal.FunctionalJournalRecordCodec",
@@ -3158,13 +3171,17 @@ def test_harness_agent_transcript_lifecycle_is_documented_and_adopted() -> None:
         imported.startswith("loushang.coding") for imported in lifecycle_imports
     )
 
-    session_manager_imports = set(
-        _absolute_imports(Path('src/loushang/coding/session/manager.py'))
+    runtime_profile_imports = set(
+        _absolute_imports(Path("src/loushang/harness/transcript/runtime_profile.py"))
     )
     assert (
-        "loushang.harness.transcript.AgentTranscriptLifecycle"
-        in session_manager_imports
+        "loushang.harness.transcript.lifecycle.AgentTranscriptLifecycle"
+        in runtime_profile_imports
     )
+    session_manager_source = Path("src/loushang/coding/session/manager.py").read_text(
+        encoding="utf-8"
+    )
+    assert "CODING_TRANSCRIPT_RUNTIME.create_session_factory(" in session_manager_source
 
 
 def test_harness_agent_transcript_session_factory_is_documented_and_adopted() -> None:
@@ -3674,8 +3691,7 @@ def test_harness_split_internal_owners_have_one_way_dependencies() -> None:
     assert "class _ResourceDiscoveries:" in pipeline_text
     assert "def _discover_snapshot(request: _ResourceDiscoveryRequest)" in pipeline_text
     assert "class _ResourceDiscoveryRequest:" not in loader_text
-    assert "discovery = _discover_snapshot(request)" in loader_text
-    assert "snapshot = discovery.snapshot" in loader_text
+    assert "snapshot = _discover_snapshot(request)" in loader_text
     assert "def _discover_context_descriptors" not in (
         resource_root / "_loader_discovery.py"
     ).read_text(encoding="utf-8")
@@ -5981,7 +5997,7 @@ def test_coding_agent_product_construction_uses_shared_binding() -> None:
     imports = set(_absolute_imports(coding_path))
 
     assert "loushang.harness.session.AgentProductConstructionBinding" in imports
-    assert "loushang.harness.session.build_standard_agent_session_result" in imports
+    assert "loushang.harness.session.bootstrap_services.construct_standard_agent_session_result" in imports
     assert (
         "loushang.harness.session.create_standard_agent_bootstrap_services" in imports
     )
@@ -6085,12 +6101,12 @@ def _find_forbidden_imports(boundary: ImportBoundary) -> list[str]:
 
 
 def _absolute_imports(path: Path) -> list[str]:
-    source = path.read_text(encoding="utf-8")
-    return list(_absolute_import_facts(path.as_posix(), source))
+    imports, _ = _import_facts(path.as_posix(), path.read_text(encoding="utf-8"))
+    return list(imports)
 
 
 @lru_cache(maxsize=4096)
-def _absolute_import_facts(filename: str, source: str) -> tuple[str, ...]:
+def _import_facts(filename: str, source: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     path = Path(filename)
     tree = ast.parse(source, filename=filename)
     imports: list[str] = []
@@ -6099,7 +6115,7 @@ def _absolute_import_facts(filename: str, source: str) -> tuple[str, ...]:
             imports.extend(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             imports.extend(_import_from_targets(path, node))
-    return tuple(imports)
+    return tuple(imports), _lazy_export_modules(tree)
 
 
 def _harness_internal_dependency_graph(root: Path) -> dict[str, set[str]]:
@@ -6110,11 +6126,8 @@ def _harness_internal_dependency_graph(root: Path) -> dict[str, set[str]]:
         if len(relative.parts) == 1:
             source = path.stem
         graph.setdefault(source, set())
-        imported_modules = [
-            *_absolute_imports(path),
-            *_lazy_export_modules(path),
-        ]
-        for imported in imported_modules:
+        imports, lazy_exports = _import_facts(path.as_posix(), path.read_text(encoding="utf-8"))
+        for imported in (*imports, *lazy_exports):
             prefix = "loushang.harness."
             if not imported.startswith(prefix):
                 continue
@@ -6144,8 +6157,7 @@ def _package_dependency_graph(
     return graph
 
 
-def _lazy_export_modules(path: Path) -> list[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.as_posix())
+def _lazy_export_modules(tree: ast.Module) -> tuple[str, ...]:
     modules: list[str] = []
     for node in tree.body:
         value: ast.expr | None = None
@@ -6169,7 +6181,7 @@ def _lazy_export_modules(path: Path) -> list[str]:
             and isinstance(item.value, str)
             and item.value.startswith("loushang.harness.")
         )
-    return modules
+    return tuple(modules)
 
 
 def _strongly_connected_components(

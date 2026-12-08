@@ -17,6 +17,7 @@ from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harness.session import response_proof as _proof
 from loushang.harness.session.call_allowance import (
     ModelCallAllowance,
+    bind_conforming_stream,
     conforming_default_stream,
 )
 from loushang.harness.session.response_proof import ResponseBoundary
@@ -75,6 +76,14 @@ class PlanningModelAllowance(ModelCallAllowance):
     _work_limits: Mapping[str, int]
     _work_retry_attempts: int | None
     _work_error_type: type[Exception]
+    _read_standard_stream: Callable[[], Callable]
+
+    def __init__(self, *, total_limit: int | None = None, max_output_tokens: int | None = None) -> None:
+        self._initialize(
+            bind_conforming_stream(self._read_standard_stream),
+            total_limit=total_limit,
+            max_output_tokens=max_output_tokens,
+        )
 
     @classmethod
     def from_stream(cls, delegate, *, total_limit=None, max_output_tokens=None, checkpoint=None):

@@ -6,8 +6,6 @@ child lease. A failed release closes the gate and leaves a conservative debt.
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,
 )
@@ -27,7 +25,7 @@ class CodingWorkerStartGateError(WorkerOperationError):
     pass
 
 
-class CodingProductWorkerStartGate(PosixProductWorkerStartGate):
+class CodingProductWorkerStartGate(PosixProductWorkerStartGate[CodingWorkerProductReceiptOwner]):
     """Single-use Product-held write authority for an exact gated H6 child."""
 
     _error_type = CodingWorkerStartGateError
@@ -44,7 +42,7 @@ class CodingProductWorkerStartGate(PosixProductWorkerStartGate):
         worker_request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> None:
-        self._initialize(
+        super().__init__(
             receipt_owner=receipt_owner,
             receipt=receipt,
             worker_request=worker_request,
@@ -53,7 +51,7 @@ class CodingProductWorkerStartGate(PosixProductWorkerStartGate):
 
     @property
     def receipt_owner(self) -> CodingWorkerProductReceiptOwner:
-        return cast(CodingWorkerProductReceiptOwner, self._receipt_owner)
+        return super().receipt_owner
 
 
 __all__ = ["CodingProductWorkerStartGate", "CodingWorkerStartGateError"]

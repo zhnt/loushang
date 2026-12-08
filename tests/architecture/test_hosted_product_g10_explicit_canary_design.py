@@ -72,7 +72,7 @@ def test_g10_has_explicit_command_control_and_dependency_boundaries() -> None:
         "loushang.coding.cli.apphost",
         'loushang.coding.hosted.canary',
         'loushang.coding.hosted._canary_control',
-        'loushang.coding.hosted._canary_child',
+        'loushang.harness._worker_probe_child',
         "AppHost core -/-> Coding / Harness / Hosting / AppServer / AppService",
         "Hosting -/-> Coding / AppHost / Harness / AppServer / AppService",
         "Harness journal -/-> Coding / AppHost / Hosting",

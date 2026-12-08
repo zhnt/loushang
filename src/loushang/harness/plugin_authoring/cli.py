@@ -10,10 +10,10 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Protocol
 
-from loushang.harness.resources.packages._wheel_archive import write_new_wheel
+from loushang.harness.resources.packages._wheel_archive import AuthoredWheel
 
 from .input_capture import OPENED_DOCUMENT, VISIBLE_FILE, capture_authoring_input
-from .resource_item import AuthoredResourceWheelProfile
+from .resource_item import AuthoredResourceWheelProfile, author_resource_build_entry
 
 
 class _SourceScaffold(Protocol):
@@ -64,7 +64,7 @@ class DataWheelAuthorCli:
         for profile in self.profiles:
             kind = profile.kind
             build = commands.add_parser(
-                f"build-{self.product_id}-{kind}", help=profile.build_help,
+                author_resource_build_entry(self.product_id, kind), help=profile.build_help,
                 description=profile.description,
             )
             build.add_argument(f"{kind}_file", help=profile.source_help)
@@ -189,7 +189,7 @@ def run_worker_wheel_command(
     args: Namespace,
     *,
     default_tag: Callable[[str], str],
-    prepare: Callable[..., tuple[str, bytes]],
+    prepare: Callable[..., AuthoredWheel],
     profile_id: str,
 ) -> int:
     source = Path(args.executable_file)
@@ -201,17 +201,17 @@ def run_worker_wheel_command(
             changed_during_read="Worker executable source changed during read",
         )
         tag = args.wheel_tag or default_tag(args.native_platform)
-        filename, artifact = prepare(
+        artifact = prepare(
             plugin_id=args.plugin_id, version=args.version,
             contribution_id=args.contribution_id, owner_id=args.owner_id,
             native_platform=args.native_platform,
             wheel_tag=tag,
             executable=executable, dependencies=tuple(args.dependency),
         )
-        wheel = write_new_wheel(Path(args.output_dir), filename, artifact)
+        wheel = artifact.write(args.output_dir)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    return _print_report(_wheel_report(wheel, artifact=artifact, profile_id=profile_id))
+    return _print_report(_wheel_report(wheel, artifact=artifact.content, profile_id=profile_id))
 
 
 def _unchecked_product_facts() -> dict[str, object]:

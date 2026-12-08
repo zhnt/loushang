@@ -37,8 +37,6 @@ from loushang.harnesstui.conversation.host import (
     run_action_host_conversation_screen,
 )
 from loushang.harnesstui.conversation.intents import PromptIntent
-from loushang.harnesstui.conversation.run_context import StableEmit
-from loushang.harnesstui.conversation.startup import ConversationStartupView
 from loushang.tui.launch import TuiLaunchProfile, run_tui_launch_shell
 
 log = get_log(__name__).bind(component="CodingUiMode")
@@ -60,27 +58,17 @@ async def run_coding_tui(
         stdin=stdin,
         stdout=stdout,
         stderr=stderr,
-        profile=TuiLaunchProfile(
+        profile=TuiLaunchProfile.bind(
             run_screen=partial(
                 _run_screen_interactive_tui,
-                runtime=runtime,
-                session=session,
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                verbose=verbose,
                 screen_run_profile=screen_run_profile,
                 startup_app=startup_app,
                 prepared_screen_runner=prepared_screen_runner,
             ),
-            run_plain=partial(
-                _run_plain_tui,
-                runtime=runtime,
-                session=session,
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                verbose=verbose,
+            run_plain=_run_plain_tui,
+            options=dict(
+                runtime=runtime, session=session, stdin=stdin, stdout=stdout,
+                stderr=stderr, verbose=verbose,
             ),
             error_prefix="■ Error: ",
         ),
@@ -210,30 +198,24 @@ async def _run_plain_tui(
     from loushang.coding.ui.plain_app import build_plain_coding_tui_app
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr, verbose=verbose)
-    def build_app(snapshot: ConversationStartupView, event_renderer: Any, emit: StableEmit):
-        return build_plain_coding_tui_app(
-            runtime=runtime,
-            session=session,
-            renderer=renderer,
-            event_renderer=event_renderer,
-            stderr=stderr,
-            verbose=verbose,
-            cwd=snapshot.cwd,
-            emit=emit,
-            trace=_trace,
-            now=time.monotonic,
-            enable_debug=observability_runtime.enable_session_debug,
-            disable_debug=observability_runtime.disable_session_debug,
-        )
-
-    binding = await AgentPlainConversationApplicationBinding.prepare_startup(
+    return await AgentPlainConversationApplicationBinding.run_startup(
         session=session,
         renderer=renderer,
         load_startup=partial(load_coding_tui_startup_view, runtime=runtime, session=session),
-        build_app=build_app,
+        build_app=partial(
+            build_plain_coding_tui_app,
+            runtime=runtime,
+            session=session,
+            renderer=renderer,
+            stderr=stderr,
+            verbose=verbose,
+            enable_debug=observability_runtime.enable_session_debug,
+            disable_debug=observability_runtime.disable_session_debug,
+        ),
         trace=_trace,
+        stdin=stdin,
+        stdout=stdout,
     )
-    return await binding.run(stdin=stdin, stdout=stdout)
 
 
 def _trace(name: str, **data: Any) -> None:
@@ -241,11 +223,7 @@ def _trace(name: str, **data: Any) -> None:
 
 
 async def _load_screen_completion(session: object, cwd: str) -> object:
-    return await _load_completion_provider(session, base_path=Path(cwd))
-
-
-async def _load_completion_provider(session: Any, *, base_path: Path | None) -> Any:
     return await AgentScreenSessionBinding.load_completion(
-        session, base_path=base_path, load=coding_inline_completion_provider,
+        session, base_path=Path(cwd), load=coding_inline_completion_provider,
         report=partial(_report_rebind_problem, "completion_provider_failed"),
     )

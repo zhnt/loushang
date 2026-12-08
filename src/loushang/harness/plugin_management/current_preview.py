@@ -1020,6 +1020,13 @@ def _fallback_native_row(name: str, kind: str, source_class: str, scope: str) ->
     }
 
 
+class _NativeFallbackAuthorityError(RuntimeError):
+    """A declared root changed identity or crossed its path boundary."""
+
+
+_NativeFallbackAuthorityError.__module__ = "loushang.coding.plugin_local_discovery"
+
+
 read_local_native_fallback_metadata = partial(
     _discover_native_fallback_metadata,
     name_pattern=re.compile(r"[a-z][a-z0-9-]{0,127}\Z"),
@@ -1045,14 +1052,12 @@ def discover_local_plugins(
     resolve_layout: Callable[[Path], _LocalDiscoveryLayoutT],
     fenced_product_exists: Callable[[_LocalDiscoveryLayoutT], bool],
     open_preview_owner: _OpenDiscoveryPreviewOwner[_LocalDiscoveryLayoutT],
-    legacy_kinds: Mapping[str, str],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     catalog_admission_error: type[RuntimeError],
-    fallback_authority_error: type[RuntimeError],
 ) -> dict[str, object]:
     """Join scoped Product, Catalog and native fallback evidence before projection."""
     if kind not in {"all", "plugin", "skill", "prompt", "theme"}:
@@ -1078,7 +1083,6 @@ def discover_local_plugins(
                     open_owner=lambda: open_preview_owner(
                         client.layout, workspace_guard=client.assert_workspace_current,
                     ),
-                    legacy_kinds=legacy_kinds,
                     artifact_kinds=artifact_kinds,
                     validate_artifact=validate_artifact,
                 ),
@@ -1110,9 +1114,9 @@ def discover_local_plugins(
         if receipt is not None:
             try:
                 rows, diagnostics = read_local_native_fallback_metadata(
-                    receipt, max_rows=max_rows, authority_error=fallback_authority_error,
+                    receipt, max_rows=max_rows, authority_error=_NativeFallbackAuthorityError,
                 )
-            except fallback_authority_error:
+            except _NativeFallbackAuthorityError:
                 return blocked_local_plugin_discovery(product_id, "local_discovery_catalog_authority_invalid")
             discovery.rows.extend(rows)
             discovery.diagnostics.update(diagnostics)
@@ -1131,7 +1135,6 @@ def read_fenced_inert_data_kinds(
     revisions: Mapping[str, PluginPackageRevisionRefV1],
     *,
     open_owner: Callable[[], AbstractContextManager[_PreviewOwner]],
-    legacy_kinds: Mapping[str, str],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
@@ -1140,7 +1143,7 @@ def read_fenced_inert_data_kinds(
         return {}, {}, {}
     with open_owner() as owner:
         result = read_inert_data_kinds(
-            owner.policy.bindings, revisions, legacy_kinds=legacy_kinds,
+            owner.policy.bindings, revisions,
             artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
         )
         owner.epoch_runtime.assert_current()
@@ -1151,11 +1154,15 @@ def read_inert_data_kinds(
     bindings: Sequence[PackageProductLocalWheelBindingV1],
     revisions: Mapping[str, PluginPackageRevisionRefV1],
     *,
-    legacy_kinds: Mapping[str, str],
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
     """Classify exact Product-bound data bytes regardless of enablement."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+        LOCAL_DATA_WHEEL_TRUST_CLASS,
+    )
+
     kinds: dict[str, tuple[str, ...]] = {}
     diagnostics: dict[str, str] = {}
     evidence: dict[str, str] = {}
@@ -1171,12 +1178,12 @@ def read_inert_data_kinds(
             diagnostics[plugin_id] = "local_discovery_binding_unavailable"
             continue
         binding = matches[0]
-        legacy_kind = legacy_kinds.get(binding.source_trust_class or "")
+        legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
         if legacy_kind is not None:
             kinds[plugin_id] = (legacy_kind,)
             evidence[plugin_id] = "product_binding"
             continue
-        if binding.source_trust_class != "local-data-only":
+        if binding.source_trust_class != LOCAL_DATA_WHEEL_TRUST_CLASS:
             continue
         report = validate_artifact(binding.source_identity)
         if (

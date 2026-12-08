@@ -19,6 +19,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
 from .input_capture import VISIBLE_REVISION, capture_authoring_input
 from .resource_item import (
     ResourceItemDeclarationPayload,
+    data_wheel_required_files,
     read_data_wheel_resource_declaration,
 )
 
@@ -104,11 +105,8 @@ def _check_data_profile(
     *, supported_kinds: frozenset[str], error: str,
 ) -> tuple[str, str]:
     root = plugin_id
-    fixed = {f"{root}/plugin.json", f"{root}/declarations/resources.json"}
-    metadata = {
-        f"{root}-{version}.dist-info/{name}" for name in ("WHEEL", "METADATA", "RECORD")
-    }
-    if not fixed | metadata <= files.keys() or len(files) != 6:
+    fixed = data_wheel_required_files(root, version)
+    if not fixed <= files.keys() or len(files) != 6:
         raise _ProfileRefusal(error)
 
     def reject() -> NoReturn:
@@ -128,7 +126,7 @@ def _check_data_profile(
         not payload.locator.startswith("skills/") or len(payload.locator.split("/")) != 2
     ):
         reject()
-    expected_body = payload.require_data_wheel_body(root, files.keys() - fixed - metadata, reject=reject)
+    expected_body = payload.require_data_wheel_body(root, files.keys() - fixed, reject=reject)
     files[expected_body].decode("utf-8")
     return kind, reservation.contribution_id
 

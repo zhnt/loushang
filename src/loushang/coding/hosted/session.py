@@ -4,52 +4,40 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
-from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
-    _HostedWritableSessionInputs,
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
-    _HostedHistoryDisplay,
     _HostedLivePresentation,
+)
+from loushang.apphost.integrations._session_projection import (
+    CodingHostedHistoryBindingV1 as CodingHostedHistoryBindingV1,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.session_control import CodingExecutionWorkV1
+from loushang.apphost.integrations.user_choice import ASK_USER, HostedUserChoice
 from loushang.appserver.protocol import SessionIdentityV1
-from loushang.coding.composition.bootstrap import (
-    BootstrapServices,
-    _acquire_ordinary_coding_session_factory,
-    _CodingResumeBootstrapAdmission,
-)
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
 )
-from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
+    _Record,
 )
 from loushang.coding.hosted.session_goal import HostedSessionGoal
-from loushang.coding.hosted.user_choice import (
-    ASK_USER,
-    HostedUserChoice,
-    pending_choice_from_transcript,
-)
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import (
@@ -58,9 +46,6 @@ from loushang.harness.approval import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
-from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[
     [SessionManager], PackageProductRuntimeFactoryPort
@@ -68,31 +53,6 @@ CodingHostedProductRuntimeFactoryForSession = Callable[
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-
-
-class CodingHostedHistoryBindingV1(
-    _HostedHistoryDisplay[CodingResumeHistoryPreview, CodingHostedSnapshotProjectionV1]
-):
-    """Detached historical display with no Writer or execution control.
-
-    The catalog admits identity and the source revision before constructing this
-    binding. AppService still owns caller read authorization. A display snapshot
-    cannot be promoted into a current runtime or used as activation evidence.
-    """
-
-    _history_closed_message = "coding_hosted_session_closed"
-
-    def __init__(
-        self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
-    ) -> None:
-        super().__init__(
-            identity, history,
-            product_id="coding", history_type=CodingResumeHistoryPreview,
-            unavailable=CodingHostedCatalogError,
-            snapshot_type=CodingHostedSnapshotProjectionV1,
-            read_pending_choice=pending_choice_from_transcript,
-        )
-
 
 
 class CodingRealHostedSessionV1(
@@ -127,85 +87,33 @@ class CodingRealHostedSessionV1(
             resource_transcript=lambda current: current._coding_session_manager,
         )
 
-class CodingRealHostedSessionFactoryV1:
+
+def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
+    from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+
+    return CodingDeferredHostedSessionV1
+
+
+class CodingRealHostedSessionFactoryV1(
+    HostedCandidateConstruction[
+        CodingHostedScopeV1, CodingHostedWorkspace, SessionManager, _Record,
+        CodingHostedHistoryBindingV1, CodingHostedResumeSourceV1,
+        "CodingDeferredHostedSessionV1", AgentSession, CodingRealHostedSessionV1,
+    ],
+):
     """Trusted outer configuration; no remote module, model or factory names."""
 
-    def __init__(
-        self,
-        *,
-        services_factory: Callable[[Path | None], BootstrapServices],
-        workspace_environment: Callable[[CodingHostedScopeV1], CodingHostedWorkspace] | None = None,
-        model: Model | ModelSelection | None = None,
-        stream_fn: StreamFn | None = None,
-        tools: list[ToolDefinition] | None = None,
-        session_tool_policy: PolicyEvaluator | None = None,
-        session_active_tools: list[str] | None = None,
-        session_allowed_tools: list[str] | None = None,
-        session_system_prompt: str | None = None,
-        output_capture_factory: ExecCaptureFactory | None = None,
-        package_product_runtime_factory_for_session: (
-            CodingHostedProductRuntimeFactoryForSession | None
-        ) = None,
-    ) -> None:
-        self._session_system_prompt = session_system_prompt
-        self._construction = HostedCandidateConstruction(
-            CodingHostedCatalogError,
-            lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
-            choice_tool=ASK_USER,
-            active_tools=session_active_tools,
-            allowed_tools=session_allowed_tools,
-            tool_policy=session_tool_policy,
-            tools=tools,
-            model=model,
-            services_factory=services_factory,
-            workspace_environment=workspace_environment,
-            runtime_factory=package_product_runtime_factory_for_session,
-            stream_fn=stream_fn,
-            output_capture_factory=output_capture_factory,
-        )
-        self._bind_resume = partial(self._construction.bind_resume, self._load_resume_binding)
-
-    async def close(self) -> None:
-        self._construction.close()
-
-    async def create_session(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        opaque_session_binding: object,
-    ) -> (
-        CodingRealHostedSessionV1
-        | CodingHostedHistoryBindingV1
-        | CodingDeferredHostedSessionV1
-    ):
-        return await self._construction.open(
-            opaque_session_binding, binding_key,
-            writable_type=CodingHostedCandidateBindingV1,
-            history_type=CodingHostedHistoryCandidateBindingV1,
-            default_runtime_factory=self._construction.runtime_selection.factory_for_session,
-            acquire_runtime_factory=_acquire_ordinary_coding_session_factory,
-            construct_ordinary=_CodingResumeBootstrapAdmission.construct_ordinary,
-            build_resume=self._bind_resume, build_writable=self._build_writable,
-            project_writable=CodingRealHostedSessionV1,
-        )
-
-    @staticmethod
-    def _load_resume_binding() -> type[CodingDeferredHostedSessionV1]:
-        from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
-
-        return CodingDeferredHostedSessionV1
-
-    def _build_writable(
-        self, opened: _HostedWritableSessionInputs[SessionManager],
-    ) -> AgentSession:
-        return create_agent_session(
-            **opened,
-            stream_fn=self._construction.stream_fn,
-            active_tool_names=self._construction.active_tools,
-            system_prompt=self._session_system_prompt,
-            output_capture_factory=self._construction.output_capture_factory,
-            composition_set=resolve_coding_composition_set(),
-        )
+    _error = CodingHostedCatalogError
+    _make_runtime_selection = staticmethod(
+        lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
+    )
+    _writable_type = CodingHostedCandidateBindingV1
+    _history_type = CodingHostedHistoryCandidateBindingV1
+    _require_writer = staticmethod(SessionManager.require_no_unsettled_resume_activation)
+    _load_resume_binding = staticmethod(_load_resume_binding)
+    _build_writable = staticmethod(lambda **opened: create_agent_session(**opened))
+    _project_writable = CodingRealHostedSessionV1
+    _choice_tool = ASK_USER
 
 
 __all__ = [

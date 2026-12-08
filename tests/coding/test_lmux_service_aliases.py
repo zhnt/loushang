@@ -71,6 +71,10 @@ def test_first_lookup_miss_reconciles_only_same_service_winner(managed_cli, tmp_
     from io import StringIO
 
     from loushang.apphost.managed._files import ManagedStorageError
+    from loushang.apphost.managed.command_line import (
+        build_managed_mux_parser,
+        parse_managed_mux_arguments,
+    )
     from loushang.apphost.managed.contracts import ManagedServiceKeyV1
     from loushang.apphost.managed.defaults import resolve_managed_defaults
     from loushang.apphost.managed.registry import ManagedRegistryV1
@@ -93,7 +97,10 @@ def test_first_lookup_miss_reconciles_only_same_service_winner(managed_cli, tmp_
     monkeypatch.setattr(module.ManagedMuxCommand, "_prepare_starter", lambda owner, service: starts.append(service))
     command = module.ManagedMuxCommand(resolve_managed_defaults(), dict(os.environ), stdin=StringIO(), stdout=StringIO())
     try:
-        args = lmux._parser().parse_args(["server", "start", "--name", "build"])
+        args = parse_managed_mux_arguments(
+            build_managed_mux_parser(program="lmux", description="Managed workspace muxes"),
+            ["server", "start", "--name", "build"], stdin=command.stdin, stdout=command.stdout,
+        )
         if same_service:
             assert command.prepare(args)
             assert command.alias_reservation == winners[0]

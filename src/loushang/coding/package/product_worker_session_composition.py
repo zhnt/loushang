@@ -8,69 +8,34 @@ already exist; their exact facts are rejoined before a Session may prepare.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from functools import partial
 
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority,
-)
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
-from loushang.harness.capabilities.provider_selection import (
-    ResolvedCapabilityProviderSet,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-)
 from loushang.harness.session._worker_provider import (
     CodingWorkerResumeSettlementBinding,
-    _prepare_worker_session_inputs,
-)
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
+    WorkerSessionInputPreparation,
 )
 from loushang.harness.session.product_composition_assembly import (
     _WorkerOrdinarySessionBindingMethods,
     _WorkerSessionComposition,
 )
-from loushang.harness.worker.capability_query import (
-    CapabilityQueryWorkerAdapter,
-    CapabilityWorkerAdmissionV1,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
-    coding_worker_query_capability_provider,
     prepare_coding_selected_worker_provider_candidate,
 )
-from .product_worker_provider_host import (
-    CodingPreparedWorkerProvider,
-    prepare_coding_worker_provider_binding,
-)
-from .product_worker_query_consumer import (
-    CODING_WORKER_QUERY_DEFINITION,
-    CODING_WORKER_QUERY_REQUIREMENT,
-    coding_worker_query_owner_authority,
-)
-from .product_worker_receipt import CodingWorkerProductReceiptOwner
-from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from .product_worker_provider_host import CodingPreparedWorkerProvider
+from .product_worker_query_consumer import _CODING_WORKER_QUERY_PROFILE
 
 
 class CodingWorkerSessionCompositionError(WorkerOperationError):
     pass
 
 
-_WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
+_WORKER_SESSION_COMPOSITION = _WorkerSessionComposition.for_symbol_query(
+    _CODING_WORKER_QUERY_PROFILE,
     product_id="coding",
-    worker_requirement=CODING_WORKER_QUERY_REQUIREMENT,
-    worker_definition=CODING_WORKER_QUERY_DEFINITION,
-    make_provider=coding_worker_query_capability_provider,
-    make_provider_owner=coding_worker_query_owner_authority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
     error_type=CodingWorkerSessionCompositionError,
     error_prefix="coding_worker",
@@ -79,56 +44,16 @@ _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
 )
 
 
-_PREPARE_WORKER_SESSION_INPUTS = partial(
-    _prepare_worker_session_inputs,
+_WORKER_SESSION_INPUT_PREPARATION = WorkerSessionInputPreparation(
     worker_composition=_WORKER_SESSION_COMPOSITION,
-    prepare_binding=prepare_coding_worker_provider_binding,
+    provider_type=CodingPreparedWorkerProvider,
+    base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
     invalid_inputs_message="Coding Worker Session composition inputs are invalid",
     receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
+    bind_authority=CodingProductWorkerCapabilityAuthority._bind_query_authority,
 )
-
-
-def prepare_coding_product_worker_session_inputs(
-    *,
-    resolved_providers: ResolvedCapabilityProviderSet,
-    provider_owner: CapabilityProviderOwnerAuthority,
-    receipt_owner: (
-        CodingWorkerProductReceiptOwner | CodingWindowsWorkerProductReceiptOwner
-    ),
-    receipt: ProductWorkerActivationReceiptV1,
-    capability_authority: CodingProductWorkerCapabilityAuthority | None,
-    adapter: CapabilityQueryWorkerAdapter | None,
-    worker_admission: CapabilityWorkerAdmissionV1,
-    evaluated_at: int,
-    clock: Callable[[], int],
-    release_attempt: Callable[[], Awaitable[None]] | None,
-    base_policy_binding: CodingWorkerBaseCompositionPolicyBinding | None = None,
-    deferred_prepare: (
-        Callable[[int], Awaitable[CodingPreparedWorkerProvider]] | None
-    ) = None,
-) -> SessionCapabilityCompositionInputs:
-    """Compile one explicit, current Worker into a Session graph input.
-
-    The Product-selected receipt is reread here and again by the Worker Host at
-    graph preparation. The returned callback owns no activation authority of
-    its own; its prepared attempt is released on graph abort or disposal.
-    """
-
-    return _PREPARE_WORKER_SESSION_INPUTS(
-        resolved_providers=resolved_providers,
-        provider_owner=provider_owner,
-        receipt_owner=receipt_owner,
-        receipt=receipt,
-        capability_authority=capability_authority,
-        adapter=adapter,
-        worker_admission=worker_admission,
-        evaluated_at=evaluated_at,
-        clock=clock,
-        release_attempt=release_attempt,
-        base_policy_binding=base_policy_binding,
-        deferred_prepare=deferred_prepare,
-    )
+prepare_coding_product_worker_session_inputs = _WORKER_SESSION_INPUT_PREPARATION.prepare
 
 
 compose_coding_product_worker_with_ordinary_session = (
@@ -145,11 +70,6 @@ validate_coding_product_worker_ordinary_session_inputs = (
 class CodingProductWorkerOrdinarySessionBinding(_WorkerOrdinarySessionBindingMethods):
     """Exact ordinary and Worker graph facts accepted by one Coding Session."""
 
-    ordinary: SessionCapabilityCompositionInputs
-    combined: SessionCapabilityCompositionInputs
-    workspace_binding: CapabilityBundleProviderBinding
-    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None = None
-    activation_receipt: ProductWorkerActivationReceiptV1 | None = None
     resume_settlement: CodingWorkerResumeSettlementBinding | None = None
 
     _composition = _WORKER_SESSION_COMPOSITION

@@ -215,9 +215,6 @@ class ResourceLoader:
         self._catalog_inputs_pending = False
         self._catalog_authority_selected = False
         self._legacy_authority_selected = False
-        self._initial_resource_catalog_input_receipt: (
-            ResourceCatalogInputReceipt | None
-        ) = None
         self._catalog_plugin_package_inputs: tuple[CatalogPluginPackageInput, ...] = ()
         self._catalog_preview_tasks: CatalogPreviewTaskScope | None = None
         self._package_mounts = _package_mounts_from_legacy_roots(
@@ -284,7 +281,6 @@ class ResourceLoader:
         self._skill_workspace_boundary = (
             boundary.resolve() if boundary is not None else None
         )
-        self._initial_resource_catalog_input_receipt = None
 
     def configure_skill_discovery(self, max_depth: int | None) -> None:
         self._configured_skill_policy = (
@@ -292,7 +288,6 @@ class ResourceLoader:
             if max_depth is None
             else SkillDiscoveryPolicy(max_depth=max_depth)
         )
-        self._initial_resource_catalog_input_receipt = None
 
     def set_package_roots(
         self,
@@ -314,7 +309,6 @@ class ResourceLoader:
         *,
         catalog_plugin_package_inputs: Sequence[CatalogPluginPackageInput] = (),
     ) -> None:
-        self._initial_resource_catalog_input_receipt = None
         next_mounts = tuple(mounts)
         _verify_package_mounts(next_mounts)
         next_plugin_inputs = tuple(catalog_plugin_package_inputs)
@@ -342,7 +336,6 @@ class ResourceLoader:
         *,
         explicit_roots: Collection[str | Path] | None = None,
     ) -> None:
-        self._initial_resource_catalog_input_receipt = None
         self._user_resource_roots = _normalize_user_resource_roots(user_resource_roots)
         self._explicit_user_resource_roots = set(
             _normalize_user_resource_roots(
@@ -351,7 +344,6 @@ class ResourceLoader:
         )
 
     def set_workspace_root(self, workspace_root: str | Path | None) -> None:
-        self._initial_resource_catalog_input_receipt = None
         self._workspace_root = (
             Path(workspace_root).expanduser().resolve(strict=False)
             if workspace_root is not None
@@ -378,7 +370,6 @@ class ResourceLoader:
         append_system_prompt: list[str] | tuple[str, ...] | None = None,
         skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     ) -> None:
-        self._initial_resource_catalog_input_receipt = None
         if skill_discovery_policy is not None:
             self._skill_discovery_override = skill_discovery_policy
         if additional_extension_paths is not None:
@@ -435,7 +426,6 @@ class ResourceLoader:
         # handling a preparation error and reusing this loader.
         self._catalog_authority_selected = True
         self._catalog_inputs_pending = True
-        self._initial_resource_catalog_input_receipt = None
         input_state = self._catalog_input_state()
         receipt = self._compute_catalog_input_receipt(cwd)
         target = Path(cwd)
@@ -768,7 +758,6 @@ class ResourceLoader:
             _ResourceDiscoveryRequest,
         )
 
-        self._initial_resource_catalog_input_receipt = None
         _verify_package_mounts(self._package_mounts)
         target = Path(cwd)
         workspace_root = self._workspace_root or target
@@ -794,15 +783,12 @@ class ResourceLoader:
             built_in_resource_packages=self._built_in_resource_packages,
             context_file_names=self._context_file_names,
             project_resource_root=project_resource_root,
-            catalog_plugin_package_inputs=self._catalog_plugin_package_inputs,
         )
-        discovery = _discover_snapshot(request)
+        snapshot = _discover_snapshot(request)
         _verify_package_mounts(self._package_mounts)
-        snapshot = discovery.snapshot
         self._snapshot = snapshot
         self._catalog_projection = None
         self._catalog_inputs_pending = False
-        self._initial_resource_catalog_input_receipt = discovery.catalog_input_receipt
         self._resolved_system_prompt = _resolve_prompt_input(
             self._system_prompt_source, cwd=Path(cwd)
         )
@@ -857,7 +843,6 @@ class ResourceLoader:
             and not self._catalog_preview_tasks.fence()
         ):
             raise ResourceLoaderCompatibilityError("catalog_preview_settlement_pending")
-        self._initial_resource_catalog_input_receipt = None
         closed: set[int] = set()
         for mount in self._package_mounts:
             handle = mount.revision_handle
@@ -910,19 +895,6 @@ class ResourceLoader:
                 ),
             )
         return self._snapshot
-
-    def _take_initial_resource_catalog_input_receipt(
-        self,
-    ) -> ResourceCatalogInputReceipt:
-        """Transfer the latest exact discovery inputs to one Product adapter."""
-
-        receipt = self._initial_resource_catalog_input_receipt
-        if receipt is None:
-            raise RuntimeError(
-                "No unclaimed initial Resource Catalog input receipt is available"
-            )
-        self._initial_resource_catalog_input_receipt = None
-        return receipt
 
     @property
     def _package_roots(self) -> tuple[Path, ...]:
@@ -1158,11 +1130,6 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         return self._source_loader.preview_catalog_input_receipt(
             cwd, work_probe=work_probe
         )
-
-    def _take_initial_resource_catalog_input_receipt(
-        self,
-    ) -> ResourceCatalogInputReceipt:
-        return self._source_loader._take_initial_resource_catalog_input_receipt()
 
     async def preview_catalog_input_fingerprint(
         self,

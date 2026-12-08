@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
-from loushang.harness.capabilities.contracts import CapabilityRequirement
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleVisibilityError,
@@ -19,6 +18,9 @@ from .capability_query import (
     CapabilityWorkerAdmissionV1,
     CapabilityWorkerFacetGrantV1,
 )
+
+if TYPE_CHECKING:
+    from .facet_owner import WorkerSymbolQueryProfile
 
 FacetProxyState = Literal["staged", "visible", "retired"]
 
@@ -183,30 +185,26 @@ class _WorkerSymbolFacetConsumer:
     """Query one admitted, generation-scoped read-only Worker facet."""
 
     facets: CapabilityFacetSet
-    _query_requirement: ClassVar[CapabilityRequirement]
-    _query_facet_id: ClassVar[str]
-    _query_label: ClassVar[str]
+    _query_profile: ClassVar[WorkerSymbolQueryProfile]
 
     def __post_init__(self) -> None:
-        if self.facets.requirement != self._query_requirement:
-            raise ValueError(f"{self._query_label} Consumer received wrong facets")
+        profile = self._query_profile
+        if self.facets.requirement != profile.requirement:
+            raise ValueError(f"{profile.label} Consumer received wrong facets")
         if not isinstance(
-            self.facets.require(self._query_facet_id),
+            self.facets.require(profile.facet_id),
             CapabilityWorkerReadOnlyFacetProxy,
         ):
-            raise TypeError(f"{self._query_label} requires a Worker facet proxy")
-
-    @staticmethod
-    def _validate_symbol(symbol: str) -> str:
-        raise NotImplementedError
+            raise TypeError(f"{profile.label} requires a Worker facet proxy")
 
     async def query(self, *, symbol: str) -> str:
-        symbol = self._validate_symbol(symbol)
-        facet = self.facets.require(self._query_facet_id)
+        profile = self._query_profile
+        symbol = profile.validate_symbol(symbol)
+        facet = self.facets.require(profile.facet_id)
         assert isinstance(facet, CapabilityWorkerReadOnlyFacetProxy)
         result = await facet.invoke({"symbol": symbol})
         if not isinstance(result, str):
-            raise TypeError(f"{self._query_label} decoder returned wrong type")
+            raise TypeError(f"{profile.label} decoder returned wrong type")
         return result
 
 

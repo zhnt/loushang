@@ -35,7 +35,7 @@ def test_windows_worker_candidate_cli_requires_native_platform(
     if windows_candidate:
         args.append("--windows-candidate")
     args.extend(("recover-crash", "--attempt-id", "a" * 32))
-    with patch.object(cli, "_open_installed_product") as opened:
+    with patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application") as opened:
         assert cli.main(args) == 1
     opened.assert_not_called()
     assert "windows_worker_candidate_platform_closed" in capsys.readouterr().err
@@ -54,7 +54,7 @@ def test_windows_worker_explicit_operator_command_needs_no_candidate_switch(
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
         patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
-        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(cli, "_execute", return_value={"workerSelection": "checked"}) as action,
     ):
         assert (
@@ -72,6 +72,40 @@ def test_windows_worker_explicit_operator_command_needs_no_candidate_switch(
     layout.assert_called_once_with(tmp_path)
     action.assert_called_once()
     assert '"workerSelection": "checked"' in capsys.readouterr().out
+
+
+def test_windows_candidate_capture_uses_source_without_opening_application(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(worker_candidate, "os", SimpleNamespace(name="nt"))
+    bootstrap_type = type(cli._FRESH_BOOTSTRAP)
+    source_catalog_type = type(cli._FRESH_BOOTSTRAP.source_catalogs)
+    wheel = tmp_path / "candidate.whl"
+    binding = SimpleNamespace(to_dict=lambda: {"artifactDigest": "a" * 64})
+    with (
+        patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
+        patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
+        patch.object(bootstrap_type, "open_installed_application") as opened,
+        patch.object(source_catalog_type, "capture_worker", return_value=binding) as capture,
+    ):
+        result = cli.main((
+            "--workspace", str(tmp_path), "candidate-capture", "--wheel", str(wheel),
+            "--contribution-id", "query-provider", "--owner-id", "coding",
+        ))
+
+    assert result == 0
+    layout.assert_called_once_with(tmp_path)
+    opened.assert_not_called()
+    assert capture.call_args.args == (wheel, layout.return_value)
+    admission = capture.call_args.kwargs["admission"]
+    assert admission.native_platform == "windows-amd64"
+    assert admission.contribution_id == "query-provider"
+    assert admission.owner_id == "coding"
+    assert json.loads(capsys.readouterr().out) == {
+        "workerCandidateBinding": {"artifactDigest": "a" * 64},
+        "productAdmission": "not_checked",
+        "productUse": "not_checked",
+    }
 
 
 def test_windows_worker_update_reports_required_opt_in_revocation(
@@ -94,7 +128,7 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
-        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(cli, "CodingWindowsWorkerProductOptInOwner") as opt_in,
         patch.object(PackageLifecycleJournal, "request", return_value=None),
         patch.object(
@@ -143,6 +177,7 @@ def test_windows_worker_release_install_checks_review_before_publishing(
     from loushang.coding.package.product_worker_windows_installed_backend import (
         CodingWindowsWorkerInstalledBackendV1,
     )
+
     from loushang.harness.package_product.product_worker_candidate import (
         NativeWorkerReleaseInput,
     )
@@ -163,7 +198,7 @@ def test_windows_worker_release_install_checks_review_before_publishing(
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
         patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
-        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(NativeWorkerReleaseInput, "read", return_value=wheel) as read,
         patch.object(CodingWindowsWorkerBackendMaterialReviewV1, "_inspect_material", return_value=material) as inspect,
         patch.object(CodingWindowsWorkerInstalledBackendV1, "_install", return_value=native) as install,
@@ -200,7 +235,7 @@ def test_native_windows_worker_operator_accepts_command_without_candidate_switch
     with (
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
         patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
-        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(type(cli._FRESH_BOOTSTRAP), "open_installed_application", return_value=application),
         patch.object(cli, "_execute", return_value={"workerSelection": "checked"}) as action,
     ):
         assert (

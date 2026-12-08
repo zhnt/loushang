@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 from packaging.version import InvalidVersion, Version
@@ -52,6 +53,34 @@ _FACT_KINDS: tuple[PackageClassificationBasisKind, ...] = (
     "existing_plugin_history",
     "independent_non_plugin_authority",
 )
+
+
+LegacyDataResourceKind = Literal["skill", "prompt", "theme"]
+LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND = MappingProxyType({
+    "skill": "legacy-local-reacquired",
+    "prompt": "legacy-local-reacquired-prompt",
+    "theme": "legacy-local-reacquired-theme",
+})
+LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: kind for kind, trust_class in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND.items()
+})
+LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS)
+LOCAL_DATA_WHEEL_TRUST_CLASS = "local-data-only"
+EXTERNAL_DATA_TRUST_CLASSES_ORDERED = (
+    LOCAL_DATA_WHEEL_TRUST_CLASS, *LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+)
+EXTERNAL_DATA_TRUST_CLASSES = frozenset(EXTERNAL_DATA_TRUST_CLASSES_ORDERED)
+LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS = MappingProxyType({
+    trust_class: f"resources.{kind}"
+    for trust_class, kind in LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.items()
+})
+EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.values())
+
+
+def permits_external_data_owner(trust_class: str, owner: str) -> bool:
+    if trust_class == LOCAL_DATA_WHEEL_TRUST_CLASS:
+        return True
+    return LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.get(trust_class) == owner
 
 
 class PackageProductRebindSourceError(RuntimeError):

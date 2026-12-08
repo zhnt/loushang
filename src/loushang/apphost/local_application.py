@@ -14,11 +14,11 @@ from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar, cast
 
+from loushang.appserver.app_tunnel_record import read_app_tunnel_record
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
-    read_app_tunnel_record,
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -27,6 +27,10 @@ from loushang.appservice.continuity_file import JsonFileApplicationContinuitySto
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
 from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
+from loushang.hosting.service_launchd import (
+    LaunchdUserJob,
+    require_stopped_legacy_user_job,
+)
 
 from . import local
 from .application import HostedApplicationError
@@ -46,7 +50,7 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
-    from .integrations._canonical_transcript_catalog import CanonicalTranscriptScope
+    from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
         ManagedChildBootstrapV1,
@@ -418,6 +422,32 @@ def _legacy_foreground_application_root(
     return legacy
 
 
+@dataclass(frozen=True, slots=True)
+class LegacyForegroundApplicationCutover:
+    """Use one legacy deployment identity for start admission and continuity."""
+
+    state_directory: str
+    marker_name: str
+    job_label_prefix: str
+    application_id: str
+
+    def require_stopped(
+        self, home: Path, *, job_factory: Callable[[str], LaunchdUserJob],
+        failure: Callable[[str], Exception],
+    ) -> None:
+        require_stopped_legacy_user_job(
+            home / self.state_directory / self.marker_name,
+            make_label=lambda: self.job_label_prefix + _foreground_service_id(home)[:20],
+            job_factory=job_factory, failure=failure,
+        )
+
+    def application_root(self, home: Path, managed_root: Path) -> Path | None:
+        return _legacy_foreground_application_root(
+            home / self.state_directory, managed_root,
+            application_id=self.application_id, marker_name=self.marker_name,
+        )
+
+
 def _prepare_managed_local_child(
     *,
     product_id: str,
@@ -481,15 +511,17 @@ class _LocalApplicationStartup(_LocalStartup):
     _output_capture_factory: ManagedOutputCaptureFactory | None = None
     _uses_managed_launch = False
     _session_execution = False
+    _launch_type: ClassVar[type[_LocalLaunchFacts]]
+    _invalid_launch: ClassVar[str]
 
     def __init__(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
-        validate_launch: Callable[[_LocalLaunchFacts], None],
         require_budget: Callable[[float], None],
         load_attempt_factory: Callable[[], Callable[..., _ApplicationAttempt]],
         attempt_options: dict[str, object],
     ) -> None:
-        validate_launch(launch)
+        if type(launch) is not self._launch_type:
+            raise TypeError(self._invalid_launch)
         for timeout in (startup_timeout, settlement_timeout):
             require_budget(timeout)
         self._launch = launch
@@ -521,10 +553,12 @@ class _LocalApplicationStartup(_LocalStartup):
 
     def _prepare_session_roots(self) -> None:
         if self._managed_launch is None:
-            self._prepare_explicit_session_roots()
+            from .integrations._foreground_launch import (
+                prepare_foreground_session_roots,
+            )
 
-    def _prepare_explicit_session_roots(self) -> None:
-        raise NotImplementedError
+            application = cast(_ExplicitLocalLaunch, self._launch).application
+            prepare_foreground_session_roots(scope.session_dir for scope in application.scopes)
 
     @property
     def cleanup_pending(self) -> bool:

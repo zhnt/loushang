@@ -2,26 +2,11 @@
 
 from __future__ import annotations
 
-import os as os  # Original module binding for staging fault injection.
 from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
-from typing import ClassVar as ClassVar
 
-from loushang.coding.resume.history import CodingResumeRecentPage
-from loushang.coding.resume.history import (
-    read_coding_resume_header as read_coding_resume_header,
-)
-from loushang.coding.resume.history import (
-    read_coding_resume_recent_page as read_coding_resume_recent_page,
-)
-from loushang.coding.resume.history import (
-    read_coding_resume_snapshot as read_coding_resume_snapshot,
-)
-from loushang.foundation.platform_paths import (
-    resolve_platform_paths as resolve_platform_paths,
-)
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
@@ -30,38 +15,14 @@ from loushang.harness.continuity import (
     ContinuityProviderDescriptor,
     ContinuityTarget,
 )
-from loushang.harness.continuity import (
-    ContinuityHub as ContinuityHub,
-)
-from loushang.harness.continuity._payload_staging import (
-    _PrivateContinuityPayload as _PrivateContinuityPayload,
-)
-from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginGeneration as ContinuityPluginGeneration,
-)
-from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginGenerationAuthority as ContinuityPluginGenerationAuthority,
-)
 from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginInstanceFamilyAuthority,
     ResolvedContinuityPluginSelection,
-)
-from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginLifecycleError as ContinuityPluginLifecycleError,
-)
-from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginPendingCleanup as ContinuityPluginPendingCleanup,
-)
-from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginPublication as ContinuityPluginPublication,
 )
 from loushang.harness.runtime import (
     RuntimeCapabilityImplementation,
     RuntimeProfileLayer,
     RuntimeProfileLayerGrant,
-)
-from loushang.harness.session._coding_continuity_lifetime import (
-    _CONTINUITY_PAYLOAD_STAGING as _CONTINUITY_PAYLOAD_STAGING,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
     CODING_CONTINUITY_IMPLEMENTATION,
@@ -71,6 +32,7 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingContinuityActivationBridge,
     CodingContinuityComposition,
     CodingContinuityRuntimePort,
+    _CodingIndexedSessionContinuity,
     make_coding_continuity_binding,
     supports_coding_continuity_secure_staging,
 )
@@ -78,18 +40,19 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingPreparedSessionOperation as CodingPreparedSessionOperation,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
-    _CodingContinuityBindingReservation as _CodingContinuityBindingReservation,
+    ConflictedContinuityTargetError as ConflictedContinuityTargetError,
 )
-from loushang.harness.session._continuity_index import (
-    _IndexedSessionContinuity,
+from loushang.harness.session._coding_continuity_lifetime import (
+    StaleContinuityTargetError as StaleContinuityTargetError,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    _CodingContinuityBindingReservation as _CodingContinuityBindingReservation,
 )
 
 if TYPE_CHECKING:
     from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
 
 
-_MAX_PREVIEW_CACHE = 256
-_INDEX_REQUIRES_MESSAGES = True
 _INDEX_STATUS_DIAGNOSTICS = {
     "expired": (
         "coding_continuity_snapshot_expired",
@@ -106,30 +69,10 @@ _INDEX_STATUS_DIAGNOSTICS = {
 }
 
 
-class StaleContinuityTargetError(RuntimeError):
-    """Raised when a selected summary no longer matches transcript authority."""
-
-
-class ConflictedContinuityTargetError(RuntimeError):
-    """Raised when one Session identity has different discovered authorities."""
-
-
-class CodingContinuityProvider(_IndexedSessionContinuity):
+class CodingContinuityProvider(_CodingIndexedSessionContinuity):
     """Adapt Agent transcript summaries without leaking Coding UI or Git facts."""
 
-    _provider_id = CODING_CONTINUITY_PROVIDER_ID
-    _domain_id = "coding"
-    _conflicted_target_error = ConflictedContinuityTargetError
-    _product_label = "Coding"
-    _max_preview_cache = _MAX_PREVIEW_CACHE
-    _requires_messages = _INDEX_REQUIRES_MESSAGES
-    _stale_target_error = StaleContinuityTargetError
     _index_status_diagnostics = _INDEX_STATUS_DIAGNOSTICS
-    _preview_history_bytes = 1024 * 1024
-    _preview_recent_type = CodingResumeRecentPage
-    _read_preview_header = staticmethod(lambda path: read_coding_resume_header(path))
-    _read_preview_snapshot = staticmethod(lambda path, *, max_bytes: read_coding_resume_snapshot(path, max_bytes=max_bytes))
-    _read_preview_recent = staticmethod(lambda path: read_coding_resume_recent_page(path))
 
     def __init__(
         self,

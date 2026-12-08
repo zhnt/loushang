@@ -124,6 +124,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/integrations/_continuity_preparation.py"),
         # The existing installed foreground factory binds AppService options.
         Path("src/loushang/apphost/integrations/_foreground_application.py"),
+        # AppHost now provides the inherited Hosted Resume activation entry.
+        Path("src/loushang/coding/hosted/resume.py"),
     }
     assert consumers - optional_shared == {
         Path("src/loushang/apphost/application.py"),
@@ -138,7 +140,6 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/bootstrap.py'),
         Path('src/loushang/coding/hosted/execution.py'),
-        Path('src/loushang/coding/hosted/resume.py'),
         Path("src/loushang/apphost/integrations/_session_commands.py"),
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
         Path('src/loushang/coding/hosted/method.py'),
@@ -183,13 +184,19 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert len(bootstrap_execution_imports) == 1
     # Stage 1A: managed and ordinary bootstrap select one configuration;
     # the original AppService still owns construction of its Registry.
-    request_factory = next(node for node in bootstrap.body
-                           if isinstance(node, ast.FunctionDef)
-                           and node.name == "_coding_foreground_request")
-    request_binding = next(node.value for node in request_factory.body
-                           if isinstance(node, ast.Return))
+    request_binding = next(
+        node.value for node in bootstrap.body
+        if isinstance(node, ast.AnnAssign)
+        and ast.unparse(node.target) == "_INSTALLED_FOREGROUND"
+    )
     assert isinstance(request_binding, ast.Call)
-    assert ast.unparse(request_binding.func) == "_prepare_installed_foreground_request"
+    assert ast.unparse(request_binding.func) == "_InstalledForegroundPreparation"
+    assert any(
+        isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["_coding_foreground_request"]
+        and ast.unparse(node.value) == "_INSTALLED_FOREGROUND.request"
+        for node in bootstrap.body
+    )
     loader_argument = next(item.value for item in request_binding.keywords
                            if item.arg == "load_default_execution")
     loader = next(node for node in bootstrap.body
@@ -200,9 +207,14 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                and ast.unparse(node.value) == "create_coding_execution_service_binding"
                for node in loader.body)
     foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
-    prepare = next(node for node in foreground.body
-                   if isinstance(node, ast.FunctionDef)
-                   and node.name == "_prepare_installed_foreground_request")
+    preparation = next(
+        node for node in foreground.body
+        if isinstance(node, ast.ClassDef) and node.name == "_InstalledForegroundPreparation"
+    )
+    prepare = next(
+        node for node in preparation.body
+        if isinstance(node, ast.FunctionDef) and node.name == "request"
+    )
     factory_calls = [node for node in ast.walk(prepare)
                      if isinstance(node, ast.Call)
                      and ast.unparse(node.func) == "default_execution"]
@@ -215,7 +227,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     request_return = next(node for node in prepare.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
-    assert ast.unparse(request_return.value.func) == "make_request"
+    assert ast.unparse(request_return.value.func) == "self.make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
     assert isinstance(execution, ast.IfExp)
     assert ast.unparse(execution.body) == "execution"
@@ -240,17 +252,9 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                 "CodingHostedSessionV1",
                 "_ExecutionSessionServiceAdapter",
                 "_ForegroundExecutionPublication",
+                "_HostedInteractiveGoalExecution",
             ],
         ),
-        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectControl"]),
-        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectScope"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedGoalInvocation"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedMethodInvocation"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedMethodPrompt"]),
-        ("loushang.apphost.integrations.session_control", ["_require_current_coding_hosted_resume_subject"]),
-        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_subject"]),
-        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_submission_id"]),
-        ("loushang.apphost.integrations.session_product", ["_owns_execution_projection"]),
     ]
     # The foreground owner may select the optional adapter, but only within
     # its explicit execution branch. Default construction must not import it.
@@ -424,10 +428,11 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
     for name, paths in groups.items():
         lines = sum(len(_read(path).splitlines()) for path in paths)
         assert lines <= limits[name], (name, lines, limits[name])
-    # The terminal owner has its own separately tested 1042-line budget;
-    # do not move shell code into this semantic group or hide new files.
+    # Terminal interaction retains its G16 budget. Launch only binds borrowed
+    # ports and standard streams before interaction starts.
     assert {path.name for path in HARNESSTUI_MUX.glob("*.py")} == {
         *(path.name for path in groups["harnesstui-mux"]),
         "shell.py", "terminal.py", "_shell_tasks.py", "_shell_screen.py",
         "session_picker.py", "conversation_binding.py",
+        "launch.py",
     }

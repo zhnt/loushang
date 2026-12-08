@@ -7,20 +7,14 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.harness.plugin_authoring.resource_item import (
-    create_author_resource_source,
+    AuthoredResourceScaffold,
 )
 
 CodingDataKind = Literal["skill", "prompt", "theme"]
 
 @dataclass(frozen=True, slots=True)
-class CodingDataScaffold:
+class CodingDataScaffold(AuthoredResourceScaffold[CodingDataKind]):
     kind: CodingDataKind
-    plugin_id: str
-    version: str
-    resource_name: str
-    source_path: Path
-    build_command: tuple[str, ...]
-    smoke_command: tuple[str, ...]
 
 
 def create_coding_data_scaffold(
@@ -39,40 +33,11 @@ def create_coding_data_scaffold(
 
     if kind not in {"skill", "prompt", "theme"}:
         raise ValueError("Coding data scaffold kind must be skill, prompt, or theme")
-    root, source, resolved_plugin_id, name = create_author_resource_source(
-        destination, plugin_id=plugin_id, resource_name=resource_name, version=version,
+    return CodingDataScaffold.create(
+        destination, kind=kind, plugin_id=plugin_id, resource_name=resource_name, version=version,
         label="Coding data", render=lambda name: _render_source(kind, name),
-    )
-    command = (
-        "loushang-plugin",
-        f"build-coding-{kind}",
-        str(source),
-        "--plugin-id",
-        resolved_plugin_id,
-        "--version",
-        version,
-        "--output-dir",
-        str(root / "dist"),
-    )
-    wheel_path = root / "dist" / f"{resolved_plugin_id}-{version}-py3-none-any.whl"
-    smoke_command = (
-        "loushang-coding-plugin-smoke",
-        str(wheel_path),
-        "--kind",
-        kind,
-        "--plugin-id",
-        resolved_plugin_id,
-        "--resource-name",
-        name,
-    )
-    return CodingDataScaffold(
-        kind=kind,
-        plugin_id=resolved_plugin_id,
-        version=version,
-        resource_name=name,
-        source_path=source,
-        build_command=command,
-        smoke_command=smoke_command,
+        product_id="coding", author_program="loushang-plugin",
+        smoke_program="loushang-coding-plugin-smoke",
     )
 
 

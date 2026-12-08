@@ -14,12 +14,8 @@ from loushang.harness.package_product._coding_worker_installed_native import (
     CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
 from loushang.harness.package_product._posix_worker_journals import (
-    CodingPosixPayloadProgram,
     CodingProductWorkerSupervisorJournal,
-    bind_coding_posix_payload,
-)
-from loushang.harness.package_product._worker_payload_records import (
-    _CODING_PAYLOAD_STORAGE as _STORAGE,  # noqa: F401 (legacy import)
+    bind_coding_posix_worker_custody,
 )
 from loushang.harness.package_product._worker_payload_records import (
     CodingProductWorkerPayloadLeaseV1 as CodingProductWorkerPayloadLeaseV1,
@@ -54,52 +50,31 @@ from loushang.harness.worker.contracts import (
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
 )
-from loushang.harness.worker.payload._storage import _DIR_FLAGS as _DIR_FLAGS
-from loushang.harness.worker.payload._storage import (
-    _MAX_UNMARKED_DEPTH as _MAX_UNMARKED_DEPTH,
-)
-from loushang.harness.worker.payload._storage import (
-    _MAX_UNMARKED_PATH_BYTES as _MAX_UNMARKED_PATH_BYTES,
-)
 
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
+from .product_worker_start_gate import CodingProductWorkerStartGate
 
 open_coding_product_worker_supervisor_journal = (
     CodingProductWorkerSupervisorJournal.open_current
 )
 
 
-class _CodingPosixPayloadCustody(CodingPosixPayloadProgram):
-    __slots__ = ()
-    _entry_receipt_owner_type = CodingWorkerProductReceiptOwner
-    _entry_label = "Coding Worker"
+_PAYLOAD_CUSTODY, _GATED_RECOVERY, _POSIX_PREPARATION = bind_coding_posix_worker_custody(
+    receipt_owner_type=CodingWorkerProductReceiptOwner,
+    start_gate=CodingProductWorkerStartGate,
+)
 
-
-_PAYLOAD_CUSTODY = bind_coding_posix_payload(_CodingPosixPayloadCustody)
-
-materialize_coding_product_worker_payload = _PAYLOAD_CUSTODY.materialize
-plan_coding_product_worker_pending_launch = _PAYLOAD_CUSTODY.plan
-bind_coding_product_worker_launch_request = _PAYLOAD_CUSTODY.bind
-repair_reviewed_coding_product_worker_payload = _PAYLOAD_CUSTODY.repair_reviewed
 repair_coding_product_worker_unmarked_payload_debt = _PAYLOAD_CUSTODY.repair_unmarked
 repair_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.repair_complete
 repair_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.repair_empty
-
-
-_offline = _PAYLOAD_CUSTODY.offline
-
 
 review_coding_product_worker_payload_recovery = _PAYLOAD_CUSTODY.review_complete
 preview_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.preview_complete
 preview_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.preview_empty
 review_coding_product_worker_unmarked_payload_debt = _PAYLOAD_CUSTODY.review_unmarked
 reopen_coding_product_worker_unmarked_payload_repair = _PAYLOAD_CUSTODY.reopen_unmarked
-read_coding_product_worker_unmarked_payload_repair_intent = (
-    _PAYLOAD_CUSTODY.read_unmarked_intent
-)
 reopen_coding_product_worker_empty_payload_repair = _PAYLOAD_CUSTODY.reopen_empty
 list_coding_product_worker_payload_debts = _PAYLOAD_CUSTODY.list_complete
 reopen_coding_product_worker_payload_repair = _PAYLOAD_CUSTODY.reopen_complete
-read_coding_product_worker_payload_repair_intent = _PAYLOAD_CUSTODY.read_complete_intent

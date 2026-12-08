@@ -699,10 +699,13 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
     assert {
         path.relative_to(apphost).as_posix() for path in apphost.rglob("*.py")
     } - {
+        "integrations/_canonical_transcript_identity.py",
         "integrations/_coding_explicit_canary.py",
         "integrations/_coding_explicit_composition.py",
         "integrations/_coding_explicit_product.py",
         "integrations/_coding_hosted_identity.py",
+        "integrations/_coding_launch.py",
+        "integrations/_coding_stdio_launch.py",
         "integrations/_continuity_preparation.py",
         "integrations/_explicit_canary_state.py",
         "integrations/_fixed_method.py",
@@ -792,6 +795,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "local_auth.py",
         "local.py",
         "_local_peer.py",
+        "app_tunnel_record.py",
         "local_record.py",
         "_local_record_files.py",
         "_local_record_values.py",

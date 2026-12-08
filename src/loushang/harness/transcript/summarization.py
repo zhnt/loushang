@@ -1537,6 +1537,94 @@ def _is_aborted(signal: object | None) -> bool:
     return bool(signal is not None and getattr(signal, "aborted", False))
 
 
+@dataclass(frozen=True, slots=True)
+class TranscriptSummaryRuntime:
+    """Bind one Product's profiles to transcript compaction and branch summary."""
+
+    compaction_profile: SummaryProfile
+    turn_prefix_profile: SummaryProfile
+    branch_profile: SummaryProfile
+    decorate: SummaryDecorator | None = None
+
+    def single_call_capacity(
+        self,
+        preparation: CompactionPreparation,
+        model: object,
+        request_limits: PreparedRequestLimits | None,
+    ) -> bool:
+        return single_call_capacity_pressure(
+            preparation,
+            model=model,
+            profile=self.compaction_profile,
+            request_limits=request_limits,
+        )
+
+    async def compact(
+        self,
+        *,
+        preparation: CompactionPreparation,
+        model: object,
+        api_key: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        signal: object | None = None,
+        custom_instructions: str | None = None,
+        completer: SummaryCompleter = default_summary_completer,
+        prepare_model_call: PrepareModelCallFn | None = None,
+        request_limits: PreparedRequestLimits | None = None,
+        strategy: CompactionStrategy = "local_separate",
+        provider_context: Context | None = None,
+    ) -> CompactionResult:
+        """Execute compaction using the selected transcript summary profiles."""
+
+        return await execute_transcript_compaction(
+            preparation=preparation,
+            model=model,
+            compaction_profile=self.compaction_profile,
+            turn_prefix_profile=self.turn_prefix_profile,
+            api_key=api_key,
+            headers=headers,
+            signal=signal,
+            custom_instructions=custom_instructions,
+            completer=completer,
+            decorate=self.decorate,
+            prepare_model_call=prepare_model_call,
+            request_limits=request_limits,
+            strategy=strategy,
+            provider_context=provider_context,
+        )
+
+    async def summarize_branch(
+        self,
+        entries_or_messages: Sequence[object],
+        *,
+        model: object,
+        api_key: str | None = None,
+        headers: Mapping[str, str] | None = None,
+        signal: object | None = None,
+        custom_instructions: str | None = None,
+        replace_instructions: bool = False,
+        reserve_tokens: int = 16_384,
+        completer: SummaryCompleter = default_summary_completer,
+        prepare_model_call: PrepareModelCallFn | None = None,
+    ) -> BranchSummaryOutput:
+        """Summarize a branch using the selected transcript summary profile."""
+
+        return await execute_branch_summary(
+            entries_or_messages,
+            model=model,
+            profile=self.branch_profile,
+            api_key=api_key,
+            headers=headers,
+            signal=signal,
+            custom_instructions=custom_instructions,
+            replace_instructions=replace_instructions,
+            reserve_tokens=reserve_tokens,
+            completer=completer,
+            decorate=self.decorate,
+            prepare_model_call=prepare_model_call,
+        )
+
+
 __all__ = [
     "DEFAULT_BRANCH_SUMMARY_PREAMBLE",
     "SUMMARY_MAX_CANONICAL_BYTES",
@@ -1552,6 +1640,7 @@ __all__ = [
     "SummaryImagePolicy",
     "SummaryImagePolicyError",
     "SummaryResourceOperationDecorationProfile",
+    "TranscriptSummaryRuntime",
     "collect_summary_resource_operations",
     "decorate_summary_resource_operations",
     "default_summary_completer",

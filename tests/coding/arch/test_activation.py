@@ -191,7 +191,7 @@ def test_disabled_arch_paths_do_not_resolve_any_capability_plugin(
 
     monkeypatch.setattr(
         managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
     settings = SettingsManager(

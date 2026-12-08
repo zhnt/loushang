@@ -38,6 +38,7 @@ SessionCommandDispatcher = Callable[
 BashExecutor = Callable[[str, bool], Awaitable[None]]
 CommandAbort = Callable[[], None | Awaitable[None]]
 _LocalCommandDispatcher = Callable[[str, bool], Awaitable[HostActionResult | None]]
+_LocalSessionCommand = Callable[[object, str], Awaitable[HostActionResult]]
 
 
 async def dispatch_current_session_command(
@@ -57,6 +58,31 @@ async def dispatch_current_session_command(
     if get_session() is not session:
         return HostActionResult(error_message=stale_result_error)
     return result
+
+
+def bind_local_session_command_dispatch(
+    get_session: Callable[[], object],
+    *,
+    read_session_command: Callable[[str], _LocalSessionCommand | None],
+    attachment_error: str,
+    stale_result_error: str,
+    workspace_command: str,
+    dispatch_workspace: _LocalCommandDispatcher,
+) -> _LocalCommandDispatcher:
+    """Route local commands before falling back to the ordinary Session input."""
+
+    async def dispatch(text: str, has_attachments: bool) -> HostActionResult | None:
+        command = read_session_command(text)
+        if command is not None:
+            return await dispatch_current_session_command(
+                get_session, command, text, has_attachments=has_attachments,
+                attachment_error=attachment_error, stale_result_error=stale_result_error,
+            )
+        if text == workspace_command or text.startswith(workspace_command + " "):
+            return await dispatch_workspace(text, has_attachments)
+        return None
+
+    return dispatch
 
 
 def bind_session_command_actions(

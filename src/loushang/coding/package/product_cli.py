@@ -12,10 +12,7 @@ from .management_binding import (
     _coding_cli_desired_authority,
     _ProductCliOwner,
 )
-from .product_runtime import (
-    _open_installed_product,
-    admit_coding_external_data_wheel,
-)
+from .product_runtime import _FRESH_BOOTSTRAP
 
 _PACKAGE_OPERATION_PREFIX = "coding-external-"
 _PACKAGE_RUNTIME_PREFIX = "coding-external-cli:"
@@ -24,8 +21,7 @@ _REMOVAL_ID_DOMAIN = "coding:uninstall:"
 
 CODING_FENCED_CLI_ROUTES: FencedPackageCliRoutes[CodingPluginLifecycleStateLayout] = FencedPackageCliRoutes(
     product_id=CODING_PRODUCT_ID,
-    admit_source=lambda layout, source: admit_coding_external_data_wheel(layout, source=source),
-    open_application=lambda layout, workspace: _open_installed_product(layout, workspace=workspace),
+    product_bootstrap=_FRESH_BOOTSTRAP,
     open_management=_ProductCliOwner,
     removal_authority=_coding_cli_desired_authority,
     operation_prefix=_PACKAGE_OPERATION_PREFIX,

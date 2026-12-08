@@ -11,14 +11,6 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-
-from loushang.ai.api_registry import get_default_api_registry
-from loushang.ai.json_codec import serialize_message
-from loushang.ai.model import Auth, Capabilities, Model
-from loushang.ai.prepared_request import PreparedModelRequest
-from loushang.ai.provider.protocol import APIAdapter, ProviderRequest
-from loushang.coding.cli.package_cutover import main as cutover_main
-from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.legacy_binding_catalog import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,
@@ -41,9 +33,6 @@ from loushang.coding.package.legacy_local_acceptance import (
     read_coding_legacy_installed_local_acceptance,
     reopen_coding_legacy_installed_local_acceptance,
 )
-from loushang.coding.package.legacy_local_adoption import (
-    adopt_coding_legacy_local_data_review,
-)
 from loushang.coding.package.legacy_local_installation import (
     _LOCAL_ADOPTIONS,
     CodingLegacyLocalInstallationError,
@@ -64,16 +53,26 @@ from loushang.coding.package.legacy_snapshot_member import (
 from loushang.coding.package.pre_b_snapshot import (
     _SNAPSHOT_CUTOVER,
 )
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+
+from loushang.ai.api_registry import get_default_api_registry
+from loushang.ai.json_codec import serialize_message
+from loushang.ai.model import Auth, Capabilities, Model
+from loushang.ai.prepared_request import PreparedModelRequest
+from loushang.ai.provider.protocol import APIAdapter, ProviderRequest
+from loushang.coding.cli.package_cutover import main as cutover_main
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
+from loushang.coding.package.legacy_local_adoption import (
+    _PRODUCT_REPLAY,
+)
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
-    admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
@@ -308,7 +307,7 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     finally:
         owner.close()
     with pytest.raises(ValueError, match="matching Resource receipt"):
-        adopt_coding_legacy_local_data_review(
+        _PRODUCT_REPLAY.adopt_local(
             lifecycle,
             workspace=workspace,
             plugin_id=binding.plugin_id,
@@ -1020,7 +1019,7 @@ def test_old_builtin_intent_is_reviewed_and_selected_after_local_adoption(
             )
     finally:
         read_owner.close()
-    adopted = adopt_coding_legacy_local_data_review(
+    adopted = _PRODUCT_REPLAY.adopt_local(
         lifecycle,
         workspace=workspace,
         plugin_id=binding.plugin_id,
@@ -1909,7 +1908,9 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                     ),
                 )
             )
-            admit_coding_external_data_wheel(lifecycle, source=ordinary_source)
+            _SOURCE_CATALOGS.capture_inert_posix(
+                ordinary_source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+            )
             mixed_owner = open_coding_fenced_product_application_owner(
                 lifecycle,
                 workspace=workspace,

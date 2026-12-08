@@ -629,6 +629,34 @@ class PackageProductSelectedRootReader:
     ) -> PackageProductSelectedRootSnapshotV1:
         """Capture every verified root member under one Product/GC admission."""
 
+        return self._capture_selected_root(
+            installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+        )
+
+    def capture_pinned_root(
+        self,
+        snapshot: PackageProductSelectedRootSnapshotV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedRootSnapshotV1:
+        """Revalidate the pinned root before opening any selected members."""
+
+        if not isinstance(snapshot, PackageProductSelectedRootSnapshotV1):
+            raise TypeError("Product selected-root snapshot is required")
+        return self._capture_selected_root(
+            snapshot.installation_key, max_files=max_files,
+            max_total_bytes=max_total_bytes, pinned=snapshot,
+        )
+
+    def _capture_selected_root(
+        self,
+        installation_key: PluginInstallationKeyV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+        pinned: PackageProductSelectedRootSnapshotV1 | None = None,
+    ) -> PackageProductSelectedRootSnapshotV1:
         if type(max_files) is not int or not 1 <= max_files <= 64:
             raise ValueError("Product selected-root file budget is invalid")
         if (
@@ -643,6 +671,11 @@ class PackageProductSelectedRootReader:
                 committed_record,
                 settlement,
             ) = self._selected_settlement(installation_key, reserved)
+            if pinned is not None:
+                self._require_selected_root_current(
+                    pinned, package_revision, instance_revision_ref,
+                    committed_record, settlement,
+                )
             root_ref = settlement.receipt.stable_ref
             if not isinstance(root_ref, PluginRevisionRefV1):
                 raise self._error(
@@ -753,20 +786,29 @@ class PackageProductSelectedRootReader:
         if not isinstance(snapshot, PackageProductSelectedRootSnapshotV1):
             raise TypeError("Product selected-root snapshot is required")
         with self.gc_gate.guard() as reserved:
-            package_revision, instance_revision_ref, committed_record, settlement = (
-                self._selected_settlement(snapshot.installation_key, reserved)
+            self._require_selected_root_current(
+                snapshot, *self._selected_settlement(snapshot.installation_key, reserved)
             )
-            if (
-                package_revision != snapshot.package_revision
-                or instance_revision_ref != snapshot.instance_revision_ref
-                or committed_record != snapshot.committed_record
-                or settlement.receipt.stable_ref != snapshot.root_ref
-                or settlement.manifest != snapshot.manifest
-            ):
-                raise self._error(
-                    "Product selected root changed since Session activation",
-                    "package_product_root_selection_changed",
-                )
+
+    def _require_selected_root_current(
+        self,
+        snapshot: PackageProductSelectedRootSnapshotV1,
+        package_revision: PluginPackageRevisionRefV1,
+        instance_revision_ref: PluginInstanceRevisionRef,
+        committed_record: PackageCommittedSetRecordV1,
+        settlement: PackageStoreSettlementRecordV1,
+    ) -> None:
+        if (
+            package_revision != snapshot.package_revision
+            or instance_revision_ref != snapshot.instance_revision_ref
+            or committed_record != snapshot.committed_record
+            or settlement.receipt.stable_ref != snapshot.root_ref
+            or settlement.manifest != snapshot.manifest
+        ):
+            raise self._error(
+                "Product selected root changed since Session activation",
+                "package_product_root_selection_changed",
+            )
 
     def _read_settlement_members(
         self,

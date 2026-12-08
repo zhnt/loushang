@@ -36,7 +36,6 @@ from loushang.apphost.contracts import (
     OpenedProductCandidateV1,
     SessionBindingKeyV1,
     SessionCandidateLeaseV1,
-    SessionCandidateMode,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -45,6 +44,14 @@ from loushang.apphost.contracts import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
     _session_binding_key,
+)
+from loushang.apphost.integrations._canonical_transcript_identity import (
+    CanonicalTranscriptScope,
+    _CanonicalHostedIdentityPolicy,
+    _registered_workspace_fingerprint,
+    project_canonical_transcript_identity,
+    read_canonical_create_identity,
+    validate_canonical_transcript_scope,
 )
 from loushang.apphost.workspace_registry import (
     Workspace,
@@ -61,7 +68,6 @@ from loushang.appserver.protocol import (
     SessionCompatibilityV1,
     SessionDiscoveryCandidateV1,
     SessionIdentityV1,
-    SessionOpenSpecV1,
     SessionScopeV1,
     WorkspaceInfoV1,
     WorkspaceRequestV1,
@@ -82,9 +88,7 @@ from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.package_product.product_runtime import guard_unbound_factory
 from loushang.harness.session._cleanup import get_session_construction_cleanup
-from loushang.harness.session.inspection import inspect_session_changes
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
@@ -144,37 +148,6 @@ _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
 }
 
 
-class CanonicalTranscriptScope(Protocol):
-    @property
-    def scope(self) -> SessionScopeV1: ...
-    @property
-    def session_dir(self) -> Path: ...
-    @property
-    def cwd(self) -> Path: ...
-    @property
-    def discovery_scope(self) -> SessionDiscoveryScope: ...
-    @property
-    def fingerprint(self) -> str: ...
-    @property
-    def source_id(self) -> str: ...
-    @property
-    def workspace_id(self) -> str | None: ...
-    @property
-    def historical_origin(self) -> bool: ...
-
-
-def session_identity_matches_open(
-    request: SessionOpenSpecV1, identity: SessionIdentityV1
-) -> bool:
-    return (
-        identity.product_id == request.product_id
-        and identity.continuity_id == request.continuity_id
-        and identity.scope is request.scope
-        and identity.scope_fingerprint == request.scope_fingerprint
-        and (request.session_id is None or identity.session_id == request.session_id)
-    )
-
-
 class CanonicalTranscriptRecord(Protocol):
     @property
     def projection(self) -> SessionIdentityProjectionV1: ...
@@ -190,211 +163,6 @@ class CanonicalTranscriptRecord(Protocol):
     def header(self) -> ConversationHeader: ...
     @property
     def compatible(self) -> bool: ...
-
-
-def canonical_discovery_scope(scope: SessionScopeV1) -> SessionDiscoveryScope:
-    return (
-        SessionDiscoveryScope.CURRENT_DIRECTORY
-        if scope is SessionScopeV1.CWD
-        else SessionDiscoveryScope.USER_GLOBAL_CANONICAL
-    )
-
-
-def validate_canonical_transcript_scope(
-    scope: SessionScopeV1, session_dir: Path, cwd: Path, *, historical_origin: bool,
-) -> None:
-    if type(scope) is not SessionScopeV1:
-        raise ValueError("invalid hosted scope")
-    for path in (session_dir, cwd):
-        if not isinstance(path, Path) or not path.is_absolute():
-            raise ValueError("hosted scope requires admitted absolute paths")
-        if (path != cwd or not historical_origin) and path != path.resolve():
-            raise ValueError("hosted scope paths must already be canonical")
-    if not historical_origin and not cwd.is_dir():
-        raise ValueError("hosted workspace must exist")
-
-
-def canonical_transcript_scope_fingerprint(
-    scope: SessionScopeV1, root: Path, cwd: str, *, namespace: str,
-) -> str:
-    parts = [namespace, scope.value, os.path.normcase(str(root))]
-    if scope is SessionScopeV1.CWD:
-        parts.append(os.path.normcase(cwd))
-    return sha256("\0".join(parts).encode()).hexdigest()
-
-
-def _registered_workspace_fingerprint(
-    scope: SessionScopeV1, workspace_id: str, *, namespace: str,
-) -> str:
-    document = f"{namespace}\0{scope.value}\0{workspace_id}"
-    return sha256(document.encode()).hexdigest()
-
-
-def canonical_hosted_scope_fingerprint(
-    scope: CanonicalTranscriptScope, *,
-    path_fingerprint: Callable[[SessionScopeV1, Path, str], str],
-    workspace_namespace: str,
-) -> str:
-    """Identify a registered workspace view or its original path-bound scope."""
-    if scope.workspace_id is not None:
-        return _registered_workspace_fingerprint(
-            scope.scope, scope.workspace_id, namespace=workspace_namespace,
-        )
-    return path_fingerprint(scope.scope, scope.session_dir, str(scope.cwd))
-
-
-def canonical_session_identity_from_envelope(
-    envelope: SessionIdentityEnvelopeV1,
-    *,
-    discovery_scope: SessionDiscoveryScope,
-    scope_fingerprint: str,
-    product_id: str,
-    label: str,
-) -> SessionIdentityV1:
-    """Project a path-free AppHost envelope at the Product service boundary."""
-    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != product_id:
-        raise ValueError(f"{label} hosted Session envelope is invalid")
-    if type(discovery_scope) is not SessionDiscoveryScope:
-        raise TypeError(f"{label} hosted discovery scope is invalid")
-    scope = (
-        SessionScopeV1.CWD
-        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
-        else SessionScopeV1.USER_HOME
-    )
-    return SessionIdentityV1(
-        product_id=envelope.product_id,
-        continuity_id=envelope.continuity_id,
-        session_id=envelope.session_id,
-        scope=scope,
-        scope_fingerprint=scope_fingerprint,
-    )
-
-
-def canonical_create_session_id(request: SessionCreateRequestV1, *, namespace: str) -> str:
-    parts = (namespace, request.product_id, request.creator_scope_id, request.operation_id)
-    return sha256("\0".join(parts).encode()).hexdigest()
-
-
-def project_canonical_transcript_identity(
-    scope: CanonicalTranscriptScope, identity: SessionIdentityV1, revision: str, *,
-    product_id: str, compatibility_id: str, format_id: str,
-) -> SessionIdentityProjectionV1:
-    envelope = SessionIdentityEnvelopeV1(
-        product_id, compatibility_id, identity.continuity_id, identity.session_id,
-        format_id, identity.session_id,
-    )
-    return SessionIdentityProjectionV1(
-        SessionCandidateRefV1(scope.source_id, identity.session_id, revision),
-        scope.discovery_scope, SessionCandidateMode.CANONICAL, envelope,
-    )
-
-
-def canonical_create_metadata(
-    intent: SessionCreateIntentV1,
-    scope: CanonicalTranscriptScope,
-    session_id: str,
-    *,
-    compatibility_id: str,
-) -> dict[str, JSONValue]:
-    return {
-        "version": 1,
-        "compatibilityId": compatibility_id,
-        "continuityId": intent.request.requested_continuity_id,
-        "sessionId": session_id,
-        "scope": scope.scope.value,
-        "scopeFingerprint": scope.fingerprint,
-        "operationId": intent.request.operation_id,
-    }
-
-
-def read_canonical_create_identity(
-    header: ConversationHeader,
-    *,
-    scope: SessionScopeV1,
-    fingerprint: str,
-    product_id: str,
-    metadata_key: str,
-    create_identity: Callable[[SessionCreateRequestV1], str],
-    error: type[RuntimeError],
-) -> tuple[SessionIdentityV1, str, str]:
-    """Authenticate versioned create metadata against its original catalog scope."""
-    raw = header.metadata.get(metadata_key)
-    if not isinstance(raw, Mapping) or set(raw) != {
-        "version",
-        "compatibilityId",
-        "continuityId",
-        "sessionId",
-        "scope",
-        "scopeFingerprint",
-        "operationId",
-    }:
-        raise error()
-    if type(raw["version"]) is not int or raw["version"] != 1:
-        raise error()
-    if any(type(value) is not str for key, value in raw.items() if key != "version"):
-        raise error()
-    if (
-        raw["sessionId"] != header.conversation_id
-        or raw["scope"] != scope.value
-        or raw["scopeFingerprint"] != fingerprint
-    ):
-        raise error()
-    operation_id = cast(str, raw["operationId"])
-    continuity_id = cast(str, raw["continuityId"])
-    request = SessionCreateRequestV1(
-        product_id,
-        fingerprint,
-        operation_id,
-        requested_continuity_id=continuity_id,
-        requested_scope=canonical_discovery_scope(scope),
-    )
-    if create_identity(request) != header.conversation_id:
-        raise error()
-    identity = SessionIdentityV1(
-        product_id, continuity_id, header.conversation_id, scope, fingerprint
-    )
-    return identity, cast(str, raw["compatibilityId"]), operation_id
-
-
-@dataclass(frozen=True, slots=True)
-class _CanonicalHostedIdentityPolicy:
-    product_id: str
-    compatibility_id: str
-    metadata_key: str
-    create_namespace: str
-    workspace_namespace: str
-    filename_prefix: str
-    format_id: str
-
-    def create_identity(self, request: SessionCreateRequestV1) -> str:
-        return canonical_create_session_id(request, namespace=self.create_namespace)
-
-    def filename(self, session_id: str) -> str:
-        return f"{self.filename_prefix}{session_id}.jsonl"
-
-    def session_path(
-        self, root: Path, session_id: str, *, error: type[RuntimeError],
-    ) -> Path:
-        if len(session_id) != 64 or any(char not in "0123456789abcdef" for char in session_id):
-            raise error()
-        return root / self.filename(session_id)
-
-    def header_identity(
-        self, header: ConversationHeader, *, scope: SessionScopeV1,
-        fingerprint: str, error: type[RuntimeError],
-    ) -> tuple[SessionIdentityV1, str, str]:
-        return read_canonical_create_identity(
-            header, scope=scope, fingerprint=fingerprint,
-            product_id=self.product_id, metadata_key=self.metadata_key,
-            create_identity=self.create_identity, error=error,
-        )
-
-    def header_metadata(
-        self, intent: SessionCreateIntentV1, scope: CanonicalTranscriptScope, session_id: str,
-    ) -> dict[str, JSONValue]:
-        return {self.metadata_key: canonical_create_metadata(
-            intent, scope, session_id, compatibility_id=self.compatibility_id,
-        )}
 
 
 @asynccontextmanager
@@ -597,8 +365,14 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
             await self.history_binding.close()
 
 
-class _HostedWritableSessionInputs(TypedDict, Generic[ManagerT]):
-    session_manager: ManagerT
+class _HostedWritableSessionOptions(TypedDict):
+    active_tool_names: list[str] | None
+    stream_fn: StreamFn | None
+    system_prompt: str | None
+    output_capture_factory: ExecCaptureFactory | None
+
+
+class _HostedWritableSessionInputs(_HostedWritableSessionOptions):
     services: BootstrapServices
     approval_resolver: InteractiveApprovalResolver
     tools: list[ToolDefinition] | None
@@ -607,31 +381,9 @@ class _HostedWritableSessionInputs(TypedDict, Generic[ManagerT]):
     model: Model | ModelSelection | None
     use_default_model: bool
     tool_policy_evaluator: PolicyEvaluator | None
-    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None
-
-
-_HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
-
-
-class _SelectHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
-    def __call__(
-        self, manager: _HostedFactoryManagerT, /, *, settings_manager: SettingsManager,
-    ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
 _HostedWritableSessionT = TypeVar("_HostedWritableSessionT", bound="AgentProductSession")
-
-
-class _ConstructHostedRuntimeSession(Protocol[_HostedFactoryManagerT, _HostedWritableSessionT]):
-    def __call__(
-        self,
-        manager: _HostedFactoryManagerT,
-        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
-        build: Callable[[PackageProductRuntimeFactoryPort | None], _HostedWritableSessionT],
-        /,
-        *,
-        supplied_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> _HostedWritableSessionT: ...
 
 
 _HostedPublicationT = TypeVar("_HostedPublicationT")
@@ -692,18 +444,21 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         tools: list[ToolDefinition] | None,
         allowed: list[str] | None,
         model: Model | ModelSelection | None,
-        services_factory: Callable[[Path | None], BootstrapServices],
+        open_services: Callable[[], BootstrapServices],
         runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
-        default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
-        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
-        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
-        build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
+        runtime_selection: _HostedRuntimeSelection[ManagerT],
+        require_writer: Callable[[ManagerT], None],
+        options: _HostedWritableSessionOptions,
+        build: Callable[..., _HostedWritableSessionT],
         project: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
     ) -> _HostedPublicationT:
         """Keep the Writer through configuration, construction and publication."""
         from loushang.harness.approval import (
             DenyApprovalResolver,
             InteractiveApprovalResolver,
+        )
+        from loushang.harness.session.bootstrap_services import (
+            construct_ordinary_agent_session,
         )
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 
@@ -717,10 +472,10 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 resources, tools, workspace=workspace.attached,
                 resource_tools=workspace.resource_tools, allowed=allowed,
             )
-            services = services_factory(workspace.settings_cwd)
+            services = open_services()
             policy = workspace_tool_runtime_settings(services.settings_manager).policy_engine
             if runtime_factory is None:
-                selected_factory = default_runtime_factory(
+                selected_factory = runtime_selection.factory_for_session(
                     manager, settings_manager=services.settings_manager,
                 )
             else:
@@ -732,15 +487,20 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 policy, workspace.policy,
                 runtime_factory=selected_factory,
             )
-            session = construct_ordinary(
+            session = construct_ordinary_agent_session(
                 manager,
-                lambda: acquire_runtime_factory(manager, services),
-                lambda runtime: build(_HostedWritableSessionInputs(
-                    session_manager=manager, services=services, approval_resolver=approval,
+                require_writer=lambda: require_writer(manager),
+                acquire_factory=lambda: runtime_selection.acquire_independent_factory_for_session(
+                    manager, read_settings=lambda: services.settings_manager,
+                ),
+                read_builder=lambda: build,
+                read_options=lambda: _HostedWritableSessionInputs(
+                    services=services, approval_resolver=approval,
                     tools=selected_tools, no_tools=no_tools, allowed_tool_names=allowed_names,
                     model=selected_model, use_default_model=created,
-                    tool_policy_evaluator=tool_policy, package_product_runtime_factory=runtime,
-                )),
+                    tool_policy_evaluator=tool_policy,
+                    **options,
+                ),
                 supplied_factory=selected_factory,
             )
             await self.prepare_session_publication(session, created=created)
@@ -774,6 +534,10 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         runtime_factory: PackageProductRuntimeFactoryPort | None,
     ) -> tuple[bool, Model | ModelSelection | None, PolicyEvaluator | None]:
         """Resolve the opening configuration while the current factory is protected."""
+        from loushang.harness.package_product.product_runtime import (
+            guard_unbound_factory,
+        )
+
         from .resource_tools import HostReferencePolicy
 
         with guard_unbound_factory(runtime_factory):
@@ -894,52 +658,74 @@ class _HostedHistoryCandidate(
     def take_resume_source(self) -> _ResumeConstructionSourceCo: ...
 
 
-class _HostedRuntimeSelection(Protocol):
+_HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
+
+
+class _HostedRuntimeSelection(Protocol[_HostedFactoryManagerT]):
     def close(self) -> None: ...
 
+    def factory_for_session(
+        self, manager: _HostedFactoryManagerT, /, *, settings_manager: SettingsManager,
+    ) -> PackageProductRuntimeFactoryPort | None: ...
 
-_HostedRuntimeSelectionT = TypeVar("_HostedRuntimeSelectionT", bound=_HostedRuntimeSelection)
+    def acquire_independent_factory_for_session(
+        self, manager: _HostedFactoryManagerT, /, *,
+        read_settings: Callable[[], SettingsManager | None],
+    ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT, _HostedScopeT, _HostedWorkspaceT, ManagerT]):
-    """Fence new candidate construction before settling its runtime selection."""
+class HostedCandidateConstruction(
+    Generic[
+        _HostedScopeT, _HostedWorkspaceT, ManagerT, RecordT, DisplayT,
+        _ResumeConstructionSourceT, _BackgroundResumeBindingT, _HostedWritableSessionT, _HostedPublicationT,
+    ],
+):
+    """Construct, publish and retire Hosted candidates through one factory."""
+
+    _error: ClassVar[type[RuntimeError]]
+    _make_runtime_selection: ClassVar[staticmethod[[], _HostedRuntimeSelection[ManagerT]]]
+    _writable_type: ClassVar[type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]]]
+    _history_type: ClassVar[type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]]]
+    _require_writer: ClassVar[staticmethod[[ManagerT], None]]
+    _load_resume_binding: ClassVar[staticmethod[[], Callable[..., _BackgroundResumeBindingT]]]
+    _build_writable: ClassVar[Callable[..., _HostedWritableSessionT]]
+    _project_writable: ClassVar[_ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT]]
+    _choice_tool: ClassVar[str]
 
     def __init__(
         self,
-        error: type[RuntimeError],
-        make_runtime_selection: Callable[[], _HostedRuntimeSelectionT],
         *,
-        choice_tool: str,
-        active_tools: list[str] | None,
-        allowed_tools: list[str] | None,
-        tool_policy: PolicyEvaluator | None,
-        tools: list[ToolDefinition] | None,
-        model: Model | ModelSelection | None,
         services_factory: Callable[[Path | None], BootstrapServices],
-        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
-        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
-        stream_fn: StreamFn | None,
-        output_capture_factory: ExecCaptureFactory | None,
+        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None = None,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        session_tool_policy: PolicyEvaluator | None = None,
+        session_active_tools: list[str] | None = None,
+        session_allowed_tools: list[str] | None = None,
+        session_system_prompt: str | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None = None,
     ) -> None:
         from .resource_tools import hosted_tool_selected
 
-        self._error = error
-        self.active_tools = active_tools
         self.tools = tools
         self.model = model
-        self.stream_fn = stream_fn
-        self.output_capture_factory = output_capture_factory
+        self._writable_options = _HostedWritableSessionOptions(
+            active_tool_names=session_active_tools, stream_fn=stream_fn, system_prompt=session_system_prompt,
+            output_capture_factory=output_capture_factory,
+        )
         self._workspace_environment = workspace_environment
-        self._runtime_factory = runtime_factory
-        self._allowed_tools = allowed_tools
-        self._tool_policy = tool_policy
+        self._runtime_factory = package_product_runtime_factory_for_session
+        self._allowed_tools = session_allowed_tools
+        self._tool_policy = session_tool_policy
         self._services_factory = services_factory
-        self._user_choice_enabled = hosted_tool_selected(choice_tool, active_tools, allowed_tools)
-        self.runtime_selection = make_runtime_selection()
+        self._user_choice_enabled = hosted_tool_selected(self._choice_tool, session_active_tools, session_allowed_tools)
+        self.runtime_selection = type(self)._make_runtime_selection()
         self._accepting = True
         self._closed = False
 
-    def close(self) -> None:
+    async def close(self) -> None:
         if not self._closed:
             self._accepting = False
             self.runtime_selection.close()
@@ -949,67 +735,54 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT, _HostedScope
         if not self._accepting:
             raise self._error()
 
-    def bind_resume(
+    def _bind_resume(
         self,
-        load_binding: Callable[[], Callable[..., _BackgroundResumeBindingT]],
-        source: _HostedResumeConstructionSource,
+        source: _ResumeConstructionSourceT,
         workspace: _HostedWorkspaceOpening[_HostedWorkspaceT],
         open_services: Callable[[], BootstrapServices],
     ) -> _BackgroundResumeBindingT:
         """Construct a detached binding using this owner's admitted workspace and settings."""
-        binding = load_binding()
+        binding = type(self)._load_resume_binding()
         return binding(
             source,
             services=open_services(),
             model=self.model,
-            stream_fn=self.stream_fn,
+            stream_fn=self._writable_options["stream_fn"],
             tools=self.tools,
             resource_tools=workspace.resource_tools,
             hosted_workspace=workspace.attached,
             workspace_policy=workspace.policy,
             user_choice_enabled=workspace.user_choice_enabled,
-            output_capture_factory=self.output_capture_factory,
+            output_capture_factory=self._writable_options["output_capture_factory"],
             product_owner_selection=self.runtime_selection,
         )
 
-    async def open(
+    async def create_session(
         self,
-        opaque_binding: object,
-        binding_key: SessionBindingKeyV1,
         *,
-        writable_type: type[_CanonicalWritableCandidateBinding[RecordT, ManagerT]],
-        history_type: type[_HostedHistoryCandidate[DisplayT, _ResumeConstructionSourceT]],
-        default_runtime_factory: _SelectHostedRuntimeFactory[ManagerT],
-        acquire_runtime_factory: Callable[[ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None],
-        construct_ordinary: _ConstructHostedRuntimeSession[ManagerT, _HostedWritableSessionT],
-        build_resume: Callable[
-            [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT], Callable[[], BootstrapServices]],
-            _BackgroundResumeBindingT,
-        ],
-        build_writable: Callable[
-            [_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT,
-        ],
-        project_writable: _ProjectHostedWritable[_HostedWritableSessionT, _HostedPublicationT],
-    ) -> DisplayT | _BackgroundResumeBindingT | _HostedPublicationT:
+        binding_key: SessionBindingKeyV1,
+        opaque_session_binding: object,
+    ) -> _HostedPublicationT | DisplayT | _BackgroundResumeBindingT:
         """Choose the admitted construction route before taking a candidate owner."""
         self._require_accepting()
+        policy = type(self)
         candidate = require_hosted_construction_candidate(
-            opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
+            opaque_session_binding, binding_key,
+            binding_types=(self._writable_type, self._history_type), error=self._error,
         )
-        if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
+        if isinstance(candidate, self._history_type) and not candidate.supports_writable_resume:
             return candidate.take_binding()
         workspace = await prepare_hosted_workspace_opening(
             cast(_HostedScopeT, candidate.record.scope), self._workspace_environment,
-            active_tools=self.active_tools, allowed_tools=self._allowed_tools,
+            active_tools=self._writable_options["active_tool_names"], allowed_tools=self._allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._tool_policy,
         )
         self._require_accepting()
-        if isinstance(candidate, history_type):
+        open_services = partial(self._services_factory, workspace.settings_cwd)
+        if isinstance(candidate, self._history_type):
             source = candidate.take_resume_source()
             return await source._construct_hosted_resume(
-                lambda current: build_resume(
-                    current, workspace, partial(self._services_factory, workspace.settings_cwd),
-                ),
+                lambda current: self._bind_resume(current, workspace, open_services),
                 require_accepting=self._require_accepting,
             )
         def publish_writable(
@@ -1018,7 +791,7 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT, _HostedScope
             resource_access: HostedResourceAccess, user_choice_enabled: bool,
         ) -> _HostedPublicationT:
             self._require_accepting()
-            return project_writable(
+            return policy._project_writable(
                 session, identity, approval, workspace=workspace,
                 resource_access=resource_access, user_choice_enabled=user_choice_enabled,
             )
@@ -1026,10 +799,10 @@ class HostedCandidateConstruction(Generic[_HostedRuntimeSelectionT, _HostedScope
         writable = cast(_CanonicalWritableCandidateBinding[RecordT, ManagerT], candidate)
         return await writable.construct_hosted_session(
             workspace=workspace, tools=self.tools, allowed=self._allowed_tools, model=self.model,
-            services_factory=self._services_factory,
-            runtime_factory=self._runtime_factory, default_runtime_factory=default_runtime_factory,
-            acquire_runtime_factory=acquire_runtime_factory, construct_ordinary=construct_ordinary,
-            build=build_writable, project=publish_writable,
+            open_services=open_services,
+            runtime_factory=self._runtime_factory, runtime_selection=self.runtime_selection,
+            require_writer=policy._require_writer,
+            options=self._writable_options, build=policy._build_writable, project=publish_writable,
         )
 
 
@@ -1077,27 +850,31 @@ class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
         return None
 
 
-def open_canonical_transcript_candidate(
-    candidate: ClaimedSessionCandidateV1,
-    envelope: SessionIdentityEnvelopeV1,
-    *,
-    binding_types: tuple[type[RecordBindingT], ...],
-    compatibility_id: str,
-    error: type[RuntimeError],
-) -> OpenedProductCandidateV1:
-    binding = candidate.opaque_binding
-    if type(binding) not in binding_types:
-        raise error()
-    selected = cast(RecordBindingT, binding)
-    projection = selected.record.projection
-    if (
-        projection.reference != candidate.reference
-        or projection.envelope != envelope
-        or projection.envelope is None
-        or projection.envelope.product_compatibility_id != compatibility_id
-    ):
-        raise error()
-    return _CanonicalOpenedCandidate(selected)
+class _CanonicalTranscriptCandidateValidator:
+    """Open the exact transcript candidate while its claim retains cleanup."""
+
+    _binding_types: ClassVar[tuple[type[_CanonicalRecordBinding], ...]]
+    _compatibility_id: ClassVar[str]
+    _candidate_error: ClassVar[type[RuntimeError]]
+
+    async def open_product_candidate(
+        self,
+        candidate: ClaimedSessionCandidateV1,
+        envelope: SessionIdentityEnvelopeV1,
+    ) -> OpenedProductCandidateV1:
+        binding = candidate.opaque_binding
+        if type(binding) not in self._binding_types:
+            raise self._candidate_error()
+        selected = cast(_CanonicalRecordBinding, binding)
+        projection = selected.record.projection
+        if (
+            projection.reference != candidate.reference
+            or projection.envelope != envelope
+            or projection.envelope is None
+            or projection.envelope.product_compatibility_id != self._compatibility_id
+        ):
+            raise self._candidate_error()
+        return _CanonicalOpenedCandidate(selected)
 
 
 class _CanonicalTranscriptCatalogMethods(
@@ -2369,6 +2146,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         report = await settled_io(inspect_workspace, path)
         if report["git"] is not None or not session_id:
             return report
+
+        from loushang.harness.session.inspection import inspect_session_changes
+
         try:
             candidates = await catalog.list_identities((scope.discovery_scope,), limit=128)
             matches = [

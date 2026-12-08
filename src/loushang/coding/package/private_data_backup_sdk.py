@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.product_runtime import _open_installed_product
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.package_product._application_runtime import (
     open_workspace_product_client,
 )
@@ -42,9 +42,7 @@ class CodingArchPrivateDataBackupClientV1(PosixArchPrivateDataSdkOperations):
     _expiry_policy_revision = _EXPIRY_POLICY_REVISION
     _backup_owner = CodingArchPrivateDataBackupOwner
     _fenced_product_exists = staticmethod(lambda layout: coding_fenced_product_exists(layout))
-    _open_application = staticmethod(
-        lambda layout, **options: _open_installed_product(layout, **options)
-    )
+    _open_application = staticmethod(_FRESH_BOOTSTRAP.open_installed_application)
 
     @staticmethod
     def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:

@@ -1215,8 +1215,8 @@ constructor and scoped-model failure are separate obligations; see
 
 ## Partial acquisition during managed Capability Plugin startup
 
-Coding's `prepare_coding_capability_plugin_composition` enters the Session
-custodian's `prepare_managed_group`. If managed resolution fails after acquiring
+Coding binds `CapabilityWorkspacePlanPolicy.prepare_managed` to the Session
+custodian's managed Plugin startup. If resolution fails after acquiring
 part of the requested group, Plugin Management reports the acquired runtime and
 leases. Session now constructs the retry custodian and attaches it to the original
 exception through `_PreparationFailureCleanup.retain_acquired`. Its dataclass
@@ -9764,7 +9764,7 @@ The [Harness Package Product authority](../../../../src/loushang/harness/package
 now binds the existing query facet policy and the original Provider owner
 snapshot reader before constructing the current Product Worker authority.
 The [Linux operator query](../../../../src/loushang/coding/package/product_worker_operator_query.py)
-and the [two-platform deferred graph binding](../../../../src/loushang/coding/package/worker_preparation_inputs.py)
+and the [two-platform deferred graph binding](../../../../src/loushang/harness/session/_worker_provider.py)
 both call that owner. The original receipt, request, capability binding,
 and permission checks travel together. Coding supplies its existing query
 facet policy, decoder and Product error type. The former Coding authority
@@ -11909,7 +11909,7 @@ metadata, and pickle round trips. Retain the inspected types and field order
 while evaluating reuse of the existing compatible-record helper. A broader
 record consolidation needs the same evidence for each family before
 counting any source as removable.
-[Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
+[Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 [Fixed review value probe](../../../../tests/coding/probe_worker_registered_recovery_values.py)
@@ -11969,7 +11969,7 @@ orphan review and opt-in values. The original Coding classes retain
 their type names, Product-typed fields, validation policy and wire schema
 bindings. The exclusive recovery, history and journal operations
 continue to go through their existing owners.
-[Registered review](../../../../src/loushang/coding/package/product_worker_registered_recovery.py)
+[Registered review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Gated review](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py)
 [Opt-in](../../../../src/loushang/coding/package/product_worker_policy.py)
 
@@ -13442,7 +13442,7 @@ a Writer. The original Coding record types remain the compatibility entry
 points and specialize the Product history, binding, intent and Composition
 comparison fields.
 [Harness Session record schemas](../../../../src/loushang/harness/session/_resume_continuation.py)
-[Coding history bindings](../../../../src/loushang/coding/resume/history.py)
+[Coding history bindings](../../../../src/loushang/harness/session/_coding_resume_history.py)
 [Coding Plan bindings](../../../../src/loushang/coding/resume/activation_plan.py)
 
 Forty-four Linux cases passed at `9d265e892` and on the candidate. They

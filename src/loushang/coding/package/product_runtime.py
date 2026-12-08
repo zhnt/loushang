@@ -4,49 +4,30 @@ from __future__ import annotations
 
 import json as json
 import os as os
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock as Lock
-from typing import cast
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
-    FencedProductSourceCatalogs,
     OrdinaryProductSessionOwner,
     ProductWorkspaceWitness,
     _ProductWorkspaceOpening,
-    bind_fenced_product_session_owner,
-    bind_product_workspace_witness,
-    open_fenced_product_application,
+    bind_fenced_application_opening,
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
-from loushang.harness.package_product._coding_legacy_classification import (
-    classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
-)
-from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
-    CodingLegacyDisabledOnlyAcceptanceV1,
-)
-from loushang.harness.package_product._coding_legacy_disabled_acceptance import (
-    accept_coding_first_b_disabled_only as accept_coding_first_b_disabled_only,
-)
-from loushang.harness.package_product._coding_legacy_local_acceptance import (
-    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
-)
 from loushang.harness.package_product._coding_legacy_snapshot_member import (
-    _snapshot_reader,
+    bind_coding_fresh_product_bootstrap,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_pre_b_store_members,
 )
 from loushang.harness.package_product._coding_package_layout import (
     _workspace_scope_id as _workspace_scope_id,
@@ -66,11 +47,11 @@ from loushang.harness.package_product._coding_product_state import (
 from loushang.harness.package_product._coding_product_state import (
     open_coding_package_product_state as open_coding_package_product_state,
 )
-from loushang.harness.package_product._coding_source_snapshot import _source_projection
 from loushang.harness.package_product._coding_wheel_sources import (
-    CodingExternalDataWheelBindingV1,
-    CodingExternalDependencyWheelBindingV1,
-    CodingExternalWorkerWheelBindingV1,
+    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
@@ -81,8 +62,14 @@ from loushang.harness.package_product._coding_wheel_sources import (
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalWorkerWheelCatalog as CodingExternalWorkerWheelCatalog,
 )
-from loushang.harness.package_product._legacy_local_migration import (
-    FreshProductInputs,
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    bind_coding_fenced_source_catalogs,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
@@ -101,9 +88,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWorkerAdmissionV1,
-)
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
@@ -117,39 +101,13 @@ from loushang.harness.worker.history._opt_in_store import (
 from ..control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
+    open_coding_workspace_settings,
 )
 from .builtin_wheel import _INSTALLED_WHEELS
-from .external_worker_wheel import (
-    CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
-)
-from .legacy_binding_catalog import (
-    CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
-)
-from .legacy_data_trust import (
-    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
-)
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
-CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
 
-_SOURCE_CATALOGS = FencedProductSourceCatalogs(
-    legacy=CodingLegacyLocalBindingCatalog,
-    data=CodingExternalDataWheelCatalog,
-    dependency=CodingExternalDependencyWheelCatalog,
-    posix_worker=CodingExternalWorkerWheelCatalog,
-    windows_worker=CodingWindowsExternalWorkerWheelCatalog,
-    data_trust_class="local-data-only",
-    legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
-    installed_wheels=_INSTALLED_WHEELS,
-    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-    quota_profile_revision="coding-product-package-quota:1",
-    authority_id="coding-product-local-source",
-    max_transport_bytes=2 * 1024 * 1024,
-    product_label="Coding",
-    identity_prefix="coding-product",
-    resolve_epoch=resolve_coding_package_epoch_layout,
-    read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
-)
+_SOURCE_CATALOGS = bind_coding_fenced_source_catalogs(_INSTALLED_WHEELS)
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
     product_id="coding",
@@ -222,8 +180,6 @@ class CodingFencedProductApplicationSelection(
         return self._read_worker_resume_effect_owner(workspace, owner_type=CodingResumeEffectOwnerV1)
 
     def _workspace_opening(self) -> _ProductWorkspaceOpening[SessionManager, SettingsManager]:
-        from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
         return partial(
             _FRESH_BOOTSTRAP.select_session_workspace,
             resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
@@ -246,236 +202,51 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _product_label = "Coding"
 
 
-def bind_coding_product_workspace_witness(
-    factory: object, *, session_id: str
-) -> CodingProductWorkspaceWitnessV1 | None:
-    """Carry the Product factory's admission identity into its Session."""
-
-    return bind_product_workspace_witness(
-        factory, session_id=session_id, witness=CodingProductWorkspaceWitnessV1,
-        product_label="Coding",
-    )
-
-
-def open_coding_fenced_product_application_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> CodingFencedProductApplicationOwner:
-    """Reopen the exact B fence and bind all first-party Coding Packages."""
-
-    return open_fenced_product_application(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate,
-        resolve_layout=resolve_coding_package_epoch_layout,
-        open_state=open_coding_package_product_state,
-        bind_runtime=_open_coding_product_runtime,
-        bind_application=CodingFencedProductApplicationOwner,
-        require_current_admission=require_current_admission,
-        product_label="Coding",
-    )
-
-
-def _open_installed_product(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    worker_candidates: bool = False,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> CodingFencedProductApplicationOwner:
-    """Open the current Coding distribution with its deployed runtime protocol."""
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
-    return cast(CodingFencedProductApplicationOwner, _FRESH_BOOTSTRAP.open_installed_application(
-        lifecycle, workspace=workspace, worker_candidates=worker_candidates,
-        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
-    ))
-
-
-def admit_coding_external_data_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-) -> CodingExternalDataWheelBindingV1:
-    """Capture one local data Wheel under the current fenced Product Source root."""
-
-    return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=CodingExternalDataWheelCatalog.for_roots,
-    )
-
-
-def admit_coding_external_dependency_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-) -> CodingExternalDependencyWheelBindingV1:
-    """Pin inert dependency bytes; no Coding Plugin profile may use them yet."""
-
-    return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=CodingExternalDependencyWheelCatalog.for_roots,
-    )
-
-
-def admit_coding_external_worker_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-    admission: PackageProductLocalWorkerAdmissionV1,
-) -> CodingExternalWorkerWheelBindingV1:
-    """Capture one inert Worker candidate; the normal Session route stays dark."""
-
-    return _SOURCE_CATALOGS.capture_worker(source, lifecycle, admission=admission)
-
-
-def bootstrap_coding_builtin_product_plugins(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> bool:
-    """Install and enable unseen first-party Plugins through the fenced Product.
-
-    Only a disabled selection committed by this exact bootstrap installation
-    may finish an interrupted enable. A later operator disable or remove is
-    never converted back into a default install.
-    """
-
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
-    return _FRESH_BOOTSTRAP.install(
-        lifecycle, settings_manager, workspace=workspace, runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
-
-
-def bootstrap_coding_accepted_disabled_only_product_plugins(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingLegacyDisabledOnlyAcceptanceV1:
-    """Install builtins from an explicitly accepted, fenced Source snapshot."""
-
-    from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
-    return _FRESH_BOOTSTRAP.adopt_reviewed(
-        lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        accept_review=accept_coding_first_b_disabled_only,
-    )
-
-
-_FRESH_INPUTS = FreshProductInputs(
-    projection=_source_projection,
+_APPLICATION_OPENING = bind_fenced_application_opening(
+    source_catalogs=_SOURCE_CATALOGS,
     layout_type=CodingPluginLifecycleStateLayout,
+    state_type=CodingPackageProductStateOwners,
+    open_state=open_coding_package_product_state,
+    bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
+    bind_application=CodingFencedProductApplicationOwner,
+    workspace_scope=_workspace_scope_id,
+    actor_id="product:coding",
+    desired_policy_revision="coding-product-desired-policy:1",
+)
+open_coding_fenced_product_application_owner = _APPLICATION_OPENING.open_application
+
+_FRESH_BOOTSTRAP = bind_coding_fresh_product_bootstrap(
     settings_paths=lambda workspace: (
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
-    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
-    observe_store=resolve_coding_package_pre_b_store_members,
-    snapshot_reader=partial(_snapshot_reader, fresh=True),
-    namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
-)
-
-
-def open_coding_base_product_runtime_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    state: CodingPackageProductStateOwners,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-) -> CodingPosixLocalWheelProductRuntimeOwner:
-    """Compose the installed base Plugin from one fenced Product authority."""
-
-    return _open_coding_product_runtime(
-        lifecycle,
-        epoch_runtime,
-        state,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        include_capabilities=False,
-        include_worker_candidates=False,
-    )
-
-
-def open_coding_builtin_product_runtime_owner(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    state: CodingPackageProductStateOwners,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool = False,
-) -> CodingPosixLocalWheelProductRuntimeOwner:
-    """Compose all three first-party Packages without granting execution."""
-
-    return _open_coding_product_runtime(
-        lifecycle,
-        epoch_runtime,
-        state,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        include_capabilities=True,
-        include_worker_candidates=worker_candidates,
-    )
-
-
-_open_coding_product_runtime = partial(
-    bind_fenced_product_session_owner,
-    layout_type=CodingPluginLifecycleStateLayout,
-    state_type=CodingPackageProductStateOwners,
-    bind_owner=CodingPosixLocalWheelProductRuntimeOwner,
-    workspace_scope=_workspace_scope_id,
+    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     source_catalogs=_SOURCE_CATALOGS,
-    actor_id="product:coding",
-    desired_policy_revision="coding-product-desired-policy:1",
+    read_installed_version=lambda: version("loushang"),
+    open_application=lambda *args, **kwargs: open_coding_fenced_product_application_owner(
+        *args, **kwargs,
+    ),
+)
+_SNAPSHOT_CUTOVER = _FRESH_BOOTSTRAP.cutover
+_FRESH_INPUTS = _SNAPSHOT_CUTOVER.inputs
+bind_disposable_coding_product_bootstrap = partial(
+    _FRESH_BOOTSTRAP.bind_disposable_workspace,
+    layout_for=resolve_coding_plugin_lifecycle_state_layout,
+    open_settings=lambda workspace, global_path: open_coding_workspace_settings(
+        workspace, global_settings_path=global_path,
+    ),
 )
 
 
 __all__ = [
-    "admit_coding_external_data_wheel",
-    "admit_coding_external_dependency_wheel",
-    "admit_coding_external_worker_wheel",
     "CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH",
     "CODING_PACKAGE_PRODUCT_POLICY_REVISION",
     "CodingFencedProductApplicationSelection",
     "CodingFencedProductApplicationOwner",
     "CodingSessionOwnedProductRuntimeFactory",
     "CodingProductWorkspaceWitnessV1",
-    "bind_coding_product_workspace_witness",
     "CodingPackageProductStateOwners",
     "CodingPosixLocalWheelProductRuntimeOwner",
-    "bootstrap_coding_builtin_product_plugins",
-    "bootstrap_coding_accepted_disabled_only_product_plugins",
     "open_coding_fenced_product_application_owner",
-    "open_coding_base_product_runtime_owner",
-    "open_coding_builtin_product_runtime_owner",
     "open_coding_package_product_state",
 ]

@@ -125,13 +125,17 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
   native.invoke.mockReset(); native.create.mockClear(); native.listeners.clear(); native.realShell = false;
+  let running = false;
   installMock(async (command, args) => {
     if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };
     if (command === "sync_tray") return;
     if (command === "environment") return { supported: true, workspace: "/workspace" };
-    return ["connect", "status", "stop"].includes(args.request.action)
-      ? { state: "not_running", errorCode: null, workspace: "/workspace" }
-      : { state: "running", errorCode: null, workspace: "/workspace", instanceId: "instance-1", serviceInstanceId: "service-1", pid: 123 };
+    const { action } = args.request;
+    if (action === "stop") running = false;
+    if (action === "start" || action === "restart") running = true;
+    return running || !["connect", "status", "stop"].includes(action)
+      ? { state: "running", errorCode: null, workspace: "/workspace", instanceId: "instance-1", serviceInstanceId: "service-1", pid: 123 }
+      : { state: "not_running", errorCode: null, workspace: "/workspace" };
   });
 });
 
@@ -436,9 +440,11 @@ describe("local managed Host presentation", () => {
     fireEvent.click(start);
     await waitFor(() => expect(screen.getByRole("button", { name: "New Session" })).toBeEnabled());
     const hostInfo = within(settings.getByRole("region", { name: "Host information" }));
-    expect(hostInfo.getByText("123")).toBeVisible();
-    expect(hostInfo.getByText("instance-1", { exact: true })).toBeVisible();
-    expect(hostInfo.getByText("service-1", { exact: true })).toBeVisible();
+    await waitFor(() => {
+      expect(hostInfo.getByText("123")).toBeVisible();
+      expect(hostInfo.getByText("instance-1", { exact: true })).toBeVisible();
+      expect(hostInfo.getByText("service-1", { exact: true })).toBeVisible();
+    });
     expect(native.create).not.toHaveBeenCalled();
     expect(native.invoke).toHaveBeenCalledWith("client_settings", management("start"));
   });

@@ -5,8 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.harness.package_product._coding_wheel_sources import (
+    _MAX_WHEEL_BYTES as _MAX_WHEEL_BYTES,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    _worker_source_files as _product_source_files,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    ExactProductSourceFiles,
     InstalledProductWheelInventory,
     InstalledProductWheelRecipe,
     InstalledProductWheelSpec,
@@ -18,7 +23,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 
 _PACKAGE_NAME = "coding_base"
 _MAX_MEMBER_BYTES = 256 * 1024
-_MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MEMBERS = (
     "__init__.py",
     "declarations/plugin.json",
@@ -64,23 +68,6 @@ class CodingCapabilityProductWheelArtifactV1:
     path: Path
     artifact_digest: str
     byte_count: int
-
-
-# Exact v1 variants published by the provider declaration refactor in a06aec91e.
-# Fresh publication uses the original v1 files. Reopen retains the digest already
-# selected by the workspace's Product.
-_product_source_files = ExactProductSourceFiles(
-    "Coding",
-    lambda: _MAX_WHEEL_BYTES,
-    retained_identities={
-        _CAPABILITY_SPECS["coding.arch.default"].filename: (
-            5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"
-        ),
-        _CAPABILITY_SPECS["coding.lsp.default"].filename: (
-            5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"
-        ),
-    },
-)
 
 
 _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(

@@ -509,7 +509,9 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         for path in APPHOST_SOURCE.rglob("*.py")
     } - {
         "integrations/_canonical_transcript_catalog.py",
+        "integrations/_canonical_transcript_identity.py",
         "integrations/_coding_launch.py",
+        "integrations/_coding_stdio_launch.py",
         "integrations/_continuity_preparation.py",
         "integrations/_foreground_client_control.py",
         "integrations/_fixed_method.py",
@@ -609,6 +611,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "local_auth.py",
         "local.py",
         "_local_peer.py",
+        "app_tunnel_record.py",
         "local_record.py",
         "_local_record_files.py",
         "_local_record_values.py",
@@ -750,7 +753,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }
     }
     shared_work = {
-        "execution_goal.py": ("session_control", {"_HostedInteractiveGoalExecution"}),
         "goal_recovery.py": ("session_control", {"read_interactive_goal_recovery", "unavailable_goal_recovery"}),
         "resume.py": ("session_control", {
             "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
@@ -766,9 +768,11 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
                 "validate_foreground_goal_roots",
             },
         ),
-        "_repository_config.py": ("_foreground_launch", {"validate_foreground_goal_deadline"}),
+        "_repository_config.py": ("_foreground_launch", {
+            "admit_foreground_repository_task", "validate_foreground_goal_deadline",
+        }),
         "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
-        "_goal_work.py": ("session_control", {"_HostedGoalCloseout"}),
+        "_goal_work.py": ("session_control", {"_HostedGoalCloseout", "_HostedGoalInvocation"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
         "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
     }
@@ -797,7 +801,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path('src/loushang/coding/hosted/canary.py'),
         Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
-        Path('src/loushang/coding/resume/subject.py'),
         Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicitly selected Method application composition.
@@ -810,7 +813,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_session_commands.py'),
         Path('src/loushang/coding/hosted/session_goal.py'),
-        Path('src/loushang/coding/hosted/user_choice.py'),
         # Stage 1A: validate the original managed lease binding key.
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),
@@ -981,7 +983,8 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_operator_query.py")
     )
-    assert "async def query_coding_product_worker(" in explicit_query
+    assert "_OPERATOR_QUERY = SelectedWorkerOperatorQuery(" in explicit_query
+    assert "query_coding_product_worker = _OPERATOR_QUERY.query" in explicit_query
     assert "WorkerSessionOwnerRouter" not in explicit_query
 
     selection = _read(WORKER_SOURCE / "owner_selection.py")

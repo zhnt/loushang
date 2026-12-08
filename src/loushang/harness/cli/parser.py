@@ -5,10 +5,12 @@ from __future__ import annotations
 import sys
 from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from copy import copy
 from typing import Any, Never, TextIO, TypeAlias, cast
 
 from loushang.harness.cli.profile import CliProfile
 from loushang.harness.cli.types import (
+    UNSET,
     CliArgumentSpec,
     CliInvocation,
     CliProfileError,
@@ -167,6 +169,21 @@ def removed_root_option(
         if value.startswith(attached_short) and not value.startswith("--") and value != attached_short:
             return attached_short
     return None
+
+
+def set_inactive_argument_defaults(
+    parser: ArgumentParser, arguments: Sequence[CliArgumentSpec],
+) -> None:
+    """Keep projected values for options omitted from an application profile."""
+    action_defaults = {"store_true": False, "store_false": True}
+    parser.set_defaults(
+        **{
+            spec.dest: (
+                action_defaults.get(spec.action) if spec.default is UNSET else copy(spec.default)
+            )
+            for spec in arguments
+        }
+    )
 
 
 def build_parser(

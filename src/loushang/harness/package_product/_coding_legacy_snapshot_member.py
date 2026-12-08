@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
 from loushang.harness.package_product._coding_legacy_records import (
     CodingLegacyWorkspaceClassificationV1,
@@ -30,6 +31,14 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsPreBSnapshotOwner,
 )
 from loushang.harness.sdk_surface import _restore_identity
+
+if TYPE_CHECKING:
+    from ._application_runtime import (
+        FencedOrdinaryProductApplication,
+        FencedProductSourceCatalogs,
+        _SessionManagerT,
+    )
+    from ._plugin_bootstrap import FreshProductBootstrap, _PluginBootstrapPolicy
 
 CodingLegacyEvidenceDomain = Literal[
     "binding_history",
@@ -144,3 +153,52 @@ _restore_identity(
 _restore_identity(
     CodingPackagePreBCutover, __name__, "loushang.coding.package_pre_b_snapshot", set()
 )
+
+
+
+def bind_coding_fresh_product_bootstrap(
+    *,
+    settings_paths: Callable[[Path], tuple[Path, Path]],
+    policy: _PluginBootstrapPolicy,
+    runtime_protocol_epoch: int,
+    source_catalogs: FencedProductSourceCatalogs,
+    read_installed_version: Callable[[], str],
+    open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]],
+) -> FreshProductBootstrap[CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, _SessionManagerT]:
+    """Use a single pre-B observation and publish owner for startup and replay."""
+    from ._coding_legacy_classification import _bind_legacy_workspace_classification
+    from ._coding_package_layout import (
+        resolve_coding_lifecycle_pre_b_members,
+        resolve_coding_package_pre_b_store_members,
+    )
+    from ._coding_source_snapshot import _source_projection
+    from ._legacy_local_migration import FreshProductInputs
+    from ._legacy_runtime import LegacyProductSnapshotCutover
+    from ._plugin_bootstrap import FreshProductBootstrap
+
+    inputs = FreshProductInputs(
+        projection=_source_projection,
+        layout_type=CodingPluginLifecycleStateLayout,
+        settings_paths=settings_paths,
+        observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
+        observe_store=resolve_coding_package_pre_b_store_members,
+        snapshot_reader=partial(_snapshot_reader, fresh=True),
+        namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
+    )
+    return FreshProductBootstrap(
+        label=source_catalogs.product_label,
+        policy=policy,
+        runtime_protocol_epoch=runtime_protocol_epoch,
+        cutover=LegacyProductSnapshotCutover(
+            inputs=inputs,
+            resolve_epoch=source_catalogs.resolve_epoch,
+            bind_classification=_bind_legacy_workspace_classification,
+            bind_preparation=CodingPreBSnapshotPreparation,
+            bind_result=CodingPackagePreBCutover,
+            projection_prefix="coding-pre-b-projection-",
+            pointer_prefix="coding-pre-b-legacy-pointer-",
+        ),
+        source_catalogs=source_catalogs,
+        read_installed_version=read_installed_version,
+        open_application=open_application,
+    )

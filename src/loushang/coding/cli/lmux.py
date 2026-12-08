@@ -6,39 +6,27 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from loushang.apphost.managed.command_line import (
-    build_managed_mux_parser,
-    parse_managed_mux_arguments,
-)
+from loushang.apphost.managed.command_line import run_managed_mux_entry
 
 
-def _parser() -> argparse.ArgumentParser:
-    return build_managed_mux_parser(
-        program="lmux",
-        description="Linux named workspace muxes (managed preview).",
-    )
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = _parser()
-    args = parse_managed_mux_arguments(parser, argv, stdin=sys.stdin, stdout=sys.stdout)
-    if getattr(args, "server_action", None) == "provision-tunnel":
-        from loushang.apphost.managed.defaults import resolve_managed_defaults
-        from loushang.coding.hosted.tunnel import provision_app_tunnel
-
-        try:
-            defaults = resolve_managed_defaults()
-            path = provision_app_tunnel(defaults.platform.home, args.port)
-        except FileExistsError:
-            parser.error("app tunnel directory already exists")
-        except FileNotFoundError:
-            parser.error("initialize Loushang home before provisioning a tunnel")
-        print(path)
-        return 0
-
+def _execute(args: argparse.Namespace) -> int:
     from .lmux_command import execute
 
     return execute(args, stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+
+
+def _load_tunnel_provisioner():
+    from loushang.coding.hosted.tunnel import provision_app_tunnel
+
+    return provision_app_tunnel
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    return run_managed_mux_entry(
+        argv, program="lmux", description="Linux named workspace muxes (managed preview).",
+        stdin=sys.stdin, stdout=sys.stdout, execute=_execute,
+        load_tunnel_provisioner=_load_tunnel_provisioner,
+    )
 
 
 if __name__ == "__main__":

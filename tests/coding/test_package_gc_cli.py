@@ -14,9 +14,8 @@ from loushang.coding.package.pre_b_snapshot import (
     _FRESH_BOOTSTRAP,
 )
 from loushang.coding.package.product_runtime import (
+    _SOURCE_CATALOGS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    admit_coding_external_dependency_wheel,
-    admit_coding_external_worker_wheel,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
@@ -289,8 +288,8 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
     source.write_bytes(_worker_wheel(shape="dependency", version="2"))
     dependency = tmp_path / "dependency-1-py3-none-any.whl"
     dependency.write_bytes(_dependency_library_wheel())
-    admit_coding_external_worker_wheel(
-        lifecycle,
+    _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle,
         source=source,
         admission=PackageProductLocalWorkerAdmissionV1(
             contribution_id="query-provider",
@@ -298,7 +297,9 @@ def test_installed_gc_command_repairs_real_product_dependency_debt(
             native_platform="linux-x86_64",
         ),
     )
-    admit_coding_external_dependency_wheel(lifecycle, source=dependency)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        dependency, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+    )
 
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

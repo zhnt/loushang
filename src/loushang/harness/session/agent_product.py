@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
+    from loushang.harness.session.tool_owner_binding import SessionCapabilityToolPack
 
 from loushang.agent import Agent, ModelCallPreparation
 from loushang.agent.types import AgentToolResult
@@ -161,6 +162,7 @@ from loushang.harness.runtime.registration import (
     RegistrationLease,
     RegistrationOwner,
 )
+from loushang.harness.sandbox.types import SandboxStatus
 from loushang.harness.session._cleanup import run_cleanup_steps
 from loushang.harness.session.agent_adapter import (
     AgentSessionAdapterMixin,
@@ -280,6 +282,7 @@ from loushang.harness.transcript import (
     CompactionResult,
     ProductTranscriptSession,
 )
+from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
 from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 from loushang.harness.workspace.exec import ExecCaptureFactory, ExecService
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
@@ -341,9 +344,7 @@ class WorkerSymbolQueryToolExecution:
     _name: ClassVar[str]
     _description: ClassVar[str]
 
-    @staticmethod
-    def _validate_symbol(symbol: str) -> str:
-        raise NotImplementedError
+    _query_profile: ClassVar[WorkerSymbolQueryProfile]
 
     def bind_session(self, session: _WorkerQuerySession) -> None:
         if self._session is not None:
@@ -375,7 +376,7 @@ class WorkerSymbolQueryToolExecution:
     ) -> AgentToolResult[Any]:
         if set(call.arguments) != {"symbol"}:
             raise ValueError(f"{self._product_label} Worker query requires exactly one symbol")
-        symbol = self._validate_symbol(call.arguments["symbol"])
+        symbol = self._query_profile.validate_symbol(call.arguments["symbol"])
         session = self._session
         if session is None:
             raise RuntimeError(f"{self._product_label} Worker turn Tool has no Session owner")
@@ -395,11 +396,10 @@ def capture_worker_symbol_consumer(
     session: AgentProductSession, consumer_type: type[_WorkerSymbolConsumerT],
 ) -> _WorkerSymbolConsumerT:
     """Capture the selected Worker facet from the exact prepared Session graph."""
+    profile = consumer_type._query_profile
     if not isinstance(session, AgentProductSession):
-        raise TypeError(f"{consumer_type._query_label} requires a Product Session")
-    return consumer_type(
-        session.capture_host_product_consumer(consumer_type._query_requirement)
-    )
+        raise TypeError(f"{profile.label} requires a Product Session")
+    return consumer_type(session.capture_host_product_consumer(profile.requirement))
 
 
 def prepare_worker_symbol_query_tool(
@@ -489,17 +489,25 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     _worker_turn_tool_lease: RegistrationLease | None = None
     _worker_query_tool_name: str
+    _worker_query_peer_denied: ClassVar[str | None] = None
+    _capability_tool_packs: ClassVar[Mapping[str, SessionCapabilityToolPack]] = {}
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _base_owner_publication: _OwnerPublication[OwnerReceipts] | None = None
     _capability_owner_publication: _OwnerPublication[OwnerReceiptGroups] | None = None
     _read_profile_base: Callable[[], _SessionBasePluginEvidence | None] = staticmethod(lambda: None)
     _read_profile_capabilities: Callable[[], _PublishedCapabilityComposition | None] = staticmethod(lambda: None)
     _publish_profile_access: Callable[[_PublishedCapabilityComposition], None] | None = None
-    _sandbox_runtime: SandboxExecutionRuntime | None
+    _sandbox_runtime: SandboxExecutionRuntime | None = None
     _deferred_tool_slot: DeferredCapabilitySlot[PreparedDeferredCapability] | None = None
     _deferred_tool_management_cleanup: Callable[[], None] | None = None
     _deferred_tool_names: ClassVar[tuple[str, ...]] = ()
     _deferred_tool_denied: ClassVar[str] = "Deferred Tool is not allowed in this Session"
+
+    def get_sandbox_status(self) -> SandboxStatus:
+        if self._sandbox_runtime is None:
+            return SandboxStatus(state="disabled")
+        return self._sandbox_runtime.status()
+
     @staticmethod
     def _describe_deferred_tools() -> Iterable[dict[str, object]]:
         return ()
@@ -1710,6 +1718,17 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 f"{owner} task; request disposal from the Session host"
             )
 
+    def _peer_runtime_tool_admission(self) -> Callable[[object], None] | None:
+        denial = self._worker_query_peer_denied
+        if denial is None:
+            return super()._peer_runtime_tool_admission()
+
+        def admit(tool: object) -> None:
+            if isinstance(tool, ToolDefinition) and tool.name == self._worker_query_tool_name:
+                raise ValueError(denial)
+
+        return admit
+
     def _stage_worker_query_tool(
         self,
         tool: _WorkerQueryTool | None,
@@ -1738,14 +1757,33 @@ class AgentProductSession(AgentSessionAdapterMixin):
         await self.prepare_model_call_runtime()
         return await self._bind_worker_symbol_consumer().query(symbol=symbol)
 
+    @staticmethod
+    def _load_worker_query_consumer() -> type[_WorkerSymbolFacetConsumer] | None:
+        return None
+
     def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
-        raise NotImplementedError("Session does not provide a Worker query consumer")
+        consumer_type = self._load_worker_query_consumer()
+        if consumer_type is None:
+            raise NotImplementedError("Session does not provide a Worker query consumer")
+        return capture_worker_symbol_consumer(self, consumer_type)
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease
         if lease is not None and lease.state == "staged":
             lease.activate()
             self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
+
+    def _selected_capability_tool_names(self) -> tuple[str, ...]:
+        """Read exact Tool identities in the Session's registration order."""
+        capabilities = self._read_profile_capabilities()
+        if capabilities is None:
+            return ()
+        return tuple(
+            name
+            for plugin_id in self._capability_tool_packs
+            if (owner := capabilities.tool_owners.get(plugin_id)) is not None
+            for name in owner.admission.admitted_identities
+        )
 
     def _bind_profile_owner_publications(
         self,

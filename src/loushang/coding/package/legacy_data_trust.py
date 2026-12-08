@@ -1,37 +1,26 @@
-"""Coding Product trust classes for typed external data Resources."""
+"""Compatibility imports for the Package data Wheel trust policy."""
 
-from __future__ import annotations
-
-from typing import Literal
-
-CodingLegacyDataResourceKind = Literal["skill", "prompt", "theme"]
-
-_TRUST_CLASS_BY_RESOURCE_KIND: dict[CodingLegacyDataResourceKind, str] = {
-    "skill": "legacy-local-reacquired",
-    "prompt": "legacy-local-reacquired-prompt",
-    "theme": "legacy-local-reacquired-theme",
-}
-LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(_TRUST_CLASS_BY_RESOURCE_KIND.values())
-
-LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS = {
-    trust_class: f"resources.{kind}"
-    for kind, trust_class in _TRUST_CLASS_BY_RESOURCE_KIND.items()
-}
-
-EXTERNAL_DATA_TRUST_CLASSES_ORDERED = (
-    "local-data-only", *_TRUST_CLASS_BY_RESOURCE_KIND.values()
+from loushang.harness.package_product._coding_wheel_sources import (
+    CodingLegacyDataResourceKind as CodingLegacyDataResourceKind,
 )
-EXTERNAL_DATA_TRUST_CLASSES = frozenset(EXTERNAL_DATA_TRUST_CLASSES_ORDERED)
-EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.values())
-
-
-def permits_external_data_owner(trust_class: str, owner: str) -> bool:
-    if trust_class == "local-data-only":
-        return True
-    return LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.get(trust_class) == owner
-
-
-def trust_class_for_legacy_data_resource(
-    resource_kind: CodingLegacyDataResourceKind,
-) -> str:
-    return _TRUST_CLASS_BY_RESOURCE_KIND[resource_kind]
+from loushang.harness.package_product._coding_wheel_sources import (
+    trust_class_for_legacy_data_resource as trust_class_for_legacy_data_resource,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_RESOURCE_OWNERS as EXTERNAL_DATA_RESOURCE_OWNERS,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES as EXTERNAL_DATA_TRUST_CLASSES,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES_ORDERED as EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS as LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
+)
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    permits_external_data_owner as permits_external_data_owner,
+)

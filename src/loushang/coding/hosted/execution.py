@@ -17,33 +17,7 @@ from loushang.apphost.integrations.session_control import (
     CodingHostedSessionV1,
     _ExecutionSessionServiceAdapter,
     _ForegroundExecutionPublication,
-)
-from loushang.apphost.integrations.session_control import (
-    HostedResumeSubjectControl as HostedResumeSubjectControl,
-)
-from loushang.apphost.integrations.session_control import (
-    HostedResumeSubjectScope as HostedResumeSubjectScope,
-)
-from loushang.apphost.integrations.session_control import (
-    _HostedGoalInvocation as _HostedGoalInvocation,
-)
-from loushang.apphost.integrations.session_control import (
-    _HostedMethodInvocation as _HostedMethodInvocation,
-)
-from loushang.apphost.integrations.session_control import (
-    _HostedMethodPrompt as _HostedMethodPrompt,
-)
-from loushang.apphost.integrations.session_control import (
-    _require_current_coding_hosted_resume_subject as _require_current_coding_hosted_resume_subject,
-)
-from loushang.apphost.integrations.session_control import (
-    current_coding_hosted_resume_subject as current_coding_hosted_resume_subject,
-)
-from loushang.apphost.integrations.session_control import (
-    current_coding_hosted_resume_submission_id as current_coding_hosted_resume_submission_id,
-)
-from loushang.apphost.integrations.session_product import (
-    _owns_execution_projection as _owns_execution_projection,
+    _HostedInteractiveGoalExecution,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import (
@@ -51,9 +25,9 @@ from loushang.appservice.execution_service import (
 )
 
 from ._session_commands import CodingHostedSessionCommands
-from .execution_goal import _HostedExecutionGoal
 from .resume import CodingDeferredHostedSessionV1
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
+from .session_goal import HostedSessionGoal
 
 if TYPE_CHECKING:
     from .application import _LeasedCodingHostedBinding
@@ -66,13 +40,17 @@ class CodingHostedExecutionSessionV1(
         CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1,
     ],
     CodingHostedSessionV1,
-    _HostedExecutionGoal,
+    _HostedInteractiveGoalExecution,
 ):
     """Own the optional capability and the legacy surface on one real binding.
 
     The caller transfers exclusive binding ownership. No second Hosted adapter
     or direct input driver may run against that same AgentSession concurrently.
     """
+
+    _detached_goal_type = CodingDeferredHostedSessionV1
+    _session_commands_type = CodingHostedSessionCommands
+    _goal_construction_error = staticmethod(HostedSessionGoal._goal_construction_error)
 
     def __init__(
         self,
@@ -94,10 +72,6 @@ class CodingHostedExecutionSessionV1(
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
 
-    def _session_commands(self) -> CodingHostedSessionCommands | None:
-        binding = self._product_binding
-        active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
-        return CodingHostedSessionCommands(active._session) if active is not None else None
 
 _select_coding_execution_port = _execution_port_selector(CodingHostedExecutionSessionV1)
 

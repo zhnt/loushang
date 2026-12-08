@@ -26,11 +26,7 @@ from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.binding import coding_user_payload_digest
 from loushang.coding.resume.binding_v2 import CodingRuntimeBindingV2
 from loushang.coding.resume.history import read_coding_resume_snapshot
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval.plugin_activation import PluginActivationDecisionJournal
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
@@ -42,6 +38,10 @@ from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 
 def _parents(root, session_id, clock):
@@ -390,8 +390,8 @@ def test_transcript_writer_commits_and_reloads_explicit_v2_intent_and_binding(
             subject_digest="f" * 64,
             effect_owners=owners,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         try:
             manager = await manager_type._load_resume_writer(
@@ -456,8 +456,8 @@ def test_transcript_writer_commits_and_reloads_explicit_v2_intent_and_binding(
 def test_transcript_writer_refuses_future_capability_before_source_io(tmp_path):
     source = tmp_path / "history.jsonl"
     source.write_bytes(b"unterminated")
-    factory = _create_owned_session_factory()
-    manager_type = _bind_owned_session_manager(factory)
+    factory = create_owned_session_factory()
+    manager_type = bind_owned_session_manager(factory)
 
     async def scenario():
         try:

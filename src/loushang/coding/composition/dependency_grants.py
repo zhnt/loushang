@@ -21,17 +21,16 @@ _LOUSHANG_DISTRIBUTION = "loushang"
 _SOURCE_LABEL = "Coding Plugin"
 
 
-_CODING_PRODUCT_SOURCE_LOCATIONS = {
-    _CODING_LSP_PLUGIN_ID: ("coding_lsp_default",),
-    _CODING_ARCH_PLUGIN_ID: ("coding_arch_default",),
-}
-
-
 def coding_capability_plugin_source_location(
     plugin_id: str,
 ) -> tuple[str, tuple[str, ...]]:
     """Return the asset owner's file and relative location as one closed fact."""
-    return _coding_plugin_sources.__file__, _CODING_PRODUCT_SOURCE_LOCATIONS[plugin_id]
+    from loushang.coding.package.builtin_wheel import _INSTALLED_WHEELS
+
+    return (
+        _coding_plugin_sources.__file__,
+        (_INSTALLED_WHEELS.capabilities[plugin_id].package_name,),
+    )
 
 
 def coding_lsp_default_plugin_root() -> Path:

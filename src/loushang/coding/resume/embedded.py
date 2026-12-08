@@ -6,8 +6,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Unpack
 from uuid import uuid4
 
 from loushang.agent import ThinkingLevel
@@ -15,11 +15,6 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.resume.first_input import (
     prepare_first_input,
-    select_first_input_plugins,
-)
-from loushang.coding.resume.history import (
-    CodingResumeHistoryPreview,
-    CodingResumeRecentPage,
 )
 from loushang.coding.resume.permission_confirmation import NativeResumePolicy
 from loushang.coding.runtime.agent_session_runtime import (
@@ -28,6 +23,10 @@ from loushang.coding.runtime.agent_session_runtime import (
 )
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.session._coding_resume_history import (
+    CodingResumeHistoryPreview,
+    CodingResumeRecentPage,
+)
 from loushang.harness.session.approval_interaction import (
     _RootResumeApprovalPresentation,
 )
@@ -38,17 +37,6 @@ from loushang.harnesstui.conversation.agent_binding import (
     agent_image_parts_from_prompt_attachments,
 )
 from loushang.harnesstui.conversation.control import ConversationTextAction
-
-from .plugin_effects import (
-    require_no_capability_plugin_effects as _require_no_capability_plugin_effects,  # noqa: F401
-)
-from .plugin_effects import (
-    resume_capability_plugins_required as _resume_capability_plugins_required,  # noqa: F401
-)
-
-if TYPE_CHECKING:
-    from .activation_plan import SessionActivationPlanV1
-    from .first_input import CodingFirstResumeInput
 
 
 @dataclass(slots=True)
@@ -101,51 +89,31 @@ class EmbeddedResumeInputCoordinator:
         action: ConversationTextAction,
         observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None],
     ) -> CodingRuntimePreparedResume:
-        async def continue_input(
-            plan: SessionActivationPlanV1,
-            approval_owner: InteractiveApprovalResolver,
-            **prepared: Unpack[CodingFirstResumeInput],
-        ) -> CodingRuntimePreparedResume:
-            return await self.runtime.prepare_resume_continuation(
-                session_file=session_file,
-                plan=plan,
-                current_owner_inputs=plan.owner_inputs,
-                text=action.text,
-                images=(
-                    list(
-                        agent_image_parts_from_prompt_attachments(
-                            action.attachments
-                        )
-                        or ()
-                    )
-                    or None
-                ),
-                services=self.services,
-                model=self.model,
-                thinking_level=self.thinking_level,
-                no_tools=self.no_tools,
-                approval_resolver=approval_owner,
-                tool_policy_evaluator=self.policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                worker_candidates=self.worker_candidate_plugin_id is not None,
-                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
-                **prepared,
-            )
-
         return await self.runtime._prepare_embedded_first_input(
             read_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
             settings_manager=lambda: self.services.settings_manager,
-            select_plugins=lambda plan, session_dir: select_first_input_plugins(
-                plan, history=history, session_dir=session_dir,
-                settings_manager=self.services.settings_manager, no_tools=self.no_tools,
-            ),
+            history=history,
+            no_tools=self.no_tools,
             select_worker=self.runtime.embedded_resume_worker_effect_owner
             if self.worker_candidate_plugin_id is not None else None,
             id_factory=self.id_factory,
             clock=self.clock_ms,
             now=self.now,
             prepare_first_input=prepare_first_input,
-            continue_input=continue_input,
+            read_images=partial(agent_image_parts_from_prompt_attachments, action.attachments),
+            prepare_continuation=partial(
+                self.runtime.prepare_resume_continuation,
+                session_file=session_file,
+                text=action.text,
+                services=self.services,
+                model=self.model,
+                thinking_level=self.thinking_level,
+                no_tools=self.no_tools,
+                tool_policy_evaluator=self.policy_evaluator,
+                observe_input_identity=observe_input_identity,
+                worker_candidates=self.worker_candidate_plugin_id is not None,
+                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
+            ),
         )
 
 

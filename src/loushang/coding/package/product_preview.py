@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time as time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,14 +9,8 @@ from pathlib import Path
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
-from loushang.coding.composition.base_product import (
-    compile_coding_base_product_selection as compile_coding_base_product_selection,
-)
-from loushang.coding.composition.base_product import (
-    extend_coding_base_product_data_resources,
-)
 from loushang.coding.composition.external_data import (
-    compile_coding_external_data_product_selection,
+    _FENCED_RESOURCE_COMPILERS,
 )
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
@@ -34,9 +27,6 @@ from loushang.coding.resources.runtime import (
 )
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionError as ProductCompositionError,
-)
-from loushang.harness.environment.probe import (
-    LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
 )
 from loushang.harness.package_product._application_runtime import (
     FencedProductManifestPreview,
@@ -84,8 +74,6 @@ CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
 CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 
-_RESOURCE_PREVIEW_MAX_FILES = 64
-_RESOURCE_PREVIEW_MAX_BYTES = 1024 * 1024
 _RESOURCE_PREVIEW_SESSION_ID = "plugin-preview-current"
 
 
@@ -131,14 +119,7 @@ class CodingFencedProductReadOnlyPreviewOwner(
             executable_trust_classes=frozenset(
                 {"host-equivalent-local", "legacy-local-reacquired"}
             ),
-            max_files=_RESOURCE_PREVIEW_MAX_FILES,
-            max_total_bytes=_RESOURCE_PREVIEW_MAX_BYTES,
-            evaluation_clock=time.time,
-            observe_clock=time.time_ns,
-            read_host_environment=lambda: LocalHostEnvironmentProbe().detect(),
-            compile_base=compile_coding_base_product_selection,
-            compile_standalone_data=compile_coding_external_data_product_selection,
-            extend_base_data=extend_coding_base_product_data_resources,
+            resource_compilers=_FENCED_RESOURCE_COMPILERS,
             create_catalog_loader=CodingResourceLoader,
             prepare_catalog=prepare_coding_catalog_projection,
             preview_session_id=_RESOURCE_PREVIEW_SESSION_ID,

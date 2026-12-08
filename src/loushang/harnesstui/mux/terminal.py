@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import math
-import sys
 from collections.abc import Awaitable, Callable
 from typing import TextIO
 
@@ -16,6 +15,7 @@ from loushang.tui.terminal_input import InputChunkReader, read_input_chunk
 from loushang.tui.terminal_session import TerminalSession
 
 from ..conversation.screen_runner import terminal_size
+from .launch import run_local_mux_terminal
 from .shell import HostedMuxShellV1
 
 
@@ -114,10 +114,6 @@ async def run_hosted_mux_shell(
         # and detach, including debt after this runner returns or is cancelled.
         # Native connection cleanup remains the Product command's responsibility.
         await (shell.close() if settlement is None else settlement())
-
-
-async def run_local_mux_terminal(shell: HostedMuxShellV1, output: TextIO) -> int:
-    return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
 
 
 __all__ = ["run_hosted_mux_shell", "run_local_mux_terminal"]

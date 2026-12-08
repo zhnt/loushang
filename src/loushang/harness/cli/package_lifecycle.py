@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         _ProductSessionIdentity,
     )
     from loushang.harness.package_product._legacy_local_migration import (
+        PosixLegacyProductReplay,
         _FirstAcceptanceRecord,
     )
     from loushang.harness.package_product._legacy_runtime import (
@@ -136,6 +137,54 @@ class PackageCutoverOperations(Generic[_CutoverLayoutT, _CutoverSnapshotT, _Cuto
     admit_local: Callable[..., None]
     adopt_local: Callable[..., _LocalAdoptionReceipt]
     replay_posix: Callable[..., None]
+
+
+def bind_coding_package_cutover_operations(
+    *,
+    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT],
+    open_settings: Callable[[Path], SettingsManager],
+    replay: PosixLegacyProductReplay[Any, Any, Any, _LocalAdoptionReceipt],
+) -> PackageCutoverOperations[_CutoverLayoutT, _CutoverSnapshotT, _CutoverSessionT]:
+    """Use the same accepted routes for explicit commands and interrupted replay."""
+    from loushang.harness.package_product._coding_legacy_builtin_review import (
+        admit_coding_builtin_only_snapshot,
+        review_coding_first_b_builtin_only,
+    )
+    from loushang.harness.package_product._coding_legacy_disabled_review import (
+        review_coding_first_b_disabled_only,
+    )
+    from loushang.harness.package_product._coding_legacy_removed_review import (
+        admit_coding_removed_local_snapshot,
+        review_coding_first_b_removed_local,
+    )
+    from loushang.harness.package_product._coding_legacy_review import (
+        review_coding_legacy_installed_local_source,
+    )
+    from loushang.harness.package_product._coding_legacy_source_evidence import (
+        _DATA_ADMISSION,
+        admit_coding_single_legacy_skill_snapshot,
+    )
+
+    return PackageCutoverOperations(
+        bootstrap=bootstrap,
+        open_settings=open_settings,
+        review_routes={
+            "disabled": PackageCutoverReviewRoute(review_coding_first_b_disabled_only, None, replay.disabled[1]),
+            "builtin": PackageCutoverReviewRoute(
+                review_coding_first_b_builtin_only, admit_coding_builtin_only_snapshot, replay.builtin[1],
+            ),
+            "removed": PackageCutoverReviewRoute(
+                review_coding_first_b_removed_local, admit_coding_removed_local_snapshot, replay.removed[1],
+            ),
+        },
+        read_local=partial(
+            review_coding_legacy_installed_local_source, policy_revision=bootstrap.source_catalogs.policy_revision,
+        ),
+        require_local=_DATA_ADMISSION.require_live_source,
+        admit_local=admit_coding_single_legacy_skill_snapshot,
+        adopt_local=replay.adopt_local,
+        replay_posix=replay.replay,
+    )
 
 
 _CUTOVER_REVIEW_HELP = {
@@ -514,9 +563,8 @@ def run_private_data_operator(
         return 1
 
     def execute(workspace: Path) -> dict[str, object]:
-        layout = resolve_layout(workspace)
         if selected == "windows":
-            windows = open_windows(workspace, layout)
+            windows = open_windows(workspace, resolve_layout(workspace))
             if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
                 return run_private_data_access(windows, args)
             return run_windows_action(windows, args)
@@ -528,7 +576,7 @@ def run_private_data_operator(
                 args, target=args.backup_id, confirm=posix.confirm_restore,
                 verify=posix.verify_restore_confirmation,
             )
-        return run_posix_action(workspace, layout, args)
+        return run_posix_action(workspace, resolve_layout(workspace), args)
 
     return run_package_operator_command(
         args.workspace,
@@ -541,20 +589,20 @@ def run_private_data_operator(
 
 def run_posix_private_data_action(
     workspace: Path,
-    layout: _LayoutT,
+    layout: _CutoverLayoutT,
     args: Namespace,
     *,
     product_label: str,
-    open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
-    installation_key: Callable[[_LayoutT], PluginInstallationKeyV1],
+    product_bootstrap: FreshProductBootstrap[_CutoverLayoutT, Any, Any],
+    installation_key: Callable[[_CutoverLayoutT], PluginInstallationKeyV1],
     restore_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_RestoreWireT]
     ],
     expiry_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryWireT, _RecordT]
     ],
     deletion_owner: Callable[
-        [_LayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
+        [_CutoverLayoutT, PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
         PluginPrivateDataDeletionOwnerPort,
     ],
     deletion_journal: Callable[[Path], _DeletionJournalT],
@@ -574,7 +622,8 @@ def run_posix_private_data_action(
 
     label = f"{product_label} private-data"
     with hold_posix_private_data_product(
-        open_application(layout, workspace), error=f"{label} Product owner is unsupported",
+        product_bootstrap.open_installed_application(layout, workspace=workspace),
+        error=f"{label} Product owner is unsupported",
     ) as product:
         if args.action == "restore":
             key = installation_key(layout)
@@ -1365,12 +1414,7 @@ def run_fenced_package_removals(
         return 1
 
 
-class _FencedPackageCliLayout(Protocol):
-    @property
-    def scope_id(self) -> str: ...
-
-
-_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound=_FencedPackageCliLayout)
+_FencedCliLayoutT = TypeVar("_FencedCliLayoutT", bound="_FreshWorkspaceLayout")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1378,8 +1422,7 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     """Bind one-shot CLI operations to an existing fenced Product owner."""
 
     product_id: str
-    admit_source: Callable[[_FencedCliLayoutT, Path], _AdmittedPackageWheel]
-    open_application: Callable[[_FencedCliLayoutT, Path], FencedOrdinaryProductApplication]
+    product_bootstrap: FreshProductBootstrap[_FencedCliLayoutT, Any, Any]
     open_management: Callable[[_FencedCliLayoutT], FencedProductManagementApplication]
     removal_authority: Callable[[str], PluginDesiredCommandAuthorityV1]
     operation_prefix: str
@@ -1427,11 +1470,12 @@ class FencedPackageCliRoutes(Generic[_FencedCliLayoutT]):
     ) -> int:
         if not accepts_fenced_package_cli_scope(action, scope, stderr):
             return 1
+        catalogs = self.product_bootstrap.source_catalogs
         return run_fenced_package_changes(
             sources,
             action=action,
-            admit_source=partial(self.admit_source, layout),
-            open_application=partial(self.open_application, layout, workspace),
+            admit_source=partial(catalogs.capture_inert_posix, lifecycle=layout, catalog=catalogs.data.for_roots),
+            open_application=partial(self.product_bootstrap.open_installed_application, layout, workspace=workspace),
             management=self.open_management(layout),
             product_id=self.product_id,
             operation_prefix=self.operation_prefix,

@@ -1630,8 +1630,6 @@ for _entry, _route in (
     (CodingWorkerHistoryRetentionReviewV1, "history_retention"),
     (CodingWorkerGatedRecoveryError, "start_gate_recovery"),
     (CodingWorkerGatedRecoveryReviewV1, "start_gate_recovery"),
-    (_checkpoint_commands, "history_checkpoint"),
-    (_history_proof_bindings, "history_retention"),
     (review_coding_product_worker_history_retention, "history_retention"),
     (CodingPosixWorkerGcHistoryAuthority, "posix_gc_history"),
     (CodingWorkerCutoverPreflightError, "history_preflight_v2"),

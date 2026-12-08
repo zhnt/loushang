@@ -562,8 +562,7 @@ class WindowsProductWorkerIntentRecords(Generic[_LaunchIntentT]):
                 payload_lease=payload_lease,
                 request=request,
             )
-            selected = receipt_owner.current_selected_payload(receipt)
-            owner_id = receipt_owner.current_worker_owner_id(receipt)
+            selected, owner_id = receipt_owner.current_payload_and_worker_owner_id(receipt)
             if (
                 selected.digest != payload_lease.payload_digest
                 or selected.configuration.fingerprint

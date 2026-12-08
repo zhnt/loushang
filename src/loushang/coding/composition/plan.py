@@ -10,9 +10,10 @@ from loushang.harness.transcript import (
     AgentTranscriptProfileRuntime,
     AgentTranscriptRuntimeSpec,
 )
-
-CODING_RUNTIME_PROFILE_METADATA_KEY = "runtimeProfile"
-CODING_CAPABILITY_PROFILE_METADATA_KEY = "capabilityProfile"
+from loushang.harness.transcript.runtime_profile import (
+    CODING_CAPABILITY_PROFILE_METADATA_KEY,
+    CODING_RUNTIME_PROFILE_METADATA_KEY,
+)
 
 CODING_TRANSCRIPT_RUNTIME = AgentTranscriptProfileRuntime(
     AgentTranscriptRuntimeSpec(

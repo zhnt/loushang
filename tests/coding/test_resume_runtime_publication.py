@@ -35,16 +35,16 @@ from loushang.coding.resume.permission_confirmation import (
     CodingResumePermissionConfirmation,
     coding_resume_permission_request,
 )
-from loushang.coding.session.manager import (
-    SessionManager,
-    _bind_owned_session_manager,
-    _create_owned_session_factory,
-)
+from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import DenyApprovalResolver, InteractiveApprovalResolver
 from loushang.harness.conversation import StoreCommitOutcomeUnknown
 from loushang.harness.session.bash import UserBashRequest
 from loushang.harness.transcript import user_message_text
 from loushang.harness.transcript.committer import PrebuiltUserMessageLookupResult
+from tests.coding.owned_transcript_support import (
+    bind_owned_session_manager,
+    create_owned_session_factory,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="Linux owned Coding Writer")
 
@@ -86,8 +86,8 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
         plan = build_session_activation_plan(
             read_coding_resume_snapshot(path, max_bytes=1024 * 1024), composition, workspace_root=tmp_path,
         )
-        factory = _create_owned_session_factory()
-        manager_type = _bind_owned_session_manager(factory)
+        factory = create_owned_session_factory()
+        manager_type = bind_owned_session_manager(factory)
         manager = None
         attempt = CodingActivationAttemptV1(
             attempt_id="attempt-1", request_id="input-1", session_id=header.conversation_id,

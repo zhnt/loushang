@@ -12,7 +12,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.package_product._application_runtime import (
     hold_fenced_application_product,
@@ -55,7 +55,6 @@ from .worker_recovery import (
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._application_runtime import (
-        FencedOrdinaryProductApplication,
         FencedProductSourceCatalogs,
     )
     from loushang.harness.package_product._coding_package_layout import (
@@ -73,6 +72,10 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._linux_worker_recovery import (
         PosixRegisteredWorkerRecovery,
         PosixWorkerGatedRecovery,
+    )
+    from loushang.harness.package_product._plugin_bootstrap import (
+        FreshProductBootstrap,
+        _FreshLayoutT,
     )
     from loushang.harness.package_product._windows_worker_backend_release import (
         _WindowsBackendInstalledMethods,
@@ -336,23 +339,6 @@ def execute_windows_worker_release_action(
     }
 
 
-_LayoutContraT = TypeVar("_LayoutContraT", contravariant=True)
-
-
-class _OpenWorkerProduct(Protocol[_LayoutContraT]):
-    def __call__(
-        self, layout: _LayoutContraT, /, *, workspace: Path, worker_candidates: bool,
-        windows_candidate: bool = False,
-    ) -> FencedOrdinaryProductApplication: ...
-
-
-class _CaptureWorkerCandidate(Protocol[_LayoutContraT]):
-    def __call__(
-        self, layout: _LayoutContraT, /, *,
-        source: Path, admission: PackageProductLocalWorkerAdmissionV1,
-    ) -> _WorkerCandidateRecord: ...
-
-
 class _OptInAuthority(Protocol):
     def current(self, plugin_id: str) -> _CandidateStatusDecision | None: ...
 
@@ -394,11 +380,8 @@ def bind_posix_candidate_actions(
     Callable[[CodingPluginLifecycleStateLayout, str], dict[str, object]],
 ]:
     """Use one operator for offline recovery, native release and read-only status."""
-    from loushang.harness.package_product._application_runtime import (
-        open_fenced_product_worker_reader,
-    )
-    from loushang.harness.package_product._coding_package_layout import (
-        CodingPluginLifecycleStateLayout,
+    from loushang.harness.package_product._coding_product_state import (
+        open_coding_product_worker_status_reader,
     )
     from loushang.harness.package_product._coding_worker_installed_native import (
         _PRODUCT_NATIVE_RELEASE,
@@ -406,7 +389,6 @@ def bind_posix_candidate_actions(
     from loushang.harness.package_product._coding_worker_native_approval import (
         CodingWorkerNativeApprovalJournal,
     )
-    from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 
     execute = operator.bind_product_actions(
         opt_in_owner=opt_in_owner,
@@ -424,8 +406,7 @@ def bind_posix_candidate_actions(
     observe_status = partial(
         operator.observe_candidate_status,
         open_read=partial(
-            open_fenced_product_worker_reader, layout_type=CodingPluginLifecycleStateLayout,
-            source_catalogs=source_catalogs, journal=CodingWorkerOptInJournal,
+            open_coding_product_worker_status_reader, source_catalogs=source_catalogs,
         ),
     )
     return execute, observe_status
@@ -557,14 +538,13 @@ class NativeWorkerCandidateOperator:
         *,
         program: str,
         workspace_help: str,
-        resolve_layout: Callable[[Path], _LayoutT],
-        admit: _CaptureWorkerCandidate[_LayoutT],
-        open_application: _OpenWorkerProduct[_LayoutT],
+        resolve_layout: Callable[[Path], _FreshLayoutT],
+        product_bootstrap: FreshProductBootstrap[_FreshLayoutT, Any, Any],
         product_type: type[_ProductT],
         execute: Callable[[_ProductT, Namespace], dict[str, object]],
         platform_unavailable: str,
         product_unavailable: str,
-        observe_status: Callable[[_LayoutT, str], dict[str, object]] | None = None,
+        observe_status: Callable[[_FreshLayoutT, str], dict[str, object]] | None = None,
     ) -> int:
         """Keep inert capture and read-only inspection outside Product write custody."""
         args = self.operator_parser(
@@ -585,10 +565,8 @@ class NativeWorkerCandidateOperator:
             if args.action == "candidate-status" and observe_status is not None:
                 return observe_status(layout, args.plugin_id)
             if args.action != "candidate-capture":
-                application = (
-                    open_application(layout, workspace=workspace, worker_candidates=True, windows_candidate=True)
-                    if windows
-                    else open_application(layout, workspace=workspace, worker_candidates=True)
+                application = product_bootstrap.open_installed_application(
+                    layout, workspace=workspace, worker_candidates=True, windows_candidate=windows,
                 )
                 with hold_fenced_application_product(
                     application,
@@ -597,9 +575,8 @@ class NativeWorkerCandidateOperator:
                     error=product_unavailable,
                 ) as product:
                     return execute(product, args)
-            binding = admit(
-                layout,
-                source=Path(args.wheel).expanduser().absolute(),
+            binding = product_bootstrap.source_catalogs.capture_worker(
+                Path(args.wheel).expanduser().absolute(), layout,
                 admission=PackageProductLocalWorkerAdmissionV1(
                     contribution_id=args.contribution_id,
                     owner_id=args.owner_id,

@@ -1041,6 +1041,8 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     tmp_path,
     monkeypatch,
 ) -> None:
+    from functools import partial
+
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -1048,6 +1050,7 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp import LspServerDefinition
+    from loushang.coding.lsp.discovery import discover_lsp_catalog
     from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
@@ -1059,17 +1062,17 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     project = tmp_path / "project"
     project.mkdir()
     captured_definitions: list[LspServerDefinition] = []
-    discover = coding_bootstrap.discover_lsp_catalog
+    bind_discovery = coding_bootstrap.bind_coding_lsp_discovery
 
     def capture_definitions(**kwargs):
-        catalog = discover(**kwargs)
+        catalog = discover_lsp_catalog(**kwargs)
         captured_definitions.extend(catalog.definitions)
         return catalog
 
     monkeypatch.setattr(
         coding_bootstrap,
-        "discover_lsp_catalog",
-        capture_definitions,
+        "bind_coding_lsp_discovery",
+        partial(bind_discovery, discover=capture_definitions),
     )
     services = create_services(
         settings_manager=SettingsManager(
@@ -1118,12 +1121,12 @@ def test_disabled_lsp_session_does_not_resolve_the_default_plugin(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
 
-    def reject_plugin_resolution(**_kwargs):
+    def reject_plugin_resolution(*_args, **_kwargs):
         raise AssertionError("disabled LSP must not resolve or import its Plugin")
 
     monkeypatch.setattr(
         managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_plugin_resolution,
     )
     project = tmp_path / "project"
@@ -1186,7 +1189,7 @@ def test_lsp_preparation_failure_closes_the_prepared_base_revision(
     )
     monkeypatch.setattr(
         managed_plugin_preparation,
-        "prepare_coding_capability_plugin_composition",
+        "_MANAGED_CAPABILITY_COMPILER",
         reject_lsp,
     )
     manager = asyncio.run(
@@ -5274,7 +5277,7 @@ def test_create_agent_session_records_invalid_plugin_source_and_continues(
 
 @pytest.mark.usefixtures("legacy_coding_route")
 @pytest.mark.parametrize(
-    "failure", [None, "selected_packages", "evidence", "constructor", "mixed_evidence"],
+    "failure", [None, "selected_packages", "evidence", "constructor", "retired_input"],
 )
 def test_catalog_session_handoff_orders_evidence_before_session_and_releases_startup(
     tmp_path, monkeypatch, failure
@@ -5318,7 +5321,7 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
         trace.append("session constructor")
         if failure == "constructor":
             raise RuntimeError("injected session constructor failure")
-        if failure == "mixed_evidence":
+        if failure == "retired_input":
             kwargs["coding_product_desired_selections"] = (object(),)
         return init_session(self, **kwargs)
 
@@ -5344,8 +5347,8 @@ def test_catalog_session_handoff_orders_evidence_before_session_and_releases_sta
             await session.dispose()
         else:
             error_type, message = (
-                (ValueError, "cannot mix prepared Plugin sources")
-                if failure == "mixed_evidence"
+                (TypeError, "unexpected keyword argument.*coding_product_desired_selections")
+                if failure == "retired_input"
                 else (RuntimeError, "injected .* failure")
             )
             with pytest.raises(error_type, match=message):

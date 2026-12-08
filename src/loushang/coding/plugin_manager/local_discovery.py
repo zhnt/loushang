@@ -34,6 +34,9 @@ from loushang.harness.plugin_management.current_preview import (
     discover_local_plugins,
 )
 from loushang.harness.plugin_management.current_preview import (
+    _NativeFallbackAuthorityError as _NativeFallbackAuthorityError,
+)
+from loushang.harness.plugin_management.current_preview import (
     format_local_plugin_discovery as format_coding_local_discovery,
 )
 from loushang.harness.plugin_management.records import (
@@ -47,17 +50,6 @@ _MAX_ROWS = 500
 
 
 _PRODUCT_ID = "coding"
-_LEGACY_RESOURCE_KINDS = {
-    "legacy-local-reacquired": "skill",
-    "legacy-local-reacquired-prompt": "prompt",
-    "legacy-local-reacquired-theme": "theme",
-}
-
-
-class _NativeFallbackAuthorityError(RuntimeError):
-    """A declared root changed identity or crossed its path boundary."""
-
-
 def discover_coding_local_plugins(
     client: CodingPluginManagementReadClientV1,
     *,
@@ -74,7 +66,6 @@ def discover_coding_local_plugins(
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         fenced_product_exists=coding_fenced_product_exists,
         open_preview_owner=CodingFencedProductReadOnlyPreviewOwner.open,
-        legacy_kinds=_LEGACY_RESOURCE_KINDS,
         artifact_kinds=frozenset({"skill", "prompt"}),
         validate_artifact=validate_coding_data_wheel,
         capture_settings=_capture_disabled_skills,
@@ -86,7 +77,6 @@ def discover_coding_local_plugins(
             source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
         ),
         catalog_admission_error=CodingResourceCatalogAdmissionError,
-        fallback_authority_error=_NativeFallbackAuthorityError,
     )
 
 

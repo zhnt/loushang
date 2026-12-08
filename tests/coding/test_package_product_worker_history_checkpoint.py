@@ -7,12 +7,9 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
-    _CHECKPOINT_HISTORY,
     CodingWorkerHistoryCheckpointError,
     CodingWorkerHistoryCheckpointV1,
-    _checkpoint_commands,
     read_coding_worker_checkpoint_writer_fence,
 )
 from loushang.coding.package.product_worker_history_checkpoint_anchor import (
@@ -26,7 +23,11 @@ from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
+
 from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.package_product._linux_worker_history import (
+    _checkpoint_commands,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -35,6 +36,9 @@ from loushang.harness.worker._segmented_history import (
     commit_coding_worker_active_segment,
     initialize_coding_worker_active_head,
     rollback_coding_worker_uncommitted_active_tail,
+)
+from loushang.harness.worker.history._checkpoint_history import (
+    _CODING_CHECKPOINT_HISTORY as _CHECKPOINT_HISTORY,
 )
 from loushang.harness.worker.history._checkpoint_history import _is_empty_seal_successor
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -154,25 +154,40 @@ class DeferredToolRegistrationSlot:
         )
 
 
-_SelectedToolOwnerT = TypeVar("_SelectedToolOwnerT")
-
-
 class _PreparedCapabilityToolOwners(Protocol):
     def tool_owner_for(self, plugin_id: str) -> object | None: ...
 
 
-def select_prepared_capability_tool_owner(
+@dataclass(frozen=True, slots=True)
+class SessionCapabilityToolPack:
+    """Product requirements for one prepared Tool owner and its Session slot."""
+
+    owner_type: type[_ReservedToolPackOwner]
+    slot_type: type[DeferredToolRegistrationSlot]
+    plugin_label: str
+
+
+PreparedCapabilityToolPacks = Mapping[
+    str, tuple["_ReservedToolPackOwner", type[DeferredToolRegistrationSlot]]
+]
+
+
+def select_prepared_capability_tool_packs(
     assembly: _PreparedCapabilityToolOwners | None,
-    plugin_id: str,
-    *,
-    owner_type: type[_SelectedToolOwnerT],
-    plugin_label: str,
-) -> _SelectedToolOwnerT | None:
-    """Take the admitted Tool owner for the exact installed Plugin."""
-    owner = assembly.tool_owner_for(plugin_id) if assembly is not None else None
-    if owner is not None and not isinstance(owner, owner_type):
-        raise TypeError(f"{plugin_label} Plugin selected an invalid Tool owner")
-    return owner
+    packs: Mapping[str, SessionCapabilityToolPack],
+) -> dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]]:
+    """Select admitted Tool owners in Product registration order."""
+    selected: dict[str, tuple[_ReservedToolPackOwner, type[DeferredToolRegistrationSlot]]] = {}
+    if assembly is None:
+        return selected
+    for plugin_id, pack in packs.items():
+        owner = assembly.tool_owner_for(plugin_id)
+        if owner is None:
+            continue
+        if not isinstance(owner, pack.owner_type):
+            raise TypeError(f"{pack.plugin_label} Plugin selected an invalid Tool owner")
+        selected[plugin_id] = (owner, pack.slot_type)
+    return selected
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,12 +282,9 @@ def prepare_catalog_owner_bindings(
     has_catalog_bootstrap: bool,
     build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
-    capability_packs: tuple[
-        tuple[_ReservedToolPackOwner | None, type[DeferredToolRegistrationSlot]], ...
-    ],
+    capability_packs: PreparedCapabilityToolPacks,
     settings: object | None,
     diagnostics: DiagnosticsService | None,
-    clock: Callable[[], int] | None,
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Prepare the selected base and Capability registrations for one Session."""
@@ -289,6 +301,7 @@ def prepare_catalog_owner_bindings(
     base = product_base if product_base is not None else legacy_base
     owners = None
     if base is not None:
+        clock = plugins.clock
         if clock is None or (product_base is None and plugin_assembly is None):
             raise ValueError(f"{product_label} base owner inputs are unavailable")
         options = ToolsOptions.for_session_owner(
@@ -308,7 +321,7 @@ def prepare_catalog_owner_bindings(
         ),
         base_command=owners.command.bind if owners is not None and owners.command is not None else None,
         capability_tools=tuple(
-            (owner.bind, slot) for owner, slot in capability_packs if owner is not None
+            (owner.bind, slot) for owner, slot in capability_packs.values()
         ),
     )
 
@@ -513,6 +526,11 @@ class _StandardPackOwner:
     _generation_family: ClassVar[object]
     _disposal_error: ClassVar[Callable[[], Exception]]
 
+    def _require_authority(self) -> None:
+        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
+            raise TypeError(f"{self._label} owner requires an authority gate")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
+
     def _bind_scope(
         self,
         stage: Callable[
@@ -533,10 +551,14 @@ class _StandardPackOwner:
         )
 
 
+@dataclass(slots=True)
 class _StandardCommandPackOwner(_StandardPackOwner):
     """Stage the shared standard Command catalog for an exact Product admission."""
 
-    __slots__ = ()
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    scope_id: str
+    _bound: bool = field(default=False, init=False, repr=False)
     _contribution_id: ClassVar[str]
     _command_names: ClassVar[tuple[str, ...]]
 
@@ -552,9 +574,7 @@ class _StandardCommandPackOwner(_StandardPackOwner):
             requirements=(),
             label=self._label,
         )
-        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
-            raise TypeError(f"{self._label} owner requires an authority gate")
-        require_owner_scope(self.admission, self.scope_id, label=self._label)
+        self._require_authority()
 
     def bind(
         self, registry: SessionCommandGenerationRegistry
@@ -564,7 +584,7 @@ class _StandardCommandPackOwner(_StandardPackOwner):
             raise RuntimeError(f"{label} owner was already bound")
         if not isinstance(registry, SessionCommandGenerationRegistry):
             raise TypeError(f"{label} registration port is invalid")
-        cast(_PackOwnerBoundState, self)._bound = True
+        self._bound = True
         return self._bind_scope(partial(self._stage, registry=registry), label=label)
 
     def _stage(
@@ -586,11 +606,16 @@ class _StandardCommandPackOwner(_StandardPackOwner):
         return RegistrationScopeGeneration(scope, self._generation_family)
 
 
+@dataclass(slots=True)
 class _WorkspaceToolPackOwner(_StandardPackOwner):
     """Bind an admitted Workspace pack to revocable Session operations."""
 
-    __slots__ = ()
-    options: ToolsOptions
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
+    options: ToolsOptions = field(default_factory=ToolsOptions, repr=False)
+    scope_id: str = ""
+    _bound: bool = field(default=False, init=False, repr=False)
+    _tool_packs: ClassVar[Mapping[str, tuple[str, ...]]]
     _requirement: ClassVar[CapabilityRequirement] = replace(
         WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
         facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
@@ -612,9 +637,7 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         )
         if not isinstance(self.options, ToolsOptions):
             raise TypeError(f"{self._label} Tool owner options are invalid")
-        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
-            raise TypeError(f"{self._label} owner requires an authority gate")
-        require_owner_scope(self.admission, self.scope_id, label=self._label)
+        self._require_authority()
 
     def bind(
         self, registration: SessionToolRegistrationPort
@@ -674,7 +697,10 @@ class _WorkspaceToolPackOwner(_StandardPackOwner):
         )
 
     def _tool_identities(self) -> tuple[str, ...]:
-        raise NotImplementedError
+        identities = self._tool_packs.get(self.admission.contribution_id)
+        if identities is None:
+            raise ValueError(f"{self._label} Tool owner admission is not a reserved pack")
+        return identities
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
         raise NotImplementedError
@@ -816,10 +842,13 @@ class _SessionLanguageServerAccess:
 
     def _publish_language_server_access(
         self,
+        assembly: _PublishedCapabilityComposition,
+        *,
+        plugin_id: str,
         requirement: CapabilityRequirement,
         read_access: Callable[[CapabilityFacetSet], CodingLspSessionAccess],
     ) -> None:
-        if self._coding_lsp_plugin_capture is None:
+        if assembly.tool_owners.get(plugin_id) is not None and self._coding_lsp_plugin_capture is None:
             capture = self._capability_graph_runtime.capture(requirement)
             self._lsp_access = read_access(capture)
             self._coding_lsp_plugin_capture = capture
@@ -919,14 +948,13 @@ class _DeferredSessionCapabilityGeneration(
         *,
         session_id: str,
         workspace_binding: CapabilityBundleProviderBinding,
-        tool_names: tuple[str, ...],
         assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
     ) -> DeferredCapabilitySlot[Self]:
         return DeferredCapabilitySlot(
             DeferredCapabilityDeclaration(
                 capability_id=cls._capability.capability_id,
                 facet_ids=cls._capability.facets,
-                tool_names=tool_names,
+                tool_names=cls._tool_owner_type._tool_names,
             ),
             lambda: cls(
                 session_id=session_id,
@@ -944,7 +972,6 @@ class _DeferredSessionCapabilityGeneration(
         *,
         session_id: str,
         workspace_binding: CapabilityBundleProviderBinding,
-        tool_names: tuple[str, ...],
         assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
         runtime: PackageProductRuntimeBindingV1 | None,
         management_cleanup: Callable[[], None] | None,
@@ -964,7 +991,6 @@ class _DeferredSessionCapabilityGeneration(
             session,
             session_id=session_id,
             workspace_binding=workspace_binding,
-            tool_names=tool_names,
             assemble=assemble,
         ))
 

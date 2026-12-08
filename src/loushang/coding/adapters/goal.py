@@ -99,7 +99,7 @@ def _view(state, assessment, *, unresolved=False, busy=False) -> CodingGoalView:
 class GoalConstructionError(RuntimeError):
     """Construction failed and its cleanup owner must be retained for close."""
 
-    def __init__(self, owner: CodingGoal, error: BaseException):
+    def __init__(self, owner: _SessionGoalLifetime, error: BaseException):
         super().__init__("Goal construction cleanup pending")
         self.owner, self.error = owner, error
 
@@ -108,12 +108,6 @@ _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
 )
 _validate_goal_session = _GOAL_EXECUTION_PROFILE.require_session
-
-
-def _ordinary_goal_transport(session):
-    from loushang.ai.api import stream
-
-    return _GOAL_EXECUTION_PROFILE.ordinary_transport(session, standard_stream=stream)
 
 
 def _read_planning_policy():
@@ -133,6 +127,29 @@ def _read_planning_contract():
     from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
 
     return PLANNING_POLICY_ID, LIMITS
+
+
+def _planning_allowance_type():
+    from ._goal_planning_limits import PlanningCallAllowance
+
+    return PlanningCallAllowance
+
+
+def _standalone_goal_system_prompt(model_planning: bool) -> str:
+    if model_planning:
+        return (
+            "Pursue the supplied finite Coding Goal. In planning turns, choose "
+            "a next action and revisable route using current evidence; return "
+            "only the required JSON and do not call tools. In Method execution "
+            "turns follow the explicit step, changing only calculator.py. "
+            "Do not modify requirements, tests, Method or permissions. "
+            "Only independent verification can establish Goal completion."
+        )
+    return (
+        "You repair a finite integer calculator using the supplied explicit Method. "
+        "Use read/edit/write file tools only. Change only calculator.py. "
+        "Do not change tests, Method or project paths. Do not claim Goal completion."
+    )
 
 
 class CodingGoal(_SessionGoalLifetime):
@@ -159,7 +176,30 @@ class CodingGoal(_SessionGoalLifetime):
         requirements=lambda: REQUIREMENTS,
         default_limit=6,
         default_planning_limit=20,
+        fixed_policy_id=POLICY_ID,
+        allowance_type=_planning_allowance_type,
+        runtime_factory=lambda model, approval: partial(
+            create_agent_session_runtime, model=model, composition_set="coding-standard",
+            approval_resolver=approval,
+        ),
+        system_prompt=_standalone_goal_system_prompt,
+        construction_error=GoalConstructionError,
     )
+
+    @classmethod
+    async def open(
+        cls, *, workspace: Path, data_root: Path,
+        model=None, session_id: str | None = None, stream_fn=None,
+        approval_resolver=None, tool_policy_evaluator=None, model_planning: bool = False,
+        transcript_retained_until: datetime | None = None,
+    ) -> CodingGoal:
+        """Open the writable owner for a fresh or retained Goal Session."""
+        return await cls._open(
+            workspace=workspace, data_root=data_root, model=model, session_id=session_id,
+            stream_fn=stream_fn, approval_resolver=approval_resolver,
+            tool_policy_evaluator=tool_policy_evaluator, model_planning=model_planning,
+            transcript_retained_until=transcript_retained_until,
+        )
 
     def __init__(self, workspace: Path, data_root: Path):
         super().__init__(workspace, data_root)
@@ -167,107 +207,6 @@ class CodingGoal(_SessionGoalLifetime):
         self._policy: Any = None
         self._work: Any = None
         self._session_work: SessionWorkRuntime | None = None
-
-    @classmethod
-    async def open(
-        cls,
-        *,
-        workspace: Path,
-        data_root: Path,
-        model=None,
-        session_id: str | None = None,
-        stream_fn=None,
-        approval_resolver=None,
-        tool_policy_evaluator=None,
-        model_planning: bool = False,
-        transcript_retained_until: datetime | None = None,
-    ) -> CodingGoal:
-        return await cls._open(
-            workspace=workspace,
-            data_root=data_root,
-            model=model,
-            session_id=session_id,
-            stream_fn=stream_fn,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            model_planning=model_planning,
-            transcript_retained_until=transcript_retained_until,
-        )
-
-    @classmethod
-    async def attach(
-        cls, *, session, max_model_calls: int | None = None, max_output_tokens: int | None = None,
-    ) -> CodingGoal:
-        """Bind the finite planning profile to an existing writable Session.
-
-        The caller retains Session ownership and its baseline configuration.
-        This explicit entry creates Goal history, never another Session.
-        Optional limits belong to this execution owner, not Session settings.
-        """
-        return await cls._attach(session=session, max_model_calls=max_model_calls,
-                                 max_output_tokens=max_output_tokens)
-
-    @classmethod
-    async def _attach(cls, *, session, max_model_calls=None, max_output_tokens=None, profile=None):
-        from ._goal_planning_limits import PlanningCallAllowance
-
-        return await cls._attach_current_goal(
-            session=session, read_transport=_ordinary_goal_transport,
-            new_allowance=lambda transport, checkpoint: PlanningCallAllowance.from_stream(
-                transport, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
-                checkpoint=checkpoint,
-            ),
-            error_type=GoalConstructionError, profile=profile,
-        )
-
-    @classmethod
-    async def _open(
-        cls,
-        *,
-        workspace: Path,
-        data_root: Path,
-        model=None,
-        session_id: str | None = None,
-        stream_fn=None,
-        approval_resolver=None,
-        tool_policy_evaluator=None,
-        model_planning: bool = False,
-        profile=None,
-        transcript_retained_until: datetime | None = None,
-    ) -> CodingGoal:
-        from ._goal_planning_limits import PlanningCallAllowance
-
-        def read_system_prompt() -> str:
-            if profile is not None:
-                return profile.system_prompt
-            if model_planning:
-                return (
-                    "Pursue the supplied finite Coding Goal. In planning turns, choose "
-                    "a next action and revisable route using current evidence; return "
-                    "only the required JSON and do not call tools. In Method execution "
-                    "turns follow the explicit step, changing only calculator.py. "
-                    "Do not modify requirements, tests, Method or permissions. "
-                    "Only independent verification can establish Goal completion."
-                )
-            return (
-                "You repair a finite integer calculator using the supplied explicit Method. "
-                "Use read/edit/write file tools only. Change only calculator.py. "
-                "Do not change tests, Method or project paths. Do not claim Goal completion."
-            )
-
-        return await cls._open_owned_goal(
-            workspace=workspace, data_root=data_root, session_id=session_id,
-            stream_fn=stream_fn, model_planning=model_planning,
-            transcript_retained_until=transcript_retained_until,
-            approval_resolver=approval_resolver, tool_policy=tool_policy_evaluator,
-            policy_id=POLICY_ID, new_allowance=PlanningCallAllowance,
-            new_runtime=partial(
-                create_agent_session_runtime, model=model, composition_set="coding-standard",
-                approval_resolver=approval_resolver,
-            ),
-            read_system_prompt=read_system_prompt,
-            error_type=GoalConstructionError, profile=profile,
-        )
 
     def _new_goal_delegation(
         self, profile, blobs, reader, source_identity, approval_resolver,
@@ -279,9 +218,6 @@ class CodingGoal(_SessionGoalLifetime):
             self, profile, blobs, reader, source_identity, approval_resolver,
             additional_tool_policy,
         )
-
-    def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
-        return self._create_profile_goal(goal_id, command_id=command_id, limit=limit)
 
     async def query(self, goal_id: str) -> CodingGoalView:
         return await self._observe_goal(

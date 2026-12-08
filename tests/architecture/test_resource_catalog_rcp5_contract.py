@@ -338,7 +338,7 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
         or "prepare_resource_catalog_refresh" in preparation_source
     )
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
-    assert "initial_catalog: package_catalog.CatalogStartup = SessionStartupCustody(" in coding_source
+    assert "initial_catalog = SessionStartupCustody(" in coding_source
     assert "bind_catalog_adapter=build_coding_initial_resource_catalog_adapter" in coding_source
     assert "build_coding_initial_resource_catalog_adapter" in binding_source
     assert "return self.bind_catalog_adapter(" in preparation_source

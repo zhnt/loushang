@@ -83,7 +83,6 @@ class _Prepared(
     _provider_error_type = RuntimeError
     _provider_error_prefix = "handoff"
     _provider_fingerprint_namespace = b"handoff-test/v1\0"
-    _provider_release_type = _WorkerAttemptRelease
 
 
 class _BeforeHandoffPrepared(_Prepared):

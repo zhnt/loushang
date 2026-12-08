@@ -3,10 +3,19 @@
   "registered_api_methods": {
     "loushang.coding.package_product_worker_activation_state": {
       "CodingProductWorkerActivationStateStore": {
+        "__init__": {
+          "signature": "(self, product: 'PosixLocalWheelProductSessionOwner') -> 'None'",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "PosixProductActivationStateStore.__init__",
+          "annotations": {
+            "product": "PosixLocalWheelProductSessionOwner",
+            "return": "None"
+          }
+        },
         "path": {
           "signature": "(self) -> 'Path'",
-          "module": "loushang.harness.package_product._linux_worker_recovery",
-          "qualname": "ProductActivationStateStore.path",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "PosixProductActivationStateStore.path",
           "annotations": {
             "return": "Path"
           }

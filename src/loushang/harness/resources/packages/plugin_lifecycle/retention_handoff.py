@@ -1831,6 +1831,13 @@ class PackageRetentionHandoffJournal:
             records, _ = self._load_unlocked()
             return records
 
+    def _current_receipts_for_operation(
+        self, operation_id: str
+    ) -> tuple[PackageRetentionHandoffReceiptV1, ...]:
+        with self._exclusive():
+            _, by_id = self._load_unlocked()
+        return self._operation_receipts(by_id, operation_id)
+
     def read_operation(
         self, operation_id: str
     ) -> PackageRetentionHandoffReceiptV1 | None:
@@ -1844,17 +1851,23 @@ class PackageRetentionHandoffJournal:
             create_lock=False,
         ):
             _, by_id = self._load_unlocked(load_policy=_READ_ONLY_LOAD_POLICY)
-        receipts = tuple(
-            receipt
-            for receipt in by_id.values()
-            if receipt.request.operation_id == operation_id
-        )
+        receipts = self._operation_receipts(by_id, operation_id)
         if len(receipts) > 1:
             raise self._error(
                 "Package operation has conflicting handoff identities",
                 code="package_retention_handoff_stale",
             )
         return receipts[-1] if receipts else None
+
+    @staticmethod
+    def _operation_receipts(
+        by_id: dict[str, PackageRetentionHandoffReceiptV1], operation_id: str
+    ) -> tuple[PackageRetentionHandoffReceiptV1, ...]:
+        return tuple(
+            receipt
+            for receipt in by_id.values()
+            if receipt.request.operation_id == operation_id
+        )
 
     def _append_unlocked(
         self,

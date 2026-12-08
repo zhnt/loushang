@@ -17,8 +17,6 @@ from loushang.coding.hosted.managed.process import (
 )
 from loushang.coding.hosted.managed.service import ServiceControlError
 
-from .mux import _bind_coding_mux_shell
-
 if TYPE_CHECKING:
     from loushang.apphost.integrations._managed_mux_command import (
         _ShellFactory,
@@ -53,7 +51,9 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         )
 
     def _bind_shell(self) -> _ShellFactory[HostedMuxShellV1]:
-        return _bind_coding_mux_shell()
+        from loushang.harnesstui.mux.launch import bind_mux_connection_shell
+
+        return bind_mux_connection_shell(product_id=self._managed_product_id)
 
     def _bind_terminal_runner(self) -> _TerminalRunner[HostedMuxShellV1]:
         from loushang.harnesstui.mux.terminal import run_hosted_mux_shell

@@ -433,7 +433,18 @@ def test_current_entrypoint_construction_counts_are_frozen() -> None:
     direct_calls = [
         _call_name(node.func) for node in ast.walk(direct) if isinstance(node, ast.Call)
     ]
-    assert direct_calls.count("resolve_coding_capability_profile") == 1
+    initializer = next(
+        node for node in ast.walk(direct)
+        if isinstance(node, ast.Call) and _call_name(node.func) == "initialize_prepared_agent_session"
+    )
+    assert {
+        keyword.arg: _call_name(keyword.value)
+        for keyword in initializer.keywords
+        if keyword.arg in {"resolve_extensions", "prepare_extensions"}
+    } == {
+        "resolve_extensions": "resolve_coding_capability_profile",
+        "prepare_extensions": "CodingExtensionDeclarationPreflight",
+    }
 
     direct_initializer = _function_node(
         Path("src/loushang/harness/session/bootstrap_construction.py"),
@@ -444,6 +455,8 @@ def test_current_entrypoint_construction_counts_are_frozen() -> None:
         for node in ast.walk(direct_initializer)
         if isinstance(node, ast.Call)
     ]
+    assert initializer_calls.count("resolve_extensions") == 1
+    assert initializer_calls.count("prepare_extensions") == 1
     assert (
         direct_calls.count("initialize_prepared_agent_session"),
         initializer_calls.count("hold_session_construction_resources"),

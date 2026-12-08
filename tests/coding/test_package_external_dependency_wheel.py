@@ -22,7 +22,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
-    admit_coding_external_dependency_wheel,
+    _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
@@ -122,16 +122,22 @@ def test_dependency_sources_reopen_with_exact_versions_and_read_only_preview(
     for version in ("1.0", "2.0"):
         source = tmp_path / f"review_lib-{version}-py3-none-any.whl"
         source.write_bytes(_dependency_wheel_bytes(version))
-        record = admit_coding_external_dependency_wheel(lifecycle, source=source)
+        record = _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
         assert record.project_name == "review-lib"
         assert record.version == version
         assert (
-            admit_coding_external_dependency_wheel(lifecycle, source=source) == record
+            _SOURCE_CATALOGS.capture_inert_posix(
+                source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+            ) == record
         )
     duplicate_version = tmp_path / "review_lib-2.0.0-py3-none-any.whl"
     duplicate_version.write_bytes(_dependency_wheel_bytes("2.0.0"))
     with pytest.raises(CodingExternalDependencyWheelError, match="already bound"):
-        admit_coding_external_dependency_wheel(lifecycle, source=duplicate_version)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            duplicate_version, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
 
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -222,7 +228,9 @@ def test_dependency_capture_refuses_symlink_before_binding(tmp_path: Path) -> No
     source = tmp_path / "review_lib-1.0-py3-none-any.whl"
     source.symlink_to(target)
     with pytest.raises(CodingExternalDependencyWheelError, match="invalid"):
-        admit_coding_external_dependency_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source")
@@ -261,7 +269,9 @@ def test_dependency_capture_refuses_invalid_wheel_before_binding(
         )
     )
     with pytest.raises(CodingExternalDependencyWheelError, match="metadata is invalid"):
-        admit_coding_external_dependency_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
+        )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,

@@ -29,9 +29,20 @@ from loushang.harness.worker.history._start_gate import (
 )
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 
-from ._linux_worker_recovery import PosixProductWorkerPayloadCustody
+from ._linux_worker_history import (
+    CodingWorkerGatedRecoveryReviewV1,
+    CodingWorkerHistoryRetentionReviewV1,
+)
+from ._linux_worker_recovery import (
+    CodingPosixWorkerCleanupEvidenceAuthority,
+    CodingWorkerOrphanRuntimeReviewV1,
+    PosixProductWorkerPayloadCustody,
+    PosixWorkerGatedRecovery,
+    bind_coding_posix_gated_recovery,
+)
 from ._worker_history_access import (
     PosixProductWorkerHistoryAccess,
+    open_coding_product_worker_activation_state_store,
     posix_worker_activation_journal_path,
 )
 from ._worker_payload_records import (
@@ -43,6 +54,7 @@ from ._worker_payload_records import (
     CodingWorkerPayloadRecoveryReviewV1,
     CodingWorkerUnmarkedPayloadDebtReviewV1,
 )
+from ._worker_product_authority import _Gate, _PosixWorkerPreparationBindings
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
 _GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
@@ -164,11 +176,19 @@ CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody[
 ]
 
 
-def bind_coding_posix_payload(
-    custody_type: type[CodingPosixPayloadProgram],
-) -> CodingPosixPayloadProgram:
-    """Select the fixed retained payload, Supervisor and receipt owners."""
-    return custody_type(
+def bind_coding_posix_worker_custody(
+    *, receipt_owner_type: type[object], start_gate: Callable[..., _Gate],
+) -> tuple[
+    CodingPosixPayloadProgram,
+    PosixWorkerGatedRecovery[
+        CodingWorkerHistoryRetentionReviewV1,
+        CodingWorkerGatedRecoveryReviewV1,
+        CodingWorkerOrphanRuntimeReviewV1,
+    ],
+    _PosixWorkerPreparationBindings,
+]:
+    """Share the selected payload and Supervisor between preparation and recovery."""
+    payload: CodingPosixPayloadProgram = PosixProductWorkerPayloadCustody(
         storage=_CODING_PAYLOAD_STORAGE,
         supervisor=CodingProductWorkerSupervisorJournal.open_current,
         recovery_type=CodingWorkerPayloadRecoveryReviewV1,
@@ -178,4 +198,13 @@ def bind_coding_posix_payload(
         error_prefix="coding_worker_payload",
         stale_message="Coding Product Worker selection changed",
         product_required_message="Coding Worker Product owner is required",
+        _entry_receipt_owner_type=receipt_owner_type,
+        _entry_label="Coding Worker",
+    )
+    return payload, bind_coding_posix_gated_recovery(payload), _PosixWorkerPreparationBindings(
+        open_state=open_coding_product_worker_activation_state_store,
+        open_supervisor=CodingProductWorkerSupervisorJournal.open_current,
+        evidence=CodingPosixWorkerCleanupEvidenceAuthority,
+        payload=payload,
+        start_gate=start_gate,
     )

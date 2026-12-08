@@ -2,43 +2,33 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
 from functools import partial
-from typing import TYPE_CHECKING
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.capability_plugins import (
+    _MANAGED_CAPABILITY_COMPILER,
     CodingCapabilityPluginCompositionPreparation,
     CodingCapabilityPluginCompositionRequest,
     create_coding_capability_plugin_composition_request,
-    prepare_coding_capability_plugin_composition,
 )
 from loushang.coding.composition.capability_specs import CodingCapabilityPluginConfig
 from loushang.coding.resources.runtime import CodingPackageMaterializer
-from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.session.bootstrap_construction import (
-    CatalogWorkspaceStartup,
-    ManagedCapabilityStartupState,
     ManagedPluginStartup,
-    ManagedPrimaryPreparation,
     prepare_managed_plugin_startup,
     resolve_session_plugin_lifecycle_layout,
 )
-from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     build_coding_plugin_lifecycle,
 )
-
-if TYPE_CHECKING:
-    from loushang.coding.resources.catalog import CodingResourceCatalogSourcePolicy
 
 _MANAGED_PACKAGE_AUTHORITY_MISMATCH = (
     "Durable Coding base package storage must use the canonical workspace authority",
@@ -61,58 +51,23 @@ session_plugin_lifecycle_layout = partial(
 )
 
 
-def prepare_managed_plugins(
-    startup: CatalogWorkspaceStartup[CodingResourceCatalogSourcePolicy, CodingPackageMaterializer, object],
-    session_manager: SessionManager,
-    services: BootstrapServices,
-    *,
-    prepare_primary: ManagedPrimaryPreparation[
-        CodingPluginLifecycle, CodingPackageMaterializer, CodingBasePluginAssembly,
-    ],
-    clock: Callable[[], int],
-) -> ManagedPluginPreparation | None:
-    def prepare_capability(
-        lifecycle: CodingPluginLifecycle,
-        materializer: CodingPackageMaterializer,
-        request: CodingCapabilityPluginCompositionRequest,
-        configurations: Mapping[str, CodingCapabilityPluginConfig],
-        state: ManagedCapabilityStartupState[CodingBasePluginAssembly],
-    ) -> CodingCapabilityPluginCompositionPreparation:
-        return prepare_coding_capability_plugin_composition(
-            request,
-            session_id=startup.session_id,
-            configurations=configurations,
-            package_materializer=materializer,
-            lifecycle=lifecycle,
-            legacy_disabled_plugin_ids=startup.packages.legacy_disabled,
-            session_owner_id=state.session_owner_id,
-            management_state_cleanup=state.management_cleanup,
-            state_root=state.state_root,
-            clock=clock,
-            coding_base_plugin_assembly=state.primary,
-            coding_product_plan_seed=state.plan_seed,
-            state_cleanup=state.state_cleanup,
-            private_state_cleanup=state.private_cleanup,
-        )
-
-    message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
-    return prepare_managed_plugin_startup(
-        session_manager=session_manager, services=services,
-        startup=startup,
-        resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
-        resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
-        build_lifecycle=build_coding_plugin_lifecycle,
-        materializer_type=CodingPackageMaterializer,
-        ephemeral_prefix="loushang-coding-plugin-",
-        primary_plugin_id="coding.base",
-        prepare_primary=prepare_primary,
-        session_owner_attribute=_SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
-        invalid_session_owner="Coding SessionManager Plugin owner id is invalid",
-        authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
-        read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
-        failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,
-        prepare_capability=prepare_capability,
-        make_deferred_request=lambda plugin_ids: create_coding_capability_plugin_composition_request(
-            clock=clock, plugin_ids=plugin_ids,
-        ),
-    )
+prepare_managed_plugins = partial(
+    prepare_managed_plugin_startup,
+    resolve_persistent_layout=resolve_coding_plugin_lifecycle_state_layout,
+    resolve_ephemeral_layout=resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    build_lifecycle=build_coding_plugin_lifecycle,
+    read_materializer_type=lambda: CodingPackageMaterializer,
+    ephemeral_prefix="loushang-coding-plugin-",
+    primary_plugin_id="coding.base",
+    session_owner_attribute=_SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
+    invalid_session_owner="Coding SessionManager Plugin owner id is invalid",
+    authority_mismatch=partial(
+        CodingBasePluginAssemblyError,
+        _MANAGED_PACKAGE_AUTHORITY_MISMATCH[0],
+        code=_MANAGED_PACKAGE_AUTHORITY_MISMATCH[1],
+    ),
+    read_failure_code=lambda error: error.code if isinstance(error, CodingBasePluginAssemblyError) else None,
+    failure_check=_MANAGED_PACKAGE_REPLAY_CHECK,
+    compile_capability=lambda request, **inputs: _MANAGED_CAPABILITY_COMPILER(request, **inputs),
+    make_deferred_request=create_coding_capability_plugin_composition_request,
+)

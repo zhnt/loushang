@@ -8,7 +8,6 @@ from copy import deepcopy
 from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
-from pathlib import Path
 from re import fullmatch
 from typing import (
     TYPE_CHECKING,
@@ -39,6 +38,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.conversation.types import ConversationHeader
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
@@ -54,6 +54,10 @@ if TYPE_CHECKING:
         PluginInstanceRevisionRef,
     )
     from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
+    from loushang.harness.session.bootstrap_services import (
+        BootstrapServices,
+        _AttachedWorkspaceExecutionRoots,
+    )
     from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
         _PublishedCapabilityComposition,
     )
@@ -515,6 +519,30 @@ def should_defer_mount(
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceCapabilityMounts:
+    """Keep Plugin admission and Tool publication on the same mount observation."""
+
+    entries: tuple[tuple[str, str, CapabilityMountMode], ...]
+
+    @classmethod
+    def read(
+        cls,
+        bindings: Iterable[tuple[str, str]],
+        read_mode: Callable[[str], CapabilityMountMode],
+    ) -> WorkspaceCapabilityMounts:
+        return cls(tuple(
+            (plugin_id, capability_id, read_mode(capability_id))
+            for plugin_id, capability_id in bindings
+        ))
+
+    def plugin_modes(self) -> dict[str, CapabilityMountMode]:
+        return {plugin_id: mode for plugin_id, _, mode in self.entries}
+
+    def tool_modes(self) -> dict[str, CapabilityMountMode]:
+        return {capability_id: mode for _, capability_id, mode in self.entries}
+
+
+@dataclass(frozen=True, slots=True)
 class WorkspaceCapabilityStartup:
     """The admitted eager and deferred Plugin selection for one startup."""
 
@@ -604,23 +632,6 @@ class ResumeCapabilityStartup:
             and request.plugin_id not in self.historical_plugins
         )
         return bool(historical.eager) or any(mode != "disabled" for mode in current)
-
-
-_StartupEffectOwnerT = TypeVar("_StartupEffectOwnerT")
-
-
-def select_resume_startup_effect_owners(
-    session_dir: Path,
-    session_id: str,
-    *,
-    requires_effects: Callable[[], bool],
-    relative_state_path: Callable[[str], Path],
-    bind_owners: Callable[[str, Path], tuple[_StartupEffectOwnerT, ...]],
-) -> tuple[Path, tuple[_StartupEffectOwnerT, ...]]:
-    """Select inert obligations for the original Session's Plugin state scope."""
-    enabled = requires_effects()
-    state_root = session_dir / relative_state_path(session_id)
-    return state_root, bind_owners(session_id, state_root) if enabled else ()
 
 
 def composition_manifest_revision_evidence(
@@ -816,7 +827,16 @@ class _FingerprintedComposition(_CompositionChoice, Protocol):
 
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
 _FingerprintedChoiceT = TypeVar("_FingerprintedChoiceT", bound=_FingerprintedComposition)
-_ServicesT = TypeVar("_ServicesT")
+_ServicesT = TypeVar("_ServicesT", bound="BootstrapServices")
+
+
+class _WorkspaceStartupTranscript(Protocol):
+    @property
+    def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
+
+    def get_cwd(self) -> str: ...
+
+    def get_header(self) -> ConversationHeader: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -900,22 +920,25 @@ class CompositionStartupEvidence:
 
     def prepare_workspace_startup_choice(
         self,
-        transcript: ProductTranscriptSession,
+        transcript: _WorkspaceStartupTranscript,
         read_requested: Callable[[], _ChoiceT],
         *,
         explicit: bool,
         resolve: Callable[[str], _ChoiceT],
         services: _ServicesT | None,
         load_services: Callable[[], _ServicesT],
-        configure_workspace: Callable[[_ServicesT], None],
-        infer_current: Callable[[_ServicesT], str] | None,
+        infer_current: Callable[[Mapping[str, CapabilityMountMode]], str] | None,
         settings_changed: str,
         bind: Callable[[_ChoiceT], _ChoiceT],
         require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
     ) -> tuple[_ChoiceT, _ServicesT]:
         """Prepare workspace-bound services before admitting and pinning the choice."""
+        from loushang.harness.session.bootstrap_services import (
+            configure_session_skill_discovery,
+        )
+
         services = services or load_services()
-        configure_workspace(services)
+        configure_session_skill_discovery(services, transcript.get_cwd, transcript._hosted_workspace)
         requested = read_requested()
         identity = self.read_header(transcript.get_header().metadata)
         if identity is not None and not explicit:
@@ -925,7 +948,7 @@ class CompositionStartupEvidence:
         services = services or load_services()
         if (
             not explicit and infer_current is not None
-            and infer_current(services) != requested.set_id
+            and infer_current(services.settings_manager.get_settings().capabilities) != requested.set_id
         ):
             raise ValueError(settings_changed)
         resolved = bind(requested) if require_resume is None else require_resume(requested)
@@ -1031,3 +1054,21 @@ class CompositionStartupEvidence:
                 await transcript.append_custom_entry(self.extension_type, startup_data)
         if not existing_only:
             mark_prepared()
+
+
+
+CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
+CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
+CODING_COMPOSITION_STARTUP_EVIDENCE = CompositionStartupEvidence(
+    header_key=CODING_COMPOSITION_HEADER_KEY,
+    extension_type=CODING_COMPOSITION_STARTUP_TYPE,
+    label="Coding Session",
+)
+
+
+def read_coding_composition_provenance(
+    metadata: Mapping[str, object],
+) -> CodingCompositionProvenanceV1 | None:
+    """Read the recorded composition without consulting the current registry."""
+    identity = CODING_COMPOSITION_STARTUP_EVIDENCE.read_header(metadata)
+    return CodingCompositionProvenanceV1(*identity) if identity is not None else None

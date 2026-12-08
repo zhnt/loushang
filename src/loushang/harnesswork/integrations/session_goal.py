@@ -34,6 +34,7 @@ from loushang.harness.artifacts import (
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.multiagent import MultiAgentError
 from loushang.harness.policy import PolicyEvaluatorChain
+from loushang.harness.session.call_allowance import read_standard_stream
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -48,7 +49,6 @@ from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
 from loushang.harnesswork.goal import (
-    CommandReceipt,
     GoalError,
     GoalHeader,
     GoalState,
@@ -1340,6 +1340,11 @@ class _GoalSessionAssembly:
     requirements: Callable[[], Sequence[Requirement]]
     default_limit: int
     default_planning_limit: int
+    fixed_policy_id: str
+    allowance_type: Callable[[], type[PlanningModelAllowance]]
+    runtime_factory: Callable[[Any, Any], _GoalSessionRuntimeFactory]
+    system_prompt: Callable[[bool], str | None]
+    construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
 
 
 class _SessionGoalLifetime:
@@ -1424,19 +1429,19 @@ class _SessionGoalLifetime:
         return factory(self.workspace)
 
     @classmethod
-    async def _open_owned_goal(
-        cls, *, workspace: Path, data_root: Path, session_id: str | None,
-        stream_fn: StreamFn | None, model_planning: bool,
-        transcript_retained_until: datetime | None,
-        approval_resolver: object,
-        tool_policy: PolicyEvaluator | None,
-        policy_id: str,
-        new_allowance: Callable[[], PlanningModelAllowance],
-        new_runtime: _GoalSessionRuntimeFactory,
-        read_system_prompt: Callable[[], str | None],
-        error_type: Callable[[Self, BaseException], BaseException],
-        profile: Any,
+    async def _open(
+        cls, *, workspace: Path, data_root: Path,
+        model: Any = None, session_id: str | None = None,
+        stream_fn: StreamFn | None = None, approval_resolver: object = None,
+        tool_policy_evaluator: PolicyEvaluator | None = None,
+        model_planning: bool = False, profile: Any = None,
+        transcript_retained_until: datetime | None = None,
     ) -> Self:
+        assembly = cls._goal_assembly
+        allowance_type = assembly.allowance_type()
+        new_runtime = assembly.runtime_factory(model, approval_resolver)
+        policy_id = assembly.fixed_policy_id
+        tool_policy = tool_policy_evaluator
         execution_profile = cls._goal_execution_profile
         if type(model_planning) is not bool:
             raise GoalError("model_planning must be an explicit boolean")
@@ -1452,10 +1457,10 @@ class _SessionGoalLifetime:
         owner._model_planning = model_planning
         owner._profile = profile
         additional_tool_policy = tool_policy
-        async with owner._guard_goal_construction(error_type):
+        async with owner._guard_goal_construction(assembly.construction_error):
             planning_tool_policy = None
             if model_planning:
-                allowance = new_allowance()
+                allowance = allowance_type()
                 owner._allowance = allowance
                 planning_tool_policy = owner._new_planning_tool_policy()
                 policies: tuple[PolicyEvaluator, ...] = (planning_tool_policy,)
@@ -1472,7 +1477,7 @@ class _SessionGoalLifetime:
                 allowed_tool_names=[*execution_profile.file_tools, execution_profile.command_tool],
                 enable_multiagent=False,
                 tool_policy_evaluator=tool_policy,
-                system_prompt=read_system_prompt(),
+                system_prompt=profile.system_prompt if profile is not None else assembly.system_prompt(model_planning),
             )
             owner._sdk = sdk
             owner._session = (
@@ -1495,18 +1500,34 @@ class _SessionGoalLifetime:
             return owner
 
     @classmethod
-    async def _attach_current_goal(
+    async def attach(
         cls, *, session: AgentProductSession,
-        read_transport: Callable[[AgentProductSession], StreamFn],
-        new_allowance: Callable[[StreamFn, Callable[[], None]], PlanningModelAllowance],
-        error_type: Callable[[Self, BaseException], BaseException],
-        profile: Any,
+        max_model_calls: int | None = None, max_output_tokens: int | None = None,
     ) -> Self:
+        """Attach a Goal to its existing writable Session and original transport."""
+        return await cls._attach(
+            session=session, max_model_calls=max_model_calls, max_output_tokens=max_output_tokens,
+        )
+
+    @classmethod
+    def _read_ordinary_goal_transport(cls, session: AgentProductSession) -> StreamFn:
+        return cls._goal_execution_profile.ordinary_transport(
+            session, standard_stream=read_standard_stream(),
+        )
+
+    @classmethod
+    async def _attach(
+        cls, *, session: AgentProductSession,
+        max_model_calls: int | None = None, max_output_tokens: int | None = None,
+        profile: Any = None,
+    ) -> Self:
+        assembly = cls._goal_assembly
+        allowance_type = assembly.allowance_type()
         manager = session.session_manager
         if manager.get_session_file() is None:
             raise GoalError("current Session Goal requires a persistent Transcript")
         directory = Path(manager.get_session_dir()).resolve()
-        delegate = read_transport(session)
+        delegate = cls._read_ordinary_goal_transport(session)
         owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
         owner._journal_directory = directory
         owner._ordinary_session = True
@@ -1514,9 +1535,12 @@ class _SessionGoalLifetime:
         owner._model_planning = True
         owner._profile = profile
         owner._ordinary_transport = delegate
-        owner._allowance = new_allowance(delegate, owner._check_current_transport)
+        owner._allowance = allowance_type.from_stream(
+            delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
+            checkpoint=owner._check_current_transport,
+        )
         policy = owner._new_planning_tool_policy()
-        async with owner._guard_goal_construction(error_type):
+        async with owner._guard_goal_construction(assembly.construction_error):
             await owner._initialize_goal_session(
                 validate=lambda: owner._goal_execution_profile.require_session(
                     session, owner.workspace, True, ordinary=True,
@@ -1827,13 +1851,7 @@ class _SessionGoalLifetime:
             GoalBasis(core.header, state, core.history.sequence), facts,
         )
 
-    def _create_profile_goal(
-        self,
-        goal_id: str,
-        *,
-        command_id: str,
-        limit: int | None,
-    ) -> CommandReceipt:
+    def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
         """Validate and publish a Goal using the original durable create request on replay."""
         self._open_for_commands()
         profile, assembly = self._profile, self._goal_assembly
@@ -2282,6 +2300,16 @@ class _RepositoryGoalLifetime(_SessionGoalLifetime):
     def review_basis(self, goal_id):
         identity, verification = self._review_evidence(goal_id)
         return identity, verification["passed"]
+
+    def capture_review_request(
+        self, goal_id: str,
+    ) -> tuple[dict[str, object], object]:
+        """Capture the original repository task under its current verified identity."""
+        identity, verification = self._review_evidence(goal_id)
+        return capture_workspace_review_material(
+            identity, verification, read_task=lambda: self._profile.task,
+            maximum_bytes=4 * 1024 * 1024,
+        )
 
     def _review_evidence(self, goal_id):
         self._open_for_commands()

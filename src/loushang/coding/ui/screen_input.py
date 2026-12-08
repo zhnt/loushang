@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -14,12 +15,11 @@ from loushang.harnesstui.conversation.host import (
 )
 from loushang.harnesstui.conversation.input import (
     ClipboardImageInputRouterBuilder,
-    ConversationInputHandled,
-    ConversationInputRouter,
     bind_clipboard_image_input_router,
 )
 from loushang.harnesstui.conversation.input_policy import (
     DEFAULT_CONVERSATION_INPUT_POLICY,
+    LocalCommandSubmissionPolicy,
 )
 
 CODING_INTERRUPTION_MESSAGE = (
@@ -45,22 +45,22 @@ def project_coding_capabilities(
         product_commands_declared=True,
     )
 
-class _CodingInputRouter(ConversationInputRouter):
-    def _submit(self):
-        from loushang.coding.interaction.goal import is_goal_command, is_goal_control
-        text = self.app.composer.value.strip()
-        if is_goal_command(text):
-            if self.draft_store.select_for_text(text):
-                self.app.state.set_status("/goal accepts text only; remove attachments first.")
-                return ConversationInputHandled()
-            if self.app.state.running and not is_goal_control(text):
-                self.app.state.set_status("Goal execution command unavailable while running; use /goal status or cancel.")
-                return ConversationInputHandled()
-        return super()._submit()
+def _load_goal_submission_policy() -> LocalCommandSubmissionPolicy:
+    from loushang.coding.interaction.goal import is_goal_command, is_goal_control
 
+    return LocalCommandSubmissionPolicy(
+        matches=is_goal_command, allowed_while_running=is_goal_control,
+        attachment_error="/goal accepts text only; remove attachments first.",
+        running_error="Goal execution command unavailable while running; use /goal status or cancel.",
+    )
+
+
+_SCREEN_INPUT_POLICY = replace(
+    CODING_CONVERSATION_INPUT_POLICY, load_local_command_policy=_load_goal_submission_policy,
+)
 
 build_screen_input_router = bind_clipboard_image_input_router(
-    policy=CODING_CONVERSATION_INPUT_POLICY, router_type=_CodingInputRouter,
+    policy=_SCREEN_INPUT_POLICY,
 )
 
 
@@ -70,8 +70,7 @@ def build_runtime_screen_input_router(
     """Bind the application-owned runtime scope into the standard router."""
 
     return bind_clipboard_image_input_router(
-        policy=CODING_CONVERSATION_INPUT_POLICY,
-        runtime_scope=scope, router_type=_CodingInputRouter,
+        policy=_SCREEN_INPUT_POLICY, runtime_scope=scope,
     )
 
 

@@ -6,12 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.resources._catalog_input_receipt import (
-    CatalogPluginPackageInput,
-    LegacyPackageResourceCandidateFact,
-    ResourceCatalogInputReceipt,
-    _package_resource_facts_for,
-)
 from loushang.harness.resources._loader_discovery import (
     _apply_resource_switches,
     _discover_external_package_resources,
@@ -66,7 +60,6 @@ class _ResourceDiscoveryRequest:
     built_in_resource_packages: tuple[str, ...] = ()
     context_file_names: tuple[str, ...] = DEFAULT_CONTEXT_FILE_NAMES
     project_resource_root: Path | None = None
-    catalog_plugin_package_inputs: tuple[CatalogPluginPackageInput, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -79,12 +72,6 @@ class _ResourceDiscoveryRequest:
             "explicit_user_roots",
             frozenset(self.explicit_user_roots),
         )
-        object.__setattr__(
-            self,
-            "catalog_plugin_package_inputs",
-            tuple(self.catalog_plugin_package_inputs),
-        )
-
     @property
     def package_roots(self) -> tuple[Path, ...]:
         return tuple(mount.root for mount in self.package_mounts if mount.enabled)
@@ -136,13 +123,7 @@ class _ResourceDiscoveries:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class _ResourceDiscoveryResult:
-    snapshot: ResourceSnapshot
-    catalog_input_receipt: ResourceCatalogInputReceipt
-
-
-def _discover_snapshot(request: _ResourceDiscoveryRequest) -> _ResourceDiscoveryResult:
+def _discover_snapshot(request: _ResourceDiscoveryRequest) -> ResourceSnapshot:
     target = Path(request.cwd)
     project_context_roots = (
         () if request.no_context_files else _project_context_roots(target)
@@ -190,7 +171,6 @@ def _discover_snapshot(request: _ResourceDiscoveryRequest) -> _ResourceDiscovery
         no_extensions=request.no_extensions,
         no_themes=request.no_themes,
     )
-    package_resource_candidates = _legacy_package_resource_candidate_facts(external)
     user_global = _apply_resource_switches(
         _discover_user_global_resources(
             request.user_resource_roots,
@@ -262,7 +242,7 @@ def _discover_snapshot(request: _ResourceDiscoveryRequest) -> _ResourceDiscovery
         *extension_decisions,
         *theme_decisions,
     ]
-    snapshot = ResourceSnapshot(
+    return ResourceSnapshot(
         cwd=target,
         source_kinds=_source_kinds_for(
             request.package_roots,
@@ -290,44 +270,6 @@ def _discover_snapshot(request: _ResourceDiscoveryRequest) -> _ResourceDiscovery
         candidate_theme_descriptors=theme_candidates,
         diagnostics=tuple(diagnostics),
         merge_decisions=tuple(merge_decisions),
-    )
-    return _ResourceDiscoveryResult(
-        snapshot=snapshot,
-        catalog_input_receipt=ResourceCatalogInputReceipt(
-            cwd=target,
-            project_resource_root=project_root,
-            project_context_roots=project_context_roots,
-            package_mounts=request.package_mounts,
-            package_resource_candidates=package_resource_candidates,
-            package_diagnostic_codes=tuple(
-                diagnostic.code for diagnostic in external.diagnostics
-            ),
-            user_resource_roots=request.user_resource_roots,
-            explicit_user_resource_roots=request.explicit_user_roots,
-            additional_extension_paths=request.additional_extension_paths,
-            additional_skill_paths=request.additional_skill_paths,
-            additional_prompt_template_paths=(request.additional_prompt_template_paths),
-            additional_theme_paths=request.additional_theme_paths,
-            no_extensions=request.no_extensions,
-            no_skills=request.no_skills,
-            no_prompt_templates=request.no_prompt_templates,
-            no_themes=request.no_themes,
-            no_context_files=request.no_context_files,
-            built_in_resource_packages=request.built_in_resource_packages,
-            context_file_names=request.context_file_names,
-            catalog_plugin_package_inputs=request.catalog_plugin_package_inputs,
-        ),
-    )
-
-
-def _legacy_package_resource_candidate_facts(
-    discovery: _SourceDiscovery,
-) -> tuple[LegacyPackageResourceCandidateFact, ...]:
-    return (
-        *_package_resource_facts_for("prompt", discovery.prompts),
-        *_package_resource_facts_for("skill", discovery.skills),
-        *_package_resource_facts_for("extension", discovery.extensions),
-        *_package_resource_facts_for("theme", discovery.themes),
     )
 
 

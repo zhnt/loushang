@@ -57,13 +57,9 @@ class _CatalogSourcePolicy(Protocol):
 _SourcePolicyT = TypeVar("_SourcePolicyT", bound=_CatalogSourcePolicy)
 
 
-class _CatalogReceiptSource(Protocol):
-    def _take_initial_resource_catalog_input_receipt(self) -> ResourceCatalogInputReceipt: ...
-
-
 @dataclass(frozen=True, slots=True)
 class ProductCatalogReceiptBinding(Generic[_SourcePolicyT]):
-    """Bind, consume or project an original Catalog receipt under one Product policy."""
+    """Bind or project an original Catalog receipt under one Product policy."""
 
     product_id: str
     product_label: str
@@ -73,30 +69,6 @@ class ProductCatalogReceiptBinding(Generic[_SourcePolicyT]):
         [ResourceCatalogInputReceipt, str | None, int, PluginSelection | None],
         ProductCompositionCompilation | None,
     ]
-
-    def take(
-        self,
-        loader: _CatalogReceiptSource,
-        *,
-        product_scope_id: str | None,
-        disabled_skills: Sequence[str],
-        product_composition: ProductCompositionCompilation | None,
-        product_selection: PluginSelection | None,
-        admission_now: int | None,
-        clock: Callable[[], int] | None,
-        source_policy: _SourcePolicyT,
-    ) -> InitialResourceCatalogProductAdapter:
-        """Consume a loader's original receipt and bind it at the observed time."""
-        try:
-            receipt = loader._take_initial_resource_catalog_input_receipt()
-        except (AttributeError, RuntimeError) as error:
-            raise self.reject(("catalog_receipt_unavailable",)) from error
-        return self.bind(
-            receipt, product_scope_id=product_scope_id, disabled_skills=disabled_skills,
-            product_composition=product_composition, product_selection=product_selection,
-            package_admission_now=int(time.time()) if admission_now is None else admission_now,
-            clock=clock, source_policy=source_policy,
-        )
 
     def project(
         self,

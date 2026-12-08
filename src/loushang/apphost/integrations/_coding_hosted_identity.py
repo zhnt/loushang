@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityProjectionV1
-from loushang.apphost.integrations._canonical_transcript_catalog import (
+from loushang.apphost.integrations._canonical_transcript_identity import (
     _CanonicalHostedIdentityPolicy,
     canonical_discovery_scope,
     canonical_hosted_scope_fingerprint,

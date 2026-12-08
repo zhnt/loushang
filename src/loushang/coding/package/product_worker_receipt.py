@@ -25,25 +25,13 @@ from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
 )
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeActivationError,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
 )
-from loushang.harness.plugin_management.package_product import (
-    PackageProductRuntimeReadError,
-)
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
-from loushang.harness.worker.history._receipts import (
-    _CODING_RECEIPT_CODEC as _CODEC,  # noqa: F401 (legacy import)
-)
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
-)
-from loushang.harness.worker.history._receipts import (
-    _parse_coding_receipt_segment as _parse_receipt_segment,  # noqa: F401 (legacy import)
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
@@ -93,6 +81,7 @@ class _CodingWorkerReceiptAuthority(
     _native_profile_id = CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
 
     _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
+    _policy_selection_error = CodingWorkerPolicySelectionError
 
     _payload_type = CodingWorkerSelectedPayloadV1
 
@@ -115,38 +104,15 @@ class CodingWorkerProductReceiptOwner(
     _receipt_factory_label = "Coding Worker"
     _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
 
-    _stale_derivation_errors = (
-        CodingWorkerPolicySelectionError,
-        CodingWorkerNativeClosureReadError,
-        PackageProductRuntimeActivationError,
-        PackageProductRuntimeReadError,
-    )
-
     _opt_in: CodingWorkerOptInJournal
     _receipt_history_type = _CodingReceiptHistory
 
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
 
     def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
-        from .worker_preparation_inputs import _POSIX_PREPARATION
+        from .product_worker_payload import _POSIX_PREPARATION
 
         return _POSIX_PREPARATION
-
-
-read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt
-
-
-read_coding_product_worker_receipt_records = CodingWorkerProductReceiptOwner._read_receipt_records
-
-
-open_coding_selected_worker_receipt_owner = (
-    CodingWorkerProductReceiptOwner._open_selected
-)
-
-
-open_coding_product_selected_worker_receipt_owner = (
-    CodingWorkerProductReceiptOwner._open_product_selected
-)
 
 
 __all__ = [
@@ -155,8 +121,4 @@ __all__ = [
     "CodingWorkerReceiptError",
     "CodingWorkerReceiptRecordV1",
     "CodingWorkerSessionDiscoveryReadPort",
-    "open_coding_product_selected_worker_receipt_owner",
-    "open_coding_selected_worker_receipt_owner",
-    "read_coding_product_worker_receipt_record",
-    "read_coding_product_worker_receipt_records",
 ]

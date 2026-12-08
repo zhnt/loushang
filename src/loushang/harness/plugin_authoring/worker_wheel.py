@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from zipfile import ZIP_DEFLATED
 
 from loushang.harness.resources.packages._wheel_archive import (
+    AuthoredWheel,
     distribution_wheel_headers,
     pack_distribution_wheel,
     require_author_wheel_identity,
@@ -54,7 +55,7 @@ def prepare_worker_candidate_wheel(
     platform_tags: Mapping[WorkerNativeExecutablePlatform, tuple[str, Callable[[str], object]]],
     build: Callable[..., bytes],
     dependency: str | None = None, dependencies: tuple[str, ...] = (),
-) -> tuple[str, bytes]:
+) -> AuthoredWheel:
     """Compile exact Wheel bytes and bind the filename admitted for those inputs."""
     filename = author_worker_wheel_filename(
         plugin_id=plugin_id, version=version, wheel_tag=wheel_tag,
@@ -69,11 +70,12 @@ def prepare_worker_candidate_wheel(
     platform_label, accept_tag = tag_policy
     if not accept_tag(wheel_tag):
         raise ValueError(f"{label} {platform_label} Wheel tag is unsupported")
-    return filename, build(
+    artifact = build(
         plugin_id=plugin_id, version=version, contribution_id=contribution_id, owner_id=owner_id,
         native_platform=native_platform, wheel_tag=wheel_tag, executable=executable,
         dependency=dependency, dependencies=dependencies,
     )
+    return AuthoredWheel(filename, artifact)
 
 
 def build_local_worker_candidate_wheel(

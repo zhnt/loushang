@@ -133,3 +133,45 @@ def test_coding_input_binding_uses_shared_clipboard_status_copy(
         router.handle(InputEvent(kind="key", key="ctrl+v"))
 
         assert app.state.status_message == expected
+
+
+def test_goal_submission_preserves_rejected_drafts_and_allows_running_control(
+    tmp_path: Path,
+) -> None:
+    app = _app(cwd=str(tmp_path))
+    app.start_prompt("Active turn", started_at=12.0)
+    router = build_screen_input_router(
+        app,
+        should_exit=lambda _text: False,
+        is_local_command=lambda text: text.startswith("/goal"),
+        clipboard_image_reader=lambda: ClipboardImage(bytes=b"png", mime_type="image/png"),
+        clipboard_image_dir=tmp_path / "clips",
+        clipboard_image_name_factory=lambda: "goal",
+    )
+    submit = InputEvent(kind="key", key="enter")
+    try:
+        app.composer.set_text("/goal run ")
+        router.handle(InputEvent(kind="key", key="ctrl+v"))
+        draft = app.composer.value
+        attachment, = tuple((tmp_path / "clips").glob("*.png"))
+
+        assert router.handle(submit).kind == "handled"
+        assert app.state.status_message == "/goal accepts text only; remove attachments first."
+        assert app.composer.value == draft
+        assert attachment.read_bytes() == b"png"
+
+        app.composer.set_text("/goal run")
+        assert router.handle(submit).kind == "handled"
+        assert app.state.status_message == (
+            "Goal execution command unavailable while running; use /goal status or cancel."
+        )
+        assert app.composer.value == "/goal run"
+        assert app.state.pending_steers == []
+        assert app.state.pending_followups == []
+
+        app.composer.set_text("/goal status")
+        assert router.handle(submit).kind == "local"
+        assert app.composer.value == ""
+        assert not attachment.exists()
+    finally:
+        router.dispose()

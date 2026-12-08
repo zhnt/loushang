@@ -8,10 +8,10 @@ from typing import Literal
 import pytest
 
 from loushang.coding.composition.capability_plugins import (
+    _MANAGED_CAPABILITY_COMPILER,
     CodingCapabilityPluginCompositionError,
     CodingCapabilityPluginCompositionRequest,
     create_coding_capability_plugin_composition_request,
-    prepare_coding_capability_plugin_composition,
 )
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
@@ -72,9 +72,14 @@ from loushang.harness.workspace.process import (
 )
 
 
-def _prepare_lsp(request, *, config, **kwargs):
-    return prepare_coding_capability_plugin_composition(
-        request, configurations={"coding.lsp.default": config}, **kwargs
+def _prepare_lsp(request, *, config, package_materializer, state_cleanup=None, **kwargs):
+    return _MANAGED_CAPABILITY_COMPILER(
+        request, configurations={"coding.lsp.default": config},
+        materializer=package_materializer,
+        lifecycle=None, session_owner_id=None, base=None, plan_seed=None,
+        legacy_disabled_plugin_ids=frozenset(),
+        management_state_cleanup=None, state_cleanup=state_cleanup, private_state_cleanup=None,
+        **kwargs,
     )
 
 

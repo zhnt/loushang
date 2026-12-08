@@ -85,12 +85,17 @@ from loushang.harness.plugin_authoring.provider_admission import (
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
 )
+from loushang.harness.resource_catalog.product_snapshot_source import (
+    ProductSelectedResourceInput,
+    project_base_resource_inputs,
+    read_captured_resource_body,
+    validate_base_resource_selection,
+)
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import (
-    PluginResolutionAuthority,
     PluginRuntimeResolution,
 )
 from loushang.harness.resources.plugins.contribution_types import (
@@ -119,11 +124,11 @@ from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan as build_product_plugin_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
-    PluginSource,
     PluginSourceBinding,
     PublishedPluginPackage,
 )
 from loushang.harness.session._cleanup import run_cleanup_steps
+from loushang.harness.session.bootstrap_utils import _BasePluginStartupProfile
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityComponentRequest,
     SessionCapabilityCompositionInputs,
@@ -163,6 +168,8 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
+        PosixLocalWheelProductSessionOwner,
+        WindowsLocalWheelProductSessionOwner,
     )
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
@@ -188,6 +195,8 @@ if TYPE_CHECKING:
     from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
+        PreparedAgentSessionOptions,
+        _PreparedSessionManager,
     )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
@@ -195,6 +204,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
+    from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
         _WorkerResumeSettlementMethods,
@@ -257,42 +267,32 @@ _CatalogPluginsT = TypeVar("_CatalogPluginsT", bound="CatalogPreparedSessionPlug
 
 def admit_prepared_product_session(
     *,
-    direct_plugins: _CatalogPluginsT,
-    prepared_plugins: _CatalogPluginsT | None,
-    legacy_capabilities: _PreparedCapabilityT | None,
+    plugins: _CatalogPluginsT,
     capability_type: type[_PreparedCapabilityT],
     legacy_base_type: type[object],
     legacy_session_type: type[object],
     product_base_type: type[object],
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
-    workspace_binding: CapabilityBundleProviderBinding | None,
-    workspace_witness: _SessionWorkspaceWitness | None,
+    session_manager: _PreparedSessionManager,
+    construction_options: PreparedAgentSessionOptions,
     workspace_witness_type: type[_SessionWorkspaceWitness],
-    has_peer_materializer: bool,
-    has_catalog_bootstrap: bool,
-    plugin_clock: Callable[[], int] | None,
-    get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
-) -> tuple[_CatalogPluginsT, ProductSessionSelection]:
-    """Admit one prepared Session graph and pin its exact Package Product evidence."""
-    plugins = direct_plugins
-    if prepared_plugins is not None:
-        if any(value is not None for value in (
-            direct_plugins.primary, direct_plugins.capabilities, legacy_capabilities,
-            direct_plugins.legacy, direct_plugins.base, direct_plugins.worker,
-            direct_plugins.worker_tool, direct_plugins.external, direct_plugins.runtime,
-        )) or direct_plugins.selected_capabilities or direct_plugins.desired:
-            raise ValueError(f"{product_label} Catalog Session cannot mix prepared Plugin sources")
-        plugins = prepared_plugins
+) -> ProductSessionSelection:
+    """Admit the Catalog's prepared graph and pin its exact Package Product evidence."""
+    from loushang.harness.session.bootstrap_construction import (
+        PreparedAgentSessionOptions,
+    )
 
+    options = construction_options
+    for name in options:
+        if name not in PreparedAgentSessionOptions.__annotations__:
+            raise TypeError(f"{product_label} Session got an unexpected keyword argument {name!r}")
+    workspace_binding = options.get("workspace_capability_binding")
     base = cast(_PreparedBaseSession | None, plugins.base)
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
     runtime, selected_capabilities = plugins.runtime, plugins.selected_capabilities
-    if capabilities is not None and legacy_capabilities is not None:
-        raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
-    capabilities = capabilities or legacy_capabilities
     for value, expected, label in (
         (capabilities, capability_type, "Capability Plugin assembly"),
         (legacy_base, legacy_base_type, "base Plugin assembly"),
@@ -359,11 +359,11 @@ def admit_prepared_product_session(
             capabilities.runtime.packages, product_label=product_label
         )
     if base is not None:
-        if has_peer_materializer:
+        if options.get("package_materializer") is not None:
             raise ValueError(
                 f"{product_label} base Product cannot use a peer materializer"
             )
-        if not has_catalog_bootstrap:
+        if options.get("initial_resource_catalog_bootstrap") is None:
             raise ValueError(f"{product_label} base Product requires Catalog bootstrap")
         if workspace_binding is not base.workspace_binding:
             raise ValueError(f"{product_label} base Product workspace binding changed")
@@ -371,7 +371,7 @@ def admit_prepared_product_session(
             raise ValueError(f"{product_label} base Product requires runtime binding")
         if (
             base.compilation.plan.context.scope_id
-            != f"session:{get_session_id()}"
+            != f"session:{session_manager.get_header().conversation_id}"
         ):
             raise ValueError(f"{product_label} base Product Session identity changed")
     if runtime is not None and (
@@ -379,20 +379,19 @@ def admit_prepared_product_session(
         or runtime.product_id != product_id
     ):
         raise ValueError(f"{product_label} Product runtime binding is invalid")
+    workspace_witness = plugins.workspace_witness
     if workspace_witness is not None:
         if (
             not isinstance(workspace_witness, workspace_witness_type)
-            or workspace_witness.session_id != get_session_id()
+            or workspace_witness.session_id != session_manager.get_header().conversation_id
         ):
             raise ValueError(f"{product_label} Product workspace witness changed Session")
         workspace_witness.assert_current()
     if legacy_base is not None and legacy_session is None and capabilities is None:
         raise ValueError(f"{product_label} base Plugin requires one Session composition")
-    if plugin_clock is not None and not callable(plugin_clock):
+    if plugins.clock is not None and not callable(plugins.clock):
         raise TypeError(f"{product_label} Plugin clock is invalid")
-    if capabilities is not plugins.capabilities:
-        plugins = replace(plugins, capabilities=capabilities)
-    return plugins, pinned
+    return pinned
 
 
 def select_prepared_session_inputs(
@@ -504,144 +503,31 @@ class _WorkerSessionComposition:
         repr=False, compare=False
     )
 
+    @classmethod
+    def for_symbol_query(
+        cls,
+        profile: WorkerSymbolQueryProfile,
+        *,
+        product_id: str,
+        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+        error_type: type[RuntimeError],
+        error_prefix: str,
+        invalid_composition_inputs: str,
+        invalid_session_inputs: str,
+    ) -> Self:
+        """Assemble the Provider and Consumer from the same admitted query contract."""
+        return cls(
+            product_id=product_id, worker_requirement=profile.requirement,
+            worker_definition=profile.definition, make_provider=profile.provider,
+            make_provider_owner=profile.owner_authority, read_candidate=read_candidate,
+            error_type=error_type, error_prefix=error_prefix,
+            invalid_composition_inputs=invalid_composition_inputs,
+            invalid_session_inputs=invalid_session_inputs,
+        )
+
     def __getstate__(self) -> list[object]:
         # Saved compose/validate methods may have only the original slots.
         return [getattr(self, item.name) for item in fields(self) if hasattr(self, item.name)]
-
-    def prepare_ordinary(
-        self,
-        ordinary: _PreparedBaseSession,
-        *,
-        transcript: ProductTranscriptSession,
-        runtime: PackageProductRuntimeBindingV1,
-        product_owner: object,
-        plugin_id: str,
-        transcript_type: type[ProductTranscriptSession],
-        ordinary_type: type[_PreparedBaseSession],
-        posix: _PendingWorkerSessionInputs[Any, Any, Any, Any],
-        windows: _PendingWorkerSessionInputs[Any, Any, Any, Any],
-        invalid_inputs: str,
-        startup_type: str,
-        startup_label: str,
-        startup_failure: Callable[[str], RuntimeError],
-        eligibility_duration: int,
-        admission_duration: int,
-        clock: Callable[[], int],
-        resume_parent_context: ResumeEffectParentContextV1 | None,
-        binding_type: Callable[..., _WorkerBindingT],
-    ) -> _WorkerBindingT:
-        """Prove one receipt and compile its deferred Worker into the Session graph."""
-        from loushang.harness.package_product._application_runtime import (
-            is_explicit_worker_plugin_id,
-        )
-        from loushang.harness.package_product._worker_product_authority import (
-            _issue_selected_worker_receipt,
-        )
-        from loushang.harness.package_product.product_local_wheel_runtime import (
-            PosixLocalWheelProductSessionOwner,
-            WindowsLocalWheelProductSessionOwner,
-        )
-        from loushang.harness.package_product.product_runtime import (
-            PackageProductRuntimeBindingV1,
-        )
-        from loushang.harness.resume_effects import ResumeEffectParentContextV1
-
-        native_type = type(product_owner)
-        if (
-            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
-            or not isinstance(runtime, PackageProductRuntimeBindingV1)
-            or not isinstance(transcript, transcript_type)
-            or not isinstance(ordinary, ordinary_type)
-            or not is_explicit_worker_plugin_id(plugin_id)
-            or not callable(clock)
-            or (
-                resume_parent_context is not None
-                and type(resume_parent_context) is not ResumeEffectParentContextV1
-            )
-        ):
-            raise TypeError(invalid_inputs)
-        platform = windows if native_type is WindowsLocalWheelProductSessionOwner else posix
-        if not transcript.is_persisted():
-            raise startup_failure("transcript_not_materialized")
-        base_context = ordinary.session_inputs.product_composition.authority_context
-        plan_context = ordinary.compilation.plan.context
-        if (
-            runtime.session_id != transcript.get_header().conversation_id
-            or plan_context.scope_id != f"session:{runtime.session_id}"
-            or base_context.product_policy_revision != plan_context.policy_revision
-        ):
-            raise startup_failure("product_scope_changed")
-        startup = read_composition_receipt(
-            transcript.get_entries(), extension_type=startup_type, label=startup_label
-        )
-        if startup is None and transcript.get_entries():
-            raise startup_failure("startup_provenance_missing")
-        owner, receipt = _issue_selected_worker_receipt(
-            platform.receipt_owner_type._open_product_selected,
-            product_owner=product_owner,
-            runtime=runtime,
-            plugin_id=plugin_id,
-            session_dir=transcript.get_session_dir(),
-            session_manager=transcript,
-            active_session=True,
-        )
-        if receipt is None:
-            raise startup_failure("candidate_not_allowed")
-        settlement = (
-            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
-            if resume_parent_context is not None
-            else None
-        )
-        selected = _capture_worker_startup_selection(
-            runtime=runtime,
-            plugin_id=plugin_id,
-            receipt=receipt,
-            existing_startup=startup,
-            failure=startup_failure,
-        )
-        base_policy = platform.base_policy_type(
-            base=ordinary.compilation, receipt_owner=owner, receipt=receipt
-        )
-        provider_owner = self.make_provider_owner()
-        resolved, evaluated_at = self.resolve_provider(
-            owner=provider_owner,
-            receipt_owner=owner,
-            receipt=receipt,
-            plugin_id=plugin_id,
-            clock=lambda: base_context.evaluated_at,
-            eligibility_duration=eligibility_duration,
-            admission_duration=admission_duration,
-            base_policy_binding=base_policy,
-        )
-        assert type(owner) is platform.receipt_owner_type
-        pending = owner._plan_worker_launch(
-            receipt, attempt_id=secrets.token_hex(16)
-        )
-        worker = platform.prepare(
-            resolved_providers=resolved,
-            provider_owner=provider_owner,
-            receipt_owner=owner,
-            receipt=receipt,
-            pending_launch=pending,
-            evaluated_at=evaluated_at,
-            clock=clock,
-            base_policy_binding=base_policy,
-            resume_parent_context=resume_parent_context,
-            resume_settlement=settlement,
-        )
-        combined = self.compose_selected(
-            ordinary=ordinary.session_inputs,
-            worker=worker,
-            workspace_binding=ordinary.workspace_binding,
-        )
-        return binding_type(
-            ordinary=ordinary.session_inputs,
-            combined=combined,
-            workspace_binding=ordinary.workspace_binding,
-            selected_worker_manifest=selected,
-            activation_receipt=receipt,
-            resume_settlement=settlement,
-        )
 
     def resolve_provider(
         self,
@@ -1039,18 +925,161 @@ class _WorkerSessionComposition:
         )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
+    """Bind one Product's Worker admission to the existing Session preparation."""
+
+    composition: _WorkerSessionComposition
+    transcript_type: type[ProductTranscriptSession]
+    ordinary_type: type[_PreparedBaseSession]
+    posix: _PendingWorkerSessionInputs[Any, Any, Any, Any]
+    windows: _PendingWorkerSessionInputs[Any, Any, Any, Any]
+    invalid_inputs: str
+    startup_type: str
+    startup_label: str
+    startup_failure: Callable[[str], RuntimeError]
+    eligibility_duration: int
+    admission_duration: int
+    binding_type: Callable[..., _WorkerBindingT]
+
+    def prepare(
+        self,
+        *,
+        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        session_manager: ProductTranscriptSession,
+        plugin_id: str,
+        ordinary: _PreparedBaseSession,
+        clock: Callable[[], int],
+        resume_parent_context: ResumeEffectParentContextV1 | None = None,
+    ) -> _WorkerBindingT:
+        """Prove one receipt and compile its deferred Worker into the Session graph."""
+        from loushang.harness.package_product._application_runtime import (
+            is_explicit_worker_plugin_id,
+        )
+        from loushang.harness.package_product._worker_product_authority import (
+            _issue_selected_worker_receipt,
+        )
+        from loushang.harness.package_product.product_local_wheel_runtime import (
+            PosixLocalWheelProductSessionOwner,
+            WindowsLocalWheelProductSessionOwner,
+        )
+        from loushang.harness.package_product.product_runtime import (
+            PackageProductRuntimeBindingV1,
+        )
+        from loushang.harness.resume_effects import ResumeEffectParentContextV1
+
+        native_type = type(product_owner)
+        if (
+            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
+            or not isinstance(runtime, PackageProductRuntimeBindingV1)
+            or not isinstance(session_manager, self.transcript_type)
+            or not isinstance(ordinary, self.ordinary_type)
+            or not is_explicit_worker_plugin_id(plugin_id)
+            or not callable(clock)
+            or (
+                resume_parent_context is not None
+                and type(resume_parent_context) is not ResumeEffectParentContextV1
+            )
+        ):
+            raise TypeError(self.invalid_inputs)
+        platform = self.windows if native_type is WindowsLocalWheelProductSessionOwner else self.posix
+        startup_failure = self.startup_failure
+        if not session_manager.is_persisted():
+            raise startup_failure("transcript_not_materialized")
+        base_context = ordinary.session_inputs.product_composition.authority_context
+        plan_context = ordinary.compilation.plan.context
+        if (
+            runtime.session_id != session_manager.get_header().conversation_id
+            or plan_context.scope_id != f"session:{runtime.session_id}"
+            or base_context.product_policy_revision != plan_context.policy_revision
+        ):
+            raise startup_failure("product_scope_changed")
+        startup = read_composition_receipt(
+            session_manager.get_entries(), extension_type=self.startup_type, label=self.startup_label
+        )
+        if startup is None and session_manager.get_entries():
+            raise startup_failure("startup_provenance_missing")
+        owner, receipt = _issue_selected_worker_receipt(
+            platform.receipt_owner_type._open_product_selected,
+            product_owner=product_owner,
+            runtime=runtime,
+            plugin_id=plugin_id,
+            session_dir=session_manager.get_session_dir(),
+            session_manager=session_manager,
+            active_session=True,
+        )
+        if receipt is None:
+            raise startup_failure("candidate_not_allowed")
+        settlement = (
+            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
+            if resume_parent_context is not None
+            else None
+        )
+        selected = _capture_worker_startup_selection(
+            runtime=runtime,
+            plugin_id=plugin_id,
+            receipt=receipt,
+            existing_startup=startup,
+            failure=startup_failure,
+        )
+        base_policy = platform.base_policy_type(
+            base=ordinary.compilation, receipt_owner=owner, receipt=receipt
+        )
+        provider_owner = self.composition.make_provider_owner()
+        resolved, evaluated_at = self.composition.resolve_provider(
+            owner=provider_owner,
+            receipt_owner=owner,
+            receipt=receipt,
+            plugin_id=plugin_id,
+            clock=lambda: base_context.evaluated_at,
+            eligibility_duration=self.eligibility_duration,
+            admission_duration=self.admission_duration,
+            base_policy_binding=base_policy,
+        )
+        assert type(owner) is platform.receipt_owner_type
+        pending = owner._plan_worker_launch(
+            receipt, attempt_id=secrets.token_hex(16)
+        )
+        worker = platform.prepare(
+            resolved_providers=resolved,
+            provider_owner=provider_owner,
+            receipt_owner=owner,
+            receipt=receipt,
+            pending_launch=pending,
+            evaluated_at=evaluated_at,
+            clock=clock,
+            base_policy_binding=base_policy,
+            resume_parent_context=resume_parent_context,
+            resume_settlement=settlement,
+        )
+        combined = self.composition.compose_selected(
+            ordinary=ordinary.session_inputs,
+            worker=worker,
+            workspace_binding=ordinary.workspace_binding,
+        )
+        return self.binding_type(
+            ordinary=ordinary.session_inputs,
+            combined=combined,
+            workspace_binding=ordinary.workspace_binding,
+            selected_worker_manifest=selected,
+            activation_receipt=receipt,
+            resume_settlement=settlement,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class _WorkerOrdinarySessionBindingMethods:
     """Readmit a Product's existing ordinary graph with its selected Worker."""
 
-    __slots__ = ()
     _composition: ClassVar[_WorkerSessionComposition]
     _worker_session_label: ClassVar[str]
     ordinary: SessionCapabilityCompositionInputs
     combined: SessionCapabilityCompositionInputs
     workspace_binding: CapabilityBundleProviderBinding
-    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None
-    activation_receipt: ProductWorkerActivationReceiptV1 | None
-    resume_settlement: _WorkerResumeSettlementMethods | None
+    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None = None
+    activation_receipt: ProductWorkerActivationReceiptV1 | None = None
+    resume_settlement: _WorkerResumeSettlementMethods | None = None
 
     def __post_init__(self) -> None:
         """Check that the graph and its selected Worker evidence agree."""
@@ -1543,20 +1572,6 @@ class _BasePluginStartupOptions(TypedDict):
     include_command_contribution: bool
 
 
-class _BasePluginStartupProfile(Protocol):
-    @property
-    def include_base_tool_contribution(self) -> bool: ...
-
-    @property
-    def include_base_tool_claim_prompt(self) -> bool: ...
-
-    @property
-    def include_base_skill_contribution(self) -> bool: ...
-
-    @property
-    def include_base_command_contribution(self) -> bool: ...
-
-
 @dataclass(frozen=True, slots=True)
 class BasePluginContributionSelection(ABC):
     """Project selected base contributions into the installed owner plan."""
@@ -1651,9 +1666,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     def from_published(
         cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
         session_id: str, host_environment: HostEnvironment,
-        revision: PluginInstanceRevisionRef | None,
+        revision: PluginInstanceRevisionRef,
         selected: BasePluginContributionSelection, composition: _CompositionSetPlanRecord,
-        management_lease: _BaseSessionLease[_BaseChangeT] | None,
+        management_lease: _BaseSessionLease[_BaseChangeT],
         state_cleanup: Callable[[], None] | None,
     ) -> Self:
         """Pin the exact compiled package, binding and cleanup owners together."""
@@ -1670,41 +1685,6 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=composition.fingerprint,
             host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
             management_lease=management_lease, state_cleanup=state_cleanup,
-        )
-
-    @classmethod
-    def prepare_published_base(
-        cls,
-        *,
-        policy: ProductBasePluginPolicy,
-        session_id: str,
-        package_materializer: PackageMaterializer,
-        host_environment: HostEnvironment | None,
-        selected: BasePluginContributionSelection,
-        composition: object,
-    ) -> Self:
-        """Publish the checked-in base and transfer its revision to the compiled selection."""
-        label = f"{policy.product_label} base"
-        plan = policy.require_composition(composition, f"{label} assembly requires a composition-set plan")
-        if not isinstance(package_materializer, policy.legacy_materializer_type):
-            raise TypeError(f"{label} assembly requires {policy.legacy_materializer_type.__name__}")
-        if host_environment is not None and not isinstance(host_environment, HostEnvironment):
-            raise TypeError(f"{label} host environment is invalid")
-        policy.require_boolean_flags(
-            ("Tool selection", selected.tools), ("Tool-claim Prompt", selected.tool_claim_prompt),
-            ("Skill selection", selected.skills), ("Command selection", selected.commands),
-        )
-        normalized = policy.require_session_id(session_id)
-        environment = host_environment or policy.detect_legacy_host()
-        policy.require_requested_base(plan)
-        return PluginResolutionAuthority().prepare_from_sources(
-            (PluginSource(path=policy.legacy_source_root()),), binding_store=package_materializer,
-            adopt=partial(
-                cls.from_published, policy=policy, session_id=normalized,
-                host_environment=environment, revision=None, selected=selected,
-                composition=plan,
-                management_lease=None, state_cleanup=None,
-            ),
         )
 
     @classmethod
@@ -1788,6 +1768,10 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             evaluated_at=evaluated_at,
         )
 
+    def resource_plan_seed(self) -> ProductPluginPlanSeed | None:
+        """Use the pinned package again when refreshing its Resource Catalog."""
+        return self.plan_seed.select_resources(self.package, plugin_id=self.package.manifest.name)
+
     def evaluate_management_change(self) -> _BaseChangeT | None:
         if self.management_lease is None:
             return None
@@ -1798,6 +1782,62 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             self.management_lease.close()
         state: _CleanupFlags = self
         state._management_released = True
+
+
+@dataclass(frozen=True, slots=True)
+class BoundBasePluginSession:
+    """One compiled base Plugin with its Session workspace Provider bound."""
+
+    plugin_assembly: ProductPluginCompositionAssembly
+    session_inputs: SessionCapabilityCompositionInputs
+
+
+_PreparedBaseT = TypeVar("_PreparedBaseT", bound=_PreparedBasePluginComposition[Any])
+_BoundBaseSessionT = TypeVar("_BoundBaseSessionT", bound=BoundBasePluginSession)
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedBasePluginSession(Generic[_PreparedBaseT, _BoundBaseSessionT]):
+    """Keep a compiled base and its source together until the workspace is bound."""
+
+    base: _PreparedBaseT = field(repr=False, compare=False)
+    product: ProductPluginCompositionPreparation
+    _workspace_label: ClassVar[str]
+    _bound_type: ClassVar[type[_BoundBaseSessionT]]
+    _base_type: ClassVar[type[_PreparedBaseT]]
+    _base_policy: ClassVar[ProductBasePluginPolicy]
+
+    @classmethod
+    def prepare(
+        cls,
+        assembly: _PreparedBaseT,
+        *,
+        evaluated_at: int,
+        selection_seed: ProductPluginSelectionSeed,
+    ) -> Self:
+        """Compile the admitted base before creating its Session workspace binding."""
+        policy = cls._base_policy
+        if not isinstance(assembly, cls._base_type):
+            raise TypeError(f"{policy.product_label} base Session preparation requires base assembly")
+        return cls(
+            base=assembly,
+            product=assembly.prepare_agent_session_composition(
+                selection_seed, evaluated_at=evaluated_at,
+                plugin_id=policy.plugin_id, product_label=policy.product_label,
+            ),
+        )
+
+    @property
+    def product_composition(self) -> ProductCompositionCompilation:
+        return self.product.product_composition
+
+    def bind_workspace(
+        self, workspace_binding: CapabilityBundleProviderBinding,
+    ) -> _BoundBaseSessionT:
+        plugin_assembly, session_inputs = self.product.bind_workspace_session(
+            workspace_binding, label=self._workspace_label,
+        )
+        return self._bound_type(plugin_assembly=plugin_assembly, session_inputs=session_inputs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1925,14 +1965,27 @@ class ProductBasePluginPolicy:
         )
 
     def bind_registration_packs(
-        self, *, plan: PluginSelectionPlanV2, product_composition: ProductCompositionCompilation,
-        owner_bindings: tuple[ProductContributionOwnerBinding, ...], scope_id: str,
-        tool_contribution_id: str | None, clock: Callable[[], int], tool_options: ToolsOptions,
+        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any],
+        *, published: ProductPluginCompositionAssembly | None = None,
+        clock: Callable[[], int], tool_options: ToolsOptions,
         command_key: tuple[str, OwnerContributionKind, str], label: str,
         tool_factory: Callable[..., _ToolPackOwnerT], command_factory: Callable[..., _CommandPackOwnerT],
         make_owners: Callable[[_ToolPackOwnerT | None, _CommandPackOwnerT | None], _RegistrationOwnersT],
     ) -> _RegistrationOwnersT:
         """Build both registration owners against the same verified admission gate."""
+        if isinstance(base, StoreBaseSessionCompilation):
+            plan = base.plan
+            product_composition = base.product_composition
+            owner_bindings = base.owner_bindings
+            scope_id = plan.context.scope_id
+        else:
+            if published is None:
+                raise TypeError("Prepared base registration requires a published Product composition")
+            plan = base.plan_seed.plan
+            product_composition = published.product_composition
+            owner_bindings = published.contribution_request.owner_bindings
+            scope_id = base.scope_id
+        tool_contribution_id = base.tool_contribution_id
         tool, command, gate = prepare_compiled_registration_packs(
             plan, product_composition, owner_bindings=owner_bindings, scope_id=scope_id,
             clock=clock, tool_options=tool_options, plugin_id=self.plugin_id, label=label,
@@ -1996,13 +2049,13 @@ class ProductBasePluginPolicy:
         runtime: PluginRuntimeResolution,
         *,
         scope_id: str,
-        revision: PluginInstanceRevisionRef | None,
+        revision: PluginInstanceRevisionRef,
         select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
         select_tools: Callable[[], tuple[str, ...] | None],
         policy_revision: Callable[[], str],
         specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
-        """Use the exact published pair and managed revision, or the scope's initial one."""
+        """Use the exact published pair and managed revision."""
         [package] = runtime.packages
         [binding] = runtime.bindings
         owners = select_owners()
@@ -2011,7 +2064,7 @@ class ProductBasePluginPolicy:
             PluginSourceTrustSnapshotV1.trusted_binding(
                 self.plugin_id, binding, trust_class=self.trust_class, policy_revision=self.trust_revision,
             ),
-            revision or PluginInstanceRevisionRef.initial_for_scope(self.plugin_id, scope_id),
+            revision,
             scope_id=scope_id, selected_owners=owners,
             select_tools=select_tools,
             # Capture the base revision after trust admission and before Tool discovery.
@@ -2723,6 +2776,14 @@ if TYPE_CHECKING:
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
+_StoreApprovalRequestT = TypeVar("_StoreApprovalRequestT", bound=_WorkspaceApprovalRequest, covariant=True)
+
+
+class _StoreApprovalRequest(Protocol[_StoreApprovalRequestT]):
+    def __call__(
+        self, *, clock: Callable[[], int], plugin_ids: frozenset[str],
+        product_policy_revision: str, source_trust_policy_revision: str,
+    ) -> _StoreApprovalRequestT: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -2944,16 +3005,15 @@ class ProductWorkspaceBaseSession(Generic[_WorkspaceBaseT]):
     def bind_with_capabilities(
         cls, capability: _PreparedCapabilityComposition[_CapabilityAssemblyT],
         workspace_binding: CapabilityBundleProviderBinding, *,
-        read_base: Callable[[], _WorkspaceBaseT], host_boot_id: str,
+        base: _WorkspaceBaseT, host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
-        combine: Callable[[Self, _CapabilityAssemblyT], _WorkspaceBindingResultT],
-    ) -> _WorkspaceBindingResultT:
-        def complete(assembly: _CapabilityAssemblyT) -> _WorkspaceBindingResultT:
+    ) -> tuple[Self, _CapabilityAssemblyT]:
+        def complete(assembly: _CapabilityAssemblyT) -> tuple[Self, _CapabilityAssemblyT]:
             base_session = cls(
-                compilation=read_base(), workspace_binding=workspace_binding,
+                compilation=base, workspace_binding=workspace_binding,
                 session_inputs=assembly.session_inputs,
             )
-            return combine(base_session, assembly)
+            return base_session, assembly
 
         return capability._bind_workspace_provider(
             workspace_binding, host_boot_id=host_boot_id, tool_modes=tool_modes,
@@ -3305,6 +3365,9 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     """The compiled Store base, its host selection and its admitted Tool and Resource inputs."""
 
     __slots__ = ()
+    _base_resource_plugin_id: ClassVar[str]
+    _base_resource_changed_authority: ClassVar[str]
+    _maximum_resource_read_bytes: ClassVar[int]
     plan: PluginSelectionPlanV2
     product_composition: ProductCompositionCompilation
     owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
@@ -3327,11 +3390,13 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     @classmethod
     def from_selected_store(
         cls, policy: ProductBasePluginPolicy, selected: PackageProductSelectedPluginManifestV1,
-        plan: PluginSelectionPlanV2, *, host_environment: HostEnvironment,
-        tool_contribution_id: str | None, tool_names: tuple[str, ...], evaluated_at: int,
+        *, prepare_plan: Callable[[], tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]],
+        host_environment: HostEnvironment, evaluated_at: int,
         prepare_candidate: SelectedProductDataCandidatePreparer,
         incomplete: Callable[[], Exception], capture_bodies: _CaptureResourceBodies[_BodyT],
     ) -> Self:
+        """Keep the admitted plan and its captured resources in one Store compilation."""
+        plan, tool_contribution_id, tool_names = prepare_plan()
         composition, owners, bodies = policy.compile_store_resources(
             selected, plan, evaluated_at=evaluated_at, prepare_candidate=prepare_candidate,
             incomplete=incomplete, capture_bodies=capture_bodies,
@@ -3342,9 +3407,29 @@ class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
             tool_contribution_id=tool_contribution_id, tool_names=tool_names, resource_bodies=bodies,
         )
 
-    @abstractmethod
     def __post_init__(self) -> None:
-        """Apply the Product's admission policy to the completed Store selection."""
+        validate_base_resource_selection(
+            self, (binding.authority for binding in self.owner_bindings), self.resource_bodies,
+            base_plugin_id=self._base_resource_plugin_id,
+            changed_authority=self._base_resource_changed_authority,
+        )
+
+    @staticmethod
+    @abstractmethod
+    def _resource_body_unavailable() -> Exception:
+        """Return the Product-specific error for an absent or oversized admission."""
+
+    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
+        """Read only one admitted body from the immutable Product root capture."""
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            maximum_bytes=self._maximum_resource_read_bytes,
+            unavailable=self._resource_body_unavailable,
+        )
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        """Pair captured bytes with their exact Product owner admissions."""
+        return project_base_resource_inputs(self, self.resource_bodies)
 
 
 class _CaptureResourceBodies(Protocol[_BodyCo]):
@@ -3370,7 +3455,6 @@ class _FencedBaseCompilation(Protocol):
 
 _FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[Any])
-_StorePreparationResultT = TypeVar("_StorePreparationResultT")
 
 
 class _SelectedPluginConfiguration(Protocol):
@@ -3676,26 +3760,24 @@ class CapabilityWorkspacePlanPolicy(
         self,
         product_runtime: PackageProductRuntimeBindingV1,
         base_compilation: _FencedBaseT | None,
+        state_root: Path,
+        configurations: Mapping[str, _SelectedPluginConfiguration],
+        external_ids: tuple[str, ...],
+        /,
         *,
         base_type: type[_FencedBaseT],
         prepare_state_root: Callable[[Path], Path],
-        external_ids: tuple[str, ...],
-        configurations: Mapping[str, _SelectedPluginConfiguration],
         session_id: str,
-        state_root: Path,
         clock: Callable[[], int],
-        resume_parents: _PlanParentsT | None,
+        resume_parents: _PlanParentsT | None = None,
         policy_revision: str,
         revisions: ProductSelectedRevisions,
-        maximum_files: Callable[[], int],
-        maximum_bytes: Callable[[], int],
         base_plugin_id: str,
         resource_policy: ProductDataResourcePolicy,
         missing_trust: str,
-        approval_request: Callable[[frozenset[str], str, str], _WorkspaceRequestT],
+        approval_request: _StoreApprovalRequest[_WorkspaceRequestT],
         resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
-        complete: Callable[[_FencedBaseT | None, _PreparationT], _StorePreparationResultT],
-    ) -> _StorePreparationResultT:
+    ) -> tuple[_FencedBaseT | None, _PreparationT]:
         """Keep selected revisions in custody until the complete preparation can be delivered."""
         from loushang.harness.package_product._selected_plugin_revisions import (
             SelectedProductPreparationScope,
@@ -3723,7 +3805,6 @@ class CapabilityWorkspacePlanPolicy(
                 include_base=base_compilation is not None, external_ids=external_ids,
             ),
             plugin_ids=ordered_ids if base_compilation is None else None,
-            maximum_files=maximum_files, maximum_bytes=maximum_bytes,
             label=f"{self.product_label} Product Capability",
         ) as (runtime, selected):
             seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
@@ -3740,7 +3821,11 @@ class CapabilityWorkspacePlanPolicy(
                 make_tool_authority=self.make_tool_authority, base_plugin_id=base_plugin_id,
                 resource_policy=resource_policy, missing_trust=missing_trust,
             )
-            request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
+            request = approval_request(
+                clock=clock, plugin_ids=plugin_ids,
+                product_policy_revision=seed.plan.context.policy_revision,
+                source_trust_policy_revision=trust_revision,
+            )
             base = by_id[base_plugin_id] if base_compilation is not None else None
             external = tuple(by_id[item] for item in external_ids) if base is not None else ()
             prepared = self.prepare_plan(
@@ -3750,7 +3835,7 @@ class CapabilityWorkspacePlanPolicy(
             )
             prepared.selection_recheck = selected_runtime_recheck(runtime)
             if base_compilation is None:
-                return complete(None, prepared)
+                return None, prepared
             assert base is not None
             product = prepared.product
             combined_base = _complete_product_base_compilation(
@@ -3760,7 +3845,7 @@ class CapabilityWorkspacePlanPolicy(
                 capture_bodies=resource_bodies,
                 read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
             )
-            return complete(combined_base, prepared)
+            return combined_base, prepared
 
 
 def prepare_selected_agent_capabilities(

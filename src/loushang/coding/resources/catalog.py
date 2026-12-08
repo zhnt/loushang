@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
-)
 from loushang.harness.resource_catalog._loader_inputs import (
     ProductCatalogReceiptBinding,
-)
-from loushang.harness.resource_catalog._loader_inputs import (
-    _CatalogReceiptSource as _ResourceCatalogReceiptSource,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogAdmissionError,
@@ -24,19 +17,9 @@ from loushang.harness.resource_catalog.product_inputs import (
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
-from loushang.harness.resources.plugins.selection import (
-    PluginSelection,
-)
 from loushang.harness.session.product_composition_assembly import (
     CatalogContributionOwnerPolicy,
     CatalogPackageCompiler,
-    ProductCompositionAssemblyRequest,  # noqa: F401 (historical module import)
-    ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
-    _complete_catalog_plugin_selection_seed,  # noqa: F401 (historical module import)
-    _finalize_catalog_plugin_plan_seed,  # noqa: F401 (historical module import)
-    _prepare_catalog_plugin_plan_seed,  # noqa: F401 (historical module import)
-    assemble_product_composition,  # noqa: F401 (historical module import)
 )
 
 _CATALOG_PRODUCT_ID = "coding"
@@ -116,7 +99,7 @@ _CODING_RESOURCE_CATALOG_SOURCE_POLICIES = {
 
 
 def canonical_coding_resource_catalog_source_policy(
-    policy: CodingResourceCatalogSourcePolicy,
+    policy: object,
 ) -> CodingResourceCatalogSourcePolicy:
     """Reject forged Product policies while retaining immutable shared values."""
 
@@ -153,28 +136,6 @@ _CATALOG_RECEIPTS = ProductCatalogReceiptBinding(
 )
 
 
-def prepare_coding_initial_resource_catalog_adapter(
-    resource_loader: _ResourceCatalogReceiptSource,
-    *,
-    product_scope_id: str | None = None,
-    disabled_skills: Sequence[str] = (),
-    product_composition: ProductCompositionCompilation | None = None,
-    product_selection: PluginSelection | None = None,
-    admission_now: int | None = None,
-    clock: Callable[[], int] | None = None,
-    source_policy: CodingResourceCatalogSourcePolicy = (
-        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-    ),
-) -> InitialResourceCatalogProductAdapter:
-    """Consume exactly one owner-issued receipt for a Catalog-owned Session."""
-
-    return _CATALOG_RECEIPTS.take(
-        resource_loader, product_scope_id=product_scope_id, disabled_skills=disabled_skills,
-        product_composition=product_composition, product_selection=product_selection,
-        admission_now=admission_now, clock=clock, source_policy=source_policy,
-    )
-
-
 build_coding_initial_resource_catalog_adapter = partial(
     _CATALOG_RECEIPTS.bind, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )
@@ -182,39 +143,6 @@ prepare_coding_catalog_projection = partial(
     _CATALOG_RECEIPTS.project,
     product_id=_CATALOG_PRODUCT_ID, source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
 )
-
-
-def prepare_coding_package_plugin_plan_seed(
-    receipt: ResourceCatalogInputReceipt,
-    *,
-    product_scope_id: str | None,
-    evaluated_at: int,
-    product_selection: PluginSelection | None = None,
-    plan_seed: ProductPluginPlanSeed | None = None,
-    include_configured_resource_plugins: bool = True,
-) -> ProductPluginPlanSeed | None:
-    """Merge package facts into an inert plan without finalizing selection."""
-    return _PACKAGE_COMPILER.prepare(
-        receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
-        product_selection=product_selection, plan_seed=plan_seed,
-        include_configured_resource_plugins=include_configured_resource_plugins,
-    )
-
-
-def finalize_coding_package_plugin_plan_seed(
-    seed: ProductPluginPlanSeed,
-    *,
-    resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
-) -> ProductPluginSelectionSeed:
-    """Finalize a complete package plan exactly once, then bind its owners."""
-    return _PACKAGE_COMPILER.finalize(seed, resolve=resolve)
-
-
-def complete_coding_package_plugin_selection_seed(
-    seed: ProductPluginPlanSeed, *, selection: PluginSelection
-) -> ProductPluginSelectionSeed:
-    """Attach exact contribution owners to one already-finalized selection."""
-    return _PACKAGE_COMPILER.complete(seed, selection=selection)
 
 
 __all__ = [
@@ -225,5 +153,4 @@ __all__ = [
     "CodingResourceCatalogAdmissionError",
     "InitialResourceCatalogProductAdapter",
     "ResourceCatalogInputReceipt",
-    "prepare_coding_initial_resource_catalog_adapter",
 ]

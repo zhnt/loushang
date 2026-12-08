@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 
+from loushang.harness.environment.probe import LocalHostEnvironmentProbe
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceSelectionV1,
@@ -68,9 +69,10 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
-    from loushang.harness.environment import HostEnvironment
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        FencedResourceCompilers,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
         _LocalWheelSelectedManifestReader,
     )
     from loushang.harness.resources._catalog_input_receipt import (
@@ -126,6 +128,7 @@ class _InstalledBaseCompilation(_InstalledResourceCompilation, Protocol):
 
 
 _InstalledBaseT = TypeVar("_InstalledBaseT", bound=_InstalledBaseCompilation)
+_InstalledDataT = TypeVar("_InstalledDataT", bound=_InstalledResourceCompilation)
 
 
 class _PreviewPluginRequest(Protocol):
@@ -141,35 +144,6 @@ class _PreviewCompositionSet(Protocol):
 
 
 _PreviewCompositionT = TypeVar("_PreviewCompositionT", bound=_PreviewCompositionSet)
-
-
-_PreviewCompositionContra = TypeVar(
-    "_PreviewCompositionContra", bound=_PreviewCompositionSet, contravariant=True,
-)
-_InstalledBaseCo = TypeVar("_InstalledBaseCo", bound=_InstalledBaseCompilation, covariant=True)
-
-
-class _PreviewBaseCompiler(Protocol[_PreviewCompositionContra, _InstalledBaseCo]):
-    def __call__(
-        self, selected: PackageProductSelectedPluginManifestV1,
-        composition: _PreviewCompositionContra, /, *,
-        installation_key: PluginInstallationKeyV1, session_id: str,
-        host_environment: HostEnvironment, evaluated_at: int,
-    ) -> _InstalledBaseCo: ...
-
-
-class _PreviewStandaloneDataCompiler(Protocol[_PreviewCompositionContra]):
-    def __call__(
-        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        evaluated_at: int, composition_set: _PreviewCompositionContra, session_id: str,
-    ) -> _InstalledResourceCompilation: ...
-
-
-class _PreviewBaseDataCompiler(Protocol[_InstalledBaseT]):
-    def __call__(
-        self, base: _InstalledBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-        /, *, evaluated_at: int,
-    ) -> _InstalledBaseT: ...
 
 
 class _PreviewResourceLoader(Protocol):
@@ -189,14 +163,7 @@ def preview_fenced_product_resources(
     resolve_composition: Callable[[str], _PreviewCompositionT],
     disabled_skills: tuple[str, ...] | None,
     executable_trust_classes: frozenset[str],
-    max_files: int,
-    max_total_bytes: int,
-    evaluation_clock: Callable[[], float],
-    observe_clock: Callable[[], int],
-    read_host_environment: Callable[[], HostEnvironment],
-    compile_base: _PreviewBaseCompiler[_PreviewCompositionT, _InstalledBaseT],
-    compile_standalone_data: _PreviewStandaloneDataCompiler[_PreviewCompositionT],
-    extend_base_data: _PreviewBaseDataCompiler[_InstalledBaseT],
+    resource_compilers: FencedResourceCompilers[_PreviewCompositionT, _InstalledBaseT, _InstalledDataT],
     create_catalog_loader: Callable[..., _PreviewResourceLoader],
     prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     preview_session_id: str,
@@ -207,7 +174,7 @@ def preview_fenced_product_resources(
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
     from loushang.harness.package_product._selected_plugin_revisions import (
-        capture_selected_manifests,
+        FencedSelectedResourceInputs,
     )
 
     epoch.assert_current()
@@ -232,12 +199,11 @@ def preview_fenced_product_resources(
     )
     base_state = before.installation(base_key).selection.desired_state
     external_ids = manifests.selected_external_data_plugin_ids()
-    evaluated_at = int(evaluation_clock())
-    capture = partial(
-        capture_selected_manifests,
+    evaluated_at = int(time.time())
+    selected = FencedSelectedResourceInputs(
         manifests.capture_selected_manifest_for_plugin,
-        max_files=max_files,
-        max_total_bytes=max_total_bytes,
+        read_session_id=lambda: preview_session_id, read_time=lambda: evaluated_at,
+        read_host=lambda: LocalHostEnvironmentProbe().detect(),
     )
 
     def project(
@@ -285,7 +251,7 @@ def preview_fenced_product_resources(
             product_id=policy.product_id,
             scope_id=policy.project_scope_id,
             composition_set_id=selected_set_id,
-            observed_at_unix_ns=observe_clock(),
+            observed_at_unix_ns=time.time_ns(),
             desired_inventory_revision=before.inventory_revision,
             product_policy_revision=policy.policy_revision,
             product_authority_revision=policy.authority_revision,
@@ -332,24 +298,18 @@ def preview_fenced_product_resources(
         if base_state == "installed_disabled":
             if external_ids:
                 plugin_ids = external_ids
-                compiled = compile_standalone_data(
-                    capture(external_ids), evaluated_at=evaluated_at,
-                    composition_set=composition, session_id=preview_session_id,
+                compiled = selected.compile_standalone(
+                    external_ids, composition=composition, compile_data=resource_compilers.compile_standalone_data,
                 )
         else:
-            (base,) = capture((base_plugin_id,))
-            compiled_base = compile_base(
-                base, composition,
-                installation_key=base.snapshot.installation_key,
-                session_id=preview_session_id,
-                host_environment=read_host_environment(),
-                evaluated_at=evaluated_at,
+            compiled_base, _ = selected.compile_base(
+                base_plugin_id, composition, compiler=resource_compilers.compile_base,
             )
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
-                compiled_base = extend_base_data(
-                    compiled_base, capture(external_ids), evaluated_at=evaluated_at,
+                compiled_base = selected.extend_base(
+                    compiled_base, external_ids, evaluated_at=evaluated_at, compile_data=resource_compilers.extend_base_data,
                 )
                 plugin_ids = compiled_base.plan.selected_plugin_ids
             compiled = compiled_base

@@ -942,6 +942,8 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             f"{worker}.history._start_gate_store.StartGateHistory",
         },
         HARNESS_ROOT / "session/agent_product.py": {
+            f"{worker}.facet_owner",
+            f"{worker}.facet_owner.WorkerSymbolQueryProfile",
             f"{worker}.facet_proxy",
             f"{worker}.facet_proxy._WorkerSymbolFacetConsumer",
         },
@@ -1144,7 +1146,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_CANARY,
         CODING_ROOT / "package/product_preview.py",
         CODING_ROOT / "package/product_runtime.py",
-        CODING_ROOT / "package/product_worker_windows_crash_recovery.py",
         CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "package/product_worker_capability.py",
         CODING_ROOT / "package/product_worker_activation_state_journal.py",
@@ -1169,7 +1170,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_supervisor_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_recovery.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
-        CODING_ROOT / "package/product_worker_windows_launch_intent.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
         CODING_ROOT / "package/product_worker_windows_receipt_journal.py",
         CODING_ROOT / "package/product_worker_windows_opt_in_journal.py",
@@ -1233,11 +1233,10 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         },
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
+            "service_launchd": {"LaunchdUserJob", "require_stopped_legacy_user_job"},
         },
         CODING_ROOT / "hosted/macos_service.py": {
-            "service_launchd": {
-                "LaunchdJobError", "LaunchdUserJob", "require_stopped_legacy_user_job",
-            },
+            "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
         },
         APPHOST_ROOT / "managed/systemd.py": {
             "foreground_service": {"notify_systemd_ready"},

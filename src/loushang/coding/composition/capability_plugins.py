@@ -13,7 +13,6 @@ from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_IDS,
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     CODING_CAPABILITY_PLUGIN_SPECS,
-    CodingCapabilityPluginConfig,
     CodingCapabilityToolOwner,
     ordered_coding_capability_plugin_specs,
 )
@@ -84,7 +83,6 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
     CapabilityWorkspacePolicy,
-    ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -332,44 +330,6 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def prepare_coding_capability_plugin_composition(
-    request: CodingCapabilityPluginCompositionRequest,
-    *,
-    session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    package_materializer: CodingPackageMaterializer,
-    lifecycle: CodingPluginLifecycle | None = None,
-    session_owner_id: str | None = None,
-    management_state_cleanup: Callable[[], None] | None = None,
-    state_root: str | Path,
-    clock: Callable[[], int],
-    coding_base_plugin_assembly: CodingBasePluginAssembly | None = None,
-    coding_product_plan_seed: ProductPluginPlanSeed | None = None,
-    state_cleanup: Callable[[], None] | None = None,
-    private_state_cleanup: Callable[[], None] | None = None,
-    legacy_disabled_plugin_ids: frozenset[str] = frozenset(),
-) -> CodingCapabilityPluginCompositionPreparation:
-    """Resolve, approve and compile once without constructing host Providers."""
-
-    return _CAPABILITY_WORKSPACE.prepare_managed(
-        request, request_type=CodingCapabilityPluginCompositionRequest,
-        session_id=session_id, configurations=configurations,
-        materializer=package_materializer, materializer_type=CodingPackageMaterializer,
-        lifecycle=lifecycle, lifecycle_type=CodingPluginLifecycle,
-        session_owner_id=session_owner_id,
-        base=coding_base_plugin_assembly, base_type=CodingBasePluginAssembly,
-        base_plugin_id=_BASE_PLUGIN_ID, plan_seed=coding_product_plan_seed,
-        state_root=state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
-        source_trust_class=_SOURCE_TRUST_CLASS,
-        source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-        cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
-        management_state_cleanup=management_state_cleanup,
-        state_cleanup=state_cleanup,
-        private_state_cleanup=private_state_cleanup,
-    )
-
-
 def _initial_approval_recovery(
     approval_owner: object,
 ) -> tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None:
@@ -425,7 +385,18 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     allowed_authority_ceiling=("filesystem", "process"),
 )
 
-_tool_owner_authority = _CAPABILITY_WORKSPACE.make_tool_authority
+_MANAGED_CAPABILITY_COMPILER: Callable[..., CodingCapabilityPluginCompositionPreparation] = partial(
+    _CAPABILITY_WORKSPACE.prepare_managed,
+    request_type=CodingCapabilityPluginCompositionRequest,
+    materializer_type=CodingPackageMaterializer,
+    lifecycle_type=CodingPluginLifecycle,
+    base_type=CodingBasePluginAssembly,
+    base_plugin_id=_BASE_PLUGIN_ID,
+    policy_revision=_PRODUCT_POLICY_REVISION,
+    source_trust_class=_SOURCE_TRUST_CLASS,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
+)
 
 __all__ = [
     "CodingCapabilityPluginApprovalOwner",
@@ -435,6 +406,5 @@ __all__ = [
     "CodingCapabilityPluginCompositionRequest",
     "create_coding_capability_plugin_composition_request",
     "prepare_coding_resume_plugin_effect_owners",
-    "prepare_coding_capability_plugin_composition",
     "require_coding_resume_plugin_effect_settlement",
 ]

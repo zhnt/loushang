@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.harness.host.rpc.arguments import request_exact_string
 from loushang.harness.host.rpc.output import RpcOutput
-from loushang.harness.host.rpc.routing import LegacyRpcHandler
+from loushang.harness.host.rpc.routing import LegacyRpcHandler, _WorkspacePin
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PACKAGE_REPAIR_INSPECTIONS_V1,
@@ -51,7 +51,7 @@ class _PackageRepairWorkspaceLayout(Protocol):
     def scope_id(self) -> str: ...
 
 
-class _LocalPackageRepairClient(Protocol[_LocalRepairResultCo]):
+class _LocalPackageRepairClient(_WorkspacePin, Protocol[_LocalRepairResultCo]):
     @property
     def layout(self) -> _PackageRepairWorkspaceLayout: ...
 
@@ -65,11 +65,7 @@ class PackageRepairRpcClientBinding(Generic[_LocalRepairResultCo]):
     """Expose only a bound local repair client's Product and workspace scope."""
 
     local: _LocalPackageRepairClient[_LocalRepairResultCo]
-    _product_id: ClassVar[str]
-
-    @property
-    def product_id(self) -> str:
-        return self._product_id
+    product_id: str
 
     @property
     def scope_id(self) -> str:

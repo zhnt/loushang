@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
 
-from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationOwner,
-    _open_installed_product,
-)
+from loushang.coding.package.product_runtime import _FRESH_BOOTSTRAP
 from loushang.harness.cli.package_gc import PackageGcOperator
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
@@ -30,23 +26,13 @@ _GC_OPERATOR = PackageGcOperator(
 _operation_identity = _GC_OPERATOR.operation_identity
 
 
-def _open_application(
-    workspace: Path, windows_candidate: bool, worker_candidates: bool,
-) -> CodingFencedProductApplicationOwner:
-    return _open_installed_product(
-        resolve_coding_plugin_lifecycle_state_layout(workspace),
-        workspace=workspace,
-        windows_candidate=windows_candidate,
-        worker_candidates=worker_candidates,
-    )
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     return _GC_OPERATOR.run(
         argv,
         product_label="Coding",
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
-        open_application=_open_application,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        product_bootstrap=_FRESH_BOOTSTRAP,
         posix_history=CodingPosixWorkerGcHistoryAuthority,
         windows_history=CodingWindowsWorkerGcHistoryAuthority,
     )

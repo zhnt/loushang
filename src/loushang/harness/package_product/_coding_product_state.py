@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.harness.package_product._application_runtime import (
     FencedProductStateOwners,
     open_fenced_product_management_state,
+    open_fenced_product_worker_reader,
 )
 from loushang.harness.package_product._coding_backup_topology import (
     ensure_coding_product_backup_types,
@@ -27,6 +29,12 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
+
+open_coding_product_worker_status_reader = partial(
+    open_fenced_product_worker_reader,
+    layout_type=CodingPluginLifecycleStateLayout,
+    journal=CodingWorkerOptInJournal,
+)
 
 
 @dataclass(frozen=True, slots=True)

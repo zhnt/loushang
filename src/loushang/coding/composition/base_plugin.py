@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from collections.abc import Set as Set
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -26,9 +27,6 @@ from loushang.harness.capabilities.consumer_requirements import (
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
@@ -37,9 +35,6 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
 )
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
-)
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     CodingPluginLifecycle,
     CodingPluginManagementChange,
@@ -47,11 +42,10 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 )
 from loushang.harness.session.product_composition_assembly import (
     BasePluginContributionSelection,
+    BoundBasePluginSession,
+    PreparedBasePluginSession,
     ProductBasePluginPolicy,
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionPreparation,
-    ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
     _PreparedBasePluginComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -147,35 +141,21 @@ CodingBasePluginAssembly.__annotations__ = {
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBasePluginSessionPreparation:
-    """One base Product compilation awaiting the host workspace Provider."""
-
-    base: CodingBasePluginAssembly = field(repr=False, compare=False)
-    product: ProductPluginCompositionPreparation
-
-    @property
-    def product_composition(self):
-        return self.product.product_composition
-
-    def bind_workspace(
-        self,
-        workspace_binding: CapabilityBundleProviderBinding,
-    ) -> CodingBasePluginSessionAssembly:
-        plugin_assembly, session_inputs = self.product.bind_workspace_session(
-            workspace_binding, label="Coding base Session",
-        )
-        return CodingBasePluginSessionAssembly(
-            plugin_assembly=plugin_assembly,
-            session_inputs=session_inputs,
-        )
+class CodingBasePluginSessionAssembly(BoundBasePluginSession):
+    """Base-only Product closure bound to one Session's host Providers."""
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBasePluginSessionAssembly:
-    """Base-only Product closure bound to one Session's host Providers."""
+class CodingBasePluginSessionPreparation(
+    PreparedBasePluginSession[CodingBasePluginAssembly, CodingBasePluginSessionAssembly]
+):
+    """One base Product compilation awaiting the host workspace Provider."""
 
-    plugin_assembly: ProductPluginCompositionAssembly
-    session_inputs: SessionCapabilityCompositionInputs
+    base: CodingBasePluginAssembly = field(repr=False, compare=False)
+    _workspace_label = "Coding base Session"
+    _bound_type = CodingBasePluginSessionAssembly
+    _base_type = CodingBasePluginAssembly
+    _base_policy = _BASE_PLUGIN
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,35 +164,21 @@ class CodingBasePluginOwners:
     command: CodingBaseCommandOwner | None = field(repr=False)
 
 
+_BIND_BASE_REGISTRATIONS = partial(
+    _BASE_PLUGIN.bind_registration_packs,
+    command_key=("commands.session", "command_pack", "coding.standard"),
+    label="Coding base",
+    tool_factory=CodingBaseToolOwner,
+    command_factory=CodingBaseCommandOwner,
+    make_owners=CodingBasePluginOwners,
+)
+
+
 def coding_base_plugin_root() -> Path:
     """Return the exact checked-in source of the reserved ``coding.base`` id."""
 
     return (Path(__file__).resolve().parent.parent / "_plugins" / "coding_base").resolve(
         strict=True
-    )
-
-
-def prepare_coding_base_plugin_assembly(
-    composition_set: CodingCompositionSetPlan,
-    *,
-    session_id: str,
-    package_materializer: CodingPackageMaterializer,
-    host_environment: HostEnvironment | None = None,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-) -> CodingBasePluginAssembly:
-    """Publish and plan the checked-in data-only package without live owners."""
-
-    return CodingBasePluginAssembly.prepare_published_base(
-        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        host_environment=host_environment,
-        selected=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        composition=composition_set,
     )
 
 
@@ -291,32 +257,7 @@ def prepare_managed_coding_base_plugin_assembly(
     )
 
 
-def prepare_coding_base_plugin_session(
-    assembly: CodingBasePluginAssembly,
-    *,
-    evaluated_at: int,
-    selection_seed: ProductPluginSelectionSeed,
-) -> CodingBasePluginSessionPreparation:
-    """Compile the base selection once before Session host construction."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base Session preparation requires base assembly")
-    return CodingBasePluginSessionPreparation(
-        base=assembly,
-        product=assembly.prepare_agent_session_composition(
-            selection_seed, evaluated_at=evaluated_at, plugin_id=_PLUGIN_ID, product_label="Coding",
-        ),
-    )
-
-
-def prepare_coding_base_resource_plan_seed(
-    assembly: CodingBasePluginAssembly,
-) -> ProductPluginPlanSeed | None:
-    """Project the pinned base package into a Resource-owner refresh plan."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base Resource plan requires base assembly")
-    return assembly.plan_seed.select_resources(assembly.package, plugin_id=_PLUGIN_ID)
+prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
 def build_coding_base_plugin_owners(
@@ -332,34 +273,8 @@ def build_coding_base_plugin_owners(
         raise TypeError("Coding base owners require base assembly")
     if not isinstance(plugin_assembly, ProductPluginCompositionAssembly):
         raise TypeError("Coding base owners require Product Plugin assembly")
-    return _build_coding_base_owners_from_admissions(
-        plan=assembly.plan_seed.plan,
-        product_composition=plugin_assembly.product_composition,
-        owner_bindings=plugin_assembly.contribution_request.owner_bindings,
-        scope_id=assembly.scope_id,
-        tool_contribution_id=assembly.tool_contribution_id,
-        clock=clock,
-        tool_options=tool_options,
-    )
-
-
-def _build_coding_base_owners_from_admissions(
-    *,
-    plan: PluginSelectionPlanV2,
-    product_composition: ProductCompositionCompilation,
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-    scope_id: str,
-    tool_contribution_id: str | None,
-    clock: Callable[[], int],
-    tool_options: ToolsOptions,
-) -> CodingBasePluginOwners:
-    return _BASE_PLUGIN.bind_registration_packs(
-        plan=plan, product_composition=product_composition, owner_bindings=owner_bindings,
-        scope_id=scope_id, tool_contribution_id=tool_contribution_id, clock=clock,
-        tool_options=tool_options,
-        command_key=("commands.session", "command_pack", "coding.standard"),
-        label="Coding base", tool_factory=CodingBaseToolOwner,
-        command_factory=CodingBaseCommandOwner, make_owners=CodingBasePluginOwners,
+    return _BIND_BASE_REGISTRATIONS(
+        assembly, published=plugin_assembly, clock=clock, tool_options=tool_options,
     )
 
 
@@ -408,9 +323,7 @@ __all__ = [
     "CodingBasePluginSessionPreparation",
     "build_coding_base_plugin_owners",
     "coding_base_plugin_root",
-    "prepare_coding_base_plugin_assembly",
     "prepare_coding_base_product_plan",
     "prepare_managed_coding_base_plugin_assembly",
-    "prepare_coding_base_resource_plan_seed",
     "prepare_coding_base_plugin_session",
 ]

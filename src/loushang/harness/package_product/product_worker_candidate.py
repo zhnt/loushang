@@ -147,6 +147,20 @@ def verify_product_selected_worker_candidate(
     ``selected``. It must recheck the selected root before issuing a receipt.
     """
 
+    candidate, _, _ = _read_product_selected_worker_payload_facts(
+        selected, contribution_id=contribution_id, native_platform=native_platform,
+    )
+    return candidate
+
+
+def _read_product_selected_worker_payload_facts(
+    selected: PackageProductSelectedPluginManifestV1,
+    *,
+    contribution_id: str,
+    native_platform: WorkerNativeExecutablePlatform,
+) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes]:
+    """Return the configuration and bytes from the same verified selection."""
+
     if not isinstance(selected, PackageProductSelectedPluginManifestV1):
         raise WorkerPackageCandidateError("worker_candidate_selection_invalid")
     try:
@@ -162,10 +176,8 @@ def verify_product_selected_worker_candidate(
         configuration = manifest.contribution_index.items[0].worker_configuration
         assert configuration is not None
         prefix = "" if root == "." else f"{root}/"
-        verify_worker_native_executable_format(
-            members[f"{prefix}{configuration.entrypoint}"],
-            platform=native_platform,
-        )
+        executable = members[f"{prefix}{configuration.entrypoint}"]
+        verify_worker_native_executable_format(executable, platform=native_platform)
     except WorkerNativeExecutableFormatError as exc:
         raise WorkerPackageCandidateError(
             "worker_candidate_executable_format_invalid"
@@ -178,7 +190,7 @@ def verify_product_selected_worker_candidate(
         or candidate.manifest_digest != selected.manifest.manifest_digest
     ):
         raise WorkerPackageCandidateError("worker_candidate_selection_mismatch")
-    return candidate
+    return candidate, configuration, executable
 
 
 def _capture_selected_worker_manifest(
@@ -232,25 +244,6 @@ def read_selected_worker_candidate(
         selected.snapshot.root_ref.artifact_digest,
         admission.native_platform,
     )
-
-
-def _read_product_selected_worker_payload_facts(
-    selected: PackageProductSelectedPluginManifestV1,
-    *,
-    contribution_id: str,
-    native_platform: WorkerNativeExecutablePlatform,
-) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes | None]:
-    """Return inert payload facts; the caller retains receipt/GC authority."""
-    candidate = verify_product_selected_worker_candidate(
-        selected, contribution_id=contribution_id, native_platform=native_platform
-    )
-    manifest = selected.verified_manifest()
-    configuration = manifest.contribution_index.items[0].worker_configuration
-    assert configuration is not None
-    root = manifest.root_relative_path.as_posix()
-    prefix = "" if root == "." else f"{root}/"
-    body = dict(selected.snapshot.files).get(f"{prefix}{configuration.entrypoint}")
-    return candidate, configuration, body
 
 
 __all__ = ["WorkerPackageCandidateV1", "verify_product_selected_worker_candidate"]

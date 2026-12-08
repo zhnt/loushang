@@ -46,16 +46,13 @@ from loushang.coding.package.product_preview import (
 )
 from loushang.coding.package.product_repair import open_coding_package_repair_client
 from loushang.coding.package.product_runtime import (
+    _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
-    admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.binding import (
     build_coding_plugin_management_cli_binding,
     build_coding_plugin_management_cli_read_binding,
-)
-from loushang.coding.plugin_manager.command_rpc import (
-    bind_coding_plugin_desired_rpc_client,
 )
 from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandClientV1,
@@ -76,10 +73,13 @@ from loushang.coding.plugin_manager.preview import (
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
-    bind_coding_plugin_management_rpc_query,
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
+from loushang.coding.plugin_manager.rpc_scope import (
+    CodingPluginRpcSessionScope,
+    _open_desired_rpc_client,
+    _open_repair_rpc_client,
+)
 from loushang.coding.plugin_manager.support_status import main as plugin_status_cli_main
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui import mode as coding_tui_mode
@@ -92,6 +92,7 @@ from loushang.harness.cli.resource_toggles import (
 )
 from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.host.rpc import RpcHost
+from loushang.harness.host.rpc.commands.package_repair import PackageRepairRpcClientBinding
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.package_product.product_rebind_cleanup import (
     PackageProductRebindCleanupReadError,
@@ -597,8 +598,12 @@ def test_external_data_wheel_capture_reopens_exact_product_binding(
     body = b"wheel bytes are still untrusted at Source authorization"
     source.write_bytes(body)
 
-    record = admit_coding_external_data_wheel(lifecycle, source=source)
-    assert admit_coding_external_data_wheel(lifecycle, source=source) == record
+    record = _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
+    assert _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    ) == record
     assert record.original_source == str(source)
     assert record.artifact_digest == sha256(body).hexdigest()
 
@@ -874,7 +879,9 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             requires_dist=with_dependency,
         )
     )
-    admit_coding_external_data_wheel(layout, source=source)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        source, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     operation_id = "operation:real-cross-runtime-rebind"
 
     def selected_product(product):
@@ -1084,9 +1091,6 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         from loushang.coding.package.product_repair import (
             open_coding_package_repair_client,
         )
-        from loushang.coding.package.product_repair_rpc import (
-            CodingPackageRepairRpcClientV1,
-        )
 
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         before_refusal = lifecycle_path.read_bytes()
@@ -1101,7 +1105,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             runtime=CurrentSessionRuntime(),
             stdin=StringIO(),
             stdout=stdout,
-            package_repair_factory=lambda cwd: CodingPackageRepairRpcClientV1(
+            package_repair_factory=lambda cwd: PackageRepairRpcClientBinding(
+                product_id="coding",
                 local=open_coding_package_repair_client(cwd, runtime_version="2.0.0")
             ),
         )
@@ -1734,9 +1739,6 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                 from loushang.coding.package.product_repair import (
                     open_coding_package_repair_client,
                 )
-                from loushang.coding.package.product_repair_rpc import (
-                    CodingPackageRepairRpcClientV1,
-                )
 
                 class CurrentSessionRuntime:
                     def get_current_session(self):  # type: ignore[no-untyped-def]
@@ -1747,7 +1749,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                     runtime=CurrentSessionRuntime(),
                     stdin=StringIO(),
                     stdout=stdout,
-                    package_repair_factory=lambda cwd: CodingPackageRepairRpcClientV1(
+                    package_repair_factory=lambda cwd: PackageRepairRpcClientBinding(
+                        product_id="coding",
                         local=open_coding_package_repair_client(
                             cwd, runtime_version="2.0.0"
                         )
@@ -2121,9 +2124,6 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 from loushang.coding.package.product_repair import (
                                     open_coding_package_repair_client,
                                 )
-                                from loushang.coding.package.product_repair_rpc import (
-                                    CodingPackageRepairRpcClientV1,
-                                )
 
                                 class CurrentSessionRuntime:
                                     def get_current_session(self):  # type: ignore[no-untyped-def]
@@ -2135,7 +2135,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                     stdin=StringIO(),
                                     stdout=stdout,
                                     package_repair_factory=lambda cwd: (
-                                        CodingPackageRepairRpcClientV1(
+                                        PackageRepairRpcClientBinding(
+                                            product_id="coding",
                                             local=open_coding_package_repair_client(
                                                 cwd, runtime_version="2.0.0"
                                             )
@@ -2742,9 +2743,6 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             from loushang.coding.package.product_repair import (
                                 open_coding_package_repair_client,
                             )
-                            from loushang.coding.package.product_repair_rpc import (
-                                CodingPackageRepairRpcClientV1,
-                            )
 
                             before_wrong_action = lifecycle_path.read_bytes()
                             session = _p2_session(
@@ -2761,7 +2759,8 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 stdin=StringIO(),
                                 stdout=stdout,
                                 package_repair_factory=lambda cwd: (
-                                    CodingPackageRepairRpcClientV1(
+                                    PackageRepairRpcClientBinding(
+                                        product_id="coding",
                                         local=open_coding_package_repair_client(
                                             cwd, runtime_version="2.0.0"
                                         )
@@ -3390,11 +3389,15 @@ def test_external_data_wheel_refuses_symlink_and_oversize_before_capture(
     real.write_bytes(b"bytes")
     source.symlink_to(real)
     with pytest.raises(CodingExternalDataWheelError, match="Source changed"):
-        admit_coding_external_data_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
     source.unlink()
     source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
     with pytest.raises(CodingExternalDataWheelError, match="exceeds budget"):
-        admit_coding_external_data_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source")
@@ -3445,7 +3448,9 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
             raise OSError("injected quarantine removal failure")
 
         monkeypatch.setattr(VerifiedWheelCandidate, "cleanup", fail_cleanup)
-    admit_coding_external_data_wheel(lifecycle, source=source)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
@@ -4159,7 +4164,7 @@ def test_external_data_skill_enters_fenced_session_catalog(
 
         fixed_preview_second = int(time.time())
         monkeypatch.setattr(
-            "loushang.coding.package_product_preview.time",
+            "loushang.harness.resource_catalog.bootstrap_projection.time",
             SimpleNamespace(
                 time=lambda: fixed_preview_second,
                 time_ns=lambda: fixed_preview_second * 1_000_000_000,
@@ -5508,7 +5513,9 @@ def test_external_update_recovers_interrupted_retention_handoff(
         ), stderr.getvalue()
     replacement = tmp_path / "reviewpack-2-py3-none-any.whl"
     replacement.write_bytes(_data_wheel(version="2"))
-    captured = admit_coding_external_data_wheel(layout, source=replacement)
+    captured = _SOURCE_CATALOGS.capture_inert_posix(
+        replacement, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     operation_id = "test:interrupted-external-update"
     original_settle = PackageProductRetentionSettlementOwner.settle
     interrupted = False
@@ -5610,9 +5617,6 @@ def test_external_update_recovers_interrupted_retention_handoff(
         )
         assert json.loads(capsys.readouterr().out)["operationId"] == operation_id
     elif repair_mode == "rpc":
-        from loushang.coding.package.product_repair_rpc import (
-            bind_coding_package_repair_rpc_client,
-        )
         from loushang.harness.host.rpc.commands.package_repair import (
             RpcPackageRepairCommands,
         )
@@ -5621,7 +5625,7 @@ def test_external_update_recovers_interrupted_retention_handoff(
         stdout = StringIO()
         commands = RpcPackageRepairCommands(
             get_cwd=lambda: str(workspace),
-            bind_client=bind_coding_package_repair_rpc_client,
+            bind_client=_open_repair_rpc_client,
             output=RpcOutput(stdout),
         )
         asyncio.run(
@@ -5753,7 +5757,9 @@ def test_stale_interrupted_update_cannot_replace_newer_selection(
     for release in ("1", "2", "3"):
         source = tmp_path / f"reviewpack-{release}-py3-none-any.whl"
         source.write_bytes(_data_wheel(version=release))
-        sources[release] = admit_coding_external_data_wheel(layout, source=source)
+        sources[release] = _SOURCE_CATALOGS.capture_inert_posix(
+            source, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
     owner = open_coding_fenced_product_application_owner(
         layout,
         workspace=workspace,
@@ -7138,7 +7144,7 @@ def test_cli_repairs_only_its_own_interrupted_desired_operation(
 def test_rpc_management_snapshot_refuses_unfenced_workspace(tmp_path: Path) -> None:
     workspace = tmp_path / "unfenced-workspace"
     workspace.mkdir()
-    client = bind_coding_plugin_management_rpc_query(workspace)
+    client = open_coding_plugin_management_read_client(workspace)
     with pytest.raises((OSError, ValueError)):
         client.snapshot(
             PluginManagementQueryV1(
@@ -7214,7 +7220,7 @@ def test_rpc_management_snapshot_refuses_session_workspace_retarget(
             assert response["success"] is True, response
         workspace.rename(original)
         workspace.symlink_to(foreign_workspace, target_is_directory=True)
-        retargeted = bind_coding_plugin_management_rpc_query(workspace)
+        retargeted = open_coding_plugin_management_read_client(workspace)
         assert retargeted.scope_id == foreign_layout.scope_id
         retargeted.snapshot(
             PluginManagementQueryV1(
@@ -7384,8 +7390,8 @@ def test_rpc_desired_command_reaches_fenced_product_owner(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=bind_coding_plugin_desired_rpc_client,
-        plugin_management_factory=bind_coding_plugin_management_rpc_query,
+        plugin_desired_factory=_open_desired_rpc_client,
+        plugin_management_factory=open_coding_plugin_management_read_client,
     )
     generic_stdout = StringIO()
     payload = {
@@ -7595,7 +7601,7 @@ def test_management_commands_share_desired_state_across_cli_tui_sdk_and_rpc(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=bind_coding_plugin_desired_rpc_client,
+        plugin_desired_factory=_open_desired_rpc_client,
     )
     try:
         assert (
@@ -7687,7 +7693,7 @@ def test_rpc_repairs_its_interrupted_desired_command(
         runtime=CurrentSessionRuntime(),
         stdin=StringIO(),
         stdout=stdout,
-        plugin_desired_factory=bind_coding_plugin_desired_rpc_client,
+        plugin_desired_factory=_open_desired_rpc_client,
     )
     try:
         assert (
@@ -8123,7 +8129,9 @@ def test_interrupted_a_update_cannot_overwrite_b_disable(
     replacement = _p2_wheel_source(
         tmp_path, plugin_id="reviewpack", skill_name="review", version_id="2"
     )
-    source_record = admit_coding_external_data_wheel(layout, source=replacement)
+    source_record = _SOURCE_CATALOGS.capture_inert_posix(
+        replacement, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     owner = open_coding_fenced_product_application_owner(
         layout,
         workspace=workspace,

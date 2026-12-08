@@ -91,6 +91,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PackageRepairActionV1,
+    PackageRepairResultV1,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -104,6 +105,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.resume_effects import _NativeOwnerT
+from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -1663,13 +1665,20 @@ class FencedPackageRepairClient(
     _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
+    _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
+    _runtime_protocol_epoch: ClassVar[int]
 
     @property
     def _result_type(self) -> type[_RepairResultT]:
         raise NotImplementedError
 
     def _open_repair_application(self) -> FencedOrdinaryProductApplication[Any]:
-        raise NotImplementedError
+        return self._open_application(
+            self.layout,
+            workspace=self.workspace,
+            runtime_version=self.runtime_version,
+            runtime_protocol_epoch=self._runtime_protocol_epoch,
+        )
 
     @classmethod
     def _workspace_change_error(cls) -> RuntimeError:
@@ -1702,6 +1711,23 @@ class FencedPackageRepairClient(
                 product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,
                 result_factory=self._result_type,
             )
+
+
+class CodingPackageRepairError(RuntimeError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True, slots=True)
+class CodingPackageRepairResultV1(PackageRepairResultV1):
+    """Package repair evidence exposed by the Coding management SDK."""
+
+
+for _repair_sdk_record in (CodingPackageRepairError, CodingPackageRepairResultV1):
+    _restore_identity(
+        _repair_sdk_record, __name__, "loushang.coding.package_product_repair", set(),
+    )
 
 
 def repair_ordinary_product_runtime_leases(
@@ -1762,43 +1788,80 @@ class _BindFencedApplicationRuntime(
     ) -> _ApplicationRuntimeCo: ...
 
 
-def open_fenced_product_application(
-    lifecycle: _SourceLayoutT,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    worker_candidates: bool,
-    windows_candidate: bool,
-    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout],
-    open_state: _OpenFencedApplicationState[_SourceLayoutT, _ApplicationStateT],
-    bind_runtime: _BindFencedApplicationRuntime[
-        _SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT
-    ],
-    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
-    require_current_admission: Callable[[], None] | None,
-    product_label: str,
-) -> _ApplicationT:
-    """Admit an epoch and publish its application only after runtime binding."""
-    _require_explicit_candidate(worker_candidates, label=f"{product_label} Worker")
-    _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
-    layout = resolve_layout(lifecycle)
-    label = f"{product_label} Product"
-    require_current_product_admission(require_current_admission, label=label)
-    epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
-    with handoff_product_open(
-        epoch, cleanup_note=f"{label} epoch cleanup also failed"
-    ):
-        state = open_state(lifecycle, epoch, require_current_admission=require_current_admission)
+@dataclass(frozen=True, slots=True)
+class FencedProductApplicationOpening(
+    Generic[_SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT, _ApplicationT]
+):
+    """Open the existing Product epoch and bind its supported Session runtimes."""
+
+    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout]
+    open_state: _OpenFencedApplicationState[_SourceLayoutT, _ApplicationStateT]
+    bind_runtime: _BindFencedApplicationRuntime[_SourceLayoutT, _ApplicationStateT, _ApplicationRuntimeT]
+    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT]
+    product_label: str
+
+    def open_application(
+        self,
+        lifecycle: _SourceLayoutT,
+        *,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        worker_candidates: bool = False,
+        windows_candidate: bool = False,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> _ApplicationT:
+        """Admit an epoch and publish its application only after runtime binding."""
+        product_label = self.product_label
+        _require_explicit_candidate(worker_candidates, label=f"{product_label} Worker")
+        _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
+        if os.name == "nt" and not windows_candidate:
+            raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
+        layout = self.resolve_layout(lifecycle)
+        label = f"{product_label} Product"
         require_current_product_admission(require_current_admission, label=label)
-        runtime = bind_runtime(
-            lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            include_capabilities=True, include_worker_candidates=worker_candidates,
-        )
-        return bind_application(epoch, runtime)
+        epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
+        with handoff_product_open(
+            epoch, cleanup_note=f"{label} epoch cleanup also failed"
+        ):
+            state = self.open_state(lifecycle, epoch, require_current_admission=require_current_admission)
+            require_current_product_admission(require_current_admission, label=label)
+            runtime = self.bind_runtime(
+                lifecycle, epoch, state, workspace=workspace, runtime_version=runtime_version,
+                runtime_protocol_epoch=runtime_protocol_epoch,
+                include_capabilities=True, include_worker_candidates=worker_candidates,
+            )
+            return self.bind_application(epoch, runtime)
+
+
+_FencedApplicationStateT = TypeVar("_FencedApplicationStateT", bound=_FencedSessionState)
+
+
+def bind_fenced_application_opening(
+    *,
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
+    layout_type: type[_SourceLayoutT],
+    state_type: type[_FencedApplicationStateT],
+    open_state: _OpenFencedApplicationState[_SourceLayoutT, _FencedApplicationStateT],
+    bind_owner: Callable[[_ProductSessionOwner], _ApplicationRuntimeT],
+    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
+    workspace_scope: Callable[[Path], str],
+    actor_id: str,
+    desired_policy_revision: str,
+) -> FencedProductApplicationOpening[
+    _SourceLayoutT, _FencedApplicationStateT, _ApplicationRuntimeT, _ApplicationT
+]:
+    """Bind application opening and Session ownership to the same Source epoch."""
+    return FencedProductApplicationOpening(
+        resolve_layout=source_catalogs.resolve_epoch, open_state=open_state,
+        bind_runtime=partial(
+            bind_fenced_product_session_owner,
+            layout_type=layout_type, state_type=state_type, bind_owner=bind_owner,
+            workspace_scope=workspace_scope, source_catalogs=source_catalogs,
+            actor_id=actor_id, desired_policy_revision=desired_policy_revision,
+        ),
+        bind_application=bind_application, product_label=source_catalogs.product_label,
+    )
 
 
 @contextmanager
@@ -2035,6 +2098,17 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
                     return selection._session_owned_factory(factory, selection)
         selection.close()
         return None
+
+    def acquire_independent_factory_for_session(
+        self,
+        manager: _SessionManagerT,
+        *,
+        read_settings: Callable[[], _SettingsT | None],
+    ) -> PackageProductRuntimeFactoryPort | None:
+        """Recheck ordinary storage under the same platform policy with a Session-owned lease."""
+        return self.acquire_direct_factory_for_session(
+            manager, read_settings=read_settings, windows_candidate=self._windows_candidate,
+        )
 
     def borrow_factory_for_session(
         self,

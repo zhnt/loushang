@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Literal as Literal
 
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork.goal import GoalHeader
 from loushang.harnesswork.integrations.goal_store import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
 )
@@ -49,21 +48,17 @@ async def read_goal_work_sources(
         session_id=session_id,
         goal_id=goal_id,
         reader=reader,
-        supported_headers=lambda: _supported_source_headers(session_id),
+        supported_policy_ids=_supported_source_policy_ids,
         selection_decoder=_source_selection_decoder,
         binding_namespace="coding-goal",
     )
 
 
-def _supported_source_headers(session_id: str) -> tuple[GoalHeader, ...]:
+def _supported_source_policy_ids() -> tuple[str, ...]:
     from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
     from ._goal_repository_task import RepositoryTask
 
-    return (
-        GoalHeader(session_id, session_id, POLICY_ID),
-        GoalHeader(session_id, session_id, PLANNING_POLICY_ID),
-        GoalHeader(session_id, session_id, RepositoryTask.policy_id),
-    )
+    return POLICY_ID, PLANNING_POLICY_ID, RepositoryTask.policy_id
 
 
 def _source_selection_decoder():

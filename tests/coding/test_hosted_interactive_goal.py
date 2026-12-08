@@ -835,8 +835,10 @@ def test_hosted_review_checks_authority_and_required_evidence_then_joins_review_
 @pytest.mark.skipif(sys.platform != "linux", reason="Managed-owned transcript fixture")
 @pytest.mark.parametrize("accept", [False, True], ids=["review-required", "completed"])
 def test_hosted_goal_cold_projection_preserves_original_journals(tmp_path, monkeypatch, accept):
+    from loushang.apphost.integrations.session_control import (
+        read_interactive_goal_recovery,
+    )
     from loushang.coding.adapters._goal_store import goal_journal_path
-    from loushang.coding.hosted.goal_recovery import read_interactive_goal_recovery
     from loushang.harnesswork.integrations import goal_store
 
     async def scenario():

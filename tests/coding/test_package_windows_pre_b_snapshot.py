@@ -45,6 +45,7 @@ from loushang.coding.arch.cache import (
     ImportFactCacheSnapshot,
     import_cache_root_id,
 )
+from loushang.coding.cli.package_cutover import _load_cutover_operations
 from loushang.coding.cli.package_cutover import main as cutover_cli_main
 from loushang.coding.cli.package_gc import main as gc_cli_main
 from loushang.coding.cli.package_worker_windows_candidate import (
@@ -80,9 +81,6 @@ from loushang.coding.package.legacy_builtin_acceptance import (
     CodingLegacyBuiltinOnlyAcceptanceError,
     accept_coding_first_b_builtin_only,
     read_coding_first_b_builtin_only_acceptance,
-)
-from loushang.coding.package.legacy_builtin_adoption import (
-    adopt_coding_first_b_builtin_only,
 )
 from loushang.coding.package.legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
@@ -132,10 +130,9 @@ from loushang.coding.package.private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
 from loushang.coding.package.product_runtime import (
+    _APPLICATION_OPENING,
+    _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
-    admit_coding_external_worker_wheel,
-    bootstrap_coding_builtin_product_plugins,
-    open_coding_builtin_product_runtime_owner,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
@@ -190,7 +187,6 @@ from loushang.coding.package.product_worker_windows_crash_native_settlement impo
     settle_coding_windows_product_worker_crash_native,
 )
 from loushang.coding.package.product_worker_windows_crash_recovery import (
-    _recovery_program,
     recover_coding_windows_product_worker_crash_attempt,
 )
 from loushang.coding.package.product_worker_windows_gc_history import (
@@ -206,7 +202,6 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
     _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentError,
     CodingWindowsWorkerLaunchIntentV1,
-    commit_coding_windows_product_worker_launch_intent,
 )
 from loushang.coding.package.product_worker_windows_native_approval_journal import (
     CodingWindowsWorkerNativeApprovalJournal,
@@ -224,17 +219,14 @@ from loushang.coding.package.product_worker_windows_partial_stage_review import 
     review_coding_windows_product_worker_partial_stage,
 )
 from loushang.coding.package.product_worker_windows_payload import (
+    _WINDOWS_PREPARATION,
     CodingWindowsWorkerPayloadMaterializationError,
-    bind_coding_windows_product_worker_launch_request,
-    materialize_coding_windows_product_worker_payload,
-    plan_coding_windows_product_worker_pending_launch,
 )
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
-    open_coding_windows_product_selected_worker_receipt_owner,
-    read_coding_windows_product_worker_receipt_record,
+    CodingWindowsWorkerProductReceiptOwner,
 )
 from loushang.coding.package.product_worker_windows_receipt_journal import (
     CodingWindowsWorkerReceiptJournal,
@@ -265,6 +257,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_windows_worker_retirement import _recovery_program
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductGcExecutionError,
     PackageProductRootGcCommandV1,
@@ -3879,9 +3872,6 @@ def _assert_windows_worker_retired_history_allows_gc(
     from loushang.coding.package.product_worker_windows_c5_base import (
         CodingWindowsWorkerC5SemanticBaseV1,
     )
-    from loushang.coding.package.product_worker_windows_checkpoint import (
-        _HISTORY_COMMANDS,
-    )
     from loushang.coding.package.product_worker_windows_desired_references import (
         CodingWindowsWorkerDesiredReferenceReviewV1,
     )
@@ -3910,6 +3900,9 @@ def _assert_windows_worker_retired_history_allows_gc(
     )
     from loushang.coding.package.product_worker_windows_supervisor_base import (
         CodingWindowsWorkerSupervisorSemanticBaseV1,
+    )
+    from loushang.harness.package_product._coding_windows_worker_checkpoint import (
+        _HISTORY_COMMANDS,
     )
 
     workspace = tmp_path / "workspace"
@@ -4540,13 +4533,14 @@ def _exercise_windows_worker_wheel_transaction(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -4654,11 +4648,11 @@ def _exercise_windows_worker_wheel_transaction(
                 side_effect=RuntimeError("injected receipt publish interruption"),
             ):
                 with pytest.raises(RuntimeError, match="publish interruption"):
-                    admit_coding_external_worker_wheel(
-                        lifecycle, source=source, admission=windows_admission
+                    _SOURCE_CATALOGS.capture_worker(
+                        lifecycle=lifecycle, source=source, admission=windows_admission
                     )
-        record = admit_coding_external_worker_wheel(
-            lifecycle, source=source, admission=windows_admission
+        record = _SOURCE_CATALOGS.capture_worker(
+            lifecycle=lifecycle, source=source, admission=windows_admission
         )
         assert record.artifact_digest == sha256(payload).hexdigest()
         if (
@@ -4687,14 +4681,14 @@ def _exercise_windows_worker_wheel_transaction(
                     == 0
                 )
         assert (
-            admit_coding_external_worker_wheel(
-                lifecycle, source=source, admission=windows_admission
+            _SOURCE_CATALOGS.capture_worker(
+                lifecycle=lifecycle, source=source, admission=windows_admission
             )
             == record
         )
         with pytest.raises(CodingExternalWorkerWheelError):
-            admit_coding_external_worker_wheel(
-                lifecycle,
+            _SOURCE_CATALOGS.capture_worker(
+                lifecycle=lifecycle,
                 source=source,
                 admission=replace(windows_admission, owner_id="coding.other"),
             )
@@ -5624,7 +5618,7 @@ finally:
                         )
                     )
                     with pytest.raises(ValueError, match="Session owner changed"):
-                        open_coding_windows_product_selected_worker_receipt_owner(
+                        CodingWindowsWorkerProductReceiptOwner._open_selected(
                             product_owner=worker_product,
                             runtime=runtime,
                             plugin_id="workerprobe",
@@ -5643,7 +5637,7 @@ finally:
                     )
                     assert worker_session.is_persisted()
                     receipt_owner = (
-                        open_coding_windows_product_selected_worker_receipt_owner(
+                        CodingWindowsWorkerProductReceiptOwner._open_selected(
                             product_owner=worker_product,
                             runtime=runtime,
                             plugin_id="workerprobe",
@@ -5681,7 +5675,7 @@ finally:
                         worker_product.state_root / "worker-activation-receipts.jsonl"
                     )
                     assert (
-                        read_coding_windows_product_worker_receipt_record(
+                        CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                             worker_product, receipt_fingerprint="a" * 64
                         )
                         is None
@@ -5763,7 +5757,7 @@ finally:
                     ):
                         with pytest.raises(CodingWorkerReceiptError, match="stale"):
                             receipt_owner.current_payload_and_worker_owner_id(receipt)
-                    pending = plan_coding_windows_product_worker_pending_launch(
+                    pending = _WINDOWS_PREPARATION.payload.plan(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id="7" * 32,
@@ -5776,7 +5770,7 @@ finally:
                         )
                         == ()
                     )
-                    lease = materialize_coding_windows_product_worker_payload(
+                    lease = _WINDOWS_PREPARATION.payload.materialize(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id="7" * 32,
@@ -5801,7 +5795,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_pending_launch_changed",
                     ):
-                        bind_coding_windows_product_worker_launch_request(
+                        _WINDOWS_PREPARATION.payload.bind(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             payload_lease=lease,
@@ -5811,7 +5805,7 @@ finally:
                                 identity=replace(pending.identity, attempt_id="8" * 32),
                             ),
                         )
-                    request = bind_coding_windows_product_worker_launch_request(
+                    request = _WINDOWS_PREPARATION.payload.bind(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         payload_lease=lease,
@@ -5848,7 +5842,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_request_unbound",
                     ):
-                        commit_coding_windows_product_worker_launch_intent(
+                        _WINDOWS_PREPARATION.commit_intent(
                             worker_product,
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -5867,7 +5861,7 @@ finally:
                             CodingWindowsWorkerPayloadMaterializationError,
                             match="coding_worker_payload_marker_changed",
                         ):
-                            commit_coding_windows_product_worker_launch_intent(
+                            _WINDOWS_PREPARATION.commit_intent(
                                 worker_product,
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
@@ -5876,7 +5870,7 @@ finally:
                             )
                     finally:
                         precommit_marker.write_bytes(marker_bytes)
-                    launch_intent = commit_coding_windows_product_worker_launch_intent(
+                    launch_intent = _WINDOWS_PREPARATION.commit_intent(
                         worker_product,
                         receipt_owner=receipt_owner,
                         receipt=receipt,
@@ -5896,7 +5890,7 @@ finally:
                         CodingWindowsWorkerLaunchIntentError,
                         match="coding_worker_launch_intent_attempt_reused",
                     ):
-                        commit_coding_windows_product_worker_launch_intent(
+                        _WINDOWS_PREPARATION.commit_intent(
                             worker_product,
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -5939,7 +5933,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_attempt_reused",
                     ):
-                        materialize_coding_windows_product_worker_payload(
+                        _WINDOWS_PREPARATION.payload.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id="7" * 32,
@@ -6166,7 +6160,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_recovery_required",
                     ):
-                        bind_coding_windows_product_worker_launch_request(
+                        _WINDOWS_PREPARATION.payload.bind(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             payload_lease=lease,
@@ -6178,7 +6172,7 @@ finally:
                         side_effect=OSError("injected payload flush interruption"),
                     ):
                         with pytest.raises(OSError, match="flush interruption"):
-                            materialize_coding_windows_product_worker_payload(
+                            _WINDOWS_PREPARATION.payload.materialize(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 attempt_id="8" * 32,
@@ -6198,7 +6192,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_attempt_debt",
                     ):
-                        materialize_coding_windows_product_worker_payload(
+                        _WINDOWS_PREPARATION.payload.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id="8" * 32,
@@ -6282,7 +6276,7 @@ finally:
                         )
                     with pytest.raises(WorkerBindingError, match="selection changed"):
                         request.validate_current()
-                    receipt_record = read_coding_windows_product_worker_receipt_record(
+                    receipt_record = CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                         worker_product, receipt_fingerprint=receipt.fingerprint
                     )
                     assert receipt_record is not None
@@ -6291,7 +6285,7 @@ finally:
                     receipt_path.replace(held_receipt)
                     try:
                         with pytest.raises(CodingWorkerReceiptError) as missing_history:
-                            read_coding_windows_product_worker_receipt_record(
+                            CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
                                 worker_product,
                                 receipt_fingerprint=receipt.fingerprint,
                             )
@@ -6518,7 +6512,7 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.coding.package.product_worker_windows_opt_in_owner import CodingWindowsWorkerProductOptInOwner
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import CodingWindowsWorkerCrashCleanupReviewError, review_coding_windows_product_worker_crash_cleanup
 from loushang.coding.package.product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
-from loushang.coding.package.product_worker_windows_receipt import read_coding_windows_product_worker_receipt_record
+from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery, inspect_coding_windows_product_worker_recovery_inventory
 from loushang.coding.package.product_worker_windows_partial_stage_review import CodingWindowsWorkerPartialStageReviewError, review_coding_windows_product_worker_partial_stage
 from loushang.coding.package.product_worker_windows_reserved_review import CodingWindowsWorkerReservedReviewError, review_coding_windows_product_worker_reserved_no_effect
@@ -6619,7 +6613,7 @@ try:
         owner.runtime_owner.product_owner
     ).current()
     receipt = (
-        read_coding_windows_product_worker_receipt_record(
+        CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
             owner.runtime_owner.product_owner, receipt_fingerprint=sys.argv[3]
         )
         if sys.argv[3] else None
@@ -6890,8 +6884,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
-from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
@@ -6941,15 +6934,15 @@ try:
     )
     receipt = receipt_owner.issue()
     assert receipt is not None
-    lease = materialize_coding_windows_product_worker_payload(
+    lease = _WINDOWS_PREPARATION.payload.materialize(
         receipt_owner=receipt_owner, receipt=receipt, attempt_id="9" * 32,
     )
     assert lease.payload_digest == sys.argv[3]
-    request = bind_coding_windows_product_worker_launch_request(
+    request = _WINDOWS_PREPARATION.payload.bind(
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=1,
     )
-    commit_coding_windows_product_worker_launch_intent(
+    _WINDOWS_PREPARATION.commit_intent(
         product, receipt_owner=receipt_owner, receipt=receipt,
         request=request, payload_lease=lease,
     )
@@ -7072,8 +7065,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_launch_intent import commit_coding_windows_product_worker_launch_intent
-from loushang.coding.package.product_worker_windows_payload import bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
@@ -7109,14 +7101,14 @@ try:
     )
     receipt = receipt_owner.issue()
     assert receipt is not None
-    lease = materialize_coding_windows_product_worker_payload(
+    lease = _WINDOWS_PREPARATION.payload.materialize(
         receipt_owner=receipt_owner, receipt=receipt, attempt_id="a" * 32,
     )
-    request = bind_coding_windows_product_worker_launch_request(
+    request = _WINDOWS_PREPARATION.payload.bind(
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=3,
     )
-    commit_coding_windows_product_worker_launch_intent(
+    _WINDOWS_PREPARATION.commit_intent(
         product, receipt_owner=receipt_owner, receipt=receipt,
         request=request, payload_lease=lease,
     )
@@ -7160,7 +7152,7 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 import loushang.coding.package.product_worker_windows_payload as payload_module
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_reserved_review import (
@@ -7237,7 +7229,7 @@ try:
     receipt = receipt_owner.issue()
     assert receipt is not None
     try:
-        materialize_coding_windows_product_worker_payload(
+        _WINDOWS_PREPARATION.payload.materialize(
             receipt_owner=receipt_owner, receipt=receipt, attempt_id="a" * 32,
         )
     except CodingWindowsWorkerPayloadMaterializationError as error:
@@ -7247,7 +7239,7 @@ try:
     assert not (product.state_root / ("worker-payload-" + "a" * 32)).exists()
     with patch.object(payload_module, "_MAX_RETAINED_ATTEMPTS", len(after_retirement)):
         try:
-            materialize_coding_windows_product_worker_payload(
+            _WINDOWS_PREPARATION.payload.materialize(
                 receipt_owner=receipt_owner, receipt=receipt, attempt_id="b" * 32,
             )
         except CodingWindowsWorkerPayloadMaterializationError as error:
@@ -7261,7 +7253,7 @@ try:
         side_effect=OSError("injected partial payload write interruption"),
     ):
         try:
-            materialize_coding_windows_product_worker_payload(
+            _WINDOWS_PREPARATION.payload.materialize(
                 receipt_owner=receipt_owner, receipt=receipt, attempt_id="b" * 32,
             )
         except OSError as error:
@@ -7542,8 +7534,9 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         product.close()
 
+    adopt = _load_cutover_operations().review_routes["builtin"].adopt
     with pytest.raises(RuntimeError, match="not admitted"):
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -7589,7 +7582,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
         assert json.loads(capsys.readouterr().out) == adopted
     assert desired_path.read_bytes() != desired_before
     assert (
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -7679,7 +7672,7 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
     finally:
         owner.close()
     assert (
-        adopt_coding_first_b_builtin_only(
+        adopt(
             lifecycle,
             settings,
             workspace=workspace,
@@ -7907,13 +7900,14 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
     assert not (
         resolve_coding_package_epoch_layout(lifecycle).control_root / "product-state"
     ).exists()
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -7925,14 +7919,15 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
     try:
         product = owner.runtime_owner.product_owner
         state = open_coding_package_product_state(lifecycle, owner.epoch_runtime)
-        worker_owner = open_coding_builtin_product_runtime_owner(
+        worker_owner = _APPLICATION_OPENING.bind_runtime(
             lifecycle,
             owner.epoch_runtime,
             state,
             workspace=workspace,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
-            worker_candidates=True,
+            include_capabilities=True,
+            include_worker_candidates=True,
         )
         assert worker_owner.product_owner.policy.product_id == "coding"
         factory = product.factory_for_session(
@@ -7983,13 +7978,14 @@ def test_windows_coding_product_gc_reclaims_only_removed_builtin_root(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -8150,8 +8146,8 @@ def test_windows_worker_update_gc_keeps_selected_revision(
     assert author_result["sha256"] == sha256(source.read_bytes()).hexdigest()
     assert author_result["productAdmission"] == "not_checked"
     assert author_result["productUse"] == "not_checked"
-    updated_record = admit_coding_external_worker_wheel(
-        lifecycle,
+    updated_record = _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle,
         source=source,
         admission=PackageProductLocalWorkerAdmissionV1(
             contribution_id="query-provider",
@@ -8639,13 +8635,14 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     with (
         patch(
@@ -8691,13 +8688,14 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

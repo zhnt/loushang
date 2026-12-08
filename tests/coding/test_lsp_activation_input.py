@@ -63,7 +63,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
             asyncio.Event() for _ in range(6)
         )
         release = threading.Event()
-        prepare = managed_plugin_preparation.prepare_coding_capability_plugin_composition
+        prepare = managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER
 
         def controlled_prepare(*args, **kwargs):
             assert threading.get_ident() != ui_thread
@@ -74,7 +74,7 @@ def test_lsp_admission_keeps_input_timer_and_escape_live(
 
         monkeypatch.setattr(
             managed_plugin_preparation,
-            "prepare_coding_capability_plugin_composition",
+            "_MANAGED_CAPABILITY_COMPILER",
             controlled_prepare,
         )
         clock = [10.0]

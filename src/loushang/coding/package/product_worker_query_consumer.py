@@ -8,21 +8,14 @@ facets. Product routing stays opt-in through a selected Worker composition.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from loushang.harness.capabilities.contracts import CapabilityDefinition
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority,
-    CapabilityProviderOwnerSnapshot,
-)
 from loushang.harness.session.agent_product import (
     AgentProductSession,
     capture_worker_symbol_consumer,
 )
-from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
 from loushang.harness.worker.facet_owner import (
-    CapabilityWorkerFacetOwnerPolicy,
     WorkerSymbolQueryProfile,
 )
 from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
@@ -51,52 +44,22 @@ _CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
     selection_rule="product-selected-canary",
     label="Coding Worker query",
     max_result_chars=4096,
+    symbol_pattern=re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}\Z"),
+    implementation_version=1,
 )
 CODING_WORKER_QUERY_REQUIREMENT = _CODING_WORKER_QUERY_PROFILE.requirement
 
-_SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}\Z")
-
-
-def validate_coding_worker_query_symbol(symbol: str) -> str:
-    return _CODING_WORKER_QUERY_PROFILE.validate_symbol(symbol, pattern=_SYMBOL)
-
-
-def coding_worker_query_owner_authority() -> CapabilityProviderOwnerAuthority:
-    """Return the exact first-party owner policy for this one Worker contract."""
-
-    return _CODING_WORKER_QUERY_PROFILE.owner_authority()
-
-
-def decode_coding_worker_query_result(value: object) -> str:
-    """Decode only the bounded text result promised to Coding Consumers."""
-
-    return _CODING_WORKER_QUERY_PROFILE.decode_text(value)
-
-
-def bind_coding_worker_query_facet_owner(
-    *,
-    binding: CapabilityWorkerBindingV1,
-    provider_owner: CapabilityProviderOwnerAuthority,
-    current_owner_snapshot: Callable[[], CapabilityProviderOwnerSnapshot],
-) -> CapabilityWorkerFacetOwnerPolicy:
-    """Bind the Coding decoder only under the exact production owner policy."""
-
-    return _CODING_WORKER_QUERY_PROFILE.bind_owner(
-        binding=binding,
-        provider_owner=provider_owner,
-        current_owner_snapshot=current_owner_snapshot,
-        decoder=decode_coding_worker_query_result,
-    )
+validate_coding_worker_query_symbol = _CODING_WORKER_QUERY_PROFILE.validate_symbol
+coding_worker_query_owner_authority = _CODING_WORKER_QUERY_PROFILE.owner_authority
+decode_coding_worker_query_result = _CODING_WORKER_QUERY_PROFILE.decode_text
+bind_coding_worker_query_facet_owner = _CODING_WORKER_QUERY_PROFILE.bind_owner
 
 
 @dataclass(frozen=True, slots=True)
 class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     """One generation-scoped Product view of the admitted query facet."""
 
-    _query_requirement = CODING_WORKER_QUERY_REQUIREMENT
-    _query_facet_id = CODING_WORKER_QUERY_FACET_ID
-    _query_label = "Coding Worker query"
-    _validate_symbol = staticmethod(lambda symbol: validate_coding_worker_query_symbol(symbol))
+    _query_profile = _CODING_WORKER_QUERY_PROFILE
 
 
 def bind_coding_worker_query_consumer(

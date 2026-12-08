@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -26,11 +26,12 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.workspace.exec import ExecService
 
 if TYPE_CHECKING:
-    from loushang.harness.extensions.context import SessionStartEvent
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
+    from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 
 
 SettingsT = TypeVar("SettingsT")
@@ -47,6 +48,7 @@ SessionT = TypeVar("SessionT")
 AuditT = TypeVar("AuditT")
 SessionManagerT = TypeVar("SessionManagerT")
 RuntimeT = TypeVar("RuntimeT")
+_CompositionT = TypeVar("_CompositionT")
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,51 @@ class BootstrapServices(
         default_factory=ResourceCatalogRefreshGate,
         repr=False,
         compare=False,
+    )
+
+
+class _AttachedWorkspaceExecutionRoots(Protocol):
+    @property
+    def roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def private_roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
+
+
+def _apply_service_skill_discovery_depth(services: BootstrapServices) -> ResourceLoader:
+    loader: ResourceLoader = services.resource_loader
+    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
+    return loader
+
+
+def configure_session_skill_discovery(
+    services: BootstrapServices,
+    get_cwd: Callable[[], str],
+    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+) -> None:
+    """Apply Skill discovery settings within the current Host workspace roots."""
+    loader = _apply_service_skill_discovery_depth(services)
+    if hosted_workspace is None:
+        loader.set_skill_workspace_boundary(None)
+        return
+
+    cwd = Path(get_cwd()).resolve()
+    denied = tuple(root.resolve() for root in hosted_workspace.private_roots)
+    allowed = [
+        root.resolve()
+        for root in hosted_workspace.current_roots()
+        if cwd.is_relative_to(root.resolve())
+    ]
+    private = any(cwd.is_relative_to(root) for root in denied)
+    if not allowed and not private:
+        raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
+    loader.set_skill_workspace_boundary(
+        max(allowed, key=lambda root: len(root.parts)) if allowed and not private else None,
+        project_enabled=bool(allowed) and not private,
+        denied_roots=denied,
     )
 
 
@@ -243,8 +290,17 @@ def build_agent_product_session_runtime(
 _OrdinarySessionT = TypeVar("_OrdinarySessionT", bound="AgentProductSession")
 _BorrowingManagerT = TypeVar("_BorrowingManagerT", contravariant=True)
 _BorrowingSettingsT = TypeVar("_BorrowingSettingsT", contravariant=True)
-_SessionBuildServicesT = TypeVar("_SessionBuildServicesT", contravariant=True)
-_BuiltSessionT = TypeVar("_BuiltSessionT", bound="AgentProductSession", covariant=True)
+
+
+class _SessionPersistence(Protocol):
+    def is_persisted(self) -> bool: ...
+
+
+class _OrdinarySessionWriter(_SessionPersistence, Protocol):
+    def require_no_unsettled_resume_activation(self) -> None: ...
+
+
+_OrdinaryManagerT = TypeVar("_OrdinaryManagerT", bound=_OrdinarySessionWriter)
 
 
 class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT]):
@@ -254,54 +310,138 @@ class _OrdinaryProductSelection(Protocol[_BorrowingManagerT, _BorrowingSettingsT
     ) -> PackageProductRuntimeFactoryPort | None: ...
 
 
-class _BuildOrdinarySession(Protocol[_BorrowingManagerT, _SessionBuildServicesT, _BuiltSessionT]):
-    def __call__(
-        self, *, session_manager: _BorrowingManagerT, services: _SessionBuildServicesT,
-        session_start_event: SessionStartEvent | None,
-        package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
-    ) -> _BuiltSessionT: ...
+def build_session_with_factory(
+    build: Callable[..., SessionT],
+    manager: object,
+    factory: PackageProductRuntimeFactoryPort | None,
+    options: Mapping[str, object],
+) -> SessionT:
+    return build(**{
+        **options,
+        "session_manager": manager,
+        "package_product_runtime_factory": factory,
+    })
+
+
+def construct_ordinary_agent_session(
+    manager: _SessionPersistence,
+    *,
+    require_writer: Callable[[], None],
+    acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+    read_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    read_options: Callable[[], Mapping[str, object]],
+    supplied_factory: PackageProductRuntimeFactoryPort | None = None,
+    worker: tuple[str, Callable[[], Exception]] | None = None,
+) -> _OrdinarySessionT:
+    """Admit the Writer and protect its Package factory through construction."""
+    from loushang.harness.package_product._application_runtime import (
+        is_explicit_worker_plugin_id,
+    )
+    from loushang.harness.package_product.product_runtime import guard_unbound_factory
+
+    def admit() -> None:
+        require_writer()
+        if worker is not None:
+            plugin_id, failure = worker
+            if not is_explicit_worker_plugin_id(plugin_id) or not manager.is_persisted():
+                raise failure()
+
+    with guard_unbound_factory(supplied_factory, admit=admit, acquire=acquire_factory) as factory:
+        return build_session_with_factory(read_builder(), manager, factory, read_options())
+
+
+def _require_ordinary_worker_runtime_selection(
+    plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
+) -> None:
+    """Reject an explicit Worker before creating a nonpersistent Session runtime."""
+    from loushang.harness.package_product._application_runtime import (
+        is_explicit_worker_plugin_id,
+    )
+
+    if plugin_id is not None and (not is_explicit_worker_plugin_id(plugin_id) or not persistent):
+        raise failure()
+
+
+class _InvocationRuntimeProfile(Protocol):
+    @property
+    def resource_catalog_source_policy(self) -> object: ...
+
+    @property
+    def sandbox_workspace_writable(self) -> bool: ...
+
+
+_InvocationRuntimeProfileT = TypeVar("_InvocationRuntimeProfileT", bound=_InvocationRuntimeProfile)
 
 
 def build_ordinary_agent_product_session_runtime(
     *,
     session_dir: Path,
     runtime_factory: Callable[..., RuntimeT],
-    product_selection: _OrdinaryProductSelection[SessionManagerT, SettingsT],
-    include_worker: bool,
-    fixed_services: ServicesT,
-    build_session: _BuildOrdinarySession[SessionManagerT, ServicesT, _OrdinarySessionT],
-    session_cwd: Callable[[SessionManagerT], str],
+    worker_plugin_id: str | None,
+    worker_selection_failure: Callable[[], Exception],
+    make_product_selection: Callable[[bool], _OrdinaryProductSelection[_OrdinaryManagerT, SettingsT]],
+    services: ServicesT | None,
+    create_services: Callable[[], ServicesT],
+    read_session_builder: Callable[[], Callable[..., _OrdinarySessionT]],
+    session_options: Mapping[str, object],
+    invocation_profile: _InvocationRuntimeProfileT | None,
+    require_invocation_profile: Callable[[_InvocationRuntimeProfileT], _InvocationRuntimeProfileT],
+    resource_catalog_source_policy: object,
+    sandbox_workspace_writable: bool,
+    resolve_composition: Callable[[], _CompositionT],
+    lsp_definitions: Iterable[object],
+    lsp_baseline_environment: Mapping[str, str] | None,
+    session_cwd: Callable[[_OrdinaryManagerT], str],
     services_factory: Callable[[str], ServicesT] | None,
-    diagnostics_service: object,
+    diagnostics_for: Callable[[ServicesT], object],
     persist: bool,
-    owned_transcripts: bool,
+    use_owned_transcripts: Callable[[], bool],
     platform_home: Callable[[], Path],
-    new_session_metadata: Callable[[], dict[str, JSONValue]],
-    construct_ordinary: Callable[
-        [
-            SessionManagerT,
-            Callable[[], PackageProductRuntimeFactoryPort | None],
-            Callable[[PackageProductRuntimeFactoryPort | None], _OrdinarySessionT],
-        ],
-        _OrdinarySessionT,
-    ],
+    new_session_metadata: Callable[[_CompositionT], dict[str, JSONValue]],
     settings_for: Callable[[ServicesT], SettingsT],
 ) -> RuntimeT:
     """Build one runtime with the standard store and guarded construction of each Session."""
+    _require_ordinary_worker_runtime_selection(
+        worker_plugin_id, persistent=persist, failure=worker_selection_failure,
+    )
+    if invocation_profile is not None:
+        invocation_profile = require_invocation_profile(invocation_profile)
+        resource_catalog_source_policy = invocation_profile.resource_catalog_source_policy
+        sandbox_workspace_writable = invocation_profile.sandbox_workspace_writable
+    fixed_services = services if services is not None else create_services()
+    definitions = tuple(lsp_definitions)
+    environment = dict(lsp_baseline_environment) if lsp_baseline_environment is not None else None
+    include_worker = worker_plugin_id is not None
+    product_selection = make_product_selection(include_worker)
+    composition = resolve_composition()
+    session_dir = Path(session_dir)
+    diagnostics_service = diagnostics_for(fixed_services)
+    owned_transcripts = use_owned_transcripts()
+    build_session = partial(
+        read_session_builder(),
+        **{
+            **session_options,
+            "invocation_product_profile": invocation_profile,
+            "worker_candidate_plugin_id": worker_plugin_id,
+            "resource_catalog_source_policy": resource_catalog_source_policy,
+            "sandbox_workspace_writable": sandbox_workspace_writable,
+            "composition_set": composition,
+            "lsp_definitions": definitions,
+            "lsp_baseline_environment": environment,
+        },
+    )
 
     def construct(
-        manager: SessionManagerT, services: ServicesT, start_event: object | None,
+        manager: _OrdinaryManagerT, services: ServicesT, start_event: object | None,
     ) -> _OrdinarySessionT:
-        return construct_ordinary(
+        return construct_ordinary_agent_session(
             manager,
-            lambda: product_selection.borrow_factory_for_session(
+            require_writer=manager.require_no_unsettled_resume_activation,
+            acquire_factory=lambda: product_selection.borrow_factory_for_session(
                 manager, settings_manager=settings_for(services), include_worker=include_worker,
             ),
-            lambda factory: build_session(
-                session_manager=manager, services=services,
-                session_start_event=cast("SessionStartEvent | None", start_event),
-                package_product_runtime_factory=factory,
-            ),
+            read_builder=lambda: build_session,
+            read_options=lambda: {"services": services, "session_start_event": start_event},
         )
 
     return build_agent_product_session_runtime(
@@ -317,7 +457,7 @@ def build_ordinary_agent_product_session_runtime(
                 == (platform_home() / "data/sessions").resolve(strict=False)
             ),
             materialize_new_transcript=include_worker,
-            new_session_header_metadata=new_session_metadata(),
+            new_session_header_metadata=new_session_metadata(composition),
         ),
         fixed_services=fixed_services,
         build_session=construct,
@@ -357,44 +497,38 @@ def build_standard_agent_session_result(
     )
 
 
-def read_agent_session_extension_flags(
-    prepared: AgentSessionServices,
-    *,
-    factory: PackageProductRuntimeFactoryPort | None,
-) -> ExtensionFlagValues | None:
-    """Read the prepared flags before transferring the Package Product factory."""
-    from loushang.harness.package_product.product_runtime import guard_unbound_factory
-
-    with guard_unbound_factory(factory):
-        return (
-            prepared.extension_runner.get_flag_values()
-            if prepared.extension_runner is not None else None
-        )
-
-
 def construct_standard_agent_session_result(
     *,
-    factory: PackageProductRuntimeFactoryPort | None,
-    resolve_services: Callable[[], BootstrapServices],
-    construct: Callable[[BootstrapServices], _OrdinarySessionT],
-    read_audit: Callable[[_OrdinarySessionT], AuditT | None],
-    build_result: Callable[
-        ..., CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]
-    ],
-) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, AuditT]:
-    """Keep factory and Session custody through the SDK's two handoffs."""
+    create_services: Callable[[], BootstrapServices],
+    construct: Callable[..., _OrdinarySessionT],
+    session_options: Mapping[str, object],
+    read_prepared_services: Callable[[], AgentSessionServices] | None = None,
+) -> CreateAgentSessionResult[_OrdinarySessionT, ResourceBundle, DiagnosticRecord, CwdBoundServicesAudit]:
+    """Collect prepared inputs and hold custody until the SDK result is published."""
     from loushang.harness.package_product.product_runtime import guard_unbound_factory
 
+    factory = cast(
+        "PackageProductRuntimeFactoryPort | None",
+        session_options.get("package_product_runtime_factory"),
+    )
     with guard_unbound_factory(factory):
-        services = resolve_services()
-    session = construct(services)
+        if read_prepared_services is None:
+            services = cast("BootstrapServices | None", session_options.get("services"))
+        else:
+            prepared = read_prepared_services()
+            runner = prepared.extension_runner
+            flags = runner.get_flag_values() if runner is not None else None
+            services = prepared.services
+            session_options = {**session_options, "extension_flag_values": flags}
+        services = services or create_services()
+    session = construct(**{**session_options, "services": services})
     with guard_session_construction_handoff(session):
-        return build_result(
+        return build_standard_agent_session_result(
             session,
             resource_bundle=session.resource_bundle,
             diagnostics_service=services.diagnostics_service,
             session_id=session.session_id,
-            cwd_bound_services_audit=read_audit(session),
+            cwd_bound_services_audit=session.cwd_bound_services_audit,
         )
 
 

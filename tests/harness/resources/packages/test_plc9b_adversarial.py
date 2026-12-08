@@ -4234,6 +4234,12 @@ def _exercise_posix_local_wheel_product_composition(
     workspace: Path | None = None,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.coding.package.pre_b_snapshot import (
+        _SNAPSHOT_CUTOVER,
+    )
+    from loushang.coding.plugin_manager.lifecycle import (
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    )
 
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
@@ -4243,6 +4249,7 @@ def _exercise_posix_local_wheel_product_composition(
         prepare_coding_base_product_plan,
     )
     from loushang.coding.composition.base_product import (
+        CodingBaseProductSessionAssembly,
         compile_coding_base_product_selection,
     )
     from loushang.coding.composition.bootstrap import (
@@ -4254,8 +4261,7 @@ def _exercise_posix_local_wheel_product_composition(
         coding_plugin_distribution_evidence_resolver,
     )
     from loushang.coding.composition.product_capability_plugins import (
-        prepare_coding_builtin_product_composition,
-        prepare_coding_product_capability_plugin_composition,
+        prepare_coding_fenced_capabilities,
     )
     from loushang.coding.composition.sets import resolve_coding_composition_set
     from loushang.coding.control import ControlConfig, SettingsManager
@@ -4265,21 +4271,14 @@ def _exercise_posix_local_wheel_product_composition(
         CODING_BASE_PRODUCT_WHEEL_FILENAME,
         build_coding_base_product_wheel,
     )
-    from loushang.coding.package.pre_b_snapshot import (
-        _SNAPSHOT_CUTOVER,
-    )
     from loushang.coding.package.product_revisions import (
         open_coding_product_builtin_resolution,
         open_coding_product_capability_resolution,
     )
     from loushang.coding.package.product_runtime import (
-        open_coding_base_product_runtime_owner,
-        open_coding_builtin_product_runtime_owner,
+        _APPLICATION_OPENING,
         open_coding_fenced_product_application_owner,
         open_coding_package_product_state,
-    )
-    from loushang.coding.plugin_manager.lifecycle import (
-        resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
     from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
@@ -4316,6 +4315,9 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.harness.resources.plugins.selection import PluginContributionRef
     from loushang.harness.session.bootstrap_configuration import (
         PackageProductStartupSourceError,
+    )
+    from loushang.harness.session.bootstrap_construction import (
+        CatalogPreparedSessionPlugins,
     )
     from loushang.harness.session.product_composition_assembly import (
         ProductCompositionAssemblyError,
@@ -4780,25 +4782,29 @@ def _exercise_posix_local_wheel_product_composition(
             foreign_workspace = tmp_path / "foreign-product-owner-workspace"
             foreign_workspace.mkdir(mode=0o700)
             with pytest.raises(ValueError, match="workspace scope changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     product_state,
                     workspace=foreign_workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
             with pytest.raises(ValueError, match="state authority changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     replace(product_state, state_root=product_source_root),
                     workspace=workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
             with pytest.raises(ValueError, match="state authority changed"):
-                open_coding_base_product_runtime_owner(
+                _APPLICATION_OPENING.bind_runtime(
                     legacy_layout,
                     epoch_runtime,
                     replace(
@@ -4810,14 +4816,18 @@ def _exercise_posix_local_wheel_product_composition(
                     workspace=workspace,
                     runtime_version="2.0.0",
                     runtime_protocol_epoch=2,
+                    include_capabilities=False,
+                    include_worker_candidates=False,
                 )
-            product_runtime_owner = open_coding_base_product_runtime_owner(
+            product_runtime_owner = _APPLICATION_OPENING.bind_runtime(
                 legacy_layout,
                 epoch_runtime,
                 product_state,
                 workspace=workspace,
                 runtime_version="2.0.0",
                 runtime_protocol_epoch=2,
+                include_capabilities=False,
+                include_worker_candidates=False,
             )
             assert (
                 product_runtime_owner.product_owner.policy.source_root
@@ -6157,10 +6167,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     ),
                                     opaque_session_binding=claimed.opaque_binding,
                                 )
-                            assert (
-                                len(hosted_factory._construction.runtime_selection._owners)
-                                == 1
-                            )
+                            assert len(hosted_factory.runtime_selection._owners) == 1
                             assert (
                                 hosted.control._package_controller.get_package_materializer()
                                 is None
@@ -6604,29 +6611,28 @@ def _exercise_posix_local_wheel_product_composition(
                         base_resource_bundle=coding_bundle,
                         construct=lambda value: value,
                     )
+                    prepared_plugins = CatalogPreparedSessionPlugins(
+                        base=product_session, runtime=runtime, clock=lambda: 1,
+                    )
                     with pytest.raises(ValueError, match="requires Catalog bootstrap"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
+                            _catalog_plugin_inputs=prepared_plugins,
                             workspace_capability_binding=workspace_binding,
-                            coding_plugin_clock=lambda: 1,
                         )
                     with pytest.raises(ValueError, match="workspace binding changed"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
-                            coding_plugin_clock=lambda: 1,
+                            _catalog_plugin_inputs=prepared_plugins,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
                     with pytest.raises(ValueError, match="requires runtime binding"):
                         AgentSession(
                             agent=Agent(),
                             session_manager=product_manager,
-                            coding_base_product_session_assembly=product_session,
+                            _catalog_plugin_inputs=replace(prepared_plugins, runtime=None, clock=None),
                             workspace_capability_binding=workspace_binding,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
@@ -6639,8 +6645,7 @@ def _exercise_posix_local_wheel_product_composition(
                         AgentSession(
                             agent=Agent(),
                             session_manager=foreign_manager,
-                            coding_base_product_session_assembly=product_session,
-                            coding_base_product_runtime_binding=runtime,
+                            _catalog_plugin_inputs=replace(prepared_plugins, clock=None),
                             workspace_capability_binding=workspace_binding,
                             initial_resource_catalog_bootstrap=coding_bootstrap,
                         )
@@ -6649,10 +6654,8 @@ def _exercise_posix_local_wheel_product_composition(
                         session_manager=product_manager,
                         resource_bundle=coding_bundle,
                         extension_runner=extension_runner,
-                        coding_base_product_session_assembly=product_session,
-                        coding_base_product_runtime_binding=runtime,
+                        _catalog_plugin_inputs=prepared_plugins,
                         workspace_capability_binding=workspace_binding,
-                        coding_plugin_clock=lambda: 1,
                         initial_resource_catalog_bootstrap=coding_bootstrap,
                     )
                     try:
@@ -7495,13 +7498,15 @@ def _exercise_posix_local_wheel_product_composition(
                 )
 
                 def compose_builtin_product(selected_state):
-                    owner = open_coding_builtin_product_runtime_owner(
+                    owner = _APPLICATION_OPENING.bind_runtime(
                         legacy_layout,
                         epoch_runtime,
                         selected_state,
                         workspace=workspace,
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
+                        include_capabilities=True,
+                        include_worker_candidates=False,
                     )
                     assert {
                         item.plugin_id for item in owner.product_owner.policy.bindings
@@ -7622,13 +7627,15 @@ def _exercise_posix_local_wheel_product_composition(
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
                     )
-                    reopened_owner = open_coding_base_product_runtime_owner(
+                    reopened_owner = _APPLICATION_OPENING.bind_runtime(
                         legacy_layout,
                         epoch_runtime,
                         reopened_state,
                         workspace=workspace,
                         runtime_version="2.0.0",
                         runtime_protocol_epoch=2,
+                        include_capabilities=False,
+                        include_worker_candidates=False,
                     )
                     assert (
                         reopened_owner.product_owner.policy
@@ -7758,16 +7765,14 @@ def _exercise_posix_local_wheel_product_composition(
                         product_policy_revision = (
                             reopened_owner.product_owner.policy.policy_revision
                         )
-                        product_preparation = (
-                            prepare_coding_product_capability_plugin_composition(
-                                reopened_builtin,
-                                session_id=(
-                                    session_manager.get_header().conversation_id
-                                ),
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "product-capability-approval"),
+                        _, product_preparation = (
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, None,
+                                tmp_path / "product-capability-approval",
+                                product_configurations, (),
+                                session_id=session_manager.get_header().conversation_id,
                                 clock=lambda: 1_700_000_000_000,
-                                product_policy_revision=product_policy_revision,
+                                policy_revision=product_policy_revision,
                             )
                         )
                         try:
@@ -7853,12 +7858,11 @@ def _exercise_posix_local_wheel_product_composition(
                             session_manager.get_header().conversation_id
                         )
                         with pytest.raises(ValueError, match="base selection changed"):
-                            prepare_coding_builtin_product_composition(
-                                reopened_builtin,
-                                base_compilation=compiled_base,
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, compiled_base,
+                                tmp_path / "stale-builtin-approval",
+                                product_configurations, (),
                                 session_id=builtin_session_id,
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "stale-builtin-approval"),
                                 clock=lambda: 1_700_000_000_000,
                             )
                         current_base_compilation = (
@@ -7875,57 +7879,58 @@ def _exercise_posix_local_wheel_product_composition(
                                 evaluated_at=1,
                             )
                         )
-                        builtin_preparation = (
-                            prepare_coding_builtin_product_composition(
-                                reopened_builtin,
-                                base_compilation=current_base_compilation,
+                        builtin_compilation, builtin_preparation = (
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, current_base_compilation,
+                                tmp_path / "builtin-product-approval",
+                                product_configurations, (),
                                 session_id=builtin_session_id,
-                                configurations=product_configurations,
-                                state_root=(tmp_path / "builtin-product-approval"),
                                 clock=lambda: 1_700_000_000_000,
                             )
                         )
                         try:
+                            assert builtin_compilation is not None
                             assert set(
-                                builtin_preparation.capability_preparation.selection.plan.selected_plugin_ids
+                                builtin_preparation.selection.plan.selected_plugin_ids
                             ) == {
                                 "coding.base",
                                 "coding.lsp.default",
                                 "coding.arch.default",
                             }
                             assert (
-                                builtin_preparation.base_compilation.product_composition
-                                is builtin_preparation.capability_preparation.product_composition
+                                builtin_compilation.product_composition
+                                is builtin_preparation.product_composition
                             )
-                            builtin_session = builtin_preparation.bind_workspace(
-                                workspace_binding,
+                            builtin_base, builtin_capabilities = CodingBaseProductSessionAssembly.bind_with_capabilities(
+                                builtin_preparation, workspace_binding,
+                                base=builtin_compilation,
                                 host_boot_id="a" * 32,
                                 tool_modes={
                                     capability_id: "on_demand"
                                     for capability_id in (
-                                        builtin_preparation.capability_preparation.provider_owner_authorities
+                                        builtin_preparation.provider_owner_authorities
                                     )
                                 },
                                 clock=lambda: 1_700_000_000_000,
                             )
                             try:
                                 assert (
-                                    builtin_session.base_session.session_inputs
-                                    is builtin_session.capability_assembly.session_inputs
+                                    builtin_base.session_inputs
+                                    is builtin_capabilities.session_inputs
                                 )
                                 assert (
                                     len(
-                                        builtin_session.base_session.compilation.product_resource_inputs()
+                                        builtin_base.compilation.product_resource_inputs()
                                     )
                                     == 2
                                 )
                                 assert all(
                                     admission.candidate.dependency_lock_digest
                                     == current_base_compilation.selected_manifest.snapshot.package_revision.dependency_lock_digest
-                                    for admission in builtin_session.base_session.compilation.product_composition.resource_admissions
+                                    for admission in builtin_base.compilation.product_composition.resource_admissions
                                 )
                                 assert (
-                                    builtin_session.base_session.compilation.build_owners(
+                                    builtin_base.compilation.build_owners(
                                         clock=lambda: 1,
                                         tool_options=ToolsOptions(
                                             host_environment=compiled_base.host_environment
@@ -7935,12 +7940,12 @@ def _exercise_posix_local_wheel_product_composition(
                                 )
                                 assert (
                                     len(
-                                        builtin_session.capability_assembly.session_inputs.component_requests
+                                        builtin_capabilities.session_inputs.component_requests
                                     )
                                     == 2
                                 )
                             finally:
-                                builtin_session.abort_unpublished()
+                                builtin_capabilities.abort_unpublished()
                         finally:
                             builtin_preparation.close()
                         prior_builtin_session_leases = len(
@@ -7964,7 +7969,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap.prepare_coding_capability_plugin_composition',
+                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8033,7 +8038,7 @@ def _exercise_posix_local_wheel_product_composition(
                         try:
                             with (
                                 patch(
-                                    'loushang.coding.composition.bootstrap.prepare_coding_capability_plugin_composition',
+                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability fallback"
                                     ),
@@ -8096,7 +8101,7 @@ def _exercise_posix_local_wheel_product_composition(
                                     side_effect=AssertionError("legacy base route"),
                                 ),
                                 patch(
-                                    'loushang.coding.composition.bootstrap.prepare_coding_capability_plugin_composition',
+                                    'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
                                     side_effect=AssertionError(
                                         "legacy Capability route"
                                     ),
@@ -8195,7 +8200,7 @@ def _exercise_posix_local_wheel_product_composition(
                                         ),
                                     ),
                                     patch(
-                                        'loushang.coding.composition.bootstrap.prepare_coding_capability_plugin_composition',
+                                        'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
                                         side_effect=AssertionError(
                                             "legacy standalone Capability"
                                         ),
@@ -8249,7 +8254,7 @@ def _exercise_posix_local_wheel_product_composition(
                                 side_effect=AssertionError("legacy direct base"),
                             ),
                             patch(
-                                'loushang.coding.composition.bootstrap.prepare_coding_capability_plugin_composition',
+                                'loushang.coding.composition.managed_plugin_preparation._MANAGED_CAPABILITY_COMPILER',
                                 side_effect=AssertionError("legacy direct Capability"),
                             ),
                             patch(
@@ -8478,18 +8483,14 @@ def _exercise_posix_local_wheel_product_composition(
                         application_owner.close()
                         with pytest.raises(ValueError, match="closed"):
                             application_owner.epoch_runtime.assert_current()
-                        stale_preparation = (
-                            prepare_coding_product_capability_plugin_composition(
-                                reopened_builtin,
-                                session_id=(
-                                    session_manager.get_header().conversation_id
-                                ),
-                                configurations=product_configurations,
-                                state_root=(
-                                    tmp_path / "stale-product-capability-approval"
-                                ),
+                        _, stale_preparation = (
+                            prepare_coding_fenced_capabilities(
+                                reopened_builtin, None,
+                                tmp_path / "stale-product-capability-approval",
+                                product_configurations, (),
+                                session_id=session_manager.get_header().conversation_id,
                                 clock=lambda: 1_700_000_000_000,
-                                product_policy_revision=product_policy_revision,
+                                policy_revision=product_policy_revision,
                             )
                         )
                         reopened_builtin.dispose_runtime()

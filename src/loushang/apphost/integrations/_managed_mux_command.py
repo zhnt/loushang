@@ -20,6 +20,7 @@ from loushang.apphost.managed._files import (
     PrivateManagedDirectory,
     _check_deadline,
 )
+from loushang.apphost.managed.command_line import _DEFAULT_LOG_LIMIT
 from loushang.apphost.managed.connection import (
     ManagedConnectionLeaseV1,
     _settled_native,
@@ -253,6 +254,16 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     @property
     def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
         raise NotImplementedError
+
+    @classmethod
+    def run_local_service_logs(cls, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
+        """Read the local service's recorded log tail through the managed command owner."""
+        namespace = resolve_managed_defaults().namespace
+        service = ManagedServiceKeyV1(cls._managed_product_id, namespace.platform_home)
+        return cls.run_command(
+            argparse.Namespace(action="logs", server=service.service_id, target=None, limit=_DEFAULT_LOG_LIMIT),
+            stdin=stdin, stdout=stdout, stderr=stderr,
+        )
 
     @classmethod
     def run_command(

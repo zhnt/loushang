@@ -15,6 +15,20 @@ if TYPE_CHECKING:
     from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 
+class _BasePluginStartupProfile(Protocol):
+    @property
+    def include_base_tool_contribution(self) -> bool: ...
+
+    @property
+    def include_base_tool_claim_prompt(self) -> bool: ...
+
+    @property
+    def include_base_skill_contribution(self) -> bool: ...
+
+    @property
+    def include_base_command_contribution(self) -> bool: ...
+
+
 class _WorkspaceToolBase(Protocol):
     @property
     def host_environment(self) -> HostEnvironment: ...

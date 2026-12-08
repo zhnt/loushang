@@ -12,15 +12,15 @@ from loushang.coding.composition.bootstrap import (
     create_agent_session_runtime,
 )
 from loushang.coding.session.multiagent import (
+    coding_agent_type_system_prompt,
     coding_read_only_agent_types,
-    coding_recipe_context_plan,
 )
 from loushang.harness.cli.multiagent import (
     prepare_multiagent_session_runtime,
     resolve_multiagent_cli_model_selection,
     run_multiagent_command,
 )
-from loushang.harness.multiagent.executor import RecipeContextBuilder
+from loushang.harness.multiagent.executor import bind_fresh_recipe_context
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 RuntimeBuilder = Callable[..., Any]
@@ -57,17 +57,13 @@ async def run_coding_multiagent_command(
             build_tool_registry=build_tool_registry,
             runtime_builder=runtime_builder,
         ),
-        bind_context=_bind_context,
+        bind_context=partial(
+            bind_fresh_recipe_context,
+            read_agent_types=coding_read_only_agent_types,
+            role_prompt=coding_agent_type_system_prompt,
+            product_label="Coding",
+        ),
         product_label="Coding",
-    )
-
-
-def _bind_context() -> RecipeContextBuilder:
-    agent_types = coding_read_only_agent_types()
-    return lambda role, model: coding_recipe_context_plan(
-        agent_type=role.agent_type,
-        model=model,
-        agent_types=agent_types,
     )
 
 

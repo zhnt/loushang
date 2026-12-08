@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
-from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.binding import (
     CODING_WORKSPACE_PLUGIN_MANAGEMENT,
 )
@@ -22,11 +21,9 @@ from loushang.coding.plugin_manager.preview import (
 )
 from loushang.harness.cli.plugin_management import (
     WorkspacePluginManagementReadClient,
-    open_workspace_plugin_management_read_client,
 )
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    matches_coding_workspace_layout,
 )
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
@@ -42,22 +39,12 @@ class CodingPluginManagementReadSdkError(RuntimeError):
         self.code = code
 
 
-def _workspace_changed() -> CodingPluginManagementReadSdkError:
-    return CodingPluginManagementReadSdkError(
-        "Coding management workspace changed", code="coding_management_workspace_changed"
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[CodingPluginLifecycleStateLayout]):
     layout: CodingPluginLifecycleStateLayout
 
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
-
-    _matches_layout = staticmethod(matches_coding_workspace_layout)
-
-    _bind_fenced_owner = staticmethod(_ProductCliOwner)
 
     _management_cli = CODING_WORKSPACE_PLUGIN_MANAGEMENT
     _make_preview_query = staticmethod(CodingCurrentPreviewQuery)
@@ -92,7 +79,11 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
             project=project_coding_plugin_support_status,
         )
 
-    _workspace_change_error = staticmethod(_workspace_changed)
+    @staticmethod
+    def _workspace_change_error() -> CodingPluginManagementReadSdkError:
+        return CodingPluginManagementReadSdkError(
+            "Coding management workspace changed", code="coding_management_workspace_changed"
+        )
 
 
 def open_coding_plugin_management_read_client(
@@ -100,22 +91,13 @@ def open_coding_plugin_management_read_client(
     *,
     expected_workspace_identity: tuple[int, int] | None = None,
 ) -> CodingPluginManagementReadClientV1:
-    return open_workspace_plugin_management_read_client(
+    return CodingPluginManagementReadClientV1._open_workspace(
         workspace, expected_workspace_identity=expected_workspace_identity,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        make_client=CodingPluginManagementReadClientV1, changed=_workspace_changed,
     )
-
-
-def bind_coding_plugin_management_rpc_query(
-    workspace: str | Path,
-) -> CodingPluginManagementReadClientV1:
-    return open_coding_plugin_management_read_client(workspace)
 
 
 __all__ = [
     "CodingPluginManagementReadClientV1",
     "CodingPluginManagementReadSdkError",
-    "bind_coding_plugin_management_rpc_query",
     "open_coding_plugin_management_read_client",
 ]

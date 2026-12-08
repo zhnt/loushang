@@ -56,6 +56,7 @@ from loushang.harness.package_product.product_worker_wheel_admission import (
 )
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    data_wheel_required_files,
     read_data_wheel_resource_declaration,
 )
 from loushang.harness.plugin_management.assembly import (
@@ -213,6 +214,9 @@ from loushang.harness.resources.packages.product_lifecycle import (
     PackageProductTransactionRoute,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
+    EXTERNAL_DATA_TRUST_CLASSES,
+    LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+    LOCAL_DATA_WHEEL_TRUST_CLASS,
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
@@ -365,15 +369,7 @@ def _admit_external_data_only_candidate(
 
     source = request.ingress.source_locator
     bindings = tuple(item for item in policy.bindings if item.source_identity == source)
-    legacy_kinds = {
-        "legacy-local-reacquired": "skill",
-        "legacy-local-reacquired-prompt": "prompt",
-        "legacy-local-reacquired-theme": "theme",
-    }
-    if len(bindings) != 1 or bindings[0].source_trust_class not in {
-        "local-data-only",
-        *legacy_kinds,
-    }:
+    if len(bindings) != 1 or bindings[0].source_trust_class not in EXTERNAL_DATA_TRUST_CLASSES:
         return
     binding = bindings[0]
 
@@ -386,7 +382,8 @@ def _admit_external_data_only_candidate(
         reject()
     wheel = closure.candidates[0]
     tree = wheel.transfer_manifest
-    legacy = binding.source_trust_class in legacy_kinds
+    legacy_kind = LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS.get(binding.source_trust_class or "")
+    legacy = legacy_kind is not None
     root = (
         binding.plugin_manifest_path.removesuffix("/plugin.json")
         if legacy
@@ -395,16 +392,7 @@ def _admit_external_data_only_candidate(
     distribution = root.replace("_", "-") if legacy else binding.plugin_id
     if legacy and not re.fullmatch(r"loushang_legacy_[0-9a-f]{24}", root):
         reject()
-    dist_info = f"{root}-{tree.version}.dist-info"
-    metadata_paths = {
-        f"{dist_info}/WHEEL",
-        f"{dist_info}/METADATA",
-        f"{dist_info}/RECORD",
-    }
-    fixed_paths = {
-        f"{root}/plugin.json",
-        f"{root}/declarations/resources.json",
-    }
+    fixed_paths = data_wheel_required_files(root, tree.version)
     if (
         tree.node_id != "root"
         or tree.distribution != distribution
@@ -437,7 +425,7 @@ def _admit_external_data_only_candidate(
                 and path.endswith(".json")
             )
         )
-        if path not in metadata_paths | fixed_paths and not resource_path:
+        if path not in fixed_paths and not resource_path:
             reject()
         if entry.byte_count > 1024 * 1024:
             reject()
@@ -449,7 +437,7 @@ def _admit_external_data_only_candidate(
         ):
             reject()
         files[path] = body
-    if not fixed_paths | metadata_paths <= files.keys():
+    if not fixed_paths <= files.keys():
         reject()
     try:
         _, document = read_data_wheel_resource_declaration(
@@ -458,12 +446,10 @@ def _admit_external_data_only_candidate(
         )
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
-        if legacy and payload.resource_kind != legacy_kinds.get(
-            binding.source_trust_class or ""
-        ):
+        if legacy and payload.resource_kind != legacy_kind:
             reject()
         expected_body = payload.require_data_wheel_body(
-            root, files.keys() - fixed_paths - metadata_paths, reject=reject,
+            root, files.keys() - fixed_paths, reject=reject,
         )
         if payload.resource_kind == "theme":
             parse_theme_document_v1(files[expected_body])
@@ -568,12 +554,7 @@ class _LocalWheelSelectedManifestReader:
                 and any(
                     binding.plugin_id == item.installation_key.plugin_id
                     and binding.source_trust_class
-                    in {
-                        "local-data-only",
-                        "legacy-local-reacquired",
-                        "legacy-local-reacquired-prompt",
-                        "legacy-local-reacquired-theme",
-                    }
+                    in EXTERNAL_DATA_TRUST_CLASSES
                     and binding.source_identity
                     == item.selection.package_revision.package_source_identity
                     and binding.artifact_digest
@@ -621,6 +602,36 @@ class _LocalWheelSelectedManifestReader:
         max_files: int,
         max_total_bytes: int,
     ) -> PackageProductSelectedPluginManifestV1:
+        return self._capture_selected_manifest(
+            installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+        )
+
+    def capture_pinned_manifest(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+    ) -> PackageProductSelectedPluginManifestV1:
+        if self.read_only:
+            raise PermissionError(
+                "Read-only Product manifest reader has no live recheck"
+            )
+        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
+            raise TypeError("Product selected Plugin manifest is required")
+        return self._capture_selected_manifest(
+            selected.snapshot.installation_key, max_files=max_files,
+            max_total_bytes=max_total_bytes, pinned=selected.snapshot,
+        )
+
+    def _capture_selected_manifest(
+        self,
+        installation_key: PluginInstallationKeyV1,
+        *,
+        max_files: int,
+        max_total_bytes: int,
+        pinned: PackageProductSelectedRootSnapshotV1 | None = None,
+    ) -> PackageProductSelectedPluginManifestV1:
         if (
             not isinstance(installation_key, PluginInstallationKeyV1)
             or installation_key.product_id != self.policy.product_id
@@ -630,19 +641,18 @@ class _LocalWheelSelectedManifestReader:
                 "Product Plugin manifest scope changed",
                 code="package_product_root_scope_changed",
             )
-        snapshot = (
-            self.root_reader.capture_selected_root_read_only(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        if pinned is not None:
+            snapshot = self.root_reader.capture_pinned_root(
+                pinned, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-            if self.read_only
-            else self.root_reader.capture_selected_root(
-                installation_key,
-                max_files=max_files,
-                max_total_bytes=max_total_bytes,
+        elif self.read_only:
+            snapshot = self.root_reader.capture_selected_root_read_only(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
             )
-        )
+        else:
+            snapshot = self.root_reader.capture_selected_root(
+                installation_key, max_files=max_files, max_total_bytes=max_total_bytes,
+            )
         matches = tuple(
             binding
             for binding in self.policy.bindings
@@ -1239,7 +1249,7 @@ def _compose_local_wheel_product(
             if binding.source_identity == request.ingress.source_locator
         )
         return len(bindings) == 1 and bindings[0].source_trust_class in {
-            "local-data-only",
+            LOCAL_DATA_WHEEL_TRUST_CLASS,
             "local-worker-candidate",
         }
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
 from loushang.coding.resources.tool_pack import (
@@ -11,12 +11,6 @@ from loushang.coding.resources.tool_pack import (
 )
 from loushang.coding.resources.tool_pack import (
     create_coding_builtin_tool_definitions as create_coding_builtin_tool_definitions,
-)
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAdmissionRecord,
-)
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityOwnerAuthorityGate,
 )
 from loushang.harness.session.commands.catalog import STANDARD_SESSION_COMMANDS
 from loushang.harness.session.tool_owner_binding import (
@@ -27,7 +21,7 @@ from loushang.harness.session.tool_owner_binding import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import ToolsOptions
-from loushang.harness.tools.workspace.selection import windows_workspace_tool_name
+from loushang.harness.tools.workspace.selection import workspace_tool_pack_identities
 
 _PLUGIN_ID = "coding.base"
 _REGISTRATION_LABEL = "Coding base"
@@ -38,12 +32,9 @@ _TOOL_CATALOG_ID = "harness.workspace.core"
 _COMMAND_CONTRIBUTION_ID = "coding.standard"
 _COMMAND_OWNER_ID = "commands.session"
 _COMMAND_CATALOG_ID = "harness.session.standard"
-_TOOL_PACK_IDENTITIES = {
-    CODING_BUILTIN_TOOL_PACK.name: tuple(sorted(CODING_BUILTIN_TOOL_PACK.tools)),
-    _WINDOWS_BUILTIN_TOOL_PACK_ID: tuple(sorted(
-        windows_workspace_tool_name(name) for name in CODING_BUILTIN_TOOL_PACK.tools
-    )),
-}
+_TOOL_PACK_IDENTITIES = workspace_tool_pack_identities(
+    CODING_BUILTIN_TOOL_PACK, windows_pack_id=_WINDOWS_BUILTIN_TOOL_PACK_ID,
+)
 _COMMAND_NAMES = tuple(sorted(command.name for command in STANDARD_SESSION_COMMANDS))
 
 
@@ -70,18 +61,7 @@ class CodingBaseToolOwner(_WorkspaceToolPackOwner):
     _label = _REGISTRATION_LABEL
     _generation_family = _TOOL_GENERATION
     _disposal_error = staticmethod(lambda: _generation_disposal_error("tool"))
-
-    admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
-    options: ToolsOptions = field(default_factory=ToolsOptions, repr=False)
-    scope_id: str = ""
-    _bound: bool = field(default=False, init=False, repr=False)
-
-    def _tool_identities(self) -> tuple[str, ...]:
-        identities = _TOOL_PACK_IDENTITIES.get(self.admission.contribution_id)
-        if identities is None:
-            raise ValueError("Coding base Tool owner admission is not a reserved pack")
-        return identities
+    _tool_packs = _TOOL_PACK_IDENTITIES
 
     def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
         return create_coding_builtin_tool_definitions(options=options)
@@ -97,11 +77,6 @@ class CodingBaseCommandOwner(_StandardCommandPackOwner):
     _label = _REGISTRATION_LABEL
     _generation_family = _COMMAND_GENERATION
     _disposal_error = staticmethod(lambda: _generation_disposal_error("command"))
-
-    admission: OwnerContributionAdmissionRecord
-    authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
-    scope_id: str
-    _bound: bool = field(default=False, init=False, repr=False)
 
 def _generation_disposal_error(kind: str) -> CodingBaseOwnerError:
     return CodingBaseOwnerError(

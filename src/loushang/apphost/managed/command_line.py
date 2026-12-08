@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import TextIO
 
 from .contracts import (
@@ -16,6 +17,8 @@ from .contracts import (
     require_mux_name,
     require_service_alias,
 )
+
+_DEFAULT_LOG_LIMIT = 50
 
 
 def build_managed_mux_parser(*, program: str, description: str) -> argparse.ArgumentParser:
@@ -46,7 +49,10 @@ def build_managed_mux_parser(*, program: str, description: str) -> argparse.Argu
     selected_logs = logs.add_mutually_exclusive_group(required=True)
     selected_logs.add_argument("-t", "--target")
     selected_logs.add_argument("--server", help="service alias or exact service ID")
-    logs.add_argument("--limit", type=int, default=50, help=f"maximum visible events, 1..{_MAX_MANAGED_LOG_TAIL} (default: 50)")
+    logs.add_argument(
+        "--limit", type=int, default=_DEFAULT_LOG_LIMIT,
+        help=f"maximum visible events, 1..{_MAX_MANAGED_LOG_TAIL} (default: {_DEFAULT_LOG_LIMIT})",
+    )
     start = commands.add_parser("start", help="explicitly start/reuse a named mux's service; never replay mux creation")
     start.add_argument("-t", "--target", required=True)
     server = commands.add_parser("server", help="manage the Host independently of workspace and mux names")
@@ -126,3 +132,33 @@ def parse_managed_mux_arguments(
             parser.error("expected service alias or exact service ID" if args.action in ("stop", "status", "logs")
                          else "expected exact service and operation IDs")
     return args
+
+
+def run_managed_mux_entry(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    stdin: TextIO,
+    stdout: TextIO,
+    execute: Callable[[argparse.Namespace], int],
+    load_tunnel_provisioner: Callable[[], Callable[[Path, int], Path]],
+) -> int:
+    """Admit the CLI request before resolving its managed runtime or credential."""
+    parser = build_managed_mux_parser(program=program, description=description)
+    args = parse_managed_mux_arguments(parser, argv, stdin=stdin, stdout=stdout)
+    if getattr(args, "server_action", None) != "provision-tunnel":
+        return execute(args)
+
+    from .defaults import resolve_managed_defaults
+
+    provision = load_tunnel_provisioner()
+    try:
+        home = resolve_managed_defaults().platform.home
+        path = provision(home, args.port)
+    except FileExistsError:
+        parser.error("app tunnel directory already exists")
+    except FileNotFoundError:
+        parser.error("initialize Loushang home before provisioning a tunnel")
+    print(path, file=stdout)
+    return 0

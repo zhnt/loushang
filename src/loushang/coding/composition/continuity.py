@@ -32,14 +32,12 @@ from loushang.coding.session.continuity import (
 from loushang.coding.session.continuity import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
-from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.package_product._coding_package_layout import (
     CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_plugin_enablement import (
     bind_coding_plugin_enablement_compatibility as bind_coding_plugin_enablement_compatibility,
@@ -53,9 +51,7 @@ from loushang.harness.session._coding_continuity_lifetime import (
     CodingContinuityStateLayout,
     _continuity_lifecycle_error,
     get_coding_continuity_bootstrap_status,
-)
-from loushang.harness.session._coding_continuity_lifetime import (
-    CodingContinuityBootstrapState as CodingContinuityBootstrapState,
+    resolve_coding_continuity_state_layout,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,
@@ -88,21 +84,6 @@ class CodingContinuitySettingsPort(Protocol):
     def project_base_dir(self) -> Path | None: ...
 
     def get_settings(self) -> object: ...
-
-
-def resolve_coding_continuity_state_layout(
-    cwd: str | Path,
-    *,
-    platform_paths: PlatformPaths | None = None,
-) -> CodingContinuityStateLayout:
-    """Resolve a redacted workspace namespace under canonical machine state."""
-
-    paths = platform_paths or resolve_platform_paths()
-    lifecycle = resolve_coding_plugin_lifecycle_state_layout(
-        cwd,
-        platform_paths=paths,
-    )
-    return CodingContinuityStateLayout.from_lifecycle(lifecycle, paths)
 
 
 def get_coding_configured_continuity_composition(
@@ -142,11 +123,6 @@ async def bind_coding_configured_continuity(
         CodingFencedProductApplicationSelection,
     )
 
-    product_route = isinstance(
-        getattr(runtime, "_product_owner_selection", None),
-        CodingFencedProductApplicationSelection,
-    )
-
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
         all_sessions=all_sessions,
@@ -159,7 +135,7 @@ async def bind_coding_configured_continuity(
         bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
             layout, settings_manager,
         ),
-        fenced_workspace=product_route,
+        fenced_selection_type=CodingFencedProductApplicationSelection,
         legacy_configuration_error=partial(
             CodingContinuityBootstrapError,
             code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
@@ -172,7 +148,6 @@ async def bind_coding_configured_continuity(
             materializer_type=CodingPackageMaterializer,
             build_lifecycle=build_coding_plugin_lifecycle,
             runtime_id=runtime_id,
-            approval=_INSTALLED_CONTINUITY_APPROVAL,
             clock=clock,
             distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
             error_code_prefix="coding_continuity",
@@ -184,8 +159,6 @@ async def bind_coding_configured_continuity(
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
             bind_generation=partial(bind_coding_plugin_continuity, runtime),
-            cwd=cwd,
-            all_sessions=all_sessions,
         ),
     )
 

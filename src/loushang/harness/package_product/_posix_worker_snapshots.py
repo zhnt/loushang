@@ -62,3 +62,7 @@ _CODING_POSIX_WORKER_SNAPSHOTS = PosixProductWorkerSnapshots(
     product_id="coding",
     product_label="Coding",
 )
+
+read_coding_worker_histories_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.read_product_histories
+capture_coding_worker_history_streams_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.capture_product
+verify_coding_worker_history_stream_extensions_under_gc_guard = _CODING_POSIX_WORKER_SNAPSHOTS.verify_product_extensions

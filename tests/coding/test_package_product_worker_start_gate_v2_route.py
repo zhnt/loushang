@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
@@ -18,6 +17,7 @@ from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateJournalError,
 )
+
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -48,9 +48,11 @@ def _journal(root: Path) -> CodingWorkerStartGateJournal:
         epoch_runtime=SimpleNamespace(registry=SimpleNamespace(store_id="store")),
         assert_root_gc_authority_current=lambda: None,
     )
-    from loushang.coding.package.product_worker_history_read_v2 import _HISTORY_READER
     from loushang.harness.package_product._worker_history_access import (
         PosixProductWorkerHistoryAccess,
+    )
+    from loushang.harness.worker.history._read_v2 import (
+        _CODING_HISTORY_READER as _HISTORY_READER,
     )
 
     journal._access = PosixProductWorkerHistoryAccess(journal._product)

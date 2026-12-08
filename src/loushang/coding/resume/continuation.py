@@ -7,16 +7,8 @@ settles no external effects and supplies no restart or automatic replay grant.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 
-from loushang.agent import ThinkingLevel
-from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import ImagePart
-from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
 from loushang.coding.composition.bootstrap import (
     create_resume_agent_session as _create_resume_agent_session,
 )
@@ -24,7 +16,6 @@ from loushang.coding.composition.capability_plugins import CodingResumePluginPar
 from loushang.coding.composition.sets import (
     resolve_coding_composition_set as resolve_coding_composition_set,
 )
-from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
@@ -32,31 +23,19 @@ from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
 from loushang.coding.resume.activation_plan import (
-    ActivationOwnerInputRefV1,
     SessionActivationPlanV1,
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
-from loushang.foundation.json import JSONValue
-from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_product_approval_state_root as prepare_coding_product_approval_state_root,
 )
 from loushang.harness.approval._plugin_resume_parents import (
     prepare_coding_session_plugin_state_root,
 )
-from loushang.harness.capabilities.tools import ToolSelection
-from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.session._resume_continuation import (
+    ResumeContinuationBinding,
     ResumeWriterAdmission,
-    _AdmittedResumeWriterInputs,
-    prepare_resume_continuation,
-)
-from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.transcript import AgentTranscriptSessionFactory
-from loushang.harness.transcript._coding_resume_attempt import (
-    CodingActivationAttemptV1,
 )
 from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired as CodingResumeRecoveryRequired,
@@ -91,7 +70,6 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
 from loushang.harness.transcript._coding_resume_input_lookup import (
     coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
-from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,111 +87,22 @@ class CodingResumePreparedContinuation:
     input_lookup_query: CodingResumeInputLookupQueryV1
 
 
-_WRITER_ADMISSION = ResumeWriterAdmission(
-    writer_type=SessionManager, plan_type=SessionActivationPlanV1,
-    plugin_parents=CodingResumePluginParents, required_capabilities=_RESUME_WRITER_CAPABILITIES,
+_CONTINUATION = ResumeContinuationBinding(
+    product_label="Coding Resume",
+    writer_admission=ResumeWriterAdmission(
+        writer_type=SessionManager,
+        plan_type=SessionActivationPlanV1,
+        plugin_parents=CodingResumePluginParents,
+        required_capabilities=_RESUME_WRITER_CAPABILITIES,
+    ),
+    require_selection=CodingFencedProductApplicationSelection.require_resume_selection,
+    resolve_composition=resolve_coding_composition_set,
+    build_session=_create_resume_agent_session,
+    prepare_plugin_state_root=prepare_coding_session_plugin_state_root,
+    input_query=CodingResumeInputLookupQueryV1,
+    retained_cleanup_error=CodingResumeContinuationCleanupFailure,
+    deliver=CodingResumePreparedContinuation,
 )
 
-
-async def prepare_coding_resume_continuation(
-    *,
-    manager_type: type[SessionManager],
-    session_file: str | Path,
-    plan: SessionActivationPlanV1,
-    current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-    attempt: CodingActivationAttemptV1,
-    input_record_id: str,
-    text: str,
-    created_at: datetime,
-    require_current_admission: Callable[[CodingActivationAttemptV1], None],
-    require_current_epoch_settlement: Callable[
-        [CodingActivationAttemptV1, Mapping[str, object]], None
-    ],
-    images: list[ImagePart] | None = None,
-    input_metadata: Mapping[str, JSONValue] | None = None,
-    services: BootstrapServices | None = None,
-    model: Model | ModelSelection | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    stream_fn: StreamFn | None = None,
-    tools: list[ToolDefinition] | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    no_tools: NoToolsMode | bool | None = None,
-    allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-    approval_resolver: InteractiveApprovalResolver | None = None,
-    tool_policy_evaluator: PolicyEvaluator | None = None,
-    observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None]
-    | None = None,
-    product_owner_selection: CodingFencedProductApplicationSelection | None = None,
-    resume_writer_factory: AgentTranscriptSessionFactory[
-        ResolvedRuntimeProfile,
-        RuntimeProfileBinding,
-    ]
-    | None = None,
-    _hosted_workspace: CodingHostedWorkspace | None = None,
-    worker_candidates: bool = False,
-    worker_candidate_plugin_id: str | None = None,
-) -> CodingResumePreparedContinuation:
-    """Prepare one initial input, commit it once, then publish original owners.
-
-    There is no retry, model dispatch or Product slot replacement here. Failure
-    releases the undelivered original candidate/Writer without erasing history.
-    Commit uncertainty requires original logical-input lookup, not another input.
-    """
-
-    async def build_session(
-        manager: SessionManager, admitted: _AdmittedResumeWriterInputs[CodingResumePluginParents],
-    ) -> AgentSession:
-        return await _create_resume_agent_session(
-            session_manager=manager,
-            attempt_id=attempt.attempt_id,
-            composition_set=resolve_coding_composition_set(
-                plan.composition_comparison.candidate_set_id
-            ),
-            require_current_admission=require_current_admission,
-            services=services,
-            model=model,
-            thinking_level=thinking_level,
-            stream_fn=stream_fn,
-            tools=tools,
-            output_capture_factory=output_capture_factory,
-            no_tools=no_tools,
-            allowed_tool_names=allowed_tool_names,
-            approval_resolver=approval_resolver,
-            tool_policy_evaluator=tool_policy_evaluator,
-            product_owner_selection=product_owner_selection,
-            worker_candidates=worker_candidates,
-            worker_candidate_plugin_id=worker_candidate_plugin_id,
-            resume_plugin_parents=admitted.plugin_parents,
-            resume_worker_parent=admitted.worker_parent,
-            resume_effect_owner_ids=admitted.effect_owner_ids,
-        )
-
-    return await prepare_resume_continuation(
-        product_label="Coding Resume",
-        attempt=attempt,
-        input_record_id=input_record_id,
-        text=text,
-        images=images,
-        input_metadata=input_metadata,
-        created_at=created_at,
-        require_current_admission=require_current_admission,
-        require_current_epoch_settlement=require_current_epoch_settlement,
-        writer_admission=_WRITER_ADMISSION,
-        manager_type=manager_type,
-        session_file=session_file,
-        plan=plan,
-        current_owner_inputs=current_owner_inputs,
-        writer_factory=resume_writer_factory,
-        hosted_workspace=_hosted_workspace,
-        require_selection=lambda: CodingFencedProductApplicationSelection.require_resume_selection(
-            product_owner_selection, worker_candidates, worker_candidate_plugin_id,
-        ),
-        worker_candidates=worker_candidates,
-        worker_plugin_id=worker_candidate_plugin_id,
-        build_session=build_session,
-        prepare_plugin_state_root=prepare_coding_session_plugin_state_root,
-        input_query=CodingResumeInputLookupQueryV1,
-        observe_input_identity=observe_input_identity,
-        retained_cleanup_error=CodingResumeContinuationCleanupFailure,
-        deliver=CodingResumePreparedContinuation,
-    )
+_WRITER_ADMISSION = _CONTINUATION.writer_admission
+prepare_coding_resume_continuation = _CONTINUATION.prepare

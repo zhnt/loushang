@@ -10,12 +10,12 @@ from typing import Any, cast
 
 import pytest
 
-from loushang.coding.hosted._canary_child import main as child_main
 from loushang.coding.hosted.canary import (
     CodingAppHostCanaryReportV1,
     CodingAppHostCanaryRequestV1,
     run_coding_apphost_canary,
 )
+from loushang.harness._worker_probe_child import main as child_main
 from loushang.hosting.process_probe import python_module_probe_request
 
 

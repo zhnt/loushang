@@ -14,9 +14,17 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
+)
+from loushang.coding.package.product_worker_activation_state_journal import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 
 import loushang.coding.package.product_worker_operator_query as operator_query
-import loushang.coding.package.product_worker_payload as worker_payload_module
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
     _CANDIDATE_OPERATOR,
@@ -24,15 +32,9 @@ from loushang.coding.cli.package_worker_native import (
 from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
 )
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
@@ -43,11 +45,14 @@ from loushang.coding.package.product_worker_payload import (
     repair_coding_product_worker_unmarked_payload_debt,
     review_coding_product_worker_unmarked_payload_debt,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_worker_receipt import (
+    CodingWorkerProductReceiptOwner,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -103,8 +108,8 @@ def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
         lambda *_args, **_kwargs: SimpleNamespace(create=lambda _request: runtime),
     )
     monkeypatch.setattr(
-        operator_query, "open_coding_product_selected_worker_receipt_owner",
-        open_receipt_owner,
+        CodingWorkerProductReceiptOwner, "_open_product_selected",
+        staticmethod(open_receipt_owner),
     )
     with pytest.raises(operator_query.CodingWorkerOperatorQueryError) as error:
         asyncio.run(query_coding_product_worker(
@@ -433,7 +438,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         with monkeypatch.context() as patch:
             # The shared storage owns deletion; the Coding name is a bound alias.
             patch.setattr(
-                type(worker_payload_module._STORAGE),
+                type(_CODING_PAYLOAD_STORAGE),
                 "_remove_unmarked_repair_remainder",
                 interrupt_unmarked_repair,
             )
@@ -484,7 +489,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         body = b"settled CLI payload fixture"
         stage_fd = os.open(complete_stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._STORAGE._write_payload(stage_fd, "bin/worker", body)
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", body)
             metadata = os.fstat(stage_fd)
             complete_plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=complete_attempt,
@@ -495,7 +500,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
                 stage_device=metadata.st_dev,
                 stage_inode=metadata.st_ino,
             )
-            worker_payload_module._STORAGE._write_marker(stage_fd, complete_plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, complete_plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)

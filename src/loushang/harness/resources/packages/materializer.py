@@ -16,7 +16,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict, TypeVar, cast
+from typing import Any, ClassVar, Literal, Protocol, TypedDict, TypeVar, cast
 
 from loushang.harness.journal import DURABLE_LOCKED_JOURNAL, journal_file_lock
 from loushang.harness.policy import PolicyDecision
@@ -1836,6 +1836,37 @@ class PackageMaterializer:
         finally:
             if temp_path.exists():
                 temp_path.unlink()
+
+
+class ProfiledPackageMaterializer(PackageMaterializer):
+    """Bind a product's plugin sources to the standard package materializer."""
+
+    _default_dependency_grants: ClassVar[Callable[[], PluginDependencyGrantResolver]]
+    _default_distribution_evidence: ClassVar[
+        Callable[[], InstalledPythonDistributionEvidenceResolver]
+    ]
+
+    def __init__(
+        self,
+        *,
+        security_policy: PackageSourcePolicy | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if security_policy is None:
+            from loushang.harness.resources.packages.security import (
+                PackageSecurityPolicy,
+            )
+
+            security_policy = PackageSecurityPolicy()
+        kwargs.setdefault(
+            "co_distributed_dependency_grant_resolver",
+            type(self)._default_dependency_grants(),
+        )
+        kwargs.setdefault(
+            "installed_distribution_evidence_resolver",
+            type(self)._default_distribution_evidence(),
+        )
+        super().__init__(security_policy=security_policy, **kwargs)
 
 
 def _merge_lockfile_delta(

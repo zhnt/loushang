@@ -390,12 +390,6 @@ PLC9B_BOUNDARY_SINKS = (
         {"json_decode": 1, "path_read": 1},
     ),
     (
-        "store_settlements.py",
-        "_assert_no_duplicate_json_keys",
-        "PackageStoreSettlementJournal",
-        {"json_decode": 1, "path_read": 1},
-    ),
-    (
         "transaction_pins.py",
         "_assert_no_duplicate_json_keys",
         "PackageTransactionPinJournal",
@@ -567,7 +561,6 @@ PLC9B_BOUNDARY_OWNERS = {
     "PackageLifecycleJournal",
     "PackageQuarantineCleanupJournal",
     "PackageRetentionHandoffJournal",
-    "PackageStoreSettlementJournal",
     "PackageTransactionPinJournal",
     "package-posix-epoch-cutover-owner",
     "package-posix-snapshot-io",
@@ -2336,7 +2329,8 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "CODING_LSP_CAPABILITY_DEFINITION" in specs
     assert "CODING_ARCH_CAPABILITY_DEFINITION" in specs
     assert "ordered_coding_capability_plugin_specs" in composer
-    assert "prepare_coding_capability_plugin_composition" in bootstrap
+    assert "_CAPABILITY_WORKSPACE.prepare_managed" in composer
+    assert "prepare_managed_plugins" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap
     assert not any(
         isinstance(node, ast.Call)
@@ -4567,8 +4561,10 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     coding_session = Path(
         "src/loushang/coding/session/agent_session.py"
     ).read_text(encoding="utf-8")
-    assert "prepare_registrations = partial(\n            prepare_catalog_owner_bindings," in coding_session
+    assert "prepare_catalog_owner_bindings" not in coding_session
+    assert "initialize_prepared_agent_session(" in coding_session
     assert "build_legacy_base=build_coding_base_plugin_owners" in coding_session
+    assert "prepare_registrations=partial(\n            prepare_catalog_owner_bindings," in catalog_bootstrap
     session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
         encoding="utf-8"
     )

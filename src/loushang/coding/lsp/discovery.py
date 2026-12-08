@@ -17,6 +17,7 @@ from loushang.harness.workspace.process.language_server_discovery import (
 from loushang.harness.workspace.process.language_server_discovery import (
     LspAdmissionRecord,
     LspCatalogSnapshot,
+    WorkspaceLanguageServerDiscovery,
     default_language_server_environment,
     discover_language_server_catalog,
     language_server_config_paths,
@@ -151,6 +152,14 @@ _project_rejection = partial(
         "project config cannot set process environment overrides; "
         "configure them in user-level Coding lsp.json"
     ),
+)
+
+
+bind_coding_lsp_discovery = partial(
+    WorkspaceLanguageServerDiscovery[LspServerDefinition, LspCatalogSnapshot],
+    read_config_paths=coding_lsp_config_paths,
+    discover=discover_lsp_catalog,
+    default_environment=default_lsp_environment,
 )
 
 

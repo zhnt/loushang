@@ -749,7 +749,7 @@ receipt Journal、备份准入和当前绑定的退休证明。保留原回执�
 先写意图后取得原生效果的顺序、读取围栏和失败路径。
 [恢复清点与持久记录](../../../../src/loushang/harness/package_product/_coding_windows_worker_recovery_inventory.py)
 [launch intent 的记录与编解码](../../../../src/loushang/harness/package_product/_coding_windows_worker_launch_intent.py)
-[原 Worker 准备入口](../../../../src/loushang/coding/package/worker_preparation_inputs.py)
+[原 Worker 准备入口](../../../../src/loushang/coding/package/product_worker_session_composition.py)
 
 基线 58 项用例通过，候选扩充受影响日志的既有测试后 66 项通过、1 项跳过。
 对照覆盖 intent 读写、预留/退休、恢复清点和保留历史。Windows 原生验收

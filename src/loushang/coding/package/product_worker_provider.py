@@ -9,12 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from loushang.coding.composition.base_product import CodingBaseProductCompilation
-from loushang.harness.capabilities.contracts import (
-    CapabilityDefinition,
-)
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderCandidateEnvelope,
-)
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerBaseCompositionPolicyMethods,
@@ -67,27 +61,12 @@ class CodingWorkerBaseCompositionPolicyBinding(
 
 
 def coding_worker_query_capability_provider(plugin_id: str) -> CapabilityBundleProvider:
-    """Describe the one Coding-owned query Provider selected by a Product receipt."""
-
-    return _CODING_WORKER_QUERY_PROFILE.provider(plugin_id, implementation_version=1)
+    return _CODING_WORKER_QUERY_PROFILE.provider(plugin_id)
 
 
-def prepare_coding_selected_worker_provider_candidate(
-    *,
-    receipt_owner: _CodingWorkerReceiptOwner,
-    receipt: ProductWorkerActivationReceiptV1,
-    definition: CapabilityDefinition,
-    provider: CapabilityBundleProvider,
-    base_policy_binding: CodingWorkerBaseCompositionPolicyBinding | None = None,
-) -> CapabilityProviderCandidateEnvelope:
-    """Capture exact Product-selected bytes and form an owner-reviewable record."""
-    return CodingWorkerBaseCompositionPolicyBinding._prepare_candidate(
-        receipt_owner=receipt_owner,
-        receipt=receipt,
-        definition=definition,
-        provider=provider,
-        base_policy_binding=base_policy_binding,
-    )
+prepare_coding_selected_worker_provider_candidate = (
+    CodingWorkerBaseCompositionPolicyBinding._prepare_candidate
+)
 
 
 __all__ = [

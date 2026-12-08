@@ -9,12 +9,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from loushang.coding.package.product_worker_history_checkpoint import (
     read_coding_product_worker_history_checkpoints_under_gc_guard,
 )
 from loushang.coding.package.product_worker_history_preflight_v2 import (
-    _PRODUCT_HISTORY_CUTOVER,
     CodingWorkerV2OwnerCommitError,
 )
 from loushang.coding.package.product_worker_history_prepared_v2 import (
@@ -26,8 +24,12 @@ from loushang.coding.package.product_worker_history_read_v2 import (
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
 )
+
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product import _linux_worker_history as history_owner
+from loushang.harness.package_product._linux_worker_history import (
+    _PRODUCT_HISTORY_CUTOVER,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import Literal, NoReturn, cast
+from typing import Generic, Literal, NoReturn, Self, TypeVar, cast
 
 from loushang.harness.plugin_authoring.reservations import (
     _authoring_reservation_view,
@@ -18,10 +18,13 @@ from loushang.harness.plugin_authoring.reservations import (
 from loushang.harness.resources.packages._wheel_archive import (
     _AUTHOR_PLUGIN_ID,
     _AUTHOR_VERSION,
+    AUTHORED_DATA_WHEEL_FILENAME_LIMIT,
+    AUTHORED_DATA_WHEEL_MAX_BYTES,
+    AUTHORED_DATA_WHEEL_TAG,
+    AuthoredWheel,
     distribution_wheel_headers,
     pack_distribution_wheel,
     require_author_wheel_identity,
-    write_new_wheel,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
@@ -99,6 +102,60 @@ def create_author_resource_source(
     return root, source, resolved_plugin_id, name
 
 
+_ScaffoldKindT = TypeVar("_ScaffoldKindT", bound=str)
+
+
+def author_resource_build_entry(product_id: str, kind: str) -> str:
+    return f"build-{product_id}-{kind}"
+
+
+@dataclass(frozen=True, slots=True)
+class AuthoredResourceScaffold(Generic[_ScaffoldKindT]):
+    """An editable Resource source with the commands for its exact author artifact."""
+
+    kind: _ScaffoldKindT
+    plugin_id: str
+    version: str
+    resource_name: str
+    source_path: Path
+    build_command: tuple[str, ...]
+    smoke_command: tuple[str, ...]
+
+    @classmethod
+    def create(
+        cls,
+        destination: str | Path,
+        *,
+        kind: _ScaffoldKindT,
+        plugin_id: str | None,
+        resource_name: str | None,
+        version: str,
+        label: str,
+        render: Callable[[str], tuple[Path, str]],
+        product_id: str,
+        author_program: str,
+        smoke_program: str,
+    ) -> Self:
+        root, source, resolved_plugin_id, name = create_author_resource_source(
+            destination, plugin_id=plugin_id, resource_name=resource_name,
+            version=version, label=label, render=render,
+        )
+        output = root / "dist"
+        wheel = output / _authored_resource_wheel_filename(resolved_plugin_id, version)
+        return cls(
+            kind=kind, plugin_id=resolved_plugin_id, version=version,
+            resource_name=name, source_path=source,
+            build_command=(
+                author_program, author_resource_build_entry(product_id, kind), str(source),
+                "--plugin-id", resolved_plugin_id, "--version", version, "--output-dir", str(output),
+            ),
+            smoke_command=(
+                smoke_program, str(wheel), "--kind", kind,
+                "--plugin-id", resolved_plugin_id, "--resource-name", name,
+            ),
+        )
+
+
 def require_authored_resource_wheel(
     plugin_id: str,
     version: str,
@@ -139,9 +196,9 @@ class AuthoredResourceWheelProfile:
     body_suffix: str = ""
     name_limit_reason: str = "wheel path component budget"
     validate_document: Callable[[bytes], object] | None = None
-    filename_limit: int = 180
+    filename_limit: int = AUTHORED_DATA_WHEEL_FILENAME_LIMIT
     tree_limit: tuple[int, str] = (1024 * 1024, "1 MiB")
-    artifact_limit: tuple[int, str] = (2 * 1024 * 1024, "2 MiB")
+    artifact_limit: tuple[int, str] = (AUTHORED_DATA_WHEEL_MAX_BYTES, "2 MiB")
 
     def build(
         self, plugin_id: str, version: str, contribution_id: str,
@@ -172,15 +229,21 @@ class AuthoredResourceWheelProfile:
         contribution_id: str, name: str, document: bytes,
     ) -> tuple[Path, bytes]:
         """Publish a fresh Wheel and return the exact bytes written."""
-        artifact = self.build(plugin_id, version, contribution_id, name, document)
-        wheel = write_new_wheel(
-            Path(directory), _authored_resource_wheel_filename(plugin_id, version), artifact,
-        )
-        return wheel, artifact
+        content = self.build(plugin_id, version, contribution_id, name, document)
+        artifact = AuthoredWheel(_authored_resource_wheel_filename(plugin_id, version), content)
+        return artifact.write(directory), artifact.content
+
+    def write(
+        self, directory: str | Path, plugin_id: str, version: str,
+        contribution_id: str, name: str, document: bytes,
+    ) -> Path:
+        """Publish a fresh Wheel for callers that only need its path."""
+        wheel, _ = self.publish(directory, plugin_id, version, contribution_id, name, document)
+        return wheel
 
 
 def _authored_resource_wheel_filename(plugin_id: str, version: str) -> str:
-    return f"{plugin_id}-{version}-py3-none-any.whl"
+    return f"{plugin_id}-{version}-{AUTHORED_DATA_WHEEL_TAG}.whl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -623,6 +686,18 @@ def pack_authored_resource_wheel(
     )
 
 
+def data_wheel_required_files(root: str, version: str) -> set[str]:
+    """Return the manifest, declarations, and distribution metadata paths."""
+    dist_info = f"{root}-{version}.dist-info"
+    return {
+        f"{root}/plugin.json",
+        f"{root}/declarations/resources.json",
+        f"{dist_info}/WHEEL",
+        f"{dist_info}/METADATA",
+        f"{dist_info}/RECORD",
+    }
+
+
 def read_data_wheel_resource_declaration(
     files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
     reject: Callable[[], NoReturn],
@@ -679,14 +754,7 @@ def _inspect_legacy_local_data_wheel(
         or wheel.requested_package != f"{root.replace('_', '-')}==1"
     ):
         raise ValueError("Legacy Skill Wheel identity is unsupported")
-    dist_info = f"{root}-1.dist-info"
-    fixed = {
-        f"{root}/plugin.json",
-        f"{root}/declarations/resources.json",
-        f"{dist_info}/WHEEL",
-        f"{dist_info}/METADATA",
-        f"{dist_info}/RECORD",
-    }
+    fixed = data_wheel_required_files(root, "1")
     with zipfile.ZipFile(BytesIO(wheel.wheel_bytes)) as archive:
         names = archive.namelist()
         if len(names) != len(set(names)) or len(names) != len(fixed) + 1:

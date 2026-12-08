@@ -145,6 +145,8 @@ class WorkerSymbolQueryProfile:
     selection_rule: str
     label: str
     max_result_chars: int
+    symbol_pattern: Pattern[str]
+    implementation_version: int
     requirement: CapabilityRequirement = field(init=False)
 
     def __post_init__(self) -> None:
@@ -164,11 +166,15 @@ class WorkerSymbolQueryProfile:
             raise ValueError(f"{self.label} Provider Plugin ID is invalid")
         return f"plugin:{plugin_id}"
 
-    def provider(self, plugin_id: str, *, implementation_version: int) -> CapabilityBundleProvider:
+    def provider(
+        self, plugin_id: str, *, implementation_version: int | None = None
+    ) -> CapabilityBundleProvider:
         """Describe the Provider governed by this same query-owner policy."""
         return CapabilityBundleProvider.for_definition(
             self.definition, provider_id=self.provider_id,
-            implementation_version=implementation_version,
+            implementation_version=(
+                self.implementation_version if implementation_version is None else implementation_version
+            ),
             source_id=self.provider_source_id(plugin_id), selection_rule=self.selection_rule,
         )
 
@@ -186,8 +192,8 @@ class WorkerSymbolQueryProfile:
             )
         )
 
-    def validate_symbol(self, symbol: object, *, pattern: Pattern[str]) -> str:
-        if not isinstance(symbol, str) or pattern.fullmatch(symbol) is None:
+    def validate_symbol(self, symbol: object) -> str:
+        if not isinstance(symbol, str) or self.symbol_pattern.fullmatch(symbol) is None:
             raise ValueError(f"{self.label} symbol is invalid")
         return symbol
 
@@ -205,7 +211,6 @@ class WorkerSymbolQueryProfile:
         binding: CapabilityWorkerBindingV1,
         provider_owner: CapabilityProviderOwnerAuthority,
         current_owner_snapshot: Callable[[], CapabilityProviderOwnerSnapshot],
-        decoder: Callable[[object], object],
     ) -> CapabilityWorkerFacetOwnerPolicy:
         if provider_owner.policy != self.owner_authority().policy:
             raise ValueError(f"{self.label} owner policy is not approved")
@@ -213,7 +218,7 @@ class WorkerSymbolQueryProfile:
             definition=self.definition,
             provider_owner=provider_owner,
             binding=binding,
-            facet_decoders={self.facet_id: decoder},
+            facet_decoders={self.facet_id: self.decode_text},
             current_owner_snapshot=current_owner_snapshot,
         )
 

@@ -38,7 +38,7 @@ The earlier explicit Product query already used the Hosting adapter before
 [A63](../harness/key-designs/worker-product-runtime-convergence.md#26-a63完整单次查询接通原session)
 moved its complete lifetime into the existing Session owner. The one accepted
 non-Worker Harness consumer is
-`loushang.harness.session._worker_operator_query::_query_selected_worker_once`,
+`loushang.harness.session._worker_operator_query::SelectedWorkerOperatorQuery.query`,
 using `HostingManagedWorkerSessionAdapter`. Coding's explicit native CLI query
 supplies a selected Product receipt, admitted source, native preparation and
 start gate. Session retains the original Supervisor, C5 and Graph coordination

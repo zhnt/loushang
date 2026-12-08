@@ -26,21 +26,41 @@ _ROUTES = {
         f"loushang.coding.{old}": f"loushang.coding.plugin_manager.{new}"
         for old, new in _MANAGER_NAMES.items()
     },
+    **_CURRENT_OWNERS,
 }
-_ROUTES.update(_CURRENT_OWNERS)
-_LEGACY = {canonical: legacy for legacy, canonical in _ROUTES.items()}
-_ROUTES.update(_SOURCE_ALIASES)
 
 
 def install() -> SdkModuleImports:
     return install_sdk_module_imports(
         "loushang.coding",
         aliases=_ROUTES,
-        legacy_identities=_LEGACY,
+        source_aliases=_SOURCE_ALIASES,
         bootstrap_marker="_coding_import_bootstrap",
         facades={
             **{f"loushang.coding.package.{name}": facade for name, facade in PACKAGE_FACADES.items()},
             "loushang.coding.plugin_manager.lifecycle": PLUGIN_LIFECYCLE_FACADE,
+            "loushang.coding.resume.history": SdkModuleFacade.with_compatibility_imports(
+                "Compatibility imports for the historical transcript readers.",
+                (("loushang.harness.session._coding_resume_history", (
+                    "CodingResumeHeaderPreview", "CodingResumeHistoryPreview", "CodingResumeRecentPage",
+                    "MAX_CODING_RESUME_HISTORY_BYTES", "inspect_coding_resume_header",
+                    "read_coding_resume_header", "read_coding_resume_recent_page", "read_coding_resume_snapshot",
+                ), (
+                    "CodingCompositionProvenanceV1", "CodingActivationAttemptV1", "CodingRuntimeBindingV1",
+                    "CodingRuntimeBindingV2", "project_coding_activation_attempt_path_v2",
+                    "Path", "Literal", "ConversationHeader",
+                )),),
+                postponed_annotations=True,
+            ),
+            "loushang.coding.hosted.user_choice": SdkModuleFacade.with_compatibility_imports(
+                "Compatibility imports for Hosted user choice and transcript recovery.",
+                (("loushang.apphost.integrations.user_choice", (
+                    "ASK_USER", "HostedUserChoice", "HostedUserChoiceRuntime", "UserChoicePromptV1",
+                    "AgentTranscriptRecord", "recover_pending_choice", "pending_choice_from_transcript",
+                    "Sequence", "logging",
+                ), ("_UnverifiableChoice",)),),
+                postponed_annotations=True,
+            ),
             "loushang.coding.hosted._execution_work": SdkModuleFacade(
                 "Coding's explicit invocation result and retained Session settlement.",
                 (("loushang.apphost.integrations.session_control", (
@@ -58,28 +78,14 @@ def install() -> SdkModuleImports:
                 ),
                 postponed_annotations=True,
             ),
-            "loushang.coding.hosted._method_work": SdkModuleFacade(
+            "loushang.coding.hosted._method_work": SdkModuleFacade.with_compatibility_imports(
                 "Coding's prepared Method and nominal step bindings for Hosted Work.",
                 (("loushang.apphost.integrations.session_control", (
                     "MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1",
+                ), (
                     "_StepFailed", "_HostedMethodInvocation", "_HostedMethodPrompt",
                 )),),
-                exports=("MethodInvocation", "MethodPrompt", "ExecutionOutcomeV1", "CodingExecutionWorkV1"),
                 postponed_annotations=True,
-            ),
-            "loushang.coding.hosted.resources": SdkModuleFacade(
-                "Compatibility imports for hosted Session resource access.",
-                (("loushang.apphost.integrations.resource_access", (
-                    "SUBMISSION_DIGEST", "SUBMISSION_ID", "HostedResourceAccess",
-                    "image_ids", "record_resource_ids",
-                )),),
-            ),
-            "loushang.coding.hosted.resource_tools": SdkModuleFacade(
-                "Compatibility imports for hosted Session resource tools.",
-                (("loushang.apphost.integrations.resource_tools", (
-                    "HOST_RESOURCE_TOOLS", "SESSION_FILES", "HostReferencePolicy",
-                    "hosted_resource_tools", "original_workspace_tool", "session_files_tool",
-                )),),
             ),
         },
     )

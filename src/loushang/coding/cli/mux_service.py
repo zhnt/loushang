@@ -43,13 +43,9 @@ def run_command(parser: argparse.ArgumentParser, args: argparse.Namespace) -> in
 
 def _logs() -> int:
     if sys.platform in {"linux", "darwin"}:
-        from loushang.apphost.managed.contracts import ManagedServiceKeyV1
-        from loushang.apphost.managed.defaults import resolve_managed_defaults
-        from loushang.coding.cli.lmux import main
+        from .lmux_command import ManagedMuxCommand
 
-        namespace = resolve_managed_defaults().namespace
-        service = ManagedServiceKeyV1("coding", namespace.platform_home)
-        return main(["logs", "--server", service.service_id])
+        return ManagedMuxCommand.run_local_service_logs(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
     print("loushang-mux service: logs_unavailable", file=sys.stderr)
     return 1
 

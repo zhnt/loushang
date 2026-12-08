@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from typing import TypeAlias, cast
 
-from loushang.foundation.json import JsonValueError, require_json_mapping
+from loushang.foundation.json import (
+    JsonValueError,
+    require_json_mapping,
+    validate_json_value,
+)
 from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.plugin_management.operations import (
     PluginManagementOperationEventV1,
@@ -40,10 +44,15 @@ def _decode_desired_transition(
     value: object,
 ) -> PluginDesiredStateJournalTransition:
     try:
-        document = cast(
-            dict[str, object],
-            require_json_mapping(value, name="Plugin desired-state transition"),
-        )
+        if type(value) is dict:
+            # Dispatch only reads the version. The selected decoder owns its copy.
+            validate_json_value(value, name="Plugin desired-state transition")
+            document: dict[str, object] = value
+        else:
+            document = cast(
+                dict[str, object],
+                require_json_mapping(value, name="Plugin desired-state transition"),
+            )
     except JsonValueError as exc:
         raise PluginLifecycleCodecError(
             str(exc), code="invalid_plugin_lifecycle_record"

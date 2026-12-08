@@ -11,9 +11,20 @@ from base64 import urlsafe_b64encode
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
+from typing import NamedTuple
 
-_AUTHOR_PLUGIN_ID = re.compile(r"[a-z][a-z0-9]*\Z")
-_AUTHOR_VERSION = re.compile(r"[0-9]+(?:\.[0-9]+){0,2}\Z")
+_AUTHOR_PLUGIN_ID_PATTERN = r"[a-z][a-z0-9]*"
+_AUTHOR_VERSION_PATTERN = r"[0-9]+(?:\.[0-9]+){0,2}"
+_AUTHOR_PLUGIN_ID = re.compile(rf"{_AUTHOR_PLUGIN_ID_PATTERN}\Z")
+_AUTHOR_VERSION = re.compile(rf"{_AUTHOR_VERSION_PATTERN}\Z")
+
+AUTHORED_DATA_WHEEL_TAG = "py3-none-any"
+AUTHORED_DATA_WHEEL_FILENAME_PATTERN = re.compile(
+    rf"(?P<plugin>{_AUTHOR_PLUGIN_ID_PATTERN})-(?P<version>{_AUTHOR_VERSION_PATTERN})"
+    rf"-{AUTHORED_DATA_WHEEL_TAG}\.whl\Z"
+)
+AUTHORED_DATA_WHEEL_FILENAME_LIMIT = 180
+AUTHORED_DATA_WHEEL_MAX_BYTES = 2 * 1024 * 1024
 
 
 def require_author_wheel_identity(plugin_id: str, version: str, *, label: str) -> None:
@@ -97,6 +108,16 @@ def pack_wheel_archive(
             member.compress_type = compression
             archive.writestr(member, body)
     return output.getvalue()
+
+
+class AuthoredWheel(NamedTuple):
+    """The exact filename and bytes selected by an authoring profile."""
+
+    filename: str
+    content: bytes
+
+    def write(self, directory: str | Path) -> Path:
+        return write_new_wheel(Path(directory), self.filename, self.content)
 
 
 def write_new_wheel(directory: Path, filename: str, wheel: bytes) -> Path:

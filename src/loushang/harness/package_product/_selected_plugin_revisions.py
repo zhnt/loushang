@@ -17,9 +17,13 @@ from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
+    Generic,
     Literal,
     Protocol,
     Self,
+    TypedDict,
+    TypeVar,
+    Unpack,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -72,7 +76,12 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.consumer_requirements import (
         ProductCompositionCompilation,
     )
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
+
+
+_COMPOSITION_MANIFEST_MAX_FILES = 64
+_COMPOSITION_MANIFEST_MAX_BYTES = 1024 * 1024
 
 
 class ProductBaseSelectionEvidence(Protocol):
@@ -118,8 +127,6 @@ class ProductSelectedRevisionPolicy:
     matches_wheel_digest: Callable[[str, str], bool]
     distribution_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
     distribution_name: str
-    maximum_files: Callable[[], int]
-    maximum_bytes: Callable[[], int]
     handle_type: Callable[..., ProductSelectedRevisionHandle]
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
@@ -324,10 +331,8 @@ def open_selected_resolution(
     plugins: list[InstalledPlugin] = []
     try:
         for plugin_id in plugin_ids:
-            selected = runtime.capture_selected_plugin_manifest_for(
-                plugin_id,
-                max_files=policy.maximum_files(),
-                max_total_bytes=policy.maximum_bytes(),
+            selected = _capture_composition_manifest(
+                runtime.capture_selected_plugin_manifest_for, plugin_id,
             )
             if plugin_id in external_data_plugin_ids:
                 capture_external_data_declaration(
@@ -672,8 +677,6 @@ class SelectedProductPreparationScope:
     product_runtime: PackageProductRuntimeBindingV1
     open_runtime: Callable[[], PluginRuntimeResolution]
     plugin_ids: tuple[str, ...] | None
-    maximum_files: Callable[[], int]
-    maximum_bytes: Callable[[], int]
     label: str
     _runtime: PluginRuntimeResolution = field(init=False, repr=False)
 
@@ -689,13 +692,8 @@ class SelectedProductPreparationScope:
                 if self.plugin_ids is not None
                 else (item.manifest.name for item in self._runtime.packages)
             )
-            selected = tuple(
-                self.product_runtime.capture_selected_plugin_manifest_for(
-                    plugin_id,
-                    max_files=self.maximum_files(),
-                    max_total_bytes=self.maximum_bytes(),
-                )
-                for plugin_id in plugin_ids
+            selected = capture_selected_manifests(
+                self.product_runtime.capture_selected_plugin_manifest_for, plugin_ids,
             )
             validate_preparation_lineage(self._runtime, selected, label=self.label)
         except BaseException:
@@ -796,9 +794,7 @@ class ProductCatalogSelection:
             return self.capability_selections
         return (self.disabled_base, *self.capability_selections)
 
-    def capture_capabilities_without_base(
-        self, *, max_files: int, max_total_bytes: int
-    ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
+    def capture_capabilities_without_base(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
         if self.base is not None or self.runtime is None:
             return ()
         return capture_selected_manifests(
@@ -808,8 +804,6 @@ class ProductCatalogSelection:
                 for selection in self.capability_selections
                 if selection.desired_state == "installed_enabled"
             ),
-            max_files=max_files,
-            max_total_bytes=max_total_bytes,
         )
 
     def require_current(
@@ -965,34 +959,129 @@ class ProductSessionSelection:
             raise ValueError(f"{product_label} Product Session packages changed")
 
 
+def _capture_composition_manifest(
+    capture: Callable[..., PackageProductSelectedPluginManifestV1], plugin_id: str,
+) -> PackageProductSelectedPluginManifestV1:
+    return capture(
+        plugin_id, max_files=_COMPOSITION_MANIFEST_MAX_FILES,
+        max_total_bytes=_COMPOSITION_MANIFEST_MAX_BYTES,
+    )
+
+
 def capture_selected_manifests(
     capture: Callable[..., PackageProductSelectedPluginManifestV1],
     plugin_ids: Iterable[str],
-    *,
-    max_files: int,
-    max_total_bytes: int,
 ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-    return tuple(
-        capture(plugin_id, max_files=max_files, max_total_bytes=max_total_bytes)
-        for plugin_id in plugin_ids
-    )
+    return tuple(_capture_composition_manifest(capture, plugin_id) for plugin_id in plugin_ids)
+
+
+class CatalogBaseContributionOptions(TypedDict, total=False):
+    include_tool_contribution: bool
+    include_tool_claim_prompt: bool
+    include_skill_contribution: bool
+    include_command_contribution: bool
+
+
+_CatalogCompositionContra = TypeVar("_CatalogCompositionContra", contravariant=True)
+_CatalogCompositionT = TypeVar("_CatalogCompositionT")
+_CatalogDataCo = TypeVar("_CatalogDataCo", covariant=True)
+_CatalogDataT = TypeVar("_CatalogDataT")
+_CatalogBaseT = TypeVar("_CatalogBaseT")
+_CatalogBaseCo = TypeVar("_CatalogBaseCo", covariant=True)
+
+
+class CatalogBaseCompiler(Protocol[_CatalogCompositionContra, _CatalogBaseCo]):
+    def __call__(
+        self, selected: PackageProductSelectedPluginManifestV1,
+        composition: _CatalogCompositionContra, /, *,
+        installation_key: PluginInstallationKeyV1, evaluated_at: int,
+        session_id: str, host_environment: HostEnvironment,
+        **contributions: Unpack[CatalogBaseContributionOptions],
+    ) -> _CatalogBaseCo: ...
+
+
+class CatalogStandaloneDataCompiler(Protocol[_CatalogCompositionContra, _CatalogDataCo]):
+    def __call__(
+        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
+        composition_set: _CatalogCompositionContra, evaluated_at: int, session_id: str,
+    ) -> _CatalogDataCo: ...
+
+
+class CatalogBaseDataExtender(Protocol[_CatalogBaseT]):
+    def __call__(
+        self, base: _CatalogBaseT, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        /, *, evaluated_at: int,
+    ) -> _CatalogBaseT: ...
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FencedResourceCompilers(Generic[_CatalogCompositionT, _CatalogBaseT, _CatalogDataT]):
+    """One Product binding used by the live Catalog and its read-only projection."""
+
+    compile_base: CatalogBaseCompiler[_CatalogCompositionT, _CatalogBaseT]
+    compile_standalone_data: CatalogStandaloneDataCompiler[_CatalogCompositionT, _CatalogDataT]
+    extend_base_data: CatalogBaseDataExtender[_CatalogBaseT]
+
+
+@dataclass(frozen=True, slots=True)
+class FencedSelectedResourceInputs:
+    """Compile one detached or live Catalog from its caller's selected revisions."""
+
+    capture_manifest: Callable[..., PackageProductSelectedPluginManifestV1]
+    read_session_id: Callable[[], str]
+    read_time: Callable[[], int]
+    read_host: Callable[[], HostEnvironment]
+
+    def compile_base(
+        self,
+        base_plugin_id: str,
+        composition: _CatalogCompositionT,
+        *,
+        compiler: CatalogBaseCompiler[_CatalogCompositionT, _CatalogBaseT],
+        **contributions: Unpack[CatalogBaseContributionOptions],
+    ) -> tuple[_CatalogBaseT, int]:
+        selected = _capture_composition_manifest(self.capture_manifest, base_plugin_id)
+        evaluated_at = self.read_time()
+        base = compiler(
+            selected, composition,
+            installation_key=selected.snapshot.installation_key,
+            evaluated_at=evaluated_at,
+            session_id=self.read_session_id(),
+            host_environment=self.read_host(),
+            **contributions,
+        )
+        return base, evaluated_at
+
+    def compile_standalone(
+        self, plugin_ids: tuple[str, ...], *, composition: _CatalogCompositionT,
+        compile_data: CatalogStandaloneDataCompiler[_CatalogCompositionT, _CatalogDataT],
+    ) -> _CatalogDataT:
+        return compile_data(
+            capture_selected_manifests(self.capture_manifest, plugin_ids),
+            composition_set=composition, evaluated_at=self.read_time(), session_id=self.read_session_id(),
+        )
+
+    def extend_base(
+        self, base: _CatalogBaseT, plugin_ids: tuple[str, ...], *,
+        evaluated_at: int, compile_data: CatalogBaseDataExtender[_CatalogBaseT],
+    ) -> _CatalogBaseT:
+        return compile_data(
+            base, capture_selected_manifests(self.capture_manifest, plugin_ids),
+            evaluated_at=evaluated_at,
+        )
 
 
 def capture_enabled_plugin_recheck(
     runtime: PackageProductRuntimeBindingV1,
     plugin_id: str,
     *,
-    max_files: int,
-    max_total_bytes: int,
     admission_failure: ProductAdmissionFailure,
 ) -> Callable[[], None]:
     """Retain the exact enabled selection and immutable manifest for rebinding."""
     selection = runtime.capture_plugin_desired_selection_for(plugin_id)
     if selection.desired_state != "installed_enabled":
         raise admission_failure(("product_requested_capability_not_installed",))
-    manifest = runtime.capture_selected_plugin_manifest_for(
-        plugin_id, max_files=max_files, max_total_bytes=max_total_bytes
-    )
+    manifest = _capture_composition_manifest(runtime.capture_selected_plugin_manifest_for, plugin_id)
 
     def require_current() -> None:
         runtime.assert_plugin_desired_selection_current(selection)

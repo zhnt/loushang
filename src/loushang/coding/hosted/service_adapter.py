@@ -12,7 +12,6 @@ from loushang.apphost.integrations.session_control import (
     CodingHostedSessionV1,
     ResumeInputLookupQueryV1 as ResumeInputLookupQueryV1,
     ResumeInputLookupResultV1 as ResumeInputLookupResultV1,
-    _HostedInteractiveGoalExecution as _HostedInteractiveGoalExecution,
     read_interactive_goal_recovery as read_interactive_goal_recovery,
     unavailable_goal_recovery,
 )

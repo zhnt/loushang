@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
 )
@@ -415,11 +414,12 @@ def _large_stream_value():
     from loushang.coding.package.product_worker_history_cutover_v2 import (
         CodingWorkerStreamCutoverV2,
     )
-    from loushang.coding.package.product_worker_history_stream_snapshot import (
-        _stream_fingerprint,
-    )
+
     from loushang.harness.worker._segmented_history import (
         CodingWorkerSealedSegmentV1,
+    )
+    from loushang.harness.worker.history._snapshot import (
+        _stream_fingerprint,
     )
 
     count = 8192

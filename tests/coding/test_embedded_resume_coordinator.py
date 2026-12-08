@@ -6,16 +6,16 @@ import sys
 from datetime import UTC, datetime
 
 import pytest
+from loushang.coding.resume.activation_attempt_v2 import (
+    CodingActivationAttemptV2,
+    CodingResumeEffectOwnerV1,
+)
 
-from loushang.ai.types import UserMessage
+from loushang.ai.types import ImagePart, UserMessage
 from loushang.coding.composition import bootstrap, capability_plugins
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
-    CodingActivationAttemptV2,
-    CodingResumeEffectOwnerV1,
 )
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.embedded import (
@@ -30,6 +30,7 @@ from loushang.harness.tools.workspace.factory import workspace_tool_runtime_sett
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
 )
+from loushang.harnesstui.conversation.attachments import PromptImageAttachment
 from loushang.harnesstui.conversation.control import ConversationTextAction
 
 pytestmark = pytest.mark.skipif(
@@ -197,12 +198,18 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
             now=lambda: datetime(2026, 10, 13, tzinfo=UTC),
             id_factory=lambda: next(ids),
         )
+        attachments = (
+            PromptImageAttachment(
+                bytes=b"png bytes", mime_type="image/png", path=None,
+                display_path="input.png", marker="@input.png",
+            ),
+        ) if history_kind == "legacy" else ()
         try:
             with root.resume_history_view_scope(path, history):
                 result = await coordinator.prepare_input(
                     session_file=path,
                     history=history,
-                    action=ConversationTextAction("continue"),
+                    action=ConversationTextAction("continue", attachments=attachments),
                     observe_input_identity=lambda _query: None,
                 )
             assert result == "prepared"
@@ -216,6 +223,10 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
             )
             assert captured["current_owner_inputs"] == plan.owner_inputs
             assert captured["approval_resolver"] is approval
+            assert captured["images"] == (
+                [ImagePart(type="image", data="cG5nIGJ5dGVz", mime_type="image/png")]
+                if attachments else None
+            )
             assert captured["tool_policy_evaluator"] is policy
             assert captured["thinking_level"] == "high"
             assert captured["worker_candidates"] is (worker_plugin_id is not None)

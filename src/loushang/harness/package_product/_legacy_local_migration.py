@@ -1595,19 +1595,21 @@ def match_legacy_replay_source(
 
 
 _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
-_AdoptionResultT = TypeVar("_AdoptionResultT")
-_InstallReceiptT = TypeVar("_InstallReceiptT", bound="_LegacyLocalInstallReceipt")
-_EnablementReceiptT = TypeVar("_EnablementReceiptT", bound="_LegacyLocalEnablementReceipt")
+_AdoptionResultT = TypeVar("_AdoptionResultT", covariant=True)
 
 
 _ReplayRoute = tuple[
-    Callable[..., _FirstAcceptanceRecord[Any] | None], Callable[..., object]
+    Callable[..., _FirstAcceptanceRecord[Any] | None], Callable[..., _FirstAcceptanceRecord[Any]]
 ]
 @dataclass(frozen=True, slots=True)
-class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
+class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT, _AdoptionResultT]):
     """Replay the Product's accepted first-cutover routes after releasing the reader."""
 
     local_adoptions: PosixLegacyLocalAdoptions[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]
+    project_local_receipt: Callable[
+        [_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None, str],
+        _AdoptionResultT,
+    ]
     read_inventory: Callable[
         [_LayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence,
     ]
@@ -1630,11 +1632,6 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         runtime_version: str,
         runtime_protocol_epoch: int,
         resource_kind: _LegacyResourceKind,
-        install_receipt: type[_InstallReceiptT],
-        enablement_receipt: type[_EnablementReceiptT],
-        adoption_result: Callable[
-            [_LocalReceiptT, _InstallReceiptT, _EnablementReceiptT | None], _AdoptionResultT
-        ],
     ) -> _AdoptionResultT:
         """Settle the reviewed local adoption before projecting its receipts."""
         require_legacy_local_resource_kind(resource_kind)
@@ -1648,11 +1645,7 @@ class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             accepted_review_id=accepted_review_id, runtime_version=runtime_version,
             runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
         )
-        return adoption_result(
-            acceptance,
-            install_receipt._from_replay(installation, plugin_id),
-            None if enablement is None else enablement_receipt._from_replay(enablement, plugin_id),
-        )
+        return self.project_local_receipt(acceptance, installation, enablement, plugin_id)
 
     def replay(
         self,

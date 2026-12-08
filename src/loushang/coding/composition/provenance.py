@@ -10,17 +10,13 @@ from loushang.coding.composition.sets import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_HEADER_KEY,
+    CODING_COMPOSITION_STARTUP_TYPE,
     CodingCompositionProvenanceV1,
-    CompositionStartupEvidence,
+    read_coding_composition_provenance,
 )
-
-CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
-CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
-
-_COMPOSITION_STARTUP = CompositionStartupEvidence(
-    header_key=CODING_COMPOSITION_HEADER_KEY,
-    extension_type=CODING_COMPOSITION_STARTUP_TYPE,
-    label="Coding Session",
+from loushang.harness.session.composition_evidence import (
+    CODING_COMPOSITION_STARTUP_EVIDENCE as _COMPOSITION_STARTUP,
 )
 
 
@@ -36,8 +32,7 @@ def historical_composition_provenance(
 ) -> CodingCompositionProvenanceV1 | None:
     """Decode the original Header as evidence without resolving today's plan."""
 
-    identity = _COMPOSITION_STARTUP.read_header(metadata)
-    return CodingCompositionProvenanceV1(*identity) if identity is not None else None
+    return read_coding_composition_provenance(metadata)
 
 
 def pinned_composition_plan(metadata: Mapping[str, object]) -> CodingCompositionSetPlan | None:

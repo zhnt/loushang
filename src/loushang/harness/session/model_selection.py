@@ -15,10 +15,19 @@ from loushang.ai.model import (
     normalize_model_selection,
 )
 from loushang.ai.model.reasoning import native_reasoning_effort
+from loushang.ai.sdk_import import builtin_sdk_for_model
+from loushang.ai.sdk_import import is_sdk_loaded as is_sdk_loaded
+from loushang.ai.sdk_import import load_sdk_symbols as load_sdk_symbols
 from loushang.foundation.reasoning import THINKING_LEVELS
 
 ModelCandidates = Callable[[object], Iterable[object] | Awaitable[Iterable[object]]]
 PersistModelSelection = Callable[[ModelSelection], object]
+
+
+def current_session_builtin_sdk(session: object) -> tuple[str, str] | None:
+    """Find the SDK for the live Agent model through the built-in adapter registry."""
+    model = getattr(getattr(session, "agent", None), "model", None)
+    return builtin_sdk_for_model(model)
 
 
 @dataclass(frozen=True)

@@ -621,7 +621,7 @@ def test_task_manifest_digest_before_following_members(tmp_path):
 def test_review_request_material_size_bound(tmp_path):
     from types import SimpleNamespace
 
-    from loushang.coding.hosted._repository_work import review_material
+    from loushang.harnesswork.integrations.session_goal import _RepositoryGoalLifetime
 
     launch, config, _ = package(tmp_path)
     task = config.prepare(launch).task
@@ -639,7 +639,7 @@ def test_review_request_material_size_bound(tmp_path):
         ),
     )
     with pytest.raises(ValueError, match="exceeds limit"):
-        review_material(owner, "repository")
+        _RepositoryGoalLifetime.capture_review_request(owner, "repository")
 
 
 def test_unknown_repository_step_is_not_echoed():

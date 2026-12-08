@@ -655,7 +655,7 @@ def test_screen_coding_tui_atomic_table_uses_worker_parse_before_worked(
 
         with monkeypatch.context() as patch:
             patch.setattr(
-                markdown_renderer._MARKDOWN_PARSER,
+                markdown_renderer._shared_markdown_parser(),
                 "parse",
                 lambda *_args, **_kwargs: pytest.fail("table parsed on input loop"),
             )

@@ -16,7 +16,9 @@ from typing import Literal, Protocol, runtime_checkable
 from loushang.foundation.json import JSONValue, require_json_mapping
 from loushang.foundation.observability.identity import (
     RuntimeIdentityProfile,
+    collect_profiled_runtime_identity,
     format_profiled_runtime_identity_text,
+    module_file_path,
 )
 
 from .types import StartupCheckResult
@@ -97,6 +99,51 @@ class StaticRuntimeProvenanceContributor:
             kind=self.kind,
             details=details,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class BundledRuntimeModule:
+    """Installation facts for a module supplied by the Product package."""
+
+    component_id: str
+    kind: str
+    module: object
+    contract_version: int
+
+
+def collect_profiled_runtime_provenance(
+    *,
+    profile: RuntimeIdentityProfile,
+    package_module: object,
+    related_modules: Mapping[str, object],
+    bundled_module: BundledRuntimeModule,
+    cwd: str | Path | None,
+    argv0: str | None,
+    env: Mapping[str, str] | None,
+    scope: RuntimeProvenanceScope,
+    contributors: Sequence[RuntimeProvenanceContributor],
+) -> dict[str, object]:
+    """Observe a profiled host and its bundled module under one report scope."""
+    identity = collect_profiled_runtime_identity(
+        profile=profile,
+        package_module=package_module,
+        related_modules=related_modules,
+        cwd=cwd,
+        argv0=argv0,
+        env=env,
+    )
+    bundled = StaticRuntimeProvenanceContributor(
+        component_id=bundled_module.component_id,
+        kind=bundled_module.kind,
+        installation_details={
+            "availability": "bundled",
+            "contract_version": bundled_module.contract_version,
+            "module_file": module_file_path(bundled_module.module),
+        },
+    )
+    return compose_runtime_provenance(
+        identity, contributors=(bundled, *contributors), scope=scope,
+    )
 
 
 def compose_runtime_provenance(

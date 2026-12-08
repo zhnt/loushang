@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 CONTRACT = Path(
@@ -518,28 +519,31 @@ def _assert_current_publication_statuses(
     )
 
 
-def _literal_string_tuple(name: str) -> tuple[str, ...]:
-    tree = ast.parse(_source(ADVERSARIAL_TEST), filename=str(ADVERSARIAL_TEST))
+@lru_cache(maxsize=1)
+def _adversarial_assignments(source: str) -> dict[str, ast.expr]:
+    tree = ast.parse(source, filename=str(ADVERSARIAL_TEST))
+    assignments: dict[str, ast.expr] = {}
     for node in tree.body:
-        value_node: ast.expr | None = None
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == name
-            for target in node.targets
-        ):
-            value_node = node.value
-        elif (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == name
-        ):
-            value_node = node.value
-        if value_node is None:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
             continue
-        value = ast.literal_eval(value_node)
-        assert isinstance(value, tuple)
-        assert all(isinstance(item, str) for item in value)
-        return value
-    raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+        for target in targets:
+            if isinstance(target, ast.Name):
+                assignments.setdefault(target.id, value)
+    return assignments
+
+
+def _literal_string_tuple(name: str) -> tuple[str, ...]:
+    value_node = _adversarial_assignments(_source(ADVERSARIAL_TEST)).get(name)
+    if value_node is None:
+        raise AssertionError(f"PLC9B literal string tuple is missing: {name}")
+    value = ast.literal_eval(value_node)
+    assert isinstance(value, tuple)
+    assert all(isinstance(item, str) for item in value)
+    return value
 
 
 def _literal_manifest_cases(name: str) -> set[str]:
@@ -832,10 +836,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 153
-    assert sum(documented.values()) == 173
+    assert len(documented) == 145
+    assert sum(documented.values()) == 164
     assert actual == documented
-    assert "153 effect/capability rows\nwith 173 occurrences" in inventory
+    assert "145 effect/capability rows\nwith 164 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,

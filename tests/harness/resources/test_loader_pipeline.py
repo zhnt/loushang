@@ -6,13 +6,9 @@ from pathlib import Path
 import pytest
 
 from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.resources._catalog_input_receipt import (
-    ResourceCatalogInputReceipt,
-)
 from loushang.harness.resources._loader_pipeline import (
     _ResourceDiscoveries,
     _ResourceDiscoveryRequest,
-    _ResourceDiscoveryResult,
 )
 from loushang.harness.resources._loader_types import _SourceDiscovery
 from loushang.harness.resources.loader import (
@@ -67,34 +63,6 @@ def _source_discovery(source_kind: ResourceSourceKind) -> _SourceDiscovery:
             )
         ],
         diagnostics=[DiagnosticDraft(code=name, message=name)],
-    )
-
-
-def _discovery_result(request: _ResourceDiscoveryRequest) -> _ResourceDiscoveryResult:
-    project_root = request.project_resource_root or request.cwd
-    return _ResourceDiscoveryResult(
-        snapshot=ResourceSnapshot(cwd=request.cwd),
-        catalog_input_receipt=ResourceCatalogInputReceipt(
-            cwd=request.cwd,
-            project_resource_root=project_root,
-            project_context_roots=(),
-            package_mounts=request.package_mounts,
-            package_resource_candidates=(),
-            package_diagnostic_codes=(),
-            user_resource_roots=request.user_resource_roots,
-            explicit_user_resource_roots=request.explicit_user_roots,
-            additional_extension_paths=request.additional_extension_paths,
-            additional_skill_paths=request.additional_skill_paths,
-            additional_prompt_template_paths=(request.additional_prompt_template_paths),
-            additional_theme_paths=request.additional_theme_paths,
-            no_extensions=request.no_extensions,
-            no_skills=request.no_skills,
-            no_prompt_templates=request.no_prompt_templates,
-            no_themes=request.no_themes,
-            no_context_files=request.no_context_files,
-            built_in_resource_packages=request.built_in_resource_packages,
-            context_file_names=request.context_file_names,
-        ),
     )
 
 
@@ -162,9 +130,9 @@ def test_resource_loader_passes_one_immutable_discovery_request(
     )
     captured: list[_ResourceDiscoveryRequest] = []
 
-    def discover(request: _ResourceDiscoveryRequest) -> _ResourceDiscoveryResult:
+    def discover(request: _ResourceDiscoveryRequest) -> ResourceSnapshot:
         captured.append(request)
-        return _discovery_result(request)
+        return ResourceSnapshot(cwd=request.cwd)
 
     monkeypatch.setattr(loader_pipeline, "_discover_snapshot", discover)
     loader = ResourceLoader(
@@ -244,12 +212,8 @@ def test_resource_loader_does_not_commit_snapshot_when_revision_changes_during_d
     loader.set_package_mounts((mount,))
     candidate = ResourceSnapshot(cwd=tmp_path / "candidate")
 
-    def discover(request: _ResourceDiscoveryRequest) -> _ResourceDiscoveryResult:
-        result = _discovery_result(request)
-        return _ResourceDiscoveryResult(
-            snapshot=candidate,
-            catalog_input_receipt=result.catalog_input_receipt,
-        )
+    def discover(_request: _ResourceDiscoveryRequest) -> ResourceSnapshot:
+        return candidate
 
     monkeypatch.setattr(loader_pipeline, "_discover_snapshot", discover)
 
@@ -261,7 +225,7 @@ def test_resource_loader_does_not_commit_snapshot_when_revision_changes_during_d
     assert handle.closed is True
 
 
-def test_resource_loader_transfers_one_exact_catalog_input_receipt(
+def test_resource_loader_prepares_exact_catalog_input_receipt(
     tmp_path: Path,
 ) -> None:
     user_root = tmp_path / "user"
@@ -277,8 +241,7 @@ def test_resource_loader_transfers_one_exact_catalog_input_receipt(
         project_resource_mode="legacy",
     )
 
-    loader.discover_resources(nested)
-    receipt = loader._take_initial_resource_catalog_input_receipt()
+    receipt = loader.prepare_catalog_input_receipt(nested)
 
     assert receipt.cwd == nested
     assert receipt.project_resource_root == project_root
@@ -290,8 +253,6 @@ def test_resource_loader_transfers_one_exact_catalog_input_receipt(
     assert receipt.package_roots == ()
     assert receipt.has_temporary_inputs is False
     assert receipt.has_resource_kind_switches is False
-    with pytest.raises(RuntimeError, match="No unclaimed"):
-        loader._take_initial_resource_catalog_input_receipt()
 
 
 def test_catalog_input_preparation_does_not_publish_a_legacy_snapshot(
@@ -316,8 +277,6 @@ def test_catalog_input_preparation_does_not_publish_a_legacy_snapshot(
         match="catalog_projection_not_published",
     ):
         loader.get_resource_bundle()
-    with pytest.raises(RuntimeError, match="No unclaimed"):
-        loader._take_initial_resource_catalog_input_receipt()
 
     with pytest.raises(
         ResourceLoaderCompatibilityError,
@@ -325,8 +284,11 @@ def test_catalog_input_preparation_does_not_publish_a_legacy_snapshot(
     ):
         loader.discover_resources(nested)
     loader.set_workspace_root(project_root)
-    with pytest.raises(RuntimeError, match="No unclaimed"):
-        loader._take_initial_resource_catalog_input_receipt()
+    with pytest.raises(
+        ResourceLoaderCompatibilityError,
+        match="catalog_loader_cannot_enter_legacy_authority",
+    ):
+        loader.discover_resources(nested)
 
 
 def test_resource_loader_authority_selection_is_monotonic(tmp_path: Path) -> None:
@@ -378,7 +340,6 @@ def test_catalog_input_preview_uses_formal_owner_selection_without_claiming_auth
     assert loader._catalog_authority_selected is False
     assert loader._legacy_authority_selected is False
     assert loader._catalog_inputs_pending is False
-    assert loader._initial_resource_catalog_input_receipt is None
     assert loader.get_system_prompt_override() is None
     assert len(preview.input_fingerprint) == 64
     assert loader.prepare_catalog_input_receipt(project) == preview
@@ -481,7 +442,6 @@ def test_catalog_input_preview_discards_package_text_beyond_total_byte_budget(tm
     assert caught.value.reason_code == "resource.preview_byte_budget_exceeded"
     assert loader._catalog_authority_selected is False
     assert loader._legacy_authority_selected is False
-    assert loader._initial_resource_catalog_input_receipt is None
     # On-demand preparation still owns its ordinary path and can read the data.
     assert len(loader.prepare_catalog_input_receipt(tmp_path).package_resource_candidates) == 2
 

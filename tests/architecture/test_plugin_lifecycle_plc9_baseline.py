@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import re
 from collections import Counter
+from functools import cache
 from pathlib import Path
 
 BASELINE = Path(
@@ -906,10 +907,11 @@ def test_plc9_inventory_names_existing_owner_and_peer_source_sites() -> None:
         inventory,
     )
     assert qualified_sites
+    definitions = cache(_qualified_definitions)
     for relative, symbol in qualified_sites:
         path = Path(relative)
         assert path.is_file(), relative
-        assert symbol in _qualified_definitions(path), (relative, symbol)
+        assert symbol in definitions(path), (relative, symbol)
 
 
 def test_plc9_freezes_the_current_management_and_enablement_split() -> None:

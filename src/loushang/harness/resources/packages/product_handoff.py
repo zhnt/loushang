@@ -242,20 +242,16 @@ class PackageProductHandoffFinalizer:
     ) -> (
         tuple[PackageRetentionHandoffRequestV1, PackageRetentionHandoffReceiptV1] | None
     ):
-        receipts = tuple(
-            item.receipt
-            for item in self._journal.records()
-            if item.receipt is not None
-            and item.receipt.request.operation_id == status.operation_id
-        )
+        # The journal validates and projects all receipts from a single load.
+        # execute() compares this observed receipt again before resuming effects.
+        receipts = self._journal._current_receipts_for_operation(status.operation_id)
         if not receipts:
             return None
-        handoff_ids = {item.request.handoff_id for item in receipts}
-        if len(handoff_ids) != 1:
+        if len(receipts) != 1:
             raise self._error(
                 "Package handoff has another owner", "package_product_handoff_stale"
             )
-        latest = receipts[-1]
+        (latest,) = receipts
         handoff_request = latest.request
         publication = handoff_request.admission_request.publication_receipt
         desired = handoff_request.desired_request
@@ -270,7 +266,6 @@ class PackageProductHandoffFinalizer:
             or publication.plugin_id != request.ingress.requested_plugin_id
             or desired.command_id != command_id
             or desired.command_fingerprint != command_fingerprint
-            or self._journal.current(handoff_request.handoff_id) != latest
         ):
             raise self._error(
                 "Package handoff disagrees with route", "package_product_handoff_stale"

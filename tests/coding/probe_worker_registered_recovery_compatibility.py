@@ -22,15 +22,6 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
-from loushang.coding.package import product_worker_activation_state as activation
-from loushang.coding.package import product_worker_cleanup_evidence as cleanup
-from loushang.coding.package import product_worker_crash_c5_settlement as crash
-from loushang.coding.package import (
-    product_worker_registered_c5_settlement as registered_c5,
-)
-from loushang.coding.package import product_worker_registered_payload_repair as repair
-from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_backup_types import _topology_bytes
 from loushang.coding.package.product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
@@ -41,24 +32,35 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_payload import (
-    _STORAGE,
-    CodingWorkerPayloadDebtPlanV1,
-)
-from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerReceiptRecordV1,
-)
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
 )
 from loushang.coding.package.product_worker_supervisor_journal import (
     CodingProductWorkerSupervisorJournal,
 )
+
+from loushang.coding.package import product_worker_activation_state as activation
+from loushang.coding.package import product_worker_cleanup_evidence as cleanup
+from loushang.coding.package import product_worker_crash_c5_settlement as crash
+from loushang.coding.package import (
+    product_worker_registered_c5_settlement as registered_c5,
+)
+from loushang.coding.package import product_worker_registered_payload_repair as repair
+from loushang.coding.package import product_worker_registered_recovery as registered
+from loushang.coding.package.product_worker_payload import (
+    CodingWorkerPayloadDebtPlanV1,
+)
+from loushang.coding.package.product_worker_receipt import (
+    CodingWorkerReceiptRecordV1,
+)
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -664,7 +666,7 @@ def observe(name, base, patch):
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
         root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            _STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
             metadata = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 ATTEMPT,
@@ -675,7 +677,7 @@ def observe(name, base, patch):
                 metadata.st_dev,
                 metadata.st_ino,
             )
-            _STORAGE._write_marker(stage_fd, plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, plan)
             if not is_registered:
                 status = supervisor.status(ATTEMPT)
                 assert status is not None
@@ -685,9 +687,9 @@ def observe(name, base, patch):
                         if case == "intent-hash" and program != "cleanup"
                         else sha256(canonical_json_bytes(status.to_dict())).hexdigest()
                     )
-                    _STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
+                    _CODING_PAYLOAD_STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
                 if case != "live-payload":
-                    _STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
         finally:
             os.close(stage_fd)
             os.close(root_fd)
@@ -708,7 +710,7 @@ def observe(name, base, patch):
             if case == "stage-absent" or program == "registered-verify":
                 sf = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
                 try:
-                    _STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
                 finally:
                     os.close(sf)
         finally:
@@ -743,17 +745,18 @@ def observe(name, base, patch):
             CodingWorkerV2DeletionLedger,
         )
         from loushang.coding.package.product_worker_history_preflight_v2 import (
-            _PRODUCT_HISTORY_CUTOVER,
             CodingWorkerCutoverPreflightError,
         )
         from loushang.coding.package.product_worker_history_prepared_v2 import (
             CodingWorkerPreparedProductCutoverV2,
         )
-        from loushang.coding.package.product_worker_history_retention import (
-            _history_proof_bindings,
-        )
         from loushang.coding.package.product_worker_opt_in import (
             CodingWorkerOptInJournal,
+        )
+
+        from loushang.harness.package_product._linux_worker_history import (
+            _PRODUCT_HISTORY_CUTOVER,
+            _history_proof_bindings,
         )
         from loushang.harness.worker._segmented_history import (
             CodingWorkerSegmentManifestV1,

@@ -5,17 +5,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
-    _open_installed_product,
-    admit_coding_external_worker_wheel,
 )
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
 )
-from loushang.coding.package.product_worker_registered_recovery import (
-    _GATED_RECOVERY,
-    _REGISTERED_RECOVERY,
-)
+from loushang.coding.package.product_worker_payload import _GATED_RECOVERY
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
@@ -24,6 +20,7 @@ from loushang.harness.cli.worker_candidate import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.package_product._linux_worker_recovery import _REGISTERED_RECOVERY
 from loushang.harness.package_product._worker_product_authority import (
     CodingWorkerProductOptInOwner,
 )
@@ -63,8 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         program="loushang-worker-native",
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        admit=admit_coding_external_worker_wheel,
-        open_application=_open_installed_product,
+        product_bootstrap=_FRESH_BOOTSTRAP,
         product_type=PosixLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="platform_unsupported",

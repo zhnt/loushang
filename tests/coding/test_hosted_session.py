@@ -9,6 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from loushang.coding.resume.history import read_coding_resume_snapshot
 
 from loushang.agent import synthetic_model_transport
 from loushang.ai.api_registry import get_default_api_registry
@@ -50,7 +51,6 @@ from loushang.coding.hosted.session import (
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.resume.history import read_coding_resume_snapshot
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.approval import ApprovalRequest
 from loushang.harness.config.agent import SettingsManager
@@ -575,7 +575,7 @@ def test_hosted_resume_lookup_uses_the_existing_canonical_binding(tmp_path: Path
 def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property,
 ) -> None:
-    import loushang.coding.composition.package_catalog as package_catalog_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as hosted_module
     import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
     from loushang.harness.capabilities.component_runtime import (
@@ -659,11 +659,11 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
         ),
     )
     monkeypatch.setattr(
-        package_catalog_module,
-        "_prepare_fenced_capabilities",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module._prepare_fenced_capabilities,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
     monkeypatch.setattr(
@@ -751,11 +751,12 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
 def test_windows_hosted_ordinary_session_enters_fresh_b_product(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.composition.bootstrap as coding_bootstrap
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
+
+    import loushang.coding.composition.bootstrap as coding_bootstrap
+    import loushang.coding.package.product_runtime as product_runtime
 
     lifecycle = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
         tmp_path / "session-state", cwd=tmp_path
@@ -864,14 +865,10 @@ def test_hosted_factory_close_fences_unpublished_writable_candidate(
         else:
             target = type(claimed.opaque_binding)
             name = "prepare_session_publication"
-            selection = factory._construction.runtime_selection
+            selection = factory.runtime_selection
             monkeypatch.setattr(type(selection), "factory_for_session", lambda *a, **kw: None)
-            monkeypatch.setattr(
-                "loushang.coding.hosted.session._CodingResumeBootstrapAdmission.construct_ordinary",
-                lambda manager, acquire_factory, build, **kwargs: build(None),
-            )
 
-            def build(opened):
+            def build(**opened):
                 return SimpleNamespace(
                     agent=SimpleNamespace(model=None),
                     dispose=opened["session_manager"].dispose_runtime_profile,
@@ -1031,11 +1028,11 @@ def test_hosted_fenced_default_refuses_invalid_product_without_legacy_fallback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
-    import loushang.coding.package.product_runtime as product_runtime
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
+
+    import loushang.coding.package.product_runtime as product_runtime
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceError,
     )
@@ -1115,7 +1112,6 @@ def test_hosted_default_preserves_effective_old_settings_without_product_cutover
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_coding_plugin_lifecycle_state_layout,
     )
@@ -1224,7 +1220,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
     monkeypatch: pytest.MonkeyPatch,
     record_property,
 ) -> None:
-    import loushang.coding.composition.package_catalog as package_catalog_module
+    import loushang.coding.composition.product_capability_plugins as product_capability_plugins
     import loushang.coding.hosted.session as module
     import loushang.harness.package_product._plugin_bootstrap as plugin_bootstrap_module
 
@@ -1281,13 +1277,18 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
         timed_sync("agent-session-construction", module.create_agent_session),
     )
     monkeypatch.setattr(
-        package_catalog_module,
-        "_prepare_fenced_capabilities",
+        product_capability_plugins,
+        "prepare_coding_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module._prepare_fenced_capabilities,
+            product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
     )
+
+    def reject_binding(*args, **kwargs):
+        raise RuntimeError("binding construction failed")
+
+    monkeypatch.setattr(CodingRealHostedSessionFactoryV1, "_project_writable", staticmethod(reject_binding))
 
     async def scenario() -> None:
         candidate, claimed, identity, factory = await _construction(tmp_path)
@@ -1304,11 +1305,7 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
             await original_dispose(session)
             phase("dispose-done")
 
-        def reject_binding(*args):
-            raise RuntimeError("binding construction failed")
-
         monkeypatch.setattr(AgentSession, "dispose", failing_dispose)
-        monkeypatch.setattr(module, "CodingRealHostedSessionV1", reject_binding)
         with pytest.raises(RuntimeError, match="temporary cleanup failure"):
             await factory.create_session(
                 binding_key=SessionBindingKeyV1(

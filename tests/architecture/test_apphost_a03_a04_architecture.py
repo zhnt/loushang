@@ -115,7 +115,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "SessionCompatibilityV1",
             "SessionDiscoveryCandidateV1",
             "SessionIdentityV1",
-            "SessionOpenSpecV1",
             "SessionScopeV1",
             # Existing Workspace wire values now projected by the same catalog.
             "WorkspaceInfoV1",
@@ -127,6 +126,11 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             "workspace_preview.WorkspacePreviewEntryV1",
             "workspace_preview.WorkspacePreviewRequestV1",
             "workspace_preview.WorkspacePreviewV1",
+        },
+        APPHOST / "integrations/_canonical_transcript_identity.py": {
+            "SessionIdentityV1",
+            "SessionOpenSpecV1",
+            "SessionScopeV1",
         },
         APPHOST / "integrations/_session_projection.py": {
             "SessionEventKindV1",
@@ -144,6 +148,8 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
     hosted_contract_values = {
         APPHOST / "integrations/_coding_launch.py": {
             "local_record": {"LocalConnectionRecordV1", "LocalRecordScopeV1"},
+        },
+        APPHOST / "integrations/_coding_stdio_launch.py": {
             "protocol": {"SessionScopeV1"},
             "protocol.connection_profile": {"AppConnectionProfileV1"},
         },
@@ -261,12 +267,8 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
             # COD-KD-HG-001: Goal values and shared safe Work projection.
             or consumer == Path('src/loushang/coding/hosted/goal.py')
             or consumer in {
-                Path('src/loushang/coding/hosted/execution_goal.py'),
                 Path('src/loushang/coding/hosted/goal_commands.py'),
-                Path('src/loushang/coding/hosted/goal_recovery.py'),
-                Path('src/loushang/coding/hosted/goal_review.py'),
                 Path('src/loushang/coding/hosted/session_goal.py'),
-                Path('src/loushang/coding/hosted/user_choice.py'),
             }
             or consumer == Path("src/loushang/coding/cli/hosted.py")
             or consumer == Path("src/loushang/coding/cli/hosted_client.py")

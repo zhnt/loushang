@@ -18,8 +18,6 @@ from loushang.coding.package.product_worker_history_read_v2 import (
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
     CodingWorkerReceiptError,
-    read_coding_product_worker_receipt_record,
-    read_coding_product_worker_receipt_records,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -79,8 +77,8 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
     )
     product = _product(tmp_path)
     with pytest.raises(CodingWorkerReceiptError, match="v2_full_history_unavailable"):
-        read_coding_product_worker_receipt_records(product)
-    assert read_coding_product_worker_receipt_records(product, retained_only=True) == ()
+        CodingWorkerProductReceiptOwner._read_receipt_records(product)
+    assert CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True) == ()
     policy = replace(_policy(), product_scope_id="scope")
     decision = SimpleNamespace(
         action="allow", opt_in=object(), decision_digest="a" * 64
@@ -115,12 +113,12 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
     assert second is not None and second.issue_sequence == 3
     assert second.fingerprint != first.fingerprint
     assert not owner.path.exists()
-    records = read_coding_product_worker_receipt_records(product, retained_only=True)
+    records = CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True)
     assert tuple(record.receipt for record in records) == (first, second)
     assert owner.current_witness(second) == second.authority_witness
     assert owner.current_witness(first) != first.authority_witness
     assert (
-        read_coding_product_worker_receipt_record(
+        CodingWorkerProductReceiptOwner._read_retained_receipt(
             product, receipt_fingerprint=first.fingerprint
         )
         == records[0]
@@ -132,7 +130,7 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
 
     product.policy.project_scope_id = "other"
     with pytest.raises(CodingWorkerReceiptError, match="v2_owner_changed"):
-        read_coding_product_worker_receipt_records(product, retained_only=True)
+        CodingWorkerProductReceiptOwner._read_receipt_records(product, retained_only=True)
     product.policy.project_scope_id = "scope"
     (tmp_path / (stem + ".jsonl.lock")).unlink()
     with pytest.raises(CodingWorkerReceiptError, match="lock_missing"):

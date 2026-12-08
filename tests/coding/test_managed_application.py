@@ -313,8 +313,8 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
     from loushang.apphost.integrations.session_control import (
         _ForegroundExecutionPublication,
     )
+    from loushang.apphost.integrations.session_product import _owns_execution_projection
     from loushang.appserver.protocol import SessionScopeV1
-    from loushang.coding.hosted import execution as hosted_execution
 
     async def scenario():
         monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
@@ -326,7 +326,7 @@ def test_execution_projection_rejects_substituted_owner_before_claim(tmp_path, m
         checked = []
 
         def inspect(publication, binding, leased, *, product_label):
-            assert hosted_execution._owns_execution_projection(leased, binding)
+            assert _owns_execution_projection(leased, binding)
             assert not binding.execution_claimed
             original_identity, original_lease = leased._identity, leased._lease
             original_runtime, original_binding = leased._runtime, leased._binding

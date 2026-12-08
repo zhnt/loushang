@@ -400,10 +400,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
             },
             "_session_projection": {"CodingHostedEventProjectionV1", "CodingHostedSnapshotProjectionV1"},
         },
-        "hosted/execution_goal.py": {"session_control": {"_HostedInteractiveGoalExecution"}},
-        "hosted/goal_recovery.py": {
-            "session_control": {"read_interactive_goal_recovery", "unavailable_goal_recovery"},
-        },
         "hosted/method.py": {
             "session_control": {
                 "CodingHostedSessionBindingV1", "MethodInvocation", "MethodPrompt", "_HostedFixedMethodExecution",
@@ -417,10 +413,11 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
                 "validate_foreground_goal_roots",
             },
         },
-        "hosted/_repository_config.py": {"_foreground_launch": {"validate_foreground_goal_deadline"}},
+        "hosted/_repository_config.py": {"_foreground_launch": {
+            "admit_foreground_repository_task", "validate_foreground_goal_deadline",
+        }},
         "hosted/_method_config.py": {"_fixed_method": {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}},
-        "hosted/_goal_work.py": {"session_control": {"_HostedGoalCloseout"}},
-        "hosted/goal_review.py": {"_goal_commands": {"summarize_review"}},
+        "hosted/_goal_work.py": {"session_control": {"_HostedGoalCloseout", "_HostedGoalInvocation"}},
         "hosted/goal.py": {
             "session_control": {"_HostedScopedGoalExecution", "project_private_goal_work"},
             "_foreground_application": {"_bind_hosted_execution_profile"},
@@ -428,10 +425,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         "resume/permission_confirmation.py": {"session_control": {
             "HostedResumeSubjectControl", "HostedResumeSubjectScope",
             "require_current_coding_hosted_resume_subject",
-        }},
-        "resume/subject.py": {"session_control": {
-            "HostedResumeSubjectControl", "HostedResumeSubjectScope",
-            "require_current_coding_hosted_resume_subject", "_require_current_coding_hosted_resume_subject",
         }},
     }
     optional_work = {
@@ -465,7 +458,6 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_session_commands.py'),
         Path('src/loushang/coding/hosted/session_goal.py'),
-        Path('src/loushang/coding/hosted/user_choice.py'),
         # Stage 1A: validate the original managed lease binding key.
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),

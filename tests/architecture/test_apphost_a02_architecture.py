@@ -193,7 +193,6 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path("src/loushang/coding/hosted/method.py"),
     }
     fixed_work_imports = {
-        "execution_goal.py": {execution_work + "._HostedInteractiveGoalExecution"},
         "goal_recovery.py": {
             execution_work + ".read_interactive_goal_recovery",
             execution_work + ".unavailable_goal_recovery",
@@ -204,9 +203,13 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_roots",
         },
         "_repository_config.py": {
+            "loushang.apphost.integrations._foreground_launch.admit_foreground_repository_task",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
         },
-        "_goal_work.py": {execution_work + "._HostedGoalCloseout"},
+        "_goal_work.py": {
+            execution_work + "._HostedGoalCloseout",
+            execution_work + "._HostedGoalInvocation",
+        },
         "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},
         "_method_config.py": {
             "loushang.apphost.integrations._fixed_method._FrozenMethodLoader",
@@ -238,7 +241,6 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/canary.py'),
         Path('src/loushang/coding/hosted/_canary_control.py'),
         Path('src/loushang/coding/hosted/service_adapter.py'),
-        Path('src/loushang/coding/resume/subject.py'),
         Path('src/loushang/coding/resume/permission_confirmation.py'),
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
@@ -251,7 +253,6 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/session.py'),
         Path('src/loushang/coding/hosted/_session_commands.py'),
         Path('src/loushang/coding/hosted/session_goal.py'),
-        Path('src/loushang/coding/hosted/user_choice.py'),
         # Stage 1A: validate the original managed lease binding key.
         Path('src/loushang/coding/hosted/execution.py'),
         Path("src/loushang/coding/cli/hosted.py"),

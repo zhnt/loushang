@@ -18,8 +18,13 @@ from loushang.harness.resources.packages.catalog import (
     summarize_profiled_package_resources,
 )
 from loushang.harness.resources.packages.materializer import (
-    PackageMaterializer,
-    PackageSourcePolicy,
+    PackageMaterializer as PackageMaterializer,
+)
+from loushang.harness.resources.packages.materializer import (
+    PackageSourcePolicy as PackageSourcePolicy,
+)
+from loushang.harness.resources.packages.materializer import (
+    ProfiledPackageMaterializer,
 )
 from loushang.harness.resources.packages.projection import (
     collect_projected_package_entries,
@@ -60,36 +65,18 @@ class CodingResourceLoader(ProfiledResourceLoader):
         super().__init__(*args, profile=CODING_RESOURCE_PROFILE, **kwargs)
 
 
-class CodingPackageMaterializer(PackageMaterializer):
-    """Harness package materializer with Coding's package-security policy."""
+class CodingPackageMaterializer(ProfiledPackageMaterializer):
+    """Package materializer bound to Coding's first-party Plugin sources."""
 
-    def __init__(
-        self,
-        *,
-        security_policy: PackageSourcePolicy | None = None,
-        **kwargs: Any,
-    ) -> None:
-        if security_policy is None:
-            from loushang.harness.resources.packages.security import (
-                PackageSecurityPolicy,
-            )
-
-            security_policy = PackageSecurityPolicy()
-        kwargs.setdefault(
-            "co_distributed_dependency_grant_resolver",
-            CoDistributedPluginDependencyGrantResolver(
-                coding_lsp_source=coding_lsp_default_plugin_root(),
-                coding_arch_source=coding_arch_default_plugin_root(),
-            ),
+    _default_dependency_grants = staticmethod(
+        lambda: CoDistributedPluginDependencyGrantResolver(
+            coding_lsp_source=coding_lsp_default_plugin_root(),
+            coding_arch_source=coding_arch_default_plugin_root(),
         )
-        kwargs.setdefault(
-            "installed_distribution_evidence_resolver",
-            coding_plugin_distribution_evidence_resolver(),
-        )
-        super().__init__(
-            security_policy=security_policy,
-            **kwargs,
-        )
+    )
+    _default_distribution_evidence = staticmethod(
+        lambda: coding_plugin_distribution_evidence_resolver()
+    )
 
 
 def summarize_coding_package_root(

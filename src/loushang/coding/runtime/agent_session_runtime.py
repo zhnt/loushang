@@ -15,21 +15,18 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.resume._cleanup import (
     CodingResumeContinuationCleanupFailure as CodingResumeContinuationCleanupFailure,
 )
-from loushang.coding.resume._cleanup import (
-    retain_resume_cleanup_failure as retain_resume_cleanup_failure,
-)
-from loushang.coding.resume.history import (
+from loushang.coding.session import AgentSession
+from loushang.coding.session.manager import SessionManager
+from loushang.foundation.json import JSONValue
+from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.session import AgentProductSessionRuntime
+from loushang.harness.session._coding_resume_history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHistoryPreview,
     CodingResumeRecentPage,
     read_coding_resume_recent_page,
     read_coding_resume_snapshot,
 )
-from loushang.coding.session import AgentSession
-from loushang.coding.session.manager import SessionManager
-from loushang.foundation.json import JSONValue
-from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
     _ConfiguredResumeHistory,
     _ConfiguredSessionResumePlanning,
@@ -206,15 +203,7 @@ class AgentSessionRuntime(
         return await self._prepare_application_resume(
             session_file, plan=plan, require_current_admission=require_current_admission,
             recovery_required=CodingResumeRecoveryRequired,
-            transition_type=SessionLifecycleTransition,
-            prepare=lambda manager_type, selection, admit: prepare_coding_resume_continuation(
-                **{
-                    **options,
-                    "manager_type": manager_type,
-                    "product_owner_selection": cast(CodingFencedProductApplicationSelection, selection),
-                    "require_current_admission": admit,
-                }
-            ),
+            prepare=prepare_coding_resume_continuation, preparation_options=options,
             session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
             deliver=partial(CodingRuntimePreparedResume, self),
@@ -227,25 +216,6 @@ class AgentSessionRuntime(
         )
 
         return CodingResumeRecoveryRequired(reason_code)
-
-    async def preview_resume_history(
-        self, session_id: str | Path, *,
-        max_bytes: int = MAX_CODING_RESUME_HISTORY_BYTES,
-        selected_leaf_id: str | None = None,
-    ) -> CodingResumeHistoryPreview:
-        return await super().preview_resume_history(
-            session_id, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
-        )
-
-    async def preview_resume_startup(
-        self, session_id: str | Path,
-    ) -> CodingResumeHistoryPreview | CodingResumeRecentPage:
-        return await super().preview_resume_startup(session_id)
-
-    async def preview_resume_recent_page(
-        self, session_id: str | Path, *, segment_bytes: int = 64 * 1024,
-    ) -> CodingResumeRecentPage:
-        return await super().preview_resume_recent_page(session_id, segment_bytes=segment_bytes)
 
     async def dispose_session_runtime(
         self,

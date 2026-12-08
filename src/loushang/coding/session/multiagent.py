@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import Message
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.resources.tool_pack import coding_platform_tool_names
@@ -17,17 +16,13 @@ from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentPr
 from loushang.harness.multiagent import (
     AgentTypeRegistry,
     AgentTypeSpec,
-    ForkedHistory,
-    SubagentContextPlan,
     WorkspaceLeasePort,
 )
 from loushang.harness.sandbox.authorization import workspace_execution_profile
 from loushang.harness.session import BootstrapServices
 from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
-    SessionSubagentBinding,
     SessionSubagentFactory,
-    SessionSubagentRequest,
     bind_agent_session_multiagent,
 )
 from loushang.harness.session.subagent import (
@@ -260,26 +255,7 @@ def coding_multiagent_system_prompt(
     )
 
 
-def coding_recipe_context_plan(
-    *,
-    agent_type: str,
-    model: str | None,
-    agent_types: AgentTypeRegistry,
-) -> SubagentContextPlan[Message]:
-    """Build a fresh, read-only Coding context for one recipe role."""
-
-    spec = agent_types.resolve(agent_type)
-    if spec is None:
-        raise ValueError(f"Coding recipe agent type is not admitted: {agent_type}")
-    return SubagentContextPlan(
-        system_prompt=coding_agent_type_system_prompt(agent_type),
-        model=model,
-        history=ForkedHistory.empty(),
-        allowed_tools=spec.allowed_tools,
-    )
-
-
-class CodingSubagentFactory(SessionSubagentFactory):
+class CodingSubagentFactory(AgentSessionSubagentFactory):
     """Create non-persistent Coding child sessions behind the shared driver seam."""
 
     def __init__(
@@ -297,25 +273,24 @@ class CodingSubagentFactory(SessionSubagentFactory):
         host_environment: HostEnvironment | None = None,
         selected_exact_tool_names: tuple[str, ...],
     ) -> None:
-        self._children = AgentSessionSubagentFactory.from_product(
+        resolved_cwd, build = self._prepare_product_builder(
             cwd=cwd, session_dir=session_dir, registry=tool_registry, runtime_builder=runtime_builder,
             default_model=default_model, default_model_provider=default_model_provider,
-            services=services, approval_resolver=approval_resolver,
-            workspace_leases=workspace_leases, host_environment=host_environment,
-            detect_host=lambda: LocalHostEnvironmentProbe().detect(), product_label="Coding",
+            services=services, host_environment=host_environment,
+            product_label="Coding",
             exact_owner_tools=CODING_EXACT_OWNER_TOOL_NAMES, selected_exact_tools=selected_exact_tool_names,
             writable_roles=frozenset(
                 {"implementation_worker", "shared_implementation_worker", "test_runner"}
             ),
             workspace_ceiling=lambda path, writable: workspace_execution_profile(path, writable=writable),
             role_prompt=coding_agent_type_system_prompt,
+        )
+        super().__init__(
+            cwd=resolved_cwd, runtime_builder=build,
+            approval_resolver=approval_resolver, workspace_leases=workspace_leases,
             missing_response="Coding child produced no assistant response.",
             completed_response="Coding child completed.",
         )
-
-    async def create(self, request: SessionSubagentRequest) -> SessionSubagentBinding:
-        return await self._children.create(request)
-
 
 def install_coding_multiagent_session(
     session: AgentSession,
@@ -353,7 +328,6 @@ __all__ = [
     "CodingSubagentFactory",
     "coding_agent_type_system_prompt",
     "coding_multiagent_system_prompt",
-    "coding_recipe_context_plan",
     "coding_read_only_agent_types",
     "install_coding_multiagent_session",
 ]

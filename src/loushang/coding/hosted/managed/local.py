@@ -20,9 +20,6 @@ from loushang.apphost.integrations._coding_launch import (
 from loushang.apphost.integrations._coding_launch import (
     create_coding_managed_local_launch as create_coding_managed_local_launch,
 )
-from loushang.apphost.local_application import (
-    _LocalLaunchFacts,
-)
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.appserver.local_record import (
     LocalConnectionRecordV1 as LocalConnectionRecordV1,
@@ -42,6 +39,9 @@ from loushang.harness.tools.core import ToolDefinition
 class CodingManagedLocalCommandV1(CodingLocalCommandV1):
     """Select only the managed attempt; inherit the original lifetime intact."""
 
+    _launch_type = CodingManagedLocalLaunchV1
+    _invalid_launch = "managed local command requires exact admitted launch facts"
+
     def __init__(self, launch: CodingManagedLocalLaunchV1, *, model: Model | ModelSelection | None = None,
                  stream_fn: StreamFn | None = None, tools: list[ToolDefinition] | None = None,
                  startup_timeout: float = 30.0, settlement_timeout: float = 30.0,
@@ -55,10 +55,6 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
                          package_product_runtime_factory_for_session=(
                              package_product_runtime_factory_for_session
                          ))
-
-    def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
-        if type(launch) is not CodingManagedLocalLaunchV1:
-            raise TypeError("managed local command requires exact admitted launch facts")
 
     _uses_managed_launch = True
 

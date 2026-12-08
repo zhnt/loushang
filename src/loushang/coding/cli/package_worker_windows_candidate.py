@@ -5,10 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loushang.coding.package.product_runtime import (
-    _open_installed_product,
-    admit_coding_external_worker_wheel,
+    _FRESH_BOOTSTRAP,
 )
-from loushang.coding.package.product_worker_windows_crash_recovery import _RECOVER_CRASH
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
@@ -19,6 +17,7 @@ from loushang.harness.package_product._coding_package_layout import (
 )
 from loushang.harness.package_product._coding_windows_worker_retirement import (
     _NORMAL_STAGE_RETIREMENT,
+    _RECOVER_CRASH,
 )
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,
@@ -57,8 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         program="loushang-worker-windows-candidate",
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        admit=admit_coding_external_worker_wheel,
-        open_application=_open_installed_product,
+        product_bootstrap=_FRESH_BOOTSTRAP,
         product_type=WindowsLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",

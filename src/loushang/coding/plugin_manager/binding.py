@@ -17,6 +17,7 @@ from loushang.harness.cli.plugin_management import (
 )
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
+    matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._coding_plugin_enablement import (
@@ -65,6 +66,7 @@ class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
 
 CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
+    matches_layout=matches_coding_workspace_layout,
     make_source=lambda layout, workspace, settings: CodingConfiguredPluginSourceProjection(
         settings_manager=settings, scope_id=layout.scope_id, workspace_root=workspace,
     ),

@@ -4,7 +4,6 @@ from pathlib import Path
 
 G10_PRODUCT_SLICE = frozenset(
     {
-        'hosted/_canary_child.py',
         'hosted/_canary_control.py',
         'hosted/canary.py',
         "cli/apphost.py",
@@ -18,8 +17,6 @@ G14_PRODUCT_SLICE = frozenset(
 )
 GOAL_PRODUCT_LIMITS = {
     'hosted/session_goal.py': 265, 'hosted/goal_commands.py': 195,
-    'hosted/goal_review.py': 60, 'hosted/goal_recovery.py': 120,
-    'hosted/execution_goal.py': 125,
 }
 G16_PRODUCT_SLICE = frozenset({'hosted/bootstrap.py', 'hosted/local.py', "cli/mux.py"})
 G17_PRODUCT_SLICE = frozenset({"cli/hosted_client.py"})

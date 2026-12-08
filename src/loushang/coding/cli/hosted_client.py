@@ -5,11 +5,10 @@ from __future__ import annotations
 import os as os
 import time
 from collections.abc import Callable, Sequence
-from functools import partial
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
-    from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
     from loushang.apphost.integrations._foreground_client_control import (
         _ShellFactory,
         _TerminalRunner,
@@ -43,12 +42,10 @@ class CodingHostedTuiCommandV1:
             [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
         ]:
             # Keep terminal presentation admission after construction of the process owner.
-            from loushang.harnesstui.mux.shell import bind_foreground_mux_shell
+            from loushang.harnesstui.mux.launch import bind_foreground_mux_presentation
 
-            return partial(
-                bind_foreground_mux_shell, product_id="coding",
-                read_scopes=lambda: tuple((scope.scope, scope.fingerprint) for scope in launch.scopes),
-                read_execution=lambda: owner.execution_client,
+            return bind_foreground_mux_presentation(
+                owner, product_id="coding", read_launch_scopes=lambda: launch.scopes,
             )
 
         self._control = _ForegroundClientControl.for_launch(
@@ -92,9 +89,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     def load_launch() -> type[CodingHostedLaunchV1]:
-        from loushang.apphost.integrations._coding_launch import CodingHostedLaunchV1
+        from loushang.apphost.integrations import _coding_stdio_launch
 
-        return CodingHostedLaunchV1
+        return _coding_stdio_launch.CodingHostedLaunchV1
 
     return run_foreground_terminal_entry(
         argv, program="loushang-hosted-tui",

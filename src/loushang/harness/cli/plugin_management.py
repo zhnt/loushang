@@ -19,6 +19,7 @@ from typing import (
     Literal,
     ParamSpec,
     Protocol,
+    Self,
     TypeGuard,
     TypeVar,
     cast,
@@ -303,11 +304,17 @@ class _LegacyCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
 
+_ReadClientT = TypeVar("_ReadClientT", bound="WorkspacePluginManagementReadClient")
+_CommandClientT = TypeVar("_CommandClientT", bound=_PluginDesiredCommandClient)
+_MANAGEMENT_DIRECTORY_UNAVAILABLE = "Plugin management workspace is unavailable"
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     """Bind the existing read or command route to one observed workspace."""
 
     resolve_layout: Callable[[Path], _WorkspaceLayoutT]
+    matches_layout: Callable[[Path, _WorkspaceLayoutT], bool]
     make_source: Callable[[_WorkspaceLayoutT, Path, object | None], PluginSourceProjectionSourcePort]
     make_profile: Callable[[_WorkspaceLayoutT], PluginManagementCliProfile]
     fenced_product_exists: Callable[[_WorkspaceLayoutT], bool]
@@ -323,6 +330,35 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], _LegacyCompatibilityWriter | None]
     workspace_changed: Callable[[], Exception]
     repair_not_fenced: str
+
+    def open_read_client(
+        self,
+        workspace: str | Path,
+        *,
+        expected_workspace_identity: tuple[int, int] | None,
+        make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _ReadClientT],
+        changed: Callable[[], Exception],
+    ) -> _ReadClientT:
+        root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+        identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+        if expected_workspace_identity is not None and identity != expected_workspace_identity:
+            raise changed()
+        client = make_client(root, self.resolve_layout(root), identity)
+        client.assert_workspace_current()
+        return client
+
+    def open_command_client(
+        self,
+        workspace: str | Path,
+        *,
+        require_fenced: Callable[[_WorkspaceLayoutT], None],
+        make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _CommandClientT],
+    ) -> _CommandClientT:
+        root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+        layout = self.resolve_layout(root)
+        require_fenced(layout)
+        identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+        return make_client(root, layout, identity)
 
     def bind(
         self,
@@ -461,13 +497,10 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
     """Open the Product ports under the client's original workspace guard."""
 
     __slots__ = ()
-    _matches_layout: Callable[[Path, _WorkspaceScopeT], bool]
-    _bind_fenced_owner: Callable[
-        [_WorkspaceScopeT, Callable[[], None]], _FencedManagementOwner
-    ]
+    _management_cli: WorkspacePluginManagementCli[_WorkspaceScopeT]
 
     def _workspace_matches_layout(self) -> bool:
-        return self._matches_layout(self.workspace, self.layout)
+        return self._management_cli.matches_layout(self.workspace, self.layout)
 
     def _admit_fenced_management_ports(self) -> None:
         """Apply any extra route-specific admission before opening the ports."""
@@ -477,7 +510,7 @@ class _WorkspacePluginManagementClient(_BoundWorkspaceProductDirectory[_Workspac
         require_current = self._assert_workspace_identity
         with WorkspaceOperationGuard(require_current):
             self._admit_fenced_management_ports()
-            yield self._bind_fenced_owner(self.layout, require_current).bind_ports()
+            yield self._management_cli.bind_fenced_owner(self.layout, require_current).bind_ports()
 
 
 class _WorkspacePreviewOwner(Protocol):
@@ -497,6 +530,21 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     _product_id: ClassVar[str]
     _product_label: ClassVar[str]
 
+    if TYPE_CHECKING:
+        def __init__(
+            self, workspace: Path, layout: _WorkspaceScopeT, workspace_identity: tuple[int, int],
+        ) -> None: ...
+
+    @classmethod
+    def _open_workspace(
+        cls, workspace: str | Path, *, expected_workspace_identity: tuple[int, int] | None,
+    ) -> Self:
+        """Bind the read projection to the observed workspace before resolving its layout."""
+        return cls._management_cli.open_read_client(
+            workspace, expected_workspace_identity=expected_workspace_identity,
+            make_client=cls, changed=cls._workspace_change_error,
+        )
+
     def __post_init__(self) -> None:
         if not self._workspace_matches_layout() or not is_workspace_directory_identity(
             self.workspace_identity
@@ -515,7 +563,6 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
     def scope_id(self) -> str:
         return self.layout.scope_id
 
-    _management_cli: WorkspacePluginManagementCli[_WorkspaceScopeT]
     _make_preview_query: Callable[
         [Path, _WorkspaceScopeT, Callable[[], None]], _WorkspacePreviewOwner,
     ]
@@ -614,9 +661,19 @@ class WorkspacePluginManagementCommandClient(
     _installation_scope = "workspace"
     _actor_profiles: ClassVar[Mapping[str, tuple[str, str]]]
 
-    @staticmethod
-    def _fence_exists(layout: _WorkspaceScopeT) -> bool:
-        raise NotImplementedError
+    if TYPE_CHECKING:
+        def __init__(
+            self, workspace: Path, layout: _WorkspaceScopeT, workspace_identity: tuple[int, int],
+            *, owner_profile: str,
+        ) -> None: ...
+
+    @classmethod
+    def _open_workspace(cls, workspace: str | Path, *, owner_profile: str) -> Self:
+        """Bind one admitted actor profile to the fenced Product command owner."""
+        return cls._management_cli.open_command_client(
+            workspace, require_fenced=cls._require_fenced,
+            make_client=partial(cls, owner_profile=owner_profile),
+        )
 
     @classmethod
     def _unfenced_error(cls) -> Exception:
@@ -636,7 +693,7 @@ class WorkspacePluginManagementCommandClient(
 
     @classmethod
     def _require_fenced(cls, layout: _WorkspaceScopeT) -> None:
-        if not cls._fence_exists(layout):
+        if not cls._management_cli.fenced_product_exists(layout):
             raise cls._unfenced_error()
 
     def _admit_fenced_management_ports(self) -> None:
@@ -655,42 +712,6 @@ class WorkspacePluginManagementCommandClient(
             actor_id=actor_id,
             policy_revision=policy_revision,
         )
-
-
-_ReadClientT = TypeVar("_ReadClientT", bound=WorkspacePluginManagementReadClient)
-_CommandClientT = TypeVar("_CommandClientT", bound=_PluginDesiredCommandClient)
-_MANAGEMENT_DIRECTORY_UNAVAILABLE = "Plugin management workspace is unavailable"
-
-
-def open_workspace_plugin_management_read_client(
-    workspace: str | Path,
-    *,
-    expected_workspace_identity: tuple[int, int] | None,
-    resolve_layout: Callable[[Path], _WorkspaceLayoutT],
-    make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _ReadClientT],
-    changed: Callable[[], Exception],
-) -> _ReadClientT:
-    root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
-    identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
-    if expected_workspace_identity is not None and identity != expected_workspace_identity:
-        raise changed()
-    client = make_client(root, resolve_layout(root), identity)
-    client.assert_workspace_current()
-    return client
-
-
-def open_workspace_plugin_management_command_client(
-    workspace: str | Path,
-    *,
-    resolve_layout: Callable[[Path], _WorkspaceLayoutT],
-    require_fenced: Callable[[_WorkspaceLayoutT], None],
-    make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _CommandClientT],
-) -> _CommandClientT:
-    root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
-    layout = resolve_layout(root)
-    require_fenced(layout)
-    identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
-    return make_client(root, layout, identity)
 
 
 _SAFE_CODE = re.compile(r"[a-z0-9_]{1,96}\Z")
