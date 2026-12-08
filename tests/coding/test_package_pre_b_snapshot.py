@@ -27,7 +27,6 @@ from loushang.coding.package.pre_b_snapshot import (
 )
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
-    bootstrap_coding_builtin_product_plugins,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
@@ -944,12 +943,14 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
         windows_candidate=False,
     )
     assert retry.attempt.result.disposition == "fenced"
-    assert not bootstrap_coding_builtin_product_plugins(
+    assert not _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
+        windows_candidate=False,
+        require_current_admission=None,
     )
 
     manager = asyncio.run(
@@ -1195,10 +1196,12 @@ def test_fenced_product_routes_package_entrances_and_preserves_operator_disable(
     finally:
         owner.close()
     with pytest.raises(RuntimeError, match="superseded"):
-        bootstrap_coding_builtin_product_plugins(
+        _FRESH_BOOTSTRAP.install(
             lifecycle,
             settings,
             workspace=workspace,
             runtime_version="2.0.0",
             runtime_protocol_epoch=2,
+            windows_candidate=False,
+            require_current_admission=None,
         )

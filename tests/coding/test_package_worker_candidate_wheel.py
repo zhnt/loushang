@@ -70,8 +70,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
-    admit_coding_external_data_wheel,
-    admit_coding_external_worker_wheel,
+    _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.product_worker_activation_state import (
@@ -1246,19 +1245,19 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         owner_id=_OWNER,
         native_platform="linux-x86_64",
     )
-    record = admit_coding_external_worker_wheel(
-        lifecycle, source=source, admission=admission
+    record = _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle, source=source, admission=admission
     )
     assert record.artifact_digest == sha256(payload).hexdigest()
     assert (
-        admit_coding_external_worker_wheel(
-            lifecycle, source=source, admission=admission
+        _SOURCE_CATALOGS.capture_worker(
+            lifecycle=lifecycle, source=source, admission=admission
         )
         == record
     )
     with pytest.raises(CodingExternalWorkerWheelError):
-        admit_coding_external_worker_wheel(
-            lifecycle,
+        _SOURCE_CATALOGS.capture_worker(
+            lifecycle=lifecycle,
             source=source,
             admission=replace(admission, owner_id="coding.other"),
         )
@@ -1314,7 +1313,9 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
     if native_mode == "installed-protocol":
         data_source = tmp_path / "reviewpack-1-py3-none-any.whl"
         data_source.write_bytes(_data_wheel(skill_name="worker-extra"))
-        admit_coding_external_data_wheel(lifecycle, source=data_source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            data_source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
     explicit = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
@@ -6073,13 +6074,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         finally:
             assert libc.prctl(36, prior_subreaper.value, 0, 0, 0) == 0
     with pytest.raises(CodingExternalWorkerWheelError):
-        admit_coding_external_worker_wheel(
-            lifecycle, source=source, admission=admission
+        _SOURCE_CATALOGS.capture_worker(
+            lifecycle=lifecycle, source=source, admission=admission
         )
     dependent_source = tmp_path / f"{_PLUGIN}-2-{_TAG}.whl"
     dependent_source.write_bytes(_worker_wheel(shape="dependency", version="2"))
-    dependent_record = admit_coding_external_worker_wheel(
-        lifecycle, source=dependent_source, admission=admission
+    dependent_record = _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle, source=dependent_source, admission=admission
     )
     dependent_owner = open_coding_fenced_product_application_owner(
         lifecycle,

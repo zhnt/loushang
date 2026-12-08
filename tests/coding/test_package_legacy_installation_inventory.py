@@ -69,7 +69,6 @@ from loushang.coding.package.product_preview import (
 )
 from loushang.coding.package.product_runtime import (
     _SOURCE_CATALOGS,
-    admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
@@ -1909,7 +1908,9 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                     ),
                 )
             )
-            admit_coding_external_data_wheel(lifecycle, source=ordinary_source)
+            _SOURCE_CATALOGS.capture_inert_posix(
+                ordinary_source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+            )
             mixed_owner = open_coding_fenced_product_application_owner(
                 lifecycle,
                 workspace=workspace,

@@ -46,8 +46,8 @@ from loushang.coding.package.product_preview import (
 )
 from loushang.coding.package.product_repair import open_coding_package_repair_client
 from loushang.coding.package.product_runtime import (
+    _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
-    admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.binding import (
@@ -597,8 +597,12 @@ def test_external_data_wheel_capture_reopens_exact_product_binding(
     body = b"wheel bytes are still untrusted at Source authorization"
     source.write_bytes(body)
 
-    record = admit_coding_external_data_wheel(lifecycle, source=source)
-    assert admit_coding_external_data_wheel(lifecycle, source=source) == record
+    record = _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
+    assert _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    ) == record
     assert record.original_source == str(source)
     assert record.artifact_digest == sha256(body).hexdigest()
 
@@ -874,7 +878,9 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             requires_dist=with_dependency,
         )
     )
-    admit_coding_external_data_wheel(layout, source=source)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        source, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     operation_id = "operation:real-cross-runtime-rebind"
 
     def selected_product(product):
@@ -3390,11 +3396,15 @@ def test_external_data_wheel_refuses_symlink_and_oversize_before_capture(
     real.write_bytes(b"bytes")
     source.symlink_to(real)
     with pytest.raises(CodingExternalDataWheelError, match="Source changed"):
-        admit_coding_external_data_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
     source.unlink()
     source.write_bytes(b"x" * (2 * 1024 * 1024 + 1))
     with pytest.raises(CodingExternalDataWheelError, match="exceeds budget"):
-        admit_coding_external_data_wheel(lifecycle, source=source)
+        _SOURCE_CATALOGS.capture_inert_posix(
+            source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source")
@@ -3445,7 +3455,9 @@ def test_external_data_wheel_product_admits_skill_and_rejects_unsupported_shape(
             raise OSError("injected quarantine removal failure")
 
         monkeypatch.setattr(VerifiedWheelCandidate, "cleanup", fail_cleanup)
-    admit_coding_external_data_wheel(lifecycle, source=source)
+    _SOURCE_CATALOGS.capture_inert_posix(
+        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
@@ -5508,7 +5520,9 @@ def test_external_update_recovers_interrupted_retention_handoff(
         ), stderr.getvalue()
     replacement = tmp_path / "reviewpack-2-py3-none-any.whl"
     replacement.write_bytes(_data_wheel(version="2"))
-    captured = admit_coding_external_data_wheel(layout, source=replacement)
+    captured = _SOURCE_CATALOGS.capture_inert_posix(
+        replacement, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     operation_id = "test:interrupted-external-update"
     original_settle = PackageProductRetentionSettlementOwner.settle
     interrupted = False
@@ -5753,7 +5767,9 @@ def test_stale_interrupted_update_cannot_replace_newer_selection(
     for release in ("1", "2", "3"):
         source = tmp_path / f"reviewpack-{release}-py3-none-any.whl"
         source.write_bytes(_data_wheel(version=release))
-        sources[release] = admit_coding_external_data_wheel(layout, source=source)
+        sources[release] = _SOURCE_CATALOGS.capture_inert_posix(
+            source, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+        )
     owner = open_coding_fenced_product_application_owner(
         layout,
         workspace=workspace,
@@ -8123,7 +8139,9 @@ def test_interrupted_a_update_cannot_overwrite_b_disable(
     replacement = _p2_wheel_source(
         tmp_path, plugin_id="reviewpack", skill_name="review", version_id="2"
     )
-    source_record = admit_coding_external_data_wheel(layout, source=replacement)
+    source_record = _SOURCE_CATALOGS.capture_inert_posix(
+        replacement, layout, catalog=_SOURCE_CATALOGS.data.for_roots,
+    )
     owner = open_coding_fenced_product_application_owner(
         layout,
         workspace=workspace,

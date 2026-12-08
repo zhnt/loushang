@@ -131,9 +131,8 @@ from loushang.coding.package.private_data_windows_restore_preview import (
 )
 from loushang.coding.package.product_runtime import (
     _APPLICATION_OPENING,
+    _SOURCE_CATALOGS,
     CodingFencedProductApplicationSelection,
-    admit_coding_external_worker_wheel,
-    bootstrap_coding_builtin_product_plugins,
     open_coding_fenced_product_application_owner,
     open_coding_package_product_state,
 )
@@ -4535,13 +4534,14 @@ def _exercise_windows_worker_wheel_transaction(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -4649,11 +4649,11 @@ def _exercise_windows_worker_wheel_transaction(
                 side_effect=RuntimeError("injected receipt publish interruption"),
             ):
                 with pytest.raises(RuntimeError, match="publish interruption"):
-                    admit_coding_external_worker_wheel(
-                        lifecycle, source=source, admission=windows_admission
+                    _SOURCE_CATALOGS.capture_worker(
+                        lifecycle=lifecycle, source=source, admission=windows_admission
                     )
-        record = admit_coding_external_worker_wheel(
-            lifecycle, source=source, admission=windows_admission
+        record = _SOURCE_CATALOGS.capture_worker(
+            lifecycle=lifecycle, source=source, admission=windows_admission
         )
         assert record.artifact_digest == sha256(payload).hexdigest()
         if (
@@ -4682,14 +4682,14 @@ def _exercise_windows_worker_wheel_transaction(
                     == 0
                 )
         assert (
-            admit_coding_external_worker_wheel(
-                lifecycle, source=source, admission=windows_admission
+            _SOURCE_CATALOGS.capture_worker(
+                lifecycle=lifecycle, source=source, admission=windows_admission
             )
             == record
         )
         with pytest.raises(CodingExternalWorkerWheelError):
-            admit_coding_external_worker_wheel(
-                lifecycle,
+            _SOURCE_CATALOGS.capture_worker(
+                lifecycle=lifecycle,
                 source=source,
                 admission=replace(windows_admission, owner_id="coding.other"),
             )
@@ -7901,13 +7901,14 @@ def test_windows_coding_first_b_installs_and_selects_builtin_product_wheel(
     assert not (
         resolve_coding_package_epoch_layout(lifecycle).control_root / "product-state"
     ).exists()
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -7978,13 +7979,14 @@ def test_windows_coding_product_gc_reclaims_only_removed_builtin_root(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -8145,8 +8147,8 @@ def test_windows_worker_update_gc_keeps_selected_revision(
     assert author_result["sha256"] == sha256(source.read_bytes()).hexdigest()
     assert author_result["productAdmission"] == "not_checked"
     assert author_result["productUse"] == "not_checked"
-    updated_record = admit_coding_external_worker_wheel(
-        lifecycle,
+    updated_record = _SOURCE_CATALOGS.capture_worker(
+        lifecycle=lifecycle,
         source=source,
         admission=PackageProductLocalWorkerAdmissionV1(
             contribution_id="query-provider",
@@ -8634,13 +8636,14 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     with (
         patch(
@@ -8686,13 +8689,14 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
         minimum_runtime_protocol_epoch=2,
     )
     assert cutover.attempt.result.disposition == "fenced"
-    assert bootstrap_coding_builtin_product_plugins(
+    assert _FRESH_BOOTSTRAP.install(
         lifecycle,
         settings,
         workspace=workspace,
         runtime_version="2.0.0",
         runtime_protocol_epoch=2,
         windows_candidate=True,
+        require_current_admission=None,
     )
     owner = open_coding_fenced_product_application_owner(
         lifecycle,

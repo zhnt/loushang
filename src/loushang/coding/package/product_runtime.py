@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json as json
 import os as os
-from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import version as version
@@ -55,12 +54,6 @@ from loushang.harness.package_product._coding_wheel_sources import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
-    CodingExternalDataWheelBindingV1,
-    CodingExternalDependencyWheelBindingV1,
-    CodingExternalWorkerWheelBindingV1,
-    bind_coding_fenced_source_catalogs,
-)
-from loushang.harness.package_product._coding_wheel_sources import (
     CodingExternalDataWheelCatalog as CodingExternalDataWheelCatalog,
 )
 from loushang.harness.package_product._coding_wheel_sources import (
@@ -74,6 +67,9 @@ from loushang.harness.package_product._coding_wheel_sources import (
 )
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingWindowsExternalWorkerWheelCatalog as CodingWindowsExternalWorkerWheelCatalog,
+)
+from loushang.harness.package_product._coding_wheel_sources import (
+    bind_coding_fenced_source_catalogs,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
@@ -91,9 +87,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWorkerAdmissionV1,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
@@ -209,65 +202,6 @@ class CodingProductWorkspaceWitnessV1(ProductWorkspaceWitness):
     _product_label = "Coding"
 
 
-def admit_coding_external_data_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-) -> CodingExternalDataWheelBindingV1:
-    """Capture one local data Wheel under the current fenced Product Source root."""
-
-    return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=_SOURCE_CATALOGS.data.for_roots,
-    )
-
-
-def admit_coding_external_dependency_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-) -> CodingExternalDependencyWheelBindingV1:
-    """Pin inert dependency bytes; no Coding Plugin profile may use them yet."""
-
-    return _SOURCE_CATALOGS.capture_inert_posix(
-        source, lifecycle, catalog=_SOURCE_CATALOGS.dependency.for_roots,
-    )
-
-
-def admit_coding_external_worker_wheel(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    source: Path,
-    admission: PackageProductLocalWorkerAdmissionV1,
-) -> CodingExternalWorkerWheelBindingV1:
-    """Capture one inert Worker candidate; the normal Session route stays dark."""
-
-    return _SOURCE_CATALOGS.capture_worker(source, lifecycle, admission=admission)
-
-
-def bootstrap_coding_builtin_product_plugins(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    windows_candidate: bool = False,
-    require_current_admission: Callable[[], None] | None = None,
-) -> bool:
-    """Install and enable unseen first-party Plugins through the fenced Product.
-
-    Only a disabled selection committed by this exact bootstrap installation
-    may finish an interrupted enable. A later operator disable or remove is
-    never converted back into a default install.
-    """
-
-    return _FRESH_BOOTSTRAP.install(
-        lifecycle, settings_manager, workspace=workspace, runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
-
-
 _APPLICATION_OPENING = bind_fenced_application_opening(
     source_catalogs=_SOURCE_CATALOGS,
     layout_type=CodingPluginLifecycleStateLayout,
@@ -305,9 +239,6 @@ bind_disposable_coding_product_bootstrap = partial(
 
 
 __all__ = [
-    "admit_coding_external_data_wheel",
-    "admit_coding_external_dependency_wheel",
-    "admit_coding_external_worker_wheel",
     "CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH",
     "CODING_PACKAGE_PRODUCT_POLICY_REVISION",
     "CodingFencedProductApplicationSelection",
@@ -316,7 +247,6 @@ __all__ = [
     "CodingProductWorkspaceWitnessV1",
     "CodingPackageProductStateOwners",
     "CodingPosixLocalWheelProductRuntimeOwner",
-    "bootstrap_coding_builtin_product_plugins",
     "open_coding_fenced_product_application_owner",
     "open_coding_package_product_state",
 ]
