@@ -14,6 +14,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
+)
+from loushang.coding.package.product_worker_activation_state_journal import (
+    CodingProductWorkerActivationStateJournal,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 
 import loushang.coding.package.product_worker_operator_query as operator_query
 import loushang.coding.package.product_worker_payload as worker_payload_module
@@ -24,15 +33,9 @@ from loushang.coding.cli.package_worker_native import (
 from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
 )
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-)
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
-)
-from loushang.coding.package.product_worker_activation_state_journal import (
-    CodingProductWorkerActivationStateJournal,
 )
 from loushang.coding.package.product_worker_operator_query import (
     query_coding_product_worker,
@@ -43,9 +46,8 @@ from loushang.coding.package.product_worker_payload import (
     repair_coding_product_worker_unmarked_payload_debt,
     review_coding_product_worker_unmarked_payload_debt,
 )
-from loushang.coding.package.product_worker_receipt import CodingWorkerProductReceiptOwner
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+from loushang.coding.package.product_worker_receipt import (
+    CodingWorkerProductReceiptOwner,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
