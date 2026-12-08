@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 
 import pytest
 from loushang.coding.package.product_worker_windows_launch_intent import (
@@ -74,17 +75,13 @@ def test_launch_intent_refuses_non_product_owner() -> None:
 
 
 def test_provisioning_and_launch_share_the_bound_recovery_history() -> None:
-    from loushang.coding.package.product_worker_windows_payload import (
-        bind_coding_windows_product_worker_launch_request,
-        materialize_coding_windows_product_worker_payload,
-        plan_coding_windows_product_worker_pending_launch,
-    )
     from loushang.coding.package.product_worker_windows_provisioning import (
         CodingWindowsProductWorkerProvisioningStateStore,
     )
 
     store = object.__new__(CodingWindowsProductWorkerProvisioningStateStore)
-    owner = plan_coding_windows_product_worker_pending_launch.__self__
-    assert owner is materialize_coding_windows_product_worker_payload.__self__
-    assert owner is bind_coding_windows_product_worker_launch_request.__self__
+    owner = _WINDOWS_PREPARATION.payload
+    commit_intent = _WINDOWS_PREPARATION.commit_intent
+    assert isinstance(commit_intent, partial)
+    assert commit_intent.keywords["payload_program"] is owner
     assert store._histories is owner.histories

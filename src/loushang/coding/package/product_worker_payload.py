@@ -76,10 +76,6 @@ _PAYLOAD_CUSTODY, _GATED_RECOVERY, _POSIX_PREPARATION = bind_coding_posix_worker
     start_gate=CodingProductWorkerStartGate,
 )
 
-materialize_coding_product_worker_payload = _PAYLOAD_CUSTODY.materialize
-plan_coding_product_worker_pending_launch = _PAYLOAD_CUSTODY.plan
-bind_coding_product_worker_launch_request = _PAYLOAD_CUSTODY.bind
-repair_reviewed_coding_product_worker_payload = _PAYLOAD_CUSTODY.repair_reviewed
 repair_coding_product_worker_unmarked_payload_debt = _PAYLOAD_CUSTODY.repair_unmarked
 repair_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.repair_complete
 repair_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.repair_empty
@@ -93,10 +89,6 @@ preview_coding_product_worker_payload_debt = _PAYLOAD_CUSTODY.preview_complete
 preview_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.preview_empty
 review_coding_product_worker_unmarked_payload_debt = _PAYLOAD_CUSTODY.review_unmarked
 reopen_coding_product_worker_unmarked_payload_repair = _PAYLOAD_CUSTODY.reopen_unmarked
-read_coding_product_worker_unmarked_payload_repair_intent = (
-    _PAYLOAD_CUSTODY.read_unmarked_intent
-)
 reopen_coding_product_worker_empty_payload_repair = _PAYLOAD_CUSTODY.reopen_empty
 list_coding_product_worker_payload_debts = _PAYLOAD_CUSTODY.list_complete
 reopen_coding_product_worker_payload_repair = _PAYLOAD_CUSTODY.reopen_complete
-read_coding_product_worker_payload_repair_intent = _PAYLOAD_CUSTODY.read_complete_intent

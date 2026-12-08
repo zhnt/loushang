@@ -223,9 +223,6 @@ from loushang.coding.package.product_worker_windows_partial_stage_review import 
 from loushang.coding.package.product_worker_windows_payload import (
     _WINDOWS_PREPARATION,
     CodingWindowsWorkerPayloadMaterializationError,
-    bind_coding_windows_product_worker_launch_request,
-    materialize_coding_windows_product_worker_payload,
-    plan_coding_windows_product_worker_pending_launch,
 )
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
@@ -5761,7 +5758,7 @@ finally:
                     ):
                         with pytest.raises(CodingWorkerReceiptError, match="stale"):
                             receipt_owner.current_payload_and_worker_owner_id(receipt)
-                    pending = plan_coding_windows_product_worker_pending_launch(
+                    pending = _WINDOWS_PREPARATION.payload.plan(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id="7" * 32,
@@ -5774,7 +5771,7 @@ finally:
                         )
                         == ()
                     )
-                    lease = materialize_coding_windows_product_worker_payload(
+                    lease = _WINDOWS_PREPARATION.payload.materialize(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id="7" * 32,
@@ -5799,7 +5796,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_pending_launch_changed",
                     ):
-                        bind_coding_windows_product_worker_launch_request(
+                        _WINDOWS_PREPARATION.payload.bind(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             payload_lease=lease,
@@ -5809,7 +5806,7 @@ finally:
                                 identity=replace(pending.identity, attempt_id="8" * 32),
                             ),
                         )
-                    request = bind_coding_windows_product_worker_launch_request(
+                    request = _WINDOWS_PREPARATION.payload.bind(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         payload_lease=lease,
@@ -5937,7 +5934,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_attempt_reused",
                     ):
-                        materialize_coding_windows_product_worker_payload(
+                        _WINDOWS_PREPARATION.payload.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id="7" * 32,
@@ -6164,7 +6161,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_recovery_required",
                     ):
-                        bind_coding_windows_product_worker_launch_request(
+                        _WINDOWS_PREPARATION.payload.bind(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             payload_lease=lease,
@@ -6176,7 +6173,7 @@ finally:
                         side_effect=OSError("injected payload flush interruption"),
                     ):
                         with pytest.raises(OSError, match="flush interruption"):
-                            materialize_coding_windows_product_worker_payload(
+                            _WINDOWS_PREPARATION.payload.materialize(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 attempt_id="8" * 32,
@@ -6196,7 +6193,7 @@ finally:
                         CodingWindowsWorkerPayloadMaterializationError,
                         match="coding_worker_payload_attempt_debt",
                     ):
-                        materialize_coding_windows_product_worker_payload(
+                        _WINDOWS_PREPARATION.payload.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id="8" * 32,
@@ -6888,7 +6885,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION, bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_recovery_inventory import inspect_coding_windows_product_worker_offline_recovery
@@ -6938,11 +6935,11 @@ try:
     )
     receipt = receipt_owner.issue()
     assert receipt is not None
-    lease = materialize_coding_windows_product_worker_payload(
+    lease = _WINDOWS_PREPARATION.payload.materialize(
         receipt_owner=receipt_owner, receipt=receipt, attempt_id="9" * 32,
     )
     assert lease.payload_digest == sys.argv[3]
-    request = bind_coding_windows_product_worker_launch_request(
+    request = _WINDOWS_PREPARATION.payload.bind(
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=1,
     )
@@ -7069,7 +7066,7 @@ import sys
 from pathlib import Path
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
-from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION, bind_coding_windows_product_worker_launch_request, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_provisioning import CodingWindowsProductWorkerProvisioningStateStore
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_stage_review import _STAGE_REVIEWS
@@ -7105,10 +7102,10 @@ try:
     )
     receipt = receipt_owner.issue()
     assert receipt is not None
-    lease = materialize_coding_windows_product_worker_payload(
+    lease = _WINDOWS_PREPARATION.payload.materialize(
         receipt_owner=receipt_owner, receipt=receipt, attempt_id="a" * 32,
     )
-    request = bind_coding_windows_product_worker_launch_request(
+    request = _WINDOWS_PREPARATION.payload.bind(
         receipt_owner=receipt_owner, receipt=receipt, payload_lease=lease,
         supervisor_epoch=3,
     )
@@ -7156,7 +7153,7 @@ from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_pl
 from loushang.coding.package.product_runtime import open_coding_fenced_product_application_owner
 import loushang.coding.package.product_worker_windows_payload as payload_module
 from loushang.harness.worker.payload._windows_stage_retirement import WindowsStageRetirement
-from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, materialize_coding_windows_product_worker_payload
+from loushang.coding.package.product_worker_windows_payload import CodingWindowsWorkerPayloadMaterializationError, _WINDOWS_PREPARATION
 from loushang.coding.package.product_worker_windows_recovery_inventory import CodingWindowsWorkerRecoveryAdmissionError, _HISTORY_INVENTORY, inspect_coding_windows_product_worker_offline_recovery
 from loushang.coding.package.product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from loushang.coding.package.product_worker_windows_reserved_review import (
@@ -7233,7 +7230,7 @@ try:
     receipt = receipt_owner.issue()
     assert receipt is not None
     try:
-        materialize_coding_windows_product_worker_payload(
+        _WINDOWS_PREPARATION.payload.materialize(
             receipt_owner=receipt_owner, receipt=receipt, attempt_id="a" * 32,
         )
     except CodingWindowsWorkerPayloadMaterializationError as error:
@@ -7243,7 +7240,7 @@ try:
     assert not (product.state_root / ("worker-payload-" + "a" * 32)).exists()
     with patch.object(payload_module, "_MAX_RETAINED_ATTEMPTS", len(after_retirement)):
         try:
-            materialize_coding_windows_product_worker_payload(
+            _WINDOWS_PREPARATION.payload.materialize(
                 receipt_owner=receipt_owner, receipt=receipt, attempt_id="b" * 32,
             )
         except CodingWindowsWorkerPayloadMaterializationError as error:
@@ -7257,7 +7254,7 @@ try:
         side_effect=OSError("injected partial payload write interruption"),
     ):
         try:
-            materialize_coding_windows_product_worker_payload(
+            _WINDOWS_PREPARATION.payload.materialize(
                 receipt_owner=receipt_owner, receipt=receipt, attempt_id="b" * 32,
             )
         except OSError as error:

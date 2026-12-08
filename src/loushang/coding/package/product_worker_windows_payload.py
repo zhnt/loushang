@@ -39,9 +39,6 @@ __all__ = [
     "CodingWindowsProductWorkerPendingLaunchV1",
     "CodingWindowsWorkerPayloadLeaseV1",
     "CodingWindowsWorkerPayloadMaterializationError",
-    "bind_coding_windows_product_worker_launch_request",
-    "materialize_coding_windows_product_worker_payload",
-    "plan_coding_windows_product_worker_pending_launch",
 ]
 
 
@@ -54,9 +51,3 @@ _WINDOWS_PREPARATION = bind_coding_windows_worker_preparation(
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     payload_limits=_payload_limits,
 )
-_PAYLOAD_PROGRAM = _WINDOWS_PREPARATION.payload
-
-
-plan_coding_windows_product_worker_pending_launch = _PAYLOAD_PROGRAM.plan
-materialize_coding_windows_product_worker_payload = _PAYLOAD_PROGRAM.materialize
-bind_coding_windows_product_worker_launch_request = _PAYLOAD_PROGRAM.bind

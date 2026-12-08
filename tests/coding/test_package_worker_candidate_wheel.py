@@ -125,13 +125,11 @@ from loushang.coding.package.product_worker_ordinary_bootstrap import (
     _ORDINARY_WORKER,
 )
 from loushang.coding.package.product_worker_payload import (
+    _PAYLOAD_CUSTODY,
     CodingWorkerPayloadDebtPlanV1,
     CodingWorkerPayloadMaterializationError,
-    bind_coding_product_worker_launch_request,
     list_coding_product_worker_payload_debts,
-    materialize_coding_product_worker_payload,
     open_coding_product_worker_supervisor_journal,
-    plan_coding_product_worker_pending_launch,
     preview_coding_product_worker_empty_payload_debt,
     preview_coding_product_worker_payload_debt,
     reopen_coding_product_worker_empty_payload_repair,
@@ -480,12 +478,12 @@ def _run_independent_product_worker_crash(
     )
     receipt = receipt_owner.issue()
     assert receipt is not None
-    with materialize_coding_product_worker_payload(
+    with _PAYLOAD_CUSTODY.materialize(
         receipt_owner=receipt_owner,
         receipt=receipt,
         attempt_id=attempt_id,
     ) as payload:
-        request = bind_coding_product_worker_launch_request(
+        request = _PAYLOAD_CUSTODY.bind(
             receipt_owner=receipt_owner,
             receipt=receipt,
             payload_lease=payload,
@@ -1989,7 +1987,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     receipt_owner.current_selected_payload(receipt) == selected_payload
                 )
                 attempt_id = "ab" * 16
-                pending_launch = plan_coding_product_worker_pending_launch(
+                pending_launch = _PAYLOAD_CUSTODY.plan(
                     receipt_owner=receipt_owner,
                     receipt=receipt,
                     attempt_id=attempt_id,
@@ -1999,7 +1997,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 assert not (
                     product.state_root / f"worker-payload-{attempt_id}"
                 ).exists()
-                with materialize_coding_product_worker_payload(
+                with _PAYLOAD_CUSTODY.materialize(
                     receipt_owner=receipt_owner,
                     receipt=receipt,
                     attempt_id=attempt_id,
@@ -2022,7 +2020,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         CodingWorkerPayloadMaterializationError,
                         match="coding_worker_payload_pending_launch_changed",
                     ):
-                        bind_coding_product_worker_launch_request(
+                        _PAYLOAD_CUSTODY.bind(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             payload_lease=payload_lease,
@@ -2035,7 +2033,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                                 ),
                             ),
                         )
-                    worker_request = bind_coding_product_worker_launch_request(
+                    worker_request = _PAYLOAD_CUSTODY.bind(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         payload_lease=payload_lease,
@@ -3486,7 +3484,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     with pytest.raises(
                         CodingWorkerPayloadMaterializationError
                     ) as duplicate_attempt:
-                        with materialize_coding_product_worker_payload(
+                        with _PAYLOAD_CUSTODY.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id=attempt_id,
@@ -3508,7 +3506,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     with pytest.raises(
                         CodingWorkerPayloadMaterializationError
                     ) as reused_attempt:
-                        with materialize_coding_product_worker_payload(
+                        with _PAYLOAD_CUSTODY.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id=attempt_id,
@@ -3584,7 +3582,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         evaluated_at=150,
                     )
                     deferred_attempt = "e1" * 16
-                    deferred_pending = plan_coding_product_worker_pending_launch(
+                    deferred_pending = _PAYLOAD_CUSTODY.plan(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id=deferred_attempt,
@@ -3733,7 +3731,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                             for item in deferred_activation
                         ), deferred_activation
                         failed_attempt = "e2" * 16
-                        failed_pending = plan_coding_product_worker_pending_launch(
+                        failed_pending = _PAYLOAD_CUSTODY.plan(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id=failed_attempt,
@@ -4647,13 +4645,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         return
                 if native_mode == "installed-release":
                     settled_start_attempt = "ad" * 16
-                    with materialize_coding_product_worker_payload(
+                    with _PAYLOAD_CUSTODY.materialize(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id=settled_start_attempt,
                     ) as settled_start_lease:
                         settled_start_request = (
-                            bind_coding_product_worker_launch_request(
+                            _PAYLOAD_CUSTODY.bind(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 payload_lease=settled_start_lease,
@@ -4771,7 +4769,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     with pytest.raises(
                         CodingWorkerPayloadMaterializationError
                     ) as retained_journaled_stage:
-                        with materialize_coding_product_worker_payload(
+                        with _PAYLOAD_CUSTODY.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id=attempt_id,
@@ -4795,7 +4793,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         with pytest.raises(
                             OSError, match="injected marker write failure"
                         ):
-                            with materialize_coding_product_worker_payload(
+                            with _PAYLOAD_CUSTODY.materialize(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 attempt_id=partial_attempt,
@@ -4831,7 +4829,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         with pytest.raises(
                             CodingWorkerPayloadMaterializationError
                         ) as replaced_during_cleanup:
-                            with materialize_coding_product_worker_payload(
+                            with _PAYLOAD_CUSTODY.materialize(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 attempt_id=race_attempt,
@@ -4853,7 +4851,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 with pytest.raises(
                     CodingWorkerPayloadMaterializationError
                 ) as unresolved_attempt:
-                    with materialize_coding_product_worker_payload(
+                    with _PAYLOAD_CUSTODY.materialize(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id=debt_attempt,
@@ -4877,12 +4875,12 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     with pytest.raises(
                         CodingWorkerPayloadMaterializationError
                     ) as crash_stage:
-                        with materialize_coding_product_worker_payload(
+                        with _PAYLOAD_CUSTODY.materialize(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
                             attempt_id=crash_attempt,
                         ) as crash_payload:
-                            crash_request = bind_coding_product_worker_launch_request(
+                            crash_request = _PAYLOAD_CUSTODY.bind(
                                 receipt_owner=receipt_owner,
                                 receipt=receipt,
                                 payload_lease=crash_payload,
@@ -5030,7 +5028,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 with pytest.raises(
                     CodingWorkerPayloadMaterializationError
                 ) as swapped_stage:
-                    with materialize_coding_product_worker_payload(
+                    with _PAYLOAD_CUSTODY.materialize(
                         receipt_owner=receipt_owner,
                         receipt=receipt,
                         attempt_id=swapped_attempt,
@@ -5165,12 +5163,12 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     == fresh_receipt.authority_witness
                 )
                 fresh_attempt = "ae" * 16
-                with materialize_coding_product_worker_payload(
+                with _PAYLOAD_CUSTODY.materialize(
                     receipt_owner=receipt_owner,
                     receipt=fresh_receipt,
                     attempt_id=fresh_attempt,
                 ) as fresh_payload:
-                    fresh_request = bind_coding_product_worker_launch_request(
+                    fresh_request = _PAYLOAD_CUSTODY.bind(
                         receipt_owner=receipt_owner,
                         receipt=fresh_receipt,
                         payload_lease=fresh_payload,
