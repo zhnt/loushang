@@ -537,7 +537,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [client_settings.py](../../../../src/loushang/coding/hosted/client_settings.py) | C02 | — | M | A203完整共享连接流程归原AppHost；保请求分派/平台/临时工作区政策和五公开reexports | — | 66 | 55b7f88d0fd5 |
 | [cli/mux_service.py](../../../../src/loushang/coding/cli/mux_service.py) | C11 | — | M | systemd/journalctl CLI入口；平台控制与通知寿命待处置 | — | 171 | 7f8f0df7a90b |
 
-| [hosted_execution_goal.py](../../../../src/loushang/coding/hosted/execution_goal.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 119 | 93552456d292 |
+| `hosted_execution_goal.py`（已删除） | C02 | — | M | [Coding 执行绑定](../../../../src/loushang/coding/hosted/execution.py)直接接入[原 AppHost Goal 执行](../../../../src/loushang/apphost/integrations/session_control.py)。产品仍提供 Goal 构造错误类型。未计入 C07 迁移收益 | — | 119 | 93552456d292 |
 | [hosted_goal_commands.py](../../../../src/loushang/coding/hosted/goal_commands.py) | C02 | — | M | 上游 PR #900 新增的托管 Goal/模型/用户选择产品接入；未计入 C07 迁移收益 | — | 191 | c482844de736 |
 | `hosted_goal_recovery.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost 会话控制](../../../../src/loushang/apphost/integrations/session_control.py) 承接。未计入 C07 迁移收益 | — | 119 | e5efc27b273d |
 | `hosted_goal_review.py` | C02 | — | M | 上游 PR #900 新增的产品接入，现由 [AppHost Goal 命令](../../../../src/loushang/apphost/integrations/_goal_commands.py) 承接。未计入 C07 迁移收益 | — | 59 | d439a2e09933 |
