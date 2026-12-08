@@ -813,44 +813,20 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
 def _create_agent_session_runtime(
     *,
     session_dir: Path,
-    model: Model | ModelSelection | None = None,
-    stream_fn: StreamFn | None = None,
-    system_prompt: str | None = None,
-    thinking_level: ThinkingLevel | None = None,
-    tools: list[ToolDefinition] | None = None,
-    tool_registry: WorkspaceToolRegistry | None = None,
-    allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-    active_tool_names: list[str] | None = None,
-    no_tools: NoToolsMode | bool | None = None,
     composition_set: CodingCompositionSetPlan | None = None,
-    composition_set_explicit: bool = False,
-    composition_choice_from_cli: bool = False,
     services: BootstrapServices | None = None,
     services_factory: ServicesFactory | None = None,
-    agent_factory: AgentFactory = Agent,
     persist: bool = True,
     worker_candidate_plugin_id: str | None = None,
-    worker_query_turn_tool: bool = False,
-    append_system_prompt: list[str] | tuple[str, ...] | None = None,
-    approval_resolver: InteractiveApprovalResolver | None = None,
-    tool_policy_evaluator: PolicyEvaluator | None = None,
-    enable_multiagent: bool = False,
     sandbox_workspace_writable: bool = True,
-    delegated_execution_profile: DelegatedExecutionProfile | None = None,
     lsp_definitions: Iterable[LspServerDefinition] = (),
     lsp_baseline_environment: Mapping[str, str] | None = None,
-    lsp_read_text: WorkspaceTextReader | None = None,
     resource_catalog_source_policy: CodingResourceCatalogSourcePolicy = (
         CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
     ),
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
+    **session_options: object,
 ) -> AgentSessionRuntime:
-    # Runtime-only arguments stay here. Each Session receives the same Product
-    # options plus its own services, start event, and admitted factory.
-    session_options = dict(locals())
-    for name in ("session_dir", "services", "services_factory", "persist"):
-        del session_options[name]
-
     def read_product_options() -> dict[str, object]:
         profile = (
             canonical_coding_agent_invocation_product_profile(invocation_product_profile)
@@ -858,6 +834,7 @@ def _create_agent_session_runtime(
         )
         return {
             "invocation_product_profile": profile,
+            "worker_candidate_plugin_id": worker_candidate_plugin_id,
             "resource_catalog_source_policy": (
                 resource_catalog_source_policy if profile is None else profile.resource_catalog_source_policy
             ),
