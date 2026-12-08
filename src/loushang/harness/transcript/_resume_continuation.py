@@ -352,7 +352,6 @@ class _ResumeContinuationTranscript(
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
 
-    _resume_writer_plan_proof: _ResumeWriterPlanProof[PlanT, Any, Any]
     _validate_resume_writer_header: Callable[[ConversationHeader, BindingInputT, bool], None]
 
     _resume_first_input: _ResumePendingInput[IntentT, BindingT] | None = None
@@ -392,6 +391,11 @@ class _ResumeContinuationTranscript(
             raise cls._resume_recovery_error("writer.resume_protocol_unsupported")
 
     @classmethod
+    def _load_resume_writer_plan_proof(cls) -> _ResumeWriterPlanProof[PlanT, Any, Any]:
+        """Resolve the Product's proof when the explicit Writer path needs it."""
+        raise NotImplementedError
+
+    @classmethod
     async def _load_resume_writer(
         cls,
         session_file: str | Path,
@@ -411,7 +415,7 @@ class _ResumeContinuationTranscript(
             raise TypeError(f"{label} factory is invalid")
         if not factory.owns_persistent_sessions:
             raise ValueError(f"{label} requires its application-owned factory")
-        plan_proof = cls._resume_writer_plan_proof
+        plan_proof = cls._load_resume_writer_plan_proof()
         if not isinstance(plan, plan_proof.plan_type) or plan.status != "needs_final_validation":
             raise ValueError(f"{label} requires an available activation Plan")
         plan_proof.require_current_inputs(plan, current_owner_inputs)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.plan import (
@@ -17,13 +17,6 @@ from loushang.coding.composition.provenance import (
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
     resolve_coding_composition_set,
-)
-from loushang.coding.resume.activation_plan import (
-    SessionActivationPlanV1,
-    _activation_planner,
-)
-from loushang.coding.resume.activation_plan import (
-    build_session_activation_plan as build_session_activation_plan,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.runtime import (
@@ -60,6 +53,16 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
 )
 
+if TYPE_CHECKING:
+    from loushang.coding.resume.activation_plan import (
+        ActivationOwnerInputRefV1,
+        SessionActivationPlanV1,
+    )
+    from loushang.harness.session._coding_resume_history import (
+        CodingResumeHistoryPreview,
+    )
+    from loushang.harness.transcript._resume_continuation import _ResumeWriterPlanProof
+
 _RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
 
 
@@ -90,7 +93,7 @@ class SessionManager(
         RuntimeProfileBinding,
         CodingActivationAttemptV1,
         CodingRuntimeBindingV1 | CodingRuntimeBindingV2,
-        SessionActivationPlanV1,
+        "SessionActivationPlanV1",
     ]
 ):
     """Coding binding over the Harness-owned Agent transcript session API."""
@@ -100,8 +103,15 @@ class SessionManager(
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
-    _resume_writer_plan_proof = _activation_planner
     _validate_resume_writer_header = staticmethod(_FACTORY._validate_restored_header)
+
+    @staticmethod
+    def _load_resume_writer_plan_proof() -> _ResumeWriterPlanProof[
+        SessionActivationPlanV1, CodingResumeHistoryPreview, ActivationOwnerInputRefV1
+    ]:
+        from loushang.coding.resume.activation_plan import _activation_planner
+
+        return _activation_planner
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         _COMPOSITION_STARTUP.require_input_ready(self, message)
