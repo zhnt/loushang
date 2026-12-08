@@ -237,7 +237,7 @@ async def _exercise(name):
             require_current_inputs=check_owner,
         )
         patch.setattr(
-            slot, "_planner",
+            product.ResumePlanningSlot, "_planner",
             SimpleNamespace(
                 build=baseline,
                 plan_async=plan,
