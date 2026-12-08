@@ -561,7 +561,6 @@ PLC9B_BOUNDARY_OWNERS = {
     "PackageLifecycleJournal",
     "PackageQuarantineCleanupJournal",
     "PackageRetentionHandoffJournal",
-    "PackageStoreSettlementJournal",
     "PackageTransactionPinJournal",
     "package-posix-epoch-cutover-owner",
     "package-posix-snapshot-io",
