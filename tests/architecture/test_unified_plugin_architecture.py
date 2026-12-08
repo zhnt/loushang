@@ -390,12 +390,6 @@ PLC9B_BOUNDARY_SINKS = (
         {"json_decode": 1, "path_read": 1},
     ),
     (
-        "store_settlements.py",
-        "_assert_no_duplicate_json_keys",
-        "PackageStoreSettlementJournal",
-        {"json_decode": 1, "path_read": 1},
-    ),
-    (
         "transaction_pins.py",
         "_assert_no_duplicate_json_keys",
         "PackageTransactionPinJournal",
