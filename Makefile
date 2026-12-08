@@ -183,7 +183,6 @@ APPHOST_SOURCES := \
 	src/loushang/apphost \
 	src/loushang/appserver \
 	src/loushang/appservice \
-	src/loushang/coding/hosted/_canary_child.py \
 	src/loushang/coding/hosted/_canary_control.py \
 	src/loushang/coding/hosted/_worker_canary.py \
 	src/loushang/coding/hosted/canary.py \
