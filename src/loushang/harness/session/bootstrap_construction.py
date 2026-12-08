@@ -18,7 +18,6 @@ from collections.abc import (
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
-from inspect import Parameter, signature
 from operator import methodcaller
 from pathlib import Path
 from typing import (
@@ -195,7 +194,9 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
+    from loushang.agent import Agent
     from loushang.agent.types import ThinkingLevel
+    from loushang.ai.api_registry import APIRegistry
     from loushang.ai.model.registry import ModelRegistry
     from loushang.ai.prepared_request import PreparedRequestLimits
     from loushang.harness.approval import InteractiveApprovalResolver
@@ -209,6 +210,7 @@ if TYPE_CHECKING:
     from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
     from loushang.harness.conversation import ConversationHeader
     from loushang.harness.environment import HostEnvironment
+    from loushang.harness.extensions.context import SessionStartEvent
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.multiagent import (
         AgentTypeRegistry,
@@ -233,6 +235,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import (
         AgentProductSession,
         FooterDataPort,
+        ResourceCatalogRefreshBootstrapFactory,
         WorkerSymbolQueryToolExecution,
     )
     from loushang.harness.session.capability_composition_inputs import (
@@ -277,6 +280,7 @@ if TYPE_CHECKING:
         ProcessLauncherBinder,
     )
     from loushang.harness.transcript import CompactionPreparation, CompactionResult
+    from loushang.harness.workspace.exec import ExecCaptureFactory
     from loushang.harness.workspace.operations import ToolOperations
 
 
@@ -1355,19 +1359,40 @@ class _PreparedSessionManager(Protocol):
     def get_header(self) -> ConversationHeader: ...
 
 
-class _PreparedAgentSessionOptions(TypedDict):
-    session_manager: _PreparedSessionManager
-    workspace_capability_binding: CapabilityBundleProviderBinding | None
-    package_materializer: PackageMaterializer | None
-    initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap | None
-    capability_runtime: StagedResourceCompositionCandidate | None
+class PreparedAgentSessionOptions(TypedDict, total=False):
+    """Optional shared inputs for a Session prepared under startup custody."""
+
+    initial_model_override: Model | None
+    settings_manager: SettingsManager | None
+    model_registry: ModelCatalog | None
+    resource_loader: ResourceLoader | None
+    resource_bundle: ResourceBundle | None
     extension_runner: ExtensionRunner | None
-    side_question_binding: LegacySideQuestionBinding | None
+    tool_registry: WorkspaceToolRegistry | None
+    allowed_tool_names: list[str] | ToolSelection | None
     active_tool_names: list[str] | None
     default_activate_new_tools: bool | None
+    show_empty_tool_prompt: bool
+    base_prompt: str | None
+    diagnostics_service: DiagnosticsService | None
+    package_materializer: PackageMaterializer | None
+    package_product_lifecycle: PackageProductLifecycleOperationPort | None
+    package_product_inventory: PackageProductLifecycleInventoryPort | None
+    package_product_lifecycle_mode: PackageProductLifecycleMode
+    session_start_event: SessionStartEvent | None
+    api_registry: APIRegistry | None
     footer_data_provider: FooterDataPort | None
     exec_service: ExecService | None
+    output_capture_factory: ExecCaptureFactory | None
+    approval_resolver: InteractiveApprovalResolver | None
+    tool_policy_evaluator: PolicyEvaluator | None
+    capability_runtime: StagedResourceCompositionCandidate | None
+    side_question_binding: LegacySideQuestionBinding | None
     sandbox_runtime: SandboxExecutionRuntime | None
+    workspace_capability_binding: CapabilityBundleProviderBinding | None
+    initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap | None
+    resource_catalog_refresh_bootstrap_factory: ResourceCatalogRefreshBootstrapFactory | None
+    resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None
 
 
 class PreparedAgentSessionInitialization(TypedDict):
@@ -1394,7 +1419,9 @@ def initialize_prepared_agent_session(
     session: AgentProductSession,
     initialize: _PreparedAgentSessionInitializer,
     *,
-    construction_options: Mapping[str, object],
+    agent: Agent,
+    session_manager: _PreparedSessionManager,
+    construction_options: PreparedAgentSessionOptions,
     plugins: CatalogPreparedSessionPlugins[
         _CatalogSeedSourceT, _CapabilityAssemblyT, _LegacyBaseAssemblyT,
         _ProductBaseAssemblyT, _CatalogWorkerT, _CatalogWorkerToolT, _CatalogDataT,
@@ -1412,10 +1439,8 @@ def initialize_prepared_agent_session(
     product_label: str,
 ) -> None:
     """Initialize the admitted graph and registrations under their startup guard."""
-    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.composition import (
         ConfiguredSessionCompaction,
-        _CompactionAgent,
     )
     from loushang.harness.session.product_composition_assembly import (
         select_prepared_session_inputs,
@@ -1424,20 +1449,20 @@ def initialize_prepared_agent_session(
         prepare_catalog_owner_bindings,
     )
 
-    # Both catalog and direct construction arrive through the original Session constructor.
-    options = cast(_PreparedAgentSessionOptions, construction_options)
-    extension_runner = options["extension_runner"]
-    sandbox = options["sandbox_runtime"]
+    options = construction_options
+    extension_runner = options.get("extension_runner")
+    sandbox = options.get("sandbox_runtime")
     session._sandbox_runtime = sandbox
-    # Keep prepared values such as the footer under the startup guard.
+    # Values produced under the startup guard take precedence over peer inputs.
     shared_options = {
-        name: construction_options[name]
-        for name, parameter in signature(AgentProductSession.__init__).parameters.items()
-        if parameter.kind is Parameter.KEYWORD_ONLY
-        and name in construction_options
-        and name not in PreparedAgentSessionInitialization.__annotations__
+        name: value for name, value in options.items()
+        if name != "sandbox_runtime" and name not in PreparedAgentSessionInitialization.__annotations__
     }
-    initialize = partial(cast(Callable[..., None], initialize), **shared_options)
+    shared_options.setdefault("allowed_tool_names", ToolSelection.ALL)
+    initialize = partial(
+        cast(Callable[..., None], initialize), agent=agent, session_manager=session_manager,
+        **shared_options,
+    )
     base_preparation, capabilities = plugins.primary, plugins.capabilities
     legacy_base, product_base, worker = plugins.legacy, plugins.base, plugins.worker
     with hold_session_construction_resources(
@@ -1445,16 +1470,16 @@ def initialize_prepared_agent_session(
         prepare_registrations=partial(
             prepare_catalog_owner_bindings,
             plugins=plugins,
-            has_catalog_bootstrap=options["initial_resource_catalog_bootstrap"] is not None,
+            has_catalog_bootstrap=options.get("initial_resource_catalog_bootstrap") is not None,
             build_legacy_base=build_legacy_base,
             base_slot=base_slot,
             capability_packs=capability_packs,
-            settings=construction_options.get("settings_manager"),
-            diagnostics=cast("DiagnosticsService | None", construction_options.get("diagnostics_service")),
+            settings=options.get("settings_manager"),
+            diagnostics=options.get("diagnostics_service"),
             product_label=product_label,
         ),
-        candidate=options["capability_runtime"],
-        side_question=options["side_question_binding"],
+        candidate=options.get("capability_runtime"),
+        side_question=options.get("side_question_binding"),
         resolve_profile=(
             lambda: resolve_extensions(extension_runner.active_extensions)
         ) if extension_runner is not None else None,
@@ -1465,12 +1490,11 @@ def initialize_prepared_agent_session(
     ) as (runtime, bind_side_question, registrations):
         tool_profile = workspace_default_tool_profile(
             defaults, product_base.compilation if product_base is not None else base_preparation,
-            active=options["active_tool_names"], activate_new=options["default_activate_new_tools"],
+            active=options.get("active_tool_names"), activate_new=options.get("default_activate_new_tools"),
         )
         bound_side_question = bind_side_question()
         compaction = ConfiguredSessionCompaction(
-            cast(_CompactionAgent, construction_options["agent"]),
-            cast("SettingsManager | None", construction_options.get("settings_manager")),
+            agent, options.get("settings_manager"),
             summarize=summarize_compaction,
             probe=read_capacity_probe(),
         )
@@ -1480,15 +1504,15 @@ def initialize_prepared_agent_session(
             execute_compaction=compaction.execute,
             single_call_capacity_probe=compaction.single_call_capacity,
             footer_data_provider=(
-                options["footer_data_provider"]
-                or FooterDataProvider(options["session_manager"].get_cwd())
+                options.get("footer_data_provider")
+                or FooterDataProvider(session_manager.get_cwd())
             ),
             default_tool_profile=tool_profile,
             selected_plugin_packages=(
                 base_preparation.selected_package_inputs() if base_preparation is not None else ()
             ),
             tool_exec_service=select_startup_tool_exec_service(
-                options["exec_service"],
+                options.get("exec_service"),
                 has_bound_base_session=legacy_base is not None or product_base is not None,
                 sandbox_active=lambda: sandbox is not None and sandbox.status().state != "disabled",
             ),

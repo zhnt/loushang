@@ -195,7 +195,8 @@ if TYPE_CHECKING:
     from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
-        _PreparedAgentSessionOptions,
+        PreparedAgentSessionOptions,
+        _PreparedSessionManager,
     )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
@@ -272,15 +273,22 @@ def admit_prepared_product_session(
     legacy_session_type: type[object],
     product_base_type: type[object],
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
-    construction_options: Mapping[str, object],
+    session_manager: _PreparedSessionManager,
+    construction_options: PreparedAgentSessionOptions,
     workspace_witness_type: type[_SessionWorkspaceWitness],
     product_id: str,
     product_label: str,
 ) -> ProductSessionSelection:
     """Admit the Catalog's prepared graph and pin its exact Package Product evidence."""
-    options = cast("_PreparedAgentSessionOptions", construction_options)
-    workspace_binding = options["workspace_capability_binding"]
-    session_manager = options["session_manager"]
+    from loushang.harness.session.bootstrap_construction import (
+        PreparedAgentSessionOptions,
+    )
+
+    options = construction_options
+    for name in options:
+        if name not in PreparedAgentSessionOptions.__annotations__:
+            raise TypeError(f"{product_label} Session got an unexpected keyword argument {name!r}")
+    workspace_binding = options.get("workspace_capability_binding")
     base = cast(_PreparedBaseSession | None, plugins.base)
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
@@ -351,11 +359,11 @@ def admit_prepared_product_session(
             capabilities.runtime.packages, product_label=product_label
         )
     if base is not None:
-        if options["package_materializer"] is not None:
+        if options.get("package_materializer") is not None:
             raise ValueError(
                 f"{product_label} base Product cannot use a peer materializer"
             )
-        if options["initial_resource_catalog_bootstrap"] is None:
+        if options.get("initial_resource_catalog_bootstrap") is None:
             raise ValueError(f"{product_label} base Product requires Catalog bootstrap")
         if workspace_binding is not base.workspace_binding:
             raise ValueError(f"{product_label} base Product workspace binding changed")

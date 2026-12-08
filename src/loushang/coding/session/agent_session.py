@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Unpack, cast
 
 from loushang.agent import Agent
-from loushang.ai.api_registry import APIRegistry
-from loushang.ai.model import Model
 from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
@@ -68,9 +66,6 @@ from loushang.coding.lsp.commands import (
 )
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
-from loushang.coding.resources.runtime import (
-    CodingPackageMaterializer as PackageMaterializer,
-)
 from loushang.coding.resources.runtime import summarize_coding_package_root
 from loushang.coding.resources.tool_pack import (
     CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
@@ -83,11 +78,6 @@ from loushang.coding.resources.tool_pack import (
     coding_platform_tool_names as coding_platform_tool_names,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.capabilities import (
-    CapabilityBundleProviderBinding,
-    StagedResourceCompositionCandidate,
-)
 from loushang.harness.capabilities.deferred_slot import (
     DeferredCapabilitySlot,
     PreparedDeferredCapability,
@@ -96,33 +86,18 @@ from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.tool_intent import (
     DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
 )
-from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.commands import SessionCommandDescriptor
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft as DiagnosticDraft
 from loushang.harness.environment import (
     LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
 )
 from loushang.harness.events import RuntimeEvent
-from loushang.harness.extensions.agent import ExtensionRunner
-from loushang.harness.extensions.context import SessionStartEvent
-from loushang.harness.model_catalog import ModelCatalog as ModelRegistry
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     translate_selection_failure as translate_selection_failure,
 )
-from loushang.harness.policy import PolicyEvaluator
-from loushang.harness.resources.loader import ResourceLoader
-from loushang.harness.resources.packages.product_contract import (
-    PackageProductLifecycleInventoryPort,
-    PackageProductLifecycleMode,
-    PackageProductLifecycleOperationPort,
-)
-from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
 from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
-from loushang.harness.sandbox import SandboxExecutionRuntime
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
 from loushang.harness.session._resume_continuation import (
@@ -133,14 +108,13 @@ from loushang.harness.session._worker_provider import (
 )
 from loushang.harness.session.bootstrap_construction import (
     CatalogPreparedSessionPlugins,
+    PreparedAgentSessionOptions,
     initialize_prepared_agent_session,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import sleep_for_retry
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
-from loushang.harness.session.footer import FooterDataProvider
-from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.plugin_lifecycle._session_lease import (
     SessionPluginRestartPolicy,
 )
@@ -150,15 +124,11 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
 )
-from loushang.harness.session.resource_refresh_gate import (
-    ResourceCatalogRefreshGatePort,
-)
 from loushang.harness.session.tool_owner_binding import (
     SessionCapabilityToolPack,
     _SessionLanguageServerAccess,
     select_prepared_capability_tool_packs,
 )
-from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     default_tool_names as default_tool_names,
 )
@@ -167,8 +137,6 @@ from loushang.harness.transcript._coding_resume_attempt import (
     CodingResumeRecoveryRequired,
 )
 from loushang.harness.transcript._coding_resume_binding import coding_user_input_digest
-from loushang.harness.workspace.exec import ExecService
-from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
     from loushang.coding.package.product_worker_query_consumer import (
@@ -258,47 +226,16 @@ class AgentSession(
         *,
         agent: Agent,
         session_manager: SessionManager,
-        initial_model_override: Model | None = None,
-        settings_manager: SettingsManager | None = None,
-        model_registry: ModelRegistry | None = None,
-        resource_loader: ResourceLoader | None = None,
-        resource_bundle: ResourceBundle | None = None,
-        extension_runner: ExtensionRunner | None = None,
-        tool_registry: WorkspaceToolRegistry | None = None,
-        allowed_tool_names: list[str] | ToolSelection | None = ToolSelection.ALL,
-        active_tool_names: list[str] | None = None,
-        default_activate_new_tools: bool | None = None,
-        show_empty_tool_prompt: bool = False,
-        base_prompt: str | None = None,
-        diagnostics_service: DiagnosticsService | None = None,
-        package_materializer: PackageMaterializer | None = None,
-        package_product_lifecycle: PackageProductLifecycleOperationPort | None = None,
-        package_product_inventory: PackageProductLifecycleInventoryPort | None = None,
-        package_product_lifecycle_mode: PackageProductLifecycleMode = "legacy",
-        session_start_event: SessionStartEvent | None = None,
-        api_registry: APIRegistry | None = None,
-        footer_data_provider: FooterDataProvider | None = None,
-        exec_service: ExecService | None = None,
-        output_capture_factory: ExecCaptureFactory | None = None,
-        approval_resolver: InteractiveApprovalResolver | None = None,
-        tool_policy_evaluator: PolicyEvaluator | None = None,
-        capability_runtime: StagedResourceCompositionCandidate | None = None,
-        side_question_binding: LegacySideQuestionBinding | None = None,
-        sandbox_runtime: SandboxExecutionRuntime | None = None,
         delegated_execution_profile: DelegatedExecutionProfile | None = None,
-        workspace_capability_binding: CapabilityBundleProviderBinding | None = None,
         coding_composition_plan: CodingCompositionSetPlan | None = None,
-        initial_resource_catalog_bootstrap: Any | None = None,
-        resource_catalog_refresh_bootstrap_factory: Any | None = None,
-        resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None = None,
         _catalog_plugin_inputs: CatalogPreparedSessionPlugins[
             CodingBasePluginAssembly, CodingCapabilityPluginCompositionAssembly,
             CodingBasePluginSessionAssembly, CodingBaseProductSessionAssembly,
             CodingProductWorkerOrdinarySessionBinding, CodingWorkerTurnToolBinding,
             CodingExternalDataProductCompilation,
         ] | None = None,
+        **construction_options: Unpack[PreparedAgentSessionOptions],
     ) -> None:
-        construction_options = dict(locals())
         plugins = _catalog_plugin_inputs if _catalog_plugin_inputs is not None else CatalogPreparedSessionPlugins()
         product_selection = admit_prepared_product_session(
             plugins=plugins,
@@ -307,6 +244,7 @@ class AgentSession(
             legacy_session_type=CodingBasePluginSessionAssembly,
             product_base_type=CodingBaseProductSessionAssembly,
             worker_type=_worker_binding_type,
+            session_manager=session_manager,
             construction_options=construction_options,
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             product_id=CODING_PRODUCT_ID,
@@ -357,6 +295,8 @@ class AgentSession(
                 package_summary_provider=summarize_coding_package_root,
                 owner_publication_hooks=owner_publication_hooks,
             ),
+            agent=agent,
+            session_manager=session_manager,
             construction_options=construction_options,
             plugins=plugins,
             profile=CODING_CAPABILITY_PROFILE,
