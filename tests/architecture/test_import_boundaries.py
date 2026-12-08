@@ -1650,7 +1650,8 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         and "run_agent_cli_application" in application_source
     )
     assert "run_standard_cli_operations" in coding_source or (
-        "run_agent_cli_session_operations" in coding_source
+        "AgentCliApplicationBinding.standard(" in coding_source
+        and "run_agent_cli_session_operations" in application_source
         and "run_standard_cli_operations" in operations_source
     )
     assert "bind_agent_cli_operation_host" in coding_source

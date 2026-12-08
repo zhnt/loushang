@@ -144,20 +144,15 @@ from loushang.harness.cli.agent_host import (
 )
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
-    agent_cli_startup_observability,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
     cli_options_match_defaults,
-    configure_bound_agent_cli_session,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
     run_plugin_current_preview,
     run_standalone_plugin_management,
 )
-from loushang.harness.cli.host_operations import (
-    run_agent_cli_pre_runtime_operations,
-    run_agent_cli_session_operations,
-)
+from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
 from loushang.harness.cli.package_lifecycle import (
     require_fenced_or_fresh_package_workspace,
 )
@@ -168,10 +163,7 @@ from loushang.harness.cli.parser import (
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery as configure_agent_cli_session_discovery,
 )
-from loushang.harness.host.product_host import (
-    ProductHostLifecycle,
-    dispose_runtime_or_session,
-)
+from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
 from loushang.harness.package_product._coding_package_layout import (
     coding_fenced_product_exists,
@@ -374,7 +366,7 @@ async def run_cli(
             default_plain=run_agent_plain_mode,
             default_rpc=run_rpc_host,
         )
-        binding = AgentCliApplicationBinding(
+        binding = AgentCliApplicationBinding.standard(
             parse_args=_parse_application_args,
             launch_plan=_cli_launch_plan,
             state_ports=state_preparation_ports,
@@ -384,25 +376,13 @@ async def run_cli(
             runtime_identity=lambda project_root: coding_runtime_identity(cwd=project_root),
             format_runtime_identity=format_coding_runtime_identity_text,
             validated_operation=partial(run_cli_work_log_inspection, format_error=_format_cli_error),
-            startup_context=partial(
-                agent_cli_startup_observability, source_resolver=coding_diagnostic_source,
-            ),
-            configure_session=configure_bound_agent_cli_session,
-            session_operations=partial(
-                run_agent_cli_session_operations,
-                discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
-                compile_plan=lambda method: MethodCompiler().compile(
-                    method, context=MethodContext(domain="coding")
-                ),
-                evaluate_install_source=state_preparation_ports.evaluate_plugin_source,
-                on_policy_denied=state_preparation_ports.on_policy_denied,
-                format_error=state_preparation_ports.format_error,
+            source_resolver=coding_diagnostic_source,
+            discover_methods=lambda cwd: _coding_method_loader().discover_methods(cwd),
+            compile_method=lambda method: MethodCompiler().compile(
+                method, context=MethodContext(domain="coding")
             ),
             run_host=host_binding.bind(host_runners),
             host_lifecycle=host_lifecycle,
-            dispose_runtime=partial(
-                dispose_runtime_or_session, runtime_method="dispose_session_runtime"
-            ),
             services=services,
             pre_session_bootstrap=partial(
                 run_agent_cli_continuity_bootstrap,
