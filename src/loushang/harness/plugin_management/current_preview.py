@@ -26,10 +26,6 @@ from loushang.harness.resources._catalog_records import NativeHostOrigin
 from loushang.harness.resources._loader_discovery_filesystem import (
     _discover_native_fallback_metadata,
 )
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
-    LOCAL_DATA_WHEEL_TRUST_CLASS,
-)
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
@@ -1162,6 +1158,11 @@ def read_inert_data_kinds(
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
     """Classify exact Product-bound data bytes regardless of enablement."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_RESOURCE_KIND_BY_TRUST_CLASS,
+        LOCAL_DATA_WHEEL_TRUST_CLASS,
+    )
+
     kinds: dict[str, tuple[str, ...]] = {}
     diagnostics: dict[str, str] = {}
     evidence: dict[str, str] = {}
