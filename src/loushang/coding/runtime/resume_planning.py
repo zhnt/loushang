@@ -28,8 +28,8 @@ from loushang.coding.resume.activation_plan import (
 from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_source as require_current_resume_plan_source,
 )
-from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.harness.resources.loader import ResourceLoader
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
     _SessionPlanningConfiguration,
     _SessionPlanningSlot,
