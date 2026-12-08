@@ -252,17 +252,9 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                 "CodingHostedSessionV1",
                 "_ExecutionSessionServiceAdapter",
                 "_ForegroundExecutionPublication",
+                "_HostedInteractiveGoalExecution",
             ],
         ),
-        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectControl"]),
-        ("loushang.apphost.integrations.session_control", ["HostedResumeSubjectScope"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedGoalInvocation"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedMethodInvocation"]),
-        ("loushang.apphost.integrations.session_control", ["_HostedMethodPrompt"]),
-        ("loushang.apphost.integrations.session_control", ["_require_current_coding_hosted_resume_subject"]),
-        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_subject"]),
-        ("loushang.apphost.integrations.session_control", ["current_coding_hosted_resume_submission_id"]),
-        ("loushang.apphost.integrations.session_product", ["_owns_execution_projection"]),
     ]
     # The foreground owner may select the optional adapter, but only within
     # its explicit execution branch. Default construction must not import it.

@@ -753,7 +753,6 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         }
     }
     shared_work = {
-        "execution_goal.py": ("session_control", {"_HostedInteractiveGoalExecution"}),
         "goal_recovery.py": ("session_control", {"read_interactive_goal_recovery", "unavailable_goal_recovery"}),
         "resume.py": ("session_control", {
             "_HostedDeferredSession", "_HostedResumeActivation", "read_interactive_goal_recovery",
@@ -773,7 +772,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             "admit_foreground_repository_task", "validate_foreground_goal_deadline",
         }),
         "_method_config.py": ("_fixed_method", {"_FrozenMethodLoader", "_HostedFixedMethodSelection"}),
-        "_goal_work.py": ("session_control", {"_HostedGoalCloseout"}),
+        "_goal_work.py": ("session_control", {"_HostedGoalCloseout", "_HostedGoalInvocation"}),
         "goal_review.py": ("_goal_commands", {"summarize_review"}),
         "goal.py": ("session_control", {"_HostedScopedGoalExecution", "project_private_goal_work"}),
     }

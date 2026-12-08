@@ -193,7 +193,6 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path("src/loushang/coding/hosted/method.py"),
     }
     fixed_work_imports = {
-        "execution_goal.py": {execution_work + "._HostedInteractiveGoalExecution"},
         "goal_recovery.py": {
             execution_work + ".read_interactive_goal_recovery",
             execution_work + ".unavailable_goal_recovery",
@@ -207,7 +206,10 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             "loushang.apphost.integrations._foreground_launch.admit_foreground_repository_task",
             "loushang.apphost.integrations._foreground_launch.validate_foreground_goal_deadline",
         },
-        "_goal_work.py": {execution_work + "._HostedGoalCloseout"},
+        "_goal_work.py": {
+            execution_work + "._HostedGoalCloseout",
+            execution_work + "._HostedGoalInvocation",
+        },
         "goal_review.py": {"loushang.apphost.integrations._goal_commands.summarize_review"},
         "_method_config.py": {
             "loushang.apphost.integrations._fixed_method._FrozenMethodLoader",
