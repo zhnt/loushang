@@ -26,13 +26,13 @@ from loushang.apphost.integrations._continuity_preparation import (
     _InstalledContinuityLaunch,
 )
 from loushang.apphost.integrations._foreground_application import (
-    _prepare_installed_foreground_request,
+    _InstalledForegroundPreparation,
 )
-from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import (
     _MANAGED_CATALOG,
     CODING_HOSTED_APPLICATION_PROFILE_ID,
     CodingForegroundHostedApplicationRequestV1,
+    create_coding_foreground_hosted_application,
 )
 from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
@@ -50,14 +50,10 @@ from loushang.coding.hosted.session import (
     CodingHostedProductRuntimeFactoryForSession,
     CodingRealHostedSessionFactoryV1,
 )
-from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
     from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
-    from loushang.coding.hosted._goal_config import HostedGoalSetup
-    from loushang.coding.hosted.method import CodingHostedMethodV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 
@@ -98,58 +94,33 @@ def create_coding_hosted_attempt(
     )
 
 
-def _coding_foreground_request(
-    catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
-    owned_transcripts: bool, generation: str, application_id: str, *,
-    model: Model | ModelSelection | None, stream_fn: StreamFn | None,
-    tools: list[ToolDefinition] | None, session_discovery: bool,
-    profile_id: str, managed_selection: bool = False,
-    managed_mux: ManagedMuxServiceBindingV1 | None = None,
-    execution_factory: Callable[[str], HostedExecutionServiceBindingV1] | None = None,
-    method: CodingHostedMethodV1 | None = None,
-    goal: HostedGoalSetup | None = None,
-    session_tool_policy: PolicyEvaluator | None = None,
-    session_active_tools: list[str] | None = None,
-    session_allowed_tools: list[str] | None = None,
-    session_system_prompt: str | None = None,
-    output_capture_factory: ExecCaptureFactory | None = None,
-    package_product_runtime_factory_for_session: CodingHostedProductRuntimeFactoryForSession | None = None,
-) -> CodingForegroundHostedApplicationRequestV1:
-    """Shared installed Product composition, independent of application persistence."""
-    return _prepare_installed_foreground_request(
-        product_id="coding", profile_id=profile_id, generation_id=generation,
-        application_id=application_id, compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-        catalog=catalog, session_discovery=session_discovery, owned_transcripts=owned_transcripts,
-        workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
-        installed_version=lambda: version("loushang"),
-        make_candidate_validator=CodingHostedCandidateValidatorV1,
-        make_session_factory=lambda workspaces: CodingRealHostedSessionFactoryV1(
-            services_factory=create_hosted_services,
-            workspace_environment=workspaces.runtime_workspace if workspaces is not None else None,
-            model=model,
-            stream_fn=stream_fn,
-            tools=tools,
-            session_tool_policy=session_tool_policy,
-            session_active_tools=session_active_tools,
-            session_allowed_tools=session_allowed_tools,
-            session_system_prompt=session_system_prompt,
-            output_capture_factory=output_capture_factory,
-            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-        ),
-        load_default_execution=_load_coding_execution_factory,
-        execution_factory=execution_factory,
-        make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
-        make_request=partial(
-            CodingForegroundHostedApplicationRequestV1, method=method, goal=goal,
-            managed_selection=managed_selection, managed_mux=managed_mux,
-        ),
-    )
-
-
 def _load_coding_execution_factory() -> Callable[[str], HostedExecutionServiceBindingV1]:
     from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
     return create_coding_execution_service_binding
+
+
+_INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
+    CodingWorkspaceCatalog, CodingForegroundHostedApplicationRequestV1, CodingHostedLaunchV1,
+] = _InstalledForegroundPreparation(
+    product_id="coding",
+    compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
+    workspace_catalog=_MANAGED_CATALOG.workspace_catalog,
+    installed_version=lambda: version("loushang"),
+    make_candidate_validator=lambda: CodingHostedCandidateValidatorV1(),
+    load_session_factory=lambda: CodingRealHostedSessionFactoryV1,
+    load_services_factory=lambda: create_hosted_services,
+    workspace_environment=lambda workspaces: workspaces.runtime_workspace,
+    load_default_execution=_load_coding_execution_factory,
+    make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
+    make_request=CodingForegroundHostedApplicationRequestV1,
+    scoped_profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
+    make_scoped_catalog=lambda launch: CodingHostedSessionCatalogV1(launch.scopes),
+    open_foreground=create_coding_foreground_hosted_application,
+    prepare_session_roots=prepare_coding_hosted_session_roots,
+)
+_coding_foreground_request = _INSTALLED_FOREGROUND.request
+open_scoped_coding_work_application = _INSTALLED_FOREGROUND.open_scoped
 
 
 __all__ = [

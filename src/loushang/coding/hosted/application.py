@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import field
-from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING, Literal, Protocol
 
@@ -24,13 +23,11 @@ from loushang.apphost import (
 )
 from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
-    HostedApplicationRuntimeV1,
-)
+    )
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationBinding,
     _ForegroundApplicationInput,
     _ManagedForegroundCatalogPolicy,
-    _open_scoped_foreground_application,
 )
 from loushang.apphost.integrations._session_projection import (
     CodingHostedEventProjectionV1,
@@ -52,7 +49,6 @@ from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,  # noqa: F401 (foreground request annotation)
     HostedSessionDiscoveryScopeV1,
 )
-from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.appservice.ports import HostedWorkspacePort as HostedWorkspacePort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
@@ -61,13 +57,8 @@ from loushang.coding.hosted._method_config import CodingHostedMethodV1
 from loushang.foundation.dataclass_records import compatibility_record
 
 if TYPE_CHECKING:
-    from loushang.agent.types import StreamFn
-    from loushang.ai.model import Model, ModelSelection
-    from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
     from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-    from loushang.harness.policy import PolicyEvaluator
-    from loushang.harness.tools.core import ToolDefinition
 
 CODING_HOSTED_APPLICATION_PROFILE_ID = "coding.hosted-mux"
 CODING_MANAGED_APPLICATION_PROFILE_ID = "coding.managed-mux"
@@ -249,61 +240,18 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
         return _MANAGED_CATALOG.workspace_catalog(self._sessions)
 
-async def create_coding_foreground_hosted_application(
-    request: CodingForegroundHostedApplicationRequestV1,
-) -> HostedApplicationRuntimeV1:
-    """Compose one explicit Coding/AppHost/AppService foreground application."""
-
-    if type(request) is not CodingForegroundHostedApplicationRequestV1:
-        raise TypeError("Coding foreground hosted application request is invalid")
-    return await _FOREGROUND_BINDING.open(request)
-
-
-async def _create_coding_scoped_work_application(
-    launch: CodingHostedLaunchV1,
-    *,
-    execution: Callable[[str], HostedExecutionServiceBindingV1],
-    model: Model | ModelSelection | None,
-    stream_fn: StreamFn | None,
-    tools: list[ToolDefinition] | None = None,
-    method: CodingHostedMethodV1 | None = None,
-    goal: HostedGoalSetup | None = None,
-    tool_policy: PolicyEvaluator | None = None,
-    active_tools: list[str] | None = None,
-    allowed_tools: list[str] | None = None,
-    system_prompt: str | None = None,
-) -> HostedApplicationRuntimeV1:
-    from loushang.apphost.integrations._coding_stdio_launch import (
-        prepare_coding_hosted_session_roots,
-    )
-    from loushang.coding.hosted.bootstrap import _coding_foreground_request
-    from loushang.coding.hosted.catalog import CodingHostedSessionCatalogV1
-
-    return await _open_scoped_foreground_application(
-        application_id=launch.application_id,
-        make_catalog=lambda: CodingHostedSessionCatalogV1(launch.scopes),
-        prepare_request=partial(
-            _coding_foreground_request, model=model, stream_fn=stream_fn, tools=tools,
-            profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-            session_tool_policy=tool_policy, session_active_tools=active_tools,
-            session_allowed_tools=allowed_tools, session_system_prompt=system_prompt,
-            execution_factory=execution, method=method, goal=goal,
-        ),
-        open_foreground=create_coding_foreground_hosted_application,
-        prepare_session_roots=partial(prepare_coding_hosted_session_roots, launch),
-    )
-
-
-
 _FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplicationRequestV1] = _ForegroundApplicationBinding(
     product_id=CODING_PRODUCT_ID,
     product_label="Coding",
+    request_type=CodingForegroundHostedApplicationRequestV1,
     load_sessions=_MANAGED_CATALOG.load,
     product_factory_type=CodingForegroundProductFactoryV1,
     make_profile=CodingHostedProfileFactoryV1,
     resolver_type=CodingAppHostHostedSessionResolverV1,
     cleanup_failure="coding_foreground_cleanup_incomplete",
 )
+
+create_coding_foreground_hosted_application = _FOREGROUND_BINDING.open
 
 
 __all__ = [

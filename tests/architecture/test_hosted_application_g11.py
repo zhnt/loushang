@@ -183,13 +183,19 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     assert len(bootstrap_execution_imports) == 1
     # Stage 1A: managed and ordinary bootstrap select one configuration;
     # the original AppService still owns construction of its Registry.
-    request_factory = next(node for node in bootstrap.body
-                           if isinstance(node, ast.FunctionDef)
-                           and node.name == "_coding_foreground_request")
-    request_binding = next(node.value for node in request_factory.body
-                           if isinstance(node, ast.Return))
+    request_binding = next(
+        node.value for node in bootstrap.body
+        if isinstance(node, ast.AnnAssign)
+        and ast.unparse(node.target) == "_INSTALLED_FOREGROUND"
+    )
     assert isinstance(request_binding, ast.Call)
-    assert ast.unparse(request_binding.func) == "_prepare_installed_foreground_request"
+    assert ast.unparse(request_binding.func) == "_InstalledForegroundPreparation"
+    assert any(
+        isinstance(node, ast.Assign)
+        and [ast.unparse(target) for target in node.targets] == ["_coding_foreground_request"]
+        and ast.unparse(node.value) == "_INSTALLED_FOREGROUND.request"
+        for node in bootstrap.body
+    )
     loader_argument = next(item.value for item in request_binding.keywords
                            if item.arg == "load_default_execution")
     loader = next(node for node in bootstrap.body
@@ -200,9 +206,14 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                and ast.unparse(node.value) == "create_coding_execution_service_binding"
                for node in loader.body)
     foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
-    prepare = next(node for node in foreground.body
-                   if isinstance(node, ast.FunctionDef)
-                   and node.name == "_prepare_installed_foreground_request")
+    preparation = next(
+        node for node in foreground.body
+        if isinstance(node, ast.ClassDef) and node.name == "_InstalledForegroundPreparation"
+    )
+    prepare = next(
+        node for node in preparation.body
+        if isinstance(node, ast.FunctionDef) and node.name == "request"
+    )
     factory_calls = [node for node in ast.walk(prepare)
                      if isinstance(node, ast.Call)
                      and ast.unparse(node.func) == "default_execution"]
@@ -215,7 +226,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     request_return = next(node for node in prepare.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
-    assert ast.unparse(request_return.value.func) == "make_request"
+    assert ast.unparse(request_return.value.func) == "self.make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
     assert isinstance(execution, ast.IfExp)
     assert ast.unparse(execution.body) == "execution"

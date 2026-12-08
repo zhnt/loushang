@@ -9,7 +9,6 @@ from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._repository_config import (
     CodingHostedRepositoryGoalV1 as CodingHostedRepositoryGoalV1,
 )
-from loushang.coding.hosted.application import _create_coding_scoped_work_application
 from loushang.coding.hosted.goal import create_coding_goal_service_binding
 
 
@@ -26,7 +25,9 @@ async def create_coding_goal_application(
 async def _create_goal_application(
     launch: CodingHostedLaunchV1, setup: HostedGoalSetup, model: Model | ModelSelection | None,
 ) -> HostedApplicationRuntimeV1:
-    return await _create_coding_scoped_work_application(
+    from loushang.coding.hosted.bootstrap import open_scoped_coding_work_application
+
+    return await open_scoped_coding_work_application(
         launch, goal=setup, execution=create_coding_goal_service_binding,
         model=model, stream_fn=setup.allowance.stream, tool_policy=setup.policy,
         active_tools=["read", "edit", "write"], allowed_tools=["read", "edit", "write", "bash"],

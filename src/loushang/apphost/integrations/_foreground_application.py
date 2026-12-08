@@ -60,7 +60,14 @@ from ..contracts import (
 from ..runtime import AppHostRuntimeV1
 
 if TYPE_CHECKING:
+    from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.tools.core import ToolDefinition
+    from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
@@ -195,56 +202,149 @@ class _ManagedForegroundCatalogPolicy(Generic[_WorkspaceCatalogT]):
             await catalog.load()
 
 
-def _prepare_installed_foreground_request(
-    *, product_id: str, profile_id: str, generation_id: str, application_id: str,
-    compatibility_id: str, catalog: _InstalledForegroundCatalog,
-    session_discovery: bool, owned_transcripts: bool,
-    workspace_catalog: Callable[[object], _WorkspaceCatalogT | None],
-    installed_version: Callable[[], str],
-    make_candidate_validator: Callable[[], ProductCandidateValidatorV1],
-    make_session_factory: Callable[[_WorkspaceCatalogT | None], object],
-    load_default_execution: Callable[[], _ExecutionFactory],
-    execution_factory: _ExecutionFactory | None,
-    make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1],
-    make_request: Callable[..., _InstalledRequestT],
-) -> _InstalledRequestT:
-    """Bind installed Product identities and optional capabilities before activation."""
-    workspaces = workspace_catalog(catalog)
+class _ScopedForegroundLaunch(Protocol):
+    @property
+    def application_id(self) -> str: ...
 
-    def current_scopes() -> tuple[HostedSessionDiscoveryScopeV1, ...]:
-        return _foreground_discovery_scopes(product_id, catalog)
 
-    admitted_scopes = current_scopes()
-    discovery = None if not session_discovery else HostedSessionDiscoveryBindingV1(
-        generation_id, admitted_scopes, catalog,
-        scope_provider=current_scopes if workspaces is not None else None,
-        product_id=product_id,
-    )
-    product_version = sha256(installed_version().encode()).hexdigest()
-    default_execution = load_default_execution()
-    execution = default_execution(application_id) if execution_factory is None else None
-    return make_request(
-        activation=HostedApplicationActivationV1(),
-        generation_id=generation_id,
-        product_version=product_version,
-        compatibility_id=compatibility_id,
-        product_admission_source=_InstalledAdmissionSource(
-            AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PRODUCT, product_id)
-        ),
-        profile_admission_source=_InstalledAdmissionSource(
-            AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PROFILE, profile_id)
-        ),
-        candidate_validator=make_candidate_validator(),
-        sessions=catalog,
-        workspaces=workspaces,
-        discovery=discovery,
-        admitted_scopes=admitted_scopes,
-        session_factory=make_session_factory(workspaces),
-        execution=execution if execution_factory is None else execution_factory(application_id),
-        shutdown_budget=make_shutdown_budget(),
-        session_owner=catalog if owned_transcripts else None,
-        profile_id=profile_id,
-    )
+_ScopedLaunchT = TypeVar("_ScopedLaunchT", bound=_ScopedForegroundLaunch)
+
+
+@dataclass(frozen=True, slots=True)
+class _InstalledForegroundPreparation(Generic[_WorkspaceCatalogT, _InstalledRequestT, _ScopedLaunchT]):
+    """Bind installed Product inputs to the original application and scope owners."""
+
+    product_id: str
+    compatibility_id: str
+    workspace_catalog: Callable[[object], _WorkspaceCatalogT | None]
+    installed_version: Callable[[], str]
+    make_candidate_validator: Callable[[], ProductCandidateValidatorV1]
+    load_session_factory: Callable[[], Callable[..., object]]
+    load_services_factory: Callable[[], Callable[..., object]]
+    workspace_environment: Callable[[_WorkspaceCatalogT], Callable[..., object]]
+    load_default_execution: Callable[[], _ExecutionFactory]
+    make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1]
+    make_request: Callable[..., _InstalledRequestT]
+    scoped_profile_id: str
+    make_scoped_catalog: Callable[[_ScopedLaunchT], _InstalledForegroundCatalog]
+    open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]]
+    prepare_session_roots: Callable[[_ScopedLaunchT], None]
+
+    def request(
+        self,
+        catalog: _InstalledForegroundCatalog,
+        owned_transcripts: bool,
+        generation: str,
+        application_id: str,
+        *,
+        model: Model | ModelSelection | None,
+        stream_fn: StreamFn | None,
+        tools: list[ToolDefinition] | None,
+        session_discovery: bool,
+        profile_id: str,
+        managed_selection: bool = False,
+        managed_mux: ManagedMuxServiceBindingV1 | None = None,
+        execution_factory: _ExecutionFactory | None = None,
+        method: object | None = None,
+        goal: object | None = None,
+        session_tool_policy: PolicyEvaluator | None = None,
+        session_active_tools: list[str] | None = None,
+        session_allowed_tools: list[str] | None = None,
+        session_system_prompt: str | None = None,
+        output_capture_factory: ExecCaptureFactory | None = None,
+        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
+    ) -> _InstalledRequestT:
+        """Bind installed Product identities and explicit capabilities before activation."""
+        workspaces = self.workspace_catalog(catalog)
+
+        def current_scopes() -> tuple[HostedSessionDiscoveryScopeV1, ...]:
+            return _foreground_discovery_scopes(self.product_id, catalog)
+
+        admitted_scopes = current_scopes()
+        discovery = None if not session_discovery else HostedSessionDiscoveryBindingV1(
+            generation, admitted_scopes, catalog,
+            scope_provider=current_scopes if workspaces is not None else None,
+            product_id=self.product_id,
+        )
+        product_version = sha256(self.installed_version().encode()).hexdigest()
+        default_execution = self.load_default_execution()
+        execution = default_execution(application_id) if execution_factory is None else None
+        return self.make_request(
+            activation=HostedApplicationActivationV1(),
+            generation_id=generation,
+            product_version=product_version,
+            compatibility_id=self.compatibility_id,
+            product_admission_source=_InstalledAdmissionSource(
+                AdmissionIdentityV1(generation, AppHostAdmissionSubjectKind.PRODUCT, self.product_id)
+            ),
+            profile_admission_source=_InstalledAdmissionSource(
+                AdmissionIdentityV1(generation, AppHostAdmissionSubjectKind.PROFILE, profile_id)
+            ),
+            candidate_validator=self.make_candidate_validator(),
+            sessions=catalog,
+            workspaces=workspaces,
+            discovery=discovery,
+            admitted_scopes=admitted_scopes,
+            session_factory=self.load_session_factory()(
+                services_factory=self.load_services_factory(),
+                workspace_environment=self.workspace_environment(workspaces) if workspaces is not None else None,
+                model=model,
+                stream_fn=stream_fn,
+                tools=tools,
+                session_tool_policy=session_tool_policy,
+                session_active_tools=session_active_tools,
+                session_allowed_tools=session_allowed_tools,
+                session_system_prompt=session_system_prompt,
+                output_capture_factory=output_capture_factory,
+                package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+            ),
+            execution=execution if execution_factory is None else execution_factory(application_id),
+            shutdown_budget=self.make_shutdown_budget(),
+            session_owner=catalog if owned_transcripts else None,
+            profile_id=profile_id,
+            method=method,
+            goal=goal,
+            managed_selection=managed_selection,
+            managed_mux=managed_mux,
+        )
+
+    async def open_scoped(
+        self,
+        launch: _ScopedLaunchT,
+        *,
+        execution: _ExecutionFactory,
+        model: Model | ModelSelection | None,
+        stream_fn: StreamFn | None,
+        tools: list[ToolDefinition] | None = None,
+        method: object | None = None,
+        goal: object | None = None,
+        tool_policy: PolicyEvaluator | None = None,
+        active_tools: list[str] | None = None,
+        allowed_tools: list[str] | None = None,
+        system_prompt: str | None = None,
+    ) -> HostedApplicationRuntimeV1:
+        """Publish the original application only after its scoped clients are ready."""
+        request = self.request(
+            catalog=self.make_scoped_catalog(launch),
+            owned_transcripts=False,
+            generation=token_hex(16),
+            application_id=launch.application_id,
+            model=model,
+            stream_fn=stream_fn,
+            tools=tools,
+            session_discovery=False,
+            profile_id=self.scoped_profile_id,
+            session_tool_policy=tool_policy,
+            session_active_tools=active_tools,
+            session_allowed_tools=allowed_tools,
+            session_system_prompt=system_prompt,
+            execution_factory=execution,
+            method=method,
+            goal=goal,
+        )
+        application = await self.open_foreground(request)
+        await application._publish_client_scopes(partial(self.prepare_session_roots, launch))
+        return application
 
 
 @dataclass(frozen=True)
@@ -455,6 +555,7 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
 
     product_id: str
     product_label: str
+    request_type: type[_InstalledRequestT]
     load_sessions: Callable[[SessionIdentityCatalogPortV1], Awaitable[None]]
     product_factory_type: Callable[..., _ForegroundProductOwner]
     make_profile: Callable[[str], ProfileFactoryV1]
@@ -491,6 +592,8 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
         )
 
     async def open(self, request: _InstalledRequestT) -> HostedApplicationRuntimeV1:
+        if type(request) is not self.request_type:
+            raise TypeError(f"{self.product_label} foreground hosted application request is invalid")
         if request.managed_mux is not None:
             raise ValueError(f"managed Mux requires {self.product_label} application continuity")
         await self.load_sessions(request.sessions)
@@ -509,34 +612,3 @@ class _ForegroundApplicationBinding(Generic[_InstalledRequestT]):
             cleanup_failure=RuntimeError(self.cleanup_failure),
             join_owned=_join_failure_first,
         )
-
-
-_ScopedCatalogT = TypeVar("_ScopedCatalogT", bound=_InstalledForegroundCatalog)
-_ScopedCatalogContra = TypeVar("_ScopedCatalogContra", bound=_InstalledForegroundCatalog, contravariant=True)
-_ScopedRequestCo = TypeVar("_ScopedRequestCo", bound=_ForegroundApplicationInput, covariant=True)
-
-
-class _ScopedRequestFactory(Protocol[_ScopedCatalogContra, _ScopedRequestCo]):
-    def __call__(
-        self, *, catalog: _ScopedCatalogContra, owned_transcripts: bool,
-        generation: str, application_id: str, session_discovery: bool,
-    ) -> _ScopedRequestCo: ...
-
-
-async def _open_scoped_foreground_application(
-    *,
-    application_id: str,
-    make_catalog: Callable[[], _ScopedCatalogT],
-    prepare_request: _ScopedRequestFactory[_ScopedCatalogT, _InstalledRequestT],
-    open_foreground: Callable[[_InstalledRequestT], Awaitable[HostedApplicationRuntimeV1]],
-    prepare_session_roots: Callable[[], None],
-) -> HostedApplicationRuntimeV1:
-    """Publish the original application only after its scoped clients are ready."""
-    catalog = make_catalog()
-    request = prepare_request(
-        catalog=catalog, owned_transcripts=False, generation=token_hex(16),
-        application_id=application_id, session_discovery=False,
-    )
-    application = await open_foreground(request)
-    await application._publish_client_scopes(prepare_session_roots)
-    return application

@@ -6,7 +6,6 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.application import HostedApplicationRuntimeV1
 from loushang.apphost.integrations._coding_stdio_launch import CodingHostedLaunchV1
-from loushang.coding.hosted.application import _create_coding_scoped_work_application
 from loushang.coding.hosted.method import (
     CodingHostedMethodV1,
     create_coding_method_service_binding,
@@ -26,7 +25,9 @@ async def create_coding_method_application(
     """
     if type(launch) is not CodingHostedLaunchV1 or type(method) is not CodingHostedMethodV1:
         raise TypeError("explicit launch and fixed Method are required")
-    return await _create_coding_scoped_work_application(
+    from loushang.coding.hosted.bootstrap import open_scoped_coding_work_application
+
+    return await open_scoped_coding_work_application(
         launch, method=method, execution=create_coding_method_service_binding,
         model=model, stream_fn=stream_fn, tools=tools,
     )
