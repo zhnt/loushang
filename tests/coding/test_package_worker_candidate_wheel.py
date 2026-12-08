@@ -624,7 +624,10 @@ def _verify_independent_ordinary_worker_turn_crash_recovery(
                 f"{_ORDINARY_WORKER_CRASH_TIMEOUT_SECONDS} second deadline; "
                 f"stdout={error.stdout!r}; stderr={error.stderr!r}"
             ) from error
-        assert child.returncode == 0, child.stderr
+        assert child.returncode == 0, (
+            f"Independent ordinary Worker crash returned {child.returncode}; "
+            f"stdout={child.stdout!r}; stderr={child.stderr!r}"
+        )
         transcripts = tuple(transcript_dir.glob("*.jsonl"))
         assert len(transcripts) == 1
         loaded = asyncio.run(SessionManager.load(transcripts[0]))
