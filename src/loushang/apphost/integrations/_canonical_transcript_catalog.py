@@ -88,10 +88,7 @@ from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.package_product.product_runtime import guard_unbound_factory
 from loushang.harness.session._cleanup import get_session_construction_cleanup
-from loushang.harness.session.bootstrap_services import construct_ordinary_agent_session
-from loushang.harness.session.inspection import inspect_session_changes
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
@@ -460,6 +457,9 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             DenyApprovalResolver,
             InteractiveApprovalResolver,
         )
+        from loushang.harness.session.bootstrap_services import (
+            construct_ordinary_agent_session,
+        )
         from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 
         from .resource_tools import bind_hosted_session_tools
@@ -534,6 +534,10 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         runtime_factory: PackageProductRuntimeFactoryPort | None,
     ) -> tuple[bool, Model | ModelSelection | None, PolicyEvaluator | None]:
         """Resolve the opening configuration while the current factory is protected."""
+        from loushang.harness.package_product.product_runtime import (
+            guard_unbound_factory,
+        )
+
         from .resource_tools import HostReferencePolicy
 
         with guard_unbound_factory(runtime_factory):
@@ -2142,6 +2146,9 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT, _HostedScope
         report = await settled_io(inspect_workspace, path)
         if report["git"] is not None or not session_id:
             return report
+
+        from loushang.harness.session.inspection import inspect_session_changes
+
         try:
             candidates = await catalog.list_identities((scope.discovery_scope,), limit=128)
             matches = [
