@@ -25,7 +25,6 @@ from loushang.harness.capabilities.owner_component_host import (
 )
 from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapError,
-    _ContinuityBootstrapStatus,
     _ContinuityCompositionLifetime,
     configured_continuity_request_fingerprint,
 )
@@ -103,9 +102,17 @@ from loushang.harness.resources.plugins.selection import (
 
 if TYPE_CHECKING:
     from loushang.foundation.platform_paths import PlatformPaths
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
     from loushang.harness.package_product._legacy_runtime import (
         LegacyPluginLifecycleLayout,
         LegacyPluginManagementStartup,
+    )
+    from loushang.harness.session._coding_continuity_lifetime import (
+        CodingContinuityComposition,
+        CodingContinuityRuntimePort,
+        CodingContinuityStateLayout,
     )
 
 
@@ -133,8 +140,6 @@ _PreparedActivation = tuple[
 class _EnablementCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
-
-_InstalledLayoutT = TypeVar("_InstalledLayoutT", bound="InstalledContinuityStateLayout")
 
 
 def _prepare_legacy_continuity_startup(
@@ -203,38 +208,42 @@ OpenedContinuityInstallation = tuple[
 ]
 
 
-_InstalledLayoutContra = TypeVar("_InstalledLayoutContra", bound="InstalledContinuityStateLayout", contravariant=True)
-_PluginLayoutContra = TypeVar("_PluginLayoutContra", contravariant=True)
-
-
-class _OpenConfiguredContinuityInstallation(Protocol[_InstalledLayoutContra, _PluginLayoutContra, _CompositionT]):
-    def __call__(
-        self, layout: _InstalledLayoutContra, common_layout: _PluginLayoutContra, /, *,
-        approval: InstalledContinuityApprovalPolicy, cwd: str | Path, all_sessions: bool,
-    ) -> OpenedContinuityInstallation[_CompositionT]: ...
-
-
 async def bind_configured_continuity(
-    runtime: object,
-    diagnostics: DiagnosticsService | None,
+    runtime: CodingContinuityRuntimePort,
     *,
-    status: type[_ContinuityBootstrapStatus],
+    diagnostics_service: DiagnosticsService | None,
     cwd: str | Path,
     all_sessions: bool,
     settings_manager: object | None,
     approval: InstalledContinuityApprovalPolicy,
     request_digest_domain: bytes,
-    resolve_workspace: Callable[[], _InstalledLayoutT],
-    plugin_layout_type: type[_PluginLayoutT],
-    legacy_startup: LegacyPluginManagementStartup[_PluginLayoutT],
-    bind_compatibility: Callable[[_PluginLayoutT], _EnablementCompatibilityWriter | None],
+    state_layout: CodingContinuityStateLayout | None,
     fenced_selection_type: type[object],
-    legacy_configuration_error: Callable[[], Exception],
-    current_composition: Callable[[], _CompositionT | None],
-    bind_base: Callable[[], _CompositionT],
-    open_installation: _OpenConfiguredContinuityInstallation[_InstalledLayoutT, _PluginLayoutT, _CompositionT],
-) -> _CompositionT:
-    """Carry one startup registration from selection to its original recovery owner."""
+    materializer: PackageMaterializer | None,
+    materializer_type: type[PackageMaterializer],
+    clock: Callable[[], int],
+    runtime_id: str | None,
+    distribution_evidence_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver],
+) -> CodingContinuityComposition:
+    """Carry configured selection and startup through the indexed Session binding."""
+    from loushang.harness.package_product._coding_package_layout import (
+        CodingPluginLifecycleStateLayout,
+    )
+    from loushang.harness.package_product._coding_plugin_enablement import (
+        bind_coding_plugin_enablement_compatibility,
+    )
+    from loushang.harness.session._coding_continuity_lifetime import (
+        CodingContinuityBootstrapError,
+        CodingContinuityBootstrapStatus,
+        bind_coding_continuity,
+        get_coding_continuity_composition,
+        resolve_coding_continuity_state_layout,
+    )
+    from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
+        _MANAGEMENT_STARTUP,
+    )
+
+    status = CodingContinuityBootstrapStatus
     fenced_workspace = isinstance(getattr(runtime, "_product_owner_selection", None), fenced_selection_type)
     read_selection = partial(
         read_configured_plugin_selection,
@@ -245,23 +254,27 @@ async def bind_configured_continuity(
     try:
         sources, disabled = read_selection()
         if fenced_workspace and (sources or disabled):
-            raise legacy_configuration_error()
+            raise CodingContinuityBootstrapError(
+                code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
+            )
     except BaseException as error:
-        status._raise_bootstrap_failure(runtime, diagnostics, error, configured_source_count=0)
+        status._raise_bootstrap_failure(runtime, diagnostics_service, error, configured_source_count=0)
 
     source_count = len(sources)
     lease = ExitStack()
     installing = False
     try:
-        layout = resolve_workspace()
-        common_layout = layout.plugin_layout(plugin_layout_type)
-        existing = current_composition()
+        layout = state_layout or resolve_coding_continuity_state_layout(cwd)
+        common_layout = layout.plugin_layout(CodingPluginLifecycleStateLayout)
+        existing = get_coding_continuity_composition(runtime)
         writer = None
         if not fenced_workspace:
             writer = _prepare_legacy_continuity_startup(
-                lease, common_layout, startup=legacy_startup, existing=existing,
+                lease, common_layout, startup=_MANAGEMENT_STARTUP, existing=existing,
                 registration_required=bool(sources) or settings_manager is not None,
-                bind_compatibility=bind_compatibility,
+                bind_compatibility=lambda layout: bind_coding_plugin_enablement_compatibility(
+                    layout, settings_manager,
+                ),
             )
             if writer is not None:
                 sources, disabled = read_selection()
@@ -274,10 +287,11 @@ async def bind_configured_continuity(
             policy_revision=approval.policy_revision,
             digest_domain=request_digest_domain,
         )
-        ready = partial(status._record_ready_status, runtime, diagnostics, configured_source_count=source_count)
+        ready = partial(status._record_ready_status, runtime, diagnostics_service, configured_source_count=source_count)
         finish = partial(
-            status._finish_configured_startup, runtime, diagnostics,
-            lease=lease, existing=existing, bind_base=bind_base,
+            status._finish_configured_startup, runtime, diagnostics_service,
+            lease=lease, existing=existing,
+            bind_base=partial(bind_coding_continuity, runtime, cwd=cwd, all_sessions=all_sessions),
             request_fingerprint=request_fingerprint, has_sources=bool(sources),
             cwd=cwd, all_sessions=all_sessions, record_ready=ready,
         )
@@ -290,14 +304,17 @@ async def bind_configured_continuity(
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        lifecycle, read_inputs = open_installation(
-            layout, common_layout, approval=approval, cwd=cwd, all_sessions=all_sessions,
+        lifecycle, read_inputs = InstalledContinuityLifecycle.prepare_configured_installation(
+            layout, common_layout, runtime=runtime, approval=approval, cwd=cwd, all_sessions=all_sessions,
+            materializer=materializer, materializer_type=materializer_type,
+            runtime_id=runtime_id, clock=clock,
+            distribution_evidence_resolver=distribution_evidence_resolver,
         )
         lease.pop_all()
         return await bind_installed_continuity(selected, lifecycle, read_inputs())
     except BaseException as error:
         status._raise_bootstrap_failure(
-            runtime, diagnostics, error, configured_source_count=source_count,
+            runtime, diagnostics_service, error, configured_source_count=source_count,
             startup_lease=lease, preserve_ready_code=None if installing else status._already_bound_code,
         )
 
@@ -433,29 +450,31 @@ class InstalledContinuityLifecycle:
 
     @staticmethod
     def prepare_configured_installation(
-        layout: _InstalledLayoutT,
-        common_layout: _PluginLayoutT,
+        layout: CodingContinuityStateLayout,
+        common_layout: CodingPluginLifecycleStateLayout,
         *,
+        runtime: CodingContinuityRuntimePort,
         materializer: PackageMaterializer | None,
         materializer_type: type[PackageMaterializer],
-        build_lifecycle: _BuildContinuityLifecycle[_PluginLayoutT],
         runtime_id: str | None,
         approval: InstalledContinuityApprovalPolicy,
         clock: Callable[[], int],
         distribution_evidence_resolver: Callable[
             [], InstalledPythonDistributionEvidenceResolver
         ],
-        error_code_prefix: str,
-        definition_error: Callable[[str, str], RuntimeError],
-        activation_id_prefix: str,
-        direct_host_reference_prefix: str,
-        supports_secure_staging: Callable[[], bool],
-        cleanup_note: str,
-        bind_generation: Callable[..., Awaitable[_CompositionT]],
         cwd: str | Path,
         all_sessions: bool,
-    ) -> OpenedContinuityInstallation[_CompositionT]:
+    ) -> OpenedContinuityInstallation[CodingContinuityComposition]:
         """Open installed owners under startup registration before recovery takes over."""
+        from loushang.harness.session._coding_continuity_lifetime import (
+            CodingContinuityBootstrapError,
+            bind_coding_plugin_continuity,
+            supports_coding_continuity_secure_staging,
+        )
+        from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
+            build_coding_plugin_lifecycle,
+        )
+
         generation_id = runtime_id or f"{approval.product_id}-process:{os.getpid()}:{secrets.token_hex(12)}"
         if (
             materializer is not None
@@ -465,16 +484,16 @@ class InstalledContinuityLifecycle:
         resolved_materializer = materializer or common_layout.open_package_materializer(materializer_type)
         layout.prepare_installation_roots()
 
-        def read_inputs() -> InstalledContinuityInputs[_CompositionT]:
+        def read_inputs() -> InstalledContinuityInputs[CodingContinuityComposition]:
             return InstalledContinuityInputs(
                 materializer=resolved_materializer,
                 product_id=approval.product_id,
                 scope_id=layout.scope_id,
-                activation_id_prefix=activation_id_prefix,
-                direct_host_reference=f"{direct_host_reference_prefix}:{layout.scope_id}",
+                activation_id_prefix="continuity-bootstrap-activate",
+                direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
                 lifecycle_error=approval.error,
-                supports_secure_staging=supports_secure_staging,
-                cleanup_note=cleanup_note,
+                supports_secure_staging=supports_coding_continuity_secure_staging,
+                cleanup_note="Coding Continuity revision cleanup failed: ",
                 finalize_selection=partial(
                     resolve_installed_continuity_definitions,
                     approval=approval,
@@ -482,33 +501,25 @@ class InstalledContinuityLifecycle:
                     journal_path=layout.definition_decisions,
                     clock=clock,
                     distribution_evidence_resolver=distribution_evidence_resolver,
-                    error_code_prefix=error_code_prefix,
-                    error_factory=definition_error,
+                    error_code_prefix="coding_continuity",
+                    error_factory=lambda _message, code: CodingContinuityBootstrapError(
+                        code=code, retryable=False,
+                    ),
                 ),
                 prepare_activation=partial(
                     approval.prepare_activation, layout=layout, clock=clock
                 ),
                 bind_generation=partial(
-                    bind_generation, runtime_id=generation_id, cwd=cwd,
+                    bind_coding_plugin_continuity, runtime, runtime_id=generation_id, cwd=cwd,
                     all_sessions=all_sessions, temporary_root=layout.temporary_root, fallback_cwd=cwd,
                 ),
             )
 
         lifecycle = InstalledContinuityLifecycle.open(
             layout.instance_runtime,
-            lambda security: build_lifecycle(common_layout, security_acceptances=security),
+            lambda security: build_coding_plugin_lifecycle(common_layout, security_acceptances=security),
         )
         return lifecycle, read_inputs
-
-
-class _BuildContinuityLifecycle(Protocol[_PluginLayoutContra]):
-    def __call__(
-        self,
-        layout: _PluginLayoutContra,
-        /,
-        *,
-        security_acceptances: PluginContinuitySecurityRetirementJournal,
-    ) -> _InstalledContinuityLifecycle: ...
 
 
 class _BindInstalledGeneration(Protocol[_CompositionCo]):

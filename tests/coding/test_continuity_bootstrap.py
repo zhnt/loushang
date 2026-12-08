@@ -10,10 +10,15 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
 import pytest
+from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
+    build_coding_plugin_lifecycle,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 
 import loushang.coding.composition.continuity as continuity_bootstrap_module
-import loushang.coding.plugin_manager.lifecycle as plugin_lifecycle_module
 from loushang.coding.composition.continuity import (
     CodingContinuityBootstrapError,
     CodingContinuityStateLayout,
@@ -27,11 +32,6 @@ from loushang.coding.control import SettingsManager
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
 )
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    build_coding_plugin_lifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
 from loushang.coding.session.continuity import (
     bind_coding_continuity,
     shutdown_coding_continuity,
@@ -42,6 +42,9 @@ from loushang.harness.continuity import (
     ContinuityDeletionPlanV1,
     ContinuityQuery,
     consume_prepared_activation,
+)
+from loushang.harness.package_product import (
+    _coding_plugin_enablement as enablement_owner,
 )
 from loushang.harness.package_product import _legacy_runtime as plugin_startup_runtime
 from loushang.harness.plugin_authoring.capability_provider import (
@@ -151,7 +154,7 @@ def test_product_continuity_refuses_legacy_plugin_configuration_before_writes(
         pytest.fail("Product continuity entered the legacy Plugin writer")
 
     monkeypatch.setattr(
-        continuity_bootstrap_module,
+        enablement_owner,
         "bind_coding_plugin_enablement_compatibility",
         reject_old_owner,
     )
@@ -188,7 +191,7 @@ def test_product_continuity_without_legacy_configuration_skips_old_writer(
         pytest.fail("Product continuity entered a pre-B Plugin owner")
 
     monkeypatch.setattr(
-        continuity_bootstrap_module,
+        enablement_owner,
         "bind_coding_plugin_enablement_compatibility",
         reject_old_owner,
     )
@@ -251,6 +254,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
         PackageEpochFenceRequestV1,
@@ -271,7 +275,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     )
     observed: list[str] = []
     original_compatibility = (
-        continuity_bootstrap_module.bind_coding_plugin_enablement_compatibility
+        enablement_owner.bind_coding_plugin_enablement_compatibility
     )
     original_materializer = CodingPluginLifecycleStateLayout.open_package_materializer
 
@@ -293,7 +297,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
         raise RuntimeError("stop before package materialization")
 
     monkeypatch.setattr(
-        continuity_bootstrap_module,
+        enablement_owner,
         "bind_coding_plugin_enablement_compatibility",
         compatibility_spy,
     )
@@ -351,7 +355,7 @@ def test_continuity_registers_before_compatibility_and_default_materializer(
     assert refused.value.code == "package_runtime_epoch_unsupported"
     assert observed == ["compatibility", "materializer"]
     monkeypatch.setattr(
-        continuity_bootstrap_module,
+        enablement_owner,
         "bind_coding_plugin_enablement_compatibility",
         original_compatibility,
     )
@@ -382,6 +386,7 @@ def test_empty_continuity_keeps_registration_for_bound_compatibility_writer(
     tmp_path: Path,
 ) -> None:
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
+
     from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
         PackageEpochFenceJournal,
     )
@@ -759,7 +764,7 @@ def test_empty_and_reentrant_compatibility_failures_use_bootstrap_error_status(
 
     writer = CompatibilityWriter()
     monkeypatch.setattr(
-        continuity_bootstrap_module,
+        enablement_owner,
         "bind_coding_plugin_enablement_compatibility",
         lambda *_args, **_kwargs: writer,
     )
@@ -1102,13 +1107,13 @@ def test_continuity_bootstrap_rejects_unsupported_secure_staging_before_import(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from loushang.coding.composition import continuity as continuity_bootstrap
+    from loushang.harness.session import _coding_continuity_lifetime
 
     marker = tmp_path / "unsupported.log"
     monkeypatch.setenv("LOUSHANG_CONTINUITY_PLUGIN_MARKER", str(marker))
     plugin_root = _write_continuity_plugin(tmp_path / "plugin")
     monkeypatch.setattr(
-        continuity_bootstrap,
+        _coding_continuity_lifetime,
         "supports_coding_continuity_secure_staging",
         lambda: False,
     )
