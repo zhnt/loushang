@@ -722,7 +722,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 base_policy_binding.assert_current()
             if self.current_witness(receipt) != receipt.authority_witness:
                 raise failure("receipt_stale")
-            selected = self.current_selected_manifest(receipt)
+            selected = self._capture_selected_manifest_under_gc_guard(receipt)
             payload, candidate = self._provider_payload_and_candidate(receipt, selected)
             native_platform = type(self)._provider_native_platform
             trust = selected.source_trust_snapshot
