@@ -195,6 +195,7 @@ if TYPE_CHECKING:
     from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
+        _PreparedAgentSessionOptions,
     )
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
@@ -273,11 +274,8 @@ def admit_prepared_product_session(
     legacy_session_type: type[object],
     product_base_type: type[object],
     worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
-    workspace_binding: CapabilityBundleProviderBinding | None,
+    construction_options: Mapping[str, object],
     workspace_witness_type: type[_SessionWorkspaceWitness],
-    has_peer_materializer: bool,
-    has_catalog_bootstrap: bool,
-    get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
 ) -> tuple[_CatalogPluginsT, ProductSessionSelection]:
@@ -293,6 +291,9 @@ def admit_prepared_product_session(
             raise ValueError(f"{product_label} Catalog Session cannot mix prepared Plugin sources")
         plugins = prepared_plugins
 
+    options = cast("_PreparedAgentSessionOptions", construction_options)
+    workspace_binding = options["workspace_capability_binding"]
+    session_manager = options["session_manager"]
     base = cast(_PreparedBaseSession | None, plugins.base)
     capabilities, legacy_base, legacy_session = plugins.capabilities, plugins.primary, plugins.legacy
     worker = cast("_WorkerOrdinarySessionBindingMethods | None", plugins.worker)
@@ -366,11 +367,11 @@ def admit_prepared_product_session(
             capabilities.runtime.packages, product_label=product_label
         )
     if base is not None:
-        if has_peer_materializer:
+        if options["package_materializer"] is not None:
             raise ValueError(
                 f"{product_label} base Product cannot use a peer materializer"
             )
-        if not has_catalog_bootstrap:
+        if options["initial_resource_catalog_bootstrap"] is None:
             raise ValueError(f"{product_label} base Product requires Catalog bootstrap")
         if workspace_binding is not base.workspace_binding:
             raise ValueError(f"{product_label} base Product workspace binding changed")
@@ -378,7 +379,7 @@ def admit_prepared_product_session(
             raise ValueError(f"{product_label} base Product requires runtime binding")
         if (
             base.compilation.plan.context.scope_id
-            != f"session:{get_session_id()}"
+            != f"session:{session_manager.get_header().conversation_id}"
         ):
             raise ValueError(f"{product_label} base Product Session identity changed")
     if runtime is not None and (
@@ -390,7 +391,7 @@ def admit_prepared_product_session(
     if workspace_witness is not None:
         if (
             not isinstance(workspace_witness, workspace_witness_type)
-            or workspace_witness.session_id != get_session_id()
+            or workspace_witness.session_id != session_manager.get_header().conversation_id
         ):
             raise ValueError(f"{product_label} Product workspace witness changed Session")
         workspace_witness.assert_current()

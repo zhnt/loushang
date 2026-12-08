@@ -362,11 +362,8 @@ class AgentSession(
             legacy_session_type=CodingBasePluginSessionAssembly,
             product_base_type=CodingBaseProductSessionAssembly,
             worker_type=_worker_binding_type,
-            workspace_binding=workspace_capability_binding,
+            construction_options=construction_options,
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
-            has_peer_materializer=package_materializer is not None,
-            has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
-            get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
@@ -424,7 +421,6 @@ class AgentSession(
             defaults=CODING_SESSION_TOOL_DEFAULTS,
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
             read_capacity_probe=lambda: coding_single_call_capacity_pressure,
-            get_cwd=lambda: session_manager.get_cwd(),
             prepare_extensions=(
                 lambda profile: CodingExtensionDeclarationPreflight(baseline_profile=profile)
             ) if extension_runner is not None else None,

@@ -1338,7 +1338,17 @@ class _DirectSessionBasePreparation(_PreparedStartupPlugin, Protocol):
 _CompactionCapacityProbe = Callable[["CompactionPreparation", object, "PreparedRequestLimits | None"], bool]
 
 
+class _PreparedSessionManager(Protocol):
+    def get_cwd(self) -> str: ...
+
+    def get_header(self) -> ConversationHeader: ...
+
+
 class _PreparedAgentSessionOptions(TypedDict):
+    session_manager: _PreparedSessionManager
+    workspace_capability_binding: CapabilityBundleProviderBinding | None
+    package_materializer: PackageMaterializer | None
+    initial_resource_catalog_bootstrap: InitialSessionResourceCatalogBootstrap | None
     capability_runtime: StagedResourceCompositionCandidate | None
     side_question_binding: LegacySideQuestionBinding | None
     active_tool_names: list[str] | None
@@ -1382,7 +1392,6 @@ def initialize_prepared_agent_session(
     defaults: DefaultToolProfileSnapshot,
     summarize_compaction: Callable[..., Awaitable[CompactionResult]],
     read_capacity_probe: Callable[[], _CompactionCapacityProbe],
-    get_cwd: Callable[[], str],
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight] | None,
     build_legacy_base: _BuildLegacyBasePacks[_CatalogSeedSourceT],
     base_slot: type[DeferredToolRegistrationSlot],
@@ -1423,7 +1432,7 @@ def initialize_prepared_agent_session(
         prepare_registrations=partial(
             prepare_catalog_owner_bindings,
             plugins=plugins,
-            has_catalog_bootstrap=construction_options.get("initial_resource_catalog_bootstrap") is not None,
+            has_catalog_bootstrap=options["initial_resource_catalog_bootstrap"] is not None,
             build_legacy_base=build_legacy_base,
             base_slot=base_slot,
             capability_packs=capability_packs,
@@ -1455,7 +1464,10 @@ def initialize_prepared_agent_session(
             side_question_binding=bound_side_question,
             execute_compaction=compaction.execute,
             single_call_capacity_probe=compaction.single_call_capacity,
-            footer_data_provider=options["footer_data_provider"] or FooterDataProvider(get_cwd()),
+            footer_data_provider=(
+                options["footer_data_provider"]
+                or FooterDataProvider(options["session_manager"].get_cwd())
+            ),
             default_tool_profile=tool_profile,
             selected_plugin_packages=(
                 base_preparation.selected_package_inputs() if base_preparation is not None else ()
