@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from functools import partial
 from importlib.metadata import version
 from pathlib import Path as Path
 from typing import TYPE_CHECKING
@@ -57,16 +56,6 @@ if TYPE_CHECKING:
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 
-_INSTALLED_CONTINUITY = _InstalledContinuityLaunch[
-    CodingForegroundHostedApplicationRequestV1,
-    CodingHostedContinuityRequestV1,
-    CodingHostedContinuityAttemptV1,
-](
-    make_request=CodingHostedContinuityRequestV1,
-    make_attempt=create_coding_hosted_continuity_attempt,
-)
-
-
 def create_coding_hosted_attempt(
     launch: CodingHostedLaunchV1,
     *,
@@ -83,14 +72,9 @@ def create_coding_hosted_attempt(
     return _INSTALLED_CONTINUITY.scoped(
         launch, read_scopes=lambda: launch.scopes, session_discovery=session_discovery,
         owned_transcripts=owned_transcripts, native_writer=sys.platform == "linux",
-        custom_runtime_factory=package_product_runtime_factory_for_session is not None,
         catalog=CodingHostedSessionCatalogV1, detached_catalog=_NativeResumeCatalog,
-        prepare_foreground=partial(
-            _coding_foreground_request,
-            model=model, stream_fn=stream_fn, tools=tools, session_discovery=session_discovery,
-            profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
-            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-        ),
+        model=model, stream_fn=stream_fn, tools=tools,
+        package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
     )
 
 
@@ -119,6 +103,16 @@ _INSTALLED_FOREGROUND: _InstalledForegroundPreparation[
     open_foreground=create_coding_foreground_hosted_application,
     prepare_session_roots=prepare_coding_hosted_session_roots,
 )
+_INSTALLED_CONTINUITY = _InstalledContinuityLaunch[
+    CodingForegroundHostedApplicationRequestV1,
+    CodingHostedContinuityRequestV1,
+    CodingHostedContinuityAttemptV1,
+](
+    foreground=_INSTALLED_FOREGROUND,
+    make_request=CodingHostedContinuityRequestV1,
+    make_attempt=create_coding_hosted_continuity_attempt,
+)
+
 _coding_foreground_request = _INSTALLED_FOREGROUND.request
 open_scoped_coding_work_application = _INSTALLED_FOREGROUND.open_scoped
 
