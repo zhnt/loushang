@@ -41,6 +41,7 @@ from loushang.harness.cli.host_operations import (
     AgentCliEarlyOperationPorts,
     run_agent_cli_early_operation,
     run_agent_cli_session_listing,
+    run_agent_cli_session_operations,
 )
 from loushang.harness.cli.launch import (
     CliLaunchPlan,
@@ -73,7 +74,11 @@ from loushang.harness.diagnostics.observability_runtime import (
     ProblemSourceResolver,
     startup_observability_context,
 )
-from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
+from loushang.harness.host.product_host import (
+    ProductHostLifecycle,
+    dispose_runtime_or_session,
+    stream_is_tty,
+)
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
@@ -111,6 +116,7 @@ RuntimeT = TypeVar("RuntimeT")
 SessionT = TypeVar("SessionT")
 ResultT = TypeVar("ResultT")
 AgentArgsT = TypeVar("AgentArgsT", bound=AgentCliArgs)
+VisibleMethodT = TypeVar("VisibleMethodT")
 
 CliMaybeAsync: TypeAlias = ResultT | Awaitable[ResultT]
 
@@ -953,6 +959,70 @@ class AgentCliApplicationBinding(Generic[AgentArgsT]):
         ]
         | None
     ) = None
+
+    @classmethod
+    def standard(
+        cls,
+        *,
+        parse_args: Callable[
+            [Sequence[str], TextIO, Mapping[str, object] | None, bool],
+            CliParseResult[AgentArgsT],
+        ],
+        launch_plan: Callable[[AgentArgsT], CliLaunchPlan],
+        state_ports: AgentCliStatePreparationPorts[AgentArgsT],
+        runtime_builder: Callable[..., object],
+        format_help: Callable[[Mapping[str, object]], str],
+        package_version: Callable[[], str],
+        runtime_identity: Callable[[Path], Mapping[str, object]],
+        format_runtime_identity: Callable[[Mapping[str, object]], str],
+        validated_operation: Callable[
+            [CliBootstrapContext[AgentArgsT]], CliMaybeAsync[int | None]
+        ],
+        source_resolver: ProblemSourceResolver,
+        discover_methods: Callable[[Path], Sequence[VisibleMethodT]],
+        compile_method: Callable[[VisibleMethodT], object],
+        run_host: Callable[
+            [CliSessionContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object, object]],
+            CliMaybeAsync[int],
+        ],
+        host_lifecycle: ProductHostLifecycle,
+        services: object | None,
+        pre_session_bootstrap: Callable[
+            [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
+            CliMaybeAsync[CliPhaseResult[object] | None],
+        ],
+    ) -> AgentCliApplicationBinding[AgentArgsT]:
+        """Bind startup observation, standard Session operations and runtime disposal."""
+        return cls(
+            parse_args=parse_args,
+            launch_plan=launch_plan,
+            state_ports=state_ports,
+            runtime_builder=runtime_builder,
+            format_help=format_help,
+            package_version=package_version,
+            runtime_identity=runtime_identity,
+            format_runtime_identity=format_runtime_identity,
+            validated_operation=validated_operation,
+            startup_context=partial(
+                agent_cli_startup_observability, source_resolver=source_resolver,
+            ),
+            configure_session=configure_bound_agent_cli_session,
+            session_operations=partial(
+                run_agent_cli_session_operations,
+                discover_methods=discover_methods,
+                compile_plan=compile_method,
+                evaluate_install_source=state_ports.evaluate_plugin_source,
+                on_policy_denied=state_ports.on_policy_denied,
+                format_error=state_ports.format_error,
+            ),
+            run_host=run_host,
+            host_lifecycle=host_lifecycle,
+            dispose_runtime=partial(
+                dispose_runtime_or_session, runtime_method="dispose_session_runtime"
+            ),
+            services=services,
+            pre_session_bootstrap=pre_session_bootstrap,
+        )
 
 
 def _run_agent_cli_runtime_operation(

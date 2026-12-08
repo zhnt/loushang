@@ -22,9 +22,6 @@ from loushang.harness.package_product._coding_windows_worker_retirement import (
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
 )
@@ -57,20 +54,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         product_bootstrap=_FRESH_BOOTSTRAP,
-        product_type=WindowsLocalWheelProductSessionOwner,
-        execute=_execute,
+        actions=_ACTIONS,
         platform_unavailable="windows_worker_candidate_platform_closed",
         product_unavailable="Windows Worker candidate Product is unavailable",
     )
 
 
-_execute = bind_windows_candidate_actions(
+_ACTIONS = bind_windows_candidate_actions(
     _CANDIDATE_OPERATOR,
     opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
     release_input=_RELEASE_INPUT,
     recover_crash=_RECOVER_CRASH,
     retirement=_NORMAL_STAGE_RETIREMENT,
 )
+_execute = _ACTIONS.execute
 
 
 if __name__ == "__main__":
