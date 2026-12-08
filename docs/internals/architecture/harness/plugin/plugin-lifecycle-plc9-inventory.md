@@ -980,8 +980,6 @@ src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingP
 src/loushang/coding/resources/runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resources/runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
-src/loushang/coding/session/agent_session.py::<module>::CodingPackageMaterializer = 1
-src/loushang/coding/session/agent_session.py::AgentSession.__init__::CodingPackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::<module>::PackageMaterializer = 2
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.matches_package_materializer::PackageMaterializer = 1
 src/loushang/harness/package_product/_legacy_runtime.py::LegacyPluginLifecycleLayout.open_package_materializer::GitPackageMaterializerBackend = 2
@@ -1097,9 +1095,9 @@ src/loushang/harness/session/bootstrap_construction.py::<module>::GitPackageMate
 src/loushang/harness/session/bootstrap_construction.py::<module>::PackageMaterializer = 3
 src/loushang/harness/session/bootstrap_construction.py::AgentProductConstructionBinding.construct::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::PackageStartupSelection.resolve_materializer::GitPackageMaterializerBackend = 1
+src/loushang/harness/session/bootstrap_construction.py::PreparedAgentSessionOptions::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::_CatalogSessionArguments::PackageMaterializer = 1
 src/loushang/harness/session/bootstrap_construction.py::_ManagedStartupLayout.matches_package_materializer::PackageMaterializer = 1
-src/loushang/harness/session/bootstrap_construction.py::_PreparedAgentSessionOptions::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityLifecycle.prepare_configured_installation::PackageMaterializer = 2
