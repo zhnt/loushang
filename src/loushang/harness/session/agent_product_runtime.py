@@ -30,6 +30,13 @@ from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.resume_effects import _ResumeEffectOwnerFields
 from loushang.harness.runtime import FileCopy, VerifiedFileCopy, copy_file_exclusive
 from loushang.harness.runtime.session_operations import SessionOperationResult
+from loushang.harness.session._coding_resume_history import (
+    MAX_CODING_RESUME_HISTORY_BYTES,
+    CodingResumeHistoryPreview,
+    CodingResumeRecentPage,
+    read_coding_resume_recent_page,
+    read_coding_resume_snapshot,
+)
 from loushang.harness.session.composition import SessionExtensionCompositionPort
 from loushang.harness.session.diagnostics import (
     SessionDiagnosticScope,
@@ -927,6 +934,16 @@ class _ConfiguredResumeHistory(Generic[_HistorySnapshotT, _RecentHistoryPageT]):
             byte_budget=segment_bytes, maximum_budget=1024 * 1024,
             invalid_budget=f"invalid {self._resume_view_label} history segment budget",
         )
+
+
+class _CodingRuntimeResumeHistory(
+    _ConfiguredResumeHistory[CodingResumeHistoryPreview, CodingResumeRecentPage],
+):
+    """Admit the original bounded Coding transcript readers for this runtime."""
+
+    _resume_history_maximum_bytes = MAX_CODING_RESUME_HISTORY_BYTES
+    _read_resume_snapshot = staticmethod(read_coding_resume_snapshot)
+    _read_resume_recent_page = staticmethod(read_coding_resume_recent_page)
 
 
 class AgentProductSessionRuntime(

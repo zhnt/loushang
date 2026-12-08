@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeAlias, TypeVar, cast
+from typing import Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.workspace.operations import OperationResult, resolve_operation
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
+from loushang.harness.workspace.process._lsp_binding import _CodingLspQueries
+from loushang.harness.workspace.process._lsp_diagnostics import DiagnosticInboxSnapshot
+from loushang.harness.workspace.process._lsp_model import (
+    CodeDiagnostic,
+    LspServerDefinition,
+)
+from loushang.harness.workspace.process._lsp_runtime import (
+    CodingLspRuntime,
+    _bind_coding_lsp_runtime_from_launcher,
+)
+from loushang.harness.workspace.process._lsp_status import LspSessionStatus
 from loushang.harness.workspace.process.language_server_config import (
     LanguageServerDefinition,
     decode_lsp_server_definition,
@@ -33,13 +44,7 @@ _CONFIG_FIELDS = frozenset(
     {"baselineEnvironment", "configVersion", "servers", "workspaceRoot"}
 )
 _DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
-_DefinitionCo = TypeVar("_DefinitionCo", bound=LanguageServerDefinition, covariant=True)
-_DefinitionContra = TypeVar(
-    "_DefinitionContra", bound=LanguageServerDefinition, contravariant=True
-)
 _ConfigT = TypeVar("_ConfigT")
-_RuntimeCo = TypeVar("_RuntimeCo", bound="_OwnedRuntime", covariant=True)
-_RuntimeT = TypeVar("_RuntimeT", bound="_OwnedRuntime")
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,70 +210,22 @@ class _WorkspaceReadFacet(Protocol):
     def read_bytes(self, path: Path) -> OperationResult[bytes]: ...
 
 
-class _RuntimeConfig(Protocol[_DefinitionCo]):
-    @property
-    def workspace_root(self) -> Path: ...
-    @property
-    def definitions(self) -> tuple[_DefinitionCo, ...]: ...
-    @property
-    def baseline_environment(self) -> Mapping[str, str]: ...
-
-
-class _OwnedRuntime(Protocol):
-    async def close(self) -> None: ...
-
-
-class _RuntimeFactory(Protocol[_DefinitionContra, _RuntimeCo]):
-    def __call__(
-        self,
-        *,
-        workspace_root: Path,
-        definitions: tuple[_DefinitionContra, ...],
-        process_launcher: AuthorizedProcessLauncher,
-        read_text: Callable[[Path], Awaitable[str]],
-        baseline_environment: Mapping[str, str],
-        path_exists: Callable[[Path], Awaitable[bool]],
-    ) -> _RuntimeCo: ...
-
-
 @dataclass(slots=True)
-class LanguageServerProviderOwner(Generic[_RuntimeT]):
-    runtime: _RuntimeT = field(repr=False)
+class LanguageServerProviderOwner:
+    runtime: CodingLspRuntime = field(repr=False)
+    product_id: str = field(repr=False)
 
     async def dispose(self) -> None:
         await self.runtime.close()
 
 
-_SessionStatusCo = TypeVar("_SessionStatusCo", covariant=True)
-_DiagnosticCo = TypeVar("_DiagnosticCo", covariant=True)
-_DiagnosticSnapshotCo = TypeVar("_DiagnosticSnapshotCo", covariant=True)
-
-
-class _RuntimeView(Protocol[_RuntimeCo]):
-    @property
-    def runtime(self) -> _RuntimeCo: ...
-
-
-class _SemanticRuntime(_OwnedRuntime, Protocol[_SessionStatusCo]):
-    def status(self) -> _SessionStatusCo: ...
-    async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool: ...
-
-
-class _DiagnosticRuntime(_OwnedRuntime, Protocol[_DiagnosticCo, _DiagnosticSnapshotCo]):
-    def current_diagnostics(self) -> tuple[_DiagnosticCo, ...]: ...
-    def diagnostics_snapshot(self) -> _DiagnosticSnapshotCo: ...
-
-
-class LanguageServerSemanticFacet(Generic[_SessionStatusCo]):
+@dataclass(frozen=True, slots=True)
+class LanguageServerSemanticFacet:
     """Borrow status and stop from the same Provider runtime."""
 
-    __slots__ = ()
+    _owner: LanguageServerProviderOwner = field(repr=False)
 
-    if TYPE_CHECKING:
-        @property
-        def _owner(self) -> _RuntimeView[_SemanticRuntime[_SessionStatusCo]]: ...
-
-    def status(self) -> _SessionStatusCo:
+    def status(self) -> LspSessionStatus:
         return self._owner.runtime.status()
 
     async def stop(self, *, definition_id: str, workspace_root: str | Path) -> bool:
@@ -277,25 +234,34 @@ class LanguageServerSemanticFacet(Generic[_SessionStatusCo]):
         )
 
 
-class LanguageServerDiagnosticsFacet(Generic[_DiagnosticCo, _DiagnosticSnapshotCo]):
+@dataclass(frozen=True, slots=True)
+class _LanguageServerToolFacet(_CodingLspQueries):
+    _owner: LanguageServerProviderOwner = field(repr=False)
+
+    def _query_target(self) -> CodingLspRuntime:
+        return self._owner.runtime
+
+
+@dataclass(frozen=True, slots=True)
+class LanguageServerDiagnosticsFacet:
     """Borrow diagnostics without exposing Provider disposal or launch."""
 
-    __slots__ = ()
+    _owner: LanguageServerProviderOwner = field(repr=False)
 
-    if TYPE_CHECKING:
-        @property
-        def _owner(self) -> _RuntimeView[_DiagnosticRuntime[_DiagnosticCo, _DiagnosticSnapshotCo]]: ...
-
-    def current(self) -> tuple[_DiagnosticCo, ...]:
+    def current(self) -> tuple[CodeDiagnostic, ...]:
         return self._owner.runtime.current_diagnostics()
 
-    def snapshot(self) -> _DiagnosticSnapshotCo:
+    def snapshot(self) -> DiagnosticInboxSnapshot:
         return self._owner.runtime.diagnostics_snapshot()
 
 
-_OwnerViews: TypeAlias = tuple[
-    tuple[str, type[_OwnedFacetView[LanguageServerProviderOwner[_RuntimeT]]]], ...
-]
+_LANGUAGE_SERVER_VIEWS: tuple[
+    tuple[str, type[_OwnedFacetView[LanguageServerProviderOwner]]], ...
+] = (
+    ("semantic", LanguageServerSemanticFacet),
+    ("tool-runtime", _LanguageServerToolFacet),
+    ("diagnostics", LanguageServerDiagnosticsFacet),
+)
 
 
 def bind_language_server_provider_bundle(
@@ -304,9 +270,7 @@ def bind_language_server_provider_bundle(
     product_id: str,
     product_label: str,
     workspace_requirement: CapabilityRequirement,
-    read_config: Callable[[object], _RuntimeConfig[_DefinitionT]],
-    make_runtime: _RuntimeFactory[_DefinitionT, _RuntimeT],
-    views: _OwnerViews[_RuntimeT],
+    read_config: Callable[[object], LanguageServerProviderConfig[LspServerDefinition]],
 ) -> CapabilityBundleValue:
     """Create a lazy runtime from the admitted read and process facets only."""
     label = f"{product_label} LSP Provider"
@@ -338,25 +302,27 @@ def bind_language_server_provider_bundle(
         return value
 
     owner = LanguageServerProviderOwner(
-        make_runtime(
+        runtime=_bind_coding_lsp_runtime_from_launcher(
             workspace_root=config.workspace_root,
             definitions=config.definitions,
             baseline_environment=config.baseline_environment,
             process_launcher=cast(AuthorizedProcessLauncher, launcher),
             read_text=read_text,
             path_exists=path_exists,
-        )
+        ),
+        product_id=product_id,
     )
-    return bind_owned_bundle_facets(owner, views)
+    return bind_owned_bundle_facets(owner, _LANGUAGE_SERVER_VIEWS)
 
 
 async def dispose_language_server_provider_bundle(
     value: CapabilityBundleValue,
-    views: _OwnerViews[_RuntimeT],
     *,
+    product_id: str,
     product_label: str,
 ) -> None:
-    owner = require_owned_bundle_runtime(
-        value, views, label=f"{product_label} LSP Provider"
-    )
+    label = f"{product_label} LSP Provider"
+    owner = require_owned_bundle_runtime(value, _LANGUAGE_SERVER_VIEWS, label=label)
+    if not isinstance(owner, LanguageServerProviderOwner) or owner.product_id != product_id:
+        raise TypeError(f"{label} Bundle contains a foreign access view")
     await owner.dispose()

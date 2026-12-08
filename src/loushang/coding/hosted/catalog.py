@@ -12,19 +12,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
-from loushang.apphost import SessionCandidateRefV1
+from loushang.apphost import SessionCandidateRefV1 as SessionCandidateRefV1
 from loushang.apphost import SessionIdentityEnvelopeV1 as SessionIdentityEnvelopeV1
 from loushang.apphost import (
     SessionIdentityProjectionV1 as SessionIdentityProjectionV1,
 )
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalHistoryCandidateBinding,
-    _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
     _CanonicalTranscriptCandidateValidator,
     _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
+)
+from loushang.apphost.integrations._coding_hosted_history import (
+    _HOSTED_HISTORY,
+    _CodingHostedHistoryCatalog,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
     _HOSTED_IDENTITY,
@@ -65,16 +68,9 @@ from loushang.coding.session.manager import (
     SessionManager,
 )
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
-from loushang.harness.session._coding_resume_history import (
-    MAX_CODING_RESUME_HISTORY_BYTES,
-    CodingResumeHeaderPreview,
-    CodingResumeHistoryPreview,
-    inspect_coding_resume_header,
-    read_coding_resume_snapshot,
-)
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session._coding_resume_model_outcome import (
     CodingResumeModelOutcomeObservationV1,
-    observe_coding_resume_model_outcome,
 )
 from loushang.harness.transcript import (
     AgentTranscriptSessionFactory,
@@ -85,7 +81,7 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
 from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
 _MAX_CANDIDATES = 256
-_MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
+_MAX_TRANSCRIPT_BYTES = _HOSTED_HISTORY.max_bytes
 _DISCOVERY_BYTES = 32 * 1024 * 1024
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
@@ -103,10 +99,6 @@ class _HostedTranscript(SessionManager):
 
 class _OwnedHostedTranscript(_HostedOwnedTranscript, SessionManager):
     _hosted_catalog_error = CodingHostedCatalogError
-
-
-def _hosted_history_display_type() -> type[CodingHostedHistoryBindingV1]:
-    return CodingHostedHistoryBindingV1
 
 
 class CodingHostedCandidateBindingV1(
@@ -132,24 +124,19 @@ class CodingHostedResumeSourceV1(
     ]
     _require_accepting: Callable[[], None] = field(repr=False)
     _closed: bool = False
-    _candidate_error = CodingHostedCatalogError
-    _history_type = CodingResumeHistoryPreview
-    _history_read_limit = _MAX_TRANSCRIPT_BYTES
-    _history_snapshot_reader = staticmethod(read_coding_resume_snapshot)
-    _history_display_factory = staticmethod(_hosted_history_display_type)
+    _history_policy = _HOSTED_HISTORY
+
 
 class CodingHostedHistoryCandidateBindingV1(
     _CanonicalHistoryCandidateBinding[
         _Record, CodingHostedSessionBindingV1, SessionManager,
         ResolvedRuntimeProfile, RuntimeProfileBinding,
-        "CodingHostedHistoryBindingV1", CodingHostedResumeSourceV1,
+        "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview, CodingHostedResumeSourceV1,
     ]
 ):
     """Claimed display ownership, without transcript or runtime ownership."""
 
-    _transcript_byte_budget = _MAX_TRANSCRIPT_BYTES
-    _candidate_error = CodingHostedCatalogError
-    _display_type = staticmethod(_hosted_history_display_type)
+    _history_policy = _HOSTED_HISTORY
     _resume_source = staticmethod(CodingHostedResumeSourceV1)
 
     def __init__(
@@ -186,11 +173,9 @@ class CodingHostedCandidateValidatorV1(_CanonicalTranscriptCandidateValidator):
 
 
 class CodingHostedSessionCatalogV1(
-    _CanonicalResumeHistoryCatalog[
-        _Record, _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
-        ResolvedRuntimeProfile, RuntimeProfileBinding,
-        CodingResumeHeaderPreview, CodingResumeHistoryPreview,
-        CodingHostedSessionBindingV1, _CodingHostedCandidateBinding,
+    _CodingHostedHistoryCatalog[
+        _CanonicalTranscriptCandidate[_Record, _CodingHostedCandidateBinding],
+        _CodingHostedCandidateBinding,
     ]
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
@@ -201,8 +186,6 @@ class CodingHostedSessionCatalogV1(
     _legacy_transcript_factory = _HOSTED_FACTORY
     _legacy_transcript_type = _HostedTranscript
     _owned_transcript_type = _OwnedHostedTranscript
-    _history_header = staticmethod(inspect_coding_resume_header)
-    _history_display_factory = staticmethod(_hosted_history_display_type)
     _candidate_type = _CanonicalTranscriptCandidate
     _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
     _writable_candidate_binding_type = CodingHostedCandidateBindingV1
@@ -210,8 +193,6 @@ class CodingHostedSessionCatalogV1(
         lambda: composition_header_metadata(resolve_coding_composition_set("coding-standard"))
     )
 
-    _catalog_error_type = CodingHostedCatalogError
-    _catalog_transcript_budget = _MAX_TRANSCRIPT_BYTES
     _candidate_name_excluded = staticmethod(is_goal_journal_filename)
     _catalog_candidate_limit = _MAX_CANDIDATES
     _catalog_discovery_budget = _DISCOVERY_BYTES
@@ -224,22 +205,12 @@ class CodingHostedSessionCatalogV1(
             store_root_observed=store_root_observed,
         )
 
-    _read_history_snapshot = staticmethod(read_coding_resume_snapshot)
-
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
         *, max_bytes: int, selected_leaf_id: str | None = None,
     ) -> CodingResumeModelOutcomeObservationV1:
-        """Observe original model facts under the current catalog source fence.
-
-        The caller owns current read authorization. A stale discovery reference
-        is rejected; no cached display, Writer or executable Runtime is used.
-        """
-
-        return await self._preview_history_outcome(
-            reference, query, query_type=CodingResumeInputLookupQueryV1,
-            invalid_query="invalid Coding Resume outcome query", max_bytes=max_bytes,
-            selected_leaf_id=selected_leaf_id, observe=observe_coding_resume_model_outcome,
+        return await super().preview_resume_model_outcome(
+            reference, query, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
 
 

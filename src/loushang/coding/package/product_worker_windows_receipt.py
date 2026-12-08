@@ -3,46 +3,20 @@
 from __future__ import annotations
 
 from loushang.harness.package_product._coding_worker_windows_installed_backend import (
-    CodingWindowsWorkerInstalledBackendError,
-    CodingWindowsWorkerInstalledBackendReader,
-    CodingWindowsWorkerInstalledBackendV1,
+    CodingWindowsWorkerInstalledBackendV1 as CodingWindowsWorkerInstalledBackendV1,
 )
 from loushang.harness.package_product._worker_product_authority import (
-    CodingWindowsWorkerProductOptInOwner,
+    _CodingWindowsWorkerReceiptCustody,
     _WindowsWorkerPreparationBindings,
-    _WindowsWorkerProductReceiptAuthority,
-)
-from loushang.harness.worker.history._receipts import CodingWorkerReceiptRecordV1
-from loushang.harness.worker.history._windows_record_journals import (
-    CodingWindowsWorkerReceiptJournal,
 )
 
-from .product_worker_receipt import (
-    CodingWorkerSelectedPayloadV1,
-    _CodingWorkerReceiptAuthority,
-)
+from .product_worker_receipt import _CodingWorkerReceiptInputs
 
 
 class CodingWindowsWorkerProductReceiptOwner(
-    _WindowsWorkerProductReceiptAuthority[
-        CodingWorkerReceiptRecordV1, CodingWorkerSelectedPayloadV1
-    ],
-    _CodingWorkerReceiptAuthority,
+    _CodingWorkerReceiptInputs, _CodingWindowsWorkerReceiptCustody,
 ):
-    """Keep original admission/data construction; all fixed custody is Core."""
-
-    _receipt_factory_label = "Windows Worker"
-
-    _native_error = CodingWindowsWorkerInstalledBackendError
-
-    _opt_in: CodingWindowsWorkerProductOptInOwner
-    _receipt_source_trust_class = "local-worker-candidate"
-    _receipt_opt_in_factory = staticmethod(CodingWindowsWorkerProductOptInOwner)
-    _receipt_native_factory = staticmethod(CodingWindowsWorkerInstalledBackendReader)
-    _receipt_journal_factory = staticmethod(CodingWindowsWorkerReceiptJournal)
-    _backend_type = CodingWindowsWorkerInstalledBackendV1
-
-    __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
+    """Issue and recheck through the original Windows Product authority."""
 
     def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
         from .product_worker_windows_payload import _WINDOWS_PREPARATION

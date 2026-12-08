@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import ClassVar, Protocol, TypeAlias, TypeVar, cast
+from typing import ClassVar, Protocol, TypeVar, cast
 
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.inspection import (
     WorkspaceImportGraph,
+    WorkspaceImportGraphAnalysisView,
+    WorkspaceImportGraphDiagnosticsView,
+    WorkspaceImportGraphToolView,
 )
 from loushang.harness.tools.workspace.import_graph.providers.python import (
     WorkspacePythonReadPort,
@@ -141,7 +144,18 @@ class ImportGraphProviderConfiguration:
         return self._codec.encode(self)
 
 
-_Views: TypeAlias = tuple[tuple[str, type[_OwnedFacetView[WorkspaceImportGraph]]], ...]
+@dataclass(slots=True)
+class _ImportGraphProviderOwner(WorkspaceImportGraph):
+    product_id: str = field(repr=False)
+
+
+_IMPORT_GRAPH_VIEWS: tuple[
+    tuple[str, type[_OwnedFacetView[WorkspaceImportGraph]]], ...
+] = (
+    ("analysis", WorkspaceImportGraphAnalysisView),
+    ("tool-runtime", WorkspaceImportGraphToolView),
+    ("diagnostics", WorkspaceImportGraphDiagnosticsView),
+)
 
 
 def bind_import_graph_provider_bundle(
@@ -153,7 +167,6 @@ def bind_import_graph_provider_bundle(
     workspace_requirement: CapabilityRequirement,
     read_config: Callable[[object], _ImportGraphConfig],
     private_writer: Callable[[Path, bytes], None],
-    views: _Views,
 ) -> CapabilityBundleValue:
     """Bind the read-only Workspace facets and retain one lazy graph owner."""
     provider_label = f"{label} Provider"
@@ -174,16 +187,22 @@ def bind_import_graph_provider_bundle(
         config.private_data_root / f"import-facts-v{config.private_state_schema_version}.json",
         max_bytes=config.private_state_quota_bytes, private_writer=private_writer,
     )
-    owner = WorkspaceImportGraph(
+    owner: WorkspaceImportGraph = _ImportGraphProviderOwner(
+        product_id=product_id,
         workspace_root=config.workspace_root,
         workspace_read=cast(WorkspacePythonReadPort, read),
         workspace_search=cast(WorkspacePythonSearchPort, search),
         cache=cache,
         label=label,
     )
-    return bind_owned_bundle_facets(owner, views)
+    return bind_owned_bundle_facets(owner, _IMPORT_GRAPH_VIEWS)
 
 
-def dispose_import_graph_provider_bundle(value: CapabilityBundleValue, views: _Views, *, label: str) -> None:
-    owner = require_owned_bundle_runtime(value, views, label=f"{label} Provider")
+def dispose_import_graph_provider_bundle(
+    value: CapabilityBundleValue, *, product_id: str, label: str,
+) -> None:
+    provider_label = f"{label} Provider"
+    owner = require_owned_bundle_runtime(value, _IMPORT_GRAPH_VIEWS, label=provider_label)
+    if not isinstance(owner, _ImportGraphProviderOwner) or owner.product_id != product_id:
+        raise TypeError(f"{provider_label} Bundle contains a foreign access view")
     owner.dispose()

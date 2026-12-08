@@ -735,6 +735,7 @@ def test_hosting_apphost_and_appserver_optional_modules_are_exact() -> None:
         "local_application.py",
         "integrations/__init__.py",
         "integrations/_canonical_transcript_catalog.py",
+        "integrations/_coding_hosted_history.py",
         "integrations/_resource_client_reference.py",
         "integrations/_resource_host_reference.py",
         "integrations/_session_commands.py",

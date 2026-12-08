@@ -70,6 +70,7 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 from loushang.harness.sdk_surface import _restore_identity
 from loushang.harness.transcript._attached_discovery import (
+    _AttachedDiscoveryMethods,
     _AttachedTranscriptReadPort,
     _read_worker_session_locator,
 )
@@ -115,6 +116,8 @@ from loushang.harness.worker.history._opt_in_store import (
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
     WORKER_RECEIPT_JOURNAL_NAME,
+    CodingWorkerReceiptError,
+    CodingWorkerReceiptRecordV1,
     _ReceiptRecordMethods,
     first_receipt_record,
     is_receipt_fingerprint,
@@ -122,6 +125,7 @@ from loushang.harness.worker.history._receipts import (
 )
 from loushang.harness.worker.history._windows_record_journals import (
     CodingWindowsWorkerOptInJournal,
+    CodingWindowsWorkerReceiptJournal,
     WindowsOptInRecords,
     WindowsReceiptRecords,
 )
@@ -130,6 +134,7 @@ from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutablePlatform,
 )
 from loushang.harness.worker.product_activation import (
+    _POSIX_QUERY_CONTAINED_PROFILE_ID,
     ActivationWitness,
     ProductWorkerActivationAuthorityPort,
     ProductWorkerActivationPolicyV1,
@@ -138,6 +143,7 @@ from loushang.harness.worker.product_activation import (
     _fingerprint,
 )
 from loushang.harness.worker.product_facts import (
+    CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
     ProductWorkerNativeClosureFacts,
     ProductWorkerOptInFacts,
@@ -148,9 +154,14 @@ from loushang.hosting.windows_backend_material import (
 )
 
 from ._coding_worker_installed_native import (
+    CodingProductInstalledWorkerReleaseReader,
+    CodingWorkerNativeLaunchMaterialV1,
     open_coding_product_installed_worker_release_reader,
 )
+from ._coding_worker_native_release import CodingWorkerNativeClosureReadError
 from ._coding_worker_windows_installed_backend import (
+    CodingWindowsWorkerInstalledBackendError,
+    CodingWindowsWorkerInstalledBackendReader,
     CodingWindowsWorkerInstalledBackendV1,
 )
 from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
@@ -159,6 +170,7 @@ from ._worker_history_access import (
     PosixProductWorkerHistoryAccess,
     WindowsProductActivationStateStore,
     WindowsProductWorkerHistoryAccess,
+    _CodingReceiptHistory,
     bind_posix_product_worker_opt_in_journal,
     bind_windows_product_worker_journal,
     is_posix_worker_candidate_product,
@@ -495,6 +507,51 @@ class _WorkerPayloadCustody(Protocol):
     def materialize(self) -> Callable[..., object]: ...
     @property
     def bind(self) -> Callable[..., ManagedWorkerLaunchRequestV1]: ...
+
+
+class CodingWorkerPolicySelectionError(WorkerOperationError):
+    pass
+
+
+def coding_product_worker_session_fingerprint(
+    discovery: SessionDiscoveryMetadata,
+) -> str:
+    """Hash exact locator provenance without exposing a machine-local path."""
+
+    return worker_session_discovery_fingerprint(
+        discovery, domain="loushang.coding-product-worker-session/v1", label="Coding",
+    )
+
+
+_restore_identity(CodingWorkerPolicySelectionError, __name__, "loushang.coding.package_product_worker_policy", set())
+
+# Keep the original pickle path, which still exports this same callable.
+coding_product_worker_session_fingerprint.__module__ = (
+    "loushang.coding._product_worker_canary"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
+    """Fresh Product Store bytes for one receipt; no executable authority."""
+
+
+_restore_identity(
+    CodingWorkerSelectedPayloadV1, __name__, "loushang.coding.package_product_worker_receipt", set(),
+)
+
+
+_AttachedSessionT = TypeVar("_AttachedSessionT", bound=_AttachedTranscriptReadPort)
+
+
+class _CodingWorkerTranscriptDiscovery(
+    _AttachedDiscoveryMethods[PluginPackageGcReservationJournal, _AttachedSessionT],
+):
+    _gc_gate_type = PluginPackageGcReservationJournal
+    _attached_max_bytes = 64 * 1024 * 1024
+
+    def _discovery_error(self, suffix: str) -> CodingWorkerPolicySelectionError:
+        return CodingWorkerPolicySelectionError(f"coding_worker_{suffix}")
 
 
 class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
@@ -2483,3 +2540,63 @@ class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
         return sha256(
             canonical_json_bytes(cast(_GateClosureDocument, material.closure).to_dict())
         ).hexdigest()
+
+
+
+class _CodingWorkerReceiptCustody(
+    _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1]
+):
+    """Bounded receipt identity and payload for the retained Coding Worker format."""
+
+    _receipt_error = CodingWorkerReceiptError
+    _error_prefix = "coding_worker_"
+    _product_id = "coding"
+    _receipt_session_label = "Coding Session owner"
+    _max_files = 64
+    _max_total_bytes = 16 * 1024 * 1024
+    _opt_in_type = CodingWorkerOptInV1
+    _native_closure_type = CodingWorkerNativeClosureV1
+    _native_profile_id = _POSIX_QUERY_CONTAINED_PROFILE_ID
+    _policy_selection_error = CodingWorkerPolicySelectionError
+    _payload_type = CodingWorkerSelectedPayloadV1
+
+
+class _CodingPosixWorkerReceiptCustody(
+    _CodingReceiptHistory,
+    _PosixWorkerProductReceiptAuthority[
+        CodingWorkerReceiptRecordV1,
+        CodingWorkerSelectedPayloadV1,
+        CodingWorkerNativeLaunchMaterialV1,
+    ],
+    _CodingWorkerReceiptCustody,
+):
+    """Issue and recheck receipts using the original POSIX native and history owners."""
+
+    _native_reader_type = CodingProductInstalledWorkerReleaseReader
+    _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
+    _native_error = CodingWorkerNativeClosureReadError
+
+    _receipt_factory_label = "Coding Worker"
+    _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
+    _opt_in: CodingWorkerOptInJournal
+    _receipt_history_type = _CodingReceiptHistory
+
+    __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
+
+
+class _CodingWindowsWorkerReceiptCustody(
+    _WindowsWorkerProductReceiptAuthority[CodingWorkerReceiptRecordV1, CodingWorkerSelectedPayloadV1],
+    _CodingWorkerReceiptCustody,
+):
+    """Issue and recheck receipts using the original Windows backend and journals."""
+
+    _receipt_factory_label = "Windows Worker"
+    _native_error = CodingWindowsWorkerInstalledBackendError
+    _opt_in: CodingWindowsWorkerProductOptInOwner
+    _receipt_source_trust_class = "local-worker-candidate"
+    _receipt_opt_in_factory = staticmethod(CodingWindowsWorkerProductOptInOwner)
+    _receipt_native_factory = staticmethod(CodingWindowsWorkerInstalledBackendReader)
+    _receipt_journal_factory = staticmethod(CodingWindowsWorkerReceiptJournal)
+    _backend_type = CodingWindowsWorkerInstalledBackendV1
+
+    __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner

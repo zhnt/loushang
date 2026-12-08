@@ -80,6 +80,7 @@ if TYPE_CHECKING:
         _WorkerSessionComposition,
     )
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
+    from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
     )
@@ -827,6 +828,51 @@ class _PendingWorkerSessionInputs(
         )
 
 
+class CodingWorkerPendingHostError(WorkerOperationError):
+    pass
+
+
+class CodingWindowsWorkerPendingHostError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerSessionCompositionError(WorkerOperationError):
+    pass
+
+
+class CodingWorkerProviderHostError(WorkerOperationError):
+    pass
+
+
+for _graph_error, _graph_module in (
+    (CodingWorkerPendingHostError, "pending_host"),
+    (CodingWindowsWorkerPendingHostError, "windows_pending_host"),
+    (CodingWorkerSessionCompositionError, "session_composition"),
+    (CodingWorkerProviderHostError, "provider_host"),
+):
+    _restore_identity(
+        _graph_error, __name__, f"loushang.coding.package_product_worker_{_graph_module}", set(),
+    )
+
+
+def bind_coding_worker_provider_input_reader(
+    *,
+    receipt_owner_types: tuple[type[object], ...],
+    capability_authority_type: type[_QueryAuthority],
+    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+) -> Callable[..., tuple[CapabilityProviderCandidateEnvelope, CapabilityWorkerBindingV1]]:
+    """Bind Coding's retained diagnostics to the shared Provider input reader."""
+    return partial(
+        _read_worker_provider_inputs,
+        receipt_owner_types=receipt_owner_types,
+        capability_authority_type=capability_authority_type,
+        read_candidate=read_candidate,
+        error_type=CodingWorkerProviderHostError,
+        error_prefix="coding_worker_provider",
+        invalid_inputs="Coding Worker Provider Host inputs are invalid",
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class WorkerSessionInputPreparation:
     """Compile an exact Worker selection through one Product's Provider policy."""
@@ -844,11 +890,45 @@ class WorkerSessionInputPreparation:
         (facet_id,) = self.worker_composition.worker_requirement.facets
         object.__setattr__(self, "facet_id", facet_id)
 
+    @classmethod
+    def for_coding_symbol_query(
+        cls,
+        profile: WorkerSymbolQueryProfile,
+        *,
+        read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+        provider_type: type[_PreparedWorkerProviderMethods[Any, Any, Any]],
+        base_policy_type: type[_BasePolicyGuard],
+        receipt_owner_types: tuple[type[object], ...],
+        capability_authority_type: type[object],
+        bind_authority: Callable[..., _QueryAuthority],
+    ) -> Self:
+        """Bind one selected Worker contract for composition and native preparation."""
+        from loushang.harness.session.product_composition_assembly import (
+            _WorkerSessionComposition,
+        )
+
+        return cls(
+            worker_composition=_WorkerSessionComposition.for_symbol_query(
+                profile,
+                product_id="coding",
+                read_candidate=read_candidate,
+                error_type=CodingWorkerSessionCompositionError,
+                error_prefix="coding_worker",
+                invalid_composition_inputs="Coding Worker ordinary composition inputs are invalid",
+                invalid_session_inputs="Coding Worker ordinary Session inputs are invalid",
+            ),
+            provider_type=provider_type,
+            base_policy_type=base_policy_type,
+            invalid_inputs_message="Coding Worker Session composition inputs are invalid",
+            receipt_owner_types=receipt_owner_types,
+            capability_authority_type=capability_authority_type,
+            bind_authority=bind_authority,
+        )
+
     def bind_pending(
         self,
         *,
         receipt_owner_type: type[_ReceiptOwnerT],
-        error_type: type[RuntimeError],
     ) -> _PendingWorkerSessionInputs[
         _ReceiptOwnerT, _PendingPayload, _BasePolicyGuard, CodingWorkerResumeSettlementBinding,
     ]:
@@ -875,7 +955,9 @@ class WorkerSessionInputPreparation:
         label = "Windows Worker" if windows else "Coding Worker"
         policy = PendingWorkerSessionPolicy(
             invalid_generation=f"{label} graph generation is invalid",
-            error_type=error_type,
+            error_type=(
+                CodingWindowsWorkerPendingHostError if windows else CodingWorkerPendingHostError
+            ),
             error_prefix="coding_worker",
             task_name_prefix=f"coding-{platform_tag}worker-release-",
             correlation_id=f"coding-product-{platform_tag}worker-ordinary-session",

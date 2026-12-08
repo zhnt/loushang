@@ -96,9 +96,6 @@ from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.session.continuity import (
-    shutdown_coding_continuity,
-)
 from loushang.coding.ui.mode import run_coding_tui
 from loushang.coding.workflow import run_prompt_steps_workflow
 from loushang.harness.approval import (
@@ -170,6 +167,9 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.policy_engine import PolicyEngine
+from loushang.harness.session._coding_continuity_lifetime import (
+    shutdown_coding_continuity,
+)
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,

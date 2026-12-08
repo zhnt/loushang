@@ -190,6 +190,7 @@ HistoryT = TypeVar("HistoryT", bound="_SourcedResumeHistory")
 HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
 DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
+_HistoryDisplayCo = TypeVar("_HistoryDisplayCo", bound=_AsyncBinding, covariant=True)
 ResumeSourceT = TypeVar("ResumeSourceT")
 _HistoryQueryT = TypeVar("_HistoryQueryT")
 _HistoryOutcomeT = TypeVar("_HistoryOutcomeT")
@@ -202,15 +203,24 @@ class _BackgroundResumeBinding(_AsyncBinding, Protocol):
 _BackgroundResumeBindingT = TypeVar("_BackgroundResumeBindingT", bound=_BackgroundResumeBinding)
 
 
+@dataclass(frozen=True, slots=True)
+class _HostedHistoryReadPolicy(Generic[HistoryT, _HistoryDisplayCo]):
+    """One transcript read contract used from discovery through Writer handoff."""
+
+    max_bytes: int
+    error: type[RuntimeError]
+    history_type: type[HistoryT]
+    read_snapshot: Callable[..., HistoryT]
+    display: Callable[[SessionIdentityV1, HistoryT], _HistoryDisplayCo]
+
+
 class _CanonicalHistoryCandidateBinding(
     _CanonicalTranscriptSourceMethods,
-    Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT, DisplayT, ResumeSourceT],
+    Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT, DisplayT, HistoryT, ResumeSourceT],
 ):
     """Hold the detached display and its original Writer until transfer or close."""
 
-    _transcript_byte_budget: ClassVar[int]
-    _candidate_error: ClassVar[type[RuntimeError]]
-    _display_type: Callable[[], type[DisplayT]]
+    _history_policy: _HostedHistoryReadPolicy[HistoryT, DisplayT]
     _resume_source: Callable[..., ResumeSourceT]
 
     def __init__(
@@ -233,10 +243,10 @@ class _CanonicalHistoryCandidateBinding(
         return self._writer_factory.owns_persistent_sessions
 
     def _maximum_transcript_bytes(self) -> int:
-        return self._transcript_byte_budget
+        return self._history_policy.max_bytes
 
     def _catalog_error_class(self) -> type[RuntimeError]:
-        return self._candidate_error
+        return self._history_policy.error
 
     def require_current_source(self) -> None:
         self._require_accepting()
@@ -247,7 +257,7 @@ class _CanonicalHistoryCandidateBinding(
     def _require_display(self) -> DisplayT:
         self.require_current_source()
         binding = self._binding
-        if type(binding) is not self._display_type():
+        if type(binding) is not self._history_policy.display:
             raise self._catalog_error()
         return cast(DisplayT, binding)
 
@@ -284,13 +294,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
     history_binding: BindingT
     _require_accepting: Callable[[], None]
     _closed: bool
-    _candidate_error: ClassVar[type[RuntimeError]]
-    _history_type: type[HistoryT]
-    _history_read_limit: ClassVar[int]
-    _history_snapshot_reader: Callable[..., HistoryT]
-
-    def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
-        raise NotImplementedError
+    _history_policy: _HostedHistoryReadPolicy[HistoryT, BindingT]
 
     async def construct_hosted_resume(
         self, build: Callable[[Self], _BackgroundResumeBindingT],
@@ -313,7 +317,7 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
     def _source_revision(self, path: Path) -> str:
         return _canonical_header.canonical_transcript_revision(
-            path, maximum_bytes=lambda: self._history_read_limit, error=self._candidate_error,
+            path, maximum_bytes=lambda: self._history_policy.max_bytes, error=self._history_policy.error,
         )
 
     @property
@@ -322,20 +326,20 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
 
     def _read_display_history(self) -> HistoryT:
         if self._closed:
-            raise self._candidate_error()
+            raise self._history_policy.error()
         history = getattr(self.history_binding, "resume_history", None)
-        if type(history) is not self._history_type:
-            raise self._candidate_error()
+        if type(history) is not self._history_policy.history_type:
+            raise self._history_policy.error()
         return cast(HistoryT, history)
 
     def require_current_source(self) -> None:
         if self._closed:
-            raise self._candidate_error()
+            raise self._history_policy.error()
         self._require_accepting()
         if self._source_revision(self.record.path) != transcript_fingerprint_revision(
             self.history.source_fingerprint
         ):
-            raise self._candidate_error()
+            raise self._history_policy.error()
 
     async def refresh_after_model_change(
         self,
@@ -346,17 +350,16 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
             read_history_after_writer_update,
         )
 
-        bind = self._history_display_factory()
         previous = self.history_binding
         history = await read_history_after_writer_update(
             self.record.path,
             manager,
-            read=partial(self._history_snapshot_reader, max_bytes=self._history_read_limit),
+            read=partial(self._history_policy.read_snapshot, max_bytes=self._history_policy.max_bytes),
             current_header=lambda: self.record.header,
-            error=self._candidate_error,
+            error=self._history_policy.error,
         )
         # Storage belongs to the concrete slotted Product record.
-        self.history_binding = bind(self.record.identity, history)  # type: ignore[misc]
+        self.history_binding = self._history_policy.display(self.record.identity, history)  # type: ignore[misc]
         await previous.close()
 
     async def close(self) -> None:
@@ -644,7 +647,6 @@ _ResumeConstructionSourceT = TypeVar("_ResumeConstructionSourceT", bound=_Hosted
 _ResumeConstructionSourceCo = TypeVar(
     "_ResumeConstructionSourceCo", bound=_HostedResumeConstructionSource, covariant=True,
 )
-_HistoryDisplayCo = TypeVar("_HistoryDisplayCo", bound=_AsyncBinding, covariant=True)
 
 
 class _HostedHistoryCandidate(
@@ -1563,6 +1565,7 @@ class _CanonicalResumeHistoryCatalog(
 ):
     """Open detached history and transfer the original Writer through its Catalog."""
 
+    _history_policy: _HostedHistoryReadPolicy[HistoryT, BindingT]
     _history_header: Callable[[ConversationHeader], HeaderProjectionT]
     _candidate_type: Callable[[RecordT, RecordBindingT, type[RuntimeError], int], CandidateT]
     _history_candidate_binding_type: Callable[..., RecordBindingT]
@@ -1584,13 +1587,11 @@ class _CanonicalResumeHistoryCatalog(
             record, self._writable_candidate_binding_type(record, manager, created=created),
         )
 
-    def _read_history_snapshot(
-        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
-    ) -> HistoryT:
-        raise NotImplementedError
+    def _catalog_error_class(self) -> type[RuntimeError]:
+        return self._history_policy.error
 
-    def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
-        raise NotImplementedError
+    def _maximum_transcript_bytes(self) -> int:
+        return self._history_policy.max_bytes
 
     async def _open_existing_history(self, reference: SessionCandidateRefV1) -> CandidateT:
         return await self.open_history_candidate(
@@ -1616,7 +1617,7 @@ class _CanonicalResumeHistoryCatalog(
         async with self._current_discovered_record(reference) as record:
             path = record.path
         history = await settled_io(
-            self._read_history_snapshot, path,
+            self._history_policy.read_snapshot, path,
             max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
         self._accepting()
@@ -1647,13 +1648,12 @@ class _CanonicalResumeHistoryCatalog(
         selected_leaf_id: str | None = None,
     ) -> BindingT:
         """Bind the display to the exact discovered identity and source revision."""
-        bind = self._history_display_factory()
         history = await self.preview_history_snapshot(
             reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
         async with self._current_discovered_record(reference) as record:
             identity = record.identity
-        return bind(identity, history)
+        return self._history_policy.display(identity, history)
 
     async def open_history_candidate(
         self, reference: SessionCandidateRefV1, *, max_bytes: int,

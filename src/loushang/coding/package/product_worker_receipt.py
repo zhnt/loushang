@@ -6,29 +6,27 @@ Capability publication, and public Worker authoring remain separate gates.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Protocol
 
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product._coding_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-    CodingWorkerNativeLaunchMaterialV1,
-    open_coding_product_installed_worker_release_reader,
+    CodingProductInstalledWorkerReleaseReader as CodingProductInstalledWorkerReleaseReader,
+)
+from loushang.harness.package_product._coding_worker_installed_native import (
+    CodingWorkerNativeLaunchMaterialV1 as CodingWorkerNativeLaunchMaterialV1,
 )
 from loushang.harness.package_product._worker_history_access import (
-    _CodingReceiptHistory,
+    _CodingReceiptHistory as _CodingReceiptHistory,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    CodingWorkerSelectedPayloadV1 as CodingWorkerSelectedPayloadV1,
 )
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
+    _CodingPosixWorkerReceiptCustody,
     _PosixWorkerPreparationBindings,
-    _PosixWorkerProductReceiptAuthority,
-    _ProductWorkerReceiptAuthority,
 )
-from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerSelectedPayloadFacts,
-)
-from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
@@ -38,15 +36,20 @@ from loushang.harness.worker.product_activation import (
 )
 from loushang.harness.worker.product_facts import (
     CodingWorkerNativeClosureV1,
-    CodingWorkerOptInV1,
+)
+from loushang.harness.worker.product_facts import (
+    CodingWorkerOptInV1 as CodingWorkerOptInV1,
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
 from .product_worker_policy import (
     _DERIVE_SELECTED_WORKER_POLICY,
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-    CodingWorkerNativeClosureReadError,
-    CodingWorkerPolicySelectionError,
+)
+from .product_worker_policy import (
+    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
+)
+from .product_worker_policy import (
+    CodingWorkerNativeClosureReadError as CodingWorkerNativeClosureReadError,
 )
 
 
@@ -60,54 +63,16 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
-    """Fresh Product Store bytes for one receipt; no executable authority."""
+class _CodingWorkerReceiptInputs:
+    """Exact Coding transcript owner and Product policy for the receipt machine."""
 
-
-class _CodingWorkerReceiptAuthority(
-    _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1]
-):
-    _receipt_error = CodingWorkerReceiptError
-    _error_prefix = "coding_worker_"
-    _product_id = "coding"
-    _receipt_session_label = "Coding Session owner"
     _receipt_session_type = staticmethod(lambda: SessionManager)
     _receipt_discovery_type = staticmethod(lambda: CodingWorkerTranscriptDiscoveryReader)
-    _max_files = 64
-    _max_total_bytes = 16 * 1024 * 1024
-    _opt_in_type = CodingWorkerOptInV1
-    _native_closure_type = CodingWorkerNativeClosureV1
-    _native_profile_id = CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
-
     _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
-    _policy_selection_error = CodingWorkerPolicySelectionError
-
-    _payload_type = CodingWorkerSelectedPayloadV1
 
 
-class CodingWorkerProductReceiptOwner(
-    _CodingReceiptHistory,
-    _PosixWorkerProductReceiptAuthority[
-        CodingWorkerReceiptRecordV1,
-        CodingWorkerSelectedPayloadV1,
-        CodingWorkerNativeLaunchMaterialV1,
-    ],
-    _CodingWorkerReceiptAuthority,
-):
-    """Issue/recheck through the original storage and Core authority."""
-
-    _native_reader_type = CodingProductInstalledWorkerReleaseReader
-    _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
-    _native_error = CodingWorkerNativeClosureReadError
-
-    _receipt_factory_label = "Coding Worker"
-    _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
-
-    _opt_in: CodingWorkerOptInJournal
-    _receipt_history_type = _CodingReceiptHistory
-
-    __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
+class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWorkerReceiptCustody):
+    """Issue and recheck through the original POSIX Product authority."""
 
     def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
         from .product_worker_payload import _POSIX_PREPARATION

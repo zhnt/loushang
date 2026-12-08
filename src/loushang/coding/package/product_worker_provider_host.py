@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.harness.session._worker_provider import (
+    CodingWorkerProviderHostError,
     _PreparedWorkerProviderMethods,
-    _read_worker_provider_inputs,
+    bind_coding_worker_provider_input_reader,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
@@ -19,19 +18,10 @@ from .product_worker_provider import (
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
-
-class CodingWorkerProviderHostError(WorkerOperationError):
-    pass
-
-
-_read_coding_worker_provider_inputs = partial(
-    _read_worker_provider_inputs,
+_read_coding_worker_provider_inputs = bind_coding_worker_provider_input_reader(
     receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
-    error_type=CodingWorkerProviderHostError,
-    error_prefix="coding_worker_provider",
-    invalid_inputs="Coding Worker Provider Host inputs are invalid",
 )
 
 
