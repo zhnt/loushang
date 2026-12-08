@@ -104,4 +104,5 @@ _CONTINUATION = ResumeContinuationBinding(
     deliver=CodingResumePreparedContinuation,
 )
 
+_WRITER_ADMISSION = _CONTINUATION.writer_admission
 prepare_coding_resume_continuation = _CONTINUATION.prepare
