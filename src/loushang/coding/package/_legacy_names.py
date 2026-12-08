@@ -17,7 +17,6 @@ NAMES = frozenset(
         "product_worker_operator_query",
         "product_worker_ordinary_bootstrap",
         "product_worker_ordinary_error",
-        "product_worker_payload",
         "product_worker_pending_host",
         "product_worker_policy",
         "product_worker_provider",

@@ -75,7 +75,7 @@ class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWo
     """Issue and recheck through the original POSIX Product authority."""
 
     def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
-        from .product_worker_payload import _POSIX_PREPARATION
+        from .product_worker_start_gate import _POSIX_PREPARATION
 
         return _POSIX_PREPARATION
 

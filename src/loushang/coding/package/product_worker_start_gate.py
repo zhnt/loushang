@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from loushang.harness.package_product._posix_worker_journals import (
     CodingWorkerStartGateJournal,
+    bind_coding_posix_worker_preparation,
 )
 from loushang.harness.package_product._worker_product_authority import (
     PosixProductWorkerStartGate,
@@ -52,6 +53,12 @@ class CodingProductWorkerStartGate(PosixProductWorkerStartGate[CodingWorkerProdu
     @property
     def receipt_owner(self) -> CodingWorkerProductReceiptOwner:
         return super().receipt_owner
+
+
+_PAYLOAD_CUSTODY, _POSIX_PREPARATION = bind_coding_posix_worker_preparation(
+    receipt_owner_type=CodingWorkerProductReceiptOwner,
+    start_gate=CodingProductWorkerStartGate,
+)
 
 
 __all__ = ["CodingProductWorkerStartGate", "CodingWorkerStartGateError"]

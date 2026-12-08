@@ -1415,28 +1415,21 @@ _NativeT = TypeVar("_NativeT", bound=ProductWorkerNativeLaunchMaterialFacts)
 
 
 @dataclass(frozen=True, slots=True)
-class PosixProductWorkerPayloadCustody(
+class PosixProductWorkerPayloadRecovery(
     Generic[
         _PayloadPlanT,
         _EmptyPlanT,
         _UnmarkedReviewT,
         _PayloadReviewT,
-        _PosixLeaseT,
-        _PosixPendingT,
     ]
 ):
-    """Fixed complete Product operations over original payload/storage owners."""
+    """Review and settle durable payload debt under the offline Product guard."""
 
     storage: PayloadStorage
     supervisor: Callable[[PosixLocalWheelProductSessionOwner], WorkerSupervisorJournal]
     recovery_type: Callable[..., _PayloadReviewT]
-    lease_type: Callable[..., _PosixLeaseT]
-    pending_type: type[_PosixPendingT]
-    receipt_error_type: type[Exception]
     error_prefix: str
-    stale_message: str
     product_required_message: str
-    _entry_receipt_owner_type: type[object] | None = None
     _entry_label: str = "Worker"
 
     def review_complete(
@@ -1460,127 +1453,6 @@ class PosixProductWorkerPayloadCustody(
             return self.recovery_type(
                 plan=cast("_PayloadPlanT", plan), attempt_record=record
             )
-
-    @contextmanager
-    def materialize(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        attempt_id: str,
-    ) -> Iterator[_PosixLeaseT]:
-        """Copy a current Product selection into one private, exact attempt root."""
-        if self._entry_receipt_owner_type is not None:
-            if not isinstance(receipt_owner, self._entry_receipt_owner_type):
-                raise TypeError(
-                    f"{self._entry_label} Product receipt owner is required"
-                )
-            if (
-                not isinstance(attempt_id, str)
-                or _ATTEMPT.fullmatch(attempt_id) is None
-            ):
-                raise ValueError(f"{self._entry_label} attempt identity is invalid")
-        product = receipt_owner.product_owner
-        state_root = product.state_root
-        with materialize_selected_payload(
-            self.storage,
-            root=state_root,
-            authority=receipt_owner,
-            receipt=receipt,
-            attempt_id=attempt_id,
-            guard=lambda write: (
-                product.gc_gate.guard(require_write=True)
-                if write
-                else product.gc_gate.guard()
-            ),
-            assert_current=lambda: product.assert_root_gc_authority_current(),
-            supervisor=lambda: self.supervisor(product),
-            lease_factory=self.lease_type,
-            error_prefix=self.error_prefix,
-        ) as lease:
-            yield lease
-
-    def plan(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        attempt_id: str,
-    ) -> _PosixPendingT:
-        """Read current Product authority without creating a payload or Worker."""
-        if self._entry_receipt_owner_type is not None and (
-            not isinstance(receipt_owner, self._entry_receipt_owner_type)
-            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
-            or type(attempt_id) is not str
-            or _ATTEMPT.fullmatch(attempt_id) is None
-        ):
-            raise TypeError(
-                f"{self._entry_label} pending launch requires Product evidence"
-            )
-        product = receipt_owner.product_owner
-        return plan_selected_payload_launch(
-            self.storage,
-            authority=receipt_owner,
-            receipt=receipt,
-            attempt_id=attempt_id,
-            guard=lambda write: (
-                product.gc_gate.guard(require_write=True)
-                if write
-                else product.gc_gate.guard()
-            ),
-            assert_current=lambda: product.assert_root_gc_authority_current(),
-            supervisor=lambda: self.supervisor(product),
-            pending_factory=cast(Callable[..., _PosixPendingT], self.pending_type),
-            error_prefix=self.error_prefix,
-        )
-
-    def bind(
-        self,
-        *,
-        receipt_owner: _PosixWorkerProductReceiptAuthority[
-            _ReceiptT, _SelectedT, _NativeT
-        ],
-        receipt: ProductWorkerActivationReceiptV1,
-        payload_lease: _PosixLeaseT,
-        supervisor_epoch: int,
-        pending_launch: _PosixPendingT | None = None,
-    ) -> ManagedWorkerLaunchRequestV1:
-        """Bind the Product receipt and live payload copy to one supervised attempt."""
-        if self._entry_receipt_owner_type is not None and (
-            not isinstance(receipt_owner, self._entry_receipt_owner_type)
-            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
-            or not isinstance(payload_lease, cast(type[_PosixLeaseT], self.lease_type))
-        ):
-            raise self.storage.error_type(self.error_prefix + "_binding_mismatch")
-        if (
-            payload_lease.receipt_fingerprint != receipt.fingerprint
-            or payload_lease.runtime.package_root
-            != receipt_owner.product_owner.state_root
-            / f"worker-payload-{payload_lease.attempt_id}"
-        ):
-            raise self.storage.error_type(self.error_prefix + "_binding_mismatch")
-        return bind_selected_payload_request(
-            self.storage,
-            authority=receipt_owner,
-            receipt=receipt,
-            payload_lease=payload_lease,
-            supervisor_epoch=supervisor_epoch,
-            pending_launch=pending_launch,
-            pending_type=self.pending_type,
-            guard=lambda write: (
-                receipt_owner.product_owner.gc_gate.guard(require_write=True)
-                if write
-                else receipt_owner.product_owner.gc_gate.guard()
-            ),
-            supervisor=lambda: self.supervisor(receipt_owner.product_owner),
-            receipt_error_type=self.receipt_error_type,
-            stale_message=self.stale_message,
-            error_prefix=self.error_prefix,
-        )
 
     def preview_complete(
         self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
@@ -1628,7 +1500,7 @@ class PosixProductWorkerPayloadCustody(
         expected_review: _UnmarkedReviewT,
     ) -> _UnmarkedReviewT:
         """Remove an exact pre-marker stage under offline, unclaimed authority."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_review,
             cast(type[_UnmarkedReviewT], self.storage.values.review_type),
         ):
@@ -1706,7 +1578,7 @@ class PosixProductWorkerPayloadCustody(
         expected_plan: _PayloadPlanT,
     ) -> _PayloadPlanT:
         """Delete an exact stage only after its Supervisor recorded process exit."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_plan, cast(type[_PayloadPlanT], self.storage.values.plan_type)
         ):
             raise TypeError(f"{self._entry_label} payload debt plan is required")
@@ -1753,7 +1625,7 @@ class PosixProductWorkerPayloadCustody(
         self, product: PosixLocalWheelProductSessionOwner, *, expected_plan: _EmptyPlanT
     ) -> _EmptyPlanT:
         """Remove an exact empty stage only when Supervisor never claimed it."""
-        if self._entry_receipt_owner_type is not None and not isinstance(
+        if not isinstance(
             expected_plan, cast(type[_EmptyPlanT], self.storage.values.empty_type)
         ):
             raise TypeError(f"{self._entry_label} empty payload debt plan is required")
@@ -1840,6 +1712,132 @@ _GatedReviewT = TypeVar("_GatedReviewT", bound=GatedRecoveryReviewMethods)
 _GatedOrphanT = TypeVar("_GatedOrphanT", bound=OrphanGatedRecoveryReviewMethods)
 
 
+@dataclass(frozen=True, slots=True)
+class PosixProductWorkerPayloadCustody(Generic[_PosixLeaseT, _PosixPendingT]):
+    """Prepare one selected live launch against the original payload owner."""
+
+    recovery: PosixProductWorkerPayloadRecovery
+    lease_type: Callable[..., _PosixLeaseT]
+    pending_type: type[_PosixPendingT]
+    receipt_error_type: type[Exception]
+    stale_message: str
+    _entry_receipt_owner_type: type[object]
+
+    @contextmanager
+    def materialize(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        attempt_id: str,
+    ) -> Iterator[_PosixLeaseT]:
+        """Copy a current Product selection into one private, exact attempt root."""
+        if not isinstance(receipt_owner, self._entry_receipt_owner_type):
+            raise TypeError(f"{self.recovery._entry_label} Product receipt owner is required")
+        if not isinstance(attempt_id, str) or _ATTEMPT.fullmatch(attempt_id) is None:
+            raise ValueError(f"{self.recovery._entry_label} attempt identity is invalid")
+        product = receipt_owner.product_owner
+        state_root = product.state_root
+        with materialize_selected_payload(
+            self.recovery.storage,
+            root=state_root,
+            authority=receipt_owner,
+            receipt=receipt,
+            attempt_id=attempt_id,
+            guard=lambda write: (
+                product.gc_gate.guard(require_write=True)
+                if write
+                else product.gc_gate.guard()
+            ),
+            assert_current=lambda: product.assert_root_gc_authority_current(),
+            supervisor=lambda: self.recovery.supervisor(product),
+            lease_factory=self.lease_type,
+            error_prefix=self.recovery.error_prefix,
+        ) as lease:
+            yield lease
+
+    def plan(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        attempt_id: str,
+    ) -> _PosixPendingT:
+        """Read current Product authority without creating a payload or Worker."""
+        if (
+            not isinstance(receipt_owner, self._entry_receipt_owner_type)
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or type(attempt_id) is not str
+            or _ATTEMPT.fullmatch(attempt_id) is None
+        ):
+            raise TypeError(
+                f"{self.recovery._entry_label} pending launch requires Product evidence"
+            )
+        product = receipt_owner.product_owner
+        return plan_selected_payload_launch(
+            self.recovery.storage,
+            authority=receipt_owner,
+            receipt=receipt,
+            attempt_id=attempt_id,
+            guard=lambda write: (
+                product.gc_gate.guard(require_write=True)
+                if write
+                else product.gc_gate.guard()
+            ),
+            assert_current=lambda: product.assert_root_gc_authority_current(),
+            supervisor=lambda: self.recovery.supervisor(product),
+            pending_factory=cast(Callable[..., _PosixPendingT], self.pending_type),
+            error_prefix=self.recovery.error_prefix,
+        )
+
+    def bind(
+        self,
+        *,
+        receipt_owner: _PosixWorkerProductReceiptAuthority[
+            _ReceiptT, _SelectedT, _NativeT
+        ],
+        receipt: ProductWorkerActivationReceiptV1,
+        payload_lease: _PosixLeaseT,
+        supervisor_epoch: int,
+        pending_launch: _PosixPendingT | None = None,
+    ) -> ManagedWorkerLaunchRequestV1:
+        """Bind the Product receipt and live payload copy to one supervised attempt."""
+        if (
+            not isinstance(receipt_owner, self._entry_receipt_owner_type)
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(payload_lease, cast(type[_PosixLeaseT], self.lease_type))
+        ):
+            raise self.recovery.storage.error_type(self.recovery.error_prefix + "_binding_mismatch")
+        if (
+            payload_lease.receipt_fingerprint != receipt.fingerprint
+            or payload_lease.runtime.package_root
+            != receipt_owner.product_owner.state_root
+            / f"worker-payload-{payload_lease.attempt_id}"
+        ):
+            raise self.recovery.storage.error_type(self.recovery.error_prefix + "_binding_mismatch")
+        return bind_selected_payload_request(
+            self.recovery.storage,
+            authority=receipt_owner,
+            receipt=receipt,
+            payload_lease=payload_lease,
+            supervisor_epoch=supervisor_epoch,
+            pending_launch=pending_launch,
+            pending_type=self.pending_type,
+            guard=lambda write: (
+                receipt_owner.product_owner.gc_gate.guard(require_write=True)
+                if write
+                else receipt_owner.product_owner.gc_gate.guard()
+            ),
+            supervisor=lambda: self.recovery.supervisor(receipt_owner.product_owner),
+            receipt_error_type=self.receipt_error_type,
+            stale_message=self.stale_message,
+            error_prefix=self.recovery.error_prefix,
+        )
+
 def read_gated_review_under_guard(
     history: Callable[[], HistoryProofBindings[HistoryT]],
     product: PosixLocalWheelProductSessionOwner,
@@ -1857,7 +1855,7 @@ class PosixWorkerGatedRecovery(Generic[HistoryT, _GatedReviewT, _GatedOrphanT]):
     """Join the start gate, retained receipt, orphan lease and staged payload."""
 
     history: Callable[[], HistoryProofBindings[HistoryT]]
-    custody: PosixProductWorkerPayloadCustody
+    custody: PosixProductWorkerPayloadRecovery
     gated_review_type: type[_GatedReviewT]
     orphan_type: type[_GatedOrphanT]
     payload_plan_type: type[PayloadPlan]
@@ -2115,7 +2113,7 @@ for _operation, _legacy_name in (
 
 
 def bind_coding_posix_gated_recovery(
-    custody: PosixProductWorkerPayloadCustody,
+    custody: PosixProductWorkerPayloadRecovery,
 ) -> PosixWorkerGatedRecovery[
     CodingWorkerHistoryRetentionReviewV1,
     CodingWorkerGatedRecoveryReviewV1,

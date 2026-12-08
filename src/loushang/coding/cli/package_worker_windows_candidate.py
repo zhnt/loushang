@@ -15,10 +15,6 @@ from loushang.harness.cli.worker_candidate import (
 from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._coding_windows_worker_retirement import (
-    _NORMAL_STAGE_RETIREMENT,
-    _RECOVER_CRASH,
-)
 from loushang.harness.package_product._worker_product_authority import (
     CodingWindowsWorkerProductOptInOwner,
 )
@@ -64,8 +60,6 @@ _ACTIONS = bind_windows_candidate_actions(
     _CANDIDATE_OPERATOR,
     opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
     release_input=_RELEASE_INPUT,
-    recover_crash=_RECOVER_CRASH,
-    retirement=_NORMAL_STAGE_RETIREMENT,
 )
 _execute = _ACTIONS.execute
 
