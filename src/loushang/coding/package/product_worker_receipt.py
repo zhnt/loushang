@@ -25,14 +25,8 @@ from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
 )
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeActivationError,
-)
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
-)
-from loushang.harness.plugin_management.package_product import (
-    PackageProductRuntimeReadError,
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.history._receipts import (
@@ -93,6 +87,7 @@ class _CodingWorkerReceiptAuthority(
     _native_profile_id = CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
 
     _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
+    _policy_selection_error = CodingWorkerPolicySelectionError
 
     _payload_type = CodingWorkerSelectedPayloadV1
 
@@ -114,13 +109,6 @@ class CodingWorkerProductReceiptOwner(
 
     _receipt_factory_label = "Coding Worker"
     _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
-
-    _stale_derivation_errors = (
-        CodingWorkerPolicySelectionError,
-        CodingWorkerNativeClosureReadError,
-        PackageProductRuntimeActivationError,
-        PackageProductRuntimeReadError,
-    )
 
     _opt_in: CodingWorkerOptInJournal
     _receipt_history_type = _CodingReceiptHistory

@@ -503,7 +503,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _selected: PackageProductSelectedPluginManifestV1
     _session_discovery_reader: ProductSessionDiscoveryReadPort | None
     _opt_in: CurrentOptIn
-    _stale_derivation_errors: ClassVar[tuple[type[Exception], ...]]
+    _policy_selection_error: ClassVar[type[Exception]]
+    _native_error: ClassVar[type[Exception]]
     _receipt_error: ClassVar[type[RuntimeError]]
     _error_prefix: ClassVar[str]
     _product_id: ClassVar[str]
@@ -865,6 +866,23 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         policy = self._derive(decision.opt_in)
         return (policy, decision) if policy is not None else None
 
+    def _stale_derivation_errors(self) -> tuple[type[Exception], ...]:
+        return (
+            self._policy_selection_error,
+            self._native_error,
+            PackageProductRuntimeActivationError,
+            PackageProductRuntimeReadError,
+        )
+
+    def _allowed_opt_in(self, decision: _OptInDecisionMethods | None) -> ProductWorkerOptInFacts | None:
+        if (
+            decision is not None
+            and decision.action == "allow"
+            and isinstance(decision.opt_in, self._opt_in_type)
+        ):
+            return decision.opt_in
+        return None
+
     def current_witness(
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> ActivationWitness:
@@ -891,7 +909,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 return _STALE_WITNESS
             try:
                 current_policy = self._derive(decision.opt_in)
-            except self._stale_derivation_errors:
+            except self._stale_derivation_errors():
                 return _STALE_WITNESS
             if (
                 current_policy is None
@@ -909,14 +927,10 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            decision = self._opt_in.current(receipt.policy.plugin_id)
-            if (
-                decision is None
-                or decision.action != "allow"
-                or not isinstance(decision.opt_in, self._opt_in_type)
-            ):
+            opt_in = self._allowed_opt_in(self._opt_in.current(receipt.policy.plugin_id))
+            if opt_in is None:
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            return decision.opt_in.owner_id
+            return opt_in.owner_id
 
     def latch_kill_switch(self, *, expected_generation: int) -> int:
         """Persist revocation before the coordinator retires future requests."""
@@ -1331,7 +1345,6 @@ class _PosixWorkerProductReceiptAuthority(
     _native_closure_reader: ProductNativeClosureReadPort
     _native_reader_type: type[ProductNativeLaunchReadPort[MaterialT]]
     _open_installed_native_reader: Callable[[PosixLocalWheelProductSessionOwner], ProductNativeLaunchReadPort[MaterialT]]
-    _native_error: ClassVar[type[Exception]]
     _native_profile_id: ClassVar[str]
 
     _receipt_history_type: type[ReceiptHistory[R]]
@@ -1638,10 +1651,8 @@ class _PosixWorkerProductReceiptAuthority(
                 or self._selected_worker_payload_is_stale(
                     receipt, selected, candidate, body
                 )
-                or (decision is None)
-                or (decision.action != "allow")
-                or (not isinstance(decision.opt_in, self._opt_in_type))
-                or (self.current_witness(receipt) != receipt.authority_witness)
+                or (opt_in := self._allowed_opt_in(decision)) is None
+                or self.current_witness(receipt) != receipt.authority_witness
             ):
                 raise self._receipt_error(self._error_prefix + "selected_payload_stale")
             return (
@@ -1651,7 +1662,7 @@ class _PosixWorkerProductReceiptAuthority(
                     digest=candidate.executable_digest,
                 ),
                 material,
-                decision.opt_in.owner_id,
+                opt_in.owner_id,
             )
 
     def _read_derivation_facts(
@@ -1669,6 +1680,9 @@ class _WindowsWorkerProductReceiptAuthority(
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
 
     _backend_type: ClassVar[type[_WindowsBackendInstalledMethods]]
+
+    def _stale_derivation_errors(self) -> tuple[type[Exception], ...]:
+        return (*super()._stale_derivation_errors(), self._receipt_error, OSError, ValueError)
 
     def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
         raise NotImplementedError
@@ -1952,15 +1966,10 @@ class _WindowsWorkerProductReceiptAuthority(
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
             selected = self._capture_selected_manifest_under_gc_guard(receipt)
             payload = self._payload_from_selected(receipt, selected)
-            decision = self._opt_in.current(receipt.policy.plugin_id)
-            if (
-                decision is None
-                or decision.action != "allow"
-                or not isinstance(decision.opt_in, self._opt_in_type)
-                or self.current_witness(receipt) != receipt.authority_witness
-            ):
+            opt_in = self._allowed_opt_in(self._opt_in.current(receipt.policy.plugin_id))
+            if opt_in is None or self.current_witness(receipt) != receipt.authority_witness:
                 raise self._receipt_error(self._error_prefix + "receipt_stale")
-            return payload, decision.opt_in.owner_id
+            return payload, opt_in.owner_id
 
     def plan_current_native_attempt(
         self,

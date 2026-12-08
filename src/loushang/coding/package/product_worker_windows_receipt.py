@@ -12,21 +12,11 @@ from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerPreparationBindings,
     _WindowsWorkerProductReceiptAuthority,
 )
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeActivationError,
-)
-from loushang.harness.plugin_management.package_product import (
-    PackageProductRuntimeReadError,
-)
-from loushang.harness.worker.history._receipts import (
-    CodingWorkerReceiptError,
-    CodingWorkerReceiptRecordV1,
-)
+from loushang.harness.worker.history._receipts import CodingWorkerReceiptRecordV1
 from loushang.harness.worker.history._windows_record_journals import (
     CodingWindowsWorkerReceiptJournal,
 )
 
-from .product_worker_policy import CodingWorkerPolicySelectionError
 from .product_worker_receipt import (
     CodingWorkerSelectedPayloadV1,
     _CodingWorkerReceiptAuthority,
@@ -43,15 +33,7 @@ class CodingWindowsWorkerProductReceiptOwner(
 
     _receipt_factory_label = "Windows Worker"
 
-    _stale_derivation_errors = (
-        CodingWorkerPolicySelectionError,
-        CodingWorkerReceiptError,
-        CodingWindowsWorkerInstalledBackendError,
-        PackageProductRuntimeActivationError,
-        PackageProductRuntimeReadError,
-        OSError,
-        ValueError,
-    )
+    _native_error = CodingWindowsWorkerInstalledBackendError
 
     _opt_in: CodingWindowsWorkerProductOptInOwner
     _receipt_source_trust_class = "local-worker-candidate"
