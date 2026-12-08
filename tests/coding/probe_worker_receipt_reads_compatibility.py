@@ -18,6 +18,7 @@ import pytest
 
 import loushang.coding.package.product_worker_receipt as p
 import loushang.coding.package.product_worker_windows_receipt as w
+import loushang.harness.package_product._worker_product_authority as receipt_authority
 import loushang.harness.package_product.product_worker_candidate as c
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeActivationError,
@@ -327,10 +328,22 @@ def test_flow(monkeypatch, flow, scenario):
             raise c.WorkerPackageCandidateError("controlled_candidate_failure")
         return candidate
 
-    for module in (p, w, c):
-        monkeypatch.setattr(
-            module, "verify_product_selected_worker_candidate", verify, raising=False
+    def payload_facts(supplied, **kwargs):
+        observed_candidate = verify(supplied, **kwargs)
+        manifest = supplied.verified_manifest()
+        observed_configuration = manifest.contribution_index.items[0].worker_configuration
+        if observed_configuration is None:
+            raise AssertionError
+        root = manifest.root_relative_path.as_posix()
+        prefix = "" if root == "." else f"{root}/"
+        executable = dict(supplied.snapshot.files).get(
+            f"{prefix}{observed_configuration.entrypoint}"
         )
+        return observed_candidate, observed_configuration, executable
+
+    monkeypatch.setattr(
+        receipt_authority, "_read_product_selected_worker_payload_facts", payload_facts
+    )
     payload_class = p.CodingWorkerSelectedPayloadV1
 
     def construct(**kwargs):
