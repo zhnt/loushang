@@ -1041,6 +1041,8 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     tmp_path,
     monkeypatch,
 ) -> None:
+    from functools import partial
+
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import (
         create_agent_session,
@@ -1048,6 +1050,7 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     )
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp import LspServerDefinition
+    from loushang.coding.lsp.discovery import discover_lsp_catalog
     from loushang.coding.session.manager import SessionManager
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "loushang-home"))
@@ -1059,17 +1062,17 @@ def test_on_demand_lsp_discovers_installed_product_defaults(
     project = tmp_path / "project"
     project.mkdir()
     captured_definitions: list[LspServerDefinition] = []
-    discover = coding_bootstrap.discover_lsp_catalog
+    bind_discovery = coding_bootstrap.bind_coding_lsp_discovery
 
     def capture_definitions(**kwargs):
-        catalog = discover(**kwargs)
+        catalog = discover_lsp_catalog(**kwargs)
         captured_definitions.extend(catalog.definitions)
         return catalog
 
     monkeypatch.setattr(
         coding_bootstrap,
-        "discover_lsp_catalog",
-        capture_definitions,
+        "bind_coding_lsp_discovery",
+        partial(bind_discovery, discover=capture_definitions),
     )
     services = create_services(
         settings_manager=SettingsManager(
