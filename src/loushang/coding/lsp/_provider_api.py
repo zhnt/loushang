@@ -7,7 +7,7 @@ not a public Plugin SDK or an ambient service-locator boundary.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -20,11 +20,8 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.graph_runtime import ExactCapabilityConsumerView
 from loushang.harness.capabilities.language_server_provider import (
-    LanguageServerDiagnosticsFacet,
     LanguageServerProviderConfig,
     LanguageServerProviderConfigCodec,
-    LanguageServerProviderOwner,
-    LanguageServerSemanticFacet,
     bind_language_server_provider_bundle,
     dispose_language_server_provider_bundle,
 )
@@ -41,21 +38,15 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.workspace.process._lsp_binding import _CodingLspQueries
-from loushang.harness.workspace.process._lsp_diagnostics import DiagnosticInboxSnapshot
 from loushang.harness.workspace.process._lsp_model import (
-    CodeDiagnostic,
     LspServerDefinition,
 )
 from loushang.harness.workspace.process._lsp_ports import (
     InspectSymbolRuntime as CodingLspToolRuntimePort,
 )
 from loushang.harness.workspace.process._lsp_runtime import (
-    CodingLspRuntime,
     CodingLspSessionAccess,
-    _bind_coding_lsp_runtime_from_launcher,
 )
-from loushang.harness.workspace.process._lsp_status import LspSessionStatus
 
 CODING_LSP_PLUGIN_CONFIG_VERSION = 1
 CODING_LSP_SEMANTIC_FACET = "semantic"
@@ -156,31 +147,6 @@ class CodingLspPluginConfigV1(LanguageServerProviderConfig[LspServerDefinition])
     _codec = _CONFIG_CODEC
 
 
-@dataclass(frozen=True, slots=True)
-class _CodingLspSessionView(LanguageServerSemanticFacet[LspSessionStatus]):
-    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingLspToolRuntimeView(_CodingLspQueries):
-    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
-
-    def _query_target(self) -> CodingLspRuntime:
-        return self._owner.runtime
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingLspDiagnosticsView(LanguageServerDiagnosticsFacet[CodeDiagnostic, DiagnosticInboxSnapshot]):
-    _owner: LanguageServerProviderOwner[CodingLspRuntime] = field(repr=False)
-
-
-_BUNDLE_VIEWS = (
-    (CODING_LSP_SEMANTIC_FACET, _CodingLspSessionView),
-    (CODING_LSP_TOOL_RUNTIME_FACET, _CodingLspToolRuntimeView),
-    (CODING_LSP_DIAGNOSTICS_FACET, _CodingLspDiagnosticsView),
-)
-
-
 def coding_lsp_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
@@ -206,15 +172,13 @@ def create_coding_lsp_provider(
         product_label="Coding",
         workspace_requirement=CODING_LSP_WORKSPACE_REQUIREMENT,
         read_config=CodingLspPluginConfigV1.from_mapping,
-        make_runtime=_bind_coding_lsp_runtime_from_launcher,
-        views=_BUNDLE_VIEWS,
     )
 
 
 async def dispose_coding_lsp_provider(value: CapabilityBundleValue) -> None:
     """Dispose only the runtime returned by this complete-Bundle factory."""
 
-    await dispose_language_server_provider_bundle(value, _BUNDLE_VIEWS, product_label="Coding")
+    await dispose_language_server_provider_bundle(value, product_id=CODING_PRODUCT_ID, product_label="Coding")
 
 
 __all__ = [

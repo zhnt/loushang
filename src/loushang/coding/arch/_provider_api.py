@@ -43,11 +43,6 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.tools.workspace.import_graph.inspection import (
-    WorkspaceImportGraphAnalysisView,
-    WorkspaceImportGraphDiagnosticsView,
-    WorkspaceImportGraphToolView,
-)
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
 CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION = 1
@@ -168,25 +163,6 @@ class CodingArchAnalysisCapabilityConsumer(ExactCapabilityConsumerView):
         return self.facets.require(CODING_ARCH_DIAGNOSTICS_FACET)
 
 
-class _CodingArchAnalysisView(WorkspaceImportGraphAnalysisView):
-    __slots__ = ()
-
-
-class _CodingArchToolRuntimeView(WorkspaceImportGraphToolView):
-    __slots__ = ()
-
-
-class _CodingArchDiagnosticsView(WorkspaceImportGraphDiagnosticsView):
-    __slots__ = ()
-
-
-_BUNDLE_VIEWS = (
-    (CODING_ARCH_ANALYSIS_FACET, _CodingArchAnalysisView),
-    (CODING_ARCH_TOOL_RUNTIME_FACET, _CodingArchToolRuntimeView),
-    (CODING_ARCH_DIAGNOSTICS_FACET, _CodingArchDiagnosticsView),
-)
-
-
 def coding_arch_capability_provider() -> CapabilityBundleProvider:
     """Describe the fixed private Provider without constructing live state."""
 
@@ -214,14 +190,13 @@ def create_coding_arch_provider(
         workspace_requirement=CODING_ARCH_WORKSPACE_REQUIREMENT,
         read_config=CodingArchPluginConfigV1.from_mapping,
         private_writer=write_coding_arch_private_windows_snapshot,
-        views=_BUNDLE_VIEWS,
     )
 
 
 def dispose_coding_arch_provider(value: CapabilityBundleValue) -> None:
     """Dispose only the owner shared by the exact Arch Bundle facets."""
 
-    dispose_import_graph_provider_bundle(value, _BUNDLE_VIEWS, label="Coding Arch")
+    dispose_import_graph_provider_bundle(value, product_id=CODING_PRODUCT_ID, label="Coding Arch")
 
 
 __all__ = [
