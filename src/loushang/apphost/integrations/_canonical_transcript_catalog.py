@@ -855,27 +855,31 @@ class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
         return None
 
 
-def open_canonical_transcript_candidate(
-    candidate: ClaimedSessionCandidateV1,
-    envelope: SessionIdentityEnvelopeV1,
-    *,
-    binding_types: tuple[type[RecordBindingT], ...],
-    compatibility_id: str,
-    error: type[RuntimeError],
-) -> OpenedProductCandidateV1:
-    binding = candidate.opaque_binding
-    if type(binding) not in binding_types:
-        raise error()
-    selected = cast(RecordBindingT, binding)
-    projection = selected.record.projection
-    if (
-        projection.reference != candidate.reference
-        or projection.envelope != envelope
-        or projection.envelope is None
-        or projection.envelope.product_compatibility_id != compatibility_id
-    ):
-        raise error()
-    return _CanonicalOpenedCandidate(selected)
+class _CanonicalTranscriptCandidateValidator:
+    """Open the exact transcript candidate while its claim retains cleanup."""
+
+    _binding_types: ClassVar[tuple[type[_CanonicalRecordBinding], ...]]
+    _compatibility_id: ClassVar[str]
+    _candidate_error: ClassVar[type[RuntimeError]]
+
+    async def open_product_candidate(
+        self,
+        candidate: ClaimedSessionCandidateV1,
+        envelope: SessionIdentityEnvelopeV1,
+    ) -> OpenedProductCandidateV1:
+        binding = candidate.opaque_binding
+        if type(binding) not in self._binding_types:
+            raise self._candidate_error()
+        selected = cast(_CanonicalRecordBinding, binding)
+        projection = selected.record.projection
+        if (
+            projection.reference != candidate.reference
+            or projection.envelope != envelope
+            or projection.envelope is None
+            or projection.envelope.product_compatibility_id != self._compatibility_id
+        ):
+            raise self._candidate_error()
+        return _CanonicalOpenedCandidate(selected)
 
 
 class _CanonicalTranscriptCatalogMethods(

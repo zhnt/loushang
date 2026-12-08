@@ -14,9 +14,6 @@ from loushang.apphost.integrations._coding_launch import (
 from loushang.apphost.integrations._coding_stdio_launch import (
     CodingHostedLaunchV1 as CodingHostedLaunchV1,
 )
-from loushang.apphost.integrations._coding_stdio_launch import (
-    prepare_coding_hosted_session_roots,
-)
 from loushang.apphost.local import (
     _failed as _failed,
 )
@@ -43,6 +40,9 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
     budget, close the application separately, or stop it on client EOF.
     """
 
+    _launch_type = CodingLocalLaunchV1
+    _invalid_launch = "local command requires admitted launch facts"
+
     def __init__(
         self,
         launch: _LocalLaunchFacts,
@@ -58,7 +58,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
     ) -> None:
         super().__init__(
             launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
-            validate_launch=self._validate_launch, require_budget=_require_budget,
+            require_budget=_require_budget,
             load_attempt_factory=self._load_attempt_factory,
             attempt_options={
                 "model": model,
@@ -68,15 +68,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             },
         )
 
-    def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
-        if type(launch) is not CodingLocalLaunchV1:
-            raise TypeError("local command requires admitted launch facts")
-
     _session_execution = True
-
-    def _prepare_explicit_session_roots(self) -> None:
-        assert type(self._launch) is CodingLocalLaunchV1
-        prepare_coding_hosted_session_roots(self._launch.application)
 
     @staticmethod
     def _load_attempt_factory() -> Callable[..., CodingHostedContinuityAttemptV1]:

@@ -11,13 +11,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from loushang.apphost import (
-    ClaimedSessionCandidateV1,
-    OpenedProductCandidateV1,
-    SessionCandidateRefV1,
-    SessionIdentityEnvelopeV1,
-)
 from loushang.apphost import SessionCandidateMode as SessionCandidateMode
+from loushang.apphost import SessionCandidateRefV1
+from loushang.apphost import SessionIdentityEnvelopeV1 as SessionIdentityEnvelopeV1
 from loushang.apphost import (
     SessionIdentityProjectionV1 as SessionIdentityProjectionV1,
 )
@@ -26,9 +22,9 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidate,
+    _CanonicalTranscriptCandidateValidator,
     _CanonicalWritableCandidateBinding,
     _HostedOwnedTranscript,
-    open_canonical_transcript_candidate,
 )
 from loushang.apphost.integrations._coding_hosted_identity import (
     _HOSTED_IDENTITY,
@@ -183,18 +179,10 @@ _CodingHostedCandidateBinding = (
 )
 
 
-class CodingHostedCandidateValidatorV1:
-    async def open_product_candidate(
-        self,
-        candidate: ClaimedSessionCandidateV1,
-        envelope: SessionIdentityEnvelopeV1,
-    ) -> OpenedProductCandidateV1:
-        return open_canonical_transcript_candidate(
-            candidate, envelope,
-            binding_types=(CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1),
-            compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
-            error=CodingHostedCatalogError,
-        )
+class CodingHostedCandidateValidatorV1(_CanonicalTranscriptCandidateValidator):
+    _binding_types = (CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1)
+    _compatibility_id = CODING_HOSTED_COMPATIBILITY_ID
+    _candidate_error = CodingHostedCatalogError
 
 
 class CodingHostedSessionCatalogV1(

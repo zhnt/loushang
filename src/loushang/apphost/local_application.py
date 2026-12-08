@@ -511,15 +511,17 @@ class _LocalApplicationStartup(_LocalStartup):
     _output_capture_factory: ManagedOutputCaptureFactory | None = None
     _uses_managed_launch = False
     _session_execution = False
+    _launch_type: ClassVar[type[_LocalLaunchFacts]]
+    _invalid_launch: ClassVar[str]
 
     def __init__(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
-        validate_launch: Callable[[_LocalLaunchFacts], None],
         require_budget: Callable[[float], None],
         load_attempt_factory: Callable[[], Callable[..., _ApplicationAttempt]],
         attempt_options: dict[str, object],
     ) -> None:
-        validate_launch(launch)
+        if type(launch) is not self._launch_type:
+            raise TypeError(self._invalid_launch)
         for timeout in (startup_timeout, settlement_timeout):
             require_budget(timeout)
         self._launch = launch
@@ -551,10 +553,12 @@ class _LocalApplicationStartup(_LocalStartup):
 
     def _prepare_session_roots(self) -> None:
         if self._managed_launch is None:
-            self._prepare_explicit_session_roots()
+            from .integrations._foreground_launch import (
+                prepare_foreground_session_roots,
+            )
 
-    def _prepare_explicit_session_roots(self) -> None:
-        raise NotImplementedError
+            application = cast(_ExplicitLocalLaunch, self._launch).application
+            prepare_foreground_session_roots(scope.session_dir for scope in application.scopes)
 
     @property
     def cleanup_pending(self) -> bool:
