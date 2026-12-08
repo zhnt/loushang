@@ -679,6 +679,9 @@ class PendingWorkerSessionPolicy:
     def failure(self, code: str) -> RuntimeError:
         return self.error_type(f"{self.error_prefix}_pending_{code}")
 
+    def recovery_required(self) -> RuntimeError:
+        return self.failure("c5_owner_requires_recovery")
+
 
 class CodingWorkerResumeParentError(WorkerOperationError):
     pass
@@ -845,12 +848,15 @@ class WorkerSessionInputPreparation:
         self,
         *,
         receipt_owner_type: type[_ReceiptOwnerT],
-        pending_launch_type: type[_PendingLaunchT],
         error_type: type[RuntimeError],
     ) -> _PendingWorkerSessionInputs[
-        _ReceiptOwnerT, _PendingLaunchT, _BasePolicyGuard, CodingWorkerResumeSettlementBinding,
+        _ReceiptOwnerT, _PendingPayload, _BasePolicyGuard, CodingWorkerResumeSettlementBinding,
     ]:
-        """Keep graph admission, native preparation and release on the selected route."""
+        """Bind pending launch identity and native recovery to one platform choice."""
+        from loushang.harness.package_product._worker_payload_records import (
+            CodingProductWorkerPendingLaunchV1,
+            CodingWindowsProductWorkerPendingLaunchV1,
+        )
         from loushang.harness.package_product._worker_product_authority import (
             _WindowsWorkerProductReceiptAuthority,
         )
@@ -861,6 +867,9 @@ class WorkerSessionInputPreparation:
             else None
         )
         windows = windows_owner is not None
+        pending_launch_type: type[_PendingPayload] = (
+            CodingWindowsProductWorkerPendingLaunchV1 if windows else CodingProductWorkerPendingLaunchV1
+        )
         composition = self.worker_composition
         platform_tag = "windows-" if windows else ""
         label = "Windows Worker" if windows else "Coding Worker"
@@ -888,7 +897,7 @@ class WorkerSessionInputPreparation:
             require_recovered=(
                 partial(
                     windows_owner._require_worker_activation_recovered,
-                    failure=partial(policy.failure, "c5_owner_requires_recovery"),
+                    failure=policy.recovery_required,
                 )
                 if windows_owner is not None else None
             ),
