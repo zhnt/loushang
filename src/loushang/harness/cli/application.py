@@ -10,6 +10,7 @@ import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from re import Pattern
@@ -572,6 +573,46 @@ class AgentCliStatePreparationPorts(Generic[AgentArgsT]):
     is_remote_plugin_source: Callable[[str], bool] | None = None
     on_policy_denied: Callable[[object, str, str | None], None] | None = None
     format_error: Callable[[BaseException], str] = str
+
+    @classmethod
+    def standard(
+        cls,
+        *,
+        build_services: Callable[[Path], object],
+        product_catalog_operation: Callable[[AgentArgsT], bool],
+        pre_runtime_operation: Callable[
+            [AgentCliStatePreparationContext[AgentArgsT]], CliMaybeAsync[int | None]
+        ],
+        build_registry: Callable[..., object],
+        build_plugin_management: Callable[[Path, object | None], PluginManagementCliBinding | None],
+        build_plugin_management_read: Callable[[Path, object | None], PluginManagementCliBinding | None],
+    ) -> AgentCliStatePreparationPorts[AgentArgsT]:
+        """Use the shared policy, approval and tools for standard Agent startup."""
+        from loushang.harness.cli.host_operations import run_resource_toggle_operation
+        from loushang.harness.cli.package_lifecycle import (
+            package_source_denial_reason,
+            record_cli_package_source_denial,
+        )
+        from loushang.harness.policy_engine import PolicyEngine
+        from loushang.harness.resources.plugins import is_remote_plugin_source
+        from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+
+        return cls(
+            build_services=build_services,
+            product_catalog_operation=product_catalog_operation,
+            pre_runtime_operation=pre_runtime_operation,
+            build_empty_tool_registry=WorkspaceToolRegistry,
+            build_tool_registry=partial(prepare_agent_cli_registry, build_registry=build_registry),
+            policy_factory=PolicyEngine,
+            build_interactive_approval_resolver=prepare_agent_cli_interactive_approval,
+            run_resource_toggle=run_resource_toggle_operation,
+            build_plugin_management=build_plugin_management,
+            build_plugin_management_read=build_plugin_management_read,
+            evaluate_plugin_source=package_source_denial_reason,
+            is_remote_plugin_source=is_remote_plugin_source,
+            on_policy_denied=record_cli_package_source_denial,
+            format_error=format_cli_error,
+        )
 
 
 def prepare_agent_cli_registry(

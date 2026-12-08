@@ -121,7 +121,6 @@ from loushang.harness.cli import (
     extract_multiagent_argv,
     format_agent_cli_help,
     run_machine_resource_command,
-    run_resource_toggle_operation,
 )
 from loushang.harness.cli import (
     agent_tool_selection as agent_tool_selection,
@@ -150,8 +149,6 @@ from loushang.harness.cli.application import (
     build_agent_cli_runtime,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
-    prepare_agent_cli_interactive_approval,
-    prepare_agent_cli_registry,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
     run_plugin_current_preview,
@@ -162,8 +159,6 @@ from loushang.harness.cli.host_operations import (
     run_agent_cli_session_operations,
 )
 from loushang.harness.cli.package_lifecycle import (
-    package_source_denial_reason,
-    record_cli_package_source_denial,
     require_fenced_or_fresh_package_workspace,
 )
 from loushang.harness.cli.parser import (
@@ -183,7 +178,6 @@ from loushang.harness.package_product._coding_package_layout import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.policy_engine import PolicyEngine
-from loushang.harness.resources.plugins import is_remote_plugin_source
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,
@@ -482,23 +476,13 @@ _reject_removed_legacy_resource_input, _parse_application_args = bind_cli_argume
 def _coding_state_preparation_ports(
     workflow_runner: Any,
 ) -> AgentCliStatePreparationPorts[CliArgs]:
-    return AgentCliStatePreparationPorts(
+    return AgentCliStatePreparationPorts.standard(
         build_services=build_default_services,
         product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=partial(_run_coding_pre_runtime_operation, workflow_runner=workflow_runner),
-        build_empty_tool_registry=WorkspaceToolRegistry,
-        build_tool_registry=partial(
-            prepare_agent_cli_registry, build_registry=build_builtin_tool_registry,
-        ),
-        policy_factory=PolicyEngine,
-        build_interactive_approval_resolver=prepare_agent_cli_interactive_approval,
-        run_resource_toggle=run_resource_toggle_operation,
+        build_registry=build_builtin_tool_registry,
         build_plugin_management=build_coding_plugin_management_cli_binding,
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
-        evaluate_plugin_source=package_source_denial_reason,
-        is_remote_plugin_source=is_remote_plugin_source,
-        on_policy_denied=record_cli_package_source_denial,
-        format_error=_format_cli_error,
     )
 
 
