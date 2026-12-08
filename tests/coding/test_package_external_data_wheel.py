@@ -4171,7 +4171,7 @@ def test_external_data_skill_enters_fenced_session_catalog(
 
         fixed_preview_second = int(time.time())
         monkeypatch.setattr(
-            "loushang.coding.package_product_preview.time",
+            "loushang.harness.resource_catalog.bootstrap_projection.time",
             SimpleNamespace(
                 time=lambda: fixed_preview_second,
                 time_ns=lambda: fixed_preview_second * 1_000_000_000,
