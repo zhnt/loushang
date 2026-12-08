@@ -49,7 +49,6 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 from loushang.coding.package import product_worker_history_retention as code
 from loushang.coding.package import product_worker_posix_gc_history as gc_code
 from loushang.coding.package import product_worker_start_gate_recovery as gated_code
-from loushang.coding.package.product_worker_payload import _STORAGE
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
 )
@@ -61,6 +60,9 @@ from loushang.harness.package_product._linux_worker_history import (
 )
 from loushang.harness.package_product._linux_worker_recovery import (
     read_gated_review_under_guard,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -735,7 +737,7 @@ def observe(name, base, patch):
             value = CodingWorkerEmptyPayloadDebtPlanV1(ATTEMPT, 1, 2)
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.empty.publish(fd, ATTEMPT, value)
+                _CODING_PAYLOAD_STORAGE.empty.publish(fd, ATTEMPT, value)
             finally:
                 os.close(fd)
         if case in {"repair-bad", "repair-stage"}:
@@ -758,7 +760,7 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.unmarked.publish(fd, ATTEMPT, value)
+                _CODING_PAYLOAD_STORAGE.unmarked.publish(fd, ATTEMPT, value)
             finally:
                 os.close(fd)
         if case == "repair-complete":
@@ -776,7 +778,7 @@ def observe(name, base, patch):
             assert record is not None
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _STORAGE.complete.publish(
+                _CODING_PAYLOAD_STORAGE.complete.publish(
                     fd,
                     ATTEMPT,
                     (value, sha256(canonical_json_bytes(record.to_dict())).hexdigest()),

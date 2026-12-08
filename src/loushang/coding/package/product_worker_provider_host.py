@@ -9,9 +9,6 @@ from loushang.harness.session._worker_provider import (
     _PreparedWorkerProviderMethods,
     _read_worker_provider_inputs,
 )
-from loushang.harness.session._worker_provider import (
-    _WorkerAttemptRelease as _WorkerAttemptRelease,
-)
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority

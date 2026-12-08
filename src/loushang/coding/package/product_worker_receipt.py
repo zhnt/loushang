@@ -30,14 +30,8 @@ from loushang.harness.package_product.product_worker_candidate import (
 )
 from loushang.harness.worker.history._opt_in_store import CodingWorkerOptInJournal
 from loushang.harness.worker.history._receipts import (
-    _CODING_RECEIPT_CODEC as _CODEC,  # noqa: F401 (legacy import)
-)
-from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
-)
-from loushang.harness.worker.history._receipts import (
-    _parse_coding_receipt_segment as _parse_receipt_segment,  # noqa: F401 (legacy import)
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,

@@ -48,7 +48,6 @@ from loushang.coding.package import (
 from loushang.coding.package import product_worker_registered_payload_repair as repair
 from loushang.coding.package import product_worker_registered_recovery as registered
 from loushang.coding.package.product_worker_payload import (
-    _STORAGE,
     CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.coding.package.product_worker_receipt import (
@@ -59,6 +58,9 @@ from loushang.harness.package_product import _linux_worker_history as history
 from loushang.harness.package_product._linux_worker_recovery import (
     RegisteredCleanupEvidenceAuthority,
     _expected_intent,
+)
+from loushang.harness.package_product._worker_payload_records import (
+    _CODING_PAYLOAD_STORAGE,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -664,7 +666,7 @@ def observe(name, base, patch):
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
         root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            _STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
+            _CODING_PAYLOAD_STORAGE._write_payload(stage_fd, "bin/worker", b"fixed-payload")
             metadata = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 ATTEMPT,
@@ -675,7 +677,7 @@ def observe(name, base, patch):
                 metadata.st_dev,
                 metadata.st_ino,
             )
-            _STORAGE._write_marker(stage_fd, plan)
+            _CODING_PAYLOAD_STORAGE._write_marker(stage_fd, plan)
             if not is_registered:
                 status = supervisor.status(ATTEMPT)
                 assert status is not None
@@ -685,9 +687,9 @@ def observe(name, base, patch):
                         if case == "intent-hash" and program != "cleanup"
                         else sha256(canonical_json_bytes(status.to_dict())).hexdigest()
                     )
-                    _STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
+                    _CODING_PAYLOAD_STORAGE.complete.publish(root_fd, ATTEMPT, (plan, digest))
                 if case != "live-payload":
-                    _STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(root_fd, stage_fd, stage_name, plan)
         finally:
             os.close(stage_fd)
             os.close(root_fd)
@@ -708,7 +710,7 @@ def observe(name, base, patch):
             if case == "stage-absent" or program == "registered-verify":
                 sf = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
                 try:
-                    _STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
+                    _CODING_PAYLOAD_STORAGE._remove_verified_stage(fd, sf, stage_name, plan)
                 finally:
                     os.close(sf)
         finally:
