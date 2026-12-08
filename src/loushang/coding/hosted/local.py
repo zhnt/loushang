@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path as Path
+from typing import ClassVar
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
@@ -40,7 +41,7 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
     budget, close the application separately, or stop it on client EOF.
     """
 
-    _launch_type = CodingLocalLaunchV1
+    _launch_type: ClassVar[type[_LocalLaunchFacts]] = CodingLocalLaunchV1
     _invalid_launch = "local command requires admitted launch facts"
 
     def __init__(
