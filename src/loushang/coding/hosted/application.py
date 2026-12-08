@@ -23,6 +23,7 @@ from loushang.apphost import (
 )
 from loushang.apphost.application import (
     HostedApplicationActivationV1,  # noqa: F401 (foreground request annotation)
+    HostedApplicationRuntimeV1,
     )
 from loushang.apphost.integrations._foreground_application import (
     _ForegroundApplicationBinding,
@@ -251,7 +252,11 @@ _FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplica
     cleanup_failure="coding_foreground_cleanup_incomplete",
 )
 
-create_coding_foreground_hosted_application = _FOREGROUND_BINDING.open
+async def create_coding_foreground_hosted_application(
+    request: CodingForegroundHostedApplicationRequestV1,
+) -> HostedApplicationRuntimeV1:
+    """Compose one explicit Coding/AppHost/AppService foreground application."""
+    return await _FOREGROUND_BINDING.open(request)
 
 
 __all__ = [
