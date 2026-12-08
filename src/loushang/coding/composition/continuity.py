@@ -17,21 +17,6 @@ from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
-from loushang.coding.session.continuity import (
-    CODING_EXPERIENCE_ID,
-    CodingContinuityComposition,
-    CodingContinuityRuntimePort,
-    get_coding_continuity_composition,
-)
-from loushang.coding.session.continuity import (
-    bind_coding_continuity as bind_coding_continuity,
-)
-from loushang.coding.session.continuity import (
-    bind_coding_plugin_continuity as bind_coding_plugin_continuity,
-)
-from loushang.coding.session.continuity import (
-    supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
-)
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
 )
@@ -46,12 +31,25 @@ from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
 from loushang.harness.session._coding_continuity_lifetime import (
+    CODING_EXPERIENCE_ID,
     CodingContinuityBootstrapError,
     CodingContinuityBootstrapStatus,
+    CodingContinuityComposition,
+    CodingContinuityRuntimePort,
     CodingContinuityStateLayout,
     _continuity_lifecycle_error,
     get_coding_continuity_bootstrap_status,
+    get_coding_continuity_composition,
     resolve_coding_continuity_state_layout,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_continuity as bind_coding_continuity,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    bind_coding_plugin_continuity as bind_coding_plugin_continuity,
+)
+from loushang.harness.session._coding_continuity_lifetime import (
+    supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_lifecycle,

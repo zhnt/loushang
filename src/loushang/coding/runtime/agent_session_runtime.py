@@ -20,15 +20,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.session import AgentProductSessionRuntime
-from loushang.harness.session._coding_resume_history import (
-    MAX_CODING_RESUME_HISTORY_BYTES,
-    CodingResumeHistoryPreview,
-    CodingResumeRecentPage,
-    read_coding_resume_recent_page,
-    read_coding_resume_snapshot,
-)
+from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session.agent_product_runtime import (
-    _ConfiguredResumeHistory,
+    _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning,
     _PreparedAgentProductResume,
 )
@@ -78,7 +72,7 @@ class CodingRuntimePreparedResume(_PreparedAgentProductResume[AgentSession]):
 
 class AgentSessionRuntime(
     AgentProductSessionRuntime[AgentSession, SessionManager],
-    _ConfiguredResumeHistory[CodingResumeHistoryPreview, CodingResumeRecentPage],
+    _CodingRuntimeResumeHistory,
     _ConfiguredSessionResumePlanning[
         "SessionActivationPlanV1", CodingResumeHistoryPreview,
         "CodingCompositionSetPlan", "ActivationOwnerInputRefV1",
@@ -94,13 +88,6 @@ class AgentSessionRuntime(
     _embedded_resume_label = "Coding Embedded Resume"
     _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
-    _resume_history_maximum_bytes = MAX_CODING_RESUME_HISTORY_BYTES
-    _read_resume_snapshot = staticmethod(
-        lambda path, **options: read_coding_resume_snapshot(path, **options),
-    )
-    _read_resume_recent_page = staticmethod(
-        lambda path, **options: read_coding_resume_recent_page(path, **options),
-    )
     _resume_planning_configuration = ResumePlanningConfiguration
 
     @property
@@ -222,7 +209,9 @@ class AgentSessionRuntime(
         *,
         metadata: dict[str, object] | None = None,
     ) -> None:
-        from loushang.coding.session.continuity import shutdown_coding_continuity
+        from loushang.harness.session._coding_continuity_lifetime import (
+            shutdown_coding_continuity,
+        )
 
         await self._dispose_session_runtime_dependencies(
             shutdown_coding_continuity, metadata=metadata
