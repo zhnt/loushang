@@ -77,8 +77,12 @@ if TYPE_CHECKING:
         PackageProductSelectedPluginManifestV1,
     )
     from loushang.harness.session.product_composition_assembly import (
+        OrdinaryWorkerSessionPreparation,
+        _PreparedBaseSession,
+        _WorkerBindingT,
         _WorkerSessionComposition,
     )
+    from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.facet_owner import WorkerSymbolQueryProfile
     from loushang.harness.worker.native_executable_format import (
@@ -923,6 +927,36 @@ class WorkerSessionInputPreparation:
             receipt_owner_types=receipt_owner_types,
             capability_authority_type=capability_authority_type,
             bind_authority=bind_authority,
+        )
+
+    def bind_coding_ordinary(
+        self,
+        *,
+        transcript_type: type[ProductTranscriptSession],
+        ordinary_type: type[_PreparedBaseSession],
+        startup_type: str,
+        error_type: type[WorkerOperationError],
+        binding_type: type[_WorkerBindingT],
+    ) -> OrdinaryWorkerSessionPreparation[_WorkerBindingT]:
+        """Use the same pending platform preparations for startup and SDK calls."""
+        from loushang.harness.session.product_composition_assembly import (
+            OrdinaryWorkerSessionPreparation,
+        )
+
+        posix_owner, windows_owner = self.receipt_owner_types
+        return OrdinaryWorkerSessionPreparation(
+            composition=self.worker_composition,
+            transcript_type=transcript_type,
+            ordinary_type=ordinary_type,
+            posix=self.bind_pending(receipt_owner_type=posix_owner),
+            windows=self.bind_pending(receipt_owner_type=windows_owner),
+            invalid_inputs="Coding Worker ordinary Product inputs are invalid",
+            startup_type=startup_type,
+            startup_label="Coding Session",
+            startup_failure=lambda code: error_type(f"coding_worker_ordinary_{code}"),
+            eligibility_duration=300_000,
+            admission_duration=180_000,
+            binding_type=binding_type,
         )
 
     def bind_pending(

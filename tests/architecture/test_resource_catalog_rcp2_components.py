@@ -334,8 +334,6 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         in _imported_modules(path)
     } - {
         Path("src/loushang/coding/package/product_worker_session_composition.py"),
-        # Older trees re-exported the neutral Worker platform through this module.
-        Path("src/loushang/coding/package/product_worker_ordinary_bootstrap.py"),
         # The fenced capability binding no longer re-exports the plan seed.
         CODING_PRODUCT_CAPABILITY_COMPOSITION_PATH,
     }

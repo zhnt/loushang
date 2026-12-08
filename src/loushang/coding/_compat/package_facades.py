@@ -781,6 +781,34 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
+    'product_worker_ordinary_bootstrap': SdkModuleFacade.with_compatibility_imports(
+        'Explicit Product selection of one Worker for an ordinary Coding Session.',
+        (
+            ('loushang.coding.package.product_worker_ordinary_error', ('CodingWorkerOrdinaryBootstrapError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (), ('_ORDINARY_WORKER',)),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_pending_host': SdkModuleFacade.with_compatibility_imports(
+        'Start a selected Linux Worker only during async graph preparation.',
+        (
+            ('loushang.harness.session._worker_provider', ('CodingWorkerPendingHostError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'prepare_coding_product_worker_pending_session_inputs',
+            ), (('_POSIX_PENDING', '_PENDING_INPUTS'),)),
+        ),
+        postponed_annotations=True,
+    ),
+    'product_worker_windows_pending_host': SdkModuleFacade.with_compatibility_imports(
+        'Start a selected Windows Worker during async graph preparation.',
+        (
+            ('loushang.harness.session._worker_provider', ('CodingWindowsWorkerPendingHostError',), ()),
+            ('loushang.coding.package.product_worker_session_composition', (
+                'prepare_coding_windows_product_worker_pending_session_inputs',
+            ), (('_WINDOWS_PENDING', '_PENDING_INPUTS'), ('_windows_recovery_required', '_recovery_required'))),
+        ),
+        postponed_annotations=True,
+    ),
     'product_worker_start_gate_recovery': SdkModuleFacade(
         'Read-only Product recovery review for one gated Linux Worker attempt.\n\nThe review correlates durable Product and Supervisor histories with the exact\ninstalled native closure and a fresh Hosting group observation. It never\nchanges attempt state or grants payload-deletion authority.\n',
         (

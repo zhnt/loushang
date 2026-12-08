@@ -503,7 +503,7 @@ def _create_agent_session(
     def load_worker_preparer() -> _OrdinaryWorkerPreparer[
         CodingBaseProductSessionAssembly, SessionManager, CodingProductWorkerOrdinarySessionBinding
     ]:
-        from loushang.coding.package.product_worker_ordinary_bootstrap import (
+        from loushang.coding.package.product_worker_session_composition import (
             _ORDINARY_WORKER,
         )
 

@@ -624,7 +624,7 @@ A17落实：两个Code公开函数已薄转调原Session私有配置；原Core18
 | stack关闭失败 | `finally`仍尝试原retire/terminal/V1 settlement；后者可能覆盖前错 | 成功关闭stack后才retire/terminal/V2 settlement；异常时按原条件记V2 debt | 不把任一平台行为伪称两平台共同保证；若要改须另作行为设计 |
 | native结清凭据 | 原tree witness与构造时取到的host/boot identity | 原tree witness、native containment witness和原读取时点 | history可读、facet retired、进程退出都不能互相代替凭据 |
 
-源码依据：[POSIX pending](../../../../../src/loushang/coding/package/product_worker_pending_host.py)、[Windows pending](../../../../../src/loushang/coding/package/product_worker_windows_pending_host.py)、上述provider host及原Session发布段。本表为静态事实核对，不是并发/取消或原生Windows运行证明。
+源码依据：[POSIX pending](../../../../../src/loushang/harness/session/_worker_provider.py)、[Windows pending](../../../../../src/loushang/harness/session/_worker_provider.py)、上述provider host及原Session发布段。本表为静态事实核对，不是并发/取消或原生Windows运行证明。
 
 ### 11.3 接口选择与删旧合同还须落实什么
 
