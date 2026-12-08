@@ -21,6 +21,7 @@ import pytest
 import loushang.coding.package.product_preview as code
 import loushang.coding.resources.catalog as catalog_binding
 import loushang.harness.plugin_management.current_preview as preview_owner
+import loushang.harness.resource_catalog.bootstrap_projection as projection_owner
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
     OwnerContributionCandidateEnvelope,
@@ -382,9 +383,12 @@ def observe(case, monkeypatch, tmp_path):
     monkeypatch.setattr(
         code, "resolve_coding_composition_set", lambda name: composition
     )
-    monkeypatch.setattr(code, "compile_coding_base_product_selection", compile_base)
     monkeypatch.setattr(
-        code,
+        code, "_FENCED_RESOURCE_COMPILERS",
+        dataclasses.replace(code._FENCED_RESOURCE_COMPILERS, compile_base=compile_base),
+    )
+    monkeypatch.setattr(
+        projection_owner,
         "LocalHostEnvironmentProbe",
         lambda: SimpleNamespace(detect=lambda: "controlled-host"),
     )
@@ -402,7 +406,7 @@ def observe(case, monkeypatch, tmp_path):
         else importlib.import_module(read_preview.__module__)
     )
     monkeypatch.setattr(evidence_owner, "project_current_selection_evidence", evidence)
-    monkeypatch.setattr(code, "time", SimpleNamespace(time=clock, time_ns=clock_ns))
+    monkeypatch.setattr(projection_owner, "time", SimpleNamespace(time=clock, time_ns=clock_ns))
     old_getattr = VerifiedPluginResourceOrigin.__getattribute__
 
     def origin_read(self, name):

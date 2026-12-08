@@ -17,11 +17,13 @@ from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
+    Generic,
     Literal,
     Protocol,
     Self,
     TypedDict,
     TypeVar,
+    Unpack,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -973,11 +975,11 @@ def capture_selected_manifests(
     return tuple(_capture_composition_manifest(capture, plugin_id) for plugin_id in plugin_ids)
 
 
-class _SelectedCatalogBaseArguments(TypedDict):
-    installation_key: PluginInstallationKeyV1
-    evaluated_at: int
-    session_id: str
-    host_environment: HostEnvironment
+class CatalogBaseContributionOptions(TypedDict, total=False):
+    include_tool_contribution: bool
+    include_tool_claim_prompt: bool
+    include_skill_contribution: bool
+    include_command_contribution: bool
 
 
 _CatalogCompositionContra = TypeVar("_CatalogCompositionContra", contravariant=True)
@@ -985,6 +987,17 @@ _CatalogCompositionT = TypeVar("_CatalogCompositionT")
 _CatalogDataCo = TypeVar("_CatalogDataCo", covariant=True)
 _CatalogDataT = TypeVar("_CatalogDataT")
 _CatalogBaseT = TypeVar("_CatalogBaseT")
+_CatalogBaseCo = TypeVar("_CatalogBaseCo", covariant=True)
+
+
+class CatalogBaseCompiler(Protocol[_CatalogCompositionContra, _CatalogBaseCo]):
+    def __call__(
+        self, selected: PackageProductSelectedPluginManifestV1,
+        composition: _CatalogCompositionContra, /, *,
+        installation_key: PluginInstallationKeyV1, evaluated_at: int,
+        session_id: str, host_environment: HostEnvironment,
+        **contributions: Unpack[CatalogBaseContributionOptions],
+    ) -> _CatalogBaseCo: ...
 
 
 class CatalogStandaloneDataCompiler(Protocol[_CatalogCompositionContra, _CatalogDataCo]):
@@ -1001,6 +1014,15 @@ class CatalogBaseDataExtender(Protocol[_CatalogBaseT]):
     ) -> _CatalogBaseT: ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FencedResourceCompilers(Generic[_CatalogCompositionT, _CatalogBaseT, _CatalogDataT]):
+    """One Product binding used by the live Catalog and its read-only projection."""
+
+    compile_base: CatalogBaseCompiler[_CatalogCompositionT, _CatalogBaseT]
+    compile_standalone_data: CatalogStandaloneDataCompiler[_CatalogCompositionT, _CatalogDataT]
+    extend_base_data: CatalogBaseDataExtender[_CatalogBaseT]
+
+
 @dataclass(frozen=True, slots=True)
 class FencedSelectedResourceInputs:
     """Compile one detached or live Catalog from its caller's selected revisions."""
@@ -1010,17 +1032,25 @@ class FencedSelectedResourceInputs:
     read_time: Callable[[], int]
     read_host: Callable[[], HostEnvironment]
 
-    def base_arguments(
-        self, base_plugin_id: str,
-    ) -> tuple[PackageProductSelectedPluginManifestV1, _SelectedCatalogBaseArguments]:
+    def compile_base(
+        self,
+        base_plugin_id: str,
+        composition: _CatalogCompositionT,
+        *,
+        compiler: CatalogBaseCompiler[_CatalogCompositionT, _CatalogBaseT],
+        **contributions: Unpack[CatalogBaseContributionOptions],
+    ) -> tuple[_CatalogBaseT, int]:
         selected = _capture_composition_manifest(self.capture_manifest, base_plugin_id)
         evaluated_at = self.read_time()
-        return selected, {
-            "installation_key": selected.snapshot.installation_key,
-            "evaluated_at": evaluated_at,
-            "session_id": self.read_session_id(),
-            "host_environment": self.read_host(),
-        }
+        base = compiler(
+            selected, composition,
+            installation_key=selected.snapshot.installation_key,
+            evaluated_at=evaluated_at,
+            session_id=self.read_session_id(),
+            host_environment=self.read_host(),
+            **contributions,
+        )
+        return base, evaluated_at
 
     def compile_standalone(
         self, plugin_ids: tuple[str, ...], *, composition: _CatalogCompositionT,

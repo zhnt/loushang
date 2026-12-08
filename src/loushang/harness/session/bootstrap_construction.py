@@ -64,8 +64,7 @@ from loushang.harness.package_product._application_runtime import (
     is_explicit_worker_plugin_id,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
-    CatalogBaseDataExtender,
-    CatalogStandaloneDataCompiler,
+    FencedResourceCompilers,
     FencedSelectedResourceInputs,
     ProductAdmissionFailure,
     ProductBaseSelectionEvidence,
@@ -208,7 +207,6 @@ if TYPE_CHECKING:
         WorkspaceLeasePort,
     )
     from loushang.harness.permissions import PermissionProfileSnapshot
-    from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog._loader_inputs import (
         _CatalogSourcePolicy as _ResourceCatalogSourcePolicy,
@@ -2528,22 +2526,6 @@ class CatalogPreparedSessionPlugins(
     clock: Callable[[], int] | None = field(default=None, repr=False)
 
 
-_FencedBaseCo = TypeVar("_FencedBaseCo", bound=_CatalogBaseCompilation, covariant=True)
-
-
-_FencedCompositionContra = TypeVar("_FencedCompositionContra", contravariant=True)
-
-
-class _FencedBaseCompiler(Protocol[_FencedCompositionContra, _FencedBaseCo]):
-    def __call__(
-        self, selected: PackageProductSelectedPluginManifestV1,
-        composition: _FencedCompositionContra, /, *,
-        installation_key: PluginInstallationKeyV1, evaluated_at: int,
-        session_id: str, host_environment: HostEnvironment,
-        **contributions: Unpack[_BasePluginStartupOptions],
-    ) -> _FencedBaseCo: ...
-
-
 class _FencedCapabilityCompiler(
     Protocol[_CatalogBaseT, _StartupConfigurationContra, _StartupPreparationCo],
 ):
@@ -2560,9 +2542,7 @@ class FencedCatalogPreparation(
     Generic[_StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
     composition: _StartupCompositionT
-    compile_base: _FencedBaseCompiler[_StartupCompositionT, _CatalogBaseT]
-    compile_standalone_data: CatalogStandaloneDataCompiler[_StartupCompositionT, _CatalogDataT]
-    extend_base_data: CatalogBaseDataExtender[_CatalogBaseT]
+    resources: FencedResourceCompilers[_StartupCompositionT, _CatalogBaseT, _CatalogDataT]
     prepare_capabilities: _FencedCapabilityCompiler[
         _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
     ]
@@ -2803,19 +2783,18 @@ class SessionStartupCustody(
             read_host=lambda: self.workspace_startup.host,
         )
         preparation = self.fenced
+        compilers = preparation.resources
         base = external = receipt = evaluated_at = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = inputs.compile_standalone(
                     external_ids, composition=preparation.composition,
-                    compile_data=preparation.compile_standalone_data,
+                    compile_data=compilers.compile_standalone_data,
                 )
         else:
-            selected, arguments = inputs.base_arguments(base_plugin_id)
-            evaluated_at = arguments["evaluated_at"]
-            base = preparation.compile_base(
-                selected, preparation.composition, **arguments,
+            base, evaluated_at = inputs.compile_base(
+                base_plugin_id, preparation.composition, compiler=compilers.compile_base,
                 **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
@@ -2860,7 +2839,7 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 base = inputs.extend_base(
-                    base, external_ids, evaluated_at=evaluated_at, compile_data=preparation.extend_base_data,
+                    base, external_ids, evaluated_at=evaluated_at, compile_data=compilers.extend_base_data,
                 )
 
         if receipt is None:

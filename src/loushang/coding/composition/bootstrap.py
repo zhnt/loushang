@@ -24,8 +24,6 @@ from loushang.coding.composition.base_plugin import (
 )
 from loushang.coding.composition.base_product import (
     CodingBaseProductSessionAssembly,
-    compile_coding_base_product_selection,
-    extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.capabilities import coding_capability_mount_mode
 from loushang.coding.composition.capability_plugins import (
@@ -39,7 +37,7 @@ from loushang.coding.composition.capability_plugins import (
 )
 from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_SPECS
 from loushang.coding.composition.external_data import (
-    compile_coding_external_data_product_selection,
+    _FENCED_RESOURCE_COMPILERS,
 )
 from loushang.coding.composition.invocation_profile import (
     CODING_READ_ONLY_AGENT_INVOCATION_PRODUCT_PROFILE,
@@ -507,9 +505,7 @@ def _create_agent_session(
         ),
         fenced=FencedCatalogPreparation(
             composition=resolved_composition_set,
-            compile_base=compile_coding_base_product_selection,
-            compile_standalone_data=compile_coding_external_data_product_selection,
-            extend_base_data=extend_coding_base_product_data_resources,
+            resources=_FENCED_RESOURCE_COMPILERS,
             prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
         prepare_managed=partial(

@@ -5,6 +5,8 @@ from __future__ import annotations
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductResourceBody,
+    compile_coding_base_product_selection,
+    extend_coding_base_product_data_resources,
 )
 from loushang.coding.composition.base_product import (
     _resource_bodies as _resource_bodies,
@@ -13,6 +15,9 @@ from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    FencedResourceCompilers,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -65,6 +70,13 @@ def compile_coding_external_data_product_selection(
         capture_bodies=_resource_bodies,
         make_result=CodingExternalDataProductCompilation,
     )
+
+
+_FENCED_RESOURCE_COMPILERS = FencedResourceCompilers(
+    compile_base=compile_coding_base_product_selection,
+    compile_standalone_data=compile_coding_external_data_product_selection,
+    extend_base_data=extend_coding_base_product_data_resources,
+)
 
 
 __all__ = [
