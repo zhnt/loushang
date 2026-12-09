@@ -546,33 +546,23 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
-    # Retain the admitted Product options apart from the Writer and selection
-    # inputs that are consumed by this handoff.
-    options = dict(locals())
-    for name in (
-        "attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates",
-        "resume_plugin_parents", "resume_worker_parent", "resume_effect_owner_ids",
-        "session_manager", "composition_set",
-    ):
-        del options[name]
-
     return await _CodingResumeBootstrapAdmission.construct_candidate(
         session_manager, attempt_id=attempt_id,
         resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
         current_admission=require_current_admission,
-        admit_factory=partial(
-            CodingFencedProductApplicationSelection.bind_resume_factory,
-            session_manager, selection=product_owner_selection,
-            worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
-            read_settings=lambda: None if services is None else services.settings_manager,
-            windows_candidate=lambda: sys.platform == "win32",
-        ),
+        bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
+        product_selection=product_owner_selection, worker_candidates=worker_candidates,
+        worker_plugin_id=worker_candidate_plugin_id,
+        read_settings=lambda: None if services is None else services.settings_manager,
+        windows_candidate=lambda: sys.platform == "win32",
         build=_create_agent_session,
-        startup_options=options,
         cleanup_error=CodingResumeContinuationCleanupFailure,
-        plugin_parents=resume_plugin_parents,
-        worker_parent=resume_worker_parent,
+        plugin_parents=resume_plugin_parents, worker_parent=resume_worker_parent,
         effect_owner_ids=resume_effect_owner_ids,
+        services=services, model=model, thinking_level=thinking_level, stream_fn=stream_fn,
+        tools=tools, output_capture_factory=output_capture_factory, no_tools=no_tools,
+        agent_factory=agent_factory, allowed_tool_names=allowed_tool_names,
+        approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
     )
 
 
