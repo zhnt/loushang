@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 本地 Mux 服务命令归 AppHost（2026-12-09）
+
+现有 AppHost 前台启动组件接管服务参数校验、日志分派、systemd
+通知 socket 获取、主服务与可选 Web 前端启停以及状态呈现。Coding 保留
+产品服务入口、安装版 Web 路径和日志绑定。服务进程、SQLite 锁和启停
+顺序继续由原 Managed coordinator 执行。旧 Coding CLI 执行体退出。
+Coding 减 42 行，AppHost 增 55 行，生产净增 13 行。目录内 18,818 行，
+另有目录外归属 456 行，合计 19,274 行。
+
+初版遗漏两个 CLI 导出，最终补齐后同一批次迁移前后各 13 项通过。
+覆盖 CLI 参数与状态、Web 生命周期，以及原 Linux 进程和 systemd 通知。
+Ruff 与 mypy 通过。P1–P4 总验收仍待完成。
+
 ## Worker 收据的启动门和清理绑定归 Package Product（2026-12-09）
 
 POSIX 启动门、payload 和恢复日志绑定由原 Package Product 启动日志组件
