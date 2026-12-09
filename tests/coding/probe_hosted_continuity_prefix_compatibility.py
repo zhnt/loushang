@@ -15,6 +15,7 @@ import asyncio
 import gzip
 import inspect
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -304,10 +305,18 @@ async def observe(case, monkeypatch):
         event("child.construct", request.continuity_lease is lease)
         return child
 
-    monkeypatch.setattr(_foreground_owner, "CodingForegroundProductFactoryV1", Factory)
+    attempt_type = code.CodingHostedContinuityAttemptV1
+    monkeypatch.setattr(
+        attempt_type,
+        "_foreground_binding",
+        replace(
+            attempt_type._foreground_binding,
+            product_factory_type=Factory,
+            resolver_type=resolver,
+        ),
+    )
     monkeypatch.setattr(code, "AppHostCatalogV1", Catalog)
     monkeypatch.setattr(code, "AppHostRuntimeV1", Runtime)
-    monkeypatch.setattr(_foreground_owner, "CodingAppHostHostedSessionResolverV1", resolver)
     monkeypatch.setattr(
         _apphost_foreground_owner._ForegroundApplicationBinding,
         "catalog_input",
