@@ -413,7 +413,7 @@ def _create_agent_session(
         custom_composition=initial_resource_catalog_product_composition_assembly,
         delegated_profile=delegated_execution_profile, allowed_tools=allowed_tool_names, approval=approval_resolver,
     )
-    resolved_composition_set, workspace_services = admission.composition, admission.services
+    workspace_services = admission.services
     resolved_invocation_profile = admission.invocation
     lsp_discovery = bind_coding_lsp_discovery(
         workspace=session_manager.get_cwd, settings_manager=workspace_services.settings_manager,
@@ -472,15 +472,12 @@ def _create_agent_session(
             ),
         ),
         fenced=FencedCatalogPreparation(
-            composition=resolved_composition_set,
             resources=_FENCED_RESOURCE_COMPILERS,
             prepare_capabilities=product_capability_plugins.prepare_coding_fenced_capabilities,
         ),
         prepare_managed=partial(
             prepare_managed_plugins,
-            prepare_primary=partial(
-                prepare_managed_coding_base_plugin_assembly, resolved_composition_set,
-            ),
+            prepare_primary=prepare_managed_coding_base_plugin_assembly,
         ),
         capability_startup=CatalogCapabilityStartup(
             persistent_root=partial(
@@ -535,7 +532,7 @@ def _create_agent_session(
             output_capture_factory=output_capture_factory,
             approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
             delegated_execution_profile=delegated_execution_profile,
-            coding_composition_plan=resolved_composition_set,
+            coding_composition_plan=startup.composition,
         ),
     )
 
@@ -565,7 +562,7 @@ def _create_agent_session(
         approval_resolver=approval_resolver,
         runtime_builder=partial(
             _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
-            tool_policy_evaluator=tool_policy_evaluator, composition_set=resolved_composition_set,
+            tool_policy_evaluator=tool_policy_evaluator, composition_set=startup.composition,
         ),
         load_subagents=load_subagent_bindings,
         blocked_image_placeholder="Image reading is disabled.",

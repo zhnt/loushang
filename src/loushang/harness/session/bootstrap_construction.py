@@ -1716,6 +1716,10 @@ _LayoutT = TypeVar("_LayoutT", bound=_ManagedStartupLayout)
 _LayoutCo = TypeVar("_LayoutCo", bound=_ManagedStartupLayout, covariant=True)
 _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
+_StartupCompositionT = TypeVar("_StartupCompositionT", bound=_CompositionSetPlanRecord[Any, Any])
+_StartupCompositionContra = TypeVar(
+    "_StartupCompositionContra", bound=_CompositionSetPlanRecord[Any, Any], contravariant=True,
+)
 _PrimaryT = TypeVar("_PrimaryT")
 _PrimaryCo = TypeVar("_PrimaryCo", covariant=True)
 _LifecycleContra = TypeVar("_LifecycleContra", bound=_ManagedStartupLifecycle, contravariant=True)
@@ -1831,9 +1835,11 @@ def session_plugin_owner_id(
         return owner_id
 
 
-class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, _PrimaryCo]):
+class ManagedPrimaryPreparation(
+    Protocol[_StartupCompositionContra, _LifecycleContra, _MaterializerContra, _PrimaryCo],
+):
     def __call__(
-        self, *, lifecycle: _LifecycleContra, package_materializer: _MaterializerContra,
+        self, composition: _StartupCompositionContra, /, *, lifecycle: _LifecycleContra, package_materializer: _MaterializerContra,
         session_id: str, host_environment: HostEnvironment,
         state_cleanup: _Cleanup | None, session_owner_id: str, legacy_disabled: bool,
         **contributions: Unpack[_BasePluginStartupOptions],
@@ -1841,7 +1847,7 @@ class ManagedPrimaryPreparation(Protocol[_LifecycleContra, _MaterializerContra, 
 
 
 def prepare_managed_plugin_startup(
-    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT],
+    startup: CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT],
     clock: Callable[[], int],
     *,
     resolve_persistent_layout: _ResolvePersistentPluginLayout[_LayoutT],
@@ -1850,7 +1856,7 @@ def prepare_managed_plugin_startup(
     read_materializer_type: Callable[[], type[_MaterializerT]],
     ephemeral_prefix: str,
     primary_plugin_id: str,
-    prepare_primary: ManagedPrimaryPreparation[_LifecycleT, _MaterializerT, _PrimaryT],
+    prepare_primary: ManagedPrimaryPreparation[_StartupCompositionT, _LifecycleT, _MaterializerT, _PrimaryT],
     session_owner_attribute: str,
     invalid_session_owner: str,
     authority_mismatch: Callable[[], Exception],
@@ -1929,6 +1935,7 @@ def prepare_managed_plugin_startup(
         lifecycle.complete_startup_recovery()
         primary = (
             prepare_primary(
+                startup.composition,
                 lifecycle=lifecycle, package_materializer=materializer,
                 session_id=session_id, host_environment=startup.host,
                 state_cleanup=primary_cleanup, session_owner_id=read_session_owner_id(),
@@ -2198,9 +2205,12 @@ _CatalogTranscriptT = TypeVar("_CatalogTranscriptT", bound="_CatalogStartupSessi
 
 
 @dataclass(frozen=True, slots=True)
-class CatalogWorkspaceStartup(Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo, _CatalogTranscriptT]):
+class CatalogWorkspaceStartup(
+    Generic[_CatalogPolicyT, _MaterializerT, _WorkspaceConfigurationCo, _CatalogTranscriptT, _StartupCompositionT],
+):
     """Inputs selected from one workspace and transcript observation."""
 
+    composition: _StartupCompositionT
     packages: PackageStartupSelection[_CatalogPolicyT, _MaterializerT]
     capabilities: WorkspaceCapabilityStartup
     mounts: WorkspaceCapabilityMounts
@@ -2267,7 +2277,6 @@ class PackageStartupSelection(Generic[_CatalogPolicyT, _MaterializerT]):
         )
 
 
-_StartupCompositionT = TypeVar("_StartupCompositionT", bound=_CompositionSetPlanRecord[Any, Any])
 _StartupInvocationT = TypeVar("_StartupInvocationT", bound=_StartupInvocationProfile)
 
 
@@ -2310,7 +2319,7 @@ class AdmittedWorkspaceStartup(
         ] | None,
         materializer_type: type[_MaterializerT],
         workspace_witness_type: type[ProductWorkspaceWitness],
-    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT]:
+    ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT, _StartupCompositionT]:
         """Prepare the workspace from the same admission that selected its Package route."""
         from loushang.harness.session.product_composition_assembly import (
             BasePluginContributionSelection,
@@ -2351,7 +2360,7 @@ class AdmittedWorkspaceStartup(
             product_label=workspace_witness_type._product_label,
         )
         return CatalogWorkspaceStartup(
-            packages, capabilities, self.mounts, restore_history,
+            self.composition, packages, capabilities, self.mounts, restore_history,
             configuration_plugin_id, configure_initial, configure_deferred,
             BasePluginContributionSelection.startup_options(
                 allow_base_tools=self.no_tools is None, profile=self.invocation,
@@ -2622,7 +2631,6 @@ class _FencedCapabilityCompiler(
 class FencedCatalogPreparation(
     Generic[_StartupCompositionT, _CatalogBaseT, _CatalogDataT, _StartupConfigurationT, _CatalogPreparationT],
 ):
-    composition: _StartupCompositionT
     resources: FencedResourceCompilers[_StartupCompositionT, _CatalogBaseT, _CatalogDataT]
     prepare_capabilities: _FencedCapabilityCompiler[
         _CatalogBaseT, _StartupConfigurationT, _CatalogPreparationT,
@@ -2731,7 +2739,7 @@ class SessionStartupCustody(
     host_boot_id: str = _SESSION_PLUGIN_HOST_BOOT_ID
     admission_failure: type[ResourceCatalogAdmissionError]
     workspace_startup: CatalogWorkspaceStartup[
-        _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT,
+        _CatalogPolicyT, _MaterializerT, _StartupConfigurationT, _CatalogTranscriptT, _StartupCompositionT,
     ] = field(repr=False)
     exact_tool_names: frozenset[str]
     disabled_source_policy: _CatalogPolicyT
@@ -2743,7 +2751,7 @@ class SessionStartupCustody(
     ]
     legacy: LegacyCatalogPreparation[_StartupRequestT]
     prepare_managed: Callable[
-        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT], Callable[[], int]],
+        [CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, object, _CatalogTranscriptT, _StartupCompositionT], Callable[[], int]],
         _ManagedCatalogStartup[
             _CatalogSeedSourceT, _StartupRequestT, _StartupConfigurationT, _CatalogPreparationT,
         ] | None,
@@ -2867,6 +2875,7 @@ class SessionStartupCustody(
             read_session_id=lambda: self.session_id, read_time=self.clock,
             read_host=lambda: self.workspace_startup.host,
         )
+        composition = self.workspace_startup.composition
         preparation = self.fenced
         compilers = preparation.resources
         base = external = receipt = evaluated_at = None
@@ -2874,12 +2883,12 @@ class SessionStartupCustody(
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
                 external = inputs.compile_standalone(
-                    external_ids, composition=preparation.composition,
+                    external_ids, composition=composition,
                     compile_data=compilers.compile_standalone_data,
                 )
         else:
             base, evaluated_at = inputs.compile_base(
-                base_plugin_id, preparation.composition, compiler=compilers.compile_base,
+                base_plugin_id, composition, compiler=compilers.compile_base,
                 **self.workspace_startup.base_contributions,
             )
             receipt = self.require_catalog_input(loader, cwd)
