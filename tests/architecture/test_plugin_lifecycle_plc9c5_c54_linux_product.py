@@ -45,10 +45,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._activation",
         "loushang.harness.worker.history._activation_store",
     },
-    CODING_ROOT / "package/product_worker_activation_base_v2.py": {
-        "loushang.harness.worker.activation_state_journal",
-        "loushang.harness.worker.history._activation_base",
-    },
     CODING_ROOT / "package/product_worker_activation_history.py": {
         "loushang.harness.worker.history._activation",
     },
@@ -118,21 +114,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
     },
-    CODING_ROOT / "package/product_worker_history_checkpoint_anchor.py": {
-        "loushang.harness.worker.history._anchor",
-    },
     CODING_ROOT / "package/product_worker_history_cutover_v2.py": {
         "loushang.harness.worker._segmented_history",
         "loushang.harness.worker.history._cutover",
-    },
-    CODING_ROOT / "package/product_worker_history_deletion_v2.py": {
-        "loushang.harness.worker.history._deletion",
-    },
-    CODING_ROOT / "package/product_worker_history_read_v2.py": {
-        "loushang.harness.worker.history._read_v2",
-    },
-    CODING_ROOT / "package/product_worker_history_retirement_preview.py": {
-        "loushang.harness.worker.history._preview",
     },
     CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
         "loushang.harness.worker.history._snapshot",
@@ -390,9 +374,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             "loushang.harness.worker.activation_state_journal",
         },
         "continuation.py": {"loushang.harness.worker.activation_state_journal"},
-        "product_worker_activation_base_v2.py": {
-            "loushang.harness.worker.activation_state_journal",
-        },
         "product_worker_activation_state_journal.py": {
             "loushang.harness.worker.activation_state_journal",
         },

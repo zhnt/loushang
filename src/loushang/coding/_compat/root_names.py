@@ -71,6 +71,11 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 _PACKAGE_ALIASES = {
+    'product_worker_activation_base_v2': 'loushang.harness.worker.history._activation_base',
+    'product_worker_history_checkpoint_anchor': 'loushang.harness.worker.history._anchor',
+    'product_worker_history_deletion_v2': 'loushang.harness.worker.history._deletion',
+    'product_worker_history_read_v2': 'loushang.harness.worker.history._read_v2',
+    'product_worker_history_retirement_preview': 'loushang.harness.worker.history._preview',
     'product_backup_types': 'loushang.harness.package_product._coding_backup_topology',
     'private_data_backup_records': 'loushang.harness.package_product._coding_private_backup_records',
     'private_data_backup_expiry_records': 'loushang.harness.package_product._coding_private_retention',

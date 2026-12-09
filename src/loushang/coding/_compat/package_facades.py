@@ -255,11 +255,6 @@ PACKAGE_FACADES = {
         ('CodingArchPrivateDataRestorePlanV1', 'CodingArchPrivateDataRestoreResultV1'),
         postponed_annotations=True,
     ),
-    'product_worker_activation_base_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker history types.',
-        _WORKER_HISTORY + '_activation_base',
-        ('CodingWorkerActivationReplayV2', 'CodingWorkerActivationSemanticBaseV2'),
-    ),
     'product_worker_activation_history': SdkModuleFacade.from_owner(
         'Compatibility exports for the Worker history types.',
         _WORKER_HISTORY + '_activation',
@@ -308,17 +303,6 @@ PACKAGE_FACADES = {
             'CodingProductWorkerRetainedAttemptV1',
         ),
     ),
-    'product_worker_history_checkpoint_anchor': SdkModuleFacade.from_owner(
-        'Compatibility exports for the Worker history types.',
-        _WORKER_HISTORY + '_anchor',
-        (
-            'ANCHOR_NAME',
-            'CodingWorkerCheckpointAnchorError',
-            'CodingWorkerCheckpointAnchorV1',
-            'read_coding_worker_checkpoint_anchor',
-            'write_coding_worker_checkpoint_anchor',
-        ),
-    ),
     'product_worker_history_cutover_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
         (
@@ -327,11 +311,6 @@ PACKAGE_FACADES = {
                 'CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2',
             ), ()),
         ),
-    ),
-    'product_worker_history_deletion_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the shared Worker history owner.',
-        _WORKER_HISTORY + '_deletion',
-        ('CodingWorkerV2DeletionLedger',),
     ),
     'product_worker_history_prepared_v2': SdkModuleFacade.with_compatibility_imports(
         'Compatibility exports for the shared Worker history owner.',
@@ -347,26 +326,6 @@ PACKAGE_FACADES = {
                 'CodingWorkerPreparedProductCutoverV2', 'CodingWorkerTypedBasesV2',
                 'require_coding_worker_v2_retained_reference_closure',
             ), ()),
-        ),
-    ),
-    'product_worker_history_read_v2': SdkModuleFacade.from_owner(
-        'Compatibility exports for the shared Worker history owner.',
-        _WORKER_HISTORY + '_read_v2',
-        (
-            'CodingWorkerV2ReadError',
-            'CodingWorkerV2Replay',
-            'CodingWorkerV2RetainedHistory',
-            'read_coding_worker_v2_retained_history',
-            'verify_coding_worker_v2_precommit_history',
-        ),
-    ),
-    'product_worker_history_retirement_preview': SdkModuleFacade.from_owner(
-        'Compatibility exports for the shared Worker history owner.',
-        _WORKER_HISTORY + '_preview',
-        (
-            'CodingWorkerRetirementPreviewError',
-            'CodingWorkerStreamRetirementPreviewV2',
-            'preview_first_coding_worker_stream_retirement_v2',
         ),
     ),
     'product_worker_no_effect_archive_v2': SdkModuleFacade.with_compatibility_imports(
