@@ -620,10 +620,6 @@ class WorkspacePluginManagementReadClient(_WorkspacePluginManagementClient[_Work
 
         self._assert_workspace_identity()
 
-    def _repair_cli_desired(self, operation_id: str) -> PluginDesiredRepairResultV1:
-        """Replay a Desired operation with the CLI authority of this workspace."""
-        return self._management_cli.repair_desired(self, operation_id)
-
     def _read_current_preview(
         self,
         *,

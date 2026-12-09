@@ -78,6 +78,7 @@ from loushang.coding.package.worker_tool_identity import (
     CODING_WORKER_QUERY_TOOL_NAME,
 )
 from loushang.coding.plugin_manager.binding import (
+    CODING_WORKSPACE_PLUGIN_MANAGEMENT,
     build_coding_plugin_management_cli_binding,
     build_coding_plugin_management_cli_read_binding,
 )
@@ -396,6 +397,7 @@ async def run_cli(
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=discover_coding_local_plugins,
             parse_defaults=lambda: parse_args([]),
+            repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
             explanation_error=CodingPluginOperationExplanationError,
             preview_error=CodingCurrentPreviewError,
             choose_composition=resolve_cli_composition_choice,
