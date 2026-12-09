@@ -439,7 +439,16 @@ class _ActivationPlanHistory(_ActivationPlanSource, Protocol):
     def pending_activation_record_id(self) -> str | None: ...
 
 
+class _ResumeCompositionHeader(Protocol):
+    @property
+    def product_identity(self) -> str: ...
+    @property
+    def composition(self) -> _ResumeCompositionOrigin | None: ...
+
+
 class _ResumeComparisonHistory(Protocol):
+    @property
+    def header_preview(self) -> _ResumeCompositionHeader: ...
     @property
     def provenance_conflict(self) -> bool: ...
     @property
@@ -480,6 +489,40 @@ def compare_resume_composition_evidence(
     if origin.plan_fingerprint != candidate_fingerprint:
         return "changed", ("composition.definition_changed",), ()
     return "same", (), ()
+
+
+def compare_resume_composition(
+    history: _ResumeComparisonHistory,
+    current: _ResumeCompositionT,
+    *,
+    history_type: type[_ResumeComparisonHistory],
+    composition_type: type[_ResumeCompositionT],
+    resolve: Callable[[str], _ResumeCompositionT],
+    product_id: str,
+    label: str,
+    make_comparison: Callable[..., _PlanComparisonT],
+) -> _PlanComparisonT:
+    """Compare a registered Product choice with bounded read-only history."""
+    if not isinstance(history, history_type):
+        raise TypeError(f"{label} comparison requires a history preview")
+    if not isinstance(current, composition_type) or resolve(current.set_id) != current:
+        raise ValueError(f"{label} comparison requires a canonical current set")
+    origin = history.header_preview.composition
+    status, difference_codes, reason_codes = compare_resume_composition_evidence(
+        history,
+        identity_verified=history.header_preview.product_identity == product_id,
+        origin=origin,
+        candidate_set=current.set_id,
+        candidate_fingerprint=current.fingerprint,
+    )
+    return make_comparison(
+        status=status,
+        origin=origin,
+        candidate_set_id=current.set_id,
+        candidate_fingerprint=current.fingerprint,
+        difference_codes=difference_codes,
+        reason_codes=reason_codes,
+    )
 
 
 class _ActivationPlanIdentity(TypedDict):

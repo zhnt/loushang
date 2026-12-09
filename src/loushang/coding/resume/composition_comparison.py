@@ -17,7 +17,7 @@ from loushang.coding.composition.sets import (
 )
 from loushang.harness.session._coding_resume_history import CodingResumeHistoryPreview
 from loushang.harness.session._resume_continuation import (
-    compare_resume_composition_evidence,
+    compare_resume_composition,
 )
 
 
@@ -42,28 +42,14 @@ def compare_coding_resume_composition(
     composition request matches, not that present execution is authorized.
     """
 
-    if not isinstance(history, CodingResumeHistoryPreview):
-        raise TypeError("Coding Resume comparison requires a history preview")
-    if (
-        not isinstance(current, CodingCompositionSetPlan)
-        or resolve_coding_composition_set(current.set_id) != current
-    ):
-        raise ValueError("Coding Resume comparison requires a canonical current set")
-    origin = history.header_preview.composition
-    status, difference_codes, reason_codes = compare_resume_composition_evidence(
-        history,
-        identity_verified=history.header_preview.product_identity == CODING_PRODUCT_ID,
-        origin=origin,
-        candidate_set=current.set_id,
-        candidate_fingerprint=current.fingerprint,
-    )
-    return CodingResumeCompositionComparisonV1(
-        status=status,
-        origin=origin,
-        candidate_set_id=current.set_id,
-        candidate_fingerprint=current.fingerprint,
-        difference_codes=difference_codes,
-        reason_codes=reason_codes,
+    return compare_resume_composition(
+        history, current,
+        history_type=CodingResumeHistoryPreview,
+        composition_type=CodingCompositionSetPlan,
+        resolve=resolve_coding_composition_set,
+        product_id=CODING_PRODUCT_ID,
+        label="Coding Resume",
+        make_comparison=CodingResumeCompositionComparisonV1,
     )
 
 

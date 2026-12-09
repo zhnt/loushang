@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal
 
 from loushang.coding.composition.capabilities import (
     CODING_ARCH_CAPABILITY,
@@ -120,14 +120,7 @@ def resolve_coding_composition_set(
 ) -> CodingCompositionSetPlan:
     """Resolve one exact Product-authored set without performing live effects."""
 
-    if not isinstance(set_id, str):
-        raise TypeError("Coding composition set id must be a string")
-    if set_id != set_id.strip():
-        raise ValueError(f"Unsupported Coding composition set: {set_id!r}")
-    try:
-        return _PLANS[cast(CodingCompositionSetId, set_id)]
-    except KeyError as exc:
-        raise ValueError(f"Unsupported Coding composition set: {set_id!r}") from exc
+    return CodingCompositionSetPlan.resolve_catalog_plan(set_id, _PLANS)
 
 
 def infer_coding_composition_set(
