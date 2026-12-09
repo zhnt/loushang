@@ -1,5 +1,16 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker 收据共用 Harness Transcript 发现绑定（2026-12-09）
+
+提交 `30d017b41` 让 POSIX 和 Windows 收据都用 Harness Package 创建
+原 Transcript 发现读取器。Coding 保留具体 SessionManager 类型。继续
+核对原路径、GC 围栏和附着 transcript。旧发现模块及两条导入退出。
+
+Coding 减 19 行，Harness 增 8 行，系统生产 Python 减 11 行。
+保守计入 Harness 增量后，Coding 目录 17,895 行，归属 18,517 行。
+Transcript 发现、收据读、Session 组合、架构和懒加载共 247 项通过。
+Ruff、定向 mypy 通过，原生 Windows 未复验。
+
 ## Worker Provider 与 Session 准备共用 Harness 装配（2026-12-09）
 
 提交 `853927a94` 让原 Worker Session 准备器直接绑定 Provider 类型，
