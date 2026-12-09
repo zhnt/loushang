@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     HostedCandidateConstruction,
@@ -88,8 +88,8 @@ class CodingRealHostedSessionFactoryV1(
     _make_runtime_selection = staticmethod(
         lambda: CodingFencedProductApplicationSelection(windows_candidate=sys.platform == "win32"),
     )
-    _writable_type = CodingHostedCandidateBindingV1
-    _history_type = CodingHostedHistoryCandidateBindingV1
+    _writable_type = cast("type[CodingHostedCandidateBindingV1[SessionManager]]", CodingHostedCandidateBindingV1)
+    _history_type = cast("type[CodingHostedHistoryCandidateBindingV1[SessionManager]]", CodingHostedHistoryCandidateBindingV1)
     _require_writer = staticmethod(SessionManager.require_no_unsettled_resume_activation)
     _load_resume_binding = staticmethod(_load_resume_binding)
     _build_writable = staticmethod(lambda **opened: create_agent_session(**opened))
