@@ -2318,6 +2318,7 @@ class CatalogWorkspaceStartup(
     workspace_witness: ProductWorkspaceWitness | None = field(repr=False)
     authority: StartupWorkspaceAuthority = field(repr=False)
     agent_inputs: CatalogSessionAgentInputs[AgentT] = field(repr=False)
+    multiagent: RootMultiagentStartup[Any] | None = field(repr=False)
 
     @property
     def plugin_resume_parents(self) -> object | None:
@@ -2403,9 +2404,7 @@ class AdmittedWorkspaceStartup(
         append_system_prompt: Sequence[str] | None,
         session_start_event: SessionStartEvent | None,
         output_capture_factory: ExecCaptureFactory | None,
-        load_subagents: Callable[
-            [HostEnvironment], tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]
-        ] | None,
+        load_multiagent: Callable[[], RootMultiagentStartup[Any]] | None,
         materializer_type: type[_MaterializerT],
         workspace_witness_type: type[ProductWorkspaceWitness],
     ) -> CatalogWorkspaceStartup[_CatalogPolicyT, _MaterializerT, _ConfigurationT, _CatalogTranscriptT, _StartupCompositionT, AgentT]:
@@ -2414,6 +2413,7 @@ class AdmittedWorkspaceStartup(
             BasePluginContributionSelection,
         )
 
+        multiagent = load_multiagent() if load_multiagent is not None else None
         packages = self.packages
         session, resume = self.session_manager, self.resume
         discovery = bind_language_servers(
@@ -2449,7 +2449,7 @@ class AdmittedWorkspaceStartup(
             no_tools=self.no_tools,
             capability_plugins_enabled=bool(capabilities.enabled),
             append_system_prompt=append_system_prompt,
-            load_subagents=partial(load_subagents, self.host) if load_subagents is not None else None,
+            load_subagents=partial(multiagent.prepare_tools, self.host) if multiagent is not None else None,
         )
         materializer = packages.resolve_materializer(session, materializer_type=materializer_type)
         session_id = session.get_header().conversation_id
@@ -2467,7 +2467,7 @@ class AdmittedWorkspaceStartup(
             startup_tools,
             materializer, session_id, session_start_event, output_capture_factory, self.host,
             self.kernel_prompt, resume, session, self.services, workspace_witness, self.authority,
-            self.agent_inputs,
+            self.agent_inputs, multiagent,
         )
 
 
@@ -2800,6 +2800,7 @@ class CatalogWorkspaceSessionProfile(
     ]
     make_worker_tool: Callable[[str], _CatalogWorkerToolT]
     session_type: Callable[..., _StartupSessionT]
+    composition_argument: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -3453,6 +3454,7 @@ class SessionStartupCustody(
                         clock=self.clock,
                     ),
                     **arguments,
+                    **{workspace_profile.composition_argument: startup.composition},
                 )
 
             return self.construct_catalog_workspace_session(
@@ -3682,7 +3684,6 @@ class SessionStartupCustody(
         audit: CwdBoundServicesAudit,
         *,
         runtime_builder: Callable[..., ChildSessionRuntime],
-        multiagent: RootMultiagentStartup[_StartupSessionT] | None,
     ) -> None:
         """Publish the audit and install the staged root Tool owners in the handoff."""
         session.cwd_bound_services_audit = audit
@@ -3690,6 +3691,7 @@ class SessionStartupCustody(
         tools = startup.tools
         if tools.agent_types is None:
             return
+        multiagent = startup.multiagent
         assert multiagent is not None
         selected_base = self.base if self.base is not None else self.base_assembly
         manager = self.session_manager
@@ -3726,7 +3728,6 @@ class SessionStartupCustody(
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         runtime_builder: Callable[..., ChildSessionRuntime],
-        multiagent: RootMultiagentStartup[_StartupSessionT] | None,
         blocked_image_placeholder: str,
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
     ) -> AgentProductConstructionResult[_StartupSessionT, StandardExtensionT]:
@@ -3780,8 +3781,7 @@ class SessionStartupCustody(
                 restore_history=startup.restore_history,
                 set_scoped_models=lambda session, scoped_models: session.set_scoped_models(scoped_models),
                 finish_startup=partial(
-                    self.finish_root_session,
-                    runtime_builder=runtime_builder, multiagent=multiagent,
+                    self.finish_root_session, runtime_builder=runtime_builder,
                 ),
                 convert_to_llm=lambda messages: context_items_to_model_messages(
                     messages,

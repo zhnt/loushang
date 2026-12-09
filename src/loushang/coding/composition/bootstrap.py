@@ -331,6 +331,12 @@ class _CodingResumeBootstrapAdmission(
     _plugin_parents_type = CodingResumePluginParents
 
 
+def _load_root_multiagent_startup():
+    from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
+
+    return _ROOT_MULTIAGENT_STARTUP
+
+
 def _create_agent_session(
     *,
     session_manager: SessionManager,
@@ -409,12 +415,6 @@ def _create_agent_session(
         ),
     )
 
-    multiagent = None
-    if enable_multiagent:
-        from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
-
-        multiagent = _ROOT_MULTIAGENT_STARTUP
-
     startup = admission.prepare_workspace(
         changed_participation=CodingResourceCatalogAdmissionError,
         configuration_plugin_id="coding.lsp.default",
@@ -426,7 +426,7 @@ def _create_agent_session(
         registry=tool_registry, tools=tools,
         append_system_prompt=append_system_prompt,
         session_start_event=session_start_event, output_capture_factory=output_capture_factory,
-        load_subagents=None if multiagent is None else multiagent.prepare_tools,
+        load_multiagent=_load_root_multiagent_startup if enable_multiagent else None,
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
@@ -497,7 +497,7 @@ def _create_agent_session(
         ),
         load_worker_preparer=load_worker_preparer,
         make_worker_tool=make_worker_tool,
-        session_type=partial(AgentSession, coding_composition_plan=startup.composition),
+        session_type=AgentSession, composition_argument="coding_composition_plan",
     )
 
     result = initial_catalog.construct_startup(
@@ -511,7 +511,6 @@ def _create_agent_session(
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),
         runtime_builder=_create_agent_session_runtime,
-        multiagent=multiagent,
         blocked_image_placeholder="Image reading is disabled.",
         read_failure_custodian=coding_capability_plugin_failure_custodian,
     )
