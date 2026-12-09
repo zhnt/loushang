@@ -64,7 +64,6 @@ from loushang.harnesswork.integrations.goal_store import (
 from loushang.harnesswork.integrations.goal_store import (
     open_goal_transcript_reader as _open_goal_transcript_reader,
 )
-from loushang.harnesswork.integrations.planning import inspect_profile_goal
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalExecutionProfile,
@@ -232,10 +231,8 @@ def inspect_session_goal(*, session, goal_id: str) -> CodingGoalView:
 
 def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, session_directory=None):
     """Cold read without creating a model Session, dispatching or writing events."""
-    return inspect_profile_goal(
+    return CodingGoal._goal_assembly.inspect(
         workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
-        session_directory=session_directory, profile=profile, fixed_policy=CalculatorPolicy,
-        read_planning_contract=_read_planning_contract, read_planning_policy=_read_planning_policy,
-        new_read_only_store=partial(GoalJournal, read_only=True), make_view=CodingGoalView,
-        project_assessment=_view, apply_trace=lambda view, trace: replace(view, planning=trace),
+        session_directory=session_directory, profile=profile, make_view=CodingGoalView,
+        apply_trace=lambda view, trace: replace(view, planning=trace),
     )

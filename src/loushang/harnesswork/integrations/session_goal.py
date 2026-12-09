@@ -129,8 +129,14 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.agent_session import StreamFn
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
+    from loushang.harnesswork.integrations.fixed_verification_goal import (
+        FixedVerificationGoalPolicy,
+    )
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
-    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
+    from loushang.harnesswork.integrations.planning import (
+        PlanningModelAllowance,
+        RepositoryGoalProfile,
+    )
     from loushang.harnesswork.integrations.session import SessionPromptPort
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.integrations.verification import _VerificationSession
@@ -1346,7 +1352,7 @@ class _GoalSessionAssembly:
     open_reader: Callable[[Path, str], TranscriptSourceReader]
     transcript_namespace: str
     verification_type: type[VerificationExecutor]
-    fixed_policy: Callable[..., _SessionGoalPolicy]
+    fixed_policy: type[FixedVerificationGoalPolicy]
     planning_policy: Callable[[], Callable[..., _SessionGoalPolicy]]
     planning_contract: Callable[[], tuple[str, Mapping[str, int]]]
     planning_tool_policy: Callable[[], Callable[[Path], PolicyEvaluator]]
@@ -1360,6 +1366,23 @@ class _GoalSessionAssembly:
     system_prompt: Callable[[bool], str | None]
     construction_error: Callable[[_SessionGoalLifetime, BaseException], BaseException]
     load_delegation: Callable[[], Callable[..., SessionGoalDelegation]]
+
+    def inspect(
+        self, *, workspace: Path, data_root: Path, session_id: str, goal_id: str,
+        make_view: Callable[[GoalState, str, str, bool], _GoalResultT],
+        apply_trace: Callable[[_GoalResultT, dict[str, object]], _GoalResultT],
+        profile: RepositoryGoalProfile | None = None, session_directory: Path | None = None,
+    ) -> _GoalResultT:
+        """Reopen history using the same store and policy as the writable Goal."""
+        from loushang.harnesswork.integrations.planning import inspect_profile_goal
+
+        return inspect_profile_goal(
+            workspace=workspace, data_root=data_root, session_id=session_id, goal_id=goal_id,
+            session_directory=session_directory, profile=profile, fixed_policy=self.fixed_policy,
+            read_planning_contract=self.planning_contract, read_planning_policy=self.planning_policy,
+            new_read_only_store=partial(self.store_type, read_only=True), make_view=make_view,
+            project_assessment=partial(project_goal_view, make_view), apply_trace=apply_trace,
+        )
 
 
 class _SessionGoalLifetime:
@@ -1708,7 +1731,7 @@ class _SessionGoalLifetime:
                 executor, policy=planning_tool_policy, session=self._session,
                 execution=self._current_execution,
             )
-        policy_factory = assembly.fixed_policy
+        policy_factory: Callable[..., _SessionGoalPolicy] = assembly.fixed_policy
         if self._model_planning:
             default_policy = assembly.planning_policy()
             policy_factory = profile.policy if profile is not None else default_policy
