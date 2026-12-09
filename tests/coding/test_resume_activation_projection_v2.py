@@ -2,8 +2,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-
-from loushang.ai.types import UserMessage
 from loushang.coding.resume.activation_attempt_v2 import (
     prepare_coding_activation_attempt_v2_record,
 )
@@ -14,6 +12,8 @@ from loushang.coding.resume.binding import (
     project_coding_runtime_binding_path,
 )
 from loushang.coding.resume.binding_v2 import prepare_coding_resume_v2_user_record
+
+from loushang.ai.types import UserMessage
 from loushang.harness.transcript.types import ExtensionData
 from tests.coding.test_resume_activation_attempt_v2 import _intent
 from tests.coding.test_resume_binding_v2 import _binding
@@ -353,6 +353,7 @@ def test_append_guard_checks_committed_metadata_and_selected_prefix(monkeypatch,
     import asyncio
 
     from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+
     from loushang.coding.session import manager as module
 
     async def scenario():
@@ -403,6 +404,7 @@ def test_async_activation_guard_publishes_only_the_current_completed_path(
     from types import SimpleNamespace
 
     from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+
     from loushang.coding.session import manager as module
 
     async def scenario():
@@ -472,11 +474,12 @@ def test_async_activation_guard_publishes_only_the_current_completed_path(
 def _bound_guard_manager():
     from types import SimpleNamespace
 
-    from loushang.ai.types import TextPart
     from loushang.coding.resume.activation_attempt_v2 import (
         validate_coding_activation_attempt_v2_record,
     )
     from loushang.coding.resume.input_lookup import coding_resume_input_record_digest
+
+    from loushang.ai.types import TextPart
 
     records = _path(
         message=UserMessage(
@@ -501,8 +504,9 @@ def _bound_guard_manager():
 def test_bound_guard_reuses_validation_and_preserves_current_input_identity(
     monkeypatch, fault
 ):
-    from loushang.ai.types import TextPart
     from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+
+    from loushang.ai.types import TextPart
 
     manager, records, attempt = _bound_guard_manager()
     original = manager._resume_records.project
@@ -553,8 +557,9 @@ def test_bound_guard_reuses_validation_and_preserves_current_input_identity(
 
 @pytest.mark.parametrize("fact", ["input", "intent"])
 def test_bound_guard_does_not_cache_changed_historical_sensitive_facts(fact):
-    from loushang.ai.types import TextPart
     from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+
+    from loushang.ai.types import TextPart
 
     manager, records, _ = _bound_guard_manager()
     manager._resume_committed_input = None
@@ -604,11 +609,11 @@ def test_async_bound_guard_does_not_publish_facts_changed_while_suspended(monkey
 
 def test_current_input_proof_rejects_branch_changed_during_identity_hash(monkeypatch):
     from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
-    from loushang.coding.session import manager as module
 
     manager, records, attempt = _bound_guard_manager()
     manager.require_no_unsettled_resume_activation()
-    original = module.coding_resume_input_record_digest
+    messages = manager._resume_messages
+    original = messages.record_digest
     changed = False
 
     def digest(record):
@@ -618,7 +623,7 @@ def test_current_input_proof_rejects_branch_changed_during_identity_hash(monkeyp
             _select_guard_path(manager, records[:1])
         return original(record)
 
-    monkeypatch.setattr(module, "coding_resume_input_record_digest", digest)
+    monkeypatch.setattr(messages, "record_digest", digest)
     with pytest.raises(CodingResumeRecoveryRequired, match="input_changed"):
         manager._require_committed_resume_input(
             attempt.attempt_id, records[-1].record_id
