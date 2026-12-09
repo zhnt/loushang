@@ -39,7 +39,6 @@ NAMES = {
     'loushang.coding.hosted_execution': 'loushang.coding.hosted.execution',
     'loushang.coding.hosted_goal': 'loushang.coding.hosted.goal',
     'loushang.coding.hosted_goal_application': 'loushang.coding.hosted.goal_application',
-    'loushang.coding.hosted_goal_commands': 'loushang.coding.hosted.goal_commands',
     'loushang.coding.hosted_local': 'loushang.coding.hosted.local',
     'loushang.coding.hosted_method': 'loushang.coding.hosted.method',
     'loushang.coding.hosted_method_application': 'loushang.coding.hosted.method_application',
