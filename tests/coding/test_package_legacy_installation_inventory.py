@@ -29,10 +29,6 @@ from loushang.coding.package.legacy_local_acceptance import (
     read_coding_legacy_installed_local_acceptance,
     reopen_coding_legacy_installed_local_acceptance,
 )
-from loushang.coding.package.legacy_local_installation import (
-    _LOCAL_ADOPTIONS,
-    CodingLegacyLocalInstallationError,
-)
 from loushang.coding.package.legacy_review import (
     _LOCAL_REVIEWS,
     CodingLegacyLocalAdoptionReviewV1,
@@ -60,18 +56,21 @@ from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.provider.protocol import APIAdapter, ProviderRequest
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package.legacy_local_adoption import (
-    _PRODUCT_REPLAY,
-)
+from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
+    _FRESH_BOOTSTRAP,
     _SOURCE_CATALOGS,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._coding_legacy_source_consumption import (
+    CodingLegacyLocalInstallationError,
+    bind_coding_legacy_product_replay,
+)
 from loushang.harness.package_product._coding_wheel_sources import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,
@@ -121,10 +120,13 @@ from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 _SCOPE = "workspace:" + "a" * 64
+_PRODUCT_REPLAY = bind_coding_legacy_product_replay(
+    bootstrap=_FRESH_BOOTSTRAP, open_settings=open_coding_workspace_settings,
+)
 
 
 def _replay_legacy_installation(lifecycle, *, workspace, plugin_id, enable=False, **options):
-    return _LOCAL_ADOPTIONS.bind(lifecycle, workspace, plugin_id).replay_installation(
+    return _PRODUCT_REPLAY.local_adoptions.bind(lifecycle, workspace, plugin_id).replay_installation(
         enable=enable, **options,
     )
 

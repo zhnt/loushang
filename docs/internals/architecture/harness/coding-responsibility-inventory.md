@@ -291,7 +291,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_legacy_installation_inventory.py](../../../../src/loushang/harness/package_product/_coding_legacy_installation_inventory.py) | C09 | 514 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 95e2d383262d | 455 | e13d86044367 |
 | [package_legacy_instance_evidence.py](../../../../src/loushang/harness/package_product/_coding_legacy_instance_evidence.py) | C09 | 94 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 6f8ef6768e31 | 59 | 6a1c025b9b69 |
 | [package_legacy_local_acceptance.py](../../../../src/loushang/harness/package_product/_coding_legacy_local_acceptance.py) | C09 | 553 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | c9e2dd4611ce | 427 | fd300c65b72d |
-| [package_legacy_local_adoption.py](../../../../src/loushang/coding/package/legacy_local_adoption.py) | C09 | 391 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4520a048b922 | 338 | 93b843085b93 |
+| [package_legacy_local_adoption.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 391 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4520a048b922 | 338 | 93b843085b93 |
 | `package_legacy_local_adoption_read.py` | C09 | 287 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | d610506d1d8d | 176 | 868951385b9f |
 | `package_legacy_local_binding_owner.py` | C09 | 120 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 31bf7110fa83 | 120 | 31bf7110fa83 |
 | [package_legacy_local_installation.py](../../../../src/loushang/harness/package_product/_coding_legacy_source_consumption.py) | C09 | 464 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 18df309776e4 | 289 | 95747f5a623c |

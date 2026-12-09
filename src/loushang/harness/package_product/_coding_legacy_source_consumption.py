@@ -100,14 +100,6 @@ class CodingLegacyLocalEnablementReceiptV1(_LegacyLocalEnablementReceipt):
     pass
 
 
-for _value in (
-    CodingLegacyLocalInstallationError,
-    CodingLegacyLocalInstallReceiptV1,
-    CodingLegacyLocalEnablementReceiptV1,
-):
-    _restore_identity(_value, __name__, "loushang.coding.package_legacy_local_installation", set())
-
-
 @dataclass(frozen=True, slots=True)
 class CodingLegacyLocalSkillAdoptionV1:
     acceptance: CodingLegacyLocalAcceptanceV1
@@ -116,10 +108,6 @@ class CodingLegacyLocalSkillAdoptionV1:
 
 
 CodingLegacyLocalDataAdoptionV1 = CodingLegacyLocalSkillAdoptionV1
-_restore_identity(
-    CodingLegacyLocalSkillAdoptionV1, __name__,
-    "loushang.coding.package_legacy_local_adoption", set(),
-)
 
 
 def _project_local_adoption_receipt(

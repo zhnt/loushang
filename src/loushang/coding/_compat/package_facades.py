@@ -33,18 +33,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'legacy_local_installation': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility imports for reviewed legacy Package installation.',
-        (
-            (_PACKAGE_PRODUCT + '_coding_legacy_source_consumption', (
-                'CodingLegacyLocalInstallationError', 'CodingLegacyLocalInstallReceiptV1',
-                'CodingLegacyLocalEnablementReceiptV1',
-            ), ()),
-            ('loushang.harness.plugin_management.records', (), ('PluginPackageRevisionRefV1',)),
-            ('loushang.coding.package.legacy_local_adoption', (), ('_LOCAL_ADOPTIONS',)),
-        ),
-        postponed_annotations=True,
-    ),
     'product_worker_registered_recovery': SdkModuleFacade.from_owner(
         'Review and recover a Linux Worker registered before effect start.',
         _LINUX_WORKER_RECOVERY, (
