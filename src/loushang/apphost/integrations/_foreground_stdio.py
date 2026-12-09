@@ -114,6 +114,9 @@ class _InheritedStdioForeground:
 
 def execute_foreground_stdio_command(command: _InheritedStdioForeground) -> int:
     """Transfer stdio and report settlement through the existing process owner."""
+    from loushang.hosting.user_environment import load_user_environment
+
+    load_user_environment()
     input_fd, output_fd = sys.stdin.fileno(), sys.stdout.fileno()
     return run_foreground_process(
         lambda: command.run(input_fd=input_fd, output_fd=output_fd),

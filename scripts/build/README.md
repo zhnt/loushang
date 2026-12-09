@@ -56,6 +56,8 @@ Linux 和 macOS 可显式指定 `--arch x86_64` 或 `--arch aarch64`，须与构
 - **Windows** 同一格式重复运行安装器，MSI 可在提升权限的终端用 `msiexec /i loushang-0.1.0-x64.msi REINSTALL=ALL REINSTALLMODE=amus` 强制刷新同版本文件。NSIS 默认安装到当前用户目录，MSI 默认安装到 Program Files。卸载可在 Windows「已安装的应用」中选择 Loushang，也可对 MSI 使用 `msiexec /x .\loushang-0.1.0-x64.msi`。更换格式前先卸载现有版本，两种安装器均会阻止静默覆盖同一套程序。缺少 WebView2 时安装器会从微软下载。离线机器可先安装[微软 Evergreen Standalone Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)。未签名的 Loushang 安装器可能触发 SmartScreen。
 - **macOS** 用安装器打开 PKG，或执行 `sudo installer -pkg ./loushang-0.1.0-x64.pkg -target /`。同版本重装重复此步骤。应用使用 ad-hoc 签名，PKG 未签名及公证，受 Gatekeeper 与管理策略限制。卸载时先停进程，再删除 `/Applications/loushang-gui.app` 及指向其 `Contents/MacOS` 的 `/usr/local/bin/loushang{,-gui,-web,-mux,-host}` 链接，最后执行 `sudo pkgutil --forget ai.loushang.full`。参见[安装验收](../gui/macos-package.md)。
 
+AppHost 启动时继承当前环境，再补读用户导出的变量。Linux 和 macOS 使用用户的登录 shell，Windows 读取当前用户的环境变量配置。启动进程已经传入的值优先。修改补读的变量后，重启 AppHost 即可重新加载，无需重开 GUI。
+
 从旧 Linux 安装版升级前，先用旧版 `loushang-mux service stop`，并执行
 `systemctl --user disable --now loushang-host.service`。升级移除旧 unit 后执行
 `systemctl --user daemon-reload`。旧版 macOS 同样先用旧版命令停止并注销
