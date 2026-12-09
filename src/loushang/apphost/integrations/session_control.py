@@ -2940,9 +2940,6 @@ _HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
 _HostedCommittedResumeT = TypeVar(
     "_HostedCommittedResumeT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
 )
-_HostedResumeResultT = TypeVar(
-    "_HostedResumeResultT", bound="_PublishedResumeInput[_ResumeContinuationSession[Any]]",
-)
 _HostedResumeSessionT = TypeVar("_HostedResumeSessionT", bound="_ResumeContinuationSession[Any]")
 
 
@@ -3420,20 +3417,19 @@ class _HostedResumeProductSelection(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT, _HostedResumeResultT]):
+class _HostedResumeActivation(Generic[_HostedResumeSessionT, _HostedBindingT]):
     """Product hooks used by the original AppHost first-input transaction."""
 
     prepare_first_input: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
     prepare_continuation: Callable[..., Awaitable[_PublishedResumeInput[_HostedResumeSessionT]]]
     project: _ProjectHostedWritable[_HostedResumeSessionT, _HostedBindingT]
-    build_result: Callable[[_HostedResumeSessionT, str, str], _HostedResumeResultT]
 
 
 class _HostedDeferredSession(
     _HostedDeferredPresentation[SnapshotT, EventT],
     Generic[
         SnapshotT, EventT, _HostedLiveBindingT, _HostedWriterT, _HostedResumePlanT,
-        _HostedResumeSessionT, _HostedResumeResultT,
+        _HostedResumeSessionT,
     ],
 ):
     """Keep detached presentation, planning and the live control in one binding."""
@@ -3441,21 +3437,24 @@ class _HostedDeferredSession(
     _source: _HostedDetachedSource[_HostedWriterT, SnapshotT]
     _control: _DeferredSessionControl[_HostedLiveBindingT, _HostedWriterT]
     _planning: _HostedDetachedPlanning[_HostedResumePlanT]
+    _closed_message: ClassVar[str]
+    _invalid_activation: ClassVar[type[RuntimeError]]
+    _planning_slot: staticmethod[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]]
+    _planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]]
+    _read_composition: staticmethod[[], object]
+    _planning_subject_namespace: ClassVar[str]
+    _recovery_error: Callable[[str], RuntimeError]
 
-    def _start_detached_session(
-        self, *, source: _HostedDetachedSource[_HostedWriterT, SnapshotT],
-        services: BootstrapServices, workspace: HostedWorkspace | None,
-        tools: list[ToolDefinition] | None, resource_tools: bool,
-        user_choice_enabled: bool, workspace_policy: PolicyEvaluator | None,
+    def __init__(
+        self, source: _HostedDetachedSource[_HostedWriterT, SnapshotT], *,
+        services: BootstrapServices, model: Model | ModelSelection | None,
         stream_fn: StreamFn | None, output_capture_factory: ExecCaptureFactory | None,
+        tools: list[ToolDefinition] | None,
         product_owner_selection: _HostedResumeProductSelection,
-        initial_model: Model | ModelSelection | None,
-        closed_message: str, invalid_activation: type[RuntimeError],
-        planning_slot: Callable[[], _SessionPlanningSlot[_HostedResumePlanT, Any, Any, Any]],
-        planning_configuration: Callable[..., _SessionPlanningConfiguration[Any, Any, _HostedResumePlanT]],
-        read_composition: Callable[[], object],
-        planning_subject_namespace: str,
-        recovery_error: Callable[[str], RuntimeError],
+        hosted_workspace: HostedWorkspace | None = None,
+        workspace_policy: PolicyEvaluator | None = None,
+        user_choice_enabled: bool = False,
+        resource_tools: bool = False,
     ) -> None:
         """Bind presentation, planning and control to the same detached source."""
         from loushang.harness.session.agent_product_runtime import (
@@ -3465,37 +3464,39 @@ class _HostedDeferredSession(
         self._source = source
         self.identity = source.record.identity
         self._services = services
-        self._hosted_workspace = workspace
+        self._hosted_workspace = hosted_workspace
         self._workspace_policy = workspace_policy
         self._user_choice_enabled = user_choice_enabled
         self._stream_fn = stream_fn
         self._output_capture_factory = output_capture_factory
         self._product_owner_selection = product_owner_selection
-        self._workspace = workspace.cwd if workspace is not None else source.record.scope.cwd
+        self._workspace = (
+            hosted_workspace.cwd if hosted_workspace is not None else source.record.scope.cwd
+        )
         self._start_detached_presentation(
-            self.identity, source.record.scope.session_dir, workspace=workspace,
+            self.identity, source.record.scope.session_dir, workspace=hosted_workspace,
             read_history=self._resource_history_records, tools=tools, resource_tools=resource_tools,
         )
         self._control = _DeferredSessionControl(
             source=source, settings_manager=services.settings_manager, model_catalog=services.model_registry,
-            initial_model=initial_model,
+            initial_model=model,
             read_plan=lambda: self._current_plan(),
-            closed_message=closed_message, invalid_activation=invalid_activation,
+            closed_message=self._closed_message, invalid_activation=self._invalid_activation,
         )
 
         self._planning = DetachedResumePlanning(
-            slot_factory=planning_slot,
+            slot_factory=self._planning_slot,
             require_source=lambda: self._source.require_current_source(),
             read_history=lambda: self._source.history,
             read_policy=self._resume_policy,
-            configuration=lambda policy: planning_configuration(
-                current_composition=read_composition(),
+            configuration=lambda policy: self._planning_configuration(
+                current_composition=self._read_composition(),
                 workspace_root=self._workspace,
                 resource_loader=self._services.resource_loader,
-                subject_digest=partial(self._control.plan_subject_digest, planning_subject_namespace),
+                subject_digest=partial(self._control.plan_subject_digest, self._planning_subject_namespace),
                 policy_digest=lambda: policy.configuration_fingerprint(),
             ),
-            recovery_error=recovery_error,
+            recovery_error=self._recovery_error,
         )
 
     async def start_background_planning(self) -> None:
@@ -3510,7 +3511,7 @@ class _HostedDeferredSession(
 
     @staticmethod
     def _load_resume_activation() -> _HostedResumeActivation[
-        _HostedResumeSessionT, _HostedLiveBindingT, _HostedResumeResultT,
+        _HostedResumeSessionT, _HostedLiveBindingT,
     ]:
         raise NotImplementedError
 
@@ -3539,7 +3540,7 @@ class _HostedDeferredSession(
         submission_id: str,
         images: list[ImagePart] | None = None,
         input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> _HostedResumeResultT:
+    ) -> _PublishedResumeInput[_HostedResumeSessionT]:
         """Carry the original Hosted tool and approval bindings into first-input publication."""
         activation = self._load_resume_activation()
         prepare = partial(
@@ -3569,7 +3570,7 @@ class _HostedDeferredSession(
                 read_settings=read_settings,
             )
 
-        continuation = await self._control.activate_resume_input(
+        return await self._control.activate_resume_input(
             text, scope=scope, subject_control=subject_control,
             subject_digest=subject_digest, submission_id=submission_id,
             read_policy=self._resume_policy, read_plan=self._current_plan,
@@ -3582,9 +3583,6 @@ class _HostedDeferredSession(
                 workspace=self._workspace, resource_access=self._resource_access,
                 user_choice_enabled=self._user_choice_enabled,
             ),
-        )
-        return activation.build_result(
-            continuation.session, continuation.attempt_id, continuation.input_record_id,
         )
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
