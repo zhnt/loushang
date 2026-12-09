@@ -71,6 +71,8 @@ OWNERS = {
 
 # Published component paths remain aliases; nominal IDs stay at original roots.
 _PACKAGE_ALIASES = {
+    'product_worker_history_stream_snapshot': 'loushang.harness.package_product._posix_worker_snapshots',
+    'product_worker_history_cutover_v2': 'loushang.harness.worker.history._cutover',
     'product_worker_activation_base_v2': 'loushang.harness.worker.history._activation_base',
     'product_worker_history_checkpoint_anchor': 'loushang.harness.worker.history._anchor',
     'product_worker_history_deletion_v2': 'loushang.harness.worker.history._deletion',

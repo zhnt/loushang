@@ -114,14 +114,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._receipts",
     },
-    CODING_ROOT / "package/product_worker_history_cutover_v2.py": {
-        "loushang.harness.worker._segmented_history",
-        "loushang.harness.worker.history._cutover",
-    },
-    CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
-        "loushang.harness.worker.history._snapshot",
-        "loushang.harness.worker.history._snapshot_io",
-    },
     CODING_ROOT / "package/product_worker_no_effect_archive_v2.py": {
         "loushang.harness.worker.history._activation",
         "loushang.harness.worker.history._no_effect",
@@ -376,9 +368,6 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "continuation.py": {"loushang.harness.worker.activation_state_journal"},
         "product_worker_activation_state_journal.py": {
             "loushang.harness.worker.activation_state_journal",
-        },
-        "product_worker_history_stream_snapshot.py": {
-            "loushang.harness.worker.history._snapshot_io",
         },
         "product_worker_start_gate_journal.py": {
             "loushang.harness.worker.gated_start",

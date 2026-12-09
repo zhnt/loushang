@@ -91,20 +91,6 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_history_stream_snapshot': SdkModuleFacade.with_compatibility_imports(
-        'Authenticated Linux Product Worker snapshots for retention checkpoints.',
-        (
-            (_WORKER_HISTORY + '_snapshot', (
-                'CODING_WORKER_HISTORY_STREAM_STEMS', 'CodingWorkerHistoryStreamSnapshotV1',
-            ), ()),
-            (_PACKAGE_PRODUCT + '_posix_worker_snapshots', (
-                'capture_coding_worker_history_streams_under_gc_guard',
-                'read_coding_worker_histories_under_gc_guard',
-                'verify_coding_worker_history_stream_extensions_under_gc_guard',
-            ), ()),
-        ),
-        postponed_annotations=True,
-    ),
     'product_worker_windows_partial_stage_review': SdkModuleFacade.from_owner(
         'Review an unlaunched Windows Worker stage.',
         _WINDOWS_WORKER_RETIREMENT, (
@@ -301,15 +287,6 @@ PACKAGE_FACADES = {
         exports=(
             'CodingProductWorkerActivationStateJournal',
             'CodingProductWorkerRetainedAttemptV1',
-        ),
-    ),
-    'product_worker_history_cutover_v2': SdkModuleFacade.with_compatibility_imports(
-        'Compatibility exports for the shared Worker history owner.',
-        (
-            ('loushang.harness.worker._segmented_history', (), ('CodingWorkerSealedSegmentV1',)),
-            (_WORKER_HISTORY + '_cutover', (
-                'CodingWorkerProductCutoverIndexV2', 'CodingWorkerStreamCutoverV2',
-            ), ()),
         ),
     ),
     'product_worker_history_prepared_v2': SdkModuleFacade.with_compatibility_imports(
