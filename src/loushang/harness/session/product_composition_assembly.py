@@ -1690,18 +1690,22 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     @classmethod
     def prepare_managed_base(
         cls,
+        composition_set: object,
         *,
         policy: ProductBasePluginPolicy,
         session_id: str,
         package_materializer: PackageMaterializer,
         lifecycle: _ManagedPluginLifecycle[_BaseSessionLease[_BaseChangeT]],
         lifecycle_type: type[object],
-        host_environment: HostEnvironment | None,
-        selected: BasePluginContributionSelection,
-        composition: object,
-        state_cleanup: Callable[[], None] | None,
-        session_owner_id: str | None,
-        legacy_disabled: bool,
+        host_environment: HostEnvironment | None = None,
+        include_tool_contribution: bool = True,
+        include_tool_claim_prompt: bool = True,
+        include_skill_contribution: bool = True,
+        include_command_contribution: bool = True,
+        contribution_type: type[BasePluginContributionSelection],
+        state_cleanup: Callable[[], None] | None = None,
+        session_owner_id: str | None = None,
+        legacy_disabled: bool = False,
         errors: _ManagedPluginErrors,
     ) -> Self | None:
         """Reopen the exact managed revision and hand its lease to the same compiled selection."""
@@ -1710,7 +1714,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         )
 
         label = f"Managed {policy.product_label} base"
-        plan = policy.require_composition(composition, f"{label} assembly requires a composition set")
+        plan = policy.require_composition(composition_set, f"{label} assembly requires a composition set")
         if not isinstance(package_materializer, policy.legacy_materializer_type):
             raise TypeError(f"{label} assembly requires a materializer")
         if not isinstance(lifecycle, lifecycle_type):
@@ -1719,6 +1723,10 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             raise TypeError(f"{label} state cleanup must be callable")
         if not isinstance(legacy_disabled, bool):
             raise TypeError(f"{label} legacy selection must be boolean")
+        selected = contribution_type(
+            include_tool_contribution, include_tool_claim_prompt,
+            include_skill_contribution, include_command_contribution,
+        )
         policy.require_boolean_flags(
             ("Skill selection", selected.skills), ("Command selection", selected.commands),
         )

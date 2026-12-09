@@ -216,35 +216,13 @@ _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
 )
 
 
-def prepare_managed_coding_base_plugin_assembly(
-    composition_set: CodingCompositionSetPlan,
-    *,
-    session_id: str,
-    package_materializer: CodingPackageMaterializer,
-    lifecycle: CodingPluginLifecycle,
-    host_environment: HostEnvironment | None = None,
-    include_tool_contribution: bool = True,
-    include_tool_claim_prompt: bool = True,
-    include_skill_contribution: bool = True,
-    include_command_contribution: bool = True,
-    state_cleanup: Callable[[], None] | None = None,
-    session_owner_id: str | None = None,
-    legacy_disabled: bool = False,
-) -> CodingBasePluginAssembly | None:
-    """Intersect the Product request with one durable management snapshot."""
-
-    return CodingBasePluginAssembly.prepare_managed_base(
-        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
-        lifecycle=lifecycle,
-        lifecycle_type=CodingPluginLifecycle, host_environment=host_environment,
-        selected=_BaseContributions(
-            include_tool_contribution, include_tool_claim_prompt,
-            include_skill_contribution, include_command_contribution,
-        ),
-        composition=composition_set,
-        state_cleanup=state_cleanup, session_owner_id=session_owner_id,
-        legacy_disabled=legacy_disabled, errors=_MANAGED_ASSEMBLY_ERRORS,
-    )
+prepare_managed_coding_base_plugin_assembly = partial(
+    CodingBasePluginAssembly.prepare_managed_base,
+    policy=_BASE_PLUGIN,
+    lifecycle_type=CodingPluginLifecycle,
+    contribution_type=_BaseContributions,
+    errors=_MANAGED_ASSEMBLY_ERRORS,
+)
 
 
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
