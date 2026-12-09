@@ -2,10 +2,9 @@
 
 ## 前台启动、Goal 生命周期和 Package 旧源文件退出（2026-12-09）
 
-独立分支相对交付候选 `2a5162fc6` 的 Coding 生产 Python 净减 68 行，
-AppHost 增 18 行，HarnessWork 增 37 行，生产代码净减 13 行。新增的
-Package 兼容声明共 39 行。目录内剩 19,065 行，目录外归属 456 行，
-合计 19,521 行，距 10,000 行上限还有 9,521 行。
+独立分支相对交付候选 `2a5162fc6` 的 Coding 生产 Python 净减 129 行，
+AppHost 增 18 行，HarnessWork 增 37 行，生产代码净减 74 行。目录内剩
+19,004 行，目录外归属 456 行，合计 19,460 行，距 10,000 行上限还有 9,460 行。
 
 前台 stdio 和 TUI 的命令生命周期归既有 AppHost 入口；插件 CLI 读写分别
 直连同一 Harness 工作区绑定。普通、附着及 Hosted Goal 的初始化使用同一个
@@ -17,6 +16,11 @@ stdio、TUI、插件 CLI、Goal 冷读的前后对照分别各通过 12、35、1
 Hosted Goal 两边均为 61 通过和一项撤销路径超时；Windows Worker 的合成 I/O
 及架构对照两边各 143 项通过，仍待 Windows 原生复核。缓存与 Wheel 信任的
 定向验证通过 25 项。交付分支单独复测两个旧 Hosted Goal 冷读超时节点，均通过。
+
+插件 CLI 的旧读写包装退出后，现有受影响回归 76 项通过，5 项跳过。
+Continuity 和 Goal Store 的旧模块由原 SDK 加载器直接导出，前后签名、
+Continuity 导出顺序和四个对象的 pickle 身份一致，定向回归 53 项通过。
+交付候选的前台重启通过，三项 Harness 失败在单核串行复测中均通过。
 
 ## Hosted 启动与 Resume Writer 交付候选（2026-12-09）
 
