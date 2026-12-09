@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Package 接管旧 Hosted Worker canary 绑定（2026-12-09）
+
+旧 Hosted Worker canary 只有测试调用。现由原 Harness Package Product
+读取收据所有者处已绑定的精确 POSIX 启动门，把原请求直接交给既有 Worker
+启动、回滚、恢复和关闭程序。未选 Worker 仍使用 Current。两个旧导入路径
+和原符号的 pickle 试验通过，保留同一状态类型、入口和错误代码。生产架构
+检查随实际所有者移动，原生平台限制继续适用。
+
+Coding 目录净减 186 行，Harness 增 197 行，系统生产 Python 净增 11 行。
+目录内 18,343 行，原目录外归属 456 行，按现有清单合计 18,799 行。
+本段为归属调整，兼容绑定成本单列，未计作系统去重。最终定向回归
+101 项通过、28 项跳过，Ruff、mypy、文档检查通过。Windows 原生未复验。
+
 ## Worker 平台准备由 Package 收据绑定器安装（2026-12-09）
 
 POSIX 绑定器将刚组装的启动门、原生证据和负载程序安装到原收据所有者，
