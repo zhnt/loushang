@@ -1239,8 +1239,7 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
         provider_owner: CapabilityProviderOwnerAuthority,
     ) -> Self:
         """Join the current query facet owner to the exact selected Worker."""
-        construct = cast(Callable[..., Self], cls)
-        return construct(
+        return cls(
             receipt_owner=receipt_owner,
             receipt=receipt,
             request=request,
@@ -1252,7 +1251,7 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
             ),
         )
 
-    def _initialize_capability(
+    def __init__(
         self,
         *,
         receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],

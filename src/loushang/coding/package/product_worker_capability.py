@@ -10,23 +10,11 @@ from __future__ import annotations
 from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerCapabilityAuthority,
 )
-from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
-from loushang.harness.worker.contracts import (
-    ManagedWorkerLaunchRequestV1,
-    WorkerOperationError,
-)
-from loushang.harness.worker.facet_owner import (
-    CapabilityWorkerFacetOwnerPolicy,
-)
-from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
 from .product_worker_query_consumer import bind_coding_worker_query_facet_owner
-from .product_worker_receipt import (
-    CodingWorkerProductReceiptOwner,
-    CodingWorkerSelectedPayloadV1,
-)
-from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from .product_worker_receipt import CodingWorkerSelectedPayloadV1
 
 
 class CodingWorkerCapabilityBindingError(WorkerOperationError):
@@ -44,24 +32,6 @@ class CodingProductWorkerCapabilityAuthority(
     _capability_failure = staticmethod(
         lambda code: CodingWorkerCapabilityBindingError("coding_worker_" + code)
     )
-
-    def __init__(
-        self,
-        *,
-        receipt_owner: CodingWorkerProductReceiptOwner
-        | CodingWindowsWorkerProductReceiptOwner,
-        receipt: ProductWorkerActivationReceiptV1,
-        request: ManagedWorkerLaunchRequestV1,
-        binding: CapabilityWorkerBindingV1,
-        owner_policy: CapabilityWorkerFacetOwnerPolicy,
-    ) -> None:
-        self._initialize_capability(
-            receipt_owner=receipt_owner,
-            receipt=receipt,
-            request=request,
-            binding=binding,
-            owner_policy=owner_policy,
-        )
 
 
 __all__ = [

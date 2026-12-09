@@ -32,7 +32,6 @@ from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerPreparationBindings,
 )
 from loushang.harness.sdk_surface import _restore_identity
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
 from loushang.harness.worker.history._receipts import (
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
@@ -84,25 +83,6 @@ class CodingProductWorkerStartGate(CodingPosixProductWorkerStartGate[CodingWorke
     """Single-use Product-held write authority for an exact gated H6 child."""
 
     _receipt_owner_type = CodingWorkerProductReceiptOwner
-
-    def __init__(
-        self,
-        *,
-        receipt_owner: CodingWorkerProductReceiptOwner,
-        receipt: ProductWorkerActivationReceiptV1,
-        worker_request: ManagedWorkerLaunchRequestV1,
-        attempt_id: str,
-    ) -> None:
-        super().__init__(
-            receipt_owner=receipt_owner,
-            receipt=receipt,
-            worker_request=worker_request,
-            attempt_id=attempt_id,
-        )
-
-    @property
-    def receipt_owner(self) -> CodingWorkerProductReceiptOwner:
-        return super().receipt_owner
 
 
 _restore_identity(
