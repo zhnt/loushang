@@ -1,5 +1,21 @@
 # COD-RESP-GOAL-002 执行记录
 
+## 普通和恢复 Worker 工厂归 Package Product（2026-12-09）
+
+普通独立会话与恢复应用借用均使用 Harness Package Product 中的原工厂。
+保持原平台工厂和会话租约判型，独立会话先释放原生绑定再关闭 Product
+选用者，借用工厂只释放会话持有的绑定。Coding 保留工作区选择政策、
+会话构造和两条旧导入。工厂构造参数名、旧 pickle 名称及往返检查一致；
+selection 类型注解改为 Harness 所需的窄协议。
+
+Coding 减 18 行，Harness 增 25 行，系统生产净增 7 行。兼容导入计入
+Coding 成本。目录内 18,900 行，含目录外 456 行合计 19,356 行。本段
+属于所有权收口，后续仍需核对 receipt、Provider 装配和结清的共同边界。
+
+同一组 Linux 定向回归迁移前后各 72 项通过。最终候选的既有装配兼容探针、
+普通启动准入和 Embedded 恢复定向回归共 92 项通过。Ruff 与 mypy 通过。
+Windows 原生和 P1–P4 端到端验收仍待完成。
+
 ## Hosted 候选与原 Writer 的交接归 AppHost（2026-12-09）
 
 普通与托管会话目录共享 AppHost 的精确候选校验和历史交接类型，历史读视图
