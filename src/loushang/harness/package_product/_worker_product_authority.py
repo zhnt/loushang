@@ -143,6 +143,7 @@ from loushang.harness.worker.product_activation import (
     _fingerprint,
 )
 from loushang.harness.worker.product_facts import (
+    _NATIVE_PROFILES,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
     ProductWorkerNativeClosureFacts,
@@ -2542,6 +2543,27 @@ class PosixProductWorkerStartGate(Generic[_GateReceiptAuthorityT]):
 
 
 
+_DERIVE_SELECTED_WORKER_POLICY = partial(
+    _derive_product_selected_worker_policy,
+    product_id="coding",
+    source_trust_class="local-worker-candidate",
+    opt_in_type=CodingWorkerOptInV1,
+    native_closure_type=CodingWorkerNativeClosureV1,
+    native_profiles=_NATIVE_PROFILES,
+    session_scope_id=coding_worker_session_scope_id,
+    session_fingerprint=coding_product_worker_session_fingerprint,
+    activation_policy=partial(
+        ProductWorkerActivationPolicyV1,
+        product_id="coding",
+        enabled=True,
+        allowed_product_ids=("coding",),
+        requested_owner="hosting",
+        no_fallback=True,
+    ),
+    error_type=CodingWorkerPolicySelectionError,
+    error_prefix="coding_worker_",
+)
+
 class _CodingWorkerReceiptCustody(
     _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1]
 ):
@@ -2558,6 +2580,7 @@ class _CodingWorkerReceiptCustody(
     _native_profile_id = _POSIX_QUERY_CONTAINED_PROFILE_ID
     _policy_selection_error = CodingWorkerPolicySelectionError
     _payload_type = CodingWorkerSelectedPayloadV1
+    _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
 
 
 class _CodingPosixWorkerReceiptCustody(

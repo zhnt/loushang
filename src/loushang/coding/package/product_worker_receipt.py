@@ -49,9 +49,6 @@ from loushang.harness.worker.product_facts import (
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
 from .product_worker_policy import (
-    _DERIVE_SELECTED_WORKER_POLICY,
-)
-from .product_worker_policy import (
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID as CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
 )
 from .product_worker_policy import (
@@ -74,7 +71,6 @@ class _CodingWorkerReceiptInputs:
 
     _receipt_session_type = staticmethod(lambda: SessionManager)
     _receipt_discovery_type = staticmethod(lambda: CodingWorkerTranscriptDiscoveryReader)
-    _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
 
 
 class CodingWorkerProductReceiptOwner(_CodingWorkerReceiptInputs, _CodingPosixWorkerReceiptCustody):
