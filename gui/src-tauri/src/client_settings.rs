@@ -85,7 +85,7 @@ fn forward(
     })
 }
 
-fn application_root(app: &AppHandle) -> Result<PathBuf> {
+pub(crate) fn application_root(app: &AppHandle) -> Result<PathBuf> {
     let home = || app.path().home_dir().map_err(|_| SETTINGS_ERROR);
     let Some(path) = std::env::var_os("LOUSHANG_HOME").filter(|value| !value.is_empty()) else {
         return Ok(home()?.join(".loushang"));
@@ -113,7 +113,7 @@ fn workspace_error(creating: bool, code: &str) -> &'static str {
     }
 }
 
-fn backend(root: &Path) -> &'static Backend {
+pub(crate) fn backend(root: &Path) -> &'static Backend {
     static BACKEND: OnceLock<Backend> = OnceLock::new();
     BACKEND.get_or_init(|| Backend::new(root.to_owned()).with_service_management())
 }

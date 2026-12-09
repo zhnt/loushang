@@ -105,6 +105,34 @@ impl Backend {
         self.dispatch(&request)
     }
 
+    /// Follow a native desktop's lifetime using the installation's local manager.
+    pub fn set_local_service_running(&self, running: bool) -> Result<()> {
+        let _request = self.requests.lock().map_err(|_| "host_unavailable")?;
+        let Some(manager) = self.manager.as_deref() else {
+            return Ok(());
+        };
+        if !self.allow_service_control
+            || self.tunnel.is_some()
+            || self.configured_record()?.is_some()
+        {
+            return Ok(());
+        }
+        let (action, expected) = if running {
+            ("start", "running")
+        } else {
+            ("stop", "not_running")
+        };
+        // The local CLI resolves the current instance under its service ownership checks.
+        let result = self.invoke_service(manager, action, None)?;
+        if let Some(code) = result["errorCode"].as_str() {
+            return Err(code.to_owned());
+        }
+        if result["state"] != expected {
+            return Err("management_unconfirmed".into());
+        }
+        Ok(())
+    }
+
     fn dispatch(&self, request: &Value) -> Result<Value> {
         let operation = field(request, "operation")?;
         match operation {
@@ -300,6 +328,15 @@ impl Backend {
             "start" | "stop" | "restart" => return Err("service_managed_externally".into()),
             _ => return Err("invalid_request".into()),
         };
+        self.invoke_service(manager, action, instance)
+    }
+
+    fn invoke_service(
+        &self,
+        manager: &std::path::Path,
+        action: &str,
+        instance: Option<&str>,
+    ) -> Result<Value> {
         let error = |code: &str| json!({"state":"unknown", "errorCode":code, "manageable":self.allow_service_control});
         let reply = match service::invoke(manager, &self.root, action, instance) {
             Ok(reply) => reply,

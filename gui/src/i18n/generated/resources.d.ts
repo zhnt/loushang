@@ -716,6 +716,10 @@ export default interface Resources {
         "unavailable": "Local AppHost management is unavailable. Check loushang-mux.",
         "unknown": "The operation could not be confirmed. Check status before trying another lifecycle operation."
       },
+      "followDesktop": "Start and stop AppHost with the desktop app",
+      "followDesktopHint": "Start the local AppHost when the desktop app opens and stop it when the app quits. Stopping interrupts running tasks and disconnects Web and TUI clients.",
+      "followDesktopSaveFailed": "Unable to save this setting.",
+      "followDesktopUnavailable": "Unable to read this setting.",
       "identity": "Host information",
       "identityUnavailable": "Host details are available once its identity is confirmed.",
       "instanceId": "Host instance ID",

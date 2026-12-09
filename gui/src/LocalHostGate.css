@@ -6,6 +6,9 @@
 .local-host-card { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 .local-host-panel label { display: grid; gap: 6px; }
 .local-host-panel input { min-width: 0; width: 100%; padding: 7px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--ink); background: var(--paper); }
+.settings-preference.local-apphost-preference { grid-template-columns: minmax(0, 1fr) auto; }
+.local-apphost-preference input[type="checkbox"] { width: auto; }
+.local-apphost-preference [role="alert"] { grid-column: 1 / -1; }
 .local-host-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .local-host-actions button, .local-host-confirm button { padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; color: inherit; }
 .local-host-panel p { margin: 4px 0; }

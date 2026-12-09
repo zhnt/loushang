@@ -140,6 +140,31 @@ beforeEach(() => {
 });
 
 describe("local managed Host presentation", () => {
+  it("saves the desktop AppHost lifecycle preference from Host settings", async () => {
+    const implementation = native.invoke.getMockImplementation()!;
+    let enabled = false;
+    native.invoke.mockImplementation(async (command, args) => {
+      if (command !== "local_apphost_settings") return implementation(command, args);
+      enabled = args?.followDesktop ?? enabled;
+      return enabled;
+    });
+
+    render(<LocalHostGate />);
+    await screen.findByText("Disconnected workspace");
+    const settings = openHostSettings();
+    const checkbox = await settings.findByRole("checkbox", { name: "Start and stop AppHost with the desktop app" });
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toHaveAccessibleDescription(/local AppHost.*disconnects Web and TUI/i);
+
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).toBeChecked());
+    expect(native.invoke).toHaveBeenCalledWith("local_apphost_settings", { followDesktop: true });
+
+    fireEvent.click(checkbox);
+    await waitFor(() => expect(checkbox).not.toBeChecked());
+    expect(native.invoke).toHaveBeenCalledWith("local_apphost_settings", { followDesktop: false });
+  });
+
   it("finishes connecting when navigation fails and clears the warning after recovery", async () => {
     installMock(async (command) => {
       if (command === "offline_account") return { name: "desktop-user", id: "local-test-id" };

@@ -100,7 +100,10 @@ For a frontend-only deployment with a prestarted AppHost, set
 
 Both development surfaces use the same frontend. Vite proxies browser requests
 to the Rust Web listener on loopback. Tauri does not start this listener.
-AppHost keeps accepted executions when either frontend exits.
+AppHost continues running by default when either frontend exits. Under
+**Settings → Host**, enable **Start and stop AppHost with the desktop app** to
+start the managed local service on desktop launch and stop it on quit.
+Closing a window to the tray keeps the app and service running.
 
 Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership:
 
@@ -110,6 +113,7 @@ Storage below `LOUSHANG_HOME` (default `~/.loushang`) follows existing ownership
 | `auth/<provider>-auth.json` | Existing model OAuth credentials; unchanged |
 | `coding/settings.json` | Existing Coding settings; unchanged |
 | `connections.json` | Saved desktop connection targets |
+| `gui.json` | Desktop preferences, including `appHostFollowsDesktop` (defaults to `false`) |
 | `host.json` | Local AppServer and standalone Web listener configuration |
 | `state/web/` | Shared adapter discovery, ownership locks and logs |
 | `data/client-preferences.sqlite3` | Shared frontend pins and last Workspace |

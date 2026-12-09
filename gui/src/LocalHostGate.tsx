@@ -10,6 +10,7 @@ import { sharedSettings, webRequest } from "./client/hostApi";
 import { clientDirectoryControls, createWebLiveClient, type WebLiveClient } from "./client/webLiveClient";
 import { useTrayHosts, selectTrayHost, type HostStatus, type HostAction as Action } from "./client/trayHosts";
 import { projectKey, TEMPORARY_WORKSPACE, workspaceName, type ManagedProjectNavigation, type ProjectChat, type ProjectDirectory } from "./client/projectDirectory";
+import { LocalAppHostSettings } from "./LocalAppHostSettings";
 import { WebSettings } from "./WebSettings";
 import { TrayHostDialog } from "./TrayHostDialog";
 import "./LocalHostGate.css";
@@ -467,6 +468,7 @@ export default function LocalHostGate() {
           </> : null}
         </div>
       </div>
+      {isTauri() && <LocalAppHostSettings />}
       {reason ? <p role="alert">{errorLabel} <code>{reason}</code></p> : null}
       {trayError ? <p role="alert">{i18n.t("shell:tray.webError")}</p> : null}
       <section className="local-host-card local-host-info" aria-labelledby="local-host-info-title">

@@ -124,7 +124,7 @@ impl Directory {
         let mut directory = Self::from_document(root, document.clone())?;
         directory.entry(id)?;
         update_selection(&mut document, id)?;
-        write_document(root, &document).map_err(|_| CONFIG_ERROR)?;
+        write_document(&root.join("connections.json"), &document).map_err(|_| CONFIG_ERROR)?;
         directory.selected = id.into();
         for entry in &mut directory.entries {
             entry.selected = entry.id == id;
@@ -163,7 +163,7 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
-fn read_optional<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>> {
+pub(crate) fn read_optional<T: DeserializeOwned>(path: PathBuf) -> Result<Option<T>> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -191,7 +191,7 @@ fn read_document(root: &Path) -> Result<Value> {
     )
 }
 
-fn create_private_dirs(path: &Path) -> io::Result<()> {
+pub(crate) fn create_private_dirs(path: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -202,14 +202,13 @@ fn create_private_dirs(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
-fn write_document(root: &Path, document: &Value) -> io::Result<()> {
+pub(crate) fn write_document(path: &Path, document: &Value) -> io::Result<()> {
+    let root = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut temporary = tempfile::NamedTempFile::new_in(root)?;
     serde_json::to_writer(temporary.as_file_mut(), document)?;
     temporary.write_all(b"\n")?;
     temporary.as_file().sync_all()?;
-    temporary
-        .persist(root.join("connections.json"))
-        .map_err(|error| error.error)?;
+    temporary.persist(path).map_err(|error| error.error)?;
     Ok(())
 }
 
@@ -283,7 +282,7 @@ mod tests {
         let mut document = json!({ "version": 1, "defaultWorkspace": "/saved",
             "servers": [{ "id": "office", "webUrl": "https://office.example/base", "tunnelPort": 24420, "extra": 42 }],
             "extension": ["preserve me"] });
-        write_document(root, &document).unwrap();
+        write_document(&root.join("connections.json"), &document).unwrap();
         fs::write(root.join("host.json"), "invalid json").unwrap();
         let listing = Directory::read(root).unwrap().listing();
         assert_eq!(listing["connections"][0]["webUrl"], Value::Null);
