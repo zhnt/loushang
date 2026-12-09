@@ -388,26 +388,12 @@ async def run_early_product_host(
 async def run_product_console_entry(
     argv: _ConsoleArgv, *,
     application_module: str,
-    distribution: str,
-    fallback_version: str,
-    runner_override: _ConsoleRunner | None,
     load_runner: Callable[[], _ConsoleRunner],
     direct_screen_forms: tuple[tuple[str, ...], ...],
     load_routes: Callable[[], tuple[_EarlyCommand, _EarlyScreenWorkspace]],
     load_screen: Callable[[], _EarlyScreenRun],
 ) -> int:
     """Dispatch early Product commands and screens before loading the application."""
-    if runner_override is not None:
-        return await runner_override(argv)
-    if tuple(argv) == ("--version",):
-        from importlib.metadata import PackageNotFoundError, version
-
-        try:
-            installed_version = version(distribution)
-        except PackageNotFoundError:
-            installed_version = fallback_version
-        sys.stdout.write(f"{installed_version}\n")
-        return 0
     if application_module not in sys.modules:
         status = await run_early_product_host(
             tuple(argv), direct_screen_forms=direct_screen_forms,
@@ -416,15 +402,6 @@ async def run_product_console_entry(
         if status is not None:
             return status
     return await load_runner()(argv)
-
-
-def run_product_console_main(argv: _ConsoleArgv | None, *, run: _ConsoleRunner) -> int:
-    """Run the process entry and report an interrupted Product command consistently."""
-    try:
-        return asyncio.run(run(sys.argv[1:] if argv is None else argv))
-    except KeyboardInterrupt:
-        sys.stderr.write("Interrupted.\n")
-        return 130
 
 
 __all__ = [
