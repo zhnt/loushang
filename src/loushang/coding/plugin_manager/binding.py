@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Protocol, runtime_checkable
-
-from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import (
     _coding_cli_profile,
 )
@@ -25,7 +20,9 @@ from loushang.harness.package_product._coding_product_state import (
     CodingFencedProductManagementApplication,
 )
 from loushang.harness.plugin_management.configured_sources import (
-    ConfiguredPluginSourceProjection,
+    CodingConfiguredPluginSourceProjection,
+    CodingConfiguredPluginSourceSettingsPort,
+    CodingPluginManagementCliError,
 )
 from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
     build_coding_plugin_management_application,
@@ -33,37 +30,6 @@ from loushang.harness.session.plugin_lifecycle._coding_lifecycle import (
 from loushang.harness.session.plugin_lifecycle._coding_owner_generations import (
     _MANAGEMENT_STARTUP,
 )
-
-
-class CodingPluginManagementCliError(RuntimeError):
-    """Stable Product failure while projecting configured Plugin Sources."""
-
-    def __init__(self, message: str, *, code: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
-@runtime_checkable
-class CodingConfiguredPluginSourceSettingsPort(Protocol):
-    """Coding settings owner used only to capture the current Source list."""
-
-    def get_settings(self) -> object: ...
-
-
-@dataclass(frozen=True, slots=True)
-class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
-    settings_manager: object | None
-    scope_id: str
-    workspace_root: Path
-
-    _product_id = CODING_PRODUCT_ID
-    _installation_scope = "workspace"
-    _owner_revision_namespace = "coding-settings"
-    _settings_port = CodingConfiguredPluginSourceSettingsPort
-    @staticmethod
-    def _source_error(message: str, reason: str) -> CodingPluginManagementCliError:
-        return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
-
 
 CODING_WORKSPACE_PLUGIN_MANAGEMENT = WorkspacePluginManagementCli(
     resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
