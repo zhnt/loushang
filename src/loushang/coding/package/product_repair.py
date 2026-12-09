@@ -52,7 +52,6 @@ class CodingPackageRepairClientV1(
     FencedPackageRepairClient[CodingPluginLifecycleStateLayout, CodingPackageRepairResultV1]
 ):
     layout: CodingPluginLifecycleStateLayout
-    _product_id = "coding"
     _max_source_bytes = _MAX_SOURCE_BYTES
     _result_type = CodingPackageRepairResultV1
     _error_type = CodingPackageRepairError
@@ -62,11 +61,6 @@ class CodingPackageRepairClientV1(
     _open_application = staticmethod(
         lambda layout, **options: open_coding_fenced_product_application_owner(layout, **options)
     )
-
-    def perform(
-        self, action: CodingPackageRepairActionV1, operation_id: str
-    ) -> CodingPackageRepairResultV1:
-        return FencedPackageRepairClient.perform(self, action, operation_id)
 
     async def aperform(
         self, action: CodingPackageRepairActionV1, operation_id: str

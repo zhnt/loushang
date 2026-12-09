@@ -1554,6 +1554,22 @@ class FencedOrdinaryProductApplication(Generic[_SessionManagerT]):
             )
             return self.runtime_owner.factory_for_session(manager)
 
+    async def repair_package(
+        self,
+        action: PackageRepairActionV1,
+        operation_id: str,
+        *,
+        workspace: Path,
+        max_bytes: int,
+        result_factory: Callable[..., _RepairResultT],
+    ) -> _RepairResultT:
+        """Run the exact repair on this application's Product and temporary runtime."""
+        return await _perform_package_repair(
+            self.runtime_owner.product_owner, action, operation_id,
+            product_id=self.runtime_owner._product_id, workspace=workspace,
+            max_bytes=max_bytes, result_factory=result_factory,
+        )
+
     def close(self) -> None:
         self.epoch_runtime.close()
 
@@ -1630,7 +1646,6 @@ class FencedPackageRepairClient(
 
     layout: _SourceLayoutT
     runtime_version: str
-    _product_id: ClassVar[str]
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
     _open_application: ClassVar[Callable[..., FencedOrdinaryProductApplication[Any]]]
@@ -1694,10 +1709,9 @@ class FencedPackageRepairClient(
         self._assert_workspace_identity()
         with closing(self._open_repair_application()) as owner:
             self._assert_workspace_identity()
-            return await _perform_package_repair(
-                owner.runtime_owner.product_owner, action, operation_id,
-                product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,
-                result_factory=self._result_type,
+            return await owner.repair_package(
+                action, operation_id, workspace=self.workspace,
+                max_bytes=self._max_source_bytes, result_factory=self._result_type,
             )
 
 
