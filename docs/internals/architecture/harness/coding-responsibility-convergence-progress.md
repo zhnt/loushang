@@ -1,5 +1,18 @@
 # COD-RESP-GOAL-002 执行记录
 
+## Worker Provider 装配归 Harness Session（2026-12-09）
+
+POSIX 和 Windows 的 Worker 会话装配与显式查询继续使用同一个
+Harness Session Provider 准备和释放实现。Provider 的错误、指纹和
+图发布绑定由原组件声明。Coding 提供两个具体收据所有者、Capability
+authority 类型和产品候选读取函数，保留旧导入与 pickle 身份。
+Coding 减 19 行，Harness 增 25 行，系统生产净增 6 行。
+Coding 归属共 19,337 行，距目标 9,337 行。
+
+切换前后各 51 项通过、7 项原主机运行时跳过；显式 Worker 路由与
+C51 消费者边界共 2 项通过。Ruff、mypy 及原 Provider 类型身份通过。
+原生 Worker 验收待完成。
+
 ## 普通和恢复 Worker 工厂归 Package Product（2026-12-09）
 
 普通独立会话与恢复应用借用均使用 Harness Package Product 中的原工厂。
