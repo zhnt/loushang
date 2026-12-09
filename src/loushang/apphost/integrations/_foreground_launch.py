@@ -8,6 +8,7 @@ import math
 import re
 import subprocess
 import sys
+import time
 from argparse import ArgumentParser, Namespace, _SubParsersAction
 from collections.abc import (
     Callable,
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from ..launcher import ProcessLaunchRequest
     from ._canonical_transcript_identity import CanonicalTranscriptScope
+    from ._foreground_client_control import _Command
 
 _LAUNCH_OPTIONS = ("workspace", "application-root", "application-id", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -203,11 +205,14 @@ def run_foreground_stdio_entry(
 
 def run_foreground_terminal_entry(
     argv: Sequence[str] | None, *, program: str, description: str,
-    default_application_id: str, started_at: float,
+    default_application_id: str,
     load_launch: Callable[[], _BuildLaunch[_LaunchT]],
-    build_command: Callable[[_LaunchT, str, float], _CommandT],
-    run_command: Callable[[_CommandT, TextIO], int],
+    build_command: Callable[[_LaunchT, str, float], _Command],
 ) -> int:
+    """Keep terminal admission and execution under one startup deadline."""
+    started_at = time.monotonic()
+    from ._foreground_client_control import execute_foreground_command
+
     parser = ArgumentParser(prog=program, description=description)
     add_foreground_launch_arguments(
         parser, default_application_id=default_application_id, application_id_last=True,
@@ -236,7 +241,7 @@ def run_foreground_terminal_entry(
     except Exception:
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1
-    return run_command(command, output)
+    return execute_foreground_command(command, output)
 
 
 def add_local_mux_arguments(

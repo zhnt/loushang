@@ -257,12 +257,12 @@ def observe(case, monkeypatch):
 
         if ctor_case:
             with monkeypatch.context() as clock_patch:
-                clock_patch.setattr(code.time, "monotonic", clock)
+                clock_patch.setattr(foreground.time, "monotonic", clock)
                 command = code._build_command(
-                    launch, "main", 1000.0 if case == "constructor-shell-import-failure" else code.time.monotonic(),
+                    launch, "main", 1000.0 if case == "constructor-shell-import-failure" else foreground.time.monotonic(),
                 )
         else:
-            command = code._build_command(launch, "main", code.time.monotonic())
+            command = code._build_command(launch, "main", foreground.time.monotonic())
         return command
 
     if ctor_case:
