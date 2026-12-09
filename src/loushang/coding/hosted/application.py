@@ -148,6 +148,10 @@ class CodingForegroundProductFactoryV1(_ForegroundProductFactory[CodingHostedSes
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
 
+    def __init__(self, factory: CodingForegroundSessionFactoryV1, *, session_owner: CodingHostedSessionOwnerV1 | None = None) -> None:
+        super().__init__(factory, session_owner=session_owner)
+
+
 def _coding_execution_claimed(binding: object) -> bool:
     from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
