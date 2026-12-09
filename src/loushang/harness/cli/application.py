@@ -240,7 +240,7 @@ class _PluginWorkspaceClient(Protocol):
 
     def assert_workspace_current(self) -> None: ...
 
-    def repair_desired(self, operation_id: str) -> PluginDesiredRepairResultV1: ...
+    def _repair_cli_desired(self, operation_id: str) -> PluginDesiredRepairResultV1: ...
 
     def explain_operation(
         self, operation_id: str, *, correlation_id: str,
@@ -367,7 +367,7 @@ def run_standalone_plugin_management(
 
     guard = client.assert_workspace_current
     repair_result = run_guarded_cli_operation(
-        lambda: CliPhaseResult.continue_with(client.repair_desired(operation_id)),
+        lambda: CliPhaseResult.continue_with(client._repair_cli_desired(operation_id)),
         workspace_guard=guard,
         stderr=stderr,
         coded_errors=(client_error, PluginDesiredCommandRepairError),
