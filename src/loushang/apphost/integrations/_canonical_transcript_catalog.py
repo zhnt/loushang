@@ -910,13 +910,13 @@ class _CanonicalTranscriptCatalogMethods(
     _closing: bool
     _loop: asyncio.AbstractEventLoop | None
 
-    def _initialize_catalog(
+    def __init__(
         self,
         scopes: tuple[CanonicalTranscriptScope, ...],
         *,
-        owned_transcripts: bool,
-        store_state_root: Path | None,
-        store_root_observed: threading.Event | None,
+        owned_transcripts: bool = False,
+        store_state_root: Path | None = None,
+        store_root_observed: threading.Event | None = None,
     ) -> None:
         AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
         AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
@@ -1742,7 +1742,7 @@ class _ManagedCanonicalTranscriptCatalogMethods(
             )
             for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
         )
-        self._initialize_catalog(
+        super().__init__(
             scopes, owned_transcripts=True, store_state_root=store_state_root,
             store_root_observed=self._root_observed,
         )
