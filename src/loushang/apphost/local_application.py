@@ -50,6 +50,13 @@ from .managed.paths import (
 )
 
 if TYPE_CHECKING:
+    from loushang.agent.types import StreamFn
+    from loushang.ai.model import Model, ModelSelection
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.tools.core import ToolDefinition
+
     from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
     from .integrations._continuity_preparation import _ContinuitySessionInputs
     from .integrations._foreground_launch import _ScopedForegroundLaunch
@@ -504,6 +511,23 @@ class _LocalApplicationStartup(_LocalStartup):
     @staticmethod
     def _load_attempt_factory() -> Callable[..., _ApplicationAttempt]:
         raise NotImplementedError
+
+    def __init__(
+        self,
+        launch: _LocalLaunchFacts,
+        *,
+        model: Model | ModelSelection | None = None,
+        stream_fn: StreamFn | None = None,
+        tools: list[ToolDefinition] | None = None,
+        startup_timeout: float = 30.0,
+        settlement_timeout: float = 30.0,
+        package_product_runtime_factory_for_session: Callable[..., PackageProductRuntimeFactoryPort] | None = None,
+    ) -> None:
+        self._initialize_local_application(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            model=model, stream_fn=stream_fn, tools=tools,
+            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+        )
 
     def _initialize_local_application(
         self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
