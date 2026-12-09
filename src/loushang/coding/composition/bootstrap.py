@@ -126,7 +126,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.runtime_provenance import (
     observe_startup_runtime_identity,
 )
-from loushang.harness.environment import HostEnvironment
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
@@ -418,15 +417,11 @@ def _create_agent_session(
         ),
     )
 
-    def load_subagent_profile(host: HostEnvironment):
-        from loushang.coding.session.multiagent import (
-            coding_agent_types,
-            coding_multiagent_system_prompt,
-        )
+    multiagent = None
+    if enable_multiagent:
+        from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
 
-        return coding_agent_types(), partial(
-            coding_multiagent_system_prompt, host_environment=host,
-        )
+        multiagent = _ROOT_MULTIAGENT_STARTUP
 
     startup = admission.prepare_workspace(
         changed_participation=CodingResourceCatalogAdmissionError,
@@ -439,7 +434,7 @@ def _create_agent_session(
         registry=tool_registry, tools=tools,
         append_system_prompt=append_system_prompt,
         session_start_event=session_start_event, output_capture_factory=output_capture_factory,
-        load_subagents=load_subagent_profile if enable_multiagent else None,
+        load_subagents=None if multiagent is None else multiagent.prepare_tools,
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
@@ -513,15 +508,6 @@ def _create_agent_session(
         session_type=partial(AgentSession, coding_composition_plan=startup.composition),
     )
 
-    def load_subagent_bindings():
-        from loushang.coding.session.multiagent import (
-            CodingSubagentFactory,
-            install_coding_multiagent_session,
-        )
-        from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
-
-        return CodingSubagentFactory, install_coding_multiagent_session, CodingGitWorktreeLeasePort
-
     result = initial_catalog.construct_startup(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
         workspace=workspace_profile,
@@ -533,7 +519,7 @@ def _create_agent_session(
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),
         runtime_builder=_create_agent_session_runtime,
-        load_subagents=load_subagent_bindings,
+        multiagent=multiagent,
         blocked_image_placeholder="Image reading is disabled.",
         read_failure_custodian=coding_capability_plugin_failure_custodian,
     )

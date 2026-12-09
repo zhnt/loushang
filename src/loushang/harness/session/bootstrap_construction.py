@@ -2786,6 +2786,22 @@ class _RootWorkspaceLeaseFactory(Protocol):
     def __call__(self, *, cwd: str, exec_service: ExecService | None) -> WorkspaceLeasePort: ...
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RootMultiagentStartup(Generic[_StartupSessionT]):
+    """Product bindings shared by multiagent tool preparation and publication."""
+
+    agent_types: Callable[[], AgentTypeRegistry]
+    describe_tools: Callable[..., str]
+    create_factory: Callable[..., SessionSubagentFactory]
+    install: _InstallRootMultiagent[_StartupSessionT]
+    open_workspace_lease_port: _RootWorkspaceLeaseFactory
+
+    def prepare_tools(
+        self, host: HostEnvironment,
+    ) -> tuple[AgentTypeRegistry, Callable[[AgentTypeRegistry], str]]:
+        return self.agent_types(), partial(self.describe_tools, host_environment=host)
+
+
 class _CatalogSessionArguments(TypedDict):
     """Session inputs derived from the original Catalog and workspace owners."""
 
@@ -3636,10 +3652,7 @@ class SessionStartupCustody(
         audit: CwdBoundServicesAudit,
         *,
         runtime_builder: Callable[..., ChildSessionRuntime],
-        load_subagents: Callable[
-            [], tuple[Callable[..., SessionSubagentFactory], _InstallRootMultiagent[_StartupSessionT],
-                      _RootWorkspaceLeaseFactory],
-        ],
+        multiagent: RootMultiagentStartup[_StartupSessionT] | None,
     ) -> None:
         """Publish the audit and install the staged root Tool owners in the handoff."""
         session.cwd_bound_services_audit = audit
@@ -3647,11 +3660,10 @@ class SessionStartupCustody(
         tools = startup.tools
         if tools.agent_types is None:
             return
-
-        create_factory, install, open_workspace_lease_port = load_subagents()
+        assert multiagent is not None
         selected_base = self.base if self.base is not None else self.base_assembly
         manager = self.session_manager
-        child_factory = create_factory(
+        child_factory = multiagent.create_factory(
             session_dir=manager.get_session_dir(), cwd=manager.get_cwd(),
             tool_registry=tools.registry or WorkspaceToolRegistry(),
             default_model_provider=lambda: session.agent.model, services=self.services,
@@ -3660,7 +3672,9 @@ class SessionStartupCustody(
                 *(selected_base.tool_names if selected_base is not None else ()),
                 *session._selected_capability_tool_names(),
             ),
-            workspace_leases=open_workspace_lease_port(cwd=manager.get_cwd(), exec_service=self.services.exec_service),
+            workspace_leases=multiagent.open_workspace_lease_port(
+                cwd=manager.get_cwd(), exec_service=self.services.exec_service,
+            ),
             runtime_builder=partial(
                 runtime_builder, composition_set=startup.composition,
                 stream_fn=startup.agent_inputs["stream_fn"],
@@ -3668,7 +3682,7 @@ class SessionStartupCustody(
                 tool_policy_evaluator=startup.authority.policy_evaluator,
             ),
         )
-        install(
+        multiagent.install(
             session, child_factory=child_factory, agent_types=tools.agent_types,
             register_tools=tools.register_subagent_tools,
         )
@@ -3682,10 +3696,7 @@ class SessionStartupCustody(
         ],
         deferred: DeferredCatalogPlugin[_DeferredGenerationT, _StartupSessionT],
         runtime_builder: Callable[..., ChildSessionRuntime],
-        load_subagents: Callable[
-            [], tuple[Callable[..., SessionSubagentFactory], _InstallRootMultiagent[_StartupSessionT],
-                      _RootWorkspaceLeaseFactory],
-        ],
+        multiagent: RootMultiagentStartup[_StartupSessionT] | None,
         blocked_image_placeholder: str,
         read_failure_custodian: Callable[[BaseException], _PreparationFailureCleanup | None],
     ) -> AgentProductConstructionResult[_StartupSessionT, StandardExtensionT]:
@@ -3740,7 +3751,7 @@ class SessionStartupCustody(
                 set_scoped_models=lambda session, scoped_models: session.set_scoped_models(scoped_models),
                 finish_startup=partial(
                     self.finish_root_session,
-                    runtime_builder=runtime_builder, load_subagents=load_subagents,
+                    runtime_builder=runtime_builder, multiagent=multiagent,
                 ),
                 convert_to_llm=lambda messages: context_items_to_model_messages(
                     messages,
