@@ -4244,6 +4244,7 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.ai.model import Capabilities, Model
     from loushang.coding.arch._provider_api import CodingArchPluginConfigV1
     from loushang.coding.composition.base_plugin import (
+        _BIND_BASE_REGISTRATIONS,
         CodingBasePluginAssemblyError,
         coding_base_plugin_root,
         prepare_coding_base_product_plan,
@@ -6422,7 +6423,8 @@ def _exercise_posix_local_wheel_product_composition(
                 assert compiled_base.tool_contribution_id == base_tool
                 from loushang.harness.tools.workspace.factory import ToolsOptions
 
-                product_owners = compiled_base.build_owners(
+                product_owners = _BIND_BASE_REGISTRATIONS(
+                    compiled_base,
                     clock=lambda: 1,
                     tool_options=ToolsOptions(
                         host_environment=compiled_base.host_environment
@@ -6440,7 +6442,8 @@ def _exercise_posix_local_wheel_product_composition(
                     include_tool_contribution=False,
                     include_tool_claim_prompt=False,
                 )
-                tool_free_owners = without_tools.build_owners(
+                tool_free_owners = _BIND_BASE_REGISTRATIONS(
+                    without_tools,
                     clock=lambda: 1,
                     tool_options=ToolsOptions(
                         host_environment=compiled_base.host_environment
@@ -7930,7 +7933,8 @@ def _exercise_posix_local_wheel_product_composition(
                                     for admission in builtin_base.compilation.product_composition.resource_admissions
                                 )
                                 assert (
-                                    builtin_base.compilation.build_owners(
+                                    _BIND_BASE_REGISTRATIONS(
+                                        builtin_base.compilation,
                                         clock=lambda: 1,
                                         tool_options=ToolsOptions(
                                             host_environment=compiled_base.host_environment

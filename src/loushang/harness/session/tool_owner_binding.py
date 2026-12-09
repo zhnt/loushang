@@ -95,16 +95,16 @@ from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityCompositi
 
 if TYPE_CHECKING:
     from loushang.harness.diagnostics.service import DiagnosticsService
-    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
-        _CatalogSeedSource,
     )
     from loushang.harness.session.product_composition_assembly import (
         ProductPluginCompositionAssembly,
+        StoreBaseSessionCompilation,
+        _PreparedBasePluginComposition,
     )
     from loushang.harness.workspace.process._lsp_runtime import CodingLspSessionAccess
 
@@ -240,11 +240,6 @@ def prepare_session_owner_bindings(
     return PreparedOwnerBindings(tuple(generations), command_registry, tuple(slots))
 
 
-class _RegistrationBase(Protocol):
-    @property
-    def host_environment(self) -> HostEnvironment: ...
-
-
 class _BaseOwnerPacks(Protocol):
     @property
     def tool(self) -> _WorkspaceToolPackOwner | None: ...
@@ -252,35 +247,24 @@ class _BaseOwnerPacks(Protocol):
     def command(self) -> _StandardCommandPackOwner | None: ...
 
 
-class _ProductRegistrationBase(_RegistrationBase, Protocol):
-    def build_owners(
-        self, *, clock: Callable[[], int], tool_options: ToolsOptions,
-    ) -> _BaseOwnerPacks: ...
-
-
 class _RegistrationPluginAssembly(Protocol):
     @property
     def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
 
 
-_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound="_CatalogSeedSource")
-_LegacyRegistrationBaseContra = TypeVar(
-    "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
-)
-
-
-class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
+class _BindBasePacks(Protocol):
     def __call__(
-        self, base: _LegacyRegistrationBaseContra, assembly: ProductPluginCompositionAssembly,
-        /, *, clock: Callable[[], int], tool_options: ToolsOptions,
+        self, base: _PreparedBasePluginComposition[Any] | StoreBaseSessionCompilation[Any], /, *,
+        published: ProductPluginCompositionAssembly | None,
+        clock: Callable[[], int], tool_options: ToolsOptions,
     ) -> _BaseOwnerPacks: ...
 
 
 def prepare_catalog_owner_bindings(
     *,
-    plugins: CatalogPreparedSessionPlugins[_LegacyRegistrationBaseT, Any, Any, Any, Any, Any, Any],
+    plugins: CatalogPreparedSessionPlugins[Any, Any, Any, Any, Any, Any, Any],
     has_catalog_bootstrap: bool,
-    build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
+    bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: PreparedCapabilityToolPacks,
     settings: object | None,
@@ -291,7 +275,7 @@ def prepare_catalog_owner_bindings(
     legacy_base = plugins.primary
     legacy_session: _RegistrationPluginAssembly | None = plugins.legacy
     capabilities: _RegistrationPluginAssembly | None = plugins.capabilities
-    product_base: _ProductRegistrationBase | None = (
+    product_base: StoreBaseSessionCompilation[Any] | None = (
         plugins.base.compilation if plugins.base is not None else None
     )
     plugin_assembly = (
@@ -307,13 +291,9 @@ def prepare_catalog_owner_bindings(
         options = ToolsOptions.for_session_owner(
             settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
         )
-        if product_base is not None:
-            owners = product_base.build_owners(clock=clock, tool_options=options)
-        else:
-            assert legacy_base is not None and plugin_assembly is not None
-            owners = build_legacy_base(
-                legacy_base, plugin_assembly, clock=clock, tool_options=options,
-            )
+        owners = bind_base_packs(
+            base, published=plugin_assembly, clock=clock, tool_options=options,
+        )
     return prepare_session_owner_bindings(
         require_command_registry=has_catalog_bootstrap or owners is not None,
         base_tool=(

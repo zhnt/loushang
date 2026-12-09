@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from collections.abc import Set as Set
 from dataclasses import dataclass, field
 from functools import partial
@@ -40,13 +39,11 @@ from loushang.harness.session.product_composition_assembly import (
     BoundBasePluginSession,
     PreparedBasePluginSession,
     ProductBasePluginPolicy,
-    ProductPluginCompositionAssembly,
     _PreparedBasePluginComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
 
 _PLUGIN_ID = "coding.base"
 _SOURCE_TRUST_CLASS = "host-equivalent-local"
@@ -228,24 +225,6 @@ prepare_managed_coding_base_plugin_assembly = partial(
 prepare_coding_base_plugin_session = CodingBasePluginSessionPreparation.prepare
 
 
-def build_coding_base_plugin_owners(
-    assembly: CodingBasePluginAssembly,
-    plugin_assembly: ProductPluginCompositionAssembly,
-    *,
-    clock: Callable[[], int],
-    tool_options: ToolsOptions = ToolsOptions(),
-) -> CodingBasePluginOwners:
-    """Build exact base owners from the sole compiled Product composition."""
-
-    if not isinstance(assembly, CodingBasePluginAssembly):
-        raise TypeError("Coding base owners require base assembly")
-    if not isinstance(plugin_assembly, ProductPluginCompositionAssembly):
-        raise TypeError("Coding base owners require Product Plugin assembly")
-    return _BIND_BASE_REGISTRATIONS(
-        assembly, published=plugin_assembly, clock=clock, tool_options=tool_options,
-    )
-
-
 prepare_coding_base_product_plan = partial(
     _BASE_PLUGIN.compile_store_plan,
     contribution_type=_BaseContributions,
@@ -270,7 +249,6 @@ __all__ = [
     "CodingBasePluginOwners",
     "CodingBasePluginSessionAssembly",
     "CodingBasePluginSessionPreparation",
-    "build_coding_base_plugin_owners",
     "coding_base_plugin_root",
     "prepare_coding_base_product_plan",
     "prepare_managed_coding_base_plugin_assembly",

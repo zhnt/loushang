@@ -19,10 +19,10 @@ from loushang.coding.compaction.adapter import (
 )
 from loushang.coding.composition.base_owners import CodingBaseToolRegistrationSlot
 from loushang.coding.composition.base_plugin import (
+    _BIND_BASE_REGISTRATIONS,
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
     CodingBasePluginSessionAssembly,
-    build_coding_base_plugin_owners,
 )
 from loushang.coding.composition.base_product import (
     CodingBaseProductCompilation,
@@ -283,7 +283,7 @@ class AgentSession(
             summarize_compaction=lambda **options: _execute_coding_compaction(**options),
             read_capacity_probe=lambda: coding_single_call_capacity_pressure,
             prepare_extensions=CodingExtensionDeclarationPreflight,
-            build_legacy_base=build_coding_base_plugin_owners,
+            bind_base_packs=_BIND_BASE_REGISTRATIONS,
             base_slot=CodingBaseToolRegistrationSlot,
             capability_packs=tool_packs,
             product_id=CODING_PRODUCT_ID, product_label="Coding",

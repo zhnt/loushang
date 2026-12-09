@@ -275,7 +275,7 @@ if TYPE_CHECKING:
         DeferredToolRegistrationSlot,
         PreparedCapabilityToolPacks,
         PreparedOwnerBindings,
-        _BuildLegacyBasePacks,
+        _BindBasePacks,
         _DeferredSessionCapabilityGeneration,
     )
     from loushang.harness.tools.process_hosting import (
@@ -1441,7 +1441,7 @@ def initialize_prepared_agent_session(
     summarize_compaction: Callable[..., Awaitable[CompactionResult]],
     read_capacity_probe: Callable[[], _CompactionCapacityProbe],
     prepare_extensions: Callable[[ResolvedRuntimeProfile], ExtensionDeclarationPreflight],
-    build_legacy_base: _BuildLegacyBasePacks[_CatalogSeedSourceT],
+    bind_base_packs: _BindBasePacks,
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: PreparedCapabilityToolPacks,
     product_id: str,
@@ -1480,7 +1480,7 @@ def initialize_prepared_agent_session(
             prepare_catalog_owner_bindings,
             plugins=plugins,
             has_catalog_bootstrap=options.get("initial_resource_catalog_bootstrap") is not None,
-            build_legacy_base=build_legacy_base,
+            bind_base_packs=bind_base_packs,
             base_slot=base_slot,
             capability_packs=capability_packs,
             settings=options.get("settings_manager"),

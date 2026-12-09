@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Literal
 
 from loushang.coding.composition.base_plugin import (
     _BASE_PLUGIN,
-    _BIND_BASE_REGISTRATIONS,
     CodingBasePluginAssemblyError,
-    CodingBasePluginOwners,
 )
 from loushang.coding.composition.base_plugin import (
     _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
@@ -57,7 +54,6 @@ from loushang.harness.session.product_composition_assembly import (
     StoreBaseSessionCompilation,
     prepare_product_selected_contribution_candidate,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,16 +75,6 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
             "Product Resource body is unavailable under this owner admission",
             code="coding_base_product_resource_unavailable",
         )
-
-    def build_owners(
-        self,
-        *,
-        clock: Callable[[], int],
-        tool_options: ToolsOptions,
-    ) -> CodingBasePluginOwners:
-        """Bind Tool and Command owners to the same Product admission facts."""
-
-        return _BIND_BASE_REGISTRATIONS(self, clock=clock, tool_options=tool_options)
 
     def _data_base_selection(self) -> ProductDataBaseSelection:
         return ProductDataBaseSelection(
