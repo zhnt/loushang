@@ -62,6 +62,10 @@ from loushang.harness.workspace.paths import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.cli.package_lifecycle import (
+        _PackageRepairOperatorClient,
+        _PackageRepairOperatorResult,
+    )
     from loushang.harness.plugin_management.current_preview import (
         PluginCurrentCompositionPreviewV1,
         PluginCurrentPreviewRequestV1,
@@ -776,15 +780,22 @@ def bind_workspace_plugin_terminal_dispatch(
     open_read_client: Callable[[Path], _TerminalPluginReadClient],
     correlation_prefix: str,
     preview: _TerminalReadBinding,
-    inventory: _TerminalReadBinding,
+    inventory: _TerminalQuery | None,
+    desired_repair_hint: Callable[[str, str], str | None],
     support: _TerminalReadBinding,
     explain: Callable[[str], dict[str, object]] | None,
     command: _TerminalCommand | None,
     repair_package: _TerminalCommand | None,
     execute_command: Callable[[Path, str], HostActionResult],
-    execute_package_repair: Callable[[Path, str], HostActionResult],
+    open_package_repair_client: Callable[[str | Path], _PackageRepairOperatorClient],
+    package_repair_result: type[_PackageRepairOperatorResult],
 ) -> Callable[[str, bool], Awaitable[HostActionResult]]:
     """Keep default terminal operations on the Session and workspace that admitted them."""
+    from loushang.harness.cli.package_lifecycle import (
+        execute_package_repair_terminal_command,
+    )
+    from loushang.harness.cli.plugin_listing import render_plugin_management_list
+
 
     def scope() -> tuple[object, Path]:
         session = current_session()
@@ -834,12 +845,19 @@ def bind_workspace_plugin_terminal_dispatch(
     queries = {
         route: (bind_default(provided, partial(read_workspace, route=route)), render)
         for route, (provided, render) in (
-            ("/plugins", preview), ("/plugins list", inventory), ("/plugins status", support),
+            ("/plugins", preview),
+            ("/plugins list", (inventory, partial(render_plugin_management_list, repair_command=desired_repair_hint))),
+            ("/plugins status", support),
         )
     }
     explain_default = bind_default(explain, explain_workspace)
     command_default = bind_default(command, execute_command)
-    repair_default = bind_default(repair_package, execute_package_repair)
+    repair_default = bind_default(
+        repair_package, partial(
+            execute_package_repair_terminal_command,
+            open_client=open_package_repair_client, result_type=package_repair_result,
+        ),
+    )
 
     async def dispatch(text: str, has_attachments: bool) -> HostActionResult:
         return await dispatch_plugin_terminal_command(

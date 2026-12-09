@@ -400,14 +400,14 @@ class _FencedProductPreviewQuery(Generic[_PreviewLayoutT]):
                         disabled_skills=disabled_skills,
                     )
             _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
-        gaps = set(preview.evidence_gaps)
-        if settings_revision != after_revision:
-            gaps.add("stale_snapshot")
-        return replace(
-            preview,
-            disabled_skill_settings_revision=settings_revision,
-            evidence_gaps=tuple(sorted(gaps)),
-        )
+            gaps = set(preview.evidence_gaps)
+            if settings_revision != after_revision:
+                gaps.add("stale_snapshot")
+            return replace(
+                preview,
+                disabled_skill_settings_revision=settings_revision,
+                evidence_gaps=tuple(sorted(gaps)),
+            )
 
 
 def project_current_selection_evidence(
@@ -1045,6 +1045,10 @@ class _LocalDiscoveryCatalogProjection(Protocol):
     def catalog(self) -> ResourceCatalogSnapshot: ...
 
 
+class _LocalDiscoveryCatalogLoader(Protocol):
+    def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
+
+
 def discover_local_plugins(
     client: _LocalDiscoveryReader[_LocalDiscoveryLayoutT],
     *,
@@ -1060,7 +1064,8 @@ def discover_local_plugins(
     artifact_kinds: frozenset[str],
     validate_artifact: Callable[[str | Path], Mapping[str, object]],
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
-    prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
+    create_catalog_loader: Callable[..., _LocalDiscoveryCatalogLoader],
+    native_catalog_source_policy: object,
     prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     catalog_admission_error: type[RuntimeError],
 ) -> dict[str, object]:
@@ -1100,10 +1105,11 @@ def discover_local_plugins(
     receipt: ResourceCatalogInputReceipt | None = None
     try:
         disabled_skills, settings_revision = capture_settings(workspace)
-        receipt = prepare_receipt(workspace)
+        loader = create_catalog_loader(workspace_root=workspace)
+        receipt = loader.prepare_catalog_input_receipt(workspace)
         _, projection = prepare_catalog(
             receipt, cwd=workspace, product_id=product_id, session_id="plugin-local-discovery",
-            admission_now=None, disabled_skills=disabled_skills,
+            admission_now=None, disabled_skills=disabled_skills, source_policy=native_catalog_source_policy,
         )
         discovery.project_native_catalog(projection.catalog)
         discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision

@@ -298,6 +298,16 @@ _package_product_legacy_conflict = partial(
     "Package Product runtime cannot coexist with legacy Plugin inputs",
 )
 
+class _CodingResumeBootstrapAdmission(
+    ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1, CodingResumePluginParents],
+):
+    __slots__ = ()
+    _bootstrap_label = "Coding Resume"
+    _composition_type = CodingCompositionSetPlan
+    _resolve_composition = staticmethod(resolve_coding_composition_set)
+    _plugin_parents_type = CodingResumePluginParents
+
+
 _PACKAGE_STARTUP = PackageStartupProfile(
     base_plugin_id="coding.base",
     standard_catalog=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
@@ -315,20 +325,17 @@ _PACKAGE_STARTUP = PackageStartupProfile(
         (spec.plugin_id, spec.capability.capability_id) for spec in CODING_CAPABILITY_PLUGIN_SPECS
     ),
     read_mount=coding_capability_mount_mode,
+    resume_admission=_CodingResumeBootstrapAdmission,
     settings_changed=(
         "Coding composition settings changed before Session startup; retry with the current settings"
     ),
 )
 
 
-class _CodingResumeBootstrapAdmission(
-    ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1, CodingResumePluginParents],
-):
-    __slots__ = ()
-    _bootstrap_label = "Coding Resume"
-    _composition_type = CodingCompositionSetPlan
-    _resolve_composition = staticmethod(resolve_coding_composition_set)
-    _plugin_parents_type = CodingResumePluginParents
+def _load_root_multiagent_startup():
+    from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
+
+    return _ROOT_MULTIAGENT_STARTUP
 
 
 def _create_agent_session(
@@ -374,19 +381,14 @@ def _create_agent_session(
     use_default_model: bool = True,
     _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
 ) -> AgentSession:
-    resume = _resume_bootstrap_admission
     admission = _PACKAGE_STARTUP.select(
         session_manager,
-        verify_startup=lambda worker_selected: _CodingResumeBootstrapAdmission.require_startup_inputs(
-            session_manager, resume, worker_selected=worker_selected,
-        ),
-        resume=resume,
+        resume=_resume_bootstrap_admission,
         composition_plan=composition_set,
         composition_explicit=composition_set_explicit,
         services=services, load_services=create_services,
         composition_choice_from_cli=composition_choice_from_cli,
         bind_composition=session_manager.bind_new_composition_plan,
-        require_resume=None if resume is None else partial(resume.require, session_manager),
         source_policy=lambda: canonical_coding_resource_catalog_source_policy(resource_catalog_source_policy),
         invocation_profile=(
             lambda: canonical_coding_agent_invocation_product_profile(invocation_product_profile)
@@ -409,12 +411,6 @@ def _create_agent_session(
         ),
     )
 
-    multiagent = None
-    if enable_multiagent:
-        from loushang.coding.session.multiagent import _ROOT_MULTIAGENT_STARTUP
-
-        multiagent = _ROOT_MULTIAGENT_STARTUP
-
     startup = admission.prepare_workspace(
         changed_participation=CodingResourceCatalogAdmissionError,
         configuration_plugin_id="coding.lsp.default",
@@ -426,7 +422,7 @@ def _create_agent_session(
         registry=tool_registry, tools=tools,
         append_system_prompt=append_system_prompt,
         session_start_event=session_start_event, output_capture_factory=output_capture_factory,
-        load_subagents=None if multiagent is None else multiagent.prepare_tools,
+        load_multiagent=_load_root_multiagent_startup if enable_multiagent else None,
         materializer_type=PackageMaterializer,
         workspace_witness_type=CodingProductWorkspaceWitnessV1,
     )
@@ -497,7 +493,7 @@ def _create_agent_session(
         ),
         load_worker_preparer=load_worker_preparer,
         make_worker_tool=make_worker_tool,
-        session_type=partial(AgentSession, coding_composition_plan=startup.composition),
+        session_type=AgentSession, composition_argument="coding_composition_plan",
     )
 
     result = initial_catalog.construct_startup(
@@ -511,7 +507,6 @@ def _create_agent_session(
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),
         runtime_builder=_create_agent_session_runtime,
-        multiagent=multiagent,
         blocked_image_placeholder="Image reading is disabled.",
         read_failure_custodian=coding_capability_plugin_failure_custodian,
     )
@@ -547,33 +542,23 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
-    # Retain the admitted Product options apart from the Writer and selection
-    # inputs that are consumed by this handoff.
-    options = dict(locals())
-    for name in (
-        "attempt_id", "require_current_admission", "product_owner_selection", "worker_candidates",
-        "resume_plugin_parents", "resume_worker_parent", "resume_effect_owner_ids",
-        "session_manager", "composition_set",
-    ):
-        del options[name]
-
     return await _CodingResumeBootstrapAdmission.construct_candidate(
         session_manager, attempt_id=attempt_id,
         resolve_composition=partial(_PACKAGE_STARTUP.canonical_plan, composition_set),
         current_admission=require_current_admission,
-        admit_factory=partial(
-            CodingFencedProductApplicationSelection.bind_resume_factory,
-            session_manager, selection=product_owner_selection,
-            worker_candidates=worker_candidates, worker_plugin_id=worker_candidate_plugin_id,
-            read_settings=lambda: None if services is None else services.settings_manager,
-            windows_candidate=lambda: sys.platform == "win32",
-        ),
+        bind_factory=CodingFencedProductApplicationSelection.bind_resume_factory,
+        product_selection=product_owner_selection, worker_candidates=worker_candidates,
+        worker_plugin_id=worker_candidate_plugin_id,
+        read_settings=lambda: None if services is None else services.settings_manager,
+        windows_candidate=lambda: sys.platform == "win32",
         build=_create_agent_session,
-        startup_options=options,
         cleanup_error=CodingResumeContinuationCleanupFailure,
-        plugin_parents=resume_plugin_parents,
-        worker_parent=resume_worker_parent,
+        plugin_parents=resume_plugin_parents, worker_parent=resume_worker_parent,
         effect_owner_ids=resume_effect_owner_ids,
+        services=services, model=model, thinking_level=thinking_level, stream_fn=stream_fn,
+        tools=tools, output_capture_factory=output_capture_factory, no_tools=no_tools,
+        agent_factory=agent_factory, allowed_tool_names=allowed_tool_names,
+        approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
     )
 
 

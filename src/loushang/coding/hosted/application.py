@@ -211,6 +211,11 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
     _cleanup_error = "coding_foreground_cleanup_incomplete"
     _lease_owner_type = _LeasedCodingHostedBinding
     _select_workspace_catalog = staticmethod(_MANAGED_CATALOG.workspace_catalog)
+    _require_managed_selection = staticmethod(_require_managed_selection)
+    _method_type = CodingHostedMethodV1
+    _publish_session = staticmethod(CodingHostedSessionV1)
+    _load_scoped_work = staticmethod(_load_scoped_work)
+    _load_execution = staticmethod(_load_execution_publisher)
 
     _execution_claimed = staticmethod(_coding_execution_claimed)
 
@@ -230,14 +235,11 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
         super().__init__(
             runtime=runtime, sessions=sessions, profile_id=profile_id,
             operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
-            managed_selection=managed_selection,
-            require_managed_selection=_require_managed_selection,
-            execution=execution, method=method, method_type=CodingHostedMethodV1,
-            goal=goal, publish_session=CodingHostedSessionV1,
-            load_scoped_work=_load_scoped_work,
-            load_execution=_load_execution_publisher,
-            managed_resolver_type=CodingAppHostHostedSessionResolverV1,
+            managed_selection=managed_selection, execution=execution, method=method, goal=goal,
         )
+
+
+CodingAppHostHostedSessionResolverV1._managed_resolver_type = CodingAppHostHostedSessionResolverV1
 
 
 _FOREGROUND_BINDING: _ForegroundApplicationBinding[CodingForegroundHostedApplicationRequestV1] = _ForegroundApplicationBinding(

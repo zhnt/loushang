@@ -106,9 +106,7 @@ class CodingFencedProductReadOnlyPreviewOwner(
         """Compile installed data under Product policy without live activation."""
 
         return preview_fenced_product_resources(
-            self.epoch_runtime,
-            self.policy,
-            self.selected_manifests,
+            self,
             workspace=workspace,
             workspace_scope=_workspace_scope_id,
             product_label="Coding",

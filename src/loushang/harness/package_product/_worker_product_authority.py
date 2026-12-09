@@ -2604,6 +2604,11 @@ class _CodingPosixWorkerReceiptCustody(
     _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
     _native_error = CodingWorkerNativeClosureReadError
 
+    _preparation: ClassVar[_PosixWorkerPreparationBindings]
+
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        return self._preparation
+
     _receipt_factory_label = "Coding Worker"
     _receipt_opt_in_journal_type = staticmethod(lambda: CodingWorkerOptInJournal)
     _opt_in: CodingWorkerOptInJournal
@@ -2617,6 +2622,11 @@ class _CodingWindowsWorkerReceiptCustody(
     _CodingWorkerReceiptCustody,
 ):
     """Issue and recheck receipts using the original Windows backend and journals."""
+
+    _preparation: ClassVar[_WindowsWorkerPreparationBindings]
+
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        return self._preparation
 
     _receipt_factory_label = "Windows Worker"
     _native_error = CodingWindowsWorkerInstalledBackendError

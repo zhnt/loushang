@@ -77,6 +77,7 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient[Cod
             correlation_id=correlation_id,
             composition_set_id=composition_set_id,
             project=project_coding_plugin_support_status,
+            require_scope=self._require_read_scope,
         )
 
     @staticmethod

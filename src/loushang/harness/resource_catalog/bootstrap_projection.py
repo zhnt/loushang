@@ -150,10 +150,17 @@ class _PreviewResourceLoader(Protocol):
     def prepare_catalog_input_receipt(self, workspace: Path, /) -> ResourceCatalogInputReceipt: ...
 
 
+class _FencedResourcePreviewOwner(Protocol):
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+    @property
+    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
+
+
 def preview_fenced_product_resources(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    policy: PackageProductLocalWheelPolicy,
-    manifests: _LocalWheelSelectedManifestReader,
+    owner: _FencedResourcePreviewOwner,
     *,
     workspace: Path,
     workspace_scope: Callable[[Path], str],
@@ -177,6 +184,7 @@ def preview_fenced_product_resources(
         FencedSelectedResourceInputs,
     )
 
+    epoch, policy, manifests = owner.epoch_runtime, owner.policy, owner.selected_manifests
     epoch.assert_current()
     if (
         not isinstance(workspace, Path)

@@ -192,7 +192,10 @@ if TYPE_CHECKING:
         InstalledPythonDistributionEvidenceResolver,
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
-    from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
+    from loushang.harness.session._worker_provider import (
+        WorkerSessionInputPreparation,
+        _PendingWorkerSessionInputs,
+    )
     from loushang.harness.session.bootstrap_construction import (
         CatalogPreparedSessionPlugins,
         PreparedAgentSessionOptions,
@@ -929,7 +932,7 @@ class _WorkerSessionComposition:
 class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     """Bind one Product's Worker admission to the existing Session preparation."""
 
-    composition: _WorkerSessionComposition
+    session_inputs: WorkerSessionInputPreparation
     transcript_type: type[ProductTranscriptSession]
     ordinary_type: type[_PreparedBaseSession]
     posix: _PendingWorkerSessionInputs[Any, Any, Any, Any]
@@ -941,6 +944,10 @@ class OrdinaryWorkerSessionPreparation(Generic[_WorkerBindingT]):
     eligibility_duration: int
     admission_duration: int
     binding_type: Callable[..., _WorkerBindingT]
+
+    @property
+    def composition(self) -> _WorkerSessionComposition:
+        return self.session_inputs.worker_composition
 
     def prepare(
         self,

@@ -318,7 +318,6 @@ class SelectedWorkerOperatorQuery(Generic[_TranscriptT, _PayloadT, _NativeT]):
 def bind_coding_worker_operator_query(
     *,
     ordinary: OrdinaryWorkerSessionPreparation[Any],
-    session_inputs: WorkerSessionInputPreparation,
     consumer_type: type[_WorkerSymbolFacetConsumer],
 ) -> SelectedWorkerOperatorQuery[ProductTranscriptSession[Any, Any], Any, Any]:
     """Use the ordinary Session's exact POSIX receipt owner for detached queries."""
@@ -326,6 +325,6 @@ def bind_coding_worker_operator_query(
     return SelectedWorkerOperatorQuery(
         transcript_type=ordinary.transcript_type,
         open_receipt_owner=lambda **inputs: receipt_owner_type._open_product_selected(**inputs),
-        session_inputs=session_inputs,
+        session_inputs=ordinary.session_inputs,
         consumer_type=consumer_type,
     )

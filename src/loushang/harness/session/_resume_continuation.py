@@ -1212,6 +1212,27 @@ class _ResumeBootstrapWriter(Protocol[IntentCo]):
     def is_persisted(self) -> bool: ...
 
 
+_BootstrapWriterContra = TypeVar("_BootstrapWriterContra", contravariant=True)
+_BootstrapWriterT = TypeVar("_BootstrapWriterT", bound=_ResumeBootstrapWriter[Any])
+_BootstrapSelectionT = TypeVar("_BootstrapSelectionT")
+_BootstrapSelectionContra = TypeVar("_BootstrapSelectionContra", contravariant=True)
+_BootstrapSettingsT = TypeVar("_BootstrapSettingsT")
+_BootstrapSettingsContra = TypeVar("_BootstrapSettingsContra", contravariant=True)
+
+
+class _ResumeFactoryBinder(Protocol[_BootstrapWriterContra, _BootstrapSelectionContra, _BootstrapSettingsContra]):
+    def __call__(
+        self,
+        manager: _BootstrapWriterContra, /, *,
+        selection: _BootstrapSelectionContra | None,
+        worker_candidates: bool,
+        worker_plugin_id: str | None,
+        require_selected_plugin: bool,
+        read_settings: Callable[[], _BootstrapSettingsContra | None],
+        windows_candidate: Callable[[], bool],
+    ) -> Callable[[], PackageProductRuntimeFactoryPort | None]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginParentsT]):
     """Bind the original Writer and composition through an undelivered bootstrap."""
@@ -1277,21 +1298,30 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
     @classmethod
     async def construct_candidate(
         cls,
-        manager: _ResumeBootstrapWriter[IntentT],
+        manager: _BootstrapWriterT,
         *,
         attempt_id: str,
         resolve_composition: Callable[[], _ResumeCompositionT],
         current_admission: Callable[[IntentT], None],
-        admit_factory: Callable[..., Callable[[], PackageProductRuntimeFactoryPort | None]],
+        bind_factory: _ResumeFactoryBinder[_BootstrapWriterT, _BootstrapSelectionT, _BootstrapSettingsT],
+        product_selection: _BootstrapSelectionT | None,
+        worker_candidates: bool,
+        worker_plugin_id: str | None,
+        read_settings: Callable[[], _BootstrapSettingsT | None],
+        windows_candidate: Callable[[], bool],
         build: Callable[..., _SessionT],
-        startup_options: Mapping[str, object],
         cleanup_error: type[ResumeContinuationCleanupFailure],
         plugin_parents: _PluginParentsT | None,
         worker_parent: ResumeEffectParentContextV1 | None,
         effect_owner_ids: frozenset[str] | None,
+        **startup_options: object,
     ) -> _SessionT:
-        """Bind Resume selection, Writer admission and the undelivered Session."""
-        acquire_factory = admit_factory(require_selected_plugin=worker_parent is not None)
+        """Own the Package selection, Writer admission and undelivered Session."""
+        acquire_factory = bind_factory(
+            manager, selection=product_selection, worker_candidates=worker_candidates,
+            worker_plugin_id=worker_plugin_id, require_selected_plugin=worker_parent is not None,
+            read_settings=read_settings, windows_candidate=windows_candidate,
+        )
         composition = resolve_composition()
         admission = cls(
             manager, attempt_id, composition, current_admission,
@@ -1306,6 +1336,7 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT, _PluginPare
             admission.require(manager, composition)
             candidate = build_session_with_factory(build, manager, factory, {
                 **startup_options,
+                "worker_candidate_plugin_id": worker_plugin_id,
                 "composition_set": admission.composition,
                 "composition_set_explicit": True,
                 "_resume_bootstrap_admission": admission,

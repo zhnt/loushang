@@ -367,7 +367,7 @@ class _NativeWorkerCandidateActions(Generic[_ProductT]):
 def bind_coding_posix_candidate_actions(
     operator: NativeWorkerCandidateOperator,
     *,
-    query: _WorkerQuery[PosixLocalWheelProductSessionOwner],
+    load_query: Callable[[], _WorkerQuery[PosixLocalWheelProductSessionOwner]],
 ) -> _NativeWorkerCandidateActions[PosixLocalWheelProductSessionOwner]:
     """Use one operator for offline recovery, native release and read-only status."""
     from loushang.harness.package_product import _worker_product_authority
@@ -401,7 +401,7 @@ def bind_coding_posix_candidate_actions(
             custody=_PRODUCT_NATIVE_RELEASE,
             open_approval=CodingWorkerNativeApprovalJournal, label=operator.label,
         ),
-        query=query,
+        load_query=load_query,
     )
     return _NativeWorkerCandidateActions(
         PosixLocalWheelProductSessionOwner, execute, open_coding_product_worker_status_reader,
@@ -561,28 +561,31 @@ class NativeWorkerCandidateOperator:
             add_posix_worker_recovery_commands(actions)
         return parser
 
-    def run_coding(
-        self,
-        argv: Sequence[str] | None, *,
+    def bind_coding_command(
+        self, *,
         resolve_layout: Callable[[Path], CodingPluginLifecycleStateLayout],
         product_bootstrap: FreshProductBootstrap[CodingPluginLifecycleStateLayout, Any, Any],
-        actions: _NativeWorkerCandidateActions[_ProductT],
-    ) -> int:
-        """Bind the published Linux or Windows command to its native Product."""
+        read_actions: Callable[[], _NativeWorkerCandidateActions[_ProductT]],
+    ) -> Callable[[Sequence[str] | None], int]:
+        """Bind an installed entry point to the native operator and its original owners."""
         windows = self.native_platform == "windows-amd64"
-        return self.run(
-            argv,
-            program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
-            workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
-            product_bootstrap=product_bootstrap, actions=actions,
-            platform_unavailable=(
-                "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
-            ),
-            product_unavailable=(
-                "Windows Worker candidate Product is unavailable" if windows
-                else "Coding Worker native Product owner is unsupported"
-            ),
-        )
+
+        def main(argv: Sequence[str] | None = None) -> int:
+            return self.run(
+                argv,
+                program="loushang-worker-windows-candidate" if windows else "loushang-worker-native",
+                workspace_help="fenced Coding workspace", resolve_layout=resolve_layout,
+                product_bootstrap=product_bootstrap, actions=read_actions(),
+                platform_unavailable=(
+                    "windows_worker_candidate_platform_closed" if windows else "platform_unsupported"
+                ),
+                product_unavailable=(
+                    "Windows Worker candidate Product is unavailable" if windows
+                    else "Coding Worker native Product owner is unsupported"
+                ),
+            )
+
+        return main
 
     def run(
         self,
@@ -662,7 +665,7 @@ class NativeWorkerCandidateOperator:
         opt_in_owner: Callable[[_ProductT], _OptInAuthority],
         recover: Callable[[_ProductT, Namespace], dict[str, object] | None],
         release: Callable[[_ProductT, Namespace], dict[str, object]],
-        query: _WorkerQuery[_ProductT] | None = None,
+        load_query: Callable[[], _WorkerQuery[_ProductT]] | None = None,
     ) -> Callable[[_ProductT, Namespace], dict[str, object]]:
         """Dispatch candidate, Session query, recovery and release under the Product lease."""
 
@@ -672,8 +675,8 @@ class NativeWorkerCandidateOperator:
             )
             if result is not None:
                 return result
-            if query is not None and args.action == "query":
-                answer = asyncio.run(query(
+            if load_query is not None and args.action == "query":
+                answer = asyncio.run(load_query()(
                     product=product,
                     workspace=product.workspace,
                     plugin_id=args.plugin_id,

@@ -754,6 +754,7 @@ class _HostedLivePresentation(
     _user_choice_type: type[HostedUserChoiceRuntime]
     _execution_claimed_message: str
     _prompt_execution_type: type[_HostedPromptExecutionWork]
+    _goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]]
 
     def __init__(
         self,
@@ -761,10 +762,9 @@ class _HostedLivePresentation(
         identity: SessionIdentityV1,
         approval: InteractiveApprovalResolver,
         *,
-        goal_attachment: Callable[..., _HostedGoalAttachment[Any, _LiveSessionT]],
-        workspace: Path | None,
-        user_choice_enabled: bool,
-        resource_access: HostedResourceAccess | None,
+        workspace: Path | None = None,
+        resource_access: HostedResourceAccess | None = None,
+        user_choice_enabled: bool = False,
     ) -> None:
         self._resource_access = resource_access
         self._session = session
@@ -780,7 +780,7 @@ class _HostedLivePresentation(
             messages=self._title_messages,
         )
         self._execution_idle_for_goal: Callable[[], bool] | None = None
-        self._goal = goal_attachment(
+        self._goal = type(self)._goal_attachment(
             session, identity,
             workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
             closing=lambda: self._close_task is not None,

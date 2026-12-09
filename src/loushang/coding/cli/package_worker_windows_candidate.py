@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 from loushang.coding.package.product_runtime import (
     _FRESH_BOOTSTRAP,
 )
@@ -24,16 +22,13 @@ class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
 _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator.coding_windows(WindowsWorkerCandidateCommandError)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    return _CANDIDATE_OPERATOR.run_coding(
-        argv,
-        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        product_bootstrap=_FRESH_BOOTSTRAP,
-        actions=_ACTIONS,
-    )
-
-
 _ACTIONS = bind_coding_windows_candidate_actions(_CANDIDATE_OPERATOR)
+
+main = _CANDIDATE_OPERATOR.bind_coding_command(
+    resolve_layout=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
+    product_bootstrap=_FRESH_BOOTSTRAP,
+    read_actions=lambda: _ACTIONS,
+)
 
 
 if __name__ == "__main__":

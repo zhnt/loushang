@@ -69,7 +69,6 @@ from loushang.coding.diagnostics.profile import (
 )
 from loushang.coding.domain import (
     CodingDomainApp,
-    CodingDomainRequest,
 )
 from loushang.coding.package.product_cli import (
     CODING_FENCED_CLI_ROUTES,
@@ -104,12 +103,8 @@ from loushang.harness.approval import (
 )
 from loushang.harness.cli import (
     AgentCliApplicationBinding,
-    AgentCliApplicationState,
     AgentCliHostRunners,
     AgentCliStatePreparationPorts,
-    CliPhaseResult,
-    CliSessionContext,
-    PreparedAgentCliHostInput,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -134,16 +129,14 @@ from loushang.harness.cli.agent_args import (
 )
 from loushang.harness.cli.agent_host import (
     bind_agent_cli_operation_host,
-    prepare_agent_cli_session_input,
+    prepare_method_cli_session_input,
 )
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
     bind_cli_argument_preflight,
     build_agent_cli_runtime,
-    cli_options_match_defaults,
     run_agent_cli_continuity_bootstrap,
     run_agent_cli_entry,
-    run_plugin_current_preview,
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
@@ -156,6 +149,7 @@ from loushang.harness.cli.session_resolution import (
 )
 from loushang.harness.host.product_host import ProductHostLifecycle
 from loushang.harness.host.rpc import run_rpc_host
+from loushang.harness.host.rpc.runtime import run_product_rpc_host
 from loushang.harness.policy_engine import PolicyEngine
 from loushang.harness.session._coding_continuity_lifetime import (
     shutdown_coding_continuity,
@@ -185,7 +179,6 @@ from loushang.method import (
     MethodCompiler,
     MethodContext,
     MethodLoader,
-    resolve_method_policy,
 )
 
 
@@ -197,23 +190,16 @@ def build_default_services(project_root: Path) -> BootstrapServices:
     )
 
 
-async def _run_coding_rpc_host(
-    *,
-    runtime: object,
-    stdin: TextIO,
-    stdout: TextIO,
-    stderr: TextIO,
-    render_tool_events: bool = False,
-) -> int:
+def _open_plugin_rpc_scope():
     from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
-    from loushang.harness.host.rpc.runtime import run_product_rpc_host
 
-    return await run_product_rpc_host(
-        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
-        render_tool_events=render_tool_events,
-        scope=CodingPluginRpcSessionScope(),
-        enable_package_repair=os.name == "posix",
-    )
+    return CodingPluginRpcSessionScope()
+
+
+_run_coding_rpc_host = partial(
+    run_product_rpc_host, open_scope=_open_plugin_rpc_scope,
+    package_repair_enabled=lambda: os.name == "posix",
+)
 
 
 def build_builtin_tool_registry(
@@ -404,19 +390,13 @@ async def run_cli(
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError, product_id=CODING_PRODUCT_ID,
             discover=discover_coding_local_plugins,
-            options_match=lambda parsed, fields: cli_options_match_defaults(
-                parsed, parse_args([]), "cwd", *fields,
-            ),
-            explanation_error=CodingPluginOperationExplanationError,
+            parse_defaults=lambda: parse_args([]),
             repair=CODING_WORKSPACE_PLUGIN_MANAGEMENT.repair_desired,
-            preview=partial(
-                run_plugin_current_preview,
-                product_id=CODING_PRODUCT_ID,
-                choose_composition=resolve_cli_composition_choice,
-                describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
-                coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-                settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
-            ),
+            explanation_error=CodingPluginOperationExplanationError,
+            preview_error=CodingCurrentPreviewError,
+            choose_composition=resolve_cli_composition_choice,
+            describe_composition=lambda selected: resolve_coding_composition_set(selected).requested_preview(),
+            settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
         ),
         root_commands=root_commands, build_launch=build_launch,
     )
@@ -461,48 +441,22 @@ _run_coding_pre_runtime_operation = partial(
 )
 
 
-def _prepare_coding_host_input(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> CliPhaseResult[PreparedAgentCliHostInput]:
-    args = context.args
-    bootstrap = context.bootstrap
-    domain_app = CodingDomainApp(
-        cwd=bootstrap.project_root,
-        method_loader=_coding_method_loader(),
-    )
-    return prepare_agent_cli_session_input(
-        context,
-        prepare_turns=lambda user_input: domain_app.prepare_turns(
-            CodingDomainRequest(
-                user_input=user_input,
-                cwd=bootstrap.project_root,
-                method_policy=resolve_method_policy(
-                    explicit_method=args.method,
-                    disabled=args.no_method,
-                    settings_manager=context.state.settings_manager,
-                ),
-            )
-        ),
-        project_plan_turns=lambda turns, images, follow_up_messages: (
-            project_prepared_session_work_turns(
-                turns, images=images, follow_up_messages=follow_up_messages,
-            )
-        ),
-        format_error=_format_cli_error,
-        format_preparation_error=_format_method_cli_error,
-    )
-
-
 def _format_method_cli_error(error: BaseException) -> str:
     message = _format_cli_error(error)
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
     return message
+
+
+_prepare_coding_host_input = partial(
+    prepare_method_cli_session_input,
+    build_domain=lambda cwd: CodingDomainApp(cwd=cwd, method_loader=_coding_method_loader()),
+    project_plan_turns=lambda turns, images, follow_up_messages: project_prepared_session_work_turns(
+        turns, images=images, follow_up_messages=follow_up_messages,
+    ),
+    format_error=_format_cli_error,
+    format_preparation_error=_format_method_cli_error,
+)
 
 
 def _coding_method_loader() -> MethodLoader:

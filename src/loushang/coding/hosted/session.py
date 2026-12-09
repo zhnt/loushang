@@ -40,9 +40,7 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.approval import (
-    InteractiveApprovalResolver,
-)
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
@@ -70,6 +68,8 @@ class CodingRealHostedSessionV1(
     _execution_claimed_message = "Coding Session already has an execution owner"
     _prompt_execution_type = CodingExecutionWorkV1
 
+    _goal_attachment = HostedSessionGoal
+
     def __init__(
         self,
         session: AgentSession,
@@ -81,7 +81,7 @@ class CodingRealHostedSessionV1(
         user_choice_enabled: bool = False,
     ) -> None:
         super().__init__(
-            session, identity, approval, goal_attachment=HostedSessionGoal,
+            session, identity, approval,
             workspace=workspace, user_choice_enabled=user_choice_enabled,
             resource_access=resource_access,
         )

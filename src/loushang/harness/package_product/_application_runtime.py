@@ -655,7 +655,7 @@ class _FencedProductOperationExplanationQuery(Generic[_SourceLayoutT]):
                 correlation_id=request.correlation_id,
                 partial_handoff_from=self._bind_owner(self.layout, None),
             )
-        return replace(explanation, repair_command=self._repair_command(explanation.to_dict()))
+            return replace(explanation, repair_command=self._repair_command(explanation.to_dict()))
 
 
 

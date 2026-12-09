@@ -167,15 +167,13 @@ PACKAGE_FACADES = {
         ),
         postponed_annotations=True,
     ),
-    'product_worker_cleanup_evidence': SdkModuleFacade.with_compatibility_imports(
+    'product_worker_cleanup_evidence': SdkModuleFacade.from_owner(
         'Product-owned Linux cleanup evidence for a C5 Worker attempt.',
-        (
-            (_PACKAGE_PRODUCT + '_linux_worker_recovery', (
-                'CodingPosixWorkerCleanupEvidenceAuthority',
-            ), (
-                ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
-                ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
-            )),
+        _PACKAGE_PRODUCT + '_linux_worker_recovery',
+        ('CodingPosixWorkerCleanupEvidenceAuthority',),
+        compatibility_names=(
+            ('_POSIX_CLEANUP_AUTHORITY_ID', '_AUTHORITY_ID'),
+            ('_POSIX_CLEANUP_AUTHORITY_FINGERPRINT', '_AUTHORITY_FINGERPRINT'),
         ),
         postponed_annotations=True,
     ),
@@ -351,18 +349,10 @@ PACKAGE_FACADES = {
             ), ()),
         ),
     ),
-    'product_worker_history_read_v2': SdkModuleFacade(
+    'product_worker_history_read_v2': SdkModuleFacade.from_owner(
         'Compatibility exports for the shared Worker history owner.',
+        _WORKER_HISTORY + '_read_v2',
         (
-            (_WORKER_HISTORY + '_read_v2', (
-                'CodingWorkerV2ReadError',
-                'CodingWorkerV2Replay',
-                'CodingWorkerV2RetainedHistory',
-                'read_coding_worker_v2_retained_history',
-                'verify_coding_worker_v2_precommit_history',
-            )),
-        ),
-        exports=(
             'CodingWorkerV2ReadError',
             'CodingWorkerV2Replay',
             'CodingWorkerV2RetainedHistory',
@@ -370,13 +360,13 @@ PACKAGE_FACADES = {
             'verify_coding_worker_v2_precommit_history',
         ),
     ),
-    'product_worker_history_retirement_preview': SdkModuleFacade.with_compatibility_imports(
+    'product_worker_history_retirement_preview': SdkModuleFacade.from_owner(
         'Compatibility exports for the shared Worker history owner.',
+        _WORKER_HISTORY + '_preview',
         (
-            (_WORKER_HISTORY + '_preview', (
-                'CodingWorkerRetirementPreviewError', 'CodingWorkerStreamRetirementPreviewV2',
-                'preview_first_coding_worker_stream_retirement_v2',
-            ), ()),
+            'CodingWorkerRetirementPreviewError',
+            'CodingWorkerStreamRetirementPreviewV2',
+            'preview_first_coding_worker_stream_retirement_v2',
         ),
     ),
     'product_worker_no_effect_archive_v2': SdkModuleFacade.with_compatibility_imports(
@@ -465,11 +455,10 @@ PACKAGE_FACADES = {
         _PACKAGE_PRODUCT + '_coding_windows_worker_retirement',
         ('CodingWindowsWorkerCrashStageReviewV1',),
     ),
-    'product_worker_windows_opt_in_journal': SdkModuleFacade(
+    'product_worker_windows_opt_in_journal': SdkModuleFacade.from_owner(
         'Compatibility names for the shared Worker journal.\n\nNative Windows custody for inert Coding Worker opt-in decisions.\n',
-        (
-            (_WORKER_HISTORY + '_windows_record_journals', ('CodingWindowsWorkerOptInJournal',)),
-        ),
+        _WORKER_HISTORY + '_windows_record_journals',
+        ('CodingWindowsWorkerOptInJournal',),
     ),
     'product_worker_windows_opt_in_owner': SdkModuleFacade.from_owner(
         'Compatibility export for the shared Windows Worker opt-in owner.',
@@ -485,13 +474,10 @@ PACKAGE_FACADES = {
             (_WORKER_HISTORY + '_receipts', (), ('CodingWorkerReceiptRecordV1',)),
         ),
     ),
-    'product_worker_windows_receipt_journal': SdkModuleFacade(
+    'product_worker_windows_receipt_journal': SdkModuleFacade.from_owner(
         'Compatibility names for the shared Worker journal.\n\nWindows-private append-only custody for Product Worker receipts.\n',
-        (
-            (_WORKER_HISTORY + '_windows_record_journals', (
-                'CodingWindowsWorkerReceiptJournal',
-            )),
-        ),
+        _WORKER_HISTORY + '_windows_record_journals',
+        ('CodingWindowsWorkerReceiptJournal',),
     ),
     'external_dependency_wheel': SdkModuleFacade.from_owner(
         'Compatibility imports for the dependency Wheel Source contracts.',
