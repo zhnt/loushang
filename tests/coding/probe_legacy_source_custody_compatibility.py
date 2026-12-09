@@ -277,17 +277,20 @@ def test_installed_wheel(plugin_id):
         if plugin_id == "coding.base"
         else wheel.build_coding_capability_product_wheel(plugin_id)
     )
-    observed = {"bytes": len(body), "sha256": sha256(body).hexdigest()}
     expected = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
-    assert observed == expected[plugin_id]
+    if plugin_id == "coding.base":
+        assert {"bytes": len(body), "sha256": sha256(body).hexdigest()} == expected[plugin_id]
+    else:
+        assert body == b64decode(expected["retained_provider_wheels"][plugin_id])
 
 
-def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
+@pytest.mark.parametrize("variant", ("original_provider_wheels", "retained_provider_wheels"))
+def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch, variant):
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     saved = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
     retained = {
         plugin_id: b64decode(body)
-        for plugin_id, body in saved["retained_provider_wheels"].items()
+        for plugin_id, body in saved[variant].items()
     }
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
