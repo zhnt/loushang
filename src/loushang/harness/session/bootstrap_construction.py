@@ -3332,6 +3332,9 @@ class SessionStartupCustody(
                     package_product_lifecycle_mode=lifecycle_mode,
                     capability_runtime=capability_runtime,
                     side_question_binding=side_question_binding,
+                    approval_resolver=authority.approval_resolver,
+                    tool_policy_evaluator=authority.policy_evaluator,
+                    delegated_execution_profile=authority.delegated_execution_profile,
                     _catalog_plugin_inputs=CatalogPreparedSessionPlugins(
                         primary=self.base_assembly, capabilities=capability, legacy=legacy,
                         base=base, worker=worker, worker_tool=worker_tool, external=self.external,
@@ -3598,6 +3601,8 @@ class SessionStartupCustody(
             workspace_leases=open_workspace_lease_port(cwd=manager.get_cwd(), exec_service=self.services.exec_service),
             runtime_builder=partial(
                 runtime_builder, composition_set=startup.composition,
+                stream_fn=startup.agent_inputs["stream_fn"],
+                agent_factory=startup.agent_inputs["agent_factory"],
                 tool_policy_evaluator=startup.authority.policy_evaluator,
             ),
         )

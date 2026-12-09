@@ -512,8 +512,6 @@ def _create_agent_session(
         session_type=partial(
             AgentSession, session_manager=session_manager, session_start_event=session_start_event,
             output_capture_factory=output_capture_factory,
-            approval_resolver=approval_resolver, tool_policy_evaluator=tool_policy_evaluator,
-            delegated_execution_profile=delegated_execution_profile,
             coding_composition_plan=startup.composition,
         ),
     )
@@ -537,9 +535,7 @@ def _create_agent_session(
             duplicate_owner="Coding LSP already has an owner",
             invalid_declaration="deferred slot does not declare Coding LSP",
         ),
-        runtime_builder=partial(
-            _create_agent_session_runtime, stream_fn=stream_fn, agent_factory=agent_factory,
-        ),
+        runtime_builder=_create_agent_session_runtime,
         load_subagents=load_subagent_bindings,
         blocked_image_placeholder="Image reading is disabled.",
         read_failure_custodian=coding_capability_plugin_failure_custodian,
