@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from ..local_application import _ManagedApplicationLaunch
     from ._canonical_transcript_identity import CanonicalTranscriptScope
     from ._foreground_application import _LoadableForegroundWorkspaceCatalog
-    from ._foreground_launch import _ForegroundLaunch
+    from ._foreground_launch import _ScopedForegroundLaunch
 
 ForegroundT = TypeVar("ForegroundT", bound=_ForegroundApplicationInput)
 _ContinuityRequestT = TypeVar("_ContinuityRequestT")
@@ -132,8 +132,7 @@ class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _Cont
         ))
 
     def scoped(
-        self, launch: _ForegroundLaunch, *,
-        read_scopes: Callable[[], tuple[_LaunchScopeT, ...]],
+        self, launch: _ScopedForegroundLaunch[_LaunchScopeT], *,
         session_discovery: bool, owned_transcripts: bool,
         native_writer: bool,
         catalog: _ForegroundTranscriptCatalogFactory[_LaunchScopeT, _LaunchCatalogT],
@@ -152,7 +151,7 @@ class _InstalledContinuityLaunch(Generic[ForegroundT, _ContinuityRequestT, _Cont
             if owned and session["package_product_runtime_factory_for_session"] is None
             else catalog
         )
-        sessions = make_catalog(read_scopes(), owned_transcripts=owned)
+        sessions = make_catalog(launch.scopes, owned_transcripts=owned)
         root, application_id = launch.application_root, launch.application_id
         return self.from_foreground(
             application_root=root, application_id=application_id,

@@ -51,6 +51,7 @@ from .managed.paths import (
 
 if TYPE_CHECKING:
     from .integrations._canonical_transcript_identity import CanonicalTranscriptScope
+    from .integrations._foreground_launch import _ScopedForegroundLaunch
     from .managed.bootstrap import (
         ManagedChildApplicationPreparation,
         ManagedChildBootstrapV1,
@@ -191,26 +192,9 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
-class _ExplicitLocalApplicationLaunch(Protocol):
-    @property
-    def application_id(self) -> str: ...
-    @property
-    def workspace(self) -> Path: ...
-    @property
-    def application_root(self) -> Path: ...
-    @property
-    def cwd_sessions(self) -> Path: ...
-    @property
-    def home_sessions(self) -> Path: ...
-    @property
-    def scopes(self) -> tuple[CanonicalTranscriptScope, ...]: ...
-
-    def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
-
-
 class _ExplicitLocalLaunch(_LocalLaunchFacts, Protocol):
     @property
-    def application(self) -> _ExplicitLocalApplicationLaunch: ...
+    def application(self) -> _ScopedForegroundLaunch[CanonicalTranscriptScope]: ...
 
 
 def _explicit_local_scopes(launch: _ExplicitLocalLaunch) -> tuple[LocalRecordScopeV1, ...]:
@@ -355,7 +339,7 @@ def _validate_local_launch(
 
 def _validate_explicit_local_launch(
     launch: _ExplicitLocalLaunch, *,
-    application_type: type[_ExplicitLocalApplicationLaunch], product_id: str,
+    application_type: type[_ScopedForegroundLaunch[CanonicalTranscriptScope]], product_id: str,
 ) -> None:
     """Admit the private listener against the exact foreground application."""
     if type(launch.session_discovery) is not bool:
@@ -554,11 +538,12 @@ class _LocalApplicationStartup(_LocalStartup):
     def _prepare_session_roots(self) -> None:
         if self._managed_launch is None:
             from .integrations._foreground_launch import (
-                prepare_foreground_session_roots,
+                prepare_scoped_foreground_session_roots,
             )
 
-            application = cast(_ExplicitLocalLaunch, self._launch).application
-            prepare_foreground_session_roots(scope.session_dir for scope in application.scopes)
+            prepare_scoped_foreground_session_roots(
+                cast(_ExplicitLocalLaunch, self._launch).application,
+            )
 
     @property
     def cleanup_pending(self) -> bool:

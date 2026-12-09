@@ -84,6 +84,14 @@ class _ForegroundLaunch(Protocol):
     def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
 
 
+_ScopeCo = TypeVar("_ScopeCo", bound="CanonicalTranscriptScope", covariant=True)
+
+
+class _ScopedForegroundLaunch(_ForegroundLaunch, Protocol[_ScopeCo]):
+    @property
+    def scopes(self) -> tuple[_ScopeCo, ...]: ...
+
+
 _LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
 _CommandT = TypeVar("_CommandT")
 _BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
@@ -403,6 +411,12 @@ def describe_foreground_launch(
             for scope in read_scopes()
         ],
     }
+
+
+def prepare_scoped_foreground_session_roots(
+    launch: _ScopedForegroundLaunch[CanonicalTranscriptScope],
+) -> None:
+    prepare_foreground_session_roots(scope.session_dir for scope in launch.scopes)
 
 
 def prepare_foreground_session_roots(roots: Iterable[Path]) -> None:

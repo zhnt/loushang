@@ -70,7 +70,7 @@ def create_coding_hosted_attempt(
 ) -> CodingHostedContinuityAttemptV1:
     """Bind real Coding/G13 once; test seams never enter command-line input."""
     return _INSTALLED_CONTINUITY.scoped(
-        launch, read_scopes=lambda: launch.scopes, session_discovery=session_discovery,
+        launch, session_discovery=session_discovery,
         owned_transcripts=owned_transcripts, native_writer=sys.platform == "linux",
         catalog=CodingHostedSessionCatalogV1, detached_catalog=_NativeResumeCatalog,
         model=model, stream_fn=stream_fn, tools=tools,

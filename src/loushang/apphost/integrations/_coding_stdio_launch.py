@@ -9,7 +9,7 @@ from loushang.apphost.integrations._coding_hosted_identity import CodingHostedSc
 from loushang.apphost.integrations._foreground_launch import (
     _validate_application_launch_roots,
     describe_foreground_launch,
-    prepare_foreground_session_roots,
+    prepare_scoped_foreground_session_roots,
 )
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -57,7 +57,7 @@ def prepare_coding_hosted_session_roots(launch: CodingHostedLaunchV1) -> None:
     """Prepare owned Session leaves only after an explicit startup is admitted."""
     if type(launch) is not CodingHostedLaunchV1:
         raise TypeError("invalid hosted launch")
-    prepare_foreground_session_roots(scope.session_dir for scope in launch.scopes)
+    prepare_scoped_foreground_session_roots(launch)
 
 
 _seen: set[int] = set()
