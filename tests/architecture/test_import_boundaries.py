@@ -1649,8 +1649,18 @@ def test_cli_product_host_operations_are_shared_and_product_neutral() -> None:
         "run_agent_cli_entry" in coding_source
         and "run_agent_cli_application" in application_source
     )
+    application_binding_factory = any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "standard"
+        and isinstance(
+            origin := node.value.value if isinstance(node.value, ast.Subscript) else node.value,
+            ast.Name,
+        )
+        and origin.id == "AgentCliApplicationBinding"
+        for node in ast.walk(ast.parse(coding_source))
+    )
     assert "run_standard_cli_operations" in coding_source or (
-        "AgentCliApplicationBinding.standard(" in coding_source
+        application_binding_factory
         and "run_agent_cli_session_operations" in application_source
         and "run_standard_cli_operations" in operations_source
     )
