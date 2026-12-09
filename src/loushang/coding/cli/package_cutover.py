@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from loushang.harness.cli.package_lifecycle import (
     PackageCutoverOperations,
@@ -29,14 +29,6 @@ if TYPE_CHECKING:
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 
 
-_LegacyResourceKind = Literal["skill", "prompt", "theme"]
-_LEGACY_DATA_ROUTES: tuple[tuple[_LegacyResourceKind, str], ...] = (
-    ("skill", "Skill"),
-    ("prompt", "Prompt"),
-    ("theme", "Theme"),
-)
-
-
 def _load_cutover_operations() -> PackageCutoverOperations[
     CodingPluginLifecycleStateLayout, CodingPackagePreBCutover, SessionManager
 ]:
@@ -56,7 +48,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv, program="loushang-package-cutover", label="Coding",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         runtime_version=partial(version, "loushang"),
-        resource_kinds=_LEGACY_DATA_ROUTES,
         admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
         windows_review_kinds=frozenset({"builtin"}),
         inspect_backup=inspect_coding_package_cutover_backup,

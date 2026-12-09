@@ -222,7 +222,6 @@ def run_package_cutover_operator(
     label: str,
     resolve_layout: Callable[[Path], _CutoverLayoutT],
     runtime_version: Callable[[], str],
-    resource_kinds: tuple[tuple[str, str], ...],
     admit_windows_candidate: bool,
     windows_review_kinds: frozenset[str],
     inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
@@ -231,6 +230,13 @@ def run_package_cutover_operator(
     ],
 ) -> int:
     """Dispatch a read-only inspection or open the selected cutover owner."""
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND,
+    )
+
+    resource_kinds = tuple(
+        (kind, kind.title()) for kind in LEGACY_DATA_TRUST_CLASS_BY_RESOURCE_KIND
+    )
     parser = ArgumentParser(prog=program)
     parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
     parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
