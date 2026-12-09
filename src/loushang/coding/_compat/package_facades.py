@@ -591,22 +591,6 @@ PACKAGE_FACADES = {
         ),
         exports=('CodingWindowsWorkerStageReviewError', 'CodingWindowsWorkerStageReviewV1'),
     ),
-    'product_worker_crash_c5_settlement': SdkModuleFacade(
-        'Settle one Linux Worker C5 attempt after exact offline crash recovery.',
-        (
-            ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerCrashC5SettlementError',)),
-            (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_crash_c5',)),
-        ),
-        postponed_annotations=True,
-    ),
-    'product_worker_registered_c5_settlement': SdkModuleFacade(
-        'Settle one registered Linux Worker only after its no-effect repair closes.',
-        (
-            ('loushang.harness.package_product._linux_worker_recovery', ('CodingWorkerRegisteredC5SettlementError',)),
-            (_LINUX_WORKER_RECOVERY, ('settle_coding_product_worker_registered_c5',)),
-        ),
-        postponed_annotations=True,
-    ),
     'product_worker_registered_payload_repair': SdkModuleFacade(
         'Durable, offline payload repair for a Worker registered before effect start.\n\nThis is a separate authority from complete-stage repair: there can be no\nsettled Supervisor fingerprint when the start gate remains an intent.\n',
         (

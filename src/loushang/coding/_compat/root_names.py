@@ -138,6 +138,8 @@ _PACKAGE_ALIASES = {
     'product_worker_posix_gc_history': 'loushang.harness.package_product._linux_worker_history',
     'product_worker_history_checkpoint': 'loushang.harness.package_product._linux_worker_history',
     'product_worker_history_preflight_v2': 'loushang.harness.package_product._linux_worker_history',
+    'product_worker_crash_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
+    'product_worker_registered_c5_settlement': 'loushang.harness.package_product._linux_worker_recovery',
     'product_worker_pending_host': 'loushang.harness.session._worker_provider',
     'product_worker_windows_pending_host': 'loushang.harness.session._worker_provider',
     'product_worker_windows_crash_recovery': 'loushang.harness.package_product._coding_windows_worker_retirement',
