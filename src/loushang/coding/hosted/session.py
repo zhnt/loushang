@@ -84,7 +84,6 @@ class CodingRealHostedSessionV1(
             session, identity, approval, goal_attachment=HostedSessionGoal,
             workspace=workspace, user_choice_enabled=user_choice_enabled,
             resource_access=resource_access,
-            resource_transcript=lambda current: current._coding_session_manager,
         )
 
 

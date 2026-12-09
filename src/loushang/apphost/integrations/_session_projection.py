@@ -742,14 +742,6 @@ class _HostedResumeInputReader(Protocol):
     ) -> CodingResumeInputLookupResultV1: ...
 
 
-class _HostedResourceTranscript(Protocol):
-    @property
-    def session_dir(self) -> Path: ...
-
-    @property
-    def _hosted_workspace(self) -> WorkspaceReferencePaths | None: ...
-
-
 class _HostedLivePresentation(
     _HostedApprovalPresentation, Generic[_LiveSessionT, _SnapshotT, _LiveEventT]
 ):
@@ -773,10 +765,8 @@ class _HostedLivePresentation(
         workspace: Path | None,
         user_choice_enabled: bool,
         resource_access: HostedResourceAccess | None,
-        resource_transcript: Callable[[_LiveSessionT], _HostedResourceTranscript],
     ) -> None:
         self._resource_access = resource_access
-        self._resource_transcript = resource_transcript
         self._session = session
         self.identity = identity
         self._approval = approval
@@ -817,7 +807,7 @@ class _HostedLivePresentation(
     def create_resource_access(self) -> HostedResourceAccess:
         """Reuse carried access or bind the live Session's original resource identity."""
         if self._resource_access is None:
-            manager = self._resource_transcript(self._session)
+            manager = self._session.session_manager
             self._resource_access = HostedResourceAccess(
                 self.identity.session_id, manager.session_dir,
                 self.canonical_records, manager._hosted_workspace,

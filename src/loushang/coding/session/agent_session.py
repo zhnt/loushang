@@ -188,7 +188,7 @@ class AgentSession(
     _session_plugin_restart = _PLUGIN_RESTART
     _resume_worker_settlement = staticmethod(_require_coding_worker_resume_settlement)
     _runtime_claim_prefix = "coding-session-runtime:"
-    _coding_session_manager: SessionManager
+    session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _deferred_tool_names = CodingLspToolOwner._tool_names
     _deferred_tool_denied = "LSP Tool is not allowed in this Session"
@@ -242,7 +242,6 @@ class AgentSession(
         self._coding_lsp_plugin_assembly = (
             capability_plugin_assembly if "coding.lsp.default" in tool_packs else None
         )
-        self._coding_session_manager = session_manager
         self._coding_composition_plan = coding_composition_plan
         owner_publication_hooks = self._bind_prepared_session_profile(
             session_manager,
@@ -307,7 +306,7 @@ class AgentSession(
 
     @property
     def _resume_transcript(self) -> SessionManager:
-        return self._coding_session_manager
+        return self.session_manager
 
     _session_startup_evidence = _COMPOSITION_STARTUP
     _composition_catalog_schema = "loushang.coding-composition-catalog-selection/v1"
