@@ -70,7 +70,7 @@ from loushang.harness.transcript._coding_resume_input_lookup import (
 from loushang.harness.transcript._coding_resume_input_lookup import (
     coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
-from loushang.harness.transcript._resume_continuation import (
+from loushang.harness.transcript._coding_resume_projection import (
     CODING_RESUME_WRITER_CAPABILITIES,
 )
 
