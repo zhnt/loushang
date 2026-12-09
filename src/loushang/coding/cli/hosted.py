@@ -52,36 +52,24 @@ def _load_startup() -> tuple[
     return create_coding_hosted_attempt, prepare_coding_hosted_session_roots
 
 
-class CodingHostedCommandV1(_InheritedStdioForeground["CodingHostedLaunchV1"]):
-    """Publish startup and shutdown ownership before acquiring the G13 lease.
-
-    Model/transport and safe-tool overrides are trusted library test seams;
-    the installed command never accepts remote factory/module selection.
-    """
-
-    def __init__(
-        self,
-        launch: CodingHostedLaunchV1,
-        *,
-        model: Model | ModelSelection | None = None,
-        stream_fn: StreamFn | None = None,
-        tools: list[ToolDefinition] | None = None,
-        connection_timeout: float = 10.0,
-        settlement_timeout: float = 60.0,
-        session_discovery: bool = False,
-        session_execution: bool = False,
-        package_product_runtime_factory_for_session: (
-            CodingHostedProductRuntimeFactoryForSession | None
-        ) = None,
-    ) -> None:
-        super().__init__(
-            launch, _load_startup, model=model, stream_fn=stream_fn, tools=tools,
-            package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
-            connection_timeout=connection_timeout,
-            settlement_timeout=settlement_timeout,
-            session_discovery=session_discovery,
-            session_execution=session_execution,
-        )
+def _build_stdio_command(
+    launch: CodingHostedLaunchV1,
+    *,
+    model: Model | ModelSelection | None = None,
+    stream_fn: StreamFn | None = None,
+    tools: list[ToolDefinition] | None = None,
+    connection_timeout: float = 10.0,
+    settlement_timeout: float = 60.0,
+    session_discovery: bool = False,
+    session_execution: bool = False,
+    package_product_runtime_factory_for_session: CodingHostedProductRuntimeFactoryForSession | None = None,
+) -> _InheritedStdioForeground[CodingHostedLaunchV1]:
+    return _InheritedStdioForeground(
+        launch, _load_startup, model=model, stream_fn=stream_fn, tools=tools,
+        package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
+        connection_timeout=connection_timeout, settlement_timeout=settlement_timeout,
+        session_discovery=session_discovery, session_execution=session_execution,
+    )
 
 
 def _parse_options(
@@ -114,21 +102,16 @@ def parse_launch(
     return launch, describe
 
 
-def execute_hosted_command(command: CodingHostedCommandV1) -> int:
-    """Run the explicit foreground stdio command and report its exit status."""
-    return execute_foreground_stdio_command(command)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     launch, describe, discovery, execution = _parse_options(
         argv, allow_discovery=True
     )
     return run_foreground_stdio_entry(
         launch, describe=describe, discovery=discovery, execution=execution,
-        build_command=lambda selected, discover, execute: CodingHostedCommandV1(
+        build_command=lambda selected, discover, execute: _build_stdio_command(
             selected, session_discovery=discover, session_execution=execute,
         ),
-        run_command=execute_hosted_command,
+        run_command=execute_foreground_stdio_command,
     )
 
 

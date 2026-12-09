@@ -14,10 +14,12 @@ from loushang.agent.types import AgentToolResult
 from loushang.ai.event_stream.stream import AssistantMessageEventStream
 from loushang.ai.model import Capabilities, Model
 from loushang.ai.types import AssistantMessage, TextPart, ToolCall, Usage
+from loushang.apphost.integrations._foreground_stdio import (
+    execute_foreground_stdio_command,
+)
 from loushang.coding.cli.hosted import (
-    CodingHostedCommandV1,
+    _build_stdio_command,
     _parse_options,
-    execute_hosted_command,
 )
 from loushang.coding.session.agent_session import AgentSession
 from loushang.harness.tools.core import ToolDefinition
@@ -145,7 +147,7 @@ if __name__ == "__main__":
     launch, _, session_discovery, session_execution = _parse_options(
         None, allow_discovery=True
     )
-    command = CodingHostedCommandV1(
+    command = _build_stdio_command(
         launch,
         model=Model(
             id="faux-model",
@@ -162,6 +164,6 @@ if __name__ == "__main__":
         session_execution=session_execution,
     )
     try:
-        raise SystemExit(execute_hosted_command(command))
+        raise SystemExit(execute_foreground_stdio_command(command))
     finally:
         faulthandler.cancel_dump_traceback_later()
